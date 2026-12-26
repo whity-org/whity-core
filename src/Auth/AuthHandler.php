@@ -2923,9 +2923,15 @@ class AuthHandler
                                 error_log('[sessions] reuse handling failed: ' . $e->getMessage());
                                 $outcome = 'unknown';
                             }
-                            $this->audit('auth.refresh_token_reuse_detected', $request, $activeTenantId, $profileId, [
-                                'outcome' => $outcome,
-                            ]);
+                            if ($outcome === 'ended') {
+                                $this->audit('auth.refresh.failure', $request, $activeTenantId, $profileId, [
+                                    'reason' => 'session_ended',
+                                ]);
+                            } else {
+                                $this->audit('auth.refresh_token_reuse_detected', $request, $activeTenantId, $profileId, [
+                                    'outcome' => $outcome,
+                                ]);
+                            }
                             if ($outcome === 'grace') {
                                 // Two tabs raced and the session carries on:
                                 // the browser should try again with the cookie

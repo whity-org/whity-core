@@ -253,7 +253,61 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
         self::assertFalse($this->isRevoked((string) $this->claims($t2['access_token'])['jti']));
     }
 
+    /** @return array<string, array{?string}> */
+    public static function families(): array
+    {
+        return ['today\'s token' => [bin2hex(random_bytes(16))], 'one from before families' => [null]];
+    }
+
+    /** WHIT-2131: the open browser of somebody who was suspended or signed out tries again. Nobody used its token before. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('families')]
+    public function testTheTokenAClosedSessionStillHeldRaisesNoAlarm(?string $family): void
+    {
+        $token = $this->signIn($family);
+        (new \Whity\Auth\SessionService($this->pdo))->revokeAllForProfile(self::PROFILE_ID);
+
+        self::assertSame(401, $this->refreshWithCookie($token));
+        self::assertSame(401, $this->refreshWithCookie($token));
+        self::assertNull($this->lastReuseOutcome());
+        self::assertSame(['session_ended', 'session_ended'], $this->failures());
+    }
+
+    /** Its second tab, a moment behind the first, is no thief either. */
+    public function testASecondTabOfAClosedSessionRaisesNoAlarm(): void
+    {
+        $t1 = $this->signIn(bin2hex(random_bytes(16)));
+        self::assertSame(200, $this->refresh($t1)['status']);
+        (new \Whity\Auth\SessionService($this->pdo))->revokeAllForProfile(self::PROFILE_ID);
+
+        self::assertSame(401, $this->refreshWithCookie($t1));
+        self::assertNull($this->lastReuseOutcome());
+        self::assertSame(['session_ended'], $this->failures());
+    }
+
+    /** A token that really was used before still does, whether the session is closed or not. */
+    public function testAUsedTokenStillRaisesTheAlarmAfterTheSessionWasClosed(): void
+    {
+        $t1 = $this->signIn(bin2hex(random_bytes(16)));
+        $t2 = $this->refresh($t1);
+        self::assertSame(200, $t2['status']);
+        self::assertSame(200, $this->refresh($t2['refresh_token'])['status']);
+        (new \Whity\Auth\SessionService($this->pdo))->revokeAllForProfile(self::PROFILE_ID);
+
+        self::assertSame(401, $this->refreshWithCookie($t1), 'used two renewals ago, so the 30 seconds do not count');
+        self::assertSame('already_revoked', $this->lastReuseOutcome());
+        self::assertSame([], $this->failures());
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────
+
+    /** @return list<string> why sessions could not go on, oldest first */
+    private function failures(): array
+    {
+        $stmt = $this->pdo->query("SELECT metadata FROM audit_log WHERE action = 'auth.refresh.failure' ORDER BY id");
+        self::assertNotFalse($stmt);
+
+        return array_map(static fn (mixed $m): string => (string) (json_decode((string) $m, true)['reason'] ?? ''), $stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
 
     /** A sign-in; with $family, as one made after this change records it. */
     private function signIn(?string $family = null): string
