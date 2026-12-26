@@ -186,6 +186,12 @@ final class CoreTables
         'feed_keys' => '384_create_feed_keys.php',
         'feed_usage_daily' => '385_create_feed_usage_daily.php',
         // API keys (WHIT-1497, design section 46 §3).
+        'print_pair_codes' => '516_create_print_computers.php',
+        'print_computers' => '516_create_print_computers.php',
+        'print_printers' => '516_create_print_computers.php',
+        'print_printer_roles' => '516_create_print_computers.php',
+        'print_printer_plugins' => '516_create_print_computers.php',
+        'print_jobs' => '517_create_print_jobs.php',
         'api_keys' => '393_create_api_keys.php',
         'api_key_usage_daily' => '394_create_api_key_usage_daily.php',
         // Customers' payments (WHIT-1518, design section 45 §7.1).

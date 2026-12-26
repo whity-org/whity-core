@@ -590,6 +590,12 @@ final class CoreJobs
                 new \Whity\Core\Payments\PaymentSweepJob(static fn (): \Whity\Core\Payments\PaymentIntents => \Whity\app(\Whity\Core\Payments\PaymentIntents::class)),
                 false
             );
+            // WHIT-2155: print jobs that ran out of time. Internal: every five minutes.
+            $registry->register(
+                \Whity\Core\Printing\PrintSweepJob::NAME,
+                new \Whity\Core\Printing\PrintSweepJob(static fn (): \Whity\Core\Printing\PrintJobs => \Whity\app(\Whity\Core\Printing\PrintJobs::class)),
+                false
+            );
             // WHIT-1505: the log of outgoing webhooks, kept 30 days. Internal: the scheduler queues it daily.
             $registry->register(
                 \Whity\Core\Webhooks\WebhooksPruneJob::NAME,

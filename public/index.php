@@ -8811,6 +8811,68 @@ $messagingService->useChangeNotice(static function (int $tenantId, int $conversa
     $realtimeHub->toCustomerReaders($tenantId, ['chat' => $conversationId, 'kind' => 'message']);
 });
 
+// Printing from the browser (WHIT-2155, whity-desktop ADR 0011): computers an
+// admin connects, their printers, and the jobs that wait for them. A computer
+// signs in with its own credential, on /api/runner only.
+$printComputers = new \Whity\Core\Printing\PrintComputers($db->getPdo());
+$workspacePrinters = new \Whity\Core\Printing\Printers($db->getPdo());
+$printAccess = new \Whity\Core\Printing\PrintAccess(
+    $roleChecker,
+    static fn (int $tenantId): bool => ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::PRINTING_ENABLED] ?? 'false') === 'true',
+);
+$printJobs = new \Whity\Core\Printing\PrintJobs($db->getPdo(), $workspacePrinters, $printAccess, $auditLogger, $realtimeHub->toRunner(...));
+\Whity\register_service(\Whity\Core\Printing\PrintJobs::class, $printJobs);
+$printingHandler = new \Whity\Api\PrintingApiHandler(
+    $printComputers,
+    $workspacePrinters,
+    $printJobs,
+    $printAccess,
+    $roleChecker,
+    new \Whity\Core\Identity\AssignableRole($db->getPdo()),
+    $settingsService,
+    static fn (): string => rtrim((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''), '/'),
+    $workspaceHandles->handleOf(...),
+    new DatabaseSharedStore($db->getPdo()),
+    $auditLogger,
+    $realtimeHub->toRunner(...),
+);
+$router->register('GET',    '/api/printing',                             [$printingHandler, 'overview'],    null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
+$router->register('PATCH',  '/api/printing',                             [$printingHandler, 'change'],      null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
+$router->register('POST',   '/api/printing/codes',                       [$printingHandler, 'makeCode'],    null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
+$router->register('POST',   '/api/printing/computers/{id:\d+}/approve',  [$printingHandler, 'approve'],     null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
+$router->register('DELETE', '/api/printing/computers/{id:\d+}',          [$printingHandler, 'remove'],      null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
+$router->register('PATCH',  '/api/printing/printers/{id:\d+}',           [$printingHandler, 'savePrinter'], null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
+$router->register('POST',   '/api/printing/printers/{id:\d+}/test',      [$printingHandler, 'test'],        null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
+$router->register('GET',    '/api/printing/printers',                    [$printingHandler, 'mine'],        null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
+$router->register('GET',    '/api/printing/jobs/{id:\d+}',               [$printingHandler, 'show'],        null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
+$router->register('DELETE', '/api/printing/jobs/{id:\d+}',               [$printingHandler, 'cancel'],      null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
+$runnerHandler = new \Whity\Api\RunnerApiHandler(
+    $printComputers,
+    $workspacePrinters,
+    $printJobs,
+    $printAccess,
+    new DatabaseSharedStore($db->getPdo()),
+    $workspaceHandles->resolve(...),
+    static function (int $tenantId) use ($db): string {
+        $name = $db->getPdo()->prepare('SELECT name FROM tenants WHERE id = :id');
+        $name->execute([':id' => $tenantId]);
+
+        return (string) $name->fetchColumn();
+    },
+    $paymentWall->refusalFor(...),
+    $realtimeHub,
+    rtrim((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''), '/') . '/.well-known/mercure',
+    $auditLogger,
+    in_array(strtolower((string) ($_ENV['APP_ENV'] ?? 'production')), ['local', 'development', 'dev', 'testing'], true),
+);
+$router->register('POST', '/api/runner/pair',                       [$runnerHandler, 'pair'],     null);
+$router->register('GET',  '/api/runner/me',                         [$runnerHandler, 'me'],       null);
+$router->register('PUT',  '/api/runner/printers',                   [$runnerHandler, 'report'],   null);
+$router->register('POST', '/api/runner/jobs/next',                  [$runnerHandler, 'next'],     null);
+$router->register('GET',  '/api/runner/jobs/{id:\d+}/document',     [$runnerHandler, 'document'], null);
+$router->register('POST', '/api/runner/jobs/{id:\d+}/result',       [$runnerHandler, 'result'],   null);
+$router->register('GET',  '/api/runner/live',                       [$runnerHandler, 'live'],     null);
+
 // Phones reach the Whity desktop app through this core (whity-desktop ADR 0006,
 // WHIT-1672): pairing by a one-time code, end-to-end encrypted frames relayed
 // for five minutes, and a content-free wake-up push. Self-scoped like the

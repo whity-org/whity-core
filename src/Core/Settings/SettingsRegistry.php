@@ -1204,6 +1204,12 @@ final class SettingsRegistry
     //     the environment turns the feed off for the whole deployment.
     public const FEED_ENABLED = 'feed.enabled';
 
+    // ---- Printing from the browser (WHIT-2155, whity-desktop ADR 0011) ----
+    //   - printing.enabled: whether computers connected to this workspace may
+    //     print for it. Off until someone with printers:manage turns it on under
+    //     Settings › Printers. Turning it off there cancels what waits.
+    public const PRINTING_ENABLED = 'printing.enabled';
+
     /** WHIT-1520 (section 45): whether anyone can read the menu at /menu/ and the workspace's handle. Off until turned on. */
     public const CATALOGUE_MENU_PAGE_ENABLED = 'catalogue.menu_page_enabled';
 
@@ -1300,6 +1306,7 @@ final class SettingsRegistry
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID,
         self::LOYALTY_REDEEM_CHECK,
         self::FEED_ENABLED,
+        self::PRINTING_ENABLED,
         self::CUSTOMER_AREA_ENABLED,
         self::CUSTOMER_AREA_HIDDEN_TABS,
         self::CUSTOMER_AREA_TAB_ORDER,
@@ -1950,6 +1957,7 @@ final class SettingsRegistry
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID => '0',
         self::LOYALTY_REDEEM_CHECK => 'name',
         self::FEED_ENABLED => 'true',
+        self::PRINTING_ENABLED => 'false',
         self::CUSTOMER_AREA_ENABLED => 'true',
         self::CUSTOMER_AREA_HIDDEN_TABS => '[]',
         self::CUSTOMER_AREA_TAB_ORDER => '[]',
@@ -2562,7 +2570,7 @@ final class SettingsRegistry
             self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS => self::validateWholeNumberBetween($value, $key, 0, 365),
             self::ACCOUNTING_PRICES_INCLUDE_TAX => self::validateBoolean($value, $key),
             self::ACCOUNTING_CUSTOMER_PRICES, self::LOYALTY_REDEEM_CHECK => self::validateEnum($key, $value),
-            self::FEED_ENABLED => self::validateBoolean($value, $key),
+            self::FEED_ENABLED, self::PRINTING_ENABLED => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_ENABLED, self::SPLASH_SHOW_NEW, self::SPLASH_SHOW_TIPS, self::SPLASH_SHOW_OFFERS => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_HIDDEN_TABS, self::CUSTOMER_AREA_TAB_ORDER => self::validateCustomerAreaTabs($value, $key),
             self::CUSTOMER_AREA_WELCOME_EN, self::CUSTOMER_AREA_WELCOME_AR => mb_strlen($value) <= 300

@@ -118,6 +118,13 @@ DELETE /api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{p
 GET /api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}
 POST /api/public/wallet-cards/{workspace:\d+}/{issuer:[a-z][a-z0-9-]{1,39}}/{path:.+}
 POST /api/register
+GET /api/runner/jobs/{id:\d+}/document
+POST /api/runner/jobs/next
+POST /api/runner/jobs/{id:\d+}/result
+GET /api/runner/live
+GET /api/runner/me
+POST /api/runner/pair
+PUT /api/runner/printers
 GET /api/signing-keys
 GET /api/status
 GET /api/skins/{skin}/{file}
