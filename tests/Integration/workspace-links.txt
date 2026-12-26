@@ -175,6 +175,7 @@ document_route_template_steps.template_id -> document_route_templates CASCADE
 document_routes.document_id -> documents CASCADE
 document_routes.superseded_by_route_id -> document_routes SET NULL
 document_routes.template_id -> document_route_templates SET NULL
+document_source_files.saved_block_id -> saved_blocks CASCADE
 document_source_files.source_id -> document_sources CASCADE
 document_source_files.stored_file_id -> stored_files SET NULL
 document_source_versions.source_id -> document_sources CASCADE
