@@ -36,7 +36,7 @@ use Whity\Storage\LocalStorageDriver;
 /** SDK 1.285 against the real schema: a plugin reads what a person who let it may see, and nothing else. */
 final class PersonDocumentsSdkRealEngineTest extends TestCase
 {
-    private const AMRO = 11;
+    private const OWNER = 11;
     private const AWSS = 12;
     private const EMAD = 15;
 
@@ -60,7 +60,7 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
     {
         $this->pdo = SchemaFromMigrations::make(true);
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery'), (2, 'Example Cafe', 'example-cafe')");
-        foreach ([self::AMRO => 'Amro Saleh', self::AWSS => 'Awss Haddad', self::EMAD => 'Emad Nasser'] as $id => $name) {
+        foreach ([self::OWNER => 'Amro Saleh', self::AWSS => 'Awss Haddad', self::EMAD => 'Emad Nasser'] as $id => $name) {
             $this->pdo->prepare("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
                                  VALUES (?, ?, 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")->execute([$id, $name]);
         }
@@ -155,30 +155,30 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
 
     public function testAPersonsOwnDocumentsAndTheCurrentPdf(): void
     {
-        $quote = $this->raise(1, self::AMRO, 'Quote for the bakery');
-        $draft = $this->raise(1, self::AMRO, 'Letter');
+        $quote = $this->raise(1, self::OWNER, 'Quote for the bakery');
+        $draft = $this->raise(1, self::OWNER, 'Letter');
         $this->printed(1, $quote, '%PDF first');
-        $first = $this->files()->find(self::AMRO, $quote);
+        $first = $this->files()->find(self::OWNER, $quote);
         $this->printed(1, $quote, '%PDF corrected');
 
-        $now = $this->files()->find(self::AMRO, $quote);
+        $now = $this->files()->find(self::OWNER, $quote);
         self::assertNotNull($first);
         self::assertNotNull($now);
         self::assertSame(['Quote for the bakery', '2026-12-20T09:30:00+00:00', false, 14], [$now->title, $now->createdAt->format(DATE_ATOM), $now->withdrawn, $now->bytes]);
         self::assertSame(hash('sha256', '%PDF corrected'), $now->checksum);
         self::assertNotSame($first->checksum, $now->checksum, 'a corrected print can be told from the first');
-        self::assertSame('%PDF corrected', $this->files()->pdf(self::AMRO, $quote));
+        self::assertSame('%PDF corrected', $this->files()->pdf(self::OWNER, $quote));
 
-        self::assertNull($this->files()->pdf(self::AMRO, $draft));
-        self::assertSame(['', 0], [$this->files()->find(self::AMRO, $draft)?->checksum, $this->files()->find(self::AMRO, $draft)?->bytes]);
-        self::assertSame(['Letter', 'Quote for the bakery'], self::titles($this->files()->list(self::AMRO)));
-        self::assertSame(['Quote for the bakery'], self::titles($this->files()->list(self::AMRO, ' bakery ')));
-        self::assertCount(1, $this->files()->list(self::AMRO, limit: 0), 'the limit stays within its bounds');
+        self::assertNull($this->files()->pdf(self::OWNER, $draft));
+        self::assertSame(['', 0], [$this->files()->find(self::OWNER, $draft)?->checksum, $this->files()->find(self::OWNER, $draft)?->bytes]);
+        self::assertSame(['Letter', 'Quote for the bakery'], self::titles($this->files()->list(self::OWNER)));
+        self::assertSame(['Quote for the bakery'], self::titles($this->files()->list(self::OWNER, ' bakery ')));
+        self::assertCount(1, $this->files()->list(self::OWNER, limit: 0), 'the limit stays within its bounds');
     }
 
     public function testADocumentSomebodyMayNotSeeIsLikeOneThatIsNotThere(): void
     {
-        $quote = $this->raise(1, self::AMRO, 'Quote');
+        $quote = $this->raise(1, self::OWNER, 'Quote');
         $this->printed(1, $quote, '%PDF');
         self::assertSame([], $this->files()->list(self::AWSS));
         self::assertNull($this->files()->find(self::AWSS, $quote));
@@ -193,17 +193,17 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
 
     public function testWithoutThePermissionNotEvenTheirOwn(): void
     {
-        $quote = $this->raise(1, self::AMRO, 'Quote');
+        $quote = $this->raise(1, self::OWNER, 'Quote');
         $this->printed(1, $quote, '%PDF');
         $this->may['1:11'] = [];
-        self::assertSame([], $this->files()->list(self::AMRO));
-        self::assertNull($this->files()->find(self::AMRO, $quote));
-        self::assertNull($this->files()->pdf(self::AMRO, $quote));
+        self::assertSame([], $this->files()->list(self::OWNER));
+        self::assertNull($this->files()->find(self::OWNER, $quote));
+        self::assertNull($this->files()->pdf(self::OWNER, $quote));
     }
 
     public function testAnotherWorkspacesDocumentsAreNeverReached(): void
     {
-        $quote = $this->raise(1, self::AMRO, 'Quote');
+        $quote = $this->raise(1, self::OWNER, 'Quote');
         $this->printed(1, $quote, '%PDF');
         self::assertSame([], $this->files(2)->list(self::EMAD));
         self::assertNull($this->files(2)->find(self::EMAD, $quote));
@@ -213,7 +213,7 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
 
     public function testSuspendedRemovedOrSwitchedOffTheyGetNothingAlsoFromAJobQueuedBefore(): void
     {
-        $quote = $this->raise(1, self::AMRO, 'Quote');
+        $quote = $this->raise(1, self::OWNER, 'Quote');
         $this->printed(1, $quote, '%PDF');
         $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (901, 'reader', '', NULL, CURRENT_TIMESTAMP)");
         $this->pdo->exec("INSERT INTO permissions (name, description, created_at) VALUES ('documents:read', 'x', CURRENT_TIMESTAMP) ON CONFLICT (name) DO NOTHING");
@@ -225,7 +225,7 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
         $job = static function () use ($files, $quote): array {
             RoleChecker::clearCache(); // as the worker does before each job
 
-            return [count($files->list(self::AMRO)), $files->find(self::AMRO, $quote)?->id, $files->pdf(self::AMRO, $quote)];
+            return [count($files->list(self::OWNER)), $files->find(self::OWNER, $quote)?->id, $files->pdf(self::OWNER, $quote)];
         };
         self::assertSame([1, $quote, '%PDF'], $job());
         foreach (['UPDATE memberships SET status = %s WHERE profile_id = 11' => "'suspended'", 'UPDATE profiles SET status = %s WHERE id = 11' => "'inactive'"] as $sql => $off) {
@@ -241,16 +241,16 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
 
     public function testEveryReadIsInTheActivityLogWithoutTheTitle(): void
     {
-        $quote = $this->raise(1, self::AMRO, 'Quote for Lina');
+        $quote = $this->raise(1, self::OWNER, 'Quote for Lina');
         $this->pdo->exec("UPDATE documents SET number = 'Q-7' WHERE id = {$quote}");
         $this->printed(1, $quote, '%PDF secret');
-        $this->files()->list(self::AMRO);
-        $this->files()->find(self::AMRO, $quote);
+        $this->files()->list(self::OWNER);
+        $this->files()->find(self::OWNER, $quote);
         $this->files()->pdf(self::AWSS, $quote);
         self::assertSame([], $this->noted);
-        $this->files()->pdf(self::AMRO, $quote);
+        $this->files()->pdf(self::OWNER, $quote);
         self::assertEquals([['documents.document.read_by_plugin', [
-            'tenant_id' => 1, 'actor' => Actor::pluginFor('drive', 'Google Drive', self::AMRO), 'target_type' => 'document', 'target_id' => $quote, 'metadata' => ['number' => 'Q-7'],
+            'tenant_id' => 1, 'actor' => Actor::pluginFor('drive', 'Google Drive', self::OWNER), 'target_type' => 'document', 'target_id' => $quote, 'metadata' => ['number' => 'Q-7'],
         ]]], $this->noted);
         self::assertDoesNotMatchRegularExpression('/Lina|secret/', (string) json_encode($this->noted));
     }
@@ -258,13 +258,13 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
     public function testInTheLogThePluginDidItAndThePersonIsForWhom(): void
     {
         $audit = new AuditLogger($this->pdo);
-        AuditContext::setActor(Actor::person(self::AMRO));
+        AuditContext::setActor(Actor::person(self::OWNER));
         // As in a page the person has open: even then the plugin read it, not they.
-        $audit->record('documents.document.read_by_plugin', ['tenant_id' => 1, 'actor' => Actor::pluginFor('drive', 'Google Drive', self::AMRO), 'target_type' => 'document', 'target_id' => 7, 'metadata' => ['number' => 'Q-7', '_plugin' => 'forged', '_plugin_name' => 'Forged']]);
+        $audit->record('documents.document.read_by_plugin', ['tenant_id' => 1, 'actor' => Actor::pluginFor('drive', 'Google Drive', self::OWNER), 'target_type' => 'document', 'target_id' => 7, 'metadata' => ['number' => 'Q-7', '_plugin' => 'forged', '_plugin_name' => 'Forged']]);
         $audit->record('documents.document.withdrawn', ['tenant_id' => 1, 'metadata' => ['_plugin_name' => 'Forged']]);
-        $rows = $this->pdo->query('SELECT * FROM audit_log ORDER BY id DESC LIMIT 2')->fetchAll(PDO::FETCH_ASSOC);
+        $rows = ($this->pdo->query('SELECT * FROM audit_log ORDER BY id DESC LIMIT 2') ?: self::fail('no answer'))->fetchAll(PDO::FETCH_ASSOC);
         [$other, $row] = $rows;
-        self::assertSame(['plugin', null, self::AMRO], [$row['actor_kind'], $row['actor_user_id'], (int) $row['on_behalf_of_profile_id']]);
+        self::assertSame(['plugin', null, self::OWNER], [$row['actor_kind'], $row['actor_user_id'], (int) $row['on_behalf_of_profile_id']]);
         self::assertEquals(['number' => 'Q-7', '_plugin' => 'drive', '_plugin_name' => 'Google Drive'], json_decode((string) $row['metadata'], true));
         self::assertSame(['person', '[]'], [$other['actor_kind'], $other['metadata']], 'a caller can\'t name a plugin');
 
@@ -275,7 +275,7 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
 
     public function testNamingAnAdministratorWhoNeverSwitchedItOnGivesNothing(): void
     {
-        $quote = $this->raise(1, self::AMRO, 'Quote');
+        $quote = $this->raise(1, self::OWNER, 'Quote');
         $this->printed(1, $quote, '%PDF');
         $this->may['1:12'][] = CorePermissions::DOCUMENTS_READ_ALL;
         $files = $this->files();
@@ -295,28 +295,28 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
 
     public function testSwitchedOffBetweenTheListAndTheFileGivesNothing(): void
     {
-        $quote = $this->raise(1, self::AMRO, 'Quote');
+        $quote = $this->raise(1, self::OWNER, 'Quote');
         $this->printed(1, $quote, '%PDF');
         $files = $this->files();
-        self::assertCount(1, $files->list(self::AMRO));
-        $files->switchOff(self::AMRO);
-        self::assertNull($files->pdf(self::AMRO, $quote));
+        self::assertCount(1, $files->list(self::OWNER));
+        $files->switchOff(self::OWNER);
+        self::assertNull($files->pdf(self::OWNER, $quote));
         self::assertSame([], $this->noted);
     }
 
     public function testOnlyThePersonThemselfCanSwitchItOn(): void
     {
         $files = $this->files();
-        $files->switchOff(self::AMRO);
+        $files->switchOff(self::OWNER);
         $tries = [
-            'somebody else is signed in' => [Actor::person(self::AWSS), self::asks(self::AMRO)],
-            'an AI app' => [Actor::agent('claude', self::AMRO), self::asks(self::AMRO, Request::ACTOR_AGENT)],
-            'an AI app, said to be a person' => [Actor::agent('claude', self::AMRO), self::asks(self::AMRO)],
-            'an API key' => [Actor::person(self::AMRO), self::asks(self::AMRO, type: 'api_key')],
-            'the plugin itself' => [Actor::plugin(self::AMRO, 'drive'), self::asks(self::AMRO)],
-            'nobody' => [Actor::system(), self::asks(self::AMRO)],
+            'somebody else is signed in' => [Actor::person(self::AWSS), self::asks(self::OWNER)],
+            'an AI app' => [Actor::agent('claude', self::OWNER), self::asks(self::OWNER, Request::ACTOR_AGENT)],
+            'an AI app, said to be a person' => [Actor::agent('claude', self::OWNER), self::asks(self::OWNER)],
+            'an API key' => [Actor::person(self::OWNER), self::asks(self::OWNER, type: 'api_key')],
+            'the plugin itself' => [Actor::plugin(self::OWNER, 'drive'), self::asks(self::OWNER)],
+            'nobody' => [Actor::system(), self::asks(self::OWNER)],
             'staff of another workspace' => [Actor::person(self::EMAD), self::asks(self::EMAD)],
-            'a job' => [Actor::person(self::AMRO), self::asks(self::AMRO)],
+            'a job' => [Actor::person(self::OWNER), self::asks(self::OWNER)],
         ];
         foreach ($tries as $who => [$actor, $request]) {
             AuditContext::setActor($actor);
@@ -325,32 +325,32 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
                 $files->switchOn($request);
                 self::fail("{$who} switched it on");
             } catch (DocumentsRefused) {
-                self::assertFalse($files->has(self::AMRO), $who);
+                self::assertFalse($files->has(self::OWNER), $who);
             }
         }
         AuditContext::reset();
-        $this->switchOn($files, self::AMRO);
-        self::assertTrue($files->has(self::AMRO));
+        $this->switchOn($files, self::OWNER);
+        self::assertTrue($files->has(self::OWNER));
     }
 
     public function testAWithdrawnDocumentGivesNoPdf(): void
     {
-        $quote = $this->raise(1, self::AMRO, 'Quote');
+        $quote = $this->raise(1, self::OWNER, 'Quote');
         $this->printed(1, $quote, '%PDF');
         $this->pdo->exec("UPDATE documents SET withdrawn_at = '2026-12-21 10:00:00' WHERE id = {$quote}");
-        self::assertTrue($this->files()->find(self::AMRO, $quote)?->withdrawn);
-        self::assertNull($this->files()->pdf(self::AMRO, $quote));
+        self::assertTrue($this->files()->find(self::OWNER, $quote)?->withdrawn);
+        self::assertNull($this->files()->pdf(self::OWNER, $quote));
         self::assertSame([], $this->noted);
     }
 
     public function testAHugePdfIsRefusedBeforeItIsRead(): void
     {
-        $quote = $this->raise(1, self::AMRO, 'Quote');
+        $quote = $this->raise(1, self::OWNER, 'Quote');
         $this->printed(1, $quote, '%PDF');
         // The file is taken away: had it been opened, the answer would be another one.
         $this->pdo->exec("UPDATE stored_files SET storage_key = 'tenants/1/documents/none.pdf', byte_size = " . (DocumentFiles::MAX_BYTES + 1));
         try {
-            $this->files()->pdf(self::AMRO, $quote);
+            $this->files()->pdf(self::OWNER, $quote);
             self::fail('It should have been refused');
         } catch (DocumentTooLarge $e) {
             self::assertSame(DocumentFiles::MAX_BYTES + 1, $e->bytes);
@@ -362,6 +362,6 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
     public function testItNeedsAWorkspace(): void
     {
         $this->expectException(\RuntimeException::class);
-        $this->files(null)->list(self::AMRO);
+        $this->files(null)->list(self::OWNER);
     }
 }

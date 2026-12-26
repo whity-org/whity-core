@@ -162,15 +162,34 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]);
         $this->plugins->uninstall(new Request('POST', '/x', [], '{}'), ['id' => $this->plugin]);
 
+        // What two people in two workspaces switched on for it, and one switch for another plugin.
+        $slug = (string) \Whity\Sdk\PluginNamespace::slug($this->plugin);
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (71, 'Northwind', 'northwind-71'), (72, 'Orbit', 'orbit-72')");
+        $this->pdo->exec("INSERT INTO profiles (id, display_name, password_hash) VALUES (71, 'A', 'x'), (72, 'B', 'x')");
+        foreach (['plugin_document_readers', 'calendar_outside_syncs'] as $table) {
+            $this->pdo->exec("INSERT INTO {$table} (tenant_id, profile_id, plugin) VALUES (71, 71, '{$slug}'), (72, 72, '{$slug}'), (71, 71, 'another')");
+        }
+        $this->pdo->exec("INSERT INTO calendar_events (tenant_id, profile_id, title, starts_at, ends_at, external_ref, kind, status) VALUES
+            (71, 71, 'Busy', '2026-12-28 09:00:00', '2026-12-28 10:00:00', '{$slug}:1', 'external', 'paused'),
+            (71, 71, 'Busy', '2026-12-28 09:00:00', '2026-12-28 10:00:00', 'another:1', 'external', 'confirmed')");
+        $switches = fn (string $table): array => array_map('strval', array_column(($this->pdo->query("SELECT plugin FROM {$table}") ?: self::fail('no answer'))->fetchAll(PDO::FETCH_ASSOC), 'plugin'));
+
         $job = new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader);
 
         self::assertSame([], $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 29 * 86400))['purged']);
         self::assertSame(1, $this->tableRows(), 'kept inside the 30 days');
+        self::assertCount(3, $switches('plugin_document_readers'), 'a reinstall finds them again');
 
         $result = $job->purge($this->loader, gmdate('Y-m-d H:i:s', time() + 31 * 86400));
 
         self::assertSame([$this->plugin], $result['purged']);
         self::assertFalse($this->tableExists(), "the plugin's down() ran");
+        self::assertSame(['another'], $switches('plugin_document_readers'), 'only its own rows go');
+        self::assertSame(['another'], $switches('calendar_outside_syncs'));
+        self::assertSame(
+            ['cancelled', 'confirmed'],
+            array_column(($this->pdo->query("SELECT status FROM calendar_events WHERE tenant_id = 71 ORDER BY id") ?: self::fail('no answer'))->fetchAll(PDO::FETCH_ASSOC), 'status')
+        );
         self::assertDirectoryDoesNotExist($this->pluginDir . '/' . $this->plugin);
         self::assertSame([], $this->records->removals());
         self::assertNull($this->records->install($this->plugin));

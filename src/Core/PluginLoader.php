@@ -4475,6 +4475,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // Step 3: remove directory only when safe (or forced).
         $directoryRemoved = false;
         if ($errors === [] || $force) {
+            // Before the files: if this fails, the plugin is still here to try again.
+            \Whity\Core\Plugin\PersonalSwitches::forget($pdo, $pluginName);
             $directory = $this->resolvePluginDirectory($pluginKey, $pluginName);
             if ($directory !== null) {
                 $this->removeRecursive($directory);

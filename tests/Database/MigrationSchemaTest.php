@@ -235,6 +235,8 @@ final class MigrationSchemaTest extends TestCase
             456 => 'reserved 20 Dec 2026 and never used',
             457 => 'reserved 20 Dec 2026 and never used',
             462 => 'reserved 19-20 Dec 2026 and never used',
+            // Confirmed by the orchestrator, 2026-12-26.
+            493 => 'reserved Dec 2026 and never used',
         ];
 
         // Numbers an open pull request still holds after newer ones have landed past the
@@ -243,7 +245,13 @@ final class MigrationSchemaTest extends TestCase
         // late migration still runs on an install that already has the newer ones. An
         // entry needs the orchestrator, as a permanent skip does.
         /** @var array<int, string> $heldByOpenPullRequest */
-        $heldByOpenPullRequest = [];
+        $heldByOpenPullRequest = [
+            498 => 'pull request 3262',
+            500 => 'pull request 3273',
+            501 => 'pull request 3284',
+            502 => 'pull request 3307',
+            503 => 'WHIT-2033, stopped jobs in the Inbox',
+        ];
 
         $deleted = array_values(array_filter(
             $missing,
