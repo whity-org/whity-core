@@ -37,8 +37,8 @@ use Whity\Storage\LocalStorageDriver;
 final class PersonDocumentsSdkRealEngineTest extends TestCase
 {
     private const OWNER = 11;
-    private const AWSS = 12;
-    private const EMAD = 15;
+    private const COLLEAGUE = 12;
+    private const THIRD = 15;
 
     private PDO $pdo;
     private DocumentArtifactStore $store;
@@ -60,7 +60,7 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
     {
         $this->pdo = SchemaFromMigrations::make(true);
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery'), (2, 'Example Cafe', 'example-cafe')");
-        foreach ([self::OWNER => 'Amro Saleh', self::AWSS => 'Awss Haddad', self::EMAD => 'Emad Nasser'] as $id => $name) {
+        foreach ([self::OWNER => 'Sami Haddad', self::COLLEAGUE => 'Lina Nasser', self::THIRD => 'Omar Aziz'] as $id => $name) {
             $this->pdo->prepare("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
                                  VALUES (?, ?, 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")->execute([$id, $name]);
         }
@@ -180,15 +180,15 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
     {
         $quote = $this->raise(1, self::OWNER, 'Quote');
         $this->printed(1, $quote, '%PDF');
-        self::assertSame([], $this->files()->list(self::AWSS));
-        self::assertNull($this->files()->find(self::AWSS, $quote));
-        self::assertNull($this->files()->pdf(self::AWSS, $quote));
-        self::assertNull($this->files()->pdf(self::AWSS, 999));
+        self::assertSame([], $this->files()->list(self::COLLEAGUE));
+        self::assertNull($this->files()->find(self::COLLEAGUE, $quote));
+        self::assertNull($this->files()->pdf(self::COLLEAGUE, $quote));
+        self::assertNull($this->files()->pdf(self::COLLEAGUE, 999));
 
         // Somebody who may see everything here does.
         $this->may['1:12'][] = CorePermissions::DOCUMENTS_READ_ALL;
-        self::assertSame(['Quote'], self::titles($this->files()->list(self::AWSS)));
-        self::assertSame('%PDF', $this->files()->pdf(self::AWSS, $quote));
+        self::assertSame(['Quote'], self::titles($this->files()->list(self::COLLEAGUE)));
+        self::assertSame('%PDF', $this->files()->pdf(self::COLLEAGUE, $quote));
     }
 
     public function testWithoutThePermissionNotEvenTheirOwn(): void
@@ -205,10 +205,10 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
     {
         $quote = $this->raise(1, self::OWNER, 'Quote');
         $this->printed(1, $quote, '%PDF');
-        self::assertSame([], $this->files(2)->list(self::EMAD));
-        self::assertNull($this->files(2)->find(self::EMAD, $quote));
-        self::assertNull($this->files(2)->pdf(self::EMAD, $quote));
-        self::assertNull($this->files(1)->pdf(self::EMAD, $quote), 'and rights in one workspace are none in another');
+        self::assertSame([], $this->files(2)->list(self::THIRD));
+        self::assertNull($this->files(2)->find(self::THIRD, $quote));
+        self::assertNull($this->files(2)->pdf(self::THIRD, $quote));
+        self::assertNull($this->files(1)->pdf(self::THIRD, $quote), 'and rights in one workspace are none in another');
     }
 
     public function testSuspendedRemovedOrSwitchedOffTheyGetNothingAlsoFromAJobQueuedBefore(): void
@@ -246,7 +246,7 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
         $this->printed(1, $quote, '%PDF secret');
         $this->files()->list(self::OWNER);
         $this->files()->find(self::OWNER, $quote);
-        $this->files()->pdf(self::AWSS, $quote);
+        $this->files()->pdf(self::COLLEAGUE, $quote);
         self::assertSame([], $this->noted);
         $this->files()->pdf(self::OWNER, $quote);
         self::assertEquals([['documents.document.read_by_plugin', [
@@ -269,8 +269,8 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
         self::assertSame(['person', '[]'], [$other['actor_kind'], $other['metadata']], 'a caller can\'t name a plugin');
 
         $shown = (new AuditPresenter($this->pdo))->present([$row])[0];
-        self::assertSame(['plugin', 'Google Drive for Amro Saleh', 'Amro Saleh'], [$shown['actor']['kind'], $shown['actor']['name'], $shown['actor']['forPerson']]);
-        self::assertSame('Google Drive for Amro Saleh read a finished document', $shown['sentence']);
+        self::assertSame(['plugin', 'Google Drive for Sami Haddad', 'Sami Haddad'], [$shown['actor']['kind'], $shown['actor']['name'], $shown['actor']['forPerson']]);
+        self::assertSame('Google Drive for Sami Haddad read a finished document', $shown['sentence']);
     }
 
     public function testNamingAnAdministratorWhoNeverSwitchedItOnGivesNothing(): void
@@ -279,18 +279,18 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
         $this->printed(1, $quote, '%PDF');
         $this->may['1:12'][] = CorePermissions::DOCUMENTS_READ_ALL;
         $files = $this->files();
-        $files->switchOff(self::AWSS);
-        self::assertFalse($files->has(self::AWSS));
-        self::assertSame([], $files->list(self::AWSS), 'not even a title');
-        self::assertNull($files->find(self::AWSS, $quote));
-        self::assertNull($files->pdf(self::AWSS, $quote));
+        $files->switchOff(self::COLLEAGUE);
+        self::assertFalse($files->has(self::COLLEAGUE));
+        self::assertSame([], $files->list(self::COLLEAGUE), 'not even a title');
+        self::assertNull($files->find(self::COLLEAGUE, $quote));
+        self::assertNull($files->pdf(self::COLLEAGUE, $quote));
 
-        $this->switchOn($files, self::AWSS);
-        self::assertTrue($files->has(self::AWSS));
-        self::assertSame('%PDF', $files->pdf(self::AWSS, $quote));
-        self::assertSame([], $this->files(plugin: 'other')->list(self::AWSS), 'one plugin says nothing for another');
+        $this->switchOn($files, self::COLLEAGUE);
+        self::assertTrue($files->has(self::COLLEAGUE));
+        self::assertSame('%PDF', $files->pdf(self::COLLEAGUE, $quote));
+        self::assertSame([], $this->files(plugin: 'other')->list(self::COLLEAGUE), 'one plugin says nothing for another');
         $this->may['2:12'] = $this->may['1:12'];
-        self::assertFalse($this->files(2)->has(self::AWSS), 'nor one workspace for another');
+        self::assertFalse($this->files(2)->has(self::COLLEAGUE), 'nor one workspace for another');
     }
 
     public function testSwitchedOffBetweenTheListAndTheFileGivesNothing(): void
@@ -309,13 +309,13 @@ final class PersonDocumentsSdkRealEngineTest extends TestCase
         $files = $this->files();
         $files->switchOff(self::OWNER);
         $tries = [
-            'somebody else is signed in' => [Actor::person(self::AWSS), self::asks(self::OWNER)],
+            'somebody else is signed in' => [Actor::person(self::COLLEAGUE), self::asks(self::OWNER)],
             'an AI app' => [Actor::agent('claude', self::OWNER), self::asks(self::OWNER, Request::ACTOR_AGENT)],
             'an AI app, said to be a person' => [Actor::agent('claude', self::OWNER), self::asks(self::OWNER)],
             'an API key' => [Actor::person(self::OWNER), self::asks(self::OWNER, type: 'api_key')],
             'the plugin itself' => [Actor::plugin(self::OWNER, 'drive'), self::asks(self::OWNER)],
             'nobody' => [Actor::system(), self::asks(self::OWNER)],
-            'staff of another workspace' => [Actor::person(self::EMAD), self::asks(self::EMAD)],
+            'staff of another workspace' => [Actor::person(self::THIRD), self::asks(self::THIRD)],
             'a job' => [Actor::person(self::OWNER), self::asks(self::OWNER)],
         ];
         foreach ($tries as $who => [$actor, $request]) {
