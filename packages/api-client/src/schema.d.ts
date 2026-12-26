@@ -36436,7 +36436,7 @@ export interface components {
             shelf_life_days?: number | null;
             /** @description Selling price in the currency's minor units (cents, or fils with three decimals). */
             sale_price_minor?: number | null;
-            /** @description Usual buying price in the currency's minor units. */
+            /** @description Usual buying price in the currency's minor units. Without `purchases:read` it is null in every answer, and null or nothing here keeps the stored one. */
             purchase_price_minor?: number | null;
             /** @description The workspace's currency when left out and a price is set. */
             currency?: string | null;

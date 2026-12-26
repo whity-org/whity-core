@@ -216622,7 +216622,7 @@
                     "purchase_price_minor": {
                         "type": "integer",
                         "nullable": true,
-                        "description": "Usual buying price in the currency's minor units."
+                        "description": "Usual buying price in the currency's minor units. Without `purchases:read` it is null in every answer, and null or nothing here keeps the stored one."
                     },
                     "currency": {
                         "type": "string",

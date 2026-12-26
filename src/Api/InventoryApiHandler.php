@@ -97,7 +97,7 @@ final class InventoryApiHandler
 
     public function listItems(Request $request): Response
     {
-        return $this->run($request, 'items', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'items', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             $page = max(1, (int) ($q['page'] ?? 1));
             $perPage = min(self::MAX_PER_PAGE, max(1, (int) ($q['per_page'] ?? 50)));
@@ -109,7 +109,7 @@ final class InventoryApiHandler
             ], $perPage, ($page - 1) * $perPage);
 
             return Response::json([
-                'data' => $result['data'],
+                'data' => $this->worth($tenantId, $actor, $result['data']),
                 'pagination' => [
                     'page' => $page,
                     'perPage' => $perPage,
@@ -122,48 +122,54 @@ final class InventoryApiHandler
 
     public function lookupItem(Request $request): Response
     {
-        return $this->run($request, 'lookup', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'lookup', function (int $tenantId, ?int $actor) use ($request): Response {
             $code = self::query($request)['code'] ?? '';
             $hit = $this->items->lookup($tenantId, $code);
             if ($hit === null) {
                 return Response::error('No item has that barcode or SKU', 404);
             }
 
-            return Response::json(['data' => $hit]);
+            return Response::json(['data' => $this->worth($tenantId, $actor, $hit)]);
         });
     }
 
     public function createItem(Request $request): Response
     {
         return $this->run($request, 'create', function (int $tenantId, ?int $actor) use ($request): Response {
-            return Response::json(['data' => $this->items->create($tenantId, JsonBody::parsed($request), $actor, $this->permissions($tenantId, $actor))], 201);
+            return Response::json(['data' => $this->worth($tenantId, $actor, $this->items->create($tenantId, JsonBody::parsed($request), $actor, $this->permissions($tenantId, $actor)))], 201);
         });
     }
 
     /** @param array<string, string> $params */
     public function showItem(Request $request, array $params): Response
     {
-        return $this->run($request, 'show', fn (int $tenantId): Response => Response::json(['data' => $this->items->show($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'show', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->worth($tenantId, $actor, $this->items->show($tenantId, (int) $params['id']))]));
     }
 
     /** @param array<string, string> $params */
     public function updateItem(Request $request, array $params): Response
     {
         return $this->run($request, 'update', function (int $tenantId, ?int $actor) use ($request, $params): Response {
-            return Response::json(['data' => $this->items->update($tenantId, (int) $params['id'], JsonBody::parsed($request), $actor, $this->permissions($tenantId, $actor))]);
+            $can = $this->permissions($tenantId, $actor);
+            $body = JsonBody::parsed($request);
+            if (!$can(CorePermissions::PURCHASES_READ)) {
+                $body = $this->keepBuyingPrices($tenantId, (int) $params['id'], $body);
+            }
+
+            return Response::json(['data' => $this->worth($tenantId, $actor, $this->items->update($tenantId, (int) $params['id'], $body, $actor, $can))]);
         });
     }
 
     /** @param array<string, string> $params */
     public function archiveItem(Request $request, array $params): Response
     {
-        return $this->run($request, 'archive', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->items->archive($tenantId, (int) $params['id'], true, $actor)]));
+        return $this->run($request, 'archive', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->worth($tenantId, $actor, $this->items->archive($tenantId, (int) $params['id'], true, $actor))]));
     }
 
     /** @param array<string, string> $params */
     public function restoreItem(Request $request, array $params): Response
     {
-        return $this->run($request, 'restore', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->items->archive($tenantId, (int) $params['id'], false, $actor)]));
+        return $this->run($request, 'restore', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->worth($tenantId, $actor, $this->items->archive($tenantId, (int) $params['id'], false, $actor))]));
     }
 
     // ── places ──────────────────────────────────────────────────────────
@@ -725,8 +731,9 @@ final class InventoryApiHandler
     }
 
     /**
-     * What stock cost and is worth is the purchase orders' to say: null, at any
-     * depth, for somebody who may not read those (WHIT-2050).
+     * What stock cost and is worth, and what an item usually costs to buy, is
+     * the purchase orders' to say: null, at any depth, for somebody who may not
+     * read those (WHIT-2050, WHIT-2066).
      *
      * @param array<array-key, mixed> $data
      * @return array<array-key, mixed>
@@ -743,7 +750,7 @@ final class InventoryApiHandler
     private static function withoutWorth(array $data): array
     {
         foreach ($data as $key => $value) {
-            if ($key === 'unit_cost_minor' || $key === 'value_minor') {
+            if (in_array($key, ['unit_cost_minor', 'value_minor', 'purchase_price_minor'], true)) {
                 $data[$key] = null;
             } elseif (is_array($value)) {
                 $data[$key] = self::withoutWorth($value);
@@ -751,6 +758,31 @@ final class InventoryApiHandler
         }
 
         return $data;
+    }
+
+    /**
+     * Somebody who isn't shown the buying prices gets null for them, so an empty
+     * one they send back clears nothing: the stored price stays. A price they
+     * type counts.
+     *
+     * @param array<string, mixed> $body
+     * @return array<string, mixed>
+     */
+    private function keepBuyingPrices(int $tenantId, int $itemId, array $body): array
+    {
+        if (!isset($body['purchase_price_minor'])) {
+            unset($body['purchase_price_minor']);
+        }
+        if (is_array($body['variants'] ?? null)) {
+            $stored = array_column($this->items->show($tenantId, $itemId)['variants'], 'purchase_price_minor', 'id');
+            foreach ($body['variants'] as $i => $variant) {
+                if (is_array($variant) && !isset($variant['purchase_price_minor']) && is_int($variant['id'] ?? null)) {
+                    $body['variants'][$i]['purchase_price_minor'] = $stored[$variant['id']] ?? null;
+                }
+            }
+        }
+
+        return $body;
     }
 
     /** @return callable(string): bool */
