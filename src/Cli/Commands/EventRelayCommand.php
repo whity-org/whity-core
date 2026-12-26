@@ -71,6 +71,12 @@ final class EventRelayCommand implements CliCommand, CommandHelp
         };
     }
 
+    /** The connection wrapper a listener may use: reset after each one, so what it lost ends with it (WHIT-2088). */
+    public function resetAfterEach(Database $database): void
+    {
+        $this->database = $database;
+    }
+
     /**
      * Build the relay from the environment, the first time it is actually needed.
      */
@@ -173,10 +179,13 @@ final class EventRelayCommand implements CliCommand, CommandHelp
             } finally {
                 // #2575: reset DB session state and per-request in-memory state
                 // between events so aborted transactions or tenant state never leak.
-                if ($this->resetRequest !== null) {
-                    ($this->resetRequest)();
+                try {
+                    if ($this->resetRequest !== null) {
+                        ($this->resetRequest)();
+                    }
+                } finally {
+                    $this->database?->resetSessionState();
                 }
-                $this->database?->resetSessionState();
             }
 
             if ($ran) {

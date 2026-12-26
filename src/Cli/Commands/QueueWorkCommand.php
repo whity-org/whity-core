@@ -77,6 +77,12 @@ final class QueueWorkCommand implements CliCommand
     private ?int $connectionMaxAge = null;
     private ?Database $database = null;
 
+    /** The connection wrapper a job may use: reset after each one, so what it lost ends with it (WHIT-2088). */
+    public function resetAfterEach(Database $database): void
+    {
+        $this->database = $database;
+    }
+
     public function recycleAfterConnectionAge(?int $seconds): void
     {
         $this->connectionMaxAge = $seconds;

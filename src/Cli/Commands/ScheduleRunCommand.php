@@ -64,10 +64,17 @@ final class ScheduleRunCommand implements CliCommand
      * has run that long. Null: never, as when a test injects its own deps.
      */
     private ?int $connectionMaxAge = null;
+    private ?Database $database = null;
 
     public function recycleAfterConnectionAge(?int $seconds): void
     {
         $this->connectionMaxAge = $seconds;
+    }
+
+    /** The connection wrapper a tick may use: reset after each one, so what a tick lost ends with it (WHIT-2088). */
+    public function resetAfterEach(Database $database): void
+    {
+        $this->database = $database;
     }
 
     /**
@@ -96,6 +103,7 @@ final class ScheduleRunCommand implements CliCommand
         $this->logger = $logger ?? new NullLogger();
         if ($schedules === null || $queue === null || $store === null || $jobs === null) {
             $database = Database::connect();
+            $this->database = $database;
             $pdo = $database->getPdo();
             $this->connectionMaxAge = $database->getMaxLifetimeSeconds() > 0 ? $database->getMaxLifetimeSeconds() : null;
             $this->chatLaterDue ??= static fn (): bool => \Whity\Core\Chat\ChatLater::anythingDue($pdo);
@@ -139,7 +147,11 @@ final class ScheduleRunCommand implements CliCommand
                 $this->logger->info('[schedule:run] recycling (plugins changed)');
                 break;
             }
-            $this->tick($opts['lockTtl'], $opts['retention']);
+            try {
+                $this->tick($opts['lockTtl'], $opts['retention']);
+            } finally {
+                $this->database?->resetSessionState();
+            }
             // #2205: nothing resolved during one tick is trusted in the next.
             \Whity\Auth\RoleChecker::clearCache();
 
