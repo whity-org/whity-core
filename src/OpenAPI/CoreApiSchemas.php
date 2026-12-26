@@ -12581,7 +12581,8 @@ final class CoreApiSchemas
                 'more' => self::int() + ['description' => 'How many more have it.'],
                 'since' => self::str(true) + ['description' => 'When it got there (UTC).'],
                 'outcome' => ['type' => 'string', 'enum' => ['approved', 'rejected'], 'nullable' => true, 'description' => 'The last decision, once it is finished.'],
-            ], ['state', 'stage', 'position', 'people', 'more', 'since', 'outcome']),
+                'instead' => self::bool() + ['description' => 'With `with_author`: somebody else changes it, because whoever sent it has no access any more.'],
+            ], ['state', 'stage', 'position', 'people', 'more', 'since', 'outcome', 'instead']),
             'RouteWhereResponse' => self::dataEnvelope(self::object([
                 'next' => self::object([
                     'stage' => self::str(true),
@@ -12624,9 +12625,11 @@ final class CoreApiSchemas
                 'stuck' => self::object([
                     'step_id' => self::int(),
                     'stage' => self::str(true),
+                    'sent_back' => self::bool() + ['description' => 'Whether it waits for whoever sent it, to change it.'],
                     'can_move' => self::bool() + ['description' => 'Whether the caller may give it to somebody else.'],
                     'can_take_back' => self::bool() + ['description' => 'Whether the caller sent the document and may take it back with `taken_back`, which ends this route.'],
-                ], ['step_id', 'stage', 'can_move', 'can_take_back']) + ['nullable' => true, 'description' => 'The step nobody can answer, because everybody it waits for lost their access. Null while somebody can.'],
+                    'can_end' => self::bool() + ['description' => 'Whether the caller may end what was sent back.'],
+                ], ['step_id', 'stage', 'sent_back', 'can_move', 'can_take_back', 'can_end']) + ['nullable' => true, 'description' => 'The step nobody can answer, because everybody it waits for lost their access. Null while somebody can.'],
             ], ['next', 'return_to', 'now', 'take_back', 'sent', 'changed', 'return_asked', 'can_ask_return', 'stuck'])),
             'RouteMoveChoicesResponse' => self::dataEnvelope(self::object([
                 'step_id' => self::int(true) + ['description' => 'The step to move. Null when somebody can answer.'],
@@ -12639,6 +12642,8 @@ final class CoreApiSchemas
                 'reason' => self::str() + ['description' => 'Why. It stays on the trail.'],
             ], ['step_id', 'profile_id', 'reason']),
             'RouteMoveResponse' => self::dataEnvelope(self::object(['step_id' => self::int(), 'profile_id' => self::int()], ['step_id', 'profile_id'])),
+            'RouteEndRequest' => self::object(['reason' => self::str() + ['description' => 'Why. It stays on the trail.']], ['reason']),
+            'RouteEndResponse' => self::dataEnvelope(self::object(['ended' => self::bool()], ['ended'])),
             'RouteOpinionsResponse' => self::dataEnvelope(self::object([
                 'can_ask' => self::bool(),
                 'default_days' => self::int(),
@@ -21846,6 +21851,24 @@ final class CoreApiSchemas
                         200 => self::jsonResponse('Moved, and they were told', 'RouteMoveResponse'),
                         404 => self::errorResponse('Not found, or not visible to the caller'),
                         422 => self::errorResponse('Somebody can answer, the person can\'t take it, or no reason was given'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/routes/{routeId:\d+}/end',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'End what was sent back to somebody who is gone',
+                    'description' => 'Only while it waits for changes from whoever sent it, and they have no access any more. '
+                        . 'A form is withdrawn; a document stays and can be sent again. Same callers as giving a step to somebody.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteEndRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Ended', 'RouteEndResponse'),
+                        404 => self::errorResponse('Not found, or not visible to the caller'),
+                        422 => self::errorResponse('Somebody can answer it, or no reason was given'),
                     ] + self::authErrors(),
                 ],
             ],

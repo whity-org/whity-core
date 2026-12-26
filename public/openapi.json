@@ -151813,6 +151813,118 @@
                 }
             }
         },
+        "/api/v1/routes/{routeId}/end": {
+            "post": {
+                "operationId": "post_api_v1_routes_routeid_end",
+                "summary": "End what was sent back to somebody who is gone",
+                "tags": [
+                    "documents"
+                ],
+                "description": "Only while it waits for changes from whoever sent it, and they have no access any more. A form is withdrawn; a document stays and can be sent again. Same callers as giving a step to somebody.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RouteEndRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Ended",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteEndResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not visible to the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Somebody can answer it, or no reason was given",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/routes/{routeId}/files/{fileId}": {
             "get": {
                 "operationId": "get_api_v1_routes_routeid_files_fileid",
@@ -245084,6 +245196,37 @@
                     "changed_at"
                 ]
             },
+            "RouteEndRequest": {
+                "type": "object",
+                "properties": {
+                    "reason": {
+                        "type": "string",
+                        "description": "Why. It stays on the trail."
+                    }
+                },
+                "required": [
+                    "reason"
+                ]
+            },
+            "RouteEndResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "ended": {
+                                "type": "boolean"
+                            }
+                        },
+                        "required": [
+                            "ended"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "RouteFinalisation": {
                 "type": "object",
                 "properties": {
@@ -245289,6 +245432,10 @@
                         ],
                         "nullable": true,
                         "description": "The last decision, once it is finished."
+                    },
+                    "instead": {
+                        "type": "boolean",
+                        "description": "With `with_author`: somebody else changes it, because whoever sent it has no access any more."
                     }
                 },
                 "required": [
@@ -245298,7 +245445,8 @@
                     "people",
                     "more",
                     "since",
-                    "outcome"
+                    "outcome",
+                    "instead"
                 ]
             },
             "RouteOpinion": {
@@ -246505,6 +246653,10 @@
                                         "type": "string",
                                         "nullable": true
                                     },
+                                    "sent_back": {
+                                        "type": "boolean",
+                                        "description": "Whether it waits for whoever sent it, to change it."
+                                    },
                                     "can_move": {
                                         "type": "boolean",
                                         "description": "Whether the caller may give it to somebody else."
@@ -246512,13 +246664,19 @@
                                     "can_take_back": {
                                         "type": "boolean",
                                         "description": "Whether the caller sent the document and may take it back with `taken_back`, which ends this route."
+                                    },
+                                    "can_end": {
+                                        "type": "boolean",
+                                        "description": "Whether the caller may end what was sent back."
                                     }
                                 },
                                 "required": [
                                     "step_id",
                                     "stage",
+                                    "sent_back",
                                     "can_move",
-                                    "can_take_back"
+                                    "can_take_back",
+                                    "can_end"
                                 ],
                                 "nullable": true,
                                 "description": "The step nobody can answer, because everybody it waits for lost their access. Null while somebody can."

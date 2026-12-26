@@ -23,7 +23,7 @@ use Whity\Core\Privacy\PrivatePeople;
  *
  * Stateless — worker-safe.
  *
- * @phpstan-type Now array{state: string, stage: ?string, position: ?int, people: list<string>, more: int, since: ?string, outcome: ?string}
+ * @phpstan-type Now array{state: string, stage: ?string, position: ?int, people: list<string>, more: int, since: ?string, outcome: ?string, instead: bool}
  */
 final class RouteWhereabouts
 {
@@ -76,6 +76,7 @@ final class RouteWhereabouts
                     'more' => 0,
                     'since' => isset($last[$id]) ? (string) $last[$id]['occurred_at'] : null,
                     'outcome' => $withdrawn ? null : ($verdicts[$id] ?? null),
+                    'instead' => false,
                 ];
                 continue;
             }
@@ -96,6 +97,8 @@ final class RouteWhereabouts
                 'more' => max(0, count(array_unique(array_column($at, 'profile_id'))) - min(self::NAMES, count($names))),
                 'since' => min(array_map(static fn (array $row): string => (string) $row['since'], $at)),
                 'outcome' => null,
+                // WHIT-2132: back for changes, with somebody else than whoever sent it.
+                'instead' => $at[0]['role'] === RouteRecipientRepository::ROLE_AUTHOR && $at[0]['asked_by_event_id'] !== null,
             ];
         }
 
@@ -476,7 +479,7 @@ final class RouteWhereabouts
     {
         $marks = implode(', ', array_fill(0, count($routeIds), '?'));
         $stmt = $this->db->prepare(
-            "SELECT r.route_id, r.profile_id, r.role, s.label, s.position, COALESCE(a.occurred_at, e.occurred_at) AS since, p.display_name
+            "SELECT r.route_id, r.profile_id, r.role, r.asked_by_event_id, s.label, s.position, COALESCE(a.occurred_at, e.occurred_at) AS since, p.display_name
                FROM document_route_recipients r
                JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = r.tenant_id
                JOIN document_route_events e ON e.id = r.created_by_event_id AND e.tenant_id = r.tenant_id

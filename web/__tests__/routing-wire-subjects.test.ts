@@ -30,6 +30,11 @@ describe('routing items on subjects', () => {
     expect(routingHref(meta!)).toBe('/admin/routes/form_submission/42');
   });
 
+  it('opens their own answers for somebody it was sent back to', () => {
+    const meta = routingMeta(item({ ...base, arrived_by: 'sent_back', document_id: null, subject_type: 'form_submission', subject_id: 42, role: 'author' }));
+    expect(routingHref(meta!)).toBe('/forms/responses/42');
+  });
+
   it('keeps sending a document item to the document', () => {
     const meta = routingMeta(item({ ...base, document_id: 9, subject_type: 'document', subject_id: 9 }));
     expect(routingHref(meta!)).toBe('/admin/document-library/9?tab=routing');

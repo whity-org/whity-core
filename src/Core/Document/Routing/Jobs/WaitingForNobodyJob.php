@@ -51,15 +51,17 @@ final class WaitingForNobodyJob implements JobInterface
     {
         // A platform job over every workspace: each row carries its own tenant_id, and only that workspace is told
         $stmt = $this->db->prepare(
-            "SELECT r.tenant_id, r.route_id, r.step_id, r.created_by_event_id, dr.subject_type, dr.subject_id, dr.title, st.label, st.rule_kind
+            "SELECT r.tenant_id, r.route_id, r.step_id, r.created_by_event_id, r.role, dr.subject_type, dr.subject_id, dr.title, st.label, st.rule_kind,
+                    MAX(CASE WHEN r.document_id IS NOT NULL AND (fs.id IS NOT NULL OR EXISTS (SELECT 1 FROM form_submissions made WHERE made.tenant_id = r.tenant_id AND made.document_id = r.document_id))
+                             THEN 1 ELSE 0 END) AS form_document
                FROM document_route_recipients r
                JOIN document_routes dr ON dr.id = r.route_id AND dr.tenant_id = r.tenant_id
                JOIN document_route_steps st ON st.id = r.step_id AND st.tenant_id = r.tenant_id
                LEFT JOIN documents d ON d.id = r.document_id AND d.tenant_id = r.tenant_id
                LEFT JOIN form_submissions fs ON dr.subject_type = 'form_submission' AND fs.id = dr.subject_id AND fs.tenant_id = r.tenant_id
-              WHERE r.role = :role AND r.closed_by_event_id IS NULL AND dr.superseded_by_route_id IS NULL
+              WHERE r.closed_by_event_id IS NULL AND dr.superseded_by_route_id IS NULL
                 AND d.withdrawn_at IS NULL AND fs.withdrawn_at IS NULL
-              GROUP BY r.tenant_id, r.route_id, r.step_id, r.created_by_event_id, dr.subject_type, dr.subject_id, dr.title, st.label, st.rule_kind
+              GROUP BY r.tenant_id, r.route_id, r.step_id, r.created_by_event_id, r.role, dr.subject_type, dr.subject_id, dr.title, st.label, st.rule_kind
              HAVING MAX(CASE WHEN EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
                                            WHERE m.tenant_id = r.tenant_id AND m.profile_id = r.profile_id AND m.status = 'active')
                              THEN 1 ELSE 0 END) = 0
@@ -70,7 +72,6 @@ final class WaitingForNobodyJob implements JobInterface
         $handed = 0;
         $skip = 0;
         while (true) {
-            $stmt->bindValue(':role', RouteRecipientRepository::ROLE_STEP);
             $stmt->bindValue(':page', $this->page, PDO::PARAM_INT);
             $stmt->bindValue(':skip', $skip, PDO::PARAM_INT);
             $stmt->execute();
@@ -89,7 +90,8 @@ final class WaitingForNobodyJob implements JobInterface
     /** @param array<string, mixed> $row */
     private function askAgain(array $row): bool
     {
-        if ($this->router === null || $this->routes === null || $row['rule_kind'] === RoutingRuleRegistry::KIND_EXPLICIT) {
+        if ($this->router === null || $this->routes === null || $row['rule_kind'] === RoutingRuleRegistry::KIND_EXPLICIT
+            || $row['role'] !== RouteRecipientRepository::ROLE_STEP) {
             return false;
         }
         $tenantId = (int) $row['tenant_id'];
@@ -126,6 +128,8 @@ final class WaitingForNobodyJob implements JobInterface
                     trim((string) ($row['label'] ?? '')),
                     true,
                     $row['rule_kind'] === RoutingRuleRegistry::KIND_EXPLICIT,
+                    $row['role'] === RouteRecipientRepository::ROLE_AUTHOR,
+                    (int) $row['form_document'] === 1,
                 );
             } catch (Throwable $e) {
                 ScrubbedErrorLog::failure('[routing] telling administrators that a step has nobody failed', $e);

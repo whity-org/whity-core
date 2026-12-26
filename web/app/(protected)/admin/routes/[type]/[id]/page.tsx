@@ -368,7 +368,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                     title={
                       <span className="font-sans">
                         {entry.action === 'handed_on'
-                          ? handedOnText(t, preferArabic, (entry.asked_profile_ids ?? []).map(nameOf), entry.note !== null)
+                          ? handedOnText(t, preferArabic, (entry.asked_profile_ids ?? []).map(nameOf), entry.note !== null, entry.to_author)
                           : trailWord(t, entry, view.routes.some((other) => other.superseded_by_route_id === route.id))}
                         {entry.verdict !== null && (
                           <Badge variant={entry.verdict === 'approved' ? 'success' : 'secondary'} className="ms-2">

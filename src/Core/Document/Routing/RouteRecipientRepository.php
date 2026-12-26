@@ -1061,7 +1061,9 @@ final class RouteRecipientRepository
      * The steps this route waits at with nobody left who can answer (WHIT-2118),
      * each with the send that opened it.
      *
-     * @return list<array{step_id: int, cohort_event_id: int, rule_kind: string, label: string}>
+     * `sent_back` when it waits for whoever sent it, for changes (WHIT-2132).
+     *
+     * @return list<array{step_id: int, cohort_event_id: int, rule_kind: string, label: string, sent_back: bool}>
      */
     public function stuckSteps(int $tenantId, int $routeId): array
     {
@@ -1071,6 +1073,7 @@ final class RouteRecipientRepository
                 'cohort_event_id' => $one['cohort_event_id'],
                 'rule_kind' => $one['rule_kind'],
                 'label' => $one['label'],
+                'sent_back' => $one['sent_back'],
             ],
             array_filter($this->openSteps($tenantId, $routeId), static fn (array $one): bool => !$one['waits']),
         ));
@@ -1085,10 +1088,9 @@ final class RouteRecipientRepository
     }
 
     /**
-     * Where the route is open, and whether it waits for somebody there: an active
-     * person, or the author it was sent back to.
+     * Where the route is open, and whether an active person holds it there.
      *
-     * @return array<string, array{step_id: int, cohort_event_id: int, rule_kind: string, label: string, waits: bool}>
+     * @return array<string, array{step_id: int, cohort_event_id: int, rule_kind: string, label: string, sent_back: bool, waits: bool}>
      */
     private function openSteps(int $tenantId, int $routeId): array
     {
@@ -1112,7 +1114,8 @@ final class RouteRecipientRepository
                 'cohort_event_id' => (int) $row['created_by_event_id'],
                 'rule_kind' => (string) $row['rule_kind'],
                 'label' => trim((string) ($row['label'] ?? '')),
-                'waits' => ($out[$key]['waits'] ?? false) || (int) $row['there'] === 1 || $row['role'] === self::ROLE_AUTHOR,
+                'sent_back' => $row['role'] === self::ROLE_AUTHOR,
+                'waits' => ($out[$key]['waits'] ?? false) || (int) $row['there'] === 1,
             ];
         }
 

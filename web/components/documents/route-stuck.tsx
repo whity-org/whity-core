@@ -4,6 +4,7 @@
  * A step nobody can answer any more (WHIT-2118): everybody it waits for lost
  * their access. Whity asks the step's own rule again every hour; what is left is
  * for an administrator to give to somebody, or for the sender to take back.
+ * What was sent back to a sender who is gone can also be ended (WHIT-2132).
  */
 
 import { useEffect, useId, useState } from 'react';
@@ -27,10 +28,11 @@ export function RouteStuck({ routeId, where, onChanged }: { routeId: number; whe
   const t = useTranslation('documents');
   const takeBack = useTakeBack();
   const [moving, setMoving] = useState(false);
+  const [ending, setEnding] = useState(false);
   const [busy, setBusy] = useState(false);
   // An older server sends nothing about it.
   const stuck = where?.stuck ?? null;
-  if (stuck === null || (!stuck.can_move && !stuck.can_take_back)) return null;
+  if (stuck === null || (!stuck.can_move && !stuck.can_take_back && !stuck.can_end)) return null;
   const mayTakeBack = stuck.can_take_back && where?.take_back?.can !== true;
 
   async function back() {
@@ -45,10 +47,14 @@ export function RouteStuck({ routeId, where, onChanged }: { routeId: number; whe
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-border p-3" data-slot="route-stuck">
       <div className="min-w-0 flex-1 basis-60 space-y-1" role="status">
         <p className="text-sm font-medium">
-          {stuck.stage === null ? t('where.noOneLeft', 'Nobody can answer this now') : t('where.noOneLeftAt', 'Nobody can do "{step}" now', { step: stuck.stage })}
+          {stuck.sent_back ? t('where.senderGone', 'Whoever sent this can’t change it now') : stuck.stage === null ? t('where.noOneLeft', 'Nobody can answer this now') : t('where.noOneLeftAt', 'Nobody can do "{step}" now', { step: stuck.stage })}
         </p>
         <p className="text-xs text-muted-foreground">
-          {stuck.can_move
+          {stuck.sent_back
+            ? stuck.can_move
+              ? t('where.senderGone.form', 'It was sent back to them, and they have no access any more. Somebody else can change it and send it again, or you can end it.')
+              : t('where.senderGone.document', 'It was sent back to them, and they have no access any more. End it here; the document stays, and can be sent again.')
+            : stuck.can_move
             ? t('where.noOneLeft.move', 'Everybody it waits for has lost their access. What was already decided stays.')
             : t('where.noOneLeft.sender', 'Administrators were told. You can wait, or take it back and send it again.')}
         </p>
@@ -59,18 +65,106 @@ export function RouteStuck({ routeId, where, onChanged }: { routeId: number; whe
             {t('where.move', 'Move it to somebody')}
           </Button>
         )}
+        {stuck.can_end && (
+          <Button variant="outline" className="max-sm:h-12" disabled={busy} onClick={() => setEnding(true)}>
+            {t('where.end', 'End it')}
+          </Button>
+        )}
         {mayTakeBack && (
           <Button variant="outline" className="max-sm:h-12" loading={busy} disabled={busy} onClick={() => void back()}>
             {t('where.takeBack', 'Take it back')}
           </Button>
         )}
       </div>
-      {moving && <MoveTo routeId={routeId} stepId={stuck.step_id} onClose={() => setMoving(false)} onChanged={onChanged} />}
+      {moving && <MoveTo routeId={routeId} stepId={stuck.step_id} toChange={stuck.sent_back} onClose={() => setMoving(false)} onChanged={onChanged} />}
+      {ending && <EndIt routeId={routeId} withdraws={stuck.can_move} onClose={() => setEnding(false)} onChanged={onChanged} />}
     </div>
   );
 }
 
-function MoveTo({ routeId, stepId, onClose, onChanged }: { routeId: number; stepId: number; onClose: () => void; onChanged: () => void }) {
+/** Ending what nobody is left to change. A form is withdrawn; a document stays. */
+function EndIt({ routeId, withdraws, onClose, onChanged }: { routeId: number; withdraws: boolean; onClose: () => void; onChanged: () => void }) {
+  const t = useTranslation('documents');
+  const arabic = useFormattingLocale() === 'ar';
+  const { addToast } = useToast();
+  const id = useId();
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+
+  async function end() {
+    setBusy(true);
+    setRefusal(null);
+    try {
+      const { response, error } = await api.POST('/api/v1/routes/{routeId}/end', { params: { path: { routeId } }, body: { reason: reason.trim() } });
+      if (!response.ok) {
+        const said = (error as { error?: unknown } | null | undefined)?.error;
+        setRefusal(!arabic && typeof said === 'string' && said !== '' ? said : t('where.end.refused', 'It can’t be ended now. Somebody may have it already: close this and look again.'));
+        return;
+      }
+      addToast(t('where.end.done', 'It was ended.'), 'success');
+      onClose();
+      onChanged();
+    } catch {
+      setRefusal(t('where.end.failed', 'It could not be ended. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function close() {
+    onClose();
+    if (refusal !== null) onChanged();
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && close()}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" data-slot="route-end">
+        <DialogHeader>
+          <DialogTitle>{t('where.end.title', 'End this?')}</DialogTitle>
+          <DialogDescription>
+            {withdraws
+              ? t('where.end.form', 'Nobody decides on it any more, and this can’t be undone. What was sent stays on record as withdrawn, with your name and the reason.')
+              : t('where.end.document', 'Nobody decides on it any more. The document stays, and can be sent again. Your name and the reason stay on record.')}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-1">
+          <label htmlFor={`${id}-reason`} className="text-sm font-medium">
+            {t('where.move.reason', 'Why')}
+          </label>
+          <Textarea id={`${id}-reason`} dir="auto" rows={3} maxLength={MAX_REASON} value={reason} onChange={(event) => setReason(event.target.value)} />
+        </div>
+        {refusal !== null && (
+          <p className="text-sm text-error-text" role="alert">
+            {refusal}
+          </p>
+        )}
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>
+            {t('subject.cancel', 'Cancel')}
+          </Button>
+          <Button variant="destructive" loading={busy} disabled={busy || reason.trim() === ''} onClick={() => void end()}>
+            {t('where.end', 'End it')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function MoveTo({
+  routeId,
+  stepId,
+  toChange,
+  onClose,
+  onChanged,
+}: {
+  routeId: number;
+  stepId: number;
+  toChange: boolean;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
   const t = useTranslation('documents');
   const arabic = useFormattingLocale() === 'ar';
   const { addToast } = useToast();
@@ -145,7 +239,11 @@ function MoveTo({ routeId, stepId, onClose, onChanged }: { routeId: number; step
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" data-slot="route-move-to">
         <DialogHeader>
           <DialogTitle>{t('where.move', 'Move it to somebody')}</DialogTitle>
-          <DialogDescription>{t('where.move.body', 'They decide this step instead, and can read everything on it. Your name and the reason stay on record.')}</DialogDescription>
+          <DialogDescription>
+            {toChange
+              ? t('where.move.change', 'They can read and change all the answers, and send it again. The record shows who wrote what, your name and the reason.')
+              : t('where.move.body', 'They decide this step instead, and can read everything on it. Your name and the reason stay on record.')}
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
@@ -210,9 +308,11 @@ export function handedOnText(
   t: (key: string, fallback?: string, vars?: Record<string, string | number>) => string,
   arabic: boolean,
   names: string[],
-  byPerson: boolean
+  byPerson: boolean,
+  toChange = false
 ): string {
   const who = names.length === 0 ? t('where.somebody', 'Somebody') : names.join(arabic ? '، ' : ', ');
+  if (toChange) return t('record.trail.action.givenToChange', 'Given to {names} to change, because whoever sent it has no access any more', { names: who });
   return byPerson
     ? t('record.trail.action.movedTo', 'Moved to {names}, because nobody at this step could answer', { names: who })
     : t('record.trail.action.askedInstead', 'Asked {names}, because nobody at this step could answer', { names: who });

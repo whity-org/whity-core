@@ -2622,6 +2622,10 @@
     "en": "Give a step nobody can answer to somebody",
     "ar": "إعطاء خطوة لا يستطيع أحد الرد عليها لشخص آخر"
   },
+  "post_api_routes_routeid_end": {
+    "en": "End what was sent back to somebody who is gone",
+    "ar": "إنهاء ما أُعيد إلى شخص لم يعد موجودًا"
+  },
   "post_api_saved_blocks": {
     "en": "Save blocks as one saved block",
     "ar": "حفظ كتل ككتلة محفوظة واحدة"

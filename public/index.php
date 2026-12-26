@@ -5710,6 +5710,8 @@ $routesHandler = new \Whity\Api\RoutesApiHandler(
     $routeOpinions,
     new \Whity\Core\Document\RouteTemplate\GuidedReview($routeTemplateRepository),
     $routeCertificates,
+    $auditLogger,
+    $hookManager,
 );
 $router->register('GET',  '/api/routes',                                        [$routesHandler, 'bySubject'], null);
 $router->register('POST', '/api/routes/{routeId:\d+}/actions',                  [$routesHandler, 'act'],       null);
@@ -5718,6 +5720,8 @@ $router->register('GET',  '/api/routes/{routeId:\d+}/where',                    
 // WHIT-2118: an administrator gives a step nobody can answer to somebody. The handler checks who may.
 $router->register('GET',  '/api/routes/{routeId:\d+}/move-to',                  [$routesHandler, 'moveChoices'], null);
 $router->register('POST', '/api/routes/{routeId:\d+}/move-to',                  [$routesHandler, 'moveTo'],    null);
+// WHIT-2132: or ends what was sent back to somebody who is gone.
+$router->register('POST', '/api/routes/{routeId:\d+}/end',                      [$routesHandler, 'end'],       null);
 $guidedReviewEmail->subscribe($hookManager);
 // Subscribed further down, beside the other emails of a form.
 $formSentBackEmail = new \Whity\Core\Form\FormSentBackEmail($db->getPdo(), $profileEmailRepository, $brandedEmailSender, $frontendUrls->base(), $guidedReviewEmail);

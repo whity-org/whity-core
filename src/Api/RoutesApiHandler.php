@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use PDO;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Document\DocumentPeople;
 use Whity\Core\Document\DocumentRepository;
@@ -34,13 +35,18 @@ use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
 use Whity\Core\Document\Routing\RouteWhereabouts;
 use Whity\Core\Document\Routing\RoutingPresenter;
 use Whity\Core\Document\Routing\RoutingRejectedException;
+use Whity\Core\Form\FormRepository;
+use Whity\Core\Form\FormSubmissionRepository;
 use Whity\Core\Form\FormSubmissionRouteSubject;
+use Whity\Core\Form\SubmissionEvents;
+use Whity\Core\Hooks\HookManager;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\ScopedPermissionSet;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\WorkspaceOwners;
+use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Routing\ResolvedRecipient;
 
 /**
@@ -54,6 +60,7 @@ use Whity\Sdk\Routing\ResolvedRecipient;
  *                                                      it now, taking it back (WHIT-1856)
  *   GET  /api/v1/routes/{routeId}/move-to              who a step nobody can answer may go to (WHIT-2118)
  *   POST /api/v1/routes/{routeId}/move-to              an administrator gives it to one of them
+ *   POST /api/v1/routes/{routeId}/end                  or ends what was sent back to somebody who is gone (WHIT-2132)
  *   GET  /api/v1/routes/{routeId}/files/{fileId}       a file on the subject
  *   GET  /api/v1/routes/{routeId}/final-document       the PDF its finalise step made (WHIT-921)
  *   POST /api/v1/routes/{routeId}/final-document/retry another try at it
@@ -100,6 +107,8 @@ final class RoutesApiHandler
         private readonly ?GuidedReview $guided = null,
         // WHIT-1866: certificates signed by hand.
         private readonly ?RouteCertificates $certificate = null,
+        private readonly ?AuditLoggerInterface $audit = null,
+        private readonly ?HookManager $hooks = null,
     ) {
     }
 
@@ -215,9 +224,7 @@ final class RoutesApiHandler
                 // Whether this route can send it back to anybody: a route with a
                 // document sends back to the document's author, one without to
                 // the subject's (nobody, for an anonymous submission).
-                'can_send_back' => ($route['document_id'] !== null
-                    ? $this->subjects->get(DocumentRouteSubject::TYPE)?->author($tenantId, (int) $route['document_id'])
-                    : $provider?->author($tenantId, $subjectId)) !== null,
+                'can_send_back' => $this->router->sendsBackTo($tenantId, $route) !== null,
                 // WHIT-921: what the finalise step did, the engine's own act.
                 'finalisation' => self::withRetry(
                     RoutingPresenter::finalisation($this->finalisations?->findForRoute($tenantId, $routeId)),
@@ -416,17 +423,25 @@ final class RoutesApiHandler
      * (WHIT-2118). Null while somebody can.
      *
      * @param array<string, mixed> $route
-     * @return array{step_id: int, stage: ?string, can_move: bool, can_take_back: bool}|null
+     * @return array{step_id: int, stage: ?string, sent_back: bool, can_move: bool, can_take_back: bool, can_end: bool}|null
      */
     private function stuck(Request $request, int $tenantId, int $callerId, array $route): ?array
     {
         $step = $this->recipients->stuckSteps($tenantId, (int) $route['id'])[0] ?? null;
 
-        return $step === null ? null : [
+        if ($step === null) {
+            return null;
+        }
+        $mayMove = $this->mayMove($request, $tenantId, $callerId, $route);
+
+        return [
             'step_id' => $step['step_id'],
             'stage' => $step['label'] !== '' ? $step['label'] : null,
-            'can_move' => $this->mayMove($request, $tenantId, $callerId, $route),
+            // Back with whoever sent it, for changes (WHIT-2132). Only a form can be changed by somebody else.
+            'sent_back' => $step['sent_back'],
+            'can_move' => $mayMove && (!$step['sent_back'] || $route['document_id'] === null),
             'can_take_back' => $this->router->mayTakeBackStuck($tenantId, $callerId, $route),
+            'can_end' => $mayMove && $this->router->mayEndSentBack($tenantId, $route),
         ];
     }
 
@@ -497,8 +512,10 @@ final class RoutesApiHandler
             $stmt->execute([':tenant_id' => $tenantId]);
             $names = (new DocumentPeople($this->db))->names($tenantId, array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN))));
             asort($names, SORT_NATURAL | SORT_FLAG_CASE);
+            $deciders = $step['sent_back'] ? $this->router->askedToDecide($tenantId, $route) : [];
             foreach ($names as $id => $name) {
-                if (($q !== '' && !str_contains(mb_strtolower($name), $q)) || !$this->router->mayTakeOver($tenantId, $route, $step['step_id'], $step['cohort_event_id'], $id)) {
+                if (in_array($id, $deciders, true) || ($q !== '' && !str_contains(mb_strtolower($name), $q)) || !$this->router->mayTakeOver($tenantId, $route, $step['step_id'], $step['cohort_event_id'], $id)
+                    || ($step['sent_back'] && !$this->mayOpenForm($tenantId, $route, $id))) {
                     continue;
                 }
                 if (count($people) === self::MOVE_TO) {
@@ -534,6 +551,10 @@ final class RoutesApiHandler
         if (mb_strlen($reason) > DocumentRoutingApiHandler::MAX_NOTE_LENGTH) {
             return Response::error('The reason is too long.', 422, ['field' => 'reason']);
         }
+        $step = $this->recipients->stuckSteps($tenantId, (int) $route['id'])[0] ?? null;
+        if (($step['sent_back'] ?? false) && !$this->mayOpenForm($tenantId, $route, $profileId)) {
+            return Response::error('They may not fill in this form, so they can’t change it. Choose somebody else.', 422, ['field' => 'profile_id']);
+        }
         try {
             $this->router->moveTo($tenantId, $callerId, $route, $stepId, $profileId, $reason);
         } catch (RoutingRejectedException $e) {
@@ -541,6 +562,68 @@ final class RoutesApiHandler
         }
 
         return Response::json(['data' => ['step_id' => $stepId, 'profile_id' => $profileId]]);
+    }
+
+    /**
+     * Whether this person could open the form to change its answers (WHIT-2132).
+     *
+     * @param array<string, mixed> $route
+     */
+    private function mayOpenForm(int $tenantId, array $route, int $profileId): bool
+    {
+        $submission = $this->submissionRows()->find($tenantId, (int) $route['subject_id']);
+        if ($submission === null) {
+            return false;
+        }
+        $form = (new FormRepository($this->db))->find($tenantId, (int) $submission['form_id']);
+
+        return $form !== null && ($this->roleChecker->hasPermissionForProfile($profileId, CorePermissions::FORMS_SUBMIT, $tenantId)
+            || MemberFormsApiHandler::openToSignedIn($form));
+    }
+
+    private function submissionRows(): FormSubmissionRepository
+    {
+        return new FormSubmissionRepository($this->db);
+    }
+
+    /**
+     * POST /api/v1/routes/{routeId}/end {reason} — end what was sent back to
+     * somebody who has no access any more (WHIT-2132).
+     *
+     * @param array<string, string> $params
+     */
+    public function end(Request $request, array $params): Response
+    {
+        $resolved = $this->movable($request, $params);
+        if ($resolved instanceof Response) {
+            return $resolved;
+        }
+        [$tenantId, $callerId, $route] = $resolved;
+        $body = json_decode($request->getBody(), true);
+        $reason = is_array($body) && is_string($body['reason'] ?? null) ? trim($body['reason']) : '';
+        if (mb_strlen($reason) > DocumentRoutingApiHandler::MAX_NOTE_LENGTH) {
+            return Response::error('The reason is too long.', 422, ['field' => 'reason']);
+        }
+        $form = $route['subject_type'] === FormSubmissionRouteSubject::TYPE;
+        $id = (int) $route['subject_id'];
+        try {
+            $this->router->endSentBack($tenantId, $callerId, $route, $reason, fn (): bool => $this->submissionRows()->markEnded($tenantId, $id, $callerId));
+        } catch (RoutingRejectedException $e) {
+            return RoutingPresenter::refused($e);
+        }
+        if ($form) {
+            $this->audit?->record('forms.submission_withdrawn', [
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $callerId,
+                'target_type' => 'form_submission',
+                'target_id' => $id,
+                'metadata' => ['profile_id' => $callerId, 'route_id' => (int) $route['id'], 'sender_gone' => true],
+            ]);
+            $formId = (int) ($this->submissionRows()->find($tenantId, $id)['form_id'] ?? 0);
+            SubmissionEvents::announce($this->hooks, Events::SUBMISSION_WITHDRAWN, $tenantId, $id, $formId, $callerId);
+        }
+
+        return Response::json(['data' => ['ended' => true]]);
     }
 
     /**

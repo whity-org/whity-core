@@ -21427,6 +21427,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{routeId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End what was sent back to somebody who is gone
+         * @description Only while it waits for changes from whoever sent it, and they have no access any more. A form is withdrawn; a document stays and can be sent again. Same callers as giving a step to somebody.
+         */
+        post: operations["post_api_v1_routes_routeid_end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{routeId}/files/{fileId}": {
         parameters: {
             query?: never;
@@ -44764,6 +44784,15 @@ export interface components {
             error: string;
             changed_at: string;
         };
+        RouteEndRequest: {
+            /** @description Why. It stays on the trail. */
+            reason: string;
+        };
+        RouteEndResponse: {
+            data: {
+                ended: boolean;
+            };
+        };
         RouteFinalisation: {
             step_id: number;
             /**
@@ -44830,6 +44859,8 @@ export interface components {
              * @enum {string|null}
              */
             outcome: "approved" | "rejected" | null;
+            /** @description With `with_author`: somebody else changes it, because whoever sent it has no access any more. */
+            instead: boolean;
         };
         RouteOpinion: {
             id: number;
@@ -45178,10 +45209,14 @@ export interface components {
                 stuck: {
                     step_id: number;
                     stage: string | null;
+                    /** @description Whether it waits for whoever sent it, to change it. */
+                    sent_back: boolean;
                     /** @description Whether the caller may give it to somebody else. */
                     can_move: boolean;
                     /** @description Whether the caller sent the document and may take it back with `taken_back`, which ends this route. */
                     can_take_back: boolean;
+                    /** @description Whether the caller may end what was sent back. */
+                    can_end: boolean;
                 } | null;
             };
         };
@@ -163327,6 +163362,95 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_end: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteEndRequest"];
+            };
+        };
+        responses: {
+            /** @description Ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteEndResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Somebody can answer it, or no reason was given */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
