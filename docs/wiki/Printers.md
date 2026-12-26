@@ -45,6 +45,7 @@ A program prints labels with `POST /api/v1/printing/labels`. It describes them a
 - Lengths are in millimetres from the top left. A part that goes over the edge is refused.
 - Parts: `text` (one line, made smaller to fit), `barcode` (`code128` or `ean13`), `qr`, `picture` (a PNG in base64), `fill` (a black bar) and `box`.
 - `start` is the left for English and the right for Arabic.
+- Leave about 2 mm of white around a QR code. A barcode keeps its own white inside its place, and one that is too long for its place is refused.
 - The size must be the one the printer is set up for. Nothing is scaled.
 - The most copies counts every label that comes out: 20 different labels, 3 of each, are 60.
 
