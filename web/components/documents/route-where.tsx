@@ -154,12 +154,12 @@ export function useChangedSince(): (status: number, body: unknown) => string | n
         return typeof step === 'string' && step !== ''
           ? t(
               'where.stuckAt',
-              'Nobody can do "{step}" now. Ask an administrator to give somebody this role, then try again. Somebody who was invited has to accept first.',
+              'Nobody can do "{step}" now. Ask an administrator to give somebody this role, or to choose somebody else for it on the route, then try again. Somebody who was invited has to accept first.',
               { step }
             )
           : t(
               'where.stuckNext',
-              'Nobody can do the next step now. Ask an administrator to give somebody this role, then try again. Somebody who was invited has to accept first.'
+              'Nobody can do the next step now. Ask an administrator to give somebody this role, or to choose somebody else for it on the route, then try again. Somebody who was invited has to accept first.'
             );
       }
       return status === 409 && typeof at === 'string' ? t('where.changedSince', 'This was changed at {when}. Look at it first.', { when: dateTime(at) ?? '' }) : null;
