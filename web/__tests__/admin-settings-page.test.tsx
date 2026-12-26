@@ -114,7 +114,7 @@ const EFFECTIVE = {
 
 const REGISTRY = [
   { key: 'site_name', type: 'string', default: 'Whity' },
-  { key: 'timezone', type: 'string', default: 'UTC' },
+  { key: 'timezone', type: 'string', default: 'UTC', levantMonthZones: ['Asia/Amman'] },
   { key: 'locale', type: 'string', default: 'en' },
   { key: 'support_email', type: 'string', default: '' },
   { key: 'ui.hide_dates', type: 'bool', default: 'false' },
@@ -215,6 +215,20 @@ describe('AdminSettingsPage (General) — RBAC gating', () => {
     expect(screen.getByLabelText(/^main language$/i)).toBeInTheDocument();
     // The product name (site_name) is on Branding with the logo and colour.
     expect(document.getElementById('tenant-site_name')).not.toBeInTheDocument();
+  });
+
+  it('says beside the time zone which Arabic month names it brings (WHIT-1837)', async () => {
+    grant('settings:read');
+    const { unmount } = render(<AdminSettingsPage />);
+    expect(await screen.findByTestId('tenant-timezone-months')).toHaveTextContent(/^Arabic month names follow this:.*يناير، فبراير … ديسمبر/);
+    unmount();
+
+    const usual = mockApiGet.getMockImplementation() as (path: string) => unknown;
+    const amman = settingsResponse();
+    amman.data.data.effective = { ...EFFECTIVE, timezone: 'Asia/Amman' };
+    mockApiGet.mockImplementation((path: string) => (path === '/api/v1/settings' ? Promise.resolve(amman) : usual(path)));
+    render(<AdminSettingsPage />);
+    expect(await screen.findByTestId('tenant-timezone-months')).toHaveTextContent('كانون الثاني، شباط … كانون الأول');
   });
 
   it('saves the main language with the rest of the tenant form', async () => {
@@ -566,6 +580,53 @@ describe('AdminSettingsPage — save flow', () => {
       const getCalls = mockApiGet.mock.calls.filter((c) => c[0] === '/api/v1/settings');
       expect(getCalls.length).toBeGreaterThanOrEqual(2);
     });
+  });
+
+  // WHIT-2114: a plugin warns about its own setting; nothing is saved until the person confirms.
+  it('shows a plugin\'s warning and saves again with the key confirmed', async () => {
+    grant('settings:read', 'settings:write');
+    mockApiPatch
+      .mockResolvedValueOnce({
+        data: undefined,
+        error: {
+          error: 'Confirm this change first.',
+          confirm_needed: [{ key: 'support_email', message: 'Stored amounts keep their currency.' }],
+        },
+      })
+      .mockResolvedValueOnce({ data: { data: EFFECTIVE }, error: undefined });
+    render(<AdminSettingsPage />);
+    const supportEmail = await screen.findByLabelText(/^support email$/i);
+
+    fireEvent.change(supportEmail, { target: { value: 'help@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /save tenant settings/i }));
+
+    expect(await screen.findByText('Stored amounts keep their currency.')).toBeInTheDocument();
+    expect(addToast).not.toHaveBeenCalledWith(expect.any(String), 'error');
+    expect(mockApiPatch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /save the change/i }));
+
+    await waitFor(() => expect(mockApiPatch).toHaveBeenCalledTimes(2));
+    expect(mockApiPatch.mock.calls[1][1].body).toEqual(
+      expect.objectContaining({ confirm: ['support_email'], settings: expect.objectContaining({ support_email: 'help@example.com' }) })
+    );
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.any(String), 'success'));
+  });
+
+  it('shows a plugin\'s refusal in its own words and saves nothing', async () => {
+    grant('settings:read', 'settings:write');
+    mockApiPatch.mockResolvedValueOnce({
+      data: undefined,
+      error: { error: 'This change was not saved.', details: { support_email: 'Clear the limits first.' } },
+    });
+    render(<AdminSettingsPage />);
+    const supportEmail = await screen.findByLabelText(/^support email$/i);
+
+    fireEvent.change(supportEmail, { target: { value: 'help@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /save tenant settings/i }));
+
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('Clear the limits first.'), 'error'));
+    expect(screen.queryByRole('button', { name: /save the change/i })).not.toBeInTheDocument();
   });
 
   it('sends an empty string to clear an overridden field', async () => {

@@ -246,6 +246,75 @@ final class GetProposalRealEngineTest extends TestCase
         self::assertStringNotContainsString('Leave request', $result['content'][0]['text']);
     }
 
+    /** WHIT-2061: an app that lost the ids still finds what it asked for. */
+    public function testWithoutAnIdItListsWhatStillWaits(): void
+    {
+        $approved = $this->ask();
+        $this->approve($approved);
+        $this->created = [];
+        $first  = $this->ask('post_api_forms', ['name' => 'Expenses']);
+        $second = $this->ask('post_api_forms', ['name' => 'Feedback']);
+
+        $answer = $this->waiting();
+
+        self::assertSame([$second, $first], array_column($answer['waiting'], 'id'), 'newest first, only what waits');
+        self::assertSame(['id', 'status', 'tool', 'summary', 'createdAt', 'expiresAt', 'approveAt'], array_keys($answer['waiting'][0]));
+        self::assertSame('waiting', $answer['waiting'][0]['status']);
+        self::assertSame("/admin/approvals?proposal={$second}", $answer['waiting'][0]['approveAt']);
+        self::assertStringNotContainsString('Feedback', (string) json_encode($answer), 'no arguments and no preview');
+        self::assertArrayNotHasKey('more', $answer);
+        self::assertSame([], $this->created, 'listing ran nothing');
+        self::assertSame(2, $this->proposals->countWaiting(self::TENANT, self::RANA), 'and decided nothing');
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('notTheAsker')]
+    public function testTheListNeverShowsWhatOthersAskedFor(McpPrincipal $other): void
+    {
+        $id = $this->ask();
+        $this->caller = $other;
+
+        $answer = $this->waiting();
+
+        self::assertSame([], $answer['waiting']);
+        self::assertStringNotContainsString("proposal={$id}", (string) json_encode($answer));
+        self::assertStringNotContainsString('post_api_forms', (string) json_encode($answer));
+    }
+
+    /** However many others wait, the app finds its own and learns nothing about theirs. */
+    public function testManyRequestsOfOthersNeitherHideItNorShow(): void
+    {
+        $mine = $this->ask();
+        $this->caller = self::agent(self::RANA, 'oauth-agent:someone-else');
+        for ($i = 0; $i < 101; $i++) {
+            $this->ask('post_api_forms', ['name' => "Form {$i}"]);
+        }
+        self::assertCount(50, $this->waiting()['waiting']);
+        self::assertTrue($this->waiting()['more'] ?? false);
+
+        $this->caller = self::agent(self::RANA, self::BUILDER);
+        $answer = $this->waiting();
+        self::assertSame([$mine], array_column($answer['waiting'], 'id'));
+        self::assertArrayNotHasKey('more', $answer);
+    }
+
+    public function testAnExpiredProposalLeavesTheList(): void
+    {
+        $id = $this->ask();
+        $this->pdo->prepare('UPDATE agent_proposals SET expires_at = :past WHERE id = :id')
+            ->execute([':past' => gmdate('Y-m-d H:i:s', time() - 60), ':id' => $id]);
+
+        self::assertSame([], $this->waiting()['waiting']);
+    }
+
+    public function testAnIdThatIsNotANumberIsNotTheList(): void
+    {
+        $this->ask();
+        foreach (['', '1', 0, -1, [], false] as $id) {
+            $result = $this->discovery->call(['name' => DiscoveryTools::GET_PROPOSAL, 'arguments' => ['id' => $id]], 'bearer');
+            self::assertTrue($result['isError'] ?? false);
+        }
+    }
+
     public function testAMadeUpIdIsNotFound(): void
     {
         $result = $this->discovery->call(['name' => DiscoveryTools::GET_PROPOSAL, 'arguments' => ['id' => 999]], 'bearer');
@@ -325,6 +394,14 @@ final class GetProposalRealEngineTest extends TestCase
         $result = $this->discovery->call(['name' => DiscoveryTools::GET_PROPOSAL, 'arguments' => ['id' => $id]], 'bearer');
         self::assertArrayNotHasKey('isError', $result);
         return json_decode($result['content'][0]['text'], true)['proposal'];
+    }
+
+    /** @return array<string, mixed> */
+    private function waiting(): array
+    {
+        $result = $this->discovery->call(['name' => DiscoveryTools::GET_PROPOSAL, 'arguments' => []], 'bearer');
+        self::assertArrayNotHasKey('isError', $result);
+        return json_decode($result['content'][0]['text'], true);
     }
 
     /** @return list<string> */

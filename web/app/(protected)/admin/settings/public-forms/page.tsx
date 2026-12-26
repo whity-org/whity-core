@@ -6,6 +6,7 @@ import { useToast } from '@/lib/toast-context';
 import { useAuth } from '@/lib/auth-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { PUBLIC_FORM_KEYS_MANAGE } from '@/lib/capabilities';
+import { FigureCell, phoneBody, phoneHead, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useFetch } from '@/hooks/useFetch';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { FieldSelect } from '@/components/field-select';
@@ -297,8 +298,8 @@ export default function PublicFormsPage() {
             </div>
           ) : (
             <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full text-sm">
-                <thead className="bg-muted text-start text-xs text-muted-foreground">
+              <table className={`${phoneTable} w-full text-sm`}>
+                <thead className={`${phoneHead} bg-muted text-start text-xs text-muted-foreground`}>
                   <tr>
                     <th scope="col" className="px-4 py-2.5 text-start font-medium">{t('settings.publicForms.col.name', 'Name')}</th>
                     <th scope="col" className="px-4 py-2.5 text-start font-medium">{t('settings.publicForms.col.key', 'Key')}</th>
@@ -309,7 +310,7 @@ export default function PublicFormsPage() {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
+                <tbody className={`${phoneBody} divide-y divide-border`}>
                   {data.keys.map((key) => (
                     <KeyRow
                       key={key.id}
@@ -384,8 +385,8 @@ function KeyRow({
   const revoked = formKey.revoked_at !== null;
 
   return (
-    <tr data-testid={`public-form-key-${formKey.id}`} className={cn('align-middle', revoked && 'text-muted-foreground')}>
-      <td className="px-4 py-3">
+    <tr data-testid={`public-form-key-${formKey.id}`} className={cn('relative align-middle', phoneRow, revoked && 'text-muted-foreground')}>
+      <td className="px-4 py-3 max-sm:p-0 max-sm:pe-12">
         <p className={cn('text-sm', revoked ? 'text-muted-foreground' : 'text-foreground')}>{formKey.label}</p>
         <p className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
           <span dir="ltr">
@@ -398,12 +399,12 @@ function KeyRow({
           )}
         </p>
       </td>
-      <td className="px-4 py-3">
+      <FigureCell label={t('settings.publicForms.col.key', 'Key')} className="py-3 text-start max-sm:text-end max-sm:py-0">
         <code dir="ltr" className="font-mono text-xs">
           {formKey.key_hint}…
         </code>
-      </td>
-      <td className="px-4 py-3">
+      </FigureCell>
+      <FigureCell label={t('settings.publicForms.col.sites', 'Allowed sites')} className="py-3 text-start max-sm:text-end max-sm:py-0">
         {formKey.kind === 'webhook' ? (
           <span className="text-xs text-muted-foreground">
             {t('settings.publicForms.origins.webhook', 'Any server holding the address')}
@@ -413,26 +414,27 @@ function KeyRow({
             {t('settings.publicForms.origins.instanceOnly', 'Only this instance’s own allowed sites')}
           </span>
         ) : (
-          <span dir="ltr" className="break-all">
+          <span dir="ltr" className="break-all max-sm:break-normal max-sm:[overflow-wrap:anywhere]">
             {/* The address without its scheme, as the card lists it; the full origin is in the editor. */}
             {formKey.allowed_origins.map((origin) => origin.replace(/^https?:\/\//, '')).join(', ')}
           </span>
         )}
-      </td>
-      <td className="px-4 py-3">
+      </FigureCell>
+      <td className="px-4 py-3 max-sm:p-0">
         <Badge variant={revoked ? 'outline' : 'success'}>
           {revoked
             ? t('settings.publicForms.status.revoked', 'Revoked')
             : t('settings.publicForms.status.working', 'Working')}
         </Badge>
       </td>
-      <td className="px-2 py-3 text-end">
+      <td className="px-2 py-3 text-end max-sm:absolute max-sm:end-2 max-sm:top-2 max-sm:p-0">
         {!revoked && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="icon-sm"
+                className="max-sm:size-11"
                 aria-label={t('settings.publicForms.more', 'More for {label}', { label: formKey.label })}
                 data-testid={`public-form-key-more-${formKey.id}`}
               >

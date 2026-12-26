@@ -8,6 +8,7 @@ use PDO;
 use Throwable;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Sdk\Http\RecordVersion;
 use Whity\Sdk\Manifest\PluginManifest;
 
 /**
@@ -78,17 +79,18 @@ final class RecordWriter
      * @param array<mixed> $values The fields to change.
      * @return array{ok: true}|array{ok: false, reason: 'not_found'}|array{ok: false, reason: 'issues', issues: list<array<string, string>>}
      */
-    public function update(int $tenantId, PluginManifest $manifest, string $type, int $id, array $values, RecordActor $actor): array
+    public function update(int $tenantId, PluginManifest $manifest, string $type, int $id, array $values, RecordActor $actor, ?string $opened = null): array
     {
         $decl = $manifest->records()[$type];
         $roles = $this->roles($tenantId, $actor);
 
         /** @var array{ok: true}|array{ok: false, reason: 'not_found'}|array{ok: false, reason: 'issues', issues: list<array<string, string>>} $result */
-        $result = $this->atomically(function () use ($tenantId, $manifest, $type, $id, $values, $actor, $roles, $decl): array {
+        $result = $this->atomically(function () use ($tenantId, $manifest, $type, $id, $values, $actor, $roles, $decl, $opened): array {
             $row = $this->records->find($tenantId, $manifest->name(), $type, $id, true);
             if ($row === null) {
                 return ['ok' => false, 'reason' => 'not_found'];
             }
+            self::assertStill($opened, $row);
             $checked = $this->prepare($tenantId, $manifest->name(), $decl, $values, ['state' => $row['state'], 'data' => $row['data']], $row['state'], $roles);
             if ($checked['issues'] !== []) {
                 return ['ok' => false, 'reason' => 'issues', 'issues' => $checked['issues']];
@@ -119,7 +121,7 @@ final class RecordWriter
      *
      * @return array{ok: true}|array{ok: false, reason: 'not_found'}|array{ok: false, reason: 'move_not_available', state: ?string, from: list<string>}|array{ok: false, reason: 'issues', issues: list<array<string, string>>}
      */
-    public function move(int $tenantId, PluginManifest $manifest, string $type, int $id, string $move, RecordActor $actor): array
+    public function move(int $tenantId, PluginManifest $manifest, string $type, int $id, string $move, RecordActor $actor, ?string $opened = null): array
     {
         $decl = $manifest->records()[$type];
         $declared = $decl['lifecycle']['moves'][$move] ?? null;
@@ -129,11 +131,12 @@ final class RecordWriter
         $roles = $this->roles($tenantId, $actor);
 
         /** @var array{ok: true}|array{ok: false, reason: 'not_found'}|array{ok: false, reason: 'move_not_available', state: ?string, from: list<string>}|array{ok: false, reason: 'issues', issues: list<array<string, string>>} $result */
-        $result = $this->atomically(function () use ($tenantId, $manifest, $type, $id, $move, $declared, $decl, $actor, $roles): array {
+        $result = $this->atomically(function () use ($tenantId, $manifest, $type, $id, $move, $declared, $decl, $actor, $roles, $opened): array {
             $row = $this->records->find($tenantId, $manifest->name(), $type, $id, true);
             if ($row === null) {
                 return ['ok' => false, 'reason' => 'not_found'];
             }
+            self::assertStill($opened, $row);
             /** @var list<string> $from */
             $from = is_string($declared['from']) ? [$declared['from']] : array_values((array) $declared['from']);
             if (!in_array($row['state'], $from, true)) {
@@ -157,14 +160,45 @@ final class RecordWriter
         return $result;
     }
 
-    public function delete(int $tenantId, PluginManifest $manifest, string $type, int $id, RecordActor $actor): bool
+    public function delete(int $tenantId, PluginManifest $manifest, string $type, int $id, RecordActor $actor, ?string $opened = null): bool
     {
-        if (!$this->records->delete($tenantId, $manifest->name(), $type, $id)) {
-            return false;
-        }
-        $this->record(self::AUDIT_DELETED, $tenantId, $manifest->name(), $type, $id, $actor);
+        return $this->atomically(function () use ($tenantId, $manifest, $type, $id, $actor, $opened): bool {
+            $row = $opened === null ? null : $this->records->find($tenantId, $manifest->name(), $type, $id, true);
+            if ($row !== null) {
+                self::assertStill($opened, $row);
+            }
+            if (!$this->records->delete($tenantId, $manifest->name(), $type, $id)) {
+                return false;
+            }
+            $this->record(self::AUDIT_DELETED, $tenantId, $manifest->name(), $type, $id, $actor);
 
-        return true;
+            return true;
+        });
+    }
+
+    /**
+     * The version of a record: its state and fields.
+     *
+     * @param array<string, mixed> $row as {@see TenantRecordRepository::find()} gives it
+     */
+    public static function versionOf(array $row): string
+    {
+        return RecordVersion::of(['state' => $row['state'], 'data' => $row['data']]);
+    }
+
+    /**
+     * Refuse a write to a record that changed since the caller opened it
+     * (WHIT-1986). Asked with the row locked, so nobody can save in between. A
+     * caller that names no version is not asked.
+     *
+     * @param array<string, mixed> $row
+     * @throws RecordChangedException
+     */
+    private static function assertStill(?string $opened, array $row): void
+    {
+        if ($opened !== null && !hash_equals(self::versionOf($row), $opened)) {
+            throw new RecordChangedException($row);
+        }
     }
 
     /**

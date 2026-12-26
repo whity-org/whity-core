@@ -45,7 +45,7 @@ final class ReceiptFieldProvider extends InventoryPrintFields
         'place' => ['fields.grn.place', 'Received into', 'Main kitchen'],
         'place_ar' => ['fields.grn.placeAr', 'Received into (Arabic)', 'المطبخ الرئيسي'],
         'received_on' => ['fields.grn.receivedOn', 'Date received', '26 November 2026'],
-        'received_on_ar' => ['fields.grn.receivedOnAr', 'Date received (Arabic)', '26 تشرين الثاني 2026'],
+        'received_on_ar' => ['fields.grn.receivedOnAr', 'Date received (Arabic)', '2026-11-26'],
         'received_by' => ['fields.grn.receivedBy', 'Received by', 'Ibrahim Mansour'],
         'note' => ['fields.grn.note', 'Note', 'Two bags torn, kept aside.'],
     ];
@@ -73,8 +73,8 @@ final class ReceiptFieldProvider extends InventoryPrintFields
     public function groups(int $tenantId): array
     {
         return [
-            ['group' => $this->labels->get('fields.grn.group', 'Goods received note'), 'items' => $this->items('grn', self::HEAD)],
-            ['group' => $this->labels->get('fields.grn.lines', 'Goods received lines'), 'items' => $this->items('grn', self::LINES)],
+            ['group' => $this->labels->get('fields.grn.group', 'Goods received note'), 'items' => $this->items('grn', self::HEAD, $tenantId)],
+            ['group' => $this->labels->get('fields.grn.lines', 'Goods received lines'), 'items' => $this->items('grn', self::LINES, $tenantId)],
         ];
     }
 
@@ -98,6 +98,7 @@ final class ReceiptFieldProvider extends InventoryPrintFields
             return null;
         }
         [$placeEn, $placeAr] = self::names($r['place_names'], (string) $r['place']);
+        $months = $this->arabicMonths($tenantId);
         $values = [
             'grn.number' => (string) $r['number'],
             'grn.order_number' => (string) $r['order_number'],
@@ -105,7 +106,7 @@ final class ReceiptFieldProvider extends InventoryPrintFields
             'grn.place' => $placeEn,
             'grn.place_ar' => $placeAr,
             'grn.received_on' => self::date($r['occurred_at'] ?? $r['done_at'] ?? $r['created_at']),
-            'grn.received_on_ar' => self::date($r['occurred_at'] ?? $r['done_at'] ?? $r['created_at'], 'ar'),
+            'grn.received_on_ar' => self::date($r['occurred_at'] ?? $r['done_at'] ?? $r['created_at'], $months),
             'grn.received_by' => $this->personName($r['done_by_profile_id'] ?? $r['created_by_profile_id']),
             'grn.note' => self::text($r['note']),
         ];

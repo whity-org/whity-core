@@ -6,13 +6,19 @@ namespace Tests\Integration\Inventory;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Auth\RoleChecker;
+use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
+use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\LocationService;
+use Whity\Core\Inventory\OperationRoutes;
 use Whity\Core\Inventory\OrderRouteSubject;
 use Whity\Core\Inventory\PurchaseOrders;
 use Whity\Core\Inventory\ReasonCatalog;
@@ -39,6 +45,8 @@ use Whity\Sdk\Hooks\HookVetoException;
  */
 final class PurchaseOrdersRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 11;
 
     private PDO $pdo;
@@ -105,6 +113,33 @@ final class PurchaseOrdersRealEngineTest extends TestCase
         self::assertSame(1920, $order['tax_minor'], '5% tax');
         self::assertSame(40320, $order['total_minor']);
         self::assertSame([Events::INVENTORY_ORDER_CREATED], $this->events);
+    }
+
+    public function testAChangeThatMeetsAnOrderBeingSentIsRefused(): void
+    {
+        $order = $this->draft('5');
+        $db = new InventoryDb($this->pdo);
+        $workspace = new InventoryWorkspace($db);
+        $units = new UnitCatalog($db, $workspace);
+        $items = new ItemService($db, $workspace, $units, static fn (int $t): string => 'USD', null, $this->hooks);
+        // The order is sent after this change looked at it and before it saves.
+        $sentMeanwhile = function (int $t) use ($order): string {
+            $this->pdo->exec("UPDATE inv_orders SET status = 'approved' WHERE tenant_id = 1 AND id = {$order['id']}");
+
+            return 'USD';
+        };
+        $effective = fn (int $t): array => $this->settings->effective($t);
+        $operations = new StockOperations($db, $workspace, $items, $units, $this->ledger, new ReasonCatalog($db, $workspace), $effective, $this->hooks);
+        $orders = new PurchaseOrders($db, $workspace, $items, $units, $operations, $this->suppliers, new SequenceCounters($this->pdo), $effective, $sentMeanwhile, $this->hooks);
+
+        try {
+            $orders->update(1, $order['id'], ['currency' => '', 'notes' => 'More flour', 'lines' => [['variant_id' => $this->flour, 'quantity' => '500', 'unit' => 'bag']]]);
+            self::fail('an order already sent was changed');
+        } catch (InventoryRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+        $after = $this->orders->get(1, $order['id']);
+        self::assertSame([$order['notes'], '5', $order['total_minor']], [$after['notes'], $after['lines'][0]['quantity'], $after['total_minor']]);
     }
 
     public function testSentWithNoRouteItIsApprovedAndIsReceivedInPartsAtTheOrdersCost(): void
@@ -198,6 +233,83 @@ final class PurchaseOrdersRealEngineTest extends TestCase
         } catch (InventoryRejectedException $e) {
             self::assertSame('Over this month\'s flour budget', $e->clientMessage);
         }
+    }
+
+    /** WHIT-2039: whoever approves reads the version sent to them, not the order as it is now. */
+    public function testWhoeverApprovesReadsTheOrderAsItWasSent(): void
+    {
+        $subject = new OrderRouteSubject(new InventoryDb($this->pdo), $this->orders);
+        $order = $this->draft('5');
+        $sent = $subject->snapshot(1, $order['id']);
+        self::assertIsArray($sent);
+        $this->pdo->exec('UPDATE inv_orders SET total_minor = 1 WHERE id = ' . $order['id']);
+
+        $sheet = new RouteContentSheet();
+        $subject->describe(1, $sent, $sheet);
+        $content = $sheet->present();
+
+        self::assertNotNull($content);
+        self::assertSame(
+            ['Number' => 'PO-0001', 'Supplier' => 'Jordan Flour Mills', 'Place' => 'Central kitchen', 'Expected on' => '2026-11-26', 'Total' => '$84.00'],
+            array_column($content['rows'], 'value', 'label'),
+        );
+        self::assertSame(['Item', 'SKU', 'Quantity', 'Price', 'Amount'], array_column($content['table']['columns'] ?? [], 'label'));
+        self::assertSame(['Flour', 'FLR', '5 bag', '$16.00'], array_slice($content['table']['rows'][0] ?? [], 0, 4));
+
+        self::assertSame(['lines.variant_id'], self::leftOutOf($subject, 1, $order['id']));
+
+        // Somebody without the right to it is told so, and still reads the rest.
+        $without = new RouteContentSheet(null, false);
+        $subject->describe(1, $sent, $without);
+        $read = $without->present();
+        self::assertTrue($read['value_withheld'] ?? null);
+        self::assertStringNotContainsString('$', (string) json_encode($read));
+        self::assertSame(['Item', 'SKU', 'Quantity'], array_column($read['table']['columns'] ?? [], 'label'));
+
+        // An amount without a currency is named, not passed over.
+        $bare = new RouteContentSheet();
+        $subject->describe(1, ['currency' => null] + $sent, $bare);
+        self::assertSame(['Total', 'Price', 'Amount'], $bare->present()['unshown'] ?? null);
+
+        // What another version changed, by value and by line.
+        $later = $sent;
+        $later['expected_on'] = '2026-11-30';
+        self::assertIsArray($later['lines']);
+        $later['lines'][0]['quantity'] = '6';
+        $changed = new RouteContentSheet();
+        $subject->describe(1, $later, $changed);
+        $changes = $changed->changesSince($sheet);
+        self::assertSame(['Expected on', 'Lines'], array_column($changes, 'label'));
+        self::assertSame(['2026-11-26', '2026-11-30'], [$changes[0]['before'] ?? null, $changes[0]['after'] ?? null]);
+        self::assertStringContainsString('5 bag', (string) ($changes[1]['before'] ?? ''));
+        self::assertStringContainsString('6 bag', (string) ($changes[1]['after'] ?? ''));
+        self::assertSame([], $changed->changesSince($changed));
+
+        $elsewhere = new RouteContentSheet();
+        $subject->describe(2, $sent, $elsewhere);
+        self::assertNotContains('Central kitchen', array_column($elsewhere->present()['rows'] ?? [], 'value'), 'a place is named only in its own workspace');
+    }
+
+    public function testAnOrderIsNotApprovedWhenItsChosenRouteNoLongerExists(): void
+    {
+        $this->orders->useApprovals(new OperationRoutes(
+            new InventoryDb($this->pdo),
+            (new \ReflectionClass(DocumentRouter::class))->newInstanceWithoutConstructor(),
+            new RouteTemplateRepository($this->pdo),
+            (new \ReflectionClass(RoleChecker::class))->newInstanceWithoutConstructor(),
+            fn (int $t): array => $this->settings->effective($t),
+        ));
+        self::assertSame('approved', $this->orders->submit(1, $this->draft('5')['id'], self::AMRO)['status'], 'no route chosen');
+
+        $this->settings->setTenant(1, SettingsRegistry::INVENTORY_PURCHASE_ROUTE_TEMPLATE_ID, '987654');
+        $order = $this->draft('5');
+        try {
+            $this->orders->submit(1, $order['id'], self::AMRO);
+            self::fail('the chosen route is gone');
+        } catch (InventoryRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+        self::assertSame('draft', $this->orders->get(1, $order['id'])['status']);
     }
 
     public function testOnlyASupplierADraftCanChangeAndAnotherWorkspaceSeesNothing(): void

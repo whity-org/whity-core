@@ -6,6 +6,11 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { continueSignupPlugin } from '@/lib/signup-plugin';
+import { forgetSignupPlan, signupPlanEntry } from '@/lib/signup-plan';
+import { useSignupPlanNotice } from '@/hooks/use-signup-plan-notice';
+import { demoEntry, pendingDemoSetup } from '@/lib/demo-setup';
+import { useDemoNotice } from '@/hooks/use-demo-notice';
+import { useToast } from '@/lib/toast-context';
 import { templatePickerPath } from '@/lib/workspace-template';
 import { Button } from '@whity/ui/button';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -78,6 +83,10 @@ export default function WelcomePage() {
   const uiLanguage = useLanguageCode();
   const router = useRouter();
   const { refreshAuth } = useAuth();
+  const { addToast } = useToast();
+  const demoText = useDemoNotice();
+  const sayPlanNotHere = useSignupPlanNotice();
+  const [demoKept, setDemoKept] = useState(false);
 
   const [status, setStatus] = useState<Status>('loading');
   const [setup, setSetup] = useState<Setup | null>(null);
@@ -91,6 +100,8 @@ export default function WelcomePage() {
   const [fieldError, setFieldError] = useState<FieldError>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const started = useRef(false);
+  // An earlier try got no answer, so the workspace may exist already.
+  const [answerLost, setAnswerLost] = useState(false);
 
   const load = async () => {
     try {
@@ -109,7 +120,11 @@ export default function WelcomePage() {
         return;
       }
       setSetup(body.data);
-      setName((current) => (current === '' ? (body.data?.suggested_name ?? '') : current));
+      // The company named in the website's demo (WHIT-1860) before their own name.
+      const demo = pendingDemoSetup();
+      setDemoKept(demo !== null);
+      const suggested = demo?.name || (body.data.suggested_name ?? '');
+      setName((current) => (current === '' ? suggested : current));
       setStatus('ready');
     } catch {
       setStatus('error');
@@ -125,6 +140,21 @@ export default function WelcomePage() {
     started.current = true;
     void load();
   }, []);
+
+  /** Signed in: load the session, as sign-in does, and go in. */
+  const goIn = async () => {
+    await refreshAuth();
+    // A plugin sign-up link (/register?plugin=salons) started this, through
+    // the identity provider: start its trial as registering does (WHIT-1168).
+    const plugin = await continueSignupPlugin({ created: true });
+    if (plugin !== null) forgetSignupPlan();
+    // Then the plan picked on the website (WHIT-1983), on Billing.
+    const plan = plugin === null ? await signupPlanEntry({ here: true }) : null;
+    if (plan?.notHere) sayPlanNotHere(plan.notHere);
+    const demo = plugin === null && !plan?.path ? await demoEntry() : null;
+    if (demo?.notice) addToast(demoText(demo.notice), 'info', 10000);
+    router.push(plugin ?? plan?.path ?? demo?.path ?? (await templatePickerPath()) ?? homePath);
+  };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -160,11 +190,7 @@ export default function WelcomePage() {
       };
 
       if (response.ok && body.user) {
-        // The session cookies are set: load them, as sign-in does, and go in.
-        // A plugin sign-up link (/register?plugin=salons) started this, through
-        // the identity provider: start its trial as registering does (WHIT-1168).
-        await refreshAuth();
-        router.push((await continueSignupPlugin()) ?? (await templatePickerPath()) ?? homePath);
+        await goIn();
         return;
       }
       if (response.ok && body.requires_tenant_selection) {
@@ -172,6 +198,11 @@ export default function WelcomePage() {
         return;
       }
       if (response.status === 401) {
+        // The lost answer may have signed them in already (WHIT-1956).
+        if (answerLost && (await api.GET('/api/v1/me')).response.ok) {
+          await goIn();
+          return;
+        }
         setStatus('expired');
         return;
       }
@@ -193,7 +224,9 @@ export default function WelcomePage() {
       }
       setFormError(t('welcome.error.busy', 'We couldn’t make the workspace. Nothing was saved. Try again in a minute.'));
     } catch {
-      setFormError(t('welcome.error.busy', 'We couldn’t make the workspace. Nothing was saved. Try again in a minute.'));
+      // It may have been made before the answer was lost: trying again then signs them in (WHIT-1956).
+      setAnswerLost(true);
+      setFormError(t('welcome.error.dropped', 'The connection dropped. Try again: if your workspace was already made, you go straight into it.'));
     } finally {
       setSubmitting(false);
     }
@@ -233,7 +266,9 @@ export default function WelcomePage() {
         subtitle={
           status === 'error'
             ? t('welcome.error.subtitle', 'Nothing was made. Sign in again to carry on.')
-            : t('welcome.expired.subtitle', 'Sign in again to carry on; nothing was made.')
+            : answerLost
+              ? t('welcome.expired.subtitleLost', 'Sign in again to carry on. If your workspace was already made, it opens.')
+              : t('welcome.expired.subtitle', 'Sign in again to carry on; nothing was made.')
         }
       >
         <div className="space-y-4" data-testid={status === 'error' ? 'welcome-error' : 'welcome-expired'}>
@@ -334,6 +369,11 @@ export default function WelcomePage() {
           <Alert variant="destructive">
             <AlertDescription>{formError}</AlertDescription>
           </Alert>
+        )}
+        {demoKept && (
+          <p className="text-sm text-muted-foreground" data-testid="welcome-demo">
+            {t('welcome.demo.kept', 'What you built in the demo is waiting. You confirm it after the workspace is made.')}
+          </p>
         )}
 
         <div className="space-y-2">

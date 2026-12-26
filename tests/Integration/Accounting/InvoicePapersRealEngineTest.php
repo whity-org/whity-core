@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\EditorTemplateFixture;
 use Tests\Support\FakeRenderServiceClient;
+use Tests\Support\RefusedStatement;
 use Tests\Support\SchemaFromMigrations;
 use Tests\Unit\Core\Mail\CapturingMailer;
 use Whity\Api\AccountingInvoicePapersApiHandler;
@@ -110,6 +111,8 @@ final class InvoicePapersRealEngineTest extends TestCase
         $this->settings->setTenant(1, SettingsRegistry::COMPANY_NAME, 'Example Bakery');
         $this->settings->setTenant(1, SettingsRegistry::COMPANY_NAME_AR, 'مخبز المثال');
         $this->settings->setTenant(1, SettingsRegistry::COMPANY_TAX_ID, '12345678');
+        // WHIT-1837: its country says which Arabic month names it prints.
+        $this->settings->setTenant(1, SettingsRegistry::TIMEZONE, 'Asia/Amman');
         $this->settings->setTenant(1, SettingsRegistry::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS, '30');
 
         $db = new AccountingDb($this->pdo);
@@ -187,6 +190,9 @@ final class InvoicePapersRealEngineTest extends TestCase
         self::assertSame('6 December 2026', $v['invoice.issued_on']);
         self::assertSame('6 كانون الأول 2026', $v['invoice.issued_on_ar']);
         self::assertSame('5 January 2027', $v['invoice.due_date']);
+        self::assertSame('5 كانون الثاني 2027', $v['invoice.due_date_ar']);
+        $this->settings->setTenant(1, SettingsRegistry::TIMEZONE, 'Africa/Cairo');
+        self::assertSame('6 ديسمبر 2026', $this->values()['invoice.issued_on_ar'], 'the names its country uses');
         self::assertSame('On credit', $v['invoice.payment_type']);
         self::assertSame('ذمم', $v['invoice.payment_type_ar']);
         self::assertSame('Example Bakery', $v['invoice.seller']);
@@ -275,6 +281,8 @@ final class InvoicePapersRealEngineTest extends TestCase
     public function testEachStarterOnlyNamesFieldsTheInvoiceFills(): void
     {
         $paths = [];
+        $samples = array_column((new InvoiceFieldProvider($this->pdo, $this->settings))->groups(1)[0]['items'], 'sample', 'path');
+        self::assertSame('6 كانون الأول 2026', $samples['invoice.issued_on_ar'], 'the example reads as the paper will');
         foreach ((new InvoiceFieldProvider($this->pdo))->groups(1) as $group) {
             foreach ($group['items'] as $item) {
                 $paths[$item['path']] = true;
@@ -369,6 +377,40 @@ final class InvoicePapersRealEngineTest extends TestCase
         self::assertTrue($sends[0]['by_agent']);
         self::assertSame($sent['document_id'], $sends[0]['document_id']);
         self::assertSame([], $this->sending->sends(2, $this->invoiceId), 'another workspace sees none');
+    }
+
+    /** WHIT-2032: a second try must not send a second email, so the send is written down first. */
+    public function testNoEmailGoesOutThatCannotBeWrittenDown(): void
+    {
+        RefusedStatement::on($this->pdo, 'INSERT INTO acc_invoice_sends');
+        try {
+            $this->sending->send(self::actor(1), $this->invoiceId, 'orders@example.com', 'en');
+            self::fail('The send was not written down.');
+        } catch (\PDOException) {
+        }
+
+        self::assertSame([], $this->mailer->sent);
+    }
+
+    public function testAnEmailThatDidNotGoOutIsNotInTheList(): void
+    {
+        $down = new class () implements \Whity\Core\Mail\Mailer {
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                throw new \RuntimeException('The mail server is away.');
+            }
+        };
+        $sender = new BrandedEmailSender($down, new EmailLayout(), $this->settings);
+        $sender->useGate(new EmailGate($this->settings, $this->pdo));
+        $sending = new InvoiceSending($this->pdo, null, new TradingEmails($sender, $this->settings), static fn (): string => '');
+        try {
+            $sending->send(self::actor(1), $this->invoiceId, 'orders@example.com', 'en');
+            self::fail('The email went out.');
+        } catch (AccountingRejectedException $e) {
+            self::assertSame(503, $e->status);
+        }
+
+        self::assertSame([], $sending->sends(1, $this->invoiceId));
     }
 
     public function testSendingIsRefusedForADraftACreditNoteABadAddressAndAnotherWorkspace(): void

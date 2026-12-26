@@ -1,10 +1,11 @@
 "use client"
 
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Badge } from "@whity/ui/badge"
 import { Button } from "@whity/ui/button"
 import { DataTable } from "@whity/ui/data-table"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@whity/ui/dialog"
+import { OrderMenu } from "@whity/ui/order-menu"
 import { AccessDeniedPanel, AreaError, EmptyFirstTime, LoadingRows } from "@whity/ui/page-states"
 
 import { useDateDisplay } from "../datetime"
@@ -15,7 +16,8 @@ import { GuidedTestResultsCard } from "./guided-test-results"
 import { MoveRouteDialog } from "./move-route-dialog"
 import { ResponsesSummaryCards } from "./responses-summary"
 import { UnfinishedCard } from "./unfinished-forms"
-import type { FieldDraft, FormsScreenEnv, ResponsesSummary, SubmissionDetail, SubmissionFile, SubmissionProgress, SubmissionRow } from "./types"
+import { useUsualAnswer } from "./usual-answer"
+import type { FieldDraft, FormsScreenEnv, ResponsesOrder, ResponsesSummary, SubmissionDetail, SubmissionFile, SubmissionProgress, SubmissionRow } from "./types"
 import { contentLanguage, localizedText } from "@whity/ui/localized-text"
 import { ContentDirection } from "@whity/ui/content-direction"
 
@@ -28,6 +30,8 @@ export function useRoutingLabel() {
     // WHIT-920: waiting for the sender's changes, or ended on a rejection.
     if (row.state === "sent back") return t("responses.routing.sentBack", "Sent back for changes")
     if (row.state === "not approved") return t("responses.routing.notApproved", "Not approved")
+    // WHIT-1373: nobody could do the first step when it was sent.
+    if (row.state === "waiting to start") return t("responses.routing.waitingToStart", "Waiting for a reviewer")
     if (row.state === "in progress") {
       return row.current_step ? t("responses.routing.with", "With {step}", { step: row.current_step }) : t("responses.routing.inProgress", "In progress")
     }
@@ -79,24 +83,52 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
   const routingLabel = useRoutingLabel()
   const api = useMemo(() => createFormsApi(env.transport), [env.transport])
   const [rows, setRows] = useState<SubmissionRow[] | null>(null)
+  const [late, setLate] = useState<SubmissionRow[]>([])
+  const [onlyLate, setOnlyLate] = useState(false)
   const [failure, setFailure] = useState<{ denied: boolean; message: string } | null>(null)
   const [openId, setOpenId] = useState<number | null>(null)
   const [moving, setMoving] = useState(false)
   const [summary, setSummary] = useState<ResponsesSummary | null>(null)
+  const [order, setOrder] = useState<ResponsesOrder>("newest")
+  // What was picked here; until then the server knows what this person starts with.
+  const picked = useRef<ResponsesOrder | null>(null)
 
   const load = useCallback(async () => {
     setFailure(null)
     // The summary is a bonus: a server without it leaves the table as it was.
     void api.getSummary(formId, "").then((result) => setSummary(result.ok ? result.data : null))
-    const result = await api.listSubmissions(formId, t("responses.error", "The responses could not be loaded."))
-    if (result.ok) setRows(result.data)
-    else setFailure({ denied: result.status === 403, message: result.message })
+    // The late ones are the oldest, so the newest 200 may not have them.
+    void api.listLateSubmissions(formId, picked.current, "").then((result) => {
+      const found = result.ok ? result.data : []
+      setLate(found)
+      if (found.length === 0) setOnlyLate(false)
+    })
+    const asked = picked.current
+    const result = await api.listResponses(formId, asked, t("responses.error", "The responses could not be loaded."))
+    // Another order was picked while this one was read.
+    if (asked !== picked.current) return
+    if (result.ok) {
+      setRows(result.data.rows)
+      setOrder(result.data.order)
+    } else setFailure({ denied: result.status === 403, message: result.message })
   }, [api, formId, t])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the fetch on mount is the effect
     void load()
   }, [load])
+
+  const reorder = async (next: ResponsesOrder) => {
+    picked.current = next
+    setOrder(next)
+    void load()
+    const kept = await api.rememberResponsesOrder(next, t("responses.order.failed", "The order could not be saved for next time."))
+    if (!kept.ok) env.notify(kept.message, "error")
+  }
+  const orders = [
+    { value: "newest", label: t("responses.order.newest", "Newest first") },
+    { value: "oldest", label: t("responses.order.oldest", "Oldest first") },
+  ] as const
 
   const headers = [t("responses.col.reference", "Reference"), t("responses.col.submitted", "Submitted"), t("responses.col.routing", "Where it is")]
 
@@ -126,7 +158,7 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap justify-end gap-2">
-        {canManage && rows.some((row) => row.state === "in progress" || row.state === "sent back") && (
+        {canManage && rows.some((row) => row.state === "in progress" || row.state === "sent back" || row.state === "waiting to start") && (
           <Button variant="outline" onClick={() => setMoving(true)}>
             {t("moveRoute.title", "Move to another route")}
           </Button>
@@ -137,21 +169,51 @@ export function ResponsesTab({ env, formId, canManage = false }: { env: FormsScr
           </a>
         </Button>
       </div>
-      <UnfinishedCard env={env} formId={formId} />
-      <GuidedTestResultsCard env={env} formId={formId} />
-      {summary !== null && summary.total > 0 && <ResponsesSummaryCards summary={summary} />}
+      {late.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-border bg-card px-3 py-2 text-sm">
+          <p>{t("responses.late", "Taking longer than usual: {count}", { count: late.length })}</p>
+          <Button variant="outline" size="sm" onClick={() => setOnlyLate(!onlyLate)}>
+            {onlyLate ? t("responses.late.all", "Show all responses") : t("responses.late.only", "Show only these")}
+          </Button>
+        </div>
+      )}
+      {/* With only the late ones asked for, the list comes right under the button. */}
+      {!onlyLate && (
+        <>
+          <UnfinishedCard env={env} formId={formId} />
+          <GuidedTestResultsCard env={env} formId={formId} />
+          {summary !== null && summary.total > 0 && <ResponsesSummaryCards summary={summary} />}
+        </>
+      )}
+      <div className="space-y-2">
+      {rows.length > 1 && (
+        <div className="flex justify-end">
+          <OrderMenu
+            value={order}
+            options={orders}
+            label={t("responses.order.label", "Order: {name}", { name: order === "oldest" ? orders[1].label : orders[0].label })}
+            onChange={(next) => void reorder(next)}
+          />
+        </div>
+      )}
       <DataTable<SubmissionRow>
         aria-label={t("responses.title", "Responses")}
-        data={rows}
+        data={onlyLate ? late : rows}
         getRowId={(row) => String(row.id)}
         onRowClick={(row) => setOpenId(row.id)}
         columns={[
           { id: "person", header: t("responses.col.person", "From"), cell: (row) => row.submitted_by_name ?? t("responses.visitor", "A visitor") },
-          { id: "reference", header: headers[0], cell: (row) => <span className="font-mono">{row.reference ?? `#${row.id}`}</span> },
-          { id: "submitted", header: headers[1], cell: (row) => dateTime(row.submitted_at) ?? "" },
-          { id: "routing", header: headers[2], cell: (row) => <Badge variant={routingVariant(row.state)}>{routingLabel(row)}</Badge> },
+          { id: "reference", phone: "second", header: headers[0], cell: (row) => <span className="font-mono">{row.reference ?? `#${row.id}`}</span> },
+          { id: "submitted", phone: "second-end", header: headers[1], cell: (row) => dateTime(row.submitted_at) ?? "" },
+          { id: "routing", phone: "top-end", header: headers[2], cell: (row) => (
+              <span className="flex flex-wrap gap-1">
+                <Badge variant={routingVariant(row.state)}>{routingLabel(row)}</Badge>
+                {row.late === true && <Badge variant="warning">{t("responses.late.one", "Longer than usual")}</Badge>}
+              </span>
+            ) },
         ]}
       />
+      </div>
       {moving && (
         <MoveRouteDialog
           env={env}
@@ -198,17 +260,34 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
   // hidden question, so "No answer" would blame the person for something they never saw.
   const asked = (detail?.fields ?? []).filter((field) => field.visible_when === null || field.visible_when === undefined || !isBlank(answers[field.field_key]))
 
+  // It waits for its sender: what is asked now comes first, not under every answer of a long form.
+  const toChange = mine && detail?.progress?.can_resubmit === true ? (detail.progress.notes.findLast((note) => note.kind === "sent_back") ?? null) : undefined
+
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{detail?.reference ?? t("responses.one.title", "Response")}</DialogTitle>
           <DialogDescription>
-            {detail === null
-              ? ""
-              : `${detail.submitted_by_name ?? t("responses.visitor", "A visitor")} · ${dateTime(detail.submitted_at) ?? ""} · ${routingLabel(detail)}`}
+            {detail !== null && (
+              <>
+                <bdi>{detail.submitted_by_name ?? t("responses.visitor", "A visitor")}</bdi> · <bdi>{dateTime(detail.submitted_at) ?? ""}</bdi> ·{" "}
+                <bdi>{routingLabel(detail)}</bdi>
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
+        {/* Before the answers: it is what they came back to see, and a long form hides it below. */}
+        {toChange !== undefined && (
+          <section className="space-y-3 border-b border-border pb-4 text-sm">
+            <h3 className="font-semibold">{t("mine.change", "What to change")}</h3>
+            {toChange !== null && <p dir="auto" className="break-words whitespace-pre-line">{toChange.note}</p>}
+            <Button onClick={() => detail !== null && env.navigate(`/forms/${detail.form_id}?edit=${detail.id}`)}>{t("mine.edit", "Edit and send again")}</Button>
+          </section>
+        )}
+        {mine && detail?.progress && (
+          <SubmissionProgressView progress={{ ...detail.progress, notes: detail.progress.notes.filter((note) => note !== toChange).reverse() }} submissionId={submissionId} askedAgain={toChange !== undefined && toChange !== null} />
+        )}
         {error !== null ? (
           <AreaError message={error} retryLabel={t("builder.retry", "Try again")} onRetry={() => void load()} />
         ) : detail === null ? (
@@ -233,14 +312,10 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
             </dl>
           </ContentDirection>
         )}
-        {mine && detail?.progress && <SubmissionProgressView progress={detail.progress} submissionId={submissionId} />}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
             {t("builder.close", "Close")}
           </Button>
-          {mine && detail?.progress?.can_resubmit === true && (
-            <Button onClick={() => env.navigate(`/forms/${detail.form_id}?edit=${detail.id}`)}>{t("mine.edit", "Edit and send again")}</Button>
-          )}
           {mine && detail?.state === "not approved" && (
             <Button variant="outline" onClick={() => env.navigate(`/forms/${detail.form_id}?from=${detail.id}`)}>
               {t("mine.startAgain", "Start a new one from this")}
@@ -255,12 +330,21 @@ export function ResponseDialog({ env, submissionId, mine = false, onClose }: { e
 /**
  * WHIT-920: where the sender's own submission is — each stage and its outcome,
  * and the notes written for them. Who reviewed it shows only when the workspace
- * shows reviewer names.
+ * shows reviewer names. `askedAgain`: what is asked now stands above, so a request still
+ * listed here is an older one.
  */
-function SubmissionProgressView({ progress, submissionId }: { progress: SubmissionProgress; submissionId: number }) {
+function SubmissionProgressView({ progress, submissionId, askedAgain }: { progress: SubmissionProgress; submissionId: number; askedAgain: boolean }) {
   const t = useTranslation("forms")
-  const { dateTime } = useDateDisplay()
+  const { date, dateTime } = useDateDisplay()
+  const usual = useUsualAnswer()
   if (progress.stages.length === 0) return null
+  const expect = progress.longer_than_usual === true ? t("usual.longer", "This is taking longer than usual.") : usual(progress.usual_answer_days)
+
+  const nameOf = (stage: SubmissionProgress["stages"][number]): string =>
+    stage.label ??
+    (stage.kind === "finalise"
+      ? t("progress.final.stage", "Final document")
+      : t("progress.stage", "Stage {number}", { number: stage.position }))
 
   const statusWord = (stage: SubmissionProgress["stages"][number]): string => {
     // WHIT-921: nobody reviews the final document stage; it is made.
@@ -283,21 +367,39 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
     }
   }
 
+  // Null also where the workspace hides dates.
+  const since = (stage: SubmissionProgress["stages"][number]): string | null => (stage.since ? date(stage.since) : null)
+
+  // WHIT-1873: who has it, since when, and what comes after, before the list of stages.
+  const readBy = progress.state === "in progress" ? progress.stages.filter((stage) => stage.status === "current" && stage.kind !== "finalise") : []
+  const here = readBy[0]
+  const next = here === undefined ? undefined : progress.stages.find((stage) => stage.status === "waiting" && stage.position > here.position)
+
   return (
-    <section className="space-y-3 border-t border-border pt-4" aria-label={t("progress.title", "Where it is")}>
+    <section className="space-y-3 border-b border-border pb-4" aria-label={t("progress.title", "Where it is")}>
       <h3 className="text-sm font-medium">{t("progress.title", "Where it is")}</h3>
+      {here !== undefined && (
+        <div className="space-y-1 rounded-control bg-muted px-3 py-2 text-sm" data-testid="progress-now">
+          <p className="font-medium">
+            {since(here) !== null
+              ? t("progress.now.since", "With {stage} since {date}", { stage: nameOf(here), date: since(here) ?? "" })
+              : t("progress.now", "With {stage}", { stage: nameOf(here) })}
+          </p>
+          {next !== undefined && <p>{t("progress.next", "Next: {stage}", { stage: nameOf(next) })}</p>}
+          {expect !== null && <p>{expect}</p>}
+          <p>{t("progress.nothingNeeded", "Nothing is needed from you now. We tell you when there is news.")}</p>
+        </div>
+      )}
       <ol className="space-y-2">
         {progress.stages.map((stage) => (
           <li key={stage.position} className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
             <span>
-              {stage.label ??
-                (stage.kind === "finalise"
-                  ? t("progress.final.stage", "Final document")
-                  : t("progress.stage", "Stage {number}", { number: stage.position }))}
+              {nameOf(stage)}
             </span>
             <span className="text-muted-foreground">
               {statusWord(stage)}
               {stage.reviewers && stage.reviewers.length > 0 ? ` · ${stage.reviewers.join(", ")}` : ""}
+              {since(stage) !== null && <> · <bdi>{since(stage)}</bdi></>}
             </span>
           </li>
         ))}
@@ -325,15 +427,17 @@ function SubmissionProgressView({ progress, submissionId }: { progress: Submissi
               <li key={`${note.at}-${index}`} className="rounded-control bg-muted px-3 py-2 text-sm">
                 <p className="text-xs text-muted-foreground">
                   {note.kind === "sent_back"
-                    ? t("progress.note.sentBack", "Changes asked for")
+                    ? askedAgain
+                      ? t("progress.note.askedEarlier", "Asked earlier")
+                      : t("progress.note.sentBack", "Changes asked for")
                     : note.kind === "not_approved"
                       ? t("progress.note.notApproved", "Why it was not approved")
                       : t("progress.note.note", "Note")}
                   {note.stage ? ` · ${note.stage}` : ""}
                   {note.from ? ` · ${note.from}` : ""}
-                  {` · ${dateTime(note.at) ?? ""}`}
+                  {" · "}<bdi>{dateTime(note.at) ?? ""}</bdi>
                 </p>
-                <p className="whitespace-pre-wrap">{note.note}</p>
+                <p dir="auto" className="whitespace-pre-wrap">{note.note}</p>
               </li>
             ))}
           </ul>

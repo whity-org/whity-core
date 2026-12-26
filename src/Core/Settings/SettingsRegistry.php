@@ -9,9 +9,11 @@ use Whity\Core\Document\Routing\RouteQuorum;
 use Whity\Core\Document\Slots\BackgroundIssuing;
 use Whity\Core\Document\Slots\SlotBindings;
 use Whity\Core\Document\Theme\DocumentThemeRef;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Plan\PlanService;
 use Whity\Core\Plan\PlanValidationException;
+use Whity\Http\Validation\Field;
 
 /**
  * The code registry of known website-settings keys (Website Settings feature).
@@ -400,6 +402,10 @@ final class SettingsRegistry
      * Empty turns the form off ({@see \Whity\Api\PublicContactApiHandler}).
      */
     public const WEBSITE_CONTACT_WORKSPACE = 'website.contact_workspace';
+    /** Where each request from that form is emailed at once (WHIT-2115). Empty sends none. */
+    public const WEBSITE_CONTACT_EMAIL = 'website.contact_email';
+    /** Whether the visitor gets a short confirmation email (WHIT-2115). */
+    public const WEBSITE_CONTACT_CONFIRM = 'website.contact_confirm';
 
     // NUMBERING is GLOBAL-ONLY, unlike everything above. A per-tenant
     // override would make the meaning of the (series, number) uniqueness
@@ -774,6 +780,16 @@ final class SettingsRegistry
     // and tenant-overridable: a workspace's admins try it on their own forms. It
     // only adds an offer; the normal form stays, and both share one draft.
     public const FORMS_GUIDED_MODE = 'forms.guided_mode';
+
+    // WHIT-2151. What the Inbox's To do and a form's responses start with, for
+    // people who haven't chosen: `newest` (M.43) or `oldest`, for an office that
+    // answers in the order people applied.
+    public const LISTS_START_ORDER = 'lists.start_order';
+
+    // WHIT-1874. One email on work days to each person with a request or document
+    // waiting for them: how many, and how long the oldest has waited. Off until an
+    // admin turns it on, because it emails people who never asked for it.
+    public const DOCUMENTS_WAITING_EMAIL = 'documents.waiting_email';
 
     // WHIT-1812 (design section 53 §8). What people here start with until they
     // choose: `full`, `easy`, or `roles:` and the role ids that start with easy
@@ -1162,6 +1178,25 @@ final class SettingsRegistry
     //     is posted (WHIT-1318 A3a); 0 means none.
     public const ACCOUNTING_BILL_ROUTE_TEMPLATE_ID = 'accounting.bill_route_template_id';
 
+    /** The settings that choose an approval route; a route chosen by one is not deleted. */
+    public const APPROVAL_ROUTE_KEYS = [
+        self::SIGNUP_ROUTE_TEMPLATE_ID,
+        self::INVENTORY_ADJUSTMENT_ROUTE_TEMPLATE_ID,
+        self::INVENTORY_COUNT_ROUTE_TEMPLATE_ID,
+        self::INVENTORY_PURCHASE_ROUTE_TEMPLATE_ID,
+        self::SALES_QUOTE_ROUTE_TEMPLATE_ID,
+        self::CRM_WON_ROUTE_TEMPLATE_ID,
+        self::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID,
+        self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID,
+    ];
+
+    // ---- Loyalty (WHIT-1988) ----
+    //   - loyalty.redeem_check: whether staff ask a customer their name before
+    //     they hand over a reward: `name` (the default) or `off`. Its own
+    //     endpoint needs a person with loyalty:manage and records the change.
+    //     Only the workspace's own value counts, never the installation's.
+    public const LOYALTY_REDEEM_CHECK = 'loyalty.redeem_check';
+
     // ---- The data feed (WHIT-1470, design section 43 §6.4) ----
     //   - feed.enabled: whether this workspace's feed keys work. On by
     //     default; turning it off stops every key at once without deleting
@@ -1263,6 +1298,7 @@ final class SettingsRegistry
         self::ACCOUNTING_PRICES_INCLUDE_TAX,
         self::ACCOUNTING_CUSTOMER_PRICES,
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID,
+        self::LOYALTY_REDEEM_CHECK,
         self::FEED_ENABLED,
         self::CUSTOMER_AREA_ENABLED,
         self::CUSTOMER_AREA_HIDDEN_TABS,
@@ -1405,6 +1441,8 @@ final class SettingsRegistry
         // The operator's own website; no workspace has one of these.
         self::WEBSITE_PLANS,
         self::WEBSITE_CONTACT_WORKSPACE,
+        self::WEBSITE_CONTACT_EMAIL,
+        self::WEBSITE_CONTACT_CONFIRM,
     ];
 
     /**
@@ -1414,6 +1452,7 @@ final class SettingsRegistry
      * @var list<string>
      */
     private const BOOL_KEYS = [
+        self::WEBSITE_CONTACT_CONFIRM,
         self::SIGNUP_CUSTOMER_INVITES,
         self::SPLASH_SHOW_NEW,
         self::SPLASH_SHOW_TIPS,
@@ -1454,6 +1493,8 @@ final class SettingsRegistry
         self::DOCUMENTS_QR_ENABLED,
         self::FORMS_SHOW_REVIEWER_NAMES,
         self::FORMS_GUIDED_MODE,
+        self::LISTS_START_ORDER,
+        self::DOCUMENTS_WAITING_EMAIL,
         self::EASY_MODE_ASK,
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES,
         self::I18N_ENABLED,
@@ -1541,6 +1582,7 @@ final class SettingsRegistry
     private const ENUM_OPTIONS = [
         self::WORKSPACES_SELF_DELETE => ['auto', 'on', 'off'],
         self::ACCOUNTING_CUSTOMER_PRICES => ['plus_tax', 'include_tax'],
+        self::LOYALTY_REDEEM_CHECK => ['name', 'off'],
         self::SIGNUP_MODE => ['off', 'approval', 'open'],
         self::MAIL_TRANSPORT => ['none', 'log', 'smtp'],
         self::BRANDING_LOGO_WIDE_SIZE => self::LOGO_WIDE_SIZES,
@@ -1570,6 +1612,7 @@ final class SettingsRegistry
         // DEFAULT sits: `minimal` is the middle value and stays the default,
         // because it is what shipped and adding a quieter level must not change
         // what any existing tenant discloses.
+        self::LISTS_START_ORDER => ['newest', 'oldest'],
         self::DOCUMENTS_QR_PUBLIC_DETAIL => ['undated', 'minimal', 'stage', 'described', 'signed'],
         // 'internal' stores errors in this deployment's own database (no extra
         // infrastructure); 'sentry' ships them to any Sentry-PROTOCOL backend —
@@ -1794,6 +1837,8 @@ final class SettingsRegistry
         // Off: applicants see stages and outcomes, not reviewers. See the constant.
         self::FORMS_SHOW_REVIEWER_NAMES => 'false',
         self::FORMS_GUIDED_MODE => 'false',
+        self::LISTS_START_ORDER => 'newest',
+        self::DOCUMENTS_WAITING_EMAIL => 'false',
         self::EASY_MODE_START => 'full',
         self::EASY_MODE_ASK => 'false',
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES => 'false',
@@ -1863,6 +1908,8 @@ final class SettingsRegistry
         // contact form is off until a workspace is named.
         self::WEBSITE_PLANS => '',
         self::WEBSITE_CONTACT_WORKSPACE => '',
+        self::WEBSITE_CONTACT_EMAIL => '',
+        self::WEBSITE_CONTACT_CONFIRM => 'false',
         // Off with no starting role and no domain limit: a workspace that never
         // opened sign-up takes nobody.
         self::SIGNUP_MODE => 'off',
@@ -1901,6 +1948,7 @@ final class SettingsRegistry
         self::ACCOUNTING_PRICES_INCLUDE_TAX => 'false',
         self::ACCOUNTING_CUSTOMER_PRICES => 'plus_tax',
         self::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID => '0',
+        self::LOYALTY_REDEEM_CHECK => 'name',
         self::FEED_ENABLED => 'true',
         self::CUSTOMER_AREA_ENABLED => 'true',
         self::CUSTOMER_AREA_HIDDEN_TABS => '[]',
@@ -2041,7 +2089,7 @@ final class SettingsRegistry
      * Intended for the settings API handler so asset-kind keys are not published
      * on the GET /api/v1/settings surface.
      *
-     * @return list<array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool}>
+     * @return list<array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool, levantMonthZones?: list<string>}>
      */
     public static function describeText(): array
     {
@@ -2053,7 +2101,7 @@ final class SettingsRegistry
      * `options` list for enum-type keys and an `isFlag` marker for feature-flag
      * keys.
      *
-     * @return array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool}
+     * @return array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool, levantMonthZones?: list<string>}
      */
     private static function descriptorFor(string $key): array
     {
@@ -2066,6 +2114,12 @@ final class SettingsRegistry
         $options = self::optionsFor($key);
         if ($options !== null) {
             $descriptor['options'] = $options;
+        }
+
+        // WHIT-1837: the zones whose Arabic month names are كانون الثاني …, so
+        // the screen can say beside the setting which names a zone brings.
+        if ($key === self::TIMEZONE) {
+            $descriptor['levantMonthZones'] = WorkspaceCountry::levantZones();
         }
 
         // Mirrors `options`: only present (and only ever `true`) for keys the
@@ -2142,7 +2196,7 @@ final class SettingsRegistry
      * Like {@see describeText()} but restricted to the tenant-overridable keys
      * (excludes global-only governance keys) for the per-tenant settings API.
      *
-     * @return list<array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool}>
+     * @return list<array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool, levantMonthZones?: list<string>}>
      */
     public static function describeTenantText(): array
     {
@@ -2232,7 +2286,7 @@ final class SettingsRegistry
      * The registry descriptor list the API publishes alongside effective values:
      * one entry per key with its type and default (plus `options` for enums).
      *
-     * @return list<array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool}>
+     * @return list<array{key: string, type: string, default: string, options?: list<string>, isFlag?: bool, levantMonthZones?: list<string>}>
      */
     public static function describe(): array
     {
@@ -2375,9 +2429,10 @@ final class SettingsRegistry
             self::DOCUMENTS_ROUTING_APPROVAL_QUORUM => self::validateRoutingApprovalQuorum($value),
             self::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS => self::validateRoutingNotificationChannels($value),
             self::DOCUMENTS_QR_ENABLED => self::validateBoolean($value, self::DOCUMENTS_QR_ENABLED),
-            self::DOCUMENTS_QR_PUBLIC_DETAIL => self::validateEnum($key, $value),
+            self::DOCUMENTS_QR_PUBLIC_DETAIL, self::LISTS_START_ORDER => self::validateEnum($key, $value),
             self::FORMS_SHOW_REVIEWER_NAMES => self::validateBoolean($value, self::FORMS_SHOW_REVIEWER_NAMES),
             self::FORMS_GUIDED_MODE => self::validateBoolean($value, self::FORMS_GUIDED_MODE),
+            self::DOCUMENTS_WAITING_EMAIL => self::validateBoolean($value, self::DOCUMENTS_WAITING_EMAIL),
             self::EASY_MODE_START => preg_match('/^(full|easy|roles:[1-9][0-9]{0,17}(,[1-9][0-9]{0,17}){0,99})$/D', $value) === 1
                 ? null
                 : 'easy_mode.start must be full, easy, or roles: and at least one role.',
@@ -2455,6 +2510,10 @@ final class SettingsRegistry
                 ? null
                 : self::COMPANY_EMAIL . ' must be an email address.',
             self::WEBSITE_PLANS => \Whity\Core\Plan\WebsitePlans::problem($value),
+            self::WEBSITE_CONTACT_EMAIL => $value === '' || Field::isEmail($value)
+                ? null
+                : self::WEBSITE_CONTACT_EMAIL . ' must be a valid email address (or empty).',
+            self::WEBSITE_CONTACT_CONFIRM => self::validateBoolean($value, self::WEBSITE_CONTACT_CONFIRM),
             self::WEBSITE_CONTACT_WORKSPACE => $value === '' || preg_match('/^[a-z0-9][a-z0-9-]{0,254}$/', $value) === 1
                 ? null
                 : self::WEBSITE_CONTACT_WORKSPACE . ' must be a workspace slug (lowercase letters, digits and hyphens).',
@@ -2502,7 +2561,7 @@ final class SettingsRegistry
                 : $key . ' must be a route template id, or 0 for none.',
             self::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS => self::validateWholeNumberBetween($value, $key, 0, 365),
             self::ACCOUNTING_PRICES_INCLUDE_TAX => self::validateBoolean($value, $key),
-            self::ACCOUNTING_CUSTOMER_PRICES => self::validateEnum($key, $value),
+            self::ACCOUNTING_CUSTOMER_PRICES, self::LOYALTY_REDEEM_CHECK => self::validateEnum($key, $value),
             self::FEED_ENABLED => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_ENABLED, self::SPLASH_SHOW_NEW, self::SPLASH_SHOW_TIPS, self::SPLASH_SHOW_OFFERS => self::validateBoolean($value, $key),
             self::CUSTOMER_AREA_HIDDEN_TABS, self::CUSTOMER_AREA_TAB_ORDER => self::validateCustomerAreaTabs($value, $key),

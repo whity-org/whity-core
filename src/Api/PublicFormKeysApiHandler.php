@@ -210,7 +210,7 @@ final class PublicFormKeysApiHandler
     public function config(Request $request, array $params): Response
     {
         $ip = ClientIp::fromRequest($request);
-        $bucket = 'pluginform:read:ip:' . ($ip ?? 'unknown');
+        $bucket = 'pluginform:read:ip:' . (ClientIp::countingKey($ip) ?? 'unknown');
         $limited = RateLimits::pluginFormReadPerAddress()->hit($this->store, $bucket);
         if ($limited !== null) {
             $this->store->decrement($bucket);
@@ -242,7 +242,7 @@ final class PublicFormKeysApiHandler
                     'provider' => $this->botCheck->provider(),
                     'site_key' => $this->botCheck->siteKey(),
                 ] : null,
-            ]])->withHeaders($headers);
+            ]])->withHeaders($headers + ['Cache-Control' => 'public, no-cache']);
         } catch (\Throwable $e) {
             error_log('[PublicFormKeysApiHandler] config failed: ' . $e->getMessage());
 

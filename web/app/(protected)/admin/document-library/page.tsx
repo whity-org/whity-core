@@ -641,7 +641,7 @@ export default function DocumentLibraryPage() {
         ),
       },
       {
-        id: 'created_by',
+        id: 'created_by', phoneHide: (row) => row.created_by === null,
         header: t('organizer.table.raisedBy', 'Raised by'),
         cell: (row) => (
           <span dir="auto">
@@ -654,7 +654,7 @@ export default function DocumentLibraryPage() {
         ),
       },
       {
-        id: 'origin_ou_id',
+        id: 'origin_ou_id', phoneHide: (row) => row.origin_ou_id == null,
         header: t('organizer.table.raisedFrom', 'Raised from'),
         cell: (row) => <span dir="auto">{ouName(row.origin_ou_id)}</span>,
       },

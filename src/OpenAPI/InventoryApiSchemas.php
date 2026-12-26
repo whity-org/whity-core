@@ -207,7 +207,7 @@ final class InventoryApiSchemas
             ]),
             self::route('POST', '/api/inventory/stock/adjustments', 'stock:adjust', [
                 'summary' => 'Set opening stock, or adjust stock with a reason',
-                'description' => '`kind: opening` adds stock to a place. `kind: adjustment` changes it by a signed amount with a `reason_code` from the workspace\'s reasons, at one place, '
+                'description' => '`kind: opening` adds stock to a place; for an item that already moved there, a line worth more than the workspace\'s value is refused (409, code `needs_approval`): send an adjustment. `kind: adjustment` changes it by a signed amount with a `reason_code` from the workspace\'s reasons, at one place, '
                     . 'and waits for approval when a line is worth more than the workspace\'s value (then `batch_key` is null and `operation.status` is `waiting_approval`). '
                     . 'With an `idempotency_key`, sending the same key again changes nothing and answers the first result (200).',
                 'tags' => $tags,
@@ -219,9 +219,9 @@ final class InventoryApiSchemas
             ]),
             self::route('POST', '/api/inventory/stock/batches/{key:[a-f0-9]+}/undo', 'stock:adjust', [
                 'summary' => 'Undo a stock change',
-                'description' => 'Posts the same moves the other way, linked to the originals. A change can be undone once.',
+                'description' => 'Posts the same moves the other way, linked to the originals. A change can be undone once, within 24 hours. Goods received or delivered are not undone here (409, code `not_undoable`), nor is a change that puts on or takes off more than the workspace\'s value a line (409, code `needs_approval`): send an adjustment.',
                 'tags' => $tags,
-                'responses' => [201 => self::json('The undo', self::data(SchemaBuilder::ref('InventoryBatch'))), 409 => self::error('Already undone')] + $notFound + self::auth(),
+                'responses' => [201 => self::json('The undo', self::data(SchemaBuilder::ref('InventoryBatch'))), 409 => self::error('Already undone, older than 24 hours, or not undoable here')] + $notFound + self::auth(),
             ]),
             self::route('GET', '/api/inventory/operations', 'inventory:read', [
                 'summary' => 'List adjustments, counts and transfers, newest first',
@@ -306,7 +306,7 @@ final class InventoryApiSchemas
             ]),
             self::route('POST', '/api/inventory/transfers/{id:\d+}/receive', 'stock:transfer', [
                 'summary' => 'Receive a transfer on the way',
-                'description' => 'Everything arrives unless a line says less; what did not arrive is written off as lost on the way.',
+                'description' => 'Everything arrives unless a line says less; what did not arrive is written off as lost on the way. When a line is missing more than the workspace\'s value, nothing posts yet: `status` is `waiting_approval` until someone approves it; turned down, the transfer is on the way again.',
                 'tags' => $tags,
                 'request' => 'InventoryReceiveRequest',
                 'responses' => [200 => self::json('The transfer', $operation), 409 => self::error('Not on the way')] + $refused + $notFound + self::auth(),
@@ -588,7 +588,7 @@ final class InventoryApiSchemas
                 'expires' => self::bool() + ['description' => 'True when the item goes off and its stock has expiry dates.'],
                 'shelf_life_days' => self::int(true) + ['description' => 'Days it keeps once made or received, for working out expiry dates.'],
                 'sale_price_minor' => self::int(true) + ['description' => 'Selling price in the currency\'s minor units (cents, or fils with three decimals).'],
-                'purchase_price_minor' => self::int(true) + ['description' => 'Usual buying price in the currency\'s minor units.'],
+                'purchase_price_minor' => self::int(true) + ['description' => 'Usual buying price in the currency\'s minor units. Without `purchases:read` it is null in every answer, and null or nothing here keeps the stored one.'],
                 'currency' => self::str(true) + ['description' => 'The workspace\'s currency when left out and a price is set.'],
                 'tax_category' => self::str() + ['description' => 'The tax category it is sold under, as the workspace names it; empty for none.'],
                 'fields' => ['type' => 'object', 'additionalProperties' => true] + ['description' => 'The workspace\'s own fields for items, by key.'],

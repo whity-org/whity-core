@@ -130,6 +130,25 @@ export function getCachedTranslations(
   }
 }
 
+/** A kept copy younger than this is not asked for again (WHIT-1870). */
+export const FRESH_MS = 5 * 60 * 1000
+
+/** Whether the kept copy was written within the last `ms` milliseconds. */
+export function cachedWithin(languageCode: string, domain: string, ms: number): boolean {
+  try {
+    const entry = JSON.parse(window.localStorage.getItem(getCacheKey(languageCode, domain)) ?? '{}') as Partial<CacheEntry>
+    return typeof entry.timestamp === 'number' && Date.now() - entry.timestamp < ms
+  } catch {
+    return false
+  }
+}
+
+/** Whether two bundles say the same, whatever the order of their keys. */
+export function sameTexts(a: Record<string, string>, b: Record<string, string>): boolean {
+  const keys = Object.keys(a)
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key])
+}
+
 /**
  * Clear all cached translations for a specific language.
  *
@@ -192,6 +211,46 @@ export function setRememberedLanguage(languageCode: string): void {
     window.localStorage.setItem(LANGUAGE_PREFERENCE_KEY, languageCode)
   } catch {
     // Private mode / quota — the language still applies for this session.
+  }
+}
+
+/**
+ * A language somebody picked themselves, waiting to be saved on the account they
+ * sign in to (WHIT-1962). Kept for this tab and a few minutes only, and apart
+ * from {@link LANGUAGE_PREFERENCE_KEY}, which is whatever this browser last
+ * showed: on a shared computer that is another person's choice. sessionStorage,
+ * because signing in with Google or Whity ID leaves the page and comes back.
+ */
+const CHOICE_KEY = 'i18n_language_choice'
+const CHOICE_KEPT_MS = 15 * 60 * 1000
+
+export function rememberLanguageChoice(languageCode: string): void {
+  try {
+    window.sessionStorage.setItem(CHOICE_KEY, JSON.stringify({ code: languageCode, at: Date.now() }))
+  } catch {
+    // No storage: the page is still in that language, the account just isn't told.
+  }
+}
+
+export function forgetLanguageChoice(): void {
+  try {
+    window.sessionStorage.removeItem(CHOICE_KEY)
+  } catch {
+    // Nothing was kept either.
+  }
+}
+
+/** The choice still waiting, which this forgets: it belongs to one sign-in. */
+export function takeLanguageChoice(): string | null {
+  try {
+    const kept: unknown = JSON.parse(window.sessionStorage.getItem(CHOICE_KEY) ?? 'null')
+    forgetLanguageChoice()
+    if (typeof kept !== 'object' || kept === null) return null
+    const { code, at } = kept as { code?: unknown; at?: unknown }
+    const age = Date.now() - (typeof at === 'number' ? at : 0)
+    return typeof code === 'string' && age >= 0 && age <= CHOICE_KEPT_MS ? code : null
+  } catch {
+    return null
   }
 }
 

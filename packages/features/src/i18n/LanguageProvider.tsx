@@ -53,6 +53,9 @@ import {
 import {
   getCachedTranslations,
   setCachedTranslations,
+  cachedWithin,
+  sameTexts,
+  FRESH_MS,
   clearLanguageCache,
   getRememberedLanguage,
   setRememberedLanguage,
@@ -269,6 +272,20 @@ export function LanguageProvider({
 
       // localStorage first (24h TTL), network second.
       const cached = getCachedTranslations(language, domain)
+      // The copy kept here may be from before an update, whose new sentences
+      // would then show in English until the day was over (WHIT-1870). Show it
+      // at once, and ask for a newer one behind it.
+      if (cached && !cachedWithin(language, domain, FRESH_MS)) {
+        void fetchTranslations(language, domain).then((fetched) => {
+          if (Object.keys(fetched).length === 0) {
+            return
+          }
+          setCachedTranslations(language, domain, fetched)
+          if (languageRef.current === language && !sameTexts(cached, fetched)) {
+            setTranslations((prev) => ({ ...prev, [domain]: fetched }))
+          }
+        })
+      }
       const bundle = cached
         ? Promise.resolve(cached)
         : fetchTranslations(language, domain).then((fetched) => {
@@ -303,7 +320,7 @@ export function LanguageProvider({
 
   // Handle language change: update both locally and on the server.
   const setLanguage = useCallback(
-    async (code: string) => {
+    async (code: string): Promise<'signed-out' | void> => {
       try {
         setError(null)
 
@@ -354,13 +371,17 @@ export function LanguageProvider({
         // Update local state (which triggers the translation fetch, and the
         // direction change with it).
         chooseLanguage(code)
+
+        // Both: a signed-in person whose access token ran out is `anonymous` to
+        // that one request, and still signed in (WHIT-1962).
+        return outcome.status === 'anonymous' && identityKey === null ? 'signed-out' : undefined
       } catch (err) {
         console.error('Failed to change language:', err)
         setError(err instanceof Error ? err : new Error('Failed to change language'))
         throw err
       }
     },
-    [availableLanguages, currentLanguage, i18nEnabled, chooseLanguage]
+    [availableLanguages, currentLanguage, i18nEnabled, identityKey, chooseLanguage]
   )
 
   // Helper to get a translation

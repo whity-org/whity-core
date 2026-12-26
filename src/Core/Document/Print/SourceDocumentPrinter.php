@@ -7,6 +7,7 @@ namespace Whity\Core\Document\Print;
 use Whity\Core\Document\DocumentSourceFileStore;
 use Whity\Core\Document\Embed\DocumentEmbedRegistry;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
+use Whity\Core\Document\Fields\TodayFieldProvider;
 use Whity\Core\Document\Theme\DocumentThemeRepository;
 use Whity\Core\Document\Theme\DocumentThemeResolver;
 use Whity\Core\Document\Theme\FormPrintStyle;
@@ -91,11 +92,15 @@ final class SourceDocumentPrinter
     /**
      * @param callable(string): bool $hasPermission
      * @param array<string, ?string> $values field path => value
+     * @param string $paper the document's own language: its words and its Today
+     *                      are in it, not in that of whoever prints it (WHIT-1855)
      */
-    public function printer(int $tenantId, int $callerId, callable $hasPermission, int $sourceId, array $values, ?string $recordType): WhityDocumentPrinter
+    public function printer(int $tenantId, int $callerId, callable $hasPermission, int $sourceId, array $values, ?string $recordType, string $paper): WhityDocumentPrinter
     {
+        $labels = TodayFieldProvider::issuedBefore($values) ? $this->printLabels : $this->printLabels->onPaper($paper);
+
         return new WhityDocumentPrinter(
-            $values,
+            TodayFieldProvider::valuesOnPaper($values, $paper),
             $this->fields->requiredPaths($tenantId, $recordType),
             function (array $ref) use ($tenantId, $callerId, $hasPermission): ?array {
                 return $this->embeds->recordProvider($ref['type'])?->resolve($tenantId, $callerId, $hasPermission, $ref['id']);
@@ -104,7 +109,7 @@ final class SourceDocumentPrinter
                 return $this->embeds->chartSource($key)?->load($tenantId, $callerId, $hasPermission, []);
             },
             fn (string $fileId): ?string => $this->imageData($tenantId, $sourceId, $fileId),
-            $this->printLabels,
+            $labels,
         );
     }
 
@@ -125,11 +130,13 @@ final class SourceDocumentPrinter
 
         $letterhead = ($page['letterhead'] ?? true) === false ? null : $this->printedLetterhead($tenantId, $tokens);
         $reference = $recordLabel !== null && $recordLabel !== '' ? $recordLabel : null;
+        // WHIT-1854: in the paper's language, not that of whoever prints it.
+        $date = TodayFieldProvider::onPaper($values, $doc['lang']);
         $payload = $printer->payload(
             ['title' => $doc['title'], 'lang' => $doc['lang'], 'page' => $page, 'blocks' => $doc['blocks']],
             $letterhead,
             $reference,
-            $values['today'] ?? null,
+            $date,
             $tokens,
         );
         // A document that prints without the letterhead has none of the frame
@@ -140,7 +147,7 @@ final class SourceDocumentPrinter
 
         return $this->framed($tenantId, $payload, $tokens, $doc['lang'], $sourceId === null ? null : 'template:' . $sourceId, [
             'reference' => $reference,
-            'date' => $values['today'] ?? null,
+            'date' => $date,
             'lines' => $letterhead['lines'],
         ]);
     }

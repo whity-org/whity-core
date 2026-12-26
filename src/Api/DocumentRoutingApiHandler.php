@@ -121,6 +121,8 @@ final class DocumentRoutingApiHandler
         private readonly RouteTemplateRepository $templates,
         private readonly ServerLabels $labels,
         private readonly ?DocumentPeople $people = null,
+        // Who may choose which final document template. Without it only the document's own.
+        private readonly ?DocumentSourcesApiHandler $sources = null,
     ) {
     }
 
@@ -191,6 +193,11 @@ final class DocumentRoutingApiHandler
         foreach ($steps as $step) {
             if (!is_array($step)) {
                 return Response::error('Each entry in \'steps\' must be an object', 422);
+            }
+            $final = $step['final_template_id'] ?? null;
+            if (is_int($final) && $final !== ($document['document_source_id'] ?? null)
+                && $this->sources?->mayChooseTemplate($final, $tenantId, $callerId) !== true) {
+                return Response::error('Step ' . (count($declared) + 1) . ": 'final_template_id' must be a document template you can open.", 422);
             }
             $declared[] = $step;
         }
@@ -362,7 +369,8 @@ final class DocumentRoutingApiHandler
         // make a document with forty circulations forty reads of the same row.
         $defaultQuorum = $this->router->defaultQuorum($tenantId);
         $data = array_map(
-            fn (array $route): array => RoutingPresenter::route(
+            // The state first: what is read after it can only be newer.
+            fn (array $route): array => ['state' => $this->router->state($tenantId, (int) $route['id'])] + RoutingPresenter::route(
                 $route,
                 $this->steps->listForRoute((int) $route['id'], $tenantId),
                 $this->edges->listForRoute((int) $route['id'], $tenantId),
@@ -503,7 +511,7 @@ final class DocumentRoutingApiHandler
         if ($parsed instanceof Response) {
             return $parsed;
         }
-        ['action' => $action, 'note' => $note, 'verdict' => $verdict, 'resume_from' => $resumeFrom, 'to_author' => $toAuthor, 'values' => $values] = $parsed;
+        ['action' => $action, 'note' => $note, 'verdict' => $verdict, 'resume_from' => $resumeFrom, 'to_author' => $toAuthor, 'values' => $values, 'seen' => $seen] = $parsed;
 
         try {
             $outcome = $this->router->act(
@@ -516,9 +524,10 @@ final class DocumentRoutingApiHandler
                 $resumeFrom,
                 $toAuthor,
                 $values,
+                $seen,
             );
         } catch (RoutingRejectedException $e) {
-            return Response::error($e->clientMessage, 422);
+            return RoutingPresenter::refused($e);
         }
 
         return Response::json([
@@ -538,7 +547,7 @@ final class DocumentRoutingApiHandler
      * Read and shape-check an act's body (shared with the subject-neutral
      * {@see RoutesApiHandler}, WHIT-920). Shape here, fitness in the engine.
      *
-     * @return array{action: string, note: ?string, verdict: ?string, resume_from: ?string, to_author: bool, values: array<string, string>}|Response
+     * @return array{action: string, note: ?string, verdict: ?string, resume_from: ?string, to_author: bool, values: array<string, string>, seen: ?int}|Response
      */
     public static function parseAct(Request $request): array|Response
     {
@@ -556,7 +565,8 @@ final class DocumentRoutingApiHandler
             RouteAction::recipientActions(),
             // WHIT-922: declining to sign. Signing has its own endpoint, because it
             // needs consent, a drawn signature and a second check.
-            [RouteAction::NOTED, RouteAction::SENT_BACK, RouteAction::RESUBMITTED, RouteAction::DECLINED],
+            [RouteAction::NOTED, RouteAction::SENT_BACK, RouteAction::RESUBMITTED, RouteAction::DECLINED,
+                RouteAction::TAKEN_BACK, RouteAction::CHANGED, RouteAction::RETURN_ASKED],
         );
         if (!in_array($action, $allowed, true)) {
             return Response::error(
@@ -602,6 +612,12 @@ final class DocumentRoutingApiHandler
             return Response::error("'to_author' must be true or false when present", 422);
         }
 
+        // WHIT-1856: what the person was looking at. Left out by older clients.
+        $seen = $body['seen'] ?? null;
+        if ($seen !== null && (!is_int($seen) || $seen < 0)) {
+            return Response::error("'seen' must be the route's 'state', a whole number", 422);
+        }
+
         // WHIT-1016: the values the step asks for. Shape here; whether the step
         // asks for them, and whether this act carries them, in the engine.
         try {
@@ -617,6 +633,7 @@ final class DocumentRoutingApiHandler
             'resume_from' => is_string($resumeFrom) ? $resumeFrom : null,
             'to_author' => $toAuthor,
             'values' => $values,
+            'seen' => $seen,
         ];
     }
 

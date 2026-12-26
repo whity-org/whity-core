@@ -21,6 +21,7 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { ArabicMonthsProvider, readArabicMonths } from '@whity/features/datetime';
 import { useLanguageCode } from '@whity/features/i18n';
 import type { SkinPayload } from '@whity/plugin-sdk/skin';
 import type { Branding } from '@/lib/branding';
@@ -169,6 +170,8 @@ export interface WorkspaceBrand {
   theme?: unknown;
   /** False when the workspace's plan removes "Built on Whity" (WHIT-932). Absent: the host's. */
   built_on_whity?: boolean;
+  /** WHIT-1837: which Arabic month names the workspace's country uses. Absent: the host's. */
+  arabic_months?: string;
   /** WHIT-1722: the skin the workspace shows, when it has one. */
   skin?: unknown;
 }
@@ -203,7 +206,7 @@ export function WorkspaceBrandProvider({ brand, children }: { brand: WorkspaceBr
   // Keyed: BrandingProvider takes `initial` once, so a different brand starts afresh.
   return (
     <BrandingProvider key={`${branding.siteName}|${branding.logoWideUrl}|${branding.logoSquareUrl}|${branding.builtOnWhity}|${themeCss}`} initial={branding} initialThemeCss={themeCss}>
-      {children}
+      <ArabicMonthsProvider months={brand.arabic_months === undefined ? undefined : readArabicMonths(brand.arabic_months)}>{children}</ArabicMonthsProvider>
     </BrandingProvider>
   );
 }

@@ -9,7 +9,8 @@ use Whity\Core\i18n\ServerLabels;
 /**
  * The words a printed editor document adds around its content: the footer's
  * "Page x of y", the running header and the print views of live blocks.
- * Translated at serving time (#1044); `{{page}}` and `{{pages}}` are filled by
+ * Translated at serving time (#1044), on a document in its own language
+ * ({@see self::onPaper()}); `{{page}}` and `{{pages}}` are filled by
  * Whity Render on each page and stay as they are in every language.
  *
  * @i18n-keys documents
@@ -31,6 +32,12 @@ final class PrintLabels
 
     public function __construct(private readonly ?ServerLabels $labels = null)
     {
+    }
+
+    /** The same words in the paper's language, whoever prints it (WHIT-1855). */
+    public function onPaper(string $paper): self
+    {
+        return new self($this->labels?->in($paper === 'ar' ? 'ar' : 'en'));
     }
 
     public function pageOf(): string

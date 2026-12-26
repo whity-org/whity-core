@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useRef } from 'react';
+import { useContext, useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth-context';
@@ -12,10 +12,15 @@ import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { AuthCardPage } from '@/components/auth/auth-card-page';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { useLanguageCode, useRichTranslation, useTranslation } from '@whity/features/i18n';
+import { LanguageContext, useLanguageCode, useRichTranslation, useTranslation } from '@whity/features/i18n';
 import { clearReferral, readReferralCode } from '@/lib/referral';
-import { continueSignupPlugin, rememberSignupPlugin, signupPluginFrom } from '@/lib/signup-plugin';
+import { continueSignupPlugin, rememberSignupPlugin, signupPluginFrom, signupPluginIsFor } from '@/lib/signup-plugin';
+import { arriveWithSignupPlan, forgetSignupPlan, signupPlanEntry, signupPlanIsFor } from '@/lib/signup-plan';
+import { useSignupPlanNotice } from '@/hooks/use-signup-plan-notice';
 import { templatePickerPath } from '@/lib/workspace-template';
+import { arriveWithDemoSetup, DEMO_SETUP_DAYS, demoEntry, takeDemoProblem, type DemoNotice, type DemoSetup } from '@/lib/demo-setup';
+import { useTextsReady } from '@/hooks/use-texts-ready';
+import { useDemoNotice } from '@/hooks/use-demo-notice';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
 import { useHomePath } from '@/lib/branding-context';
 import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
@@ -34,6 +39,8 @@ export default function RegisterPage() {
   const homePath = useHomePath();
   const { isAuthenticated, isLoading, refreshAuth } = useAuth();
   const { addToast } = useToast();
+  const demoText = useDemoNotice();
+  const sayPlanNotHere = useSignupPlanNotice();
   const branding = useBranding();
   const language = useLanguageCode();
   const t = useTranslation('auth');
@@ -49,6 +56,8 @@ export default function RegisterPage() {
     tenantName?: string;
   }>({});
   const [registerError, setRegisterError] = useState<string | null>(null);
+  // They may already have the account: offer signing in next to the reason.
+  const [offerSignIn, setOfferSignIn] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   // WC-235: when admin approval is enforced the owner cannot log in yet, so we
@@ -67,6 +76,9 @@ export default function RegisterPage() {
   const [referralCode, setReferralCode] = useState<string | null>(null);
   // WHIT-1156: a sign-up link for a plugin, such as ?plugin=salons.
   const [signupPlugin, setSignupPlugin] = useState<string | null>(null);
+  // WHIT-1860: what they built in the website's demo ("Make it real").
+  const [demo, setDemo] = useState<DemoSetup | null>(null);
+  const [demoProblem, setDemoProblem] = useState<DemoNotice | null>(null);
   // WHIT-1168: false when this server signs people up only through its
   // identity provider. The plugin from the link is remembered above either
   // way, and the welcome step starts its trial once the workspace exists.
@@ -107,15 +119,78 @@ export default function RegisterPage() {
         rememberSignupPlugin(plugin);
         setSignupPlugin(plugin);
       }
+      arriveWithSignupPlan(window.location.search);
+      const built = arriveWithDemoSetup();
+      if (built !== null) {
+        setDemo(built);
+        setTenantName((current) => (current === '' ? built.name : current));
+      } else setDemoProblem(takeDemoProblem());
     });
   }, []);
+
+  const leaving = useRef(false);
+  // What is said on the way out stays in the language it was said in, so the
+  // texts come first.
+  const textsReady = useTextsReady('auth');
+  const languages = useContext(LanguageContext);
 
   // Already signed in → no need to register.
   useEffect(() => {
     if (isMounted && isAuthenticated()) {
-      router.push(homePath);
+      // WHIT-1860: a workspace that hasn't been set up yet can still take the demo's.
+      if (!leaving.current && (textsReady || (demo === null && demoProblem === null))) {
+        // Once: the texts arriving run this again.
+        leaving.current = true;
+        // A plan's button on the website opens Billing for somebody signed in (WHIT-1983).
+        void signupPlanEntry({ here: true }).then(async (plan) => {
+          if (plan.notHere !== null) sayPlanNotHere(plan.notHere);
+
+          return plan.path !== null ? { path: plan.path, notice: null } : demoEntry();
+        }).then(({ path, notice }) => {
+          const say = notice ?? demoProblem;
+          if (say !== null) addToast(demoText(say), 'info', 10000);
+          router.push(path ?? homePath);
+        });
+      }
     }
-  }, [isAuthenticated, router, isMounted, homePath]);
+  }, [isAuthenticated, router, isMounted, homePath, addToast, demoText, sayPlanNotHere, demo, demoProblem, textsReady]);
+
+  // The demo's language, once: they were reading the website in it. Their own
+  // choice on this page afterwards stays. Somebody signed in keeps their
+  // account's language: a link never changes that (WHIT-1956).
+  const demoLanguage = useRef(false);
+  useEffect(() => {
+    if (!demo?.lang || !languages || languages.isLoading || demoLanguage.current || isLoading || isAuthenticated()) return;
+    demoLanguage.current = true;
+    if (languages.currentLanguage !== demo.lang && languages.availableLanguages.some((l) => l.code === demo.lang)) {
+      languages.setLanguage(demo.lang).catch(() => {
+        // The page stays in the language it has.
+      });
+    }
+  }, [demo, languages, isLoading, isAuthenticated]);
+
+  const demoNote = demo ? (
+    <p className="text-sm text-muted-foreground" data-testid="registration-demo">
+      {demo.name === ''
+        ? t('register.demo.kept', 'The setup you built is waiting. You confirm it after you sign up.')
+        : rt(
+            'register.demo.keptNamed',
+            'Your setup for <0>{name}</0> is waiting. You confirm it after you sign up.',
+            { name: demo.name },
+            [<bdi key="name" className="font-medium text-foreground" />]
+          )}
+    </p>
+  ) : demoProblem ? (
+    <Alert data-testid="registration-demo-problem">
+      <AlertDescription>{demoText(demoProblem)}</AlertDescription>
+    </Alert>
+  ) : null;
+  // Kept in this browser only, so confirming the address elsewhere is fine but signing in there is not.
+  const demoStaysHere = demo ? (
+    <p className="text-sm text-muted-foreground" data-testid="registration-demo-here">
+      {t('register.demo.keptHere', 'What you built is kept in this browser for {days} days. Sign in here to use it.', { days: DEMO_SETUP_DAYS })}
+    </p>
+  ) : null;
 
   const validateFields = (): boolean => {
     const errors: { email?: string; password?: string; tenantName?: string } = {};
@@ -151,6 +226,7 @@ export default function RegisterPage() {
 
     setIsSubmitting(true);
     setRegisterError(null);
+    setOfferSignIn(false);
     try {
       // Not in the OpenAPI spec, so it goes through apiFetch (same session rules).
       const response = await apiFetch('/api/v1/register', {
@@ -169,6 +245,8 @@ export default function RegisterPage() {
           // retired code as no referral at all and creates the account anyway,
           // so sending one can never cost somebody their signup.
           ...(referralCode ? { referral_code: referralCode } : {}),
+          // The account starts in the language this page is in (WHIT-1890).
+          ...(languages?.currentLanguage ? { language: languages.currentLanguage } : {}),
         }),
         credentials: 'include',
       });
@@ -186,6 +264,11 @@ export default function RegisterPage() {
         // 'invited' (pending), so a login would be refused. Show a pending
         // confirmation instead of chaining login.
         const created = await response.json().catch(() => ({}));
+        // The plugin or plan from the link is for this workspace, whenever its owner first signs in.
+        if (typeof created?.data?.tenant_id === 'number') {
+          signupPluginIsFor(created.data.tenant_id);
+          signupPlanIsFor(created.data.tenant_id);
+        }
         if (created?.data?.approval_required === true) {
           setPendingApproval(true);
           addToast(
@@ -214,14 +297,23 @@ export default function RegisterPage() {
         // Account + workspace created. Sign in with the same credentials — a
         // fresh owner has exactly one active membership, so login mints the
         // session directly.
-        const { response: loginRes } = await api.POST('/api/v1/login', {
-          body: { email, password } as never,
-        });
+        // The workspace exists now: a connection that drops from here on must
+        // not read as a sign-up that failed (WHIT-1956).
+        const signedIn = await api.POST('/api/v1/login', { body: { email, password } as never }).then(
+          ({ response: loginRes }) => loginRes.ok,
+          () => false
+        );
 
-        if (loginRes.ok) {
+        if (signedIn) {
+          // Where to go is decided below, not by the already-signed-in check above.
+          leaving.current = true;
           await refreshAuth();
           addToast(t('register.toast.welcome', 'Welcome! Your workspace is ready.'), 'success');
-          router.push((await continueSignupPlugin()) ?? (await templatePickerPath()) ?? homePath);
+          const plugin = await continueSignupPlugin({ created: true });
+          if (plugin !== null) forgetSignupPlan();
+          const plan = plugin === null ? await signupPlanEntry({ here: true }) : null;
+          if (plan?.notHere) sayPlanNotHere(plan.notHere);
+          router.push(plugin ?? plan?.path ?? (await demoEntry()).path ?? (await templatePickerPath()) ?? homePath);
         } else {
           // Account exists but auto-login did not complete (unexpected for a
           // fresh single-membership owner) — send them to the login page.
@@ -234,12 +326,27 @@ export default function RegisterPage() {
         return;
       }
 
+      if (response.status === 409) {
+        // Also what a second try gets when the first one worked but its answer was lost.
+        setRegisterError(
+          t(
+            'register.error.conflict',
+            'This email already has an account, or the workspace name is taken. If you signed up a moment ago, it worked: sign in.'
+          )
+        );
+        setOfferSignIn(true);
+        return;
+      }
+      if (response.status === 429) {
+        const minutes = Math.max(1, Math.ceil(Number(response.headers.get('Retry-After') ?? 60) / 60) || 1);
+        setRegisterError(
+          t('register.error.tooMany', 'Too many sign-ups were tried from here. You can try again in about {minutes} min.', { minutes })
+        );
+        return;
+      }
       const errorData = await response.json().catch(() => ({}));
       const message =
-        response.status === 409
-          ? (errorData.error as string | undefined) ??
-            t('register.error.conflict', 'That email or workspace name is already taken')
-          : response.status === 422
+        response.status === 422
             ? (errorData.error as string | undefined) ??
               t('register.error.invalid', 'Please check the details and try again')
             : (errorData.error as string | undefined) ??
@@ -253,9 +360,12 @@ export default function RegisterPage() {
         'error'
       );
     } catch {
-      const message = t('register.error.transport', 'Unable to reach the server. Please try again.');
-      setRegisterError(message);
-      addToast(message, 'error');
+      setRegisterError(
+        t(
+          'register.error.transport',
+          'The connection dropped, so we don’t know if your workspace was made. Try again: you can’t make it twice.'
+        )
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -303,6 +413,7 @@ export default function RegisterPage() {
               )}
             </AlertDescription>
           </Alert>
+          {demoStaysHere}
           <Button asChild className="w-full">
             <Link href="/login">{t('register.backToSignIn', 'Back to sign in')}</Link>
           </Button>
@@ -325,6 +436,7 @@ export default function RegisterPage() {
               )}
             </AlertDescription>
           </Alert>
+          {demoStaysHere}
           <Button asChild className="w-full">
             <Link href="/verify-email">
               {t('register.pendingVerification.resend', 'Didn’t get it? Resend the link')}
@@ -338,6 +450,7 @@ export default function RegisterPage() {
         </div>
       ) : !passwordSignIn ? (
         <div className="space-y-4" data-testid="register-provider-only">
+          {demoNote}
           <SsoLoginButtons />
           <p className="text-center text-sm text-muted-foreground">
             {t(
@@ -356,7 +469,14 @@ export default function RegisterPage() {
         <form onSubmit={handleSubmit} className="space-y-4">
         {registerError && (
           <Alert variant="destructive">
-            <AlertDescription>{registerError}</AlertDescription>
+            <AlertDescription>
+              {registerError}
+              {offerSignIn && (
+                <Link href="/login" className="mt-2 block font-medium underline">
+                  {t('register.signIn.link', 'Sign in')}
+                </Link>
+              )}
+            </AlertDescription>
           </Alert>
         )}
 
@@ -385,6 +505,8 @@ export default function RegisterPage() {
             )}
           </p>
         )}
+
+        {demoNote}
 
         {signupPlugin && (
           <p className="text-sm text-muted-foreground" data-testid="registration-plugin">
@@ -500,7 +622,7 @@ export default function RegisterPage() {
         {/* Prompt and link text are SEPARATE keys because they are
             separate elements — the same shape the sign-in screen uses for
             its `login.register.prompt` / `login.register.link` footer. */}
-        <p className="text-sm text-center text-muted-foreground">
+        <p className="pt-2 text-sm text-center text-muted-foreground">
           {t('register.signIn.prompt', 'Already have an account?')}{' '}
           <Link href="/login" className="font-medium text-link hover:underline">
             {t('register.signIn.link', 'Sign in')}

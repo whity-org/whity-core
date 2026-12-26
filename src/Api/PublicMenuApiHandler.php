@@ -58,7 +58,7 @@ final class PublicMenuApiHandler
             return Response::json(['data' => [
                 'workspace' => ['name' => $workspace['name'], 'slug' => $workspace['slug']],
                 'brand' => $this->branding->forPublicPage($workspace['id'], $workspace['name']),
-            ] + $this->menu->read($workspace['id'], new \DateTimeImmutable())]);
+            ] + $this->menu->read($workspace['id'], new \DateTimeImmutable())])->withHeaders(['Cache-Control' => 'public, no-cache']);
         });
     }
 
@@ -76,10 +76,8 @@ final class PublicMenuApiHandler
     private function guard(Request $request, string $prefix, RateLimitRule $rule, callable $work): Response
     {
         try {
-            $ip = ClientIp::fromRequest($request);
-            $limited = $ip === null || $ip === '' ? null : $rule->take($this->store, $prefix . $ip);
-
-            return $limited ?? $work();
+            // An address that isn't known shares one count: a limit is never skipped.
+            return $rule->take($this->store, $prefix . (ClientIp::limitKey($request) ?? RateLimitRule::IP_UNKNOWN)) ?? $work();
         } catch (CatalogueRejectedException) {
             // Every "not here" answer is the same, so the page reveals nothing.
             return Response::error(self::NOT_FOUND, 404);

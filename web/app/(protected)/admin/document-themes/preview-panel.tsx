@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@whity/ui/button';
 import { Skeleton } from '@whity/ui/skeleton';
+import { monthNames, useDateLocale } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { fetchPreview, type ApiClient, type PreviewResult } from './api';
 import { MarkPreview, printVars } from './section-headings';
@@ -148,6 +149,7 @@ export function PaperMock({
   twoColumns: boolean;
 }) {
   const t = useTranslation('documents');
+  const november = monthNames(useDateLocale())[10] ?? '';
   const initials = workspaceName
     .split(/\s+/)
     .filter(Boolean)
@@ -181,7 +183,7 @@ export function PaperMock({
       <div className="flex flex-wrap gap-2.5 border-y border-y-border py-1 text-[0.9em]">
         <span className="font-semibold text-success-text">✓ {t('themes.mock.approved', 'Approved')}</span>
         <span dir="ltr">SUP-2026-031</span>
-        <span className="text-muted-foreground">{t('themes.mock.received', 'Received 4 Nov')}</span>
+        <span className="text-muted-foreground">{t('themes.mock.received', 'Received 4 {month}', { month: november })}</span>
       </div>
       <SectionHeading style={sectionStyle} title={t('themes.mock.section', 'Company')} />
       <div className={twoColumns ? 'grid grid-cols-[40%_1fr] gap-1.5 text-[0.9em]' : 'grid gap-0.5 text-[0.9em]'}>

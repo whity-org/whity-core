@@ -106,7 +106,7 @@ final class FormResponsesApiHandler
                 // WHIT-920: waiting for its author's changes is still in progress,
                 // and a route that ended on a rejection has finished.
                 $state = match ($state) {
-                    'sent back' => 'in progress',
+                    'sent back', 'waiting to start' => 'in progress',
                     'not approved' => 'completed',
                     default => $state,
                 };

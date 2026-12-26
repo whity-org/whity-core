@@ -90,13 +90,15 @@ import { buildFlowModel } from '@/components/plugin/blocks/flow-model';
 import { Chart, DocumentViewer, MathText } from '@/components/lazy-heavy';
 import { DataTable as SharedDataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
+import { FigureCell, phoneBody, phoneHead, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { FieldSelect } from '@/components/field-select';
+import { fieldHelp, type FieldHelp } from '@/components/plugin/field-help';
 import { WeeklyHoursFields, WeeklyHoursProblem } from '@/components/calendar/weekly-hours-fields';
 import { firstBadDay, rowsOf, weekOf, weekOrder } from '@/lib/calendar/hours';
 import { timeOptions } from '@/lib/calendar/times';
 import { Checkbox } from '@whity/ui/checkbox';
 import { ColorPicker } from '@whity/ui/color-picker';
-import { BilingualInput } from '@whity/ui/bilingual-input';
+import { BilingualInput } from '@/components/bilingual-input';
 import { renderMarkdown } from '@/lib/safe-markdown';
 import { Pagination } from '@/components/ui/pagination';
 import { Textarea } from '@whity/ui/textarea';
@@ -192,7 +194,7 @@ import {
 } from '@whity/ui/tabs';
 import { useFormattingLocale, useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
-import { localizedText, type LocalizedText } from '@whity/ui/localized-text';
+import { isLocalizedText, localizedText, type LocalizedText } from '@whity/ui/localized-text';
 
 /**
  * WC-227: the web renderer for `screen: 'blocks'` plugin features.
@@ -550,9 +552,10 @@ function TabsRenderer({ block }: { block: TabsBlock }) {
  * publishes it at all.
  */
 function useBoundText(literal: string, ref: string | undefined): string {
+  const language = useFormattingLocale();
   const md = useMasterDetail();
   if (ref === undefined || ref === '') return literal;
-  const resolved = resolveContextRef(md, ref);
+  const resolved = resolveContextRef(md, ref, language ?? null);
   return resolved !== undefined && resolved !== '' ? resolved : literal;
 }
 
@@ -742,8 +745,8 @@ function ListRenderer({ block }: { block: ListBlock }) {
 function TableRenderer({ block }: { block: TableBlock }) {
   return (
     <div className="overflow-x-auto rounded-lg ring-1 ring-foreground/10">
-      <table className="w-full border-collapse text-xs/relaxed">
-        <thead>
+      <table className={`${phoneTable} w-full border-collapse text-xs/relaxed`}>
+        <thead className={phoneHead}>
           <tr className="border-b border-border bg-muted/40">
             {block.columns.map((column) => (
               <th
@@ -755,13 +758,13 @@ function TableRenderer({ block }: { block: TableBlock }) {
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody className={phoneBody}>
           {block.rows.map((row, rowIndex) => (
-            <tr key={rowIndex} className="border-b border-border last:border-0">
+            <tr key={rowIndex} className={`${phoneRow} border-b border-border last:border-0`}>
               {block.columns.map((column) => (
-                <td key={column.key} className="px-3 py-2 text-foreground">
-                  <bdi>{row[column.key] ?? ''}</bdi>
-                </td>
+                <FigureCell key={column.key} label={column.label} empty={(row[column.key] ?? '') === ''} className="px-3 py-2 text-start text-foreground max-sm:py-0 max-sm:text-end">
+                  <bdi className="max-sm:[overflow-wrap:anywhere]">{row[column.key] ?? ''}</bdi>
+                </FigureCell>
               ))}
             </tr>
           ))}
@@ -919,7 +922,7 @@ function useModalScope(): string | null {
  * Returns undefined when unresolved — an unresolvable reference is a no-op,
  * matching the SDK validator's "no cross-reference validation" stance.
  */
-export function resolveContextRef(md: MasterDetail | null, ref: string): string | undefined {
+export function resolveContextRef(md: MasterDetail | null, ref: string, language?: string | null): string | undefined {
   if (md === null || ref === '') return undefined;
   const dot = ref.indexOf('.');
   if (dot === -1) {
@@ -929,6 +932,8 @@ export function resolveContextRef(md: MasterDetail | null, ref: string): string 
   const row = md.rows[ref.slice(0, dot)];
   if (row === undefined) return undefined;
   const v = row[ref.slice(dot + 1)];
+  // Shown to a person, a text in two languages is the reader's (WHIT-1965).
+  if (language !== undefined && isLocalizedText(v)) return localizedText(v, language) || undefined;
   return v === undefined || v === null ? undefined : String(v);
 }
 
@@ -2142,6 +2147,7 @@ function DataRecordRenderer({ block }: { block: DataRecordBlock }) {
  */
 function RecordFieldsRenderer({ block }: { block: RecordFieldsBlock }) {
   const t = useTranslation('plugin');
+  const language = useFormattingLocale();
   const md = useMasterDetail();
   const row = md?.rows[block.from];
   const declared = md?.recordFacts[block.from];
@@ -2154,7 +2160,7 @@ function RecordFieldsRenderer({ block }: { block: RecordFieldsBlock }) {
               .map((name) => declared.find((fact) => fact.field === name))
               .filter((fact): fact is RecordFact => fact !== undefined)
           : declared
-        ).map((fact) => ({ label: fact.label, value: formatFactValue(row[fact.field]) }));
+        ).map((fact) => ({ label: fact.label, value: formatFactValue(row[fact.field], language) }));
   usePrintPart(printed !== null && printed.length > 0 ? [{ type: 'facts', items: printed.slice(0, 24) }] : null);
 
   if (row === undefined || declared === undefined) {
@@ -2189,7 +2195,7 @@ function RecordFieldsRenderer({ block }: { block: RecordFieldsBlock }) {
           type: 'keyValue',
           items: wanted.map((fact) => ({
             label: fact.label,
-            value: formatFactValue(row[fact.field]),
+            value: formatFactValue(row[fact.field], language),
           })),
         }}
       />
@@ -2207,11 +2213,17 @@ function RecordFieldsRenderer({ block }: { block: RecordFieldsBlock }) {
  * because a record's own boolean facts read as sentences on a record page
  * ("Archived: Yes") and "true" reads as a serialization leaking through.
  */
-function formatFactValue(value: unknown): string {
+function formatFactValue(value: unknown, language: string | undefined): string {
   if (value === null || value === undefined) return '—';
+  if (isLocalizedText(value)) return localizedText(value, language, null, '—');
   if (typeof value === 'boolean') return value ? 'Yes' : 'No';
   if (typeof value === 'object') return JSON.stringify(value);
   return String(value);
+}
+
+/** A field of a row as one line of text; written in two languages, the reader's (WHIT-1965). */
+function rowText(value: unknown, language: string | undefined): string {
+  return isLocalizedText(value) ? localizedText(value, language) : String(value ?? '');
 }
 
 /**
@@ -2317,6 +2329,7 @@ function InteractiveList({
 function DataListRenderer({ block }: { block: DataListBlock }) {
   type Rows = Record<string, unknown>[];
   const t = useTranslation('plugin');
+  const language = useFormattingLocale();
   const source = useEffectiveSource(block.source, block.params);
   const state = useLiveBlockData<Rows>(source, (body) => {
     if (!Array.isArray(body) || body.length === 0) return null;
@@ -2326,7 +2339,7 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
   usePrintData(
     state,
     (rows) => {
-      const items = rows.map((row) => String(row[block.itemField] ?? ''));
+      const items = rows.map((row) => rowText(row[block.itemField], language));
       return [{ type: 'list', ordered: block.ordered === true, items: items.slice(0, 500) }];
     },
     block.emptyText
@@ -2388,7 +2401,7 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
   }
 
   // ready
-  const items = state.data.map((row) => String(row[block.itemField] ?? ''));
+  const items = state.data.map((row) => rowText(row[block.itemField], language));
 
   return (
     <div className="space-y-1" data-slot="block-data-refresh">
@@ -2912,6 +2925,7 @@ function InboxActionButton({
 function InboxRenderer({ block }: { block: InboxBlock }) {
   type Rows = Record<string, unknown>[];
   const t = useTranslation('plugin');
+  const language = useFormattingLocale();
   const dates = useDateDisplay();
   const source = useEffectiveSource(block.source, block.params);
   const state = useLiveBlockData<Rows>(source, (body) => {
@@ -2926,8 +2940,8 @@ function InboxRenderer({ block }: { block: InboxBlock }) {
     () =>
       rows.map((row) => ({
         id: String(row[block.idField] ?? ''),
-        title: String(row[block.titleField] ?? ''),
-        subtitle: block.subtitleField !== undefined ? String(row[block.subtitleField] ?? '') : '',
+        title: rowText(row[block.titleField], language),
+        subtitle: block.subtitleField !== undefined ? rowText(row[block.subtitleField], language) : '',
         // #1068, exactly as the timeline block above: a declared timestamp
         // field goes through the one date path, and an empty result means the
         // third line of the item is simply not rendered.
@@ -2940,6 +2954,7 @@ function InboxRenderer({ block }: { block: InboxBlock }) {
       })),
     [
       rows,
+      language,
       block.idField,
       block.titleField,
       block.subtitleField,
@@ -3322,14 +3337,19 @@ function FlowRenderer({ block }: { block: FlowBlock }) {
 
 // ---- SP3 interactive renderers (WC-235) ----
 
-function InputLabel({ inputId, label, required, error }: { inputId: string; label: string; required?: boolean; error?: string }) {
+/** A form block's line of help, under an id of its own: a repeated row draws the same field again. */
+function useFieldHelp(block: { name: string; help?: string }, ctx: FormBlockContextValue | null): FieldHelp {
+  return fieldHelp(React.useId(), block.help, ctx?.errors[block.name], true);
+}
+
+function InputLabel({ inputId, label, required, error, errorId }: { inputId: string; label: string; required?: boolean; error?: string; errorId?: string }) {
   return (
     <>
       <label htmlFor={inputId} className="text-sm font-medium">
         {label}
         {required === true && <span className="text-destructive" aria-hidden> *</span>}
       </label>
-      {error !== undefined && <p className="text-xs text-destructive" role="alert">{error}</p>}
+      {error !== undefined && <p id={errorId} className="text-xs text-destructive" role="alert">{error}</p>}
     </>
   );
 }
@@ -3677,14 +3697,16 @@ function FieldArrayRenderer({ block }: { block: FieldArrayBlock }) {
 
 function TextInputRenderer({ block }: { block: TextInputBlock }) {
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="textInput" />;
   const inputId = `block-input-${block.name}`;
   const value = ctx.values[block.name];
   const strValue = typeof value === 'string' ? value : '';
   return (
     <div className="space-y-1.5">
-      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} />
-      <Input id={inputId} type={block.sensitive === true ? 'password' : 'text'} value={strValue} placeholder={block.placeholder} onChange={(e) => ctx.setValue(block.name, e.target.value)} aria-label={block.label} />
+      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} errorId={help.errorId} />
+      <Input id={inputId} type={block.sensitive === true ? 'password' : 'text'} value={strValue} placeholder={block.placeholder} onChange={(e) => ctx.setValue(block.name, e.target.value)} aria-label={block.label} aria-describedby={help.describedBy} />
+      {help.line}
     </div>
   );
 }
@@ -3818,14 +3840,16 @@ function SecretFieldRenderer({ block }: { block: SecretFieldBlock }) {
 
 function TextAreaRenderer({ block }: { block: TextAreaBlock }) {
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="textArea" />;
   const inputId = `block-input-${block.name}`;
   const value = ctx.values[block.name];
   const strValue = typeof value === 'string' ? value : '';
   return (
     <div className="space-y-1.5">
-      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} />
-      <Textarea id={inputId} value={strValue} rows={block.rows} onChange={(e) => ctx.setValue(block.name, e.target.value)} aria-label={block.label} />
+      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} errorId={help.errorId} />
+      <Textarea id={inputId} value={strValue} rows={block.rows} onChange={(e) => ctx.setValue(block.name, e.target.value)} aria-label={block.label} aria-describedby={help.describedBy} />
+      {help.line}
     </div>
   );
 }
@@ -3836,14 +3860,16 @@ function RichTextInputRenderer({ block }: { block: RichTextInputBlock }) {
   // Before the early return: a hook may not run conditionally.
   const t = useTranslation('plugin');
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="richTextInput" />;
   const inputId = `block-input-${block.name}`;
   const value = ctx.values[block.name];
   const strValue = typeof value === 'string' ? value : '';
   return (
     <div className="space-y-1.5">
-      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} />
-      <Textarea id={inputId} value={strValue} rows={block.rows ?? 6} onChange={(e) => ctx.setValue(block.name, e.target.value)} aria-label={block.label} />
+      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} errorId={help.errorId} />
+      <Textarea id={inputId} value={strValue} rows={block.rows ?? 6} onChange={(e) => ctx.setValue(block.name, e.target.value)} aria-label={block.label} aria-describedby={help.describedBy} />
+      {help.line}
       {strValue.trim() !== '' && (
         <div className="rounded-md border border-border bg-muted/30 p-3" data-slot="richtext-preview">
           <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('blocks.richTextInput.preview', 'Preview')}</p>
@@ -3856,14 +3882,16 @@ function RichTextInputRenderer({ block }: { block: RichTextInputBlock }) {
 
 function NumberInputRenderer({ block }: { block: NumberInputBlock }) {
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="numberInput" />;
   const inputId = `block-input-${block.name}`;
   const value = ctx.values[block.name];
   const strValue = typeof value === 'string' ? value : '';
   return (
     <div className="space-y-1.5">
-      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} />
-      <Input id={inputId} type="number" value={strValue} min={block.min} max={block.max} step={block.step} onChange={(e) => ctx.setValue(block.name, e.target.value)} aria-label={block.label} />
+      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} errorId={help.errorId} />
+      <Input id={inputId} type="number" value={strValue} min={block.min} max={block.max} step={block.step} onChange={(e) => ctx.setValue(block.name, e.target.value)} aria-label={block.label} aria-describedby={help.describedBy} />
+      {help.line}
     </div>
   );
 }
@@ -3872,6 +3900,7 @@ function SelectRenderer({ block }: { block: SelectBlock }) {
   // Before the early return: a hook may not run conditionally.
   const t = useTranslation('plugin');
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="select" />;
   const value = ctx.values[block.name];
   const strValue = typeof value === 'string' ? value : (block.default ?? '');
@@ -3881,66 +3910,79 @@ function SelectRenderer({ block }: { block: SelectBlock }) {
         {block.label}
         {block.required === true && <span className="text-destructive" aria-hidden> *</span>}
       </label>
-      {ctx.errors[block.name] !== undefined && <p className="text-xs text-destructive" role="alert">{ctx.errors[block.name]}</p>}
+      {ctx.errors[block.name] !== undefined && <p id={help.errorId} className="text-xs text-destructive" role="alert">{ctx.errors[block.name]}</p>}
       <Select value={strValue} onValueChange={(v) => ctx.setValue(block.name, v)}>
-        <SelectTrigger aria-label={block.label}><SelectValue placeholder={t('blocks.select.placeholder', 'Select {label}', { label: block.label })} /></SelectTrigger>
+        <SelectTrigger aria-label={block.label} aria-describedby={help.describedBy}><SelectValue placeholder={t('blocks.select.placeholder', 'Select {label}', { label: block.label })} /></SelectTrigger>
         <SelectContent>
           {block.options.map((opt) => <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>)}
         </SelectContent>
       </Select>
+      {help.line}
     </div>
   );
 }
 
 function CheckboxRenderer({ block }: { block: CheckboxBlock }) {
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="checkbox" />;
   const inputId = `block-input-${block.name}`;
   const value = ctx.values[block.name];
   const checked = typeof value === 'boolean' ? value : (block.default ?? false);
-  return (
+  const box = (
     <div className="flex items-center gap-2">
-      <input id={inputId} type="checkbox" checked={checked} onChange={(e) => ctx.setValue(block.name, e.target.checked)} className="h-4 w-4 rounded border-input accent-primary" aria-label={block.label} />
+      <input id={inputId} type="checkbox" checked={checked} onChange={(e) => ctx.setValue(block.name, e.target.checked)} className="h-4 w-4 rounded border-input accent-primary" aria-label={block.label} aria-describedby={help.describedBy} />
       <label htmlFor={inputId} className="text-sm font-medium">{block.label}</label>
+    </div>
+  );
+  return help.line === null ? box : (
+    <div className="space-y-1.5">
+      {box}
+      <div className="ps-6">{help.line}</div>
     </div>
   );
 }
 
 function SliderRenderer({ block }: { block: SliderBlock }) {
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="slider" />;
   const inputId = `block-input-${block.name}`;
   const value = ctx.values[block.name];
   const strValue = typeof value === 'string' ? value : (block.default ?? String(block.min));
   return (
     <div className="space-y-1.5">
-      <InputLabel inputId={inputId} label={block.label} error={ctx.errors[block.name]} />
-      <input id={inputId} type="range" min={block.min} max={block.max} step={block.step ?? 1} value={strValue} onChange={(e) => ctx.setValue(block.name, e.target.value)} className="w-full accent-primary" aria-label={block.label} />
+      <InputLabel inputId={inputId} label={block.label} error={ctx.errors[block.name]} errorId={help.errorId} />
+      <input id={inputId} type="range" min={block.min} max={block.max} step={block.step ?? 1} value={strValue} onChange={(e) => ctx.setValue(block.name, e.target.value)} className="w-full accent-primary" aria-label={block.label} aria-describedby={help.describedBy} />
+      {help.line}
     </div>
   );
 }
 
 function DateInputRenderer({ block }: { block: DateInputBlock }) {
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="dateInput" />;
   const inputId = `block-input-${block.name}`;
   const value = ctx.values[block.name];
   const strValue = typeof value === 'string' ? value : '';
   return (
     <div className="space-y-1.5">
-      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} />
-      <Input id={inputId} type="date" value={strValue} onChange={(e) => ctx.setValue(block.name, e.target.value)} aria-label={block.label} />
+      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} errorId={help.errorId} />
+      <Input id={inputId} type="date" value={strValue} onChange={(e) => ctx.setValue(block.name, e.target.value)} aria-label={block.label} aria-describedby={help.describedBy} />
+      {help.line}
     </div>
   );
 }
 
 function FileInputRenderer({ block }: { block: FileInputBlock }) {
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="fileInput" />;
   const inputId = `block-input-${block.name}`;
   return (
     <div className="space-y-1.5">
-      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} />
+      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} errorId={help.errorId} />
       <Input id={inputId} type="file" accept={block.accept} onChange={(e) => {
         const file = e.target.files?.[0];
         if (!file) return;
@@ -3953,7 +3995,8 @@ function FileInputRenderer({ block }: { block: FileInputBlock }) {
         } else {
           void file.text().then((text) => ctx.setValue(block.name, text));
         }
-      }} aria-label={block.label} />
+      }} aria-label={block.label} aria-describedby={help.describedBy} />
+      {help.line}
     </div>
   );
 }
@@ -3961,6 +4004,7 @@ function FileInputRenderer({ block }: { block: FileInputBlock }) {
 function ColorInputRenderer({ block }: { block: ColorInputBlock }) {
   const t = useTranslation('plugin');
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="colorInput" />;
   const inputId = `block-input-${block.name}`;
   const value = ctx.values[block.name];
@@ -3973,8 +4017,8 @@ function ColorInputRenderer({ block }: { block: ColorInputBlock }) {
   // code, or says nothing is chosen; nobody types one.
   return (
     <div className="space-y-1.5">
-      <InputLabel inputId={inputId} label={block.label} error={ctx.errors[block.name]} />
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={block.label}>
+      <InputLabel inputId={inputId} label={block.label} error={ctx.errors[block.name]} errorId={help.errorId} />
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={block.label} aria-describedby={help.describedBy}>
         {swatches.map((swatch) => (
           <button
             key={swatch}
@@ -4003,6 +4047,7 @@ function ColorInputRenderer({ block }: { block: ColorInputBlock }) {
           />
         </div>
       </div>
+      {help.line}
     </div>
   );
 }
@@ -4011,6 +4056,7 @@ function ColorInputRenderer({ block }: { block: ColorInputBlock }) {
 // clock format. The list is the calendar's own (15-minute steps by default).
 function TimeInputRenderer({ block }: { block: TimeInputBlock }) {
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="timeInput" />;
   const inputId = `block-input-${block.name}`;
   const value = ctx.values[block.name];
@@ -4019,10 +4065,11 @@ function TimeInputRenderer({ block }: { block: TimeInputBlock }) {
   if (strValue !== '' && !options.includes(strValue)) options.push(strValue);
   return (
     <div className="space-y-1.5">
-      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} />
+      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} errorId={help.errorId} />
       <div className="w-32">
-        <FieldSelect id={inputId} value={strValue} onChange={(v) => ctx.setValue(block.name, v)} options={options.map((v) => ({ value: v, label: v }))} />
+        <FieldSelect id={inputId} describedBy={help.describedBy} value={strValue} onChange={(v) => ctx.setValue(block.name, v)} options={options.map((v) => ({ value: v, label: v }))} />
       </div>
+      {help.line}
     </div>
   );
 }
@@ -4031,6 +4078,7 @@ function TimeInputRenderer({ block }: { block: TimeInputBlock }) {
 // day, breaks, copy to every open day. The value is the calendar API's rows.
 function WeeklyHoursRenderer({ block }: { block: WeeklyHoursBlock }) {
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="weeklyHours" />;
   const raw = ctx.values[block.name];
   const rows = (Array.isArray(raw) ? (raw as unknown[]) : []).filter(
@@ -4041,8 +4089,12 @@ function WeeklyHoursRenderer({ block }: { block: WeeklyHoursBlock }) {
   const order = weekOrder(block.firstDay ?? 1);
   const bad = firstBadDay(week);
   return (
-    <div className="space-y-1.5" data-slot="weekly-hours">
-      <InputLabel inputId={`block-input-${block.name}`} label={block.label} required={block.required} error={ctx.errors[block.name]} />
+    <div
+      className="space-y-1.5"
+      data-slot="weekly-hours"
+      {...(help.describedBy === undefined ? {} : { role: 'group', 'aria-label': block.label, 'aria-describedby': help.describedBy })}
+    >
+      <InputLabel inputId={`block-input-${block.name}`} label={block.label} required={block.required} error={ctx.errors[block.name]} errorId={help.errorId} />
       <WeeklyHoursFields
         idPrefix={`block-input-${block.name}`}
         week={week}
@@ -4050,6 +4102,7 @@ function WeeklyHoursRenderer({ block }: { block: WeeklyHoursBlock }) {
         withDayToggles
         onChange={(next) => ctx.setValue(block.name, rowsOf(next))}
       />
+      {help.line}
       {bad !== null && <WeeklyHoursProblem day={bad} />}
     </div>
   );
@@ -4059,6 +4112,7 @@ function WeeklyHoursRenderer({ block }: { block: WeeklyHoursBlock }) {
 // chosen values in the options' order.
 function CheckboxGroupRenderer({ block }: { block: CheckboxGroupBlock }) {
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="checkboxGroup" />;
   const raw = ctx.values[block.name];
   const chosen = new Set(Array.isArray(raw) ? (raw as unknown[]).filter((v): v is string => typeof v === 'string') : []);
@@ -4069,7 +4123,7 @@ function CheckboxGroupRenderer({ block }: { block: CheckboxGroupBlock }) {
     ctx.setValue(block.name, block.options.map((o) => o.value).filter((v) => next.has(v)));
   };
   return (
-    <fieldset className="space-y-1.5">
+    <fieldset className="space-y-1.5" aria-describedby={help.describedBy}>
       <legend className="text-sm font-medium">
         {block.label}
         {block.required ? <span className="ms-0.5 text-destructive" aria-hidden>*</span> : null}
@@ -4085,8 +4139,9 @@ function CheckboxGroupRenderer({ block }: { block: CheckboxGroupBlock }) {
           );
         })}
       </div>
+      {help.line}
       {ctx.errors[block.name] !== undefined && (
-        <p className="text-xs text-destructive" role="alert">{ctx.errors[block.name]}</p>
+        <p id={help.errorId} className="text-xs text-destructive" role="alert">{ctx.errors[block.name]}</p>
       )}
     </fieldset>
   );
@@ -4096,6 +4151,7 @@ function CheckboxGroupRenderer({ block }: { block: CheckboxGroupBlock }) {
 // object in the form value map via the shared BilingualInput.
 function BilingualTextRenderer({ block }: { block: BilingualTextInputBlock }) {
   const ctx = useFormBlockContext();
+  const help = useFieldHelp(block, ctx);
   if (ctx === null) return <UnsupportedBlock type="bilingualText" />;
   const inputId = `block-input-${block.name}`;
   const raw = ctx.values[block.name];
@@ -4106,7 +4162,7 @@ function BilingualTextRenderer({ block }: { block: BilingualTextInputBlock }) {
     raw !== null && typeof raw === 'object' && !Array.isArray(raw) && !isOuScopeValue(raw) ? raw : {};
   return (
     <div className="space-y-1.5">
-      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} />
+      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} errorId={help.errorId} />
       <BilingualInput
         id={inputId}
         value={value}
@@ -4114,7 +4170,9 @@ function BilingualTextRenderer({ block }: { block: BilingualTextInputBlock }) {
         arLabel={block.arLabel}
         enLabel={block.enLabel}
         required={block.required}
+        describedBy={help.describedBy}
       />
+      {help.line}
     </div>
   );
 }
@@ -4171,6 +4229,7 @@ function referenceValues(value: unknown): string[] {
 // strings, in the order they were chosen.
 function ReferenceMultiSelectField({ block, ctx }: { block: ReferenceSelectBlock; ctx: FormBlockContextValue }) {
   const t = useTranslation('plugin');
+  const help = useFieldHelp(block, ctx);
   const state = usePluginData<Array<Record<string, unknown>>>(
     block.source,
     (body) => (Array.isArray(body) ? (body as Array<Record<string, unknown>>) : null)
@@ -4191,7 +4250,7 @@ function ReferenceMultiSelectField({ block, ctx }: { block: ReferenceSelectBlock
 
   return (
     <div className="space-y-1.5" data-slot="reference-multi-select">
-      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} />
+      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} errorId={help.errorId} />
       <div className="flex flex-wrap gap-1.5" data-slot="reference-multi-select-chosen">
         {chosen.length === 0 ? (
           <span className="text-xs text-muted-foreground">{t('blocks.referenceSelect.noneChosen', 'Nothing chosen yet.')}</span>
@@ -4225,7 +4284,7 @@ function ReferenceMultiSelectField({ block, ctx }: { block: ReferenceSelectBlock
         // Keyed by the count so the trigger empties again after each pick: it
         // is an "add one" control, not a holder of the value.
         <Select key={chosen.length} value="" onValueChange={add} disabled={state.status === 'loading' || (state.status === 'ready' && remaining.length === 0)}>
-          <SelectTrigger id={inputId} aria-label={block.label} data-slot="reference-select-trigger">
+          <SelectTrigger id={inputId} aria-label={block.label} aria-describedby={help.describedBy} data-slot="reference-select-trigger">
             <SelectValue
               placeholder={
                 state.status === 'loading'
@@ -4241,12 +4300,14 @@ function ReferenceMultiSelectField({ block, ctx }: { block: ReferenceSelectBlock
           </SelectContent>
         </Select>
       )}
+      {help.line}
     </div>
   );
 }
 
 function ReferenceSingleSelectField({ block, ctx }: { block: ReferenceSelectBlock; ctx: FormBlockContextValue }) {
   const t = useTranslation('plugin');
+  const help = useFieldHelp(block, ctx);
   const state = usePluginData<Array<Record<string, unknown>>>(
     block.source,
     (body) => (Array.isArray(body) ? (body as Array<Record<string, unknown>>) : null)
@@ -4259,7 +4320,7 @@ function ReferenceSingleSelectField({ block, ctx }: { block: ReferenceSelectBloc
 
   return (
     <div className="space-y-1.5">
-      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} />
+      <InputLabel inputId={inputId} label={block.label} required={block.required} error={ctx.errors[block.name]} errorId={help.errorId} />
       {state.status === 'error' ? (
         <div className="flex items-center gap-3 rounded-lg border border-border bg-card p-2 text-xs text-muted-foreground" data-slot="reference-select-error">
           <span>{t('blocks.options.loadError', 'Failed to load options.')}</span>
@@ -4267,7 +4328,7 @@ function ReferenceSingleSelectField({ block, ctx }: { block: ReferenceSelectBloc
         </div>
       ) : (
         <Select value={strValue} onValueChange={(v) => ctx.setValue(block.name, v)} disabled={state.status === 'loading'}>
-          <SelectTrigger aria-label={block.label} data-slot="reference-select-trigger">
+          <SelectTrigger aria-label={block.label} aria-describedby={help.describedBy} data-slot="reference-select-trigger">
             {/* `block.placeholder` is the plugin's own copy — only our
                 substitute for it is keyed. */}
             <SelectValue placeholder={state.status === 'loading' ? t('blocks.loading', 'Loading…') : (block.placeholder ?? t('blocks.select.placeholder', 'Select {label}', { label: block.label }))} />
@@ -4277,6 +4338,7 @@ function ReferenceSingleSelectField({ block, ctx }: { block: ReferenceSelectBloc
           </SelectContent>
         </Select>
       )}
+      {help.line}
     </div>
   );
 }
@@ -4483,6 +4545,7 @@ function OuScopePickerRenderer({ block }: { block: OuScopePickerBlock }) {
  */
 function OuScopePickerField({ block, ctx }: { block: OuScopePickerBlock; ctx: FormBlockContextValue }) {
   const t = useTranslation('plugin');
+  const help = useFieldHelp(block, ctx);
   const language = useLanguageCode();
 
   // `anchorType` narrows the ANCHOR list at the source rather than client-side:
@@ -4573,7 +4636,7 @@ function OuScopePickerField({ block, ctx }: { block: OuScopePickerBlock; ctx: Fo
   const groupLabelId = `block-input-${block.name}-label`;
 
   return (
-    <div className="space-y-2" data-slot="ou-scope-picker" role="group" aria-labelledby={groupLabelId}>
+    <div className="space-y-2" data-slot="ou-scope-picker" role="group" aria-labelledby={groupLabelId} aria-describedby={help.describedBy}>
       <div className="flex items-center justify-between gap-2">
         <span id={groupLabelId} className="text-sm font-medium">
           {block.label}
@@ -4584,7 +4647,7 @@ function OuScopePickerField({ block, ctx }: { block: OuScopePickerBlock; ctx: Fo
           )}
         </span>
         {ctx.errors[block.name] !== undefined && (
-          <p className="text-xs text-destructive" role="alert">
+          <p id={help.errorId} className="text-xs text-destructive" role="alert">
             {ctx.errors[block.name]}
           </p>
         )}
@@ -4649,6 +4712,7 @@ function OuScopePickerField({ block, ctx }: { block: OuScopePickerBlock; ctx: Fo
           anyLabel={t('blocks.ouScopePicker.anyKind', 'Any kind')}
         />
       )}
+      {help.line}
     </div>
   );
 }

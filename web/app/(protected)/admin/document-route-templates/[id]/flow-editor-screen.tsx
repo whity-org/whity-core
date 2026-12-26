@@ -86,6 +86,7 @@ import {
 import { IconDeviceFloppy, IconFileCheck, IconPencil, IconPlus } from '@tabler/icons-react';
 import { useLeaveGuard } from '@whity/ui/save-bar';
 import { useViewportAtLeast } from '@whity/ui/screen-too-small';
+import { EasyReviewSwitch } from './easy-review-switch';
 import { RouteReadOnly } from './route-read-only';
 import { routeSentence } from '@/lib/documents/route-sentence';
 import type { RoutingRule } from '@/components/documents/routing-wire';
@@ -294,6 +295,8 @@ function RouteFlowBody({
   const [savedName, setSavedName] = useState(template.name);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [byHand, setByHand] = useState(template.certificate_by_hand === true);
+  const [easy, setEasy] = useState({ on: template.guided_review === true, problems: template.guided_problems ?? [] });
   useLeaveGuard(dirty);
 
   const maxSteps = template.max_steps;
@@ -507,6 +510,7 @@ function RouteFlowBody({
 
       const body = data as unknown as { data: RouteTemplateGraphWire };
       setGraph(toFlowGraph(body.data));
+      setEasy({ on: body.data.guided_review === true, problems: body.data.guided_problems ?? [] });
       setDirty(false);
       addToast(t('routeTemplates.saved', 'Route saved'), 'success');
     } finally {
@@ -596,6 +600,19 @@ function RouteFlowBody({
           </>
         )}
       </div>
+
+      {canWrite && (
+        <EasyReviewSwitch
+          templateId={templateId}
+          on={easy.on}
+          problems={easy.problems}
+          unsaved={dirty}
+          finalises={graph.steps.some((step) => step.kind === 'finalise')}
+          byHand={byHand}
+          onByHand={setByHand}
+          onTurned={(on) => setEasy((current) => ({ ...current, on }))}
+        />
+      )}
 
       {anonymousForms.length > 0 &&
         graph.steps.some((step) => step.allowSendBack !== false && step.satisfiedBy !== 'delivery') && (

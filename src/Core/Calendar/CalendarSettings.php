@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Whity\Core\Calendar;
 
 use DateTimeZone;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Settings\SettingsRegistry;
+use Whity\Sdk\I18n\ArabicMonths;
 
 /**
  * The workspace's calendar settings, read once from the effective settings
@@ -64,7 +66,15 @@ final class CalendarSettings
         /** WHIT-1447 (AP.10, §4.4): Approve their online bookings from this many misses (off by default). */
         public readonly bool $approvePolicy = false,
         public readonly int $approveAfterNoShows = 2,
+        /** WHIT-1837: كانون الأول or ديسمبر, by the workspace's country; ديسمبر when not given. */
+        private readonly ?ArabicMonths $arabicMonths = null,
     ) {
+    }
+
+    /** The Arabic month names this workspace's emails and texts use. */
+    public function arabicMonths(): ArabicMonths
+    {
+        return $this->arabicMonths ?? ArabicMonths::forCountry(null);
     }
 
     /**
@@ -128,6 +138,7 @@ final class CalendarSettings
             EmbedOrigins::parse($effective[SettingsRegistry::CALENDAR_EMBED_ORIGINS] ?? ''),
             ($effective[SettingsRegistry::CALENDAR_APPROVE_POLICY] ?? 'false') === 'true',
             max(1, $int(SettingsRegistry::CALENDAR_APPROVE_AFTER_NO_SHOWS, 2)),
+            WorkspaceCountry::monthsOf($effective),
         );
     }
 

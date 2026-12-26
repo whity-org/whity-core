@@ -130,6 +130,9 @@ final class WorkspaceExportsRealEngineTest extends TestCase
     public function testAnOwnerAsksForACopyAndDownloadsTheirWorkspaceOnly(): void
     {
         self::assertSame(['export' => null, 'next_allowed_at' => null], $this->state());
+        // WHIT-2052: an entry from before, with login details in it.
+        $this->pdo->prepare("INSERT INTO audit_log (tenant_id, action, metadata, created_at) VALUES (?, 'mcp.tools.call', ?, CURRENT_TIMESTAMP)")
+            ->execute([$this->northwind, '{"tool":"example","args":{"credentials":"Old-Login","host":"mail.northwind.example"}}']);
 
         $asked = $this->api->request($this->as($this->sara, 'POST', ['code' => self::GOOD_CODE]), $this->in());
         self::assertSame(202, $asked->getStatusCode(), $asked->getBody());
@@ -153,6 +156,8 @@ final class WorkspaceExportsRealEngineTest extends TestCase
         self::assertStringContainsString('northwind-', $response->getHeaders()['content-disposition']);
         $all = $this->unpack($zip);
         self::assertStringContainsString('nour@northwind.example', $all);
+        self::assertStringContainsString('mail.northwind.example', $all);
+        self::assertStringNotContainsString('Old-Login', $all);
         self::assertStringNotContainsString('omar@orbit.example', $all);
         self::assertStringNotContainsString('Orbit', $all);
 
@@ -178,6 +183,44 @@ final class WorkspaceExportsRealEngineTest extends TestCase
         self::assertSame(206, $response->getStatusCode());
         self::assertSame(substr($whole, 100), $rest);
         self::assertSame('bytes 100-' . (strlen($whole) - 1) . '/' . strlen($whole), $response->getHeaders()['content-range']);
+    }
+
+    /**
+     * WHIT-2032: the database may end a query of a web request. While a file is
+     * on its way nobody can be told, so sending it asks the database nothing,
+     * and the length given beforehand makes a file that broke off show.
+     */
+    public function testSendingTheFileAsksTheDatabaseNothing(): void
+    {
+        $id = $this->ready();
+        $response = $this->api->file($this->as($this->sara, 'GET'), $this->in() + ['id' => (string) $id]);
+        self::assertInstanceOf(\Whity\Sdk\Http\StreamedResponse::class, $response);
+        $silent = new class () extends \PDOStatement {
+            /** @param array<array-key, mixed>|null $params */
+            public function execute(?array $params = null): bool
+            {
+                throw new \LogicException('A query ran while the file was being sent.');
+            }
+        };
+        $this->pdo->setAttribute(PDO::ATTR_STATEMENT_CLASS, [$silent::class]);
+
+        self::assertSame($response->getHeaders()['content-length'], (string) strlen($this->sent($response)));
+    }
+
+    /** Add a file here only when its stream asks the database nothing, as the two do. */
+    public function testOnlyTheseAnswersAreSentAfterTheRequestIsDone(): void
+    {
+        $src = dirname(__DIR__, 2) . '/src';
+        $streams = [];
+        foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($src, \FilesystemIterator::SKIP_DOTS)) as $file) {
+            if ($file->getExtension() === 'php' && preg_match('/new StreamedResponse\(|StreamedResponse::fromFile\(/', (string) file_get_contents($file->getPathname())) === 1) {
+                $streams[] = $file->getFilename();
+            }
+        }
+        sort($streams);
+
+        // The audit log's file is written before the answer starts.
+        self::assertSame(['AuditLogApiHandler.php', 'WorkspaceExportsApiHandler.php'], $streams);
     }
 
     public function testOnlyTheOwnersOfThatWorkspaceGetAnywhere(): void
@@ -283,6 +326,22 @@ final class WorkspaceExportsRealEngineTest extends TestCase
         self::assertSame(['workspace.export.failed'], $this->told($this->sara));
     }
 
+    public function testWhatAStoppedWorkerStoredIsRemoved(): void
+    {
+        $id = $this->exports->request($this->northwind, $this->sara);
+        self::assertTrue($this->exports->start($this->northwind, $id));
+        $key = "tenants/{$this->northwind}/exports/half.zip";
+        self::assertTrue($this->exports->storingAt($this->northwind, $id, $key));
+        $this->storage->put($key, 'half a copy');
+        self::assertCount(1, $this->storedCopies());
+
+        $this->now += 4 * 3600;
+        $sweep = new WorkspaceExportsSweepJob($this->exports, fn (): LocalStorageDriver => $this->storage, $this->notifier);
+        self::assertSame(['removed' => 0, 'given_up' => 1], $sweep->handle([]));
+        self::assertSame([], $this->storedCopies());
+        self::assertSame([], $this->exports->leftBehind(), 'and it is not looked for again');
+    }
+
     public function testATableNobodyLoadedOwnsIsNamed(): void
     {
         $this->pdo->exec('CREATE TABLE old_shop_orders (id INTEGER PRIMARY KEY, tenant_id INTEGER NOT NULL)');
@@ -334,20 +393,27 @@ final class WorkspaceExportsRealEngineTest extends TestCase
     private function download(int $profileId, int $exportId, array $headers = []): array
     {
         $response = $this->api->file($this->as($profileId, 'GET', [], $headers), $this->in() + ['id' => (string) $exportId]);
-        $body = '';
-        if ($response instanceof \Whity\Sdk\Http\StreamedResponse) {
-            ob_start(static function (string $piece) use (&$body): string {
-                $body .= $piece;
 
-                return '';
-            });
+        return [$response, $response instanceof \Whity\Sdk\Http\StreamedResponse ? $this->sent($response) : ''];
+    }
+
+    private function sent(\Whity\Sdk\Http\StreamedResponse $response): string
+    {
+        $body = '';
+        ob_start(static function (string $piece) use (&$body): string {
+            $body .= $piece;
+
+            return '';
+        });
+        try {
             (function (): void {
                 ($this->streamer)();
             })->call($response);
+        } finally {
             ob_end_clean();
         }
 
-        return [$response, $body];
+        return $body;
     }
 
     private function unpack(string $zip): string

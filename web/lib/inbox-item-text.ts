@@ -29,6 +29,9 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
         return typeof names[language] === 'string' && names[language] !== '' ? (names[language] as string) : part('name');
       };
 
+      // A form's own name, in the reader's language (WHIT-1869).
+      const title = (meta.names ? named() : '') || item.title;
+
       switch (meta.text) {
         case 'next_step': {
           const kinds: Record<string, string> = {
@@ -44,7 +47,7 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
           };
         }
         case 'opinion_requested':
-          return { title: item.title, subtitle: t('inbox.item.opinionRequested', 'Your opinion is asked for') };
+          return { title, subtitle: t('inbox.item.opinionRequested', 'Your opinion is asked for') };
         case 'referral_waiting':
           return {
             title: t('inbox.item.referralWaiting', '{referrer} invited {friend}', { referrer: part('referrer'), friend: part('friend') }),
@@ -102,6 +105,23 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
             title: t('inbox.item.connectionSignIn', 'Sign in again: {name}', { name: part('name') }),
             subtitle: t('inbox.item.connectionSignInWhy', 'It stopped syncing until someone signs in again'),
           };
+        case 'job_failed':
+        case 'job_stopped':
+          return {
+            title:
+              meta.text === 'job_failed'
+                ? t('inbox.item.jobFailed', 'Failed each time: {name}', { name: named() })
+                : t('inbox.item.jobStopped', 'Stopped before it finished: {name}', { name: named() }),
+            subtitle:
+              meta.times === 1
+                ? t('inbox.item.jobStoppedIn', 'In {workspace}', { workspace: part('workspace') })
+                : t('inbox.item.jobStoppedTimes', 'In {workspace}, {times} times', { workspace: part('workspace'), times: ltr('times') }),
+          };
+        case 'batch_failed':
+          return {
+            title: t('inbox.item.batchFailed', 'Making your documents stopped: {made} of {total} done', { made: ltr('made'), total: ltr('total') }),
+            subtitle: t('inbox.item.batchFailedWhy', 'Whoever runs Whity sees it too and can start it again. Those already made stay.'),
+          };
         case 'connection_failing':
           return {
             title: t('inbox.item.connectionFailing', 'Connection having trouble: {name}', { name: part('name') }),
@@ -155,7 +175,7 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
             subtitle: t('inbox.item.stockNoCost', 'No cost yet, so this stock is not in the books. Give it a cost in Money, under Settings.'),
           };
         default:
-          return { title: item.title, subtitle: item.subtitle };
+          return { title, subtitle: item.subtitle };
       }
     },
     [t, language]

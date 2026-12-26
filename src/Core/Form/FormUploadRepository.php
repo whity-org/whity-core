@@ -376,28 +376,32 @@ final class FormUploadRepository
         }
 
         $stmt = $this->db->prepare(
+            // WHIT-2110: changes to a returned submission hold their files for as long as they are kept.
             'SELECT data FROM form_drafts
               WHERE tenant_id = :tenant_id AND form_id = :form_id AND profile_id = :profile_id
                 AND updated_at >= :draft_cutoff
-              LIMIT 1'
+             UNION ALL
+             SELECT c.data FROM form_submission_changes c
+               JOIN form_submissions s ON s.id = c.submission_id AND s.tenant_id = c.tenant_id
+              WHERE c.tenant_id = :changes_tenant_id AND s.form_id = :changes_form_id AND c.profile_id = :changes_profile_id'
         );
         $stmt->execute([
             ':tenant_id' => $tenantId,
             ':form_id' => $formId,
             ':profile_id' => $profileId,
             ':draft_cutoff' => $draftCutoff,
+            ':changes_tenant_id' => $tenantId,
+            ':changes_form_id' => $formId,
+            ':changes_profile_id' => $profileId,
         ]);
-        $data = $stmt->fetchColumn();
-        $decoded = $data === false ? null : json_decode((string) $data, true);
+        $decoded = array_map(static fn (mixed $data): mixed => json_decode((string) $data, true), $stmt->fetchAll(PDO::FETCH_COLUMN));
 
         $strings = [];
-        if (is_array($decoded)) {
-            array_walk_recursive($decoded, static function (mixed $value) use (&$strings): void {
-                if (is_string($value) && $value !== '') {
-                    $strings[] = $value;
-                }
-            });
-        }
+        array_walk_recursive($decoded, static function (mixed $value) use (&$strings): void {
+            if (is_string($value) && $value !== '') {
+                $strings[] = $value;
+            }
+        });
 
         return $cache[$cacheKey] = $strings;
     }

@@ -1,20 +1,36 @@
 # Plugin Development
 
+[العربية](Plugin-Development-ar.md)
+
 This is a step-by-step tutorial for building a complete Whity Core plugin from
 scratch. By the end you will have a working plugin, `HelloWorld`, that:
 
-- exposes a public endpoint `GET /api/hello`,
+- exposes an endpoint for everyone who is signed in, `GET /api/hello`,
 - exposes an admin-only endpoint `GET /api/hello/admin`,
 - declares permissions in the mandated `resource:action` notation,
 - runs custom logic **before a user is created** via the real `user.creating`
   hook, and
 - ships a database migration.
 
+**Making a product of your own? Start with [Build your product on Whity](Build-Your-Product.md)
+instead.** `whity new` writes a working plugin with a table, an API, a screen and tests, and
+`whity dev` runs it, without a copy of Whity's code. This tutorial explains the parts, inside a
+checkout of whity-core started as in the [README](../../README.md#quick-start).
+
 The finished reference implementation lives in
 [`plugins/HelloWorld/`](../../plugins/HelloWorld) and its test in
 [`tests/Plugins/HelloWorldPluginTest.php`](../../tests/Plugins/HelloWorldPluginTest.php).
 Every code sample below is copy-paste accurate against the real
 [`PluginInterface`](../../sdk/src/PluginInterface.php).
+
+**Steps 1 to 7 are the tutorial.** You make three files, then see the plugin answer in Step 5. From
+Step 8 on, the page is for looking things up when you need them. Run every command in the `whity-core`
+folder, on Windows in Git Bash. The checkout already has the finished plugin, so first move it out of
+the way; Step 7 says how to put it back:
+
+```bash
+mv plugins/HelloWorld ../HelloWorld-finished
+```
 
 For the bigger picture of how plugins fit into the framework (the "Plugins, Not
 Forks" principle and the request runtime flow), see
@@ -92,7 +108,13 @@ Plugins live under `plugins/`. There are two supported layouts:
    declares `HelloWorld\Migrations\Foo`.
 
 We will use the directory layout because real plugins usually need more than one
-file. Create the structure:
+file. Make the folders:
+
+```bash
+mkdir -p plugins/HelloWorld/Migrations
+```
+
+The next steps put these files in them:
 
 ```
 plugins/HelloWorld/
@@ -112,7 +134,8 @@ plugins/HelloWorld/
 
 ## Step 2 — Implement `PluginInterface`
 
-Create `plugins/HelloWorld/HelloWorldPlugin.php`:
+Create `plugins/HelloWorld/HelloWorldPlugin.php`. It names a migration that you add in Step 5, so the
+plugin loads only after that:
 
 ```php
 <?php
@@ -199,6 +222,11 @@ final class HelloWorldPlugin implements PluginInterface
         ]);
     }
 
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $context
+     * @return array<string, mixed>
+     */
     public function onUserCreating(array $data, array $context): array
     {
         if (isset($data['email']) && is_string($data['email'])) {
@@ -224,7 +252,7 @@ The full reference file (with PHPDoc on every method) is
 | `method`       | `string`  | HTTP method, e.g. `GET`, `POST`.                                          |
 | `path`         | `string`  | Request path **without** the API version segment, e.g. `/api/hello` — served at `/api/v1/hello`. See below. |
 | `handler`      | `callable`| `function(Request $request): Response`. A `[$this, 'method']` pair works. |
-| `requiredRole` | `?string` | Optional. `null` = public; `'admin'` = only the `admin` role.             |
+| `requiredRole` | `?string` | Optional. `null` = everyone signed in to a workspace; `'admin'` = only the `admin` role. For people who aren't signed in, see [Step 12c](#step-12c--take-a-form-from-an-anonymous-visitor-sdk-167) and [12d](#step-12d--answer-a-public-get-sdk-169). |
 
 Handlers receive a [`Request`](../../src/Core/Request.php) and **must return** a
 [`Response`](../../src/Core/Response.php). Use `Response::json($data)` for JSON
@@ -482,9 +510,25 @@ Conditions are equals, `null` (IS NULL) or a list (IN). For joins, ranges and
 aggregates write your own SQL as before, with its own `tenant_id` predicate.
 
 A plugin that doesn't implement the interface keeps every service until 2.0,
-which makes the declaration required. It is least privilege inside the host,
+which makes the declaration required. People's calendars (1.285) and documents (1.285) need it today. It is least privilege inside the host,
 not a sandbox: plugin PHP runs in the host's process, and store review is what
 checks a plugin keeps to its declaration.
+
+### A query has a time limit in a web request
+
+In a web request one query may run for 25 seconds and wait 5 seconds for a lock. Then Postgres
+stops it and you get a `PDOException` with SQLSTATE `57014` (too long) or `55P03` (lock). You
+don't have to catch it: the person reads "This took too long, so we stopped it. Try again in a
+moment." in their language, and the server's log names your route and the limit. If you do catch
+it and answer with a 5xx, they read the same sentence.
+
+If you answer with a file, read everything from the database before you return the response. A
+query that is stopped while a `StreamedResponse` is being sent leaves a file that looks complete.
+
+Work that takes longer belongs in a [background job](#step-10--run-work-in-the-background-async-jobs-sdk-128),
+which these limits don't touch. Your migrations have the command line's limits: 30 minutes for a
+statement, 5 seconds for a lock. Whoever runs the server sets both with `WEB_QUERY_TIMEOUT` and
+`WEB_LOCK_TIMEOUT`.
 
 ### Logs, errors, route limits and install callbacks (SDK 1.152)
 
@@ -525,6 +569,8 @@ and nothing an owner can't read in Whity. Without it, the copy says that your
 plugin's data is missing.
 
 ## Step 3 — Discovery and auto-loading
+
+Nothing to do in this step; it says what Whity does with your file.
 
 You do not register the plugin anywhere. When the application boots,
 [`PluginLoader::load()`](../../src/Core/PluginLoader.php) does the work:
@@ -570,6 +616,9 @@ deploy/restart.
 
 ## Step 4 — Add a hook that runs before user creation
 
+The file from Step 2 already has this hook; this step explains it. A **hook** is a function of yours
+that Whity calls when something happens.
+
 Whity Core dispatches lifecycle hooks at well-defined points. The one that runs
 **immediately before a user is inserted** is the real, currently-dispatched
 event **`user.creating`**, fired by
@@ -590,7 +639,8 @@ try {
 Since SDK 1.70 `user.creating` is **read-only**. Listeners receive `email` and
 `role_id` plus the execution context. The core ignores what they return, so a
 listener cannot change the new user's email or role; the role was already
-checked against the person creating the user. To refuse the create, throw
+checked against the person creating the user. So the email change in our example has no
+effect: it only shows what a hook looks like. To refuse the create, throw
 `Whity\Sdk\Hooks\HookVetoException`: nothing is written and the caller gets
 `409 Conflict` with your `reason()`. The password is never in any hook payload.
 Our plugin subscribes to it:
@@ -635,13 +685,15 @@ Key points (all enforced by the real
 > **Other lifecycle events.** `user.created` (sync, after insert),
 > `user.created.async` (queued), and the equivalent `role.*`, `tenant.*`, and
 > `ou.*` events are all dispatched by the core API handlers. The full list is in
-> [HOOK_SYSTEM.md](./HOOK_SYSTEM.md#lifecycle-when-hooks-fire). If you need a
+> [HOOK_SYSTEM.md](./HOOK_SYSTEM.md#events-fired-by-the-core). If you need a
 > hook point that the core does not yet dispatch, that dispatch call must be
 > added in core first — do not subscribe to an event name that is never fired.
 
 ---
 
 ## Step 5 — Ship a migration
+
+A **migration** is a small class that makes or changes a table in the database.
 
 `getMigrations()` returns migration class FQCNs. A migration implements the
 SDK contract [`Whity\Sdk\MigrationInterface`](../../sdk/src/MigrationInterface.php)
@@ -696,6 +748,48 @@ final class CreateHelloGreetingsTable implements MigrationInterface
 
 Keep statements idempotent (`IF NOT EXISTS` / `IF EXISTS`) so the migration is
 safe to re-run, and always scope tenant data with a `tenant_id` column.
+
+### When `down()` should not lose records (SDK 1.285)
+
+`down()` runs for two reasons: an operator goes back a version, or the plugin was
+uninstalled and the 30 days Whity keeps its data are over. You may refuse the first
+while there are records. Never refuse the second: the person chose to remove the
+plugin, and a refusal leaves its data behind. `removingData()` tells them apart:
+
+```php
+public function down(\PDO $pdo): void
+{
+    $ctx = \Whity\app(\Whity\Sdk\PluginContext::class)->for(new \HelloWorld\HelloWorldPlugin());
+    $kept = (int) $pdo->query('SELECT COUNT(*) FROM hello_greetings')->fetchColumn();
+    if ($kept > 0 && !$ctx->removingData()) {
+        throw new \RuntimeException("{$kept} greetings would be lost. Nothing was removed.");
+    }
+    $pdo->exec('DROP TABLE IF EXISTS hello_greetings');
+}
+```
+
+Each migration's `down()` is its own transaction. If a clean-up stops halfway, the
+next run carries on with the steps that are left.
+
+### See it work
+
+Restart Whity so it loads the new plugin, wait until it answers again, and run the migration:
+
+```bash
+docker compose restart frankenphp
+docker compose up -d --wait frankenphp
+docker compose exec -T frankenphp php public/index.php migrate run
+```
+
+Sign in as the development administrator and call your endpoint. Note the `/v1` in the address:
+
+```bash
+curl -c cookies.txt -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' -d '{"email":"admin@example.com","password":"admin123"}' http://localhost:8000/api/v1/login
+curl -b cookies.txt http://localhost:8000/api/v1/hello
+```
+
+It answers `Hello, World!`. Without the cookie it answers `401`, because a plugin's routes need a
+signed-in person unless the route is declared public.
 
 ### Adding a column later — don't hand-write the driver branch
 
@@ -854,8 +948,8 @@ Plugin tests live under `tests/` and run in the standard PHPUnit suite. Because
 plugin classes are not in Composer's PSR-4 map, `require_once` the plugin file
 at the top of the test so PHPUnit can instantiate the class directly.
 
-A focused test that mirrors the reference test
-([`tests/Plugins/HelloWorldPluginTest.php`](../../tests/Plugins/HelloWorldPluginTest.php)):
+The checkout's [`tests/Plugins/HelloWorldPluginTest.php`](../../tests/Plugins/HelloWorldPluginTest.php)
+tests the finished plugin, which does more than yours. Replace what is in it with this shorter test:
 
 ```php
 <?php
@@ -904,7 +998,7 @@ final class HelloWorldPluginTest extends TestCase
         // so the test tolerates other plugins being present.
         $loader = new PluginLoader(
             dirname(__DIR__, 2) . '/plugins',
-            $router = new Router(),
+            $router = new Router(''), // no /v1, so the paths are the ones you declared
             $permissions = new PermissionRegistry(),
             $hooks = new HookManager()
         );
@@ -917,17 +1011,20 @@ final class HelloWorldPluginTest extends TestCase
 }
 ```
 
-Run the suite (Docker, no native PHP required):
+Run it (Docker, no native PHP required; in Git Bash on Windows, put `MSYS_NO_PATHCONV=1` in front):
 
 ```bash
-docker run --rm -v "$PWD:/app" -w /app php:8.4-cli php vendor/bin/phpunit
+docker run --rm -v "$PWD:/app" -w /app php:8.4-cli php vendor/bin/phpunit tests/Plugins/HelloWorldPluginTest.php
 ```
+
+It ends with `OK`. Without a file name the command runs every test of Whity, and some of those need the
+finished plugin.
 
 Static analysis:
 
 ```bash
 docker run --rm -v "$PWD:/app" -w /app php:8.4-cli \
-    php -d memory_limit=512M vendor/bin/phpstan analyse src tests
+    php -d memory_limit=1G vendor/bin/phpstan analyse plugins/HelloWorld
 ```
 
 The reference test verifies the interface contract, both routes, colon-notation
@@ -945,6 +1042,10 @@ per-action permission (WC-218); the constants live on
 [`CorePermissions`](../../src/Core/RBAC/CorePermissions.php). The seeded `admin`
 role holds all six out of the box (migration 013).
 
+A plugin runs for every workspace, so everything except the list also needs the **platform
+operator**: someone signed in to the System workspace. An administrator of any other workspace gets
+`403`, whatever their permissions.
+
 | Method & path                       | Required permission  | Action                                               |
 | ----------------------------------- | -------------------- | ---------------------------------------------------- |
 | `GET  /api/plugins`                 | `plugins:read`       | List plugins with name, version, status, and counts. |
@@ -956,25 +1057,22 @@ role holds all six out of the box (migration 013).
 
 > `plugins:upload` is also defined and seeded; its upload route lands in a later slice.
 
-List the plugins (the bearer token must belong to a role granted
-`plugins:read`):
+Sign in to System. The development stack makes this account; the values are `INITIAL_SYSTEM_ADMIN_EMAIL`
+and `INITIAL_SYSTEM_ADMIN_PASSWORD`:
 
 ```bash
-curl -H "Authorization: Bearer <admin-token>" \
-     http://localhost/api/plugins
+curl -c operator.txt -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json' -d '{"email":"system@whity.local","password":"systemadmin123"}' http://localhost:8000/api/v1/login
 ```
 
-Disable, then re-enable HelloWorld:
+List the plugins, then disable and re-enable HelloWorld:
 
 ```bash
-curl -X POST -H "Authorization: Bearer <admin-token>" \
-     http://localhost/api/plugins/HelloWorld/disable
-
-curl -X POST -H "Authorization: Bearer <admin-token>" \
-     http://localhost/api/plugins/HelloWorld/enable
+curl -b operator.txt http://localhost:8000/api/v1/plugins
+curl -b operator.txt -H 'X-Requested-With: XMLHttpRequest' -X POST http://localhost:8000/api/v1/plugins/HelloWorld/disable
+curl -b operator.txt -H 'X-Requested-With: XMLHttpRequest' -X POST http://localhost:8000/api/v1/plugins/HelloWorld/enable
 ```
 
-Disabling unregisters the plugin's routes (so `GET /api/hello` stops matching)
+Disabling unregisters the plugin's routes (so `GET /api/v1/hello` answers `404`)
 and removes its hook subscriptions; re-enabling restores them from the retained
 instance without a disk reload. The loader also tracks a per-plugin lifecycle
 (`Loaded` → `Active` → `Disabled`/`Failed`) that the list endpoint reports.
@@ -985,6 +1083,16 @@ This lifecycle state is **per-worker**, but the disable/enable change is
 converges on the same state on its next reload or restart. For the full
 cross-worker propagation model and the operator restart contract, see
 [Plugin-Operations.md](./Plugin-Operations.md).
+
+### Put the finished plugin back
+
+```bash
+rm -r plugins/HelloWorld
+mv ../HelloWorld-finished plugins/HelloWorld
+git checkout tests/Plugins/HelloWorldPluginTest.php
+rm cookies.txt operator.txt
+docker compose restart frankenphp
+```
 
 ---
 
@@ -1100,8 +1208,10 @@ public function designer(Request $request): Response
   never with the person's cookies; the route's `requiredPermission` is checked
   against the person as usual. A core route or another plugin's route answers
   401, so ask core for data on the server side, before you render.
-- `whity.ready()` gives `{ locale, dir, theme, apiBase }` so the page can match
-  the app's language, direction and light or dark theme.
+- `whity.ready()` gives `{ locale, dateLocale, dir, theme, apiBase }` so the page
+  can match the app's language, direction and light or dark theme. Write dates
+  with `new Intl.DateTimeFormat(ctx.dateLocale, …)` (SDK 1.262) and they read like
+  the app's, Arabic month names included.
 - `whity.resize()`, `whity.navigate('/admin/x/…')` (app pages only) and
   `whity.toast(message, 'success' | 'error' | 'warning' | 'info')`.
 - Keep the frame on your own pages. The app answers whatever page the frame
@@ -1336,11 +1446,14 @@ Implement `PluginMcpToolsetsInterface` to give your toolsets a title (English an
 public function getMcpToolsets(): array
 {
     return [
-        ['id' => '', 'title' => 'Period close', 'titleAr' => 'إقفال الفترة', 'description' => 'Close accounting periods and lock them.'],
+        ['id' => '', 'title' => 'Period close', 'titleAr' => 'إقفال الفترة', 'description' => 'Close accounting periods and lock them.',
+            'everydayWords' => ['en' => ['close the month', 'finish the books'], 'ar' => ['إقفال الشهر']]],
         ['id' => 'locks', 'title' => 'Locks', 'titleAr' => 'الأقفال', 'description' => 'Lock and unlock closed periods.'],
     ];
 }
 ```
+
+`everydayWords` (SDK 1.281) holds what a person says when they need the toolset, in both languages. "I want to close the month" has all the words of `close the month`, so the search answers this area and its operations even though no operation is called that. Write what people really say, two to four words each. A single common word (`customers`) would bring your area up in searches that are about something else.
 
 The host refuses a name outside `[A-Za-z0-9_-]{1,64}`, a description over 500 characters, a toolset outside yours, an always-on tool that isn't read-only, and unknown visibility, policy or undo values. Each refusal is logged against your plugin, which still loads. An unprefixed name loads with a deprecation warning.
 
@@ -1414,10 +1527,15 @@ connection recycling.
 [`JobInterface`](../../sdk/src/JobInterface.php) is the full contract; the two
 obligations that bite hardest:
 
-- **Be idempotent.** Delivery is at-least-once. A worker killed after your side
-  effect but before the completion write re-runs your handler.
+- **Be idempotent.** Your handler runs again after it threw. A job whose worker
+  was killed in the middle is not run again by itself: it stays stopped until
+  whoever runs the installation chooses Run again, and then your handler gets
+  the same payload a second time.
 - **Signal failure by throwing.** A return value is the job's result; an
-  exception is a retry (then a dead-letter).
+  exception is a retry. The last try comes at least five minutes after the one
+  before it. When that fails too, whoever runs the installation sees it in their
+  Inbox and under System statistics, with Run again and Leave it. The message of
+  your exception isn't shown there; it is in the worker's log.
 
 The host restores the enqueuing tenant's `TenantContext` before calling, so
 scope your queries to it — and note that the tenant-isolation conformance kit
@@ -1570,6 +1688,8 @@ $entries = $trail->entries(limit: 20, action: 'order.refunded');
 ```
 
 Use bare names. The host stores `your_plugin:order.refunded`, and takes the actor, IP address and workspace from the request or job, so nothing you pass can write under another plugin's or core's name, or name someone else as the actor. `entries()` returns only your plugin's rows in the current workspace, including your declared events, newest first; pass the last id as `beforeId` for the next page. With no workspace in scope, both calls throw.
+
+While your code runs for an AI app, every entry comes with an empty `metadata` (SDK 1.263): the app may know what was done, when and by whom, not the values.
 
 ## Step 12 — Turn your content into a document (SDK 1.41)
 
@@ -1816,7 +1936,9 @@ $status = $documents->batch($batch->batchId); // status, counts, a result per it
 - **Nothing is issued in the call.** The batch is recorded and queued, and
   `queue:work` issues it a chunk at a time. `status` is `queued`, `running`,
   then `done`; `done` means every item has a result, so count `refused` and
-  `failed` or read `items`.
+  `failed` or read `items`. `failed` (SDK 1.282) means the worker gave up: nothing
+  is running, and the items without a result wait until the operator runs it
+  again. The person who sent the batch sees that in their Inbox.
 - **Each item is checked when it runs**, as the caller who sent the batch:
   a person needs `documents:issue` and is read with the permissions they hold
   then; a background plugin issues only from its own slots, where allowed.
@@ -1895,6 +2017,38 @@ Declare the property with `Whity\Sdk\I18n\LocalizedText::schema()` and a `crud` 
 
 ---
 
+## Step 12d-3 — Print a date in Arabic (SDK 1.262)
+
+Arabic has two sets of month names, and which one people read depends on their country. Don't write either into your plugin:
+
+```php
+$months = \Whity\app(\Whity\Sdk\PluginContext::class)->for($this)->dates()->arabicMonths();
+$months->date($day);   // "6 ديسمبر 2026", or "6 كانون الأول 2026" in Jordan, Palestine, Syria, Lebanon and Iraq
+$months->name(12);
+```
+
+The date is read in its own zone, so convert it to the workspace's first. In a screen use `dateLocale`, from `useWhityHost()` or `whity.ready()`.
+
+### Today and the workspace's time zone (SDK 1.273)
+
+**Never count "today" in UTC; use `$ctx->dates()->today()`.** At 00:30 in Amman it is already the new day there and still yesterday in UTC, so a "due today" list, a daily total or a date on a paper would be a day off for half an hour or more every night.
+
+```php
+$dates = \Whity\app(\Whity\Sdk\PluginContext::class)->for($this)->dates();
+$dates->timeZone();                     // "Asia/Amman": the workspace's Time zone setting, else the installation's, else "UTC"
+$dates->today()->format('Y-m-d');       // the workspace's date now
+$dates->today()->modify('+1 day');      // tomorrow there, still in its zone
+$at->setTimezone(new \DateTimeZone($dates->timeZone()));   // a stored UTC time, shown in the workspace's
+```
+
+Both read the workspace the request or job runs in at each call, so a job that runs for many workspaces gets each one's own day.
+
+- **Read it once per request or job.** Each call reads the workspace's settings. Keep the value in a variable for the request or job; don't call it once per row in a loop. Don't keep it longer than that, or a worker would carry one workspace's day into the next.
+- **Require SDK `^1.273`.** On an older host `timeZone()` and `today()` don't exist and the call is a fatal error. Ask for `^1.273` in `getSdkConstraint()`, or check `method_exists($dates, 'today')` and fall back to your own rule.
+- **"Start of the day", not always midnight.** `today()` is 00:00, except in the few zones whose clocks jump forward at midnight, where that day starts at 01:00. The date is right either way; compare dates with `format('Y-m-d')`.
+
+---
+
 ## Step 12e — Read the workspace's agents (SDK 1.75)
 
 `Whity\Sdk\Agents\Agents` reads the workspace's AI agents and what they did, as the person whose request it is:
@@ -1953,6 +2107,7 @@ Without such a row, or when every item would get the same name, the card shows t
 
 - `peopleOnly` keeps a row from the agent: `get_proposal` answers `shownToPersonOnly: true` and not what the row says. Any value but `false` counts. An older host doesn't know the mark and would hand the row over, so require `^1.249` when you use it.
 - `version` is read when the call is asked for and again just before it runs. When it differs, that call is refused and the person is told that the record changed. Your handler still decides on its own checks: the host can't stop a change in the instant between the two.
+- **Without a `version`, nothing is compared**, and an approved call runs over what somebody saved while it waited. Give one to every tool that changes something that exists. For the tools core makes from your own routes you write nothing: from SDK 1.285 a `PUT`, `PATCH` or `DELETE` whose address ends in the record's id is compared when a `GET` of the same address answers with `_version` (see `RecordVersion`) or a sync table's `version`. A `POST` that acts on a record is not.
 
 `Events::AGENT_PROPOSAL_CREATED`, `AGENT_PROPOSAL_DECIDED` and `AGENT_ACTION_UNDONE` tell you a proposal was filed, stopped waiting (`decision` is `approved`, `declined` or `expired`) or what an agent did was undone. The payloads carry ids and the tool's name, never the arguments. They fire after the change, and nothing a listener returns or throws changes it. **Only the person who granted the agent decides a proposal.** No plugin can approve or decline one.
 
@@ -2003,6 +2158,16 @@ Left out, it is false: nobody gets that type by email until they turn it on in P
 Declared types and their labels are listed in `GET /api/me/notification-preferences` as `plugin_types`, with `email_default`.
 
 To react to routes and forms (SDK 1.94), listen to `Events::DOCUMENT_ROUTED`, `DOCUMENT_ROUTE_ACTED`, `ROUTE_SENT_BACK`, `ROUTE_RESUBMITTED`, `ROUTE_SIGNED`, `ROUTE_COMPLETED` (with `outcome`: `approved`, `rejected` or null) and `DOCUMENT_FINALISED`, and to `Events::FORM_SUBMITTED`, `SUBMISSION_REVIEWED` and `SUBMISSION_WITHDRAWN`. They fire after the change is saved and carry ids only, because a submission holds personal data and may be anonymous. A route payload names its `subject_type` and `subject_id`; `document_id` is null for a form submission with no document yet. A form submission's final document also fires `document.issuing` and `document.issued` with `origin: route`, so a listener can refuse it or read its id.
+
+### What your code reads for an AI app (SDK 1.263)
+
+When an AI app calls a tool or a resource you wrote, or a route of yours offered as a tool, core's services answer your code with what the app may read:
+
+- Lists of people leave out the ones the workspace keeps private.
+- `AuditTrail::entries()` has an empty `metadata`.
+- `WorkspaceSetup` needs a permission the app was given, not only its person's.
+
+A `preview` and a `version` follow the same rule, `peopleOnly` rows too, because the app reads a preview through `get_proposal`. For a person on the web, an API key or a job, nothing is left out. Your own tables are yours: core can't know what in them is private, so decide in your handler, where `McpToolContext` says who is calling.
 
 ### Prompts and resources for agents (SDK 1.80)
 
@@ -2085,10 +2250,30 @@ to take payments in general, write a gateway ([Payments](Payments.md), SDK 1.193
 and return `BusyInterval`s in UTC. Core asks when it lists free times and again
 inside the person's lock before saving a booking, so answer from a cache. A
 throw is read as "not busy" and logged; an answer slower than 1.5 seconds is
-logged. Keep outside events on a person's calendar with
-`\Whity\app(\Whity\Sdk\Calendar\CalendarEvents::class)->upsertExternal(...)`
-keyed by your own reference, and write outwards from `Events::BOOKING_*` and
-`Events::CALENDAR_EVENT_*` (ids only).
+logged.
+
+**Keep a calendar in step with an outside one (SDK 1.285).** Use
+`$ctx->calendar()`; every call names the person and acts for that person alone.
+Call `switchOn($request)` when they connect: only the person themself can, and
+until then their calendar reads as empty. Declare `calendar` in `getServices()`,
+also when you declare nothing else yet: the page that turns the plugin on says it. Call `switchOff()` when they leave.
+Bookings come as a service and a time, without the customer.
+`keepOutside($profileId, new OutsideEvent(...))` keeps an outside event keyed by
+your own reference and answers whether anything changed. `Events::BOOKING_*` and
+`Events::CALENDAR_EVENT_*` (ids only) say when something changed here: read it
+with `find()` or `between()` and write it out. Keep each item's `version`, so
+your own writes don't come back as changes. When the person changed their own
+event outside, `changeOwn()` and `cancelOwn()` do it here as that person; they
+throw `CalendarRefused` with `CHANGED` if it changed here too, and
+`NOT_CHANGEABLE` for a booking or a meeting.
+
+`$ctx->documentFiles()` (SDK 1.285) works the same way for finished documents:
+declare `documentFiles`, call `switchOn($request)` when the person connects and
+`switchOff()` when they leave. Until they switch it on themselves, `list()` is
+empty and `find()` and `pdf()` give null, whoever you name, an administrator
+too. After that you get only the documents that person may see, asked again at
+every call. The activity log names your plugin as the one who read, for that
+person.
 
 ## Step 12h — Keep your customers or suppliers as core contacts (SDK 1.119)
 

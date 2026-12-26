@@ -28,7 +28,9 @@ use Whity\Http\PaginationParams;
  * names exist. Every job is stamped with the caller's tenant (TenantContext) and
  * enqueued with result retention so it can be polled; GET is tenant-scoped, so a
  * foreign-tenant id is 404 — never a cross-tenant existence leak. Error bodies
- * are generic; raw exceptions are never surfaced.
+ * are generic; raw exceptions are never surfaced. The list also holds the
+ * tenant's internal jobs, whose payload may carry a message or an address, so
+ * those answer without their contents ({@see self::present()}).
  */
 final class JobsApiHandler
 {
@@ -37,7 +39,7 @@ final class JobsApiHandler
     private const MAX_KEY_LENGTH = 191;
 
     /** Valid values for the optional ?status= list filter. */
-    private const STATUSES = ['pending', 'reserved', 'dead', 'completed'];
+    private const STATUSES = ['pending', 'reserved', 'dead', 'completed', 'stopped'];
 
     private JobRepository $jobs;
     private JobRegistry $registry;
@@ -110,7 +112,7 @@ final class JobsApiHandler
                 return Response::error('A job with this idempotency key already exists', 409);
             }
 
-            return Response::json(['data' => $existing], 200);
+            return Response::json(['data' => $this->present($existing)], 200);
         }
 
         return Response::json(['data' => $this->jobs->find($tenantId, $id)], 201);
@@ -138,7 +140,7 @@ final class JobsApiHandler
         $total = $this->jobs->countForTenant($tenantId, $queue, $status);
         $data = $this->jobs->listForTenant($tenantId, $queue, $status, $p->perPage, $p->offset);
 
-        return Response::json(['data' => $data, 'pagination' => $p->meta($total)]);
+        return Response::json(['data' => array_map($this->present(...), $data), 'pagination' => $p->meta($total)]);
     }
 
     /**
@@ -159,7 +161,21 @@ final class JobsApiHandler
             return Response::error('Job not found', 404);
         }
 
-        return Response::json(['data' => $job]);
+        return Response::json(['data' => $this->present($job)]);
+    }
+
+    /**
+     * A job as this API answers it: its payload, result and error only when it
+     * is a kind people submit here. Any other keeps its name, state and times.
+     *
+     * @param array<string, mixed> $job
+     * @return array<string, mixed>
+     */
+    private function present(array $job): array
+    {
+        return $this->registry->isSubmittable((string) $job['name'])
+            ? $job
+            : ['payload' => [], 'result' => null, 'last_error' => null] + $job;
     }
 
     /**

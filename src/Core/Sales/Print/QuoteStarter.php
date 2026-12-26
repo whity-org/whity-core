@@ -73,7 +73,6 @@ final class QuoteStarter
                 ['end', 'end', 'end'],
             ),
             $this->para($this->f($ar ? 'quote.total_words_ar' : 'quote.total_words_en', 'Total in words', 'الإجمالي كتابةً')),
-            $this->labelled(['Notes', 'ملاحظات'], $this->f('quote.notes', 'Notes', 'ملاحظات')),
             $this->labelled(['Terms', 'الشروط'], $this->f('quote.terms', 'Terms', 'الشروط')),
             [
                 'id' => $this->id(),

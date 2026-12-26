@@ -22,6 +22,7 @@ import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { Input } from '@/components/ui/input';
 import { NobodyCanApprove } from '@/components/inventory/nobody-can-approve';
 import { OperationStatus } from '@/components/inventory/operation-status';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
@@ -232,8 +233,8 @@ export default function InventoryCountPage({ params }: { params: Promise<{ id: s
       )}
 
       <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-sm" data-testid="count-lines">
-          <thead className="bg-muted/50 text-start text-xs text-muted-foreground">
+        <table className={`${phoneTable} w-full text-sm`} data-testid="count-lines">
+          <thead className={`${phoneHead} bg-muted/50 text-start text-xs text-muted-foreground`}>
             <tr>
               <th className="px-4 py-3 text-start font-medium">{t('inventory.column.item', 'Item')}</th>
               {showExpected && <th className="px-4 py-3 text-end font-medium">{t('inventory.column.expected', 'Expected')}</th>}
@@ -242,10 +243,10 @@ export default function InventoryCountPage({ params }: { params: Promise<{ id: s
               {count.status !== 'draft' && <th className="px-4 py-3 text-end font-medium">{t('inventory.column.value', 'Value')}</th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border">
+          <tbody className={`${phoneBody} divide-y divide-border`}>
             {lines.map((line: InventoryOperationLine) => (
-              <tr key={line.id} className="h-12">
-                <td className="px-4 py-2">
+              <tr key={line.id} className={`${phoneRow} h-12`}>
+                <td className={`px-4 py-2 max-sm:pt-0 ${phoneName}`}>
                   <div className="font-medium">
                     <UserText>{nameIn(line.item_names, line.item_name, language)}</UserText>
                   </div>
@@ -253,8 +254,8 @@ export default function InventoryCountPage({ params }: { params: Promise<{ id: s
                     {line.sku}
                   </bdi>
                 </td>
-                {showExpected && <td className="px-4 py-2 text-end">{qty(line.expected, line.unit)}</td>}
-                <td className="px-4 py-2 text-end">
+                {showExpected && <FigureCell label={t('inventory.column.expected', 'Expected')} className="py-2 max-sm:py-0">{qty(line.expected, line.unit)}</FigureCell>}
+                <FigureCell label={t('inventory.column.counted', 'Counted')} className="py-2 max-sm:items-center max-sm:py-0">
                   {counting ? (
                     <div className="ms-auto w-32">
                       <Input
@@ -271,16 +272,16 @@ export default function InventoryCountPage({ params }: { params: Promise<{ id: s
                   ) : (
                     qty(line.counted, line.unit)
                   )}
-                </td>
-                {showExpected && <td className="px-4 py-2 text-end">{qty(line.difference, line.unit, true)}</td>}
+                </FigureCell>
+                {showExpected && <FigureCell label={t('inventory.column.difference', 'Difference')} empty={line.difference == null} className="py-2 max-sm:py-0">{qty(line.difference, line.unit, true)}</FigureCell>}
                 {count.status !== 'draft' && (
-                  <td className="px-4 py-2 text-end">
+                  <FigureCell label={t('inventory.column.value', 'Value')} empty={line.value_minor == null || !Number(line.difference ?? 0)} className="py-2 max-sm:py-0">
                     {line.value_minor != null && line.currency && line.difference && Number(line.difference) !== 0 ? (
                       <Money minor={line.value_minor} currency={line.currency} />
                     ) : (
                       <span className="text-muted-foreground">–</span>
                     )}
-                  </td>
+                  </FigureCell>
                 )}
               </tr>
             ))}

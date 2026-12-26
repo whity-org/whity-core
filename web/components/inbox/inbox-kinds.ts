@@ -8,16 +8,19 @@
 
 import { useCallback } from 'react';
 import type { IconName } from '@whity/ui/icon';
+import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { changesInRow, type RowChange } from '@/components/agents/decide-in-row';
 import { plainSummary, type AgentProposal } from '@/components/agents/proposals';
+import { useWhereText } from '@/components/documents/route-where';
 import { routingMeta, type InboxItem } from '@/components/documents/routing-wire';
+import { sentAt } from '@/lib/sent-at';
 import { useInboxItemText } from '@/lib/inbox-item-text';
 import { waitingHref } from '@/lib/waiting-href';
 
 export const PROPOSALS = 'agent_proposals';
 
-/** One row of `GET /api/v1/me/waiting?order=newest`. */
+/** One row of `GET /api/v1/me/waiting?order=chosen`. */
 export interface InboxRow {
   key: string;
   at: string;
@@ -100,6 +103,10 @@ export interface RowWords {
   changes: RowChange[];
   /** A waiting proposal whose change couldn't be shown: declined or tried again here, never approved. */
   unshown: AgentProposal | null;
+  /** WHIT-2151: when a form still waiting was first sent, which "Oldest first" goes by. */
+  sent: string | null;
+  /** WHIT-1856: the route the reader sent on and may still take back, right on the row. */
+  takeBack: number | null;
 }
 
 export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
@@ -107,6 +114,8 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
   const arabic = useFormattingLocale() === 'ar';
   const itemText = useInboxItemText();
   const kindName = useKindName();
+  const whereText = useWhereText();
+  const { dateTime } = useDateDisplay();
 
   return useCallback(
     (row, done) => {
@@ -145,6 +154,8 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
           decides: changes !== null ? proposal : null,
           changes: changes ?? [],
           unshown: !done && proposal.status === 'waiting' && proposal.previewFailed ? proposal : null,
+          sent: null,
+          takeBack: null,
         };
       }
 
@@ -163,6 +174,8 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
         decides: null,
         changes: [],
         unshown: null,
+        sent: done ? null : sentAt(item),
+        takeBack: null,
       };
       const finished = t('inbox.state.done', 'Done');
 
@@ -178,10 +191,24 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
                 ? t('inbox.state.approved', 'You approved')
                 : meta.closed_verdict === 'rejected'
                   ? t('inbox.state.rejected', 'You rejected')
-                  : finished;
-            return { ...words, state: verdict, action: null };
+                  : meta.sent_on
+                    ? t('inbox.state.sentOn', 'You sent it on')
+                    : finished;
+            // Where it is now, in place of what kind of thing it is (WHIT-1856).
+            return {
+              ...words,
+              state: verdict,
+              detail: meta.now === null ? words.detail : whereText(meta.now),
+              action: null,
+              takeBack: meta.can_take_back ? meta.route_id : null,
+            };
           }
+          const changedAt = meta.changed_at === null ? null : dateTime(meta.changed_at);
+          if (changedAt !== null) words.detail = t('where.changedAt', 'Changed at {when}', { when: changedAt });
           if (meta.decision) return { ...words, state: t('inbox.state.decision', 'Your decision'), action: decide };
+          if (meta.arrived_by === 'taken_back') {
+            return { ...words, state: t('inbox.state.takenBack', 'Taken back, so it is with you again'), action: open };
+          }
           if (meta.arrived_by === 'returned') {
             return { ...words, state: t('inbox.state.returned', 'Returned to you'), action: readIt };
           }
@@ -230,6 +257,6 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
           return done ? { ...words, state: finished } : words;
       }
     },
-    [t, arabic, itemText, kindName]
+    [t, arabic, itemText, kindName, whereText, dateTime]
   );
 }

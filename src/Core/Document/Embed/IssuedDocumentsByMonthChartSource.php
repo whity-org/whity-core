@@ -64,7 +64,7 @@ final class IssuedDocumentsByMonthChartSource implements DocumentChartSource
         $points = [];
         for ($i = 0; $i < self::MONTHS; $i++) {
             $month = $first->modify("+{$i} months");
-            $points[] = ['label' => $this->labels->month((int) $month->format('n')) . ' ' . $month->format('Y'), 'value' => $counts[$month->format('Y-m')] ?? 0];
+            $points[] = ['label' => $this->labels->month((int) $month->format('n'), $tenantId) . ' ' . $month->format('Y'), 'value' => $counts[$month->format('Y-m')] ?? 0];
         }
 
         return [

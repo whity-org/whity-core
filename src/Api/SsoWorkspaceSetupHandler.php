@@ -9,6 +9,8 @@ use Whity\Auth\CookieManager;
 use Whity\Auth\JwtParser;
 use Whity\Core\Identity\FederatedProviderContext;
 use Whity\Core\Identity\IdentityProviderRepository;
+use Whity\Core\Identity\StartLanguage;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
@@ -64,6 +66,7 @@ final class SsoWorkspaceSetupHandler
         private readonly FederatedWorkspaceProvisioner $workspaces,
         private readonly AuthHandler $auth,
         private readonly SettingsService $settings,
+        private readonly ?StartLanguage $startLanguage = null,
     ) {
     }
 
@@ -183,7 +186,7 @@ final class SsoWorkspaceSetupHandler
             // moment ago, they now hold an active membership: sign them into it.
             // Otherwise a gate closed (switched off, deactivated, placed
             // somewhere in the meantime) and there is nothing to sign into.
-            $session = $this->auth->completeFederatedLogin($profileId, $email, $request, null, false);
+            $session = $this->auth->completeFederatedLogin($profileId, $email, $request, null, false, cookiesOnly: true);
             if ($session->getStatusCode() === 200) {
                 CookieManager::clearWorkspaceSetupToken();
                 return $session->withHeaders(['Cache-Control' => 'no-store']);
@@ -204,8 +207,16 @@ final class SsoWorkspaceSetupHandler
             }
         }
 
+        // Theirs too, when they have none yet: the workspace's own language
+        // doesn't decide what the server words for one person (WHIT-1890).
+        try {
+            $this->startLanguage?->set($profileId, $locale);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[sso-workspace] could not set the language of profile ' . $profileId, $e);
+        }
+
         CookieManager::clearWorkspaceSetupToken();
-        $session = $this->auth->completeFederatedLogin($profileId, $email, $request, null, false);
+        $session = $this->auth->completeFederatedLogin($profileId, $email, $request, null, false, cookiesOnly: true);
 
         return $session->withHeaders(['Cache-Control' => 'no-store']);
     }

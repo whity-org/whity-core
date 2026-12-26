@@ -105,7 +105,7 @@ final class InventoryPrintRealEngineTest extends TestCase
         self::assertSame('Central kitchen', $v['po.deliver_to']);
         self::assertSame('المطبخ المركزي', $v['po.deliver_to_ar']);
         self::assertSame('26 November 2026', $v['po.deliver_by']);
-        self::assertSame('26 تشرين الثاني 2026', $v['po.deliver_by_ar'], 'the month as written in Jordan, the day and year in Western digits');
+        self::assertSame('26 نوفمبر 2026', $v['po.deliver_by_ar'], 'no country is known here; the day and year in Western digits');
         self::assertSame('$384.00', $v['po.subtotal']);
         self::assertSame('$19.20', $v['po.tax']);
         self::assertSame('$403.20', $v['po.total']);

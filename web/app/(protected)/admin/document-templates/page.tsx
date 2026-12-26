@@ -222,7 +222,7 @@ export default function DocumentTemplatesPage() {
         ),
       },
       {
-        id: 'status',
+        id: 'status', phone: 'top-end',
         header: t('documentTemplates.table.status', 'Status'),
         cell: (row) =>
           row.published_version === null ? (
@@ -234,7 +234,7 @@ export default function DocumentTemplatesPage() {
           ),
       },
       {
-        id: 'visibility',
+        id: 'visibility', phone: 'second',
         header: t('documentTemplates.table.visibility', 'Who can see it'),
         cell: (row) => (
           <span className="text-sm text-muted-foreground">

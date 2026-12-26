@@ -76,7 +76,11 @@ export type TrailAction =
   | 'resubmitted'
   | 'signed'
   | 'declined'
-  | 'stamped';
+  | 'stamped'
+  | 'taken_back'
+  | 'changed'
+  | 'return_asked'
+  | 'handed_on';
 
 /**
  * One entry in the append-only trail, as `RoutingPresenter::event()` sends it.
@@ -95,6 +99,8 @@ export interface TrailEvent {
   action: string;
   from_ou_id: number | null;
   to_ou_id: number | null;
+  /** WHIT-2118: who a `handed_on` entry gave the step to. An older server sends none. */
+  asked_profile_ids?: number[];
   note: string | null;
   /** S5: this row closed the route because the document was withdrawn. */
   withdrawal?: boolean;

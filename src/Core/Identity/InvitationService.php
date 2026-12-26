@@ -119,6 +119,15 @@ final class InvitationService
     public const ACCEPT_SEAT_LIMIT = 'seat_limit';
 
     /**
+     * In a staff invitation's annotations: what the inviter calls them. Only a
+     * suggestion: the person's own word wins (WHIT-1980).
+     */
+    private const INVITEE_NAME = 'invitee_name';
+
+    /** In a staff invitation's annotations: what the inviter will ask of them ({@see InvitationNote}, WHIT-2025). */
+    private const NOTE = 'note';
+
+    /**
      * In a staff invitation's annotations: the inviter confirmed it's them for
      * a role that opens visit records (WHIT-1780).
      */
@@ -176,7 +185,12 @@ final class InvitationService
         ?int $invitedByProfileId = null,
         int $ttlDays = self::DEFAULT_TTL_DAYS,
         bool $confirmed = false,
+        ?string $inviteeName = null,
+        ?string $note = null,
     ): array {
+        $notes = ($confirmed ? [self::CONFIRMED => true] : [])
+            + ($inviteeName !== null ? [self::INVITEE_NAME => $inviteeName] : [])
+            + ($note !== null ? [self::NOTE => $note] : []);
         $rawToken = PublicToken::make(self::TOKEN_BYTES);
         $expiresAt = gmdate('Y-m-d H:i:s', time() + $this->clampTtlDays($ttlDays) * 86400);
 
@@ -211,7 +225,7 @@ final class InvitationService
                 ':hash' => PublicToken::hash($rawToken),
                 ':status' => self::STATUS_PENDING,
                 ':invited_by' => $invitedByProfileId,
-                ':annotations' => $confirmed ? (string) json_encode([self::CONFIRMED => true]) : null,
+                ':annotations' => $notes === [] ? null : json_encode($notes, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
                 ':expires_at' => $expiresAt,
             ]);
             $id = (int) $this->db->lastInsertId();
@@ -645,7 +659,8 @@ final class InvitationService
             $rawToken = PublicToken::make(self::TOKEN_BYTES);
             $update = $this->db->prepare(
                 'UPDATE invitations
-                    SET token_hash = :hash, expires_at = :expires_at, link_shown = FALSE, updated_at = NOW()
+                    SET token_hash = :hash, expires_at = :expires_at, link_shown = FALSE,
+                        email_result = NULL, emailed_at = NULL, opened_at = NULL, updated_at = NOW()
                   WHERE id = :id AND tenant_id = :tenant_id AND status = :status'
             );
             $update->execute([
@@ -678,6 +693,111 @@ final class InvitationService
         }
     }
 
+    /** Whether this address is somebody active in this workspace. Nothing about any other workspace. */
+    public function isActiveMember(int $tenantId, string $email): bool
+    {
+        $profileId = $this->profileIdForEmail($email);
+
+        return $profileId !== null && $this->membershipStatuses($profileId, $tenantId)['active'];
+    }
+
+    /**
+     * Whether an administrator stopped this person's access here. An invitation
+     * is no way around that, so none is sent (WHIT-2025).
+     */
+    public function isSuspended(int $tenantId, string $email): bool
+    {
+        $profileId = $this->profileIdForEmail($email);
+
+        $statuses = $profileId === null ? null : $this->membershipStatuses($profileId, $tenantId);
+
+        return $statuses !== null && $statuses['suspended'] && !$statuses['active'];
+    }
+
+    /**
+     * Whether what stops them is a registration that was turned down. It is stored as
+     * suspended too, but nobody paused their access: it is answered under Approvals.
+     */
+    public function wasTurnedDown(int $tenantId, string $email): bool
+    {
+        $profileId = $this->profileIdForEmail($email);
+        if ($profileId === null) {
+            return false;
+        }
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM memberships
+              WHERE profile_id = :profile_id AND tenant_id = :tenant_id AND status = :suspended AND rejected_at IS NOT NULL LIMIT 1'
+        );
+        $stmt->execute([':profile_id' => $profileId, ':tenant_id' => $tenantId, ':suspended' => MembershipRepository::STATUS_SUSPENDED]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * Whether a waiting invitation would let nobody in, because whoever sent it
+     * may no longer give that role: sending it again would mail a dead link.
+     */
+    public function isClosed(int $invitationId, int $tenantId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT tenant_id, role_id, ou_id, invited_by, kind, annotations FROM invitations
+              WHERE id = :id AND tenant_id = :tenant_id AND status = :pending'
+        );
+        $stmt->execute([':id' => $invitationId, ':tenant_id' => $tenantId, ':pending' => self::STATUS_PENDING]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row !== false && !$this->inviterMayStillGive($row);
+    }
+
+    /** Whether an invitation to this address is waiting in this workspace and still works. */
+    public function isInvited(int $tenantId, string $email): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM invitations
+              WHERE tenant_id = :tenant_id AND LOWER(email) = :email AND status = :pending AND expires_at > :now
+              LIMIT 1'
+        );
+        $stmt->execute([
+            ':tenant_id' => $tenantId,
+            ':email' => strtolower(trim($email)),
+            ':pending' => self::STATUS_PENDING,
+            ':now' => gmdate('Y-m-d H:i:s'),
+        ]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * A staff invitation still open here (expired ones too), for sending it
+     * again or correcting its address; null for any other.
+     *
+     * @return array{email: string, role_id: int, ou_id: int|null, name: string|null, note: string|null}|null
+     */
+    public function openStaffInvitation(int $invitationId, int $tenantId): ?array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT email, role_id, ou_id, annotations FROM invitations
+              WHERE id = :id AND tenant_id = :tenant_id AND status = :status AND kind = :kind AND chat_list_id IS NULL
+              LIMIT 1'
+        );
+        $stmt->execute([':id' => $invitationId, ':tenant_id' => $tenantId, ':status' => self::STATUS_PENDING, ':kind' => self::KIND_MEMBER]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            return null;
+        }
+        $kept = $this->decodeAnnotations($row['annotations'] ?? null);
+        $name = $kept[self::INVITEE_NAME] ?? null;
+        $note = $kept[self::NOTE] ?? null;
+
+        return [
+            'email' => (string) $row['email'],
+            'role_id' => (int) $row['role_id'],
+            'ou_id' => $row['ou_id'] !== null ? (int) $row['ou_id'] : null,
+            'name' => is_string($name) ? $name : null,
+            'note' => is_string($note) ? $note : null,
+        ];
+    }
+
     /**
      * Withdraw an outstanding invitation. The token stops working immediately.
      *
@@ -702,6 +822,30 @@ final class InvitationService
     }
 
     /**
+     * Withdraw what still waits here for this person, at any of their confirmed
+     * addresses: somebody taken out of a workspace doesn't come back with a link
+     * sent before. Inviting them again is a new decision.
+     */
+    public function revokeWaitingFor(int $profileId, int $tenantId): int
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE invitations
+                SET status = :revoked, revoked_at = NOW(), updated_at = NOW()
+              WHERE tenant_id = :tenant_id AND status IN (:pending, :not_sent)
+                AND LOWER(email) IN (SELECT LOWER(pe.email) FROM profile_emails pe WHERE pe.profile_id = :profile_id AND pe.verified = TRUE)'
+        );
+        $stmt->execute([
+            ':revoked' => self::STATUS_REVOKED,
+            ':tenant_id' => $tenantId,
+            ':pending' => self::STATUS_PENDING,
+            ':not_sent' => self::STATUS_NOT_SENT,
+            ':profile_id' => $profileId,
+        ]);
+
+        return $stmt->rowCount();
+    }
+
+    /**
      * The invitations a tenant administrator can see, newest first.
      *
      * Carries NO profile id and no account-existence flag: a tenant
@@ -711,13 +855,14 @@ final class InvitationService
      * reported as `expired` here rather than in every caller.
      *
      * @return list<array{id: int, email: string, role_id: int, role_name: string, ou_id: int|null,
-     *                    status: string, expires_at: string, created_at: string, invited_by: int|null, kind: string}>
+     *                    status: string, expires_at: string, created_at: string, invited_by: int|null, kind: string,
+     *                    email_result: string|null, emailed_at: string|null, opened_at: string|null}>
      */
     public function listForTenant(int $tenantId): array
     {
         $stmt = $this->db->prepare(
             'SELECT i.id, i.email, i.role_id, i.ou_id, i.status, i.expires_at, i.created_at, i.invited_by,
-                    i.kind, r.name AS role_name
+                    i.kind, i.email_result, i.emailed_at, i.opened_at, r.name AS role_name
                FROM invitations i
                LEFT JOIN roles r ON r.id = i.role_id AND (r.tenant_id IS NULL OR r.tenant_id = i.tenant_id)
               WHERE i.tenant_id = :tenant_id AND i.status <> :not_sent'
@@ -748,10 +893,93 @@ final class InvitationService
                 'invited_by' => $row['invited_by'] !== null ? (int) $row['invited_by'] : null,
                 // `customer` when a customer invited a colleague (#1872).
                 'kind' => (string) ($row['kind'] ?? self::KIND_MEMBER),
+                // What became of the email with the current link; null when nobody knows (WHIT-2025).
+                'email_result' => $row['email_result'] !== null ? (string) $row['email_result'] : null,
+                'emailed_at' => $row['emailed_at'] !== null ? (string) $row['emailed_at'] : null,
+                'opened_at' => $row['opened_at'] !== null ? (string) $row['opened_at'] : null,
             ];
         }
 
         return $items;
+    }
+
+    /**
+     * The invitation page was opened in a browser, for the inviter's list; the
+     * first time counts. The page says so itself once it has loaded, because
+     * mail filters ask for links on their own. Only the time is kept, nothing
+     * about the reader, and only while the invitation waits.
+     */
+    public function markOpened(string $rawToken): void
+    {
+        if ($rawToken === '') {
+            return;
+        }
+        // @tenant-guard-ignore: reached from the PUBLIC accept page, which has no tenant context; like findLiveByToken() the 256-bit single-use token names the row, and nothing comes out
+        $this->db->prepare('UPDATE invitations SET opened_at = NOW() WHERE token_hash = :hash AND status = :pending AND expires_at > :now AND opened_at IS NULL')
+            ->execute([':hash' => PublicToken::hash($rawToken), ':pending' => self::STATUS_PENDING, ':now' => gmdate('Y-m-d H:i:s')]);
+    }
+
+    /**
+     * What the invitation email says beside its link: who invites, as what, for
+     * what and until when. Null when the link no longer works.
+     *
+     * @return array{inviter: string|null, role: string|null, note: string|null, expires_at: string}|null
+     */
+    public static function forEmail(PDO $db, int $tenantId, string $rawToken): ?array
+    {
+        $stmt = $db->prepare(
+            'SELECT i.kind, i.annotations, i.expires_at, p.display_name AS inviter, r.name AS role
+               FROM invitations i
+               LEFT JOIN profiles p ON p.id = i.invited_by
+               LEFT JOIN roles r ON r.id = i.role_id AND (r.tenant_id IS NULL OR r.tenant_id = i.tenant_id)
+              WHERE i.tenant_id = :tenant_id AND i.token_hash = :hash AND i.status = :pending
+              LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':hash' => PublicToken::hash($rawToken), ':pending' => self::STATUS_PENDING]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+        $staff = ($row['kind'] ?? self::KIND_MEMBER) === self::KIND_MEMBER;
+        $notes = json_decode((string) ($row['annotations'] ?? ''), true);
+
+        return [
+            'inviter' => ($inviter = ChosenName::clean($row['inviter'])) !== null ? InvitationNote::unlinked($inviter) : null,
+            // A customer's colleague gets no role to speak of (#1872).
+            'role' => $staff && ($role = ChosenName::clean($row['role'])) !== null ? InvitationNote::unlinked($role) : null,
+            'note' => $staff && is_array($notes) ? InvitationNote::clean($notes[self::NOTE] ?? null) : null,
+            'expires_at' => (string) $row['expires_at'],
+        ];
+    }
+
+    /**
+     * What became of the email with this link: sent (the mail server took it),
+     * failed, or off (this server sends none).
+     */
+    public static function markEmail(PDO $db, int $tenantId, string $rawToken, string $result): void
+    {
+        $db->prepare('UPDATE invitations SET email_result = :result, emailed_at = ' . ($result === InvitationMailer::SENT ? 'NOW()' : 'NULL') . '
+                       WHERE tenant_id = :tenant_id AND token_hash = :hash')
+            ->execute([':result' => $result, ':tenant_id' => $tenantId, ':hash' => PublicToken::hash($rawToken)]);
+    }
+
+    /**
+     * What to call the person until they say: the invited contact's name
+     * (WHIT-1534), the name a plugin's list gave (WHIT-1749), or the one the
+     * inviter typed. Null when nobody named them.
+     *
+     * @param array<string, mixed> $invitation
+     */
+    private function suggestedName(array $invitation): ?string
+    {
+        $notes = $this->decodeAnnotations($invitation['annotations'] ?? null);
+        if (($invitation['kind'] ?? self::KIND_MEMBER) !== self::KIND_CUSTOMER) {
+            return is_string($notes[self::INVITEE_NAME] ?? null) ? $notes[self::INVITEE_NAME] : null;
+        }
+
+        return ($invitation['contact_id'] ?? null) !== null
+            ? $this->contactName((int) $invitation['tenant_id'], (int) $invitation['contact_id'])
+            : self::nameOnList($invitation, $notes);
     }
 
     /** WHIT-1534: the name on the invited contact in this workspace, or null. */
@@ -772,7 +1000,7 @@ final class InvitationService
      * HERE and only here — the caller holds a valid single-use token, which is
      * the same proof of mailbox control a password-reset link demands.
      *
-     * @return array{tenant_id: int, tenant_name: string, tenant_names: array<string, string>, email: string, requires_password: bool, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null, for_chats: bool}|null
+     * @return array{tenant_id: int, tenant_name: string, tenant_names: array<string, string>, email: string, requires_password: bool, profile_id: int|null, invitee_id: int|null, existing_account: bool, suggested_name: string|null, inviter_name: string|null, role_name: string|null, customer_account: bool, customer_area_path: string|null, for_chats: bool}|null
      *         null for an unknown, expired, revoked, superseded or already-used
      *         token; {@see self::whyNot()} says which.
      */
@@ -786,13 +1014,28 @@ final class InvitationService
             return null;
         }
 
+        $profileId = $this->profileIdForEmail((string) $row['email']);
+        $needsPassword = $this->needsPassword($row, $profileId);
+
         return [
             'tenant_id' => (int) $row['tenant_id'],
             'tenant_name' => (string) ($row['tenant_name'] ?? ''),
             // The same name in each language the workspace gave, for the page's reader.
             'tenant_names' => (new WorkspaceName($this->db))->all((int) $row['tenant_id']),
             'email' => (string) $row['email'],
-            'requires_password' => $this->needsPassword($row, $this->profileIdForEmail((string) $row['email'])),
+            'requires_password' => $needsPassword,
+            // WHIT-1980: what they may be called, for the name field; theirs to change.
+            // The name they go by in another workspace comes before this inviter's
+            // word, which would otherwise replace it there too.
+            'profile_id' => $profileId,
+            // Whoever has shown they hold the address: one an administrator typed
+            // is not enough, not even for that administrator's own workspace.
+            'invitee_id' => $this->profiles->provenOwner((string) $row['email']),
+            // Said only to somebody the link was emailed to.
+            'existing_account' => $profileId !== null && !$this->linkWasShown($row),
+            'suggested_name' => $needsPassword
+                ? ($profileId !== null ? (new ChosenName($this->db))->real($profileId) : null) ?? $this->suggestedName($row)
+                : null,
             // TplAuthInvite: who invited you, to what, as which role.
             'inviter_name' => isset($row['inviter_name']) && $row['inviter_name'] !== '' ? (string) $row['inviter_name'] : null,
             'role_name' => isset($row['role_name']) ? (string) $row['role_name'] : null,
@@ -815,14 +1058,20 @@ final class InvitationService
      *        plaintext password and never rewrites an existing credential.
      * @param string|null $language The language the invitee accepted in, kept
      *        for the account this makes; an existing account keeps its own.
-     * @return array{result: string, tenant_id: int|null, profile_id: int|null}
+     * @param string|null $name What the person says they are called, already
+     *        cleaned ({@see ChosenName::clean()}); only for an account this link
+     *        makes or gives its password.
+     * @return array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true}
+     *         `enter_as` is the address of an account this very link has just
+     *         made, when the link was emailed: the one case where whoever holds
+     *         it may be signed in without a sign-in page (WHIT-1980).
      *         `password_required` leaves the invitation untouched so the
      *         invitee can simply try again; every other non-success outcome is
      *         reported as `invalid`.
      */
-    public function accept(string $rawToken, ?string $passwordHash, ?string $language = null): array
+    public function accept(string $rawToken, ?string $passwordHash, ?string $language = null, ?string $name = null): array
     {
-        return $this->consume(fn (): ?array => $this->findLiveByToken($rawToken), $passwordHash, null, $language);
+        return $this->consume(fn (): ?array => $this->findLiveByToken($rawToken), $passwordHash, null, $language, $name);
     }
 
     /**
@@ -833,15 +1082,7 @@ final class InvitationService
      */
     public function startLanguage(int $profileId, ?string $code): void
     {
-        if ($code === null || $code === '') {
-            return;
-        }
-        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
-        $this->db->prepare(
-            'UPDATE profiles SET language_code = :code
-              WHERE id = :id AND language_code IS NULL
-                AND EXISTS (SELECT 1 FROM languages l WHERE l.code = :wanted AND l.enabled = true)'
-        )->execute([':code' => $code, ':id' => $profileId, ':wanted' => $code]);
+        (new StartLanguage($this->db))->set($profileId, $code);
     }
 
     /**
@@ -862,9 +1103,9 @@ final class InvitationService
     /**
      * @param \Closure(): (array<string, mixed>|null) $find The live invitation, read inside the transaction.
      * @param int|null $onlyProfileId When set, the invitation is only ever accepted for this person.
-     * @return array{result: string, tenant_id: int|null, profile_id: int|null}
+     * @return array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true}
      */
-    private function consume(\Closure $find, ?string $passwordHash, ?int $onlyProfileId, ?string $language = null): array
+    private function consume(\Closure $find, ?string $passwordHash, ?int $onlyProfileId, ?string $language = null, ?string $name = null): array
     {
         $ownTx = !$this->db->inTransaction();
         if ($ownTx) {
@@ -873,7 +1114,9 @@ final class InvitationService
 
         try {
             $invitation = $find();
-            if ($invitation === null || !$this->inviterMayStillGive($invitation)) {
+            // Two clicks at once: the second waits here for the first, and then
+            // finds the link used, before anything is made for it (WHIT-1980).
+            if ($invitation === null || !$this->holdLive((int) $invitation['id'], (int) $invitation['tenant_id']) || !$this->inviterMayStillGive($invitation)) {
                 return $this->finish($ownTx, ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null]);
             }
 
@@ -906,13 +1149,21 @@ final class InvitationService
                 ]);
             }
 
+            $made = false;
             if ($profileId === null) {
                 try {
                     // WHIT-1534: an invited contact's new account carries the
                     // contact's name, not the part of their address before the @.
                     // WHIT-1749: somebody on a list, the name the plugin gave.
-                    $profileId = $this->profiles->findOrCreate($email, (string) $passwordHash, $byStaff ? $this->contactName($tenantId, (int) $contactId) : self::nameOnList($invitation, $this->decodeAnnotations($invitation['annotations'] ?? null)), $this->linkWasShown($invitation) ? $tenantId : null, $this->linkWasShown($invitation) ? null : ProfileProvisioner::SHOWN_BY_LINK);
-                    $this->startLanguage($profileId, $language);
+                    $profileId = $this->profiles->findOrCreate($email, (string) $passwordHash, $this->suggestedName($invitation), $this->linkWasShown($invitation) ? $tenantId : null, $this->linkWasShown($invitation) ? null : ProfileProvisioner::SHOWN_BY_LINK);
+                    $made = $this->hasPassword($profileId, (string) $passwordHash);
+                    if ($made) {
+                        $this->startLanguage($profileId, $language);
+                        $given = $name ?? ChosenName::clean($this->suggestedName($invitation));
+                        if ($given !== null) {
+                            (new ChosenName($this->db))->set($profileId, $given, $name !== null ? ChosenName::BY_PERSON : ChosenName::BY_INVITER);
+                        }
+                    }
                 } catch (UnconfirmedEmailClaimException) {
                     // #2245: the address is another account's unconfirmed sign-in
                     // address. Nothing was written; the invitation stays as it is.
@@ -927,6 +1178,9 @@ final class InvitationService
                 // Somebody else typed this account, and what they could sign in
                 // with has just ended: the person chooses their own password.
                 (new AuthMethod($this->db))->setPasswordHash($profileId, (string) $passwordHash);
+                if ($name !== null) {
+                    (new ChosenName($this->db))->set($profileId, $name, ChosenName::BY_PERSON);
+                }
             }
 
             $statuses = $this->membershipStatuses($profileId, $tenantId);
@@ -1002,7 +1256,7 @@ final class InvitationService
                         return ['result' => self::ACCEPT_INVALID, 'tenant_id' => null, 'profile_id' => null];
                     }
                     $alreadyBurned = true;
-                    if (!$this->seats->decide($tenantId, $profileId)->allowed) {
+                    if (!$this->seats->mayComeIn($tenantId)) {
                         if ($ownTx && $this->db->inTransaction()) {
                             $this->db->rollBack();
                         }
@@ -1053,19 +1307,24 @@ final class InvitationService
 
             // WHIT-1428: the contact the invitation named is now this person,
             // so their bookings and bills show in their account at once. Never
-            // over a contact already linked to someone else.
-            if ($byStaff) {
+            // over a contact already linked to someone else, never to somebody
+            // on the staff, and not while a changed address waits for a colleague
+            // or once the contact has another address than the one invited.
+            if ($byStaff && (new \Whity\Core\Contacts\ContactLinks($this->db))->mayLinkByAddress($tenantId, $profileId)) {
                 $this->db->prepare(
                     'UPDATE contacts SET profile_id = :profile_id, updated_at = NOW()
-                      WHERE id = :id AND tenant_id = :tenant_id AND (profile_id IS NULL OR profile_id = :same)'
-                )->execute([':profile_id' => $profileId, ':id' => $contactId, ':tenant_id' => $tenantId, ':same' => $profileId]);
+                      WHERE id = :id AND tenant_id = :tenant_id AND (profile_id IS NULL OR profile_id = :same)
+                        AND link_waits_since IS NULL AND LOWER(email) = LOWER(:email)'
+                )->execute([':profile_id' => $profileId, ':id' => $contactId, ':tenant_id' => $tenantId, ':same' => $profileId, ':email' => (string) $invitation['email']]);
             }
 
             $result = $this->finish($ownTx, [
                 'result' => $outcome,
                 'tenant_id' => $tenantId,
                 'profile_id' => $profileId,
-            ]);
+            ] + ($made && !$this->linkWasShown($invitation) ? ['enter_as' => $email] : [])
+                // The page asked for a password, and meanwhile the account got one elsewhere.
+                + (!$made && !$newPassword && (string) $passwordHash !== '' && !$this->hasPassword($profileId, '') ? ['password_kept' => true] : []));
 
             // AFTER the commit, never inside it. An audit row is a claim that
             // something happened; dispatched from inside a transaction that can
@@ -1199,10 +1458,39 @@ final class InvitationService
     }
 
     /**
+     * Whether this account carries exactly the hash this request made. Every hash
+     * has its own salt, so it is true only of the account just made here, and not
+     * of one another workspace's invitation made for the same address meanwhile.
+     */
+    private function hasPassword(int $profileId, string $hash): bool
+    {
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $stmt = $this->db->prepare('SELECT password_hash FROM profiles WHERE id = ?');
+        $stmt->execute([$profileId]);
+
+        return hash_equals($hash, (string) $stmt->fetchColumn());
+    }
+
+    /**
+     * Take the row lock on a live invitation. False when somebody else used it
+     * while we waited. The status stays as it is: a refusal further on leaves
+     * the invitation standing.
+     */
+    private function holdLive(int $invitationId, int $tenantId): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE invitations SET updated_at = updated_at WHERE id = :id AND tenant_id = :tenant_id AND status = :pending'
+        );
+        $stmt->execute([':id' => $invitationId, ':tenant_id' => $tenantId, ':pending' => self::STATUS_PENDING]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    /**
      * Commit (when we opened the transaction) and hand the outcome back.
      *
-     * @param array{result: string, tenant_id: int|null, profile_id: int|null} $outcome
-     * @return array{result: string, tenant_id: int|null, profile_id: int|null}
+     * @param array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true} $outcome
+     * @return array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true}
      */
     private function finish(bool $ownTx, array $outcome): array
     {

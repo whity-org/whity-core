@@ -12,6 +12,8 @@ namespace Whity\Sdk\Documents;
  * issued, then `done` when every item has a result, or `cancelled` when it was
  * cancelled first (the items already issued stay issued). `done` does not mean
  * every item issued: count `refused` and `failed`, or read each item's result.
+ * `failed` (SDK 1.282): the worker gave up, so nothing is running and the items
+ * without a result wait. The operator can run it again: it is `running` then.
  * `resubmitted` is true when the batch key already named this batch, so
  * nothing new was started.
  */
@@ -21,6 +23,8 @@ final class BulkIssueStatus
     public const RUNNING = 'running';
     public const DONE = 'done';
     public const CANCELLED = 'cancelled';
+    /** The batch gave up (SDK 1.282). Not to be mixed up with the count `$failed`, items that failed. */
+    public const FAILED = 'failed';
 
     /** @param list<BulkIssueItemResult> $items */
     public function __construct(
@@ -44,9 +48,9 @@ final class BulkIssueStatus
         return $this->issued + $this->replayed + $this->refused + $this->failed + $this->cancelled;
     }
 
-    /** Whether nothing more will happen: done or cancelled. */
+    /** Whether nothing more will happen by itself: done, cancelled or failed. */
     public function isDone(): bool
     {
-        return $this->status === self::DONE || $this->status === self::CANCELLED;
+        return in_array($this->status, [self::DONE, self::CANCELLED, self::FAILED], true);
     }
 }

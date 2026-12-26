@@ -39,7 +39,7 @@ final class OfficialDocumentFrameTest extends TestCase
         $blocks = [['id' => 'a', 'type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Hello']]]];
 
         return $this->printer->payload(
-            $this->printer->printer(1, 1, static fn (): bool => true, $sourceId, [], null),
+            $this->printer->printer(1, 1, static fn (): bool => true, $sourceId, [], null, 'en'),
             1,
             ['title' => 'Supplier letter', 'lang' => 'en', 'page' => $page, 'blocks' => $blocks],
             'LET-7',

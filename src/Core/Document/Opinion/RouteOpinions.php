@@ -10,8 +10,12 @@ use InvalidArgumentException;
 use PDO;
 use Throwable;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Document\RouteTemplate\GuidedReview;
+use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
+use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteRepository;
+use Whity\Core\Document\Routing\RouteSeen;
 use Whity\Core\Document\Routing\RouteStepExclusions;
 use Whity\Core\Document\Routing\RouteStepOpinions;
 use Whity\Core\Document\Routing\RouteStepRepository;
@@ -19,8 +23,12 @@ use Whity\Core\Document\Routing\RouteSubjectPeopleInterface;
 use Whity\Core\Document\Routing\RouteSubjectRegistry;
 use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
 use Whity\Core\Document\Routing\RoutingRejectedException;
+use Whity\Core\Form\FormFieldRepository;
+use Whity\Core\Form\FormRenderer;
 use Whity\Core\Form\FormSubmissionRouteSubject;
+use Whity\Core\Form\SubmissionNames;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Mail\ReaderLanguage;
 
 /**
  * Asking for opinions on a form submission while it is on a step (WHIT-1712).
@@ -49,6 +57,10 @@ final class RouteOpinions
     public const MAX_TEXT = 4000;
     public const MAX_AT_ONCE = 20;
 
+    /** What a reviewer thinks of the whole application, in one word (WHIT-1864). */
+    public const GOOD = 'good';
+    public const OVERALL = [self::GOOD, 'changes', 'against'];
+
     /** The reminder goes this long before the due time, or half the time given when that is shorter. */
     private const REMIND_BEFORE_SECONDS = 172800;
 
@@ -73,6 +85,20 @@ final class RouteOpinions
         $this->clock = $clock ?? static fn (): DateTimeImmutable => new DateTimeImmutable('now');
     }
 
+    /** @var (\Closure(int, int, int): void)|null */
+    private ?\Closure $answered = null;
+
+    /**
+     * What else happens in the transaction an opinion is sent in: the reviewer's
+     * own notes are put away (WHIT-1864). Called with the workspace, the route and the reviewer.
+     *
+     * @param \Closure(int, int, int): void $then
+     */
+    public function whenAnswered(\Closure $then): void
+    {
+        $this->answered = $then;
+    }
+
     /** Boot builds the notifications after the routes, so they arrive here. */
     public function notifyWith(OpinionNotifier $notifier): void
     {
@@ -83,15 +109,20 @@ final class RouteOpinions
      * What the caller sees and may do about opinions on a route, or null when
      * they are none of their business.
      *
+     * @param bool $seesInvitations Whether they may read who was invited here
+     *
      * @return array<string, mixed>|null
      */
-    public function forCoordinator(int $tenantId, int $callerId, int $routeId): ?array
+    public function forCoordinator(int $tenantId, int $callerId, int $routeId, bool $seesInvitations = false): ?array
     {
         $route = $this->route($tenantId, $routeId);
         if ($route === null || !$this->mayRead($tenantId, $callerId, $route)) {
             return null;
         }
         $step = $this->heldStep($tenantId, $callerId, $routeId);
+        // WHIT-1856: whoever sent it on still decides on the notes for as long as
+        // they can change what they sent.
+        $deciding = $step['id'] ?? $this->sentStep($tenantId, $callerId, $routeId);
 
         $rows = $this->opinions->listForRoute($routeId, $tenantId);
         $notes = $this->opinions->notesForRoute($routeId, $tenantId);
@@ -110,14 +141,16 @@ final class RouteOpinions
         $undecided = 0;
         foreach ($rows as $row) {
             $history = $notes[$row['id']] ?? [];
-            $state = self::stateOf($history);
+            $parts = OpinionParts::of($history);
+            $state = OpinionParts::whole($parts);
             // A note already sent to the applicant belongs to an earlier round.
             $current = $row['used_event_id'] === null;
             $atMyStep = $step !== null && $row['step_id'] === $step['id'];
-            $decidable = $atMyStep && $current && $row['answered_at'] !== null;
-            if ($decidable && $state['decision'] === null) {
+            // An opinion may be only "good as it is": then there is nothing to decide.
+            $decidable = $row['step_id'] === $deciding && $current && $parts !== [];
+            if ($atMyStep && $decidable && $state['decision'] === null) {
                 $undecided++;
-            } elseif ($decidable && $state['text'] !== null) {
+            } elseif ($atMyStep && $decidable && $state['text'] !== null) {
                 $kept[] = $state['text'];
             }
             $list[] = [
@@ -136,9 +169,17 @@ final class RouteOpinions
                 'can_decide' => $decidable,
                 'decision' => $state['decision'],
                 'text' => $state['text'],
+                'original' => $state['original'],
+                // WHIT-1864: what they think in one word, and each part by itself.
+                'overall' => $row['overall'],
+                'parts' => $parts,
+                // A choice about it sends this back as `seen`.
+                'state' => $history === [] ? 0 : $history[count($history) - 1]['id'],
                 'history' => array_map(static fn (array $note): array => [
                     'kind' => $note['kind'],
                     'text' => $note['body'],
+                    'part' => $note['part'],
+                    'title' => $note['title'],
                     'by' => $person($note['by']),
                     'at' => $note['at'],
                 ], $history),
@@ -159,7 +200,106 @@ final class RouteOpinions
             'opinions' => $list,
             'undecided' => $undecided,
             'note' => implode("\n\n", $kept),
+            // WHIT-1856: why nobody can be asked, for whoever would ask.
+            'nobody' => $step !== null && $reviewers === [] ? $this->whyNobody($tenantId, $callerId, $route, $step, $seesInvitations) : null,
         ];
+    }
+
+    /**
+     * The people the caller could ask now, for the page that asks before sending
+     * (WHIT-1863). Null for somebody who holds no stage here that asks.
+     *
+     * @return array{role_id: int, days: int, people: array<int, string>, asked: list<int>}|null
+     *         Names by profile, as the caller may see them; `asked` is who has it open.
+     */
+    public function askable(int $tenantId, int $callerId, int $routeId): ?array
+    {
+        $route = $this->route($tenantId, $routeId);
+        $step = $route === null || $this->isAuthor($tenantId, $callerId, $route) ? null : $this->heldStep($tenantId, $callerId, $routeId);
+        if ($route === null || $step === null) {
+            return null;
+        }
+        $people = $this->eligible($tenantId, $callerId, $route, $step, true);
+
+        return [
+            'role_id' => $step['opinion_role_id'],
+            'days' => $step['opinion_days'],
+            'people' => $people,
+            'asked' => array_values(array_diff(array_keys($people), array_keys($this->eligible($tenantId, $callerId, $route, $step, false)))),
+        ];
+    }
+
+    /**
+     * The email a request made now on the easy review pages would send this
+     * person, or null when they get none. Made by what sends it, so what is read
+     * is what goes.
+     *
+     * @return array{language: string, subject: string, body: string, button: string}|null
+     */
+    public function requestEmail(int $tenantId, int $callerId, int $routeId, int $days, int $reviewerId): ?array
+    {
+        $route = $this->route($tenantId, $routeId);
+        if ($route === null || $this->notifier === null || !$this->notifier->emailsReviewer($tenantId, $reviewerId)) {
+            return null;
+        }
+
+        return $this->notifier->requestEmail($tenantId, [
+            'form' => $this->formOf($tenantId, $route),
+            'due_at' => $this->now()->modify("+{$days} days")->format('Y-m-d H:i:s'),
+            'requested_by' => $this->opinions->namesShown($tenantId, [$callerId])[$callerId] ?? '',
+        ], ReaderLanguage::of($this->db, $reviewerId));
+    }
+
+    /**
+     * How the last request to somebody ended without an answer, on the easy
+     * review pages (WHIT-1871), for the page their email still opens. Null when
+     * one is open or answered, or when nobody asked them.
+     *
+     * @return 'cancelled'|'moved_on'|null
+     */
+    public function endedFor(int $tenantId, string $subjectType, int $subjectId, int $callerId): ?string
+    {
+        $last = $this->opinions->lastForReviewer($tenantId, $subjectType, $subjectId, $callerId);
+        if ($last === null || $last['closed_at'] === null || $last['answered_at'] !== null
+            || $this->opinions->listForReviewer($tenantId, $subjectType, $subjectId, $callerId) !== []) {
+            return null;
+        }
+        $route = $this->route($tenantId, $last['route_id']);
+        if ($route === null || !$this->easy($tenantId, $route)) {
+            return null;
+        }
+
+        return $last['closed_reason'] === RouteOpinionRepository::CANCELLED ? RouteOpinionRepository::CANCELLED : RouteOpinionRepository::MOVED_ON;
+    }
+
+    /**
+     * Whether the route is read on the easy review pages now.
+     *
+     * @param array<string, mixed> $route
+     */
+    private function easy(int $tenantId, array $route): bool
+    {
+        $routeId = (int) $route['id'];
+
+        return (new GuidedReview(new RouteTemplateRepository($this->db)))->appliesTo(
+            $tenantId,
+            $route,
+            $this->steps->listForRoute($routeId, $tenantId),
+            (new RouteEdgeRepository($this->db))->listForRoute($routeId, $tenantId),
+        );
+    }
+
+    /**
+     * The form's own name by language, and nothing that was answered on it.
+     *
+     * @param array<string, mixed> $route
+     * @return array<string, string>
+     */
+    private function formOf(int $tenantId, array $route): array
+    {
+        $id = (int) $route['subject_id'];
+
+        return (new SubmissionNames($this->db))->forms($tenantId, [$id])[$id] ?? [];
     }
 
     /**
@@ -169,7 +309,7 @@ final class RouteOpinions
      *
      * @throws RoutingRejectedException
      */
-    public function ask(int $tenantId, int $callerId, int $routeId, array $reviewerIds, ?int $days, ?string $message): void
+    public function ask(int $tenantId, int $callerId, int $routeId, array $reviewerIds, ?int $days, ?string $message, ?int $seen = null): void
     {
         $reviewerIds = array_values(array_unique($reviewerIds));
         if ($reviewerIds === []) {
@@ -180,8 +320,12 @@ final class RouteOpinions
         }
         $message = self::text($message, 'The message', false);
 
-        $asked = $this->locked($tenantId, $routeId, function (array $route) use ($tenantId, $callerId, $reviewerIds, $days, $message): array {
+        $asked = $this->locked($tenantId, $routeId, function (array $route) use ($tenantId, $callerId, $reviewerIds, $days, $message, $seen): array {
             $step = $this->requireStep($tenantId, $callerId, $route, null);
+            // WHIT-1856: they ask about what they read. Answering needs no such check:
+            // a reviewer never sees the sender's part, and it can't change once somebody was asked here.
+            $held = $this->recipients->findOpenForProfile($tenantId, (int) $route['id'], $callerId);
+            (new RouteSeen($this->db))->assertCurrent($tenantId, (int) $route['id'], $callerId, $held === null ? null : (int) $held['created_by_event_id'], $seen);
             $days ??= $step['opinion_days'];
             try {
                 RouteStepOpinions::assertDays($days);
@@ -246,7 +390,7 @@ final class RouteOpinions
     }
 
     /**
-     * The reviewer's opinion, sent once.
+     * The reviewer's opinion as one text, sent once.
      *
      * @return bool False when it is not the caller's to answer.
      *
@@ -254,18 +398,75 @@ final class RouteOpinions
      */
     public function answer(int $tenantId, int $callerId, int $opinionId, ?string $text): bool
     {
+        return $this->send($tenantId, $callerId, $opinionId, fn (): array => [[null, null, (string) self::text($text, 'Your opinion', true)]]);
+    }
+
+    /**
+     * The same from the easy review pages (WHIT-1864): what they think in one
+     * word, and what they say about each section. Anything but "good" needs a
+     * few words somewhere.
+     *
+     * @param list<array{part: string, text: string}> $written a section's key, or {@see OpinionParts::WHOLE}
+     * @param ?int $seenVersion the version of the application they read; null compares nothing
+     * @return bool False when it is not the caller's to answer.
+     *
+     * @throws RoutingRejectedException
+     */
+    public function answerInParts(int $tenantId, int $callerId, int $opinionId, string $overall, array $written, ?int $seenVersion): bool
+    {
+        if (!in_array($overall, self::OVERALL, true)) {
+            throw RoutingRejectedException::because("'overall' must be one of: " . implode(', ', self::OVERALL) . '.');
+        }
+
+        return $this->send($tenantId, $callerId, $opinionId, function (array $route) use ($tenantId, $overall, $written): array {
+            $sections = $this->sections($tenantId, $route);
+            $texts = [];
+            foreach ($written as ['part' => $part, 'text' => $text]) {
+                if (!array_key_exists($part, $sections) || isset($texts[$part])) {
+                    throw RoutingRejectedException::because('One of your notes is about a section this application does not have. Open the application again.');
+                }
+                $texts[$part] = self::text($text, 'A note', false);
+            }
+            $parts = [];
+            // In the order of the form, whatever order they were sent in.
+            foreach ($sections as $part => $title) {
+                if (($texts[$part] ?? null) !== null) {
+                    $parts[] = [(string) $part, $title, $texts[$part]];
+                }
+            }
+            if ($parts === [] && $overall !== self::GOOD) {
+                throw RoutingRejectedException::because('Say what or why in a few words.');
+            }
+
+            return $parts;
+        }, $overall, $seenVersion);
+    }
+
+    /**
+     * @param \Closure(array<string, mixed>): list<array{0: ?string, 1: array<string, string>|null, 2: string}> $parts part, title and text
+     */
+    private function send(int $tenantId, int $callerId, int $opinionId, \Closure $parts, ?string $overall = null, ?int $seenVersion = null): bool
+    {
         $opinion = $this->opinions->findById($opinionId, $tenantId);
         if ($opinion === null || $opinion['reviewer_profile_id'] !== $callerId) {
             return false;
         }
-        $text = self::text($text, 'Your opinion', true);
-        $this->locked($tenantId, $opinion['route_id'], function (array $route) use ($tenantId, $callerId, $opinionId, $text): void {
+        $this->locked($tenantId, $opinion['route_id'], function (array $route) use ($tenantId, $callerId, $opinionId, $parts, $overall, $seenVersion): void {
             $version = $this->versions->latest($tenantId, (string) $route['subject_type'], (int) $route['subject_id']);
             $now = $this->stamp();
-            if (!$this->opinions->close($tenantId, $opinionId, RouteOpinionRepository::ANSWERED, $callerId, $now, $version['version'] ?? null)) {
+            $written = $parts($route);
+            if (!$this->opinions->close($tenantId, $opinionId, RouteOpinionRepository::ANSWERED, $callerId, $now, $version['version'] ?? null, $overall)) {
                 throw RoutingRejectedException::because('This is no longer waiting for your opinion. Nothing more is needed from you.');
             }
-            $this->opinions->addNote($tenantId, $opinionId, RouteOpinionRepository::NOTE_ORIGINAL, $text, $callerId, $now);
+            if ($seenVersion !== null && $version !== null && $version['version'] !== $seenVersion) {
+                throw RoutingRejectedException::changedSince('The application changed after you opened it. Look at it first.', $this->versions->recordedAt($tenantId, (string) $route['subject_type'], (int) $route['subject_id'], $version['version']));
+            }
+            foreach ($written as [$part, $title, $text]) {
+                $this->opinions->addNote($tenantId, $opinionId, RouteOpinionRepository::NOTE_ORIGINAL, $text, $callerId, $now, $part, $title);
+            }
+            if ($this->answered !== null) {
+                ($this->answered)($tenantId, (int) $route['id'], $callerId);
+            }
         });
         $this->tell($tenantId, $opinionId, OpinionNotifier::ANSWERED);
         $this->record($tenantId, $callerId, 'route.opinion_answered', $opinionId);
@@ -274,14 +475,47 @@ final class RouteOpinions
     }
 
     /**
-     * Keep, edit or remove a note. The original stays; each choice is added
-     * beside it, and the newest one counts.
+     * What an opinion on this application can be about: its form's sections by
+     * key with their titles, then the application as a whole.
      *
+     * @param array<string, mixed> $route
+     * @return array<string, array<string, string>|null>
+     */
+    private function sections(int $tenantId, array $route): array
+    {
+        $sections = [];
+        if ($route['subject_type'] === FormSubmissionRouteSubject::TYPE) {
+            $stmt = $this->db->prepare(
+                'SELECT f.id, f.sections FROM form_submissions s JOIN forms f ON f.id = s.form_id AND f.tenant_id = s.tenant_id
+                  WHERE s.tenant_id = :tenant_id AND s.id = :id'
+            );
+            $stmt->execute([':tenant_id' => $tenantId, ':id' => (int) $route['subject_id']]);
+            $form = $stmt->fetch(PDO::FETCH_ASSOC);
+            $stmt->closeCursor();
+            if (is_array($form)) {
+                $meta = FormRenderer::sectionMeta(['sections' => json_decode((string) ($form['sections'] ?? ''), true)]);
+                foreach (FormRenderer::sectionsOf((new FormFieldRepository($this->db))->listForForm($tenantId, (int) $form['id']), $meta) as $section) {
+                    if ($section['key'] !== null) {
+                        $sections[$section['key']] = $section['title'];
+                    }
+                }
+            }
+        }
+
+        return $sections + [OpinionParts::WHOLE => null];
+    }
+
+    /**
+     * Keep, edit or remove a note, or one part of it. The original stays; each
+     * choice is added beside it, and the newest one counts.
+     *
+     * @param ?string $part one of the opinion's parts (WHIT-1864); null for all of it
+     * @param ?int $seen the opinion's `state` when the caller read it; null compares nothing
      * @return bool False when it is not the caller's business.
      *
      * @throws RoutingRejectedException
      */
-    public function decide(int $tenantId, int $callerId, int $opinionId, string $decision, ?string $text): bool
+    public function decide(int $tenantId, int $callerId, int $opinionId, string $decision, ?string $text, ?string $part = null, ?int $seen = null): bool
     {
         $opinion = $this->readable($tenantId, $callerId, $opinionId);
         if ($opinion === null) {
@@ -292,22 +526,35 @@ final class RouteOpinions
         }
         $edited = $decision === RouteOpinionRepository::NOTE_EDITED ? self::text($text, 'The note', true) : null;
 
-        $this->locked($tenantId, $opinion['route_id'], function (array $route) use ($tenantId, $callerId, $opinionId, $decision, $edited): void {
+        $this->locked($tenantId, $opinion['route_id'], function (array $route) use ($tenantId, $callerId, $opinionId, $decision, $edited, $part, $seen): void {
             $current = $this->opinions->findById($opinionId, $tenantId);
-            $this->requireStep($tenantId, $callerId, $route, (int) ($current['step_id'] ?? 0));
-            if ($current === null || $current['answered_at'] === null) {
+            $stepId = (int) ($current['step_id'] ?? 0);
+            if ($stepId === 0 || $this->isAuthor($tenantId, $callerId, $route) || $this->sentStep($tenantId, $callerId, (int) $route['id']) !== $stepId) {
+                $this->requireStep($tenantId, $callerId, $route, $stepId);
+            }
+            $history = $this->opinions->notesForRoute((int) $route['id'], $tenantId)[$opinionId] ?? [];
+            $parts = OpinionParts::of($history);
+            if ($current === null || $current['answered_at'] === null || $parts === []) {
                 throw RoutingRejectedException::because('There is no opinion here yet.');
             }
             if ($current['used_event_id'] !== null) {
                 throw RoutingRejectedException::because('This opinion was already used in an earlier round, so its note stays as it is.');
             }
+            $about = $part === null ? $parts : array_values(array_filter($parts, static fn (array $one): bool => $one['part'] === $part));
+            if ($about === []) {
+                throw RoutingRejectedException::because('This opinion has no such part.');
+            }
+            $last = $history[count($history) - 1];
+            if ($seen !== null && $seen !== $last['id']) {
+                throw RoutingRejectedException::changedSince('Somebody chose something else for this note after you opened it. Look at it first.', $last['at']);
+            }
             // Kept is kept word for word: the reviewer's own text, not an earlier edit.
             $body = match ($decision) {
                 RouteOpinionRepository::NOTE_EDITED => $edited,
-                RouteOpinionRepository::NOTE_KEPT => $this->opinions->originalText($opinionId, $tenantId),
+                RouteOpinionRepository::NOTE_KEPT => $part === null ? OpinionParts::joined($parts, 'original') : $about[0]['original'],
                 default => null,
             };
-            $this->opinions->addNote($tenantId, $opinionId, $decision, $body, $callerId, $this->stamp());
+            $this->opinions->addNote($tenantId, $opinionId, $decision, $body, $callerId, $this->stamp(), $part, $part === null ? null : $about[0]['title']);
         });
         $this->record($tenantId, $callerId, 'route.opinion_note_' . $decision, $opinionId);
 
@@ -324,6 +571,15 @@ final class RouteOpinions
     {
         $rows = $this->opinions->listForReviewer($tenantId, $subjectType, $subjectId, $callerId);
         $names = $this->opinions->namesShown($tenantId, array_values(array_filter(array_column($rows, 'requested_by'))));
+        $notes = [];
+        foreach (array_unique(array_column($rows, 'route_id')) as $routeId) {
+            $notes += $this->opinions->notesForRoute($routeId, $tenantId);
+        }
+        // Their own words, whatever was decided about them since.
+        $theirs = static fn (array $row): array => OpinionParts::of(array_values(array_filter(
+            $notes[$row['id']] ?? [],
+            static fn (array $note): bool => $note['kind'] === RouteOpinionRepository::NOTE_ORIGINAL,
+        )));
 
         return array_map(fn (array $row): array => [
             'id' => $row['id'],
@@ -335,7 +591,9 @@ final class RouteOpinions
             'due_at' => $row['due_at'],
             'late' => $this->isLate($row),
             'answered_at' => $row['answered_at'],
-            'text' => $row['answered_at'] !== null ? $this->opinions->originalText($row['id'], $tenantId) : null,
+            'text' => OpinionParts::whole($theirs($row))['original'],
+            'overall' => $row['overall'],
+            'parts' => array_map(static fn (array $part): array => ['part' => $part['part'], 'title' => $part['title'], 'text' => $part['original']], $theirs($row)),
         ], $rows);
     }
 
@@ -407,25 +665,6 @@ final class RouteOpinions
     }
 
     /**
-     * How a note stands: what was last decided, and the text that counts.
-     *
-     * @param list<array{kind: string, body: ?string, by: ?int, at: string}> $history
-     * @return array{decision: ?string, text: ?string}
-     */
-    private static function stateOf(array $history): array
-    {
-        if ($history === []) {
-            return ['decision' => null, 'text' => null];
-        }
-        $last = $history[count($history) - 1];
-
-        return [
-            'decision' => $last['kind'] === RouteOpinionRepository::NOTE_ORIGINAL ? null : $last['kind'],
-            'text' => $last['kind'] === RouteOpinionRepository::NOTE_REMOVED ? null : $last['body'],
-        ];
-    }
-
-    /**
      * The people who may be asked at a step: holders of its role, without the
      * asker, the person who sent the form, or people the step leaves out.
      *
@@ -460,6 +699,44 @@ final class RouteOpinions
     }
 
     /**
+     * Why nobody can be asked (WHIT-1856), so the page can say what to do.
+     *
+     *  - `all_asked`: everybody has a request open already.
+     *  - `left_out`: people hold the role, and all of them are the asker, the
+     *    person who applied, or somebody the step leaves out.
+     *  - `invited`: nobody holds it yet, and people were invited to it.
+     *  - `no_holder`: nobody holds it and nobody was invited.
+     *
+     * @param array<string, mixed> $route
+     * @param OpinionStep $step
+     * @return array{reason: string, role: ?string, invited: int, invited_people: list<string>}
+     */
+    private function whyNobody(int $tenantId, int $callerId, array $route, array $step, bool $seesInvitations): array
+    {
+        $invited = $this->opinions->invitedToRole($tenantId, $step['opinion_role_id'], $this->stamp());
+
+        return [
+            'reason' => match (true) {
+                $this->eligible($tenantId, $callerId, $route, $step, true) !== [] => 'all_asked',
+                $this->opinions->holdersOfRole($tenantId, $step['opinion_role_id']) !== [] => 'left_out',
+                $invited !== [] => 'invited',
+                default => 'no_holder',
+            },
+            'role' => $this->opinions->roleName($tenantId, $step['opinion_role_id']),
+            'invited' => count($invited),
+            'invited_people' => $seesInvitations ? $invited : [],
+        ];
+    }
+
+    /** The step the caller sent this on from, while they can still change what they sent (WHIT-1856). */
+    private function sentStep(int $tenantId, int $callerId, int $routeId): ?int
+    {
+        $sent = $this->recipients->whereabouts()->sent($tenantId, $callerId, $routeId);
+
+        return $sent !== null && $sent['can_change'] ? $sent['step_id'] : null;
+    }
+
+    /**
      * The step collecting opinions that the caller holds an open item at, their
      * own or that of somebody away who named them to act for them.
      *
@@ -467,8 +744,7 @@ final class RouteOpinions
      */
     private function heldStep(int $tenantId, int $callerId, int $routeId): ?array
     {
-        foreach ([$callerId, ...$this->recipients->coveredBy($tenantId, $callerId)] as $holder) {
-            $item = $this->recipients->findOpenForProfile($tenantId, $routeId, $holder);
+        foreach ([$this->recipients->findOpenForProfile($tenantId, $routeId, $callerId), ...$this->recipients->coveredItems($tenantId, $routeId, $callerId)] as $item) {
             if ($item === null || $item['role'] !== RouteRecipientRepository::ROLE_STEP) {
                 continue;
             }
@@ -607,25 +883,70 @@ final class RouteOpinions
         }
         $names = $this->opinions->names($tenantId, array_values(array_filter([$opinion['reviewer_profile_id'], $opinion['requested_by']])));
 
+        $title = $this->titleOf($tenantId, $route);
+        $titleAr = $this->titleOf($tenantId, $route, true);
+
         $to = [$opinion['reviewer_profile_id']];
         if ($type === OpinionNotifier::ANSWERED || $type === OpinionNotifier::LATE) {
             // Who asked, while they still hold it; otherwise whoever holds it now.
             $holders = $this->opinions->openHolders($tenantId, $opinion['route_id'], $opinion['step_id']);
             $to = in_array($opinion['requested_by'], $holders, true) ? [(int) $opinion['requested_by']] : $holders;
+            // WHIT-2104: while they are away it is on their stand-in's list, so the stand-in hears too.
+            foreach ($to as $holder) {
+                $to[] = $this->recipients->standInFor($tenantId, $opinion['step_id'], $holder);
+            }
+            $to = array_values(array_unique(array_filter($to, static fn (?int $id): bool => $id !== null && $id !== $opinion['reviewer_profile_id'])));
         }
+        $about = [
+            'opinion_id' => $opinion['id'],
+            'route_id' => $opinion['route_id'],
+            'subject_type' => (string) $route['subject_type'],
+            'subject_id' => (int) $route['subject_id'],
+            'title' => $title,
+            'title_ar' => $titleAr,
+            'due_at' => $opinion['due_at'],
+            'reviewer' => $names[$opinion['reviewer_profile_id']] ?? '',
+            'requested_by' => $names[(int) $opinion['requested_by']] ?? '',
+            'message' => $opinion['message'],
+        ];
+        // WHIT-1871: on the easy review pages the reviewer has emails of their own.
+        $easy = $this->easy($tenantId, $route);
+        $asReviewer = in_array($type, [OpinionNotifier::REQUESTED, OpinionNotifier::REMINDER, OpinionNotifier::CANCELLED], true);
         foreach ($to as $profileId) {
-            $this->notifier->notify($type, $tenantId, $profileId, [
-                'opinion_id' => $opinion['id'],
-                'route_id' => $opinion['route_id'],
-                'subject_type' => (string) $route['subject_type'],
-                'subject_id' => (int) $route['subject_id'],
-                'title' => (string) $route['title'],
-                'due_at' => $opinion['due_at'],
-                'reviewer' => $names[$opinion['reviewer_profile_id']] ?? '',
-                'requested_by' => $names[(int) $opinion['requested_by']] ?? '',
-                'message' => $opinion['message'],
-            ]);
+            $this->notifier->notify($type, $tenantId, $profileId, $about, !($easy && $asReviewer));
         }
+        if ($easy && in_array($type, [OpinionNotifier::REQUESTED, OpinionNotifier::LATE], true)) {
+            $reviewer = $opinion['reviewer_profile_id'];
+            $about['form'] = $this->formOf($tenantId, $route);
+            $language = ReaderLanguage::of($this->db, $reviewer);
+            if ($type === OpinionNotifier::LATE) {
+                $this->notifier->overdue($tenantId, $reviewer, $about, $language);
+            } else {
+                $this->notifier->emailReviewer($tenantId, $reviewer, false, $about, $language);
+            }
+        }
+    }
+
+    /**
+     * WHIT-1856: which application, by its own title. Never who applied: a
+     * reviewer reads that on the form, when the form says it.
+     *
+     * @param array<string, mixed> $route
+     */
+    private function titleOf(int $tenantId, array $route, bool $arabic = false): string
+    {
+        $study = null;
+        $title = trim((string) $route['title']);
+        if ($route['subject_type'] === FormSubmissionRouteSubject::TYPE) {
+            $names = new SubmissionNames($this->db);
+            $id = (int) $route['subject_id'];
+            $study = $names->of($tenantId, $id)['title'];
+            if ($arabic) {
+                $title = SubmissionNames::inArabic($title, $names->forms($tenantId, [$id])[$id] ?? []);
+            }
+        }
+
+        return $study === null || $title === '' ? ($study ?? $title) : "{$title}: {$study}";
     }
 
     /** Who did what, for the audit record. The words themselves stay with the opinion. */

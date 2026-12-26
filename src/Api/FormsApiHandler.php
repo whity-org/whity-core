@@ -19,6 +19,7 @@ use Whity\Core\i18n\LocalizedTextRejected;
 use Whity\Core\Form\PublicFormLink;
 use Whity\Core\Form\PublicFormView;
 use Whity\Core\Form\UnfinishedForms;
+use Whity\Core\Form\UsualAnswerTime;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -92,11 +93,14 @@ final class FormsApiHandler
         private readonly FormRenderer $renderer,
         private readonly FormSubmissionRepository $submissions,
         private readonly PublicFormLink $links,
-        // Deletes an uploaded banner a PATCH replaces (WHIT-944). Optional so a
-        // handler built without storage still edits everything else.
+        // Deletes an uploaded banner a PATCH replaces (WHIT-944), and a deleted
+        // form's files. Optional so a handler built without storage still edits
+        // everything else.
         private readonly ?StorageDriverInterface $storage = null,
         // WHIT-1762: turns the reminders about unfinished forms on and off.
         private readonly ?\PDO $db = null,
+        // Who may choose which final document template. Without it none can be chosen.
+        private readonly ?DocumentSourcesApiHandler $templates = null,
     ) {
     }
 
@@ -370,9 +374,11 @@ final class FormsApiHandler
             // stage uses when it names none.
             if (array_key_exists('final_template_id', $body)) {
                 $finalTemplateId = $body['final_template_id'];
-                if ($finalTemplateId !== null
-                    && (!is_int($finalTemplateId) || !$this->forms->documentTemplateExists($tenantId, $finalTemplateId))) {
-                    return Response::error('final_template_id must be a document template of this workspace, or null', 422);
+                // The one already chosen may stay, whoever saves the form.
+                if ($finalTemplateId !== null && $finalTemplateId !== $form['final_template_id']
+                    && (!is_int($finalTemplateId)
+                        || $this->templates?->mayChooseTemplate($finalTemplateId, $tenantId, self::actorProfileId($request) ?? 0) !== true)) {
+                    return Response::error('final_template_id must be a document template you can open, or null', 422);
                 }
                 $changes['final_template_id'] = $finalTemplateId;
                 // Leaving a question out was a choice about the template it was made for.
@@ -393,6 +399,15 @@ final class FormsApiHandler
                     return Response::error('final_document_to_applicant must be true or false', 422);
                 }
                 $changes['final_document_to_applicant'] = $body['final_document_to_applicant'];
+            }
+
+            // WHIT-1970: what the sender reads while they wait.
+            if (array_key_exists('usual_answer_days', $body)) {
+                $days = $body['usual_answer_days'];
+                if ($days !== null && (!is_int($days) || $days < 1 || $days > UsualAnswerTime::MAX_DAYS)) {
+                    return Response::error('usual_answer_days must be a whole number from 1 to ' . UsualAnswerTime::MAX_DAYS . ', or null', 422);
+                }
+                $changes['usual_answer_days'] = $days;
             }
 
             // WHIT-1713: what the form writes to the person who sent it.

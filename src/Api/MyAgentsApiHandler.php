@@ -171,7 +171,7 @@ final class MyAgentsApiHandler
             'actor_user_id' => $profileId,
             'target_type'   => 'agent_assignment',
             'target_id'     => $assignment['id'],
-            'metadata'      => ['agent' => $agent['slug'], 'credentials_revoked' => $revoked],
+            'metadata'      => ['agent' => $agent['slug'], 'revoked' => $revoked],
         ]);
 
         return Response::json(['data' => ['revokedCredentials' => $revoked]], 200);
@@ -298,19 +298,9 @@ final class MyAgentsApiHandler
      */
     private function clamp(array $template, int $profileId, int $tenantId): array
     {
-        $held  = $this->held(array_keys($template), $profileId, $tenantId);
-        $grant = [];
-        foreach ($template as $permission => $mode) {
-            if (!in_array($permission, $held, true)) {
-                continue;
-            }
-            $grant[$permission] = $mode === AgentScopeGrant::ALLOW && !AgentDefinition::isReadPermission($permission)
-                ? AgentScopeGrant::ASK
-                : $mode;
-        }
-        ksort($grant);
+        $held = $this->held(array_keys($template), $profileId, $tenantId);
 
-        return $grant;
+        return AgentDefinition::startingGrant($template, static fn (string $permission): bool => in_array($permission, $held, true));
     }
 
     /**

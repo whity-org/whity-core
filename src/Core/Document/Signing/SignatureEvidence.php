@@ -7,6 +7,11 @@ namespace Whity\Core\Document\Signing;
 use PDO;
 use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteTrailChain;
+use Whity\Core\i18n\WorkspaceCountry;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Sdk\I18n\ArabicMonths;
 
 /**
  * What a route's final PDF carries about its signatures (#1730): a signature
@@ -64,6 +69,10 @@ final class SignatureEvidence
             'action.signed' => 'Signed',
             'action.stamped' => 'Stamp applied',
             'action.declined' => 'Declined',
+            'action.taken_back' => 'Taken back',
+            'action.changed' => 'Changed by the sender',
+            'action.return_asked' => 'Asked to be returned',
+            'action.handed_on' => 'Given to somebody else, because nobody at this step could answer',
             'verdict.approved' => 'Approved',
             'verdict.rejected' => 'Not approved',
         ],
@@ -96,6 +105,10 @@ final class SignatureEvidence
             'action.signed' => 'وُقّع',
             'action.stamped' => 'خُتم',
             'action.declined' => 'رُفض التوقيع',
+            'action.taken_back' => 'استُرجع',
+            'action.changed' => 'عدّله المرسِل',
+            'action.return_asked' => 'طُلبت إعادته',
+            'action.handed_on' => 'أُعطي لشخص آخر، لأن لا أحد في هذه الخطوة يستطيع الرد',
             'verdict.approved' => 'تمت الموافقة',
             'verdict.rejected' => 'لم تتم الموافقة',
         ],
@@ -123,7 +136,16 @@ final class SignatureEvidence
             $this->trail($tenantId, $routeId),
             RouteTrailChain::verify($this->db, $tenantId, $documentId)['intact'],
             $lang,
+            $this->arabicMonths($tenantId),
         );
+    }
+
+    /** The month names of the workspace's country (WHIT-1837). */
+    private function arabicMonths(int $tenantId): ArabicMonths
+    {
+        $settings = new SettingsService(new GlobalSettingsRepository($this->db), new TenantSettingsRepository($this->db));
+
+        return (new WorkspaceCountry($settings))->arabicMonths($tenantId);
     }
 
     /**
@@ -134,15 +156,16 @@ final class SignatureEvidence
      *                   subject_version: ?int, entry_hash: ?string}> $trail
      * @return list<array<string, mixed>>
      */
-    public static function blocks(array $rows, array $trail, bool $intact, string $lang): array
+    public static function blocks(array $rows, array $trail, bool $intact, string $lang, ?ArabicMonths $months = null): array
     {
         $w = self::WORDS[$lang === 'ar' ? 'ar' : 'en'];
+        $arabic = $lang === 'ar' ? $months ?? ArabicMonths::forCountry(null) : null;
         $blocks = [['type' => 'heading', 'level' => 2, 'text' => $w['signatures']]];
         $hasStamp = false;
         $contentHashes = [];
 
         foreach ($rows as $row) {
-            $at = self::when((string) $row['signed_at']);
+            $at = self::when((string) $row['signed_at'], $arabic);
             $hash = self::short((string) $row['record_hash']);
             $contentHashes[(string) $row['content_hash']] = true;
             if (($row['kind'] ?? SignatureRepository::KIND_SIGNATURE) === SignatureRepository::KIND_STAMP) {
@@ -198,7 +221,7 @@ final class SignatureEvidence
                 $what .= ' · ' . $w['verdict.' . $entry['verdict']];
             }
             $tableRows[] = [
-                self::when($entry['occurred_at']),
+                self::when($entry['occurred_at'], $arabic),
                 $entry['actor'] ?? $w['nobody'],
                 $what,
                 $entry['subject_version'] !== null ? (string) $entry['subject_version'] : '',
@@ -257,12 +280,18 @@ final class SignatureEvidence
         return substr($hash, 0, self::SHORT_HASH);
     }
 
-    /** 27 Oct 2026 14:05 — the register's date format, 24-hour, in UTC. */
-    private static function when(string $at): string
+    /** 27 Oct 2026 14:05 — the register's date format, 24-hour, in UTC; in Arabic the workspace's month names. */
+    private static function when(string $at, ?ArabicMonths $arabic): string
     {
         $time = strtotime(str_replace('T', ' ', substr($at, 0, 19)) . ' UTC');
 
-        return $time === false ? $at : gmdate('j M Y H:i', $time);
+        if ($time === false) {
+            return $at;
+        }
+
+        return $arabic !== null
+            ? $arabic->date(new \DateTimeImmutable('@' . $time)) . ' ' . gmdate('H:i', $time)
+            : gmdate('j M Y H:i', $time);
     }
 
     /**

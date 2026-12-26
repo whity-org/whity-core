@@ -135,7 +135,7 @@ final class DocumentIssuing
         $theme = $this->print->theme($tenantId, $source['theme'] ?? null, (string) $source['kind']);
         $blocks = is_array($source['blocks'] ?? null) ? array_values($source['blocks']) : [];
         $lang = (string) ($source['lang'] ?? 'en');
-        $blocks = $this->savedBlocks?->expand($tenantId, $blocks, $lang, $callerId) ?? $blocks;
+        $blocks = $this->savedBlocks?->expand($tenantId, $blocks, $lang, $callerId, (int) $source['id']) ?? $blocks;
         // Compared without key order: PostgreSQL's JSONB stores object keys in its own order.
         if ($last !== null
             && $last['title'] === (string) $source['title']
@@ -146,7 +146,7 @@ final class DocumentIssuing
             return $last;
         }
         $expander = $this->savedBlocks;
-        $freeze = $expander !== null ? static fn (array $b): array => $expander->expand($tenantId, $b, $lang, $callerId) : null;
+        $freeze = $expander !== null ? static fn (array $b): array => $expander->expand($tenantId, $b, $lang, $callerId, (int) $source['id']) : null;
         $version = $this->versions->publish((int) $source['id'], $tenantId, (int) $source['draft_version'], $callerId, $theme, $freeze);
 
         return $version === null ? null : $this->versions->find((int) $source['id'], $tenantId, $version);
@@ -681,8 +681,9 @@ final class DocumentIssuing
         array $document,
         string $footnote,
         array $evidence = [],
+        ?\Closure $stored = null,
     ): array {
-        return $this->renderAndStore($actor, $source, $version, $values, null, $document, $footnote, $evidence);
+        return $this->renderAndStore($actor, $source, $version, $values, null, $document, $footnote, $evidence, $stored);
     }
 
     /**
@@ -702,6 +703,7 @@ final class DocumentIssuing
         array $document,
         ?string $footnote = null,
         array $evidence = [],
+        ?\Closure $stored = null,
     ): array {
         [$tenantId, $callerId] = [$actor->tenantId, $actor->issuerId()];
         $effective = $this->settings->effective($tenantId);
@@ -764,7 +766,7 @@ final class DocumentIssuing
 
         try {
             $pages = $rendered->pageCount > 0 ? $rendered->pageCount : null;
-            $artifact = $this->issuer->appendArtifact($tenantId, $callerId, $document, $rendered->bytes, pages: $pages);
+            $artifact = $this->issuer->appendArtifact($tenantId, $callerId, $document, $rendered->bytes, pages: $pages, stored: $stored);
         } catch (StorageException $e) {
             error_log('[DocumentIssuing] storing the PDF failed: ' . $e->getMessage());
 
@@ -821,7 +823,7 @@ final class DocumentIssuing
      * @param \Closure(?DocumentQrStamp): ?array<string, mixed> $build
      * @return array{0: array{attempted: bool, stored: bool, reason: string|null}, 1: array<string, mixed>|null}
      */
-    public function renderBuiltPayload(ActingAs $actor, array $document, \Closure $build): array
+    public function renderBuiltPayload(ActingAs $actor, array $document, \Closure $build, ?\Closure $stored = null): array
     {
         [$tenantId, $callerId] = [$actor->tenantId, $actor->issuerId()];
         $effective = $this->settings->effective($tenantId);
@@ -858,7 +860,7 @@ final class DocumentIssuing
         }
         try {
             $pages = $rendered->pageCount > 0 ? $rendered->pageCount : null;
-            $artifact = $this->issuer->appendArtifact($tenantId, $callerId, $document, $rendered->bytes, pages: $pages);
+            $artifact = $this->issuer->appendArtifact($tenantId, $callerId, $document, $rendered->bytes, pages: $pages, stored: $stored);
         } catch (StorageException $e) {
             error_log('[DocumentIssuing] storing the printout failed: ' . $e->getMessage());
 
@@ -877,7 +879,7 @@ final class DocumentIssuing
     {
         $type = isset($source['record_type']) ? (string) $source['record_type'] : null;
 
-        return $this->print->printer($actor->tenantId, $actor->profileId, $actor->hasPermission, (int) $source['id'], $values, $type);
+        return $this->print->printer($actor->tenantId, $actor->profileId, $actor->hasPermission, (int) $source['id'], $values, $type, (string) $source['lang']);
     }
 
     /**

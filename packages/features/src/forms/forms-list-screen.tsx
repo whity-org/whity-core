@@ -170,6 +170,7 @@ export function FormsListScreen({
         // WHIT-1017: copied with the format, which may need it.
         reference_assign: form.reference_assign ?? "submit",
         ...(form.sent_back_email !== undefined ? { sent_back_email: form.sent_back_email, approved_email: form.approved_email ?? null } : {}),
+        ...(form.usual_answer_days !== undefined ? { usual_answer_days: form.usual_answer_days } : {}),
       },
       ""
     )
@@ -258,8 +259,8 @@ export function FormsListScreen({
                     </div>
                   ),
                 },
-                { id: "status", header: headers[1], cell: (row) => <Badge variant={statusVariant(row.status)}>{statusLabel(row.status)}</Badge> },
-                { id: "who", header: headers[2], cell: (row) => whoCanFill(row) },
+                { id: "status", phone: "top-end", header: headers[1], cell: (row) => <Badge variant={statusVariant(row.status)}>{statusLabel(row.status)}</Badge> },
+                { id: "who", phone: "second", header: headers[2], cell: (row) => whoCanFill(row) },
                 { id: "responses", header: headers[3], cell: (row) => (row.submission_count ?? 0) },
                 { id: "changed", header: headers[4], cell: (row) => dateTime(row.updated_at) ?? "" },
               ]}

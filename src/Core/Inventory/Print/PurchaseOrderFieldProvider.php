@@ -67,9 +67,9 @@ final class PurchaseOrderFieldProvider extends InventoryPrintFields
         'deliver_to_ar' => ['fields.po.deliverToAr', 'Deliver to (Arabic)', 'المطبخ الرئيسي'],
         'deliver_to_address' => ['fields.po.deliverToAddress', 'Delivery address', 'Rainbow Street 21, Amman'],
         'deliver_by' => ['fields.po.deliverBy', 'Deliver by', '27 November 2026'],
-        'deliver_by_ar' => ['fields.po.deliverByAr', 'Deliver by (Arabic)', '27 تشرين الثاني 2026'],
+        'deliver_by_ar' => ['fields.po.deliverByAr', 'Deliver by (Arabic)', '2026-11-27'],
         'ordered_on' => ['fields.po.orderedOn', 'Order date', '19 November 2026'],
-        'ordered_on_ar' => ['fields.po.orderedOnAr', 'Order date (Arabic)', '19 تشرين الثاني 2026'],
+        'ordered_on_ar' => ['fields.po.orderedOnAr', 'Order date (Arabic)', '2026-11-19'],
         'currency' => ['fields.po.currency', 'Currency', 'USD'],
         'subtotal' => ['fields.po.subtotal', 'Subtotal', '$260.00'],
         'tax' => ['fields.po.tax', 'Sales tax', '$41.60'],
@@ -81,7 +81,7 @@ final class PurchaseOrderFieldProvider extends InventoryPrintFields
         'raised_by' => ['fields.po.raisedBy', 'Raised by', 'Ahmad Khalil'],
         'approved_by' => ['fields.po.approvedBy', 'Approved by', 'Awss Haddad'],
         'approved_on' => ['fields.po.approvedOn', 'Date approved', '20 November 2026'],
-        'approved_on_ar' => ['fields.po.approvedOnAr', 'Date approved (Arabic)', '20 تشرين الثاني 2026'],
+        'approved_on_ar' => ['fields.po.approvedOnAr', 'Date approved (Arabic)', '2026-11-20'],
     ];
 
     private const LINES = [
@@ -108,8 +108,8 @@ final class PurchaseOrderFieldProvider extends InventoryPrintFields
     public function groups(int $tenantId): array
     {
         return [
-            ['group' => $this->labels->get('fields.po.group', 'Purchase order'), 'items' => $this->items('po', self::HEAD)],
-            ['group' => $this->labels->get('fields.po.lines', 'Purchase order lines'), 'items' => $this->items('po', self::LINES)],
+            ['group' => $this->labels->get('fields.po.group', 'Purchase order'), 'items' => $this->items('po', self::HEAD, $tenantId)],
+            ['group' => $this->labels->get('fields.po.lines', 'Purchase order lines'), 'items' => $this->items('po', self::LINES, $tenantId)],
         ];
     }
 
@@ -136,6 +136,7 @@ final class PurchaseOrderFieldProvider extends InventoryPrintFields
         $currency = (string) $o['currency'];
         [$placeEn, $placeAr] = self::names($o['place_names'], (string) $o['place']);
         $total = (int) $o['total_minor'];
+        $months = $this->arabicMonths($tenantId);
         $values = [
             'po.number' => (string) $o['number'],
             'po.supplier' => self::text($o['supplier']),
@@ -147,9 +148,9 @@ final class PurchaseOrderFieldProvider extends InventoryPrintFields
             'po.deliver_to_ar' => $placeAr,
             'po.deliver_to_address' => self::text($o['place_address']),
             'po.deliver_by' => self::date($o['expected_on']),
-            'po.deliver_by_ar' => self::date($o['expected_on'], 'ar'),
+            'po.deliver_by_ar' => self::date($o['expected_on'], $months),
             'po.ordered_on' => self::date($o['created_at']),
-            'po.ordered_on_ar' => self::date($o['created_at'], 'ar'),
+            'po.ordered_on_ar' => self::date($o['created_at'], $months),
             'po.currency' => $currency,
             'po.subtotal' => self::money((int) $o['subtotal_minor'], $currency),
             'po.tax' => self::money((int) $o['tax_minor'], $currency),
@@ -161,7 +162,7 @@ final class PurchaseOrderFieldProvider extends InventoryPrintFields
             'po.raised_by' => $this->personName($o['created_by_profile_id']),
             'po.approved_by' => $this->personName($o['approved_by_profile_id']),
             'po.approved_on' => self::date($o['approved_at']),
-            'po.approved_on_ar' => self::date($o['approved_at'], 'ar'),
+            'po.approved_on_ar' => self::date($o['approved_at'], $months),
         ];
 
         $lines = $this->rows(

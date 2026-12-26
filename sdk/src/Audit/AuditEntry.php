@@ -13,7 +13,7 @@ namespace Whity\Sdk\Audit;
 final class AuditEntry
 {
     /**
-     * @param array<string, mixed> $metadata
+     * @param array<string, mixed> $metadata Empty while an AI app is calling (SDK 1.263).
      */
     public function __construct(
         public readonly int $id,

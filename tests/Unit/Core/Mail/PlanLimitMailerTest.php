@@ -75,6 +75,17 @@ final class PlanLimitMailerTest extends TestCase
         self::assertStringNotContainsString('Nothing will stop', $text);
     }
 
+    public function testInArabicTheDayIsWrittenInArabic(): void
+    {
+        $m = $this->mailer(['amro@example.test']);
+        $this->settings->setGlobal(SettingsRegistry::LOCALE, 'ar');
+        $this->settings->setGlobal(SettingsRegistry::TIMEZONE, 'Asia/Beirut');
+
+        $m->crossed(5, EntitlementRegistry::CUSTOMERS_PER_MONTH, 450, 500, 'near', '2026-12-01T00:00:00+00:00');
+
+        self::assertStringContainsString('1 كانون الأول 2026', $this->mailer->sent[0][2]);
+    }
+
     public function testNobodyWhoCanPaySendsNothing(): void
     {
         $m = $this->mailer([]);

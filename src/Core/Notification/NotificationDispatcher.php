@@ -118,6 +118,17 @@ final class NotificationDispatcher
             $channels = array_values(array_diff($channels, [EmailGate::CHANNEL]));
         }
 
+        // Somebody who left keeps their name on events, deals and chats. What is
+        // said there reaches no phone and no mailbox of theirs any more. An
+        // address the caller named itself is the caller's choice.
+        if ($recipientProfileId !== null && $this->emailGate !== null && $channels !== []
+            && !$this->emailGate->isMember($tenantId, $recipientProfileId, $type)) {
+            $channels = array_values(array_intersect(
+                $channels,
+                (string) ($options['to'] ?? '') !== '' ? [InAppTransport::CHANNEL, EmailGate::CHANNEL] : [InAppTransport::CHANNEL]
+            ));
+        }
+
         // Persist the logical notification (also the in-app inbox row). The
         // caller-supplied subject/body are stored raw; per-channel rendering
         // happens below for each delivery.
@@ -248,6 +259,13 @@ final class NotificationDispatcher
             'bodyHtml' => isset($options['bodyHtml']) ? (string) $options['bodyHtml'] : null,
             'data'     => $data,
         ]);
+
+        if ($channel === EmailGate::CHANNEL && isset($data['subjectAr'], $data['bodyAr'])
+            && $rendered->subject === (string) ($options['subject'] ?? '') && $rendered->body === (string) ($options['body'] ?? '')) {
+            // WHIT-1856: no template of the workspace's own replaced the words, so
+            // an email in Arabic says the notice's Arabic ones.
+            $data['_own_words'] = true;
+        }
 
         $this->queue->dispatch(
             SendNotificationDeliveryJob::NAME,

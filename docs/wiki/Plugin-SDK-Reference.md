@@ -25,12 +25,16 @@ $ctx->settings()->get('sync_interval');
 $ctx->secrets()->set('api_key', $key);       // Secrets\WorkspaceSecrets: no workspace argument
 $ctx->files()->put('exports/march.csv', $csv, 'text/csv');
 $ctx->documents()->issue($request);
+$ctx->documentFiles()->switchOn($request);                          // 1.285: only the person themself, signed in; switchOff($profileId) ends it
+$ctx->documentFiles()->pdf($profileId, $documentId);                // 1.285: Documents\DocumentFiles, read what that person may see
 $ctx->notify()->toRole('order.shipped', $roleId, $notice);
 $ctx->jobs()->enqueue('catalog.sync');
 $ctx->audit()->record('order.refunded', 'order', $orderId);
 $ctx->http(AddressPolicy::publicOnly())->send('GET', $urlSomeoneTyped, []);
 $ctx->themes()->current()['light']['primary'] ?? null;   // 1.125: Theme\WorkspaceTheme, read-only
 $ctx->skin()->colour('primary');                                      // 1.238: Skin\WorkspaceSkin, the live look for emails and documents
+$ctx->dates()->arabicMonths()->date($day);                          // 1.262: I18n\WorkspaceDates gives I18n\ArabicMonths, كانون الأول or ديسمبر by the workspace's country
+$ctx->dates()->today();                                             // 1.273: the workspace's date, in its timeZone(); never count today in UTC
 $ctx->database()->select('northwind_orders', ['status' => 'open']);   // 1.151: Database\WorkspaceTables, held to the workspace
 $ctx->log()->warning('Provider answered late', ['ms' => 4200]);    // 1.152: Log\PluginLog, scrubbed
 $ctx->errors()->report($caught);                                    // 1.152: Log\ErrorReporter, scrubbed
@@ -38,11 +42,14 @@ $ctx->contacts()->findByField('northwind.supplier_code', 'DK-0042');   // 1.161:
 $ctx->timeOff()->byExternalRef('northwind.leave:123');                 // 1.161: Calendar\WorkspaceTimeOff
 $ctx->away()->at($profileId, $nowUtc);                              // 1.161: Delegation\WorkspaceAway
 $ctx->bookings()->confirmPaid($bookingId, $paymentRef);             // 1.161: Calendar\WorkspaceBookings
+$ctx->calendar()->switchOn($request);                               // 1.285: only the person themself, signed in; switchOff($profileId) ends it
+$ctx->calendar()->between($profileId, $from, $to);                  // 1.285: Calendar\WorkspaceCalendar, one person's calendar for a sync plugin
 $ctx->liveUpdates()->changed('results', $examId);                   // 1.223: Live\LiveUpdates, open screens refetch
 $ctx->workspaceId();                          // null outside a workspace
+$ctx->removingData();                         // 1.285: in down(), true only when an uninstalled plugin's data goes for good
 ```
 
-- **Declare what you use (1.151).** With `Contribute\PluginCapabilitiesInterface` the context gives only the services you list (`Context\Service`) and `database()` reaches only your listed tables; anything else throws `Context\ServiceNotDeclared` or `Database\TableRefused`. `log()` and `errors()` need no declaration.
+- **Declare what you use (1.151).** With `Contribute\PluginCapabilitiesInterface` the context gives only the services you list (`Context\Service`) and `database()` reaches only your listed tables; anything else throws `Context\ServiceNotDeclared` or `Database\TableRefused`. `log()`, `errors()` and `dates()` need no declaration.
 
 - **The workspace comes from the context (D2).** Every store acts in the workspace the request or job runs in, and none takes a workspace, so none can name another. Since 1.161 that includes contacts, time off, away and bookings: `$ctx->contacts()`, `timeOff()`, `away()` and `bookings()` are the services below without their `$tenantId` argument. Prefer them; the explicit services stay for host code and move to `Whity\Sdk\Host\` when 2.0 comes.
 - **A missing service fails when you use it.** A service this host doesn't provide throws `Context\ServiceUnavailable` (an `SdkException`) when you ask for it, not when you load.
@@ -75,7 +82,7 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 | `Promotions\Promotions` | What the workspace's coupons and offers take off a basket; count a use, free it when it is cancelled; refusals are `PromotionRejected`. `Promotions\PromotionCondition` is a condition of your own. In tests, `Testing\FakePromotions`. | current | 1.197 |
 | `Promotions\CouponIssuer` | Give one customer a coupon of their own (`NewCoupon`), once per what earned it; `revoke()` it for a refund, `find()` it. In tests, `Testing\FakeCouponIssuer`. | current | 1.204 |
 | `Loyalty\Referrals` | Customer [referrals](Loyalty.md#referrals): whether they are on, a customer's code to share, and who a customer invited or was invited by (`Loyalty\Referral`). Reads only; core decides who qualifies and gives the perks. Listen to `referral.qualified` for a friend's first purchase. In tests, `Testing\FakeReferrals`. | current | 1.211 |
-| `Loyalty\Accounts` | What a customer collects: `find()` an account by its code, `earn()` and `earnForSpend()`, `redeem()` a reward and `reverse()` by your `externalRef`, each counted once per reference; refusals are `LoyaltyRefused`. Every entry is told as `loyalty.earned`, `loyalty.redeemed`, `loyalty.reversed` and `loyalty.tier.changed`. In tests, `Testing\FakeLoyaltyAccounts`. | current | 1.212 |
+| `Loyalty\Accounts` | What a customer collects: `find()` an account by its code, `earn()` and `earnForSpend()`, `redeem()` a reward (with `checked`, once someone asked the customer their name; SDK 1.278) and `reverse()` by your `externalRef`, each counted once per reference; refusals are `LoyaltyRefused`. Every entry is told as `loyalty.earned`, `loyalty.redeemed`, `loyalty.reversed` and `loyalty.tier.changed`. In tests, `Testing\FakeLoyaltyAccounts`. | current | 1.212 |
 | `States\StateMachines` | Read a record's states, the steps a person may take and its history, and take a step as a person who holds its permission, or as a job when the step is automatic; refusals throw `StateRejected`. In tests, `Testing\FakeStateMachines`. | current | 1.195 |
 | `Customers\Consents` | Whether a customer agreed to a use of their data: `allows()` in this workspace, `allowsOnPlatform()` on the platform it owns; `fulfil` is a yes while their own order needs it. Declare your own purposes with `Contribute\ConsentPurposesInterface`. Listen to `customer.joined_platform` and `customer.consent.changed`. In tests, `Testing\FakeConsents`. | current | 1.220 |
 | `Platform\Platforms` | The marketplace this workspace is on or owns, its rules as they are or were, a vendor's commission, and what its plan limits. Reads only; refusals throw `PlatformRefused`. `Testing\FakePlatforms` stands in for it in your tests. | current | 1.198 |
@@ -101,6 +108,7 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 | `Chat\ChatLists` | Say that a list your plugin supplies for private chats changed: `changed('acme_classes:class', '42')` after you save, and core asks its source again within a minute. `group()` answers the list's group. Refusals are `ConversationRefused`. In tests, `Testing\FakeChatLists`. | current | 1.243 |
 | `Messaging\CustomerMessages` | Send a customer a message through the workspace's channels. | argument | 1.99 |
 | `Mail\WorkspaceEmails`, `Mail\BillingEmails` | Send a workspace-branded email; billing emails for a billing plugin. | argument | 1.100, 1.102 |
+| `Mail\TrackedEmails` | Send a workspace-branded email with your own reference; `Contribute\PluginReturnedEmailsInterface` is called on your plugin when it comes back, with the reference and a reason code. | argument | 1.285 |
 | `Rbac\PermissionResolver`, `Rbac\ResourceScope` | Ask the same permission question the host's middleware answers, and what a person reaches. | argument | 1.22, 1.74 |
 | `DataType\DataTypeGuard`, `DataType\DataTypeLifecycle` | Ask whether a record of a declared data type may be referenced, and move it through its lifecycle. | argument | 1.19, 1.23 |
 | `Sql\SequenceAllocator` | Gap-free counters for document numbers and the like. | argument | — |

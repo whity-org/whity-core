@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Document\Routing;
 
 use Whity\Core\Db\DbBool;
+use Whity\Core\Response;
 
 /**
  * Wire shapes for the routing surface (#947 item 3).
@@ -247,6 +248,25 @@ final class RoutingPresenter
     }
 
     /**
+     * A refused act. 409 with the time when it changed after the caller read it
+     * (WHIT-1856), so a client can show the new version; 422 otherwise.
+     */
+    public static function refused(RoutingRejectedException $e): Response
+    {
+        if ($e->decidedBy !== null) {
+            // For a client to say in the reader's language.
+            return Response::json(['error' => $e->clientMessage, 'code' => 'already_decided', 'decided_by' => $e->decidedBy], 422);
+        }
+        if ($e->nobodyAt !== null) {
+            return Response::json(['error' => $e->clientMessage, 'code' => 'nobody_at_step', 'step' => $e->nobodyAt], 422);
+        }
+
+        return $e->changedAt === null
+            ? Response::error($e->clientMessage, 422)
+            : Response::json(['error' => $e->clientMessage, 'changed_at' => $e->changedAt], 409);
+    }
+
+    /**
      * What a route's finalise step did (WHIT-921): the engine's own act, never a
      * person's, so it is not a trail entry. Null when the route has not reached
      * one.
@@ -312,6 +332,8 @@ final class RoutingPresenter
             'occurred_at' => (string) $event['occurred_at'],
             // Merge map A2: whom the actor decided for while they were away.
             'on_behalf_of_profile_id' => $event['on_behalf_of_profile_id'] ?? null,
+            // WHIT-2118: who a `handed_on` entry gave the step to.
+            'asked_profile_ids' => $event['asked'] ?? [],
         ];
     }
 

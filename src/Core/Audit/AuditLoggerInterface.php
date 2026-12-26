@@ -19,6 +19,7 @@ interface AuditLoggerInterface
      * @param array{
      *     tenant_id?: int|null,
      *     actor_user_id?: int|null,
+     *     actor?: Actor,
      *     target_type?: string|null,
      *     target_id?: int|null,
      *     metadata?: array<string, mixed>,

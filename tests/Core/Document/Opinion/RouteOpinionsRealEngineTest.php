@@ -133,6 +133,7 @@ final class RouteOpinionsRealEngineTest extends TestCase
             $data = Flow::body($response)['data'];
             self::assertSame([], $data['routes']);
             self::assertSame([], $data['people']);
+            self::assertSame(['en' => 'Grant request'], $data['subject']['names']);
             self::assertCount(1, $data['my_opinions']);
             self::assertSame('Coordinator Rana', $data['my_opinions'][0]['requested_by']);
             foreach (['Secret trail note', 'Second reviewer words', 'Reviewer Dana'] as $hidden) {
@@ -183,7 +184,59 @@ final class RouteOpinionsRealEngineTest extends TestCase
         self::assertFalse($view['can_ask']);
         self::assertSame('Reviewer words', $view['opinions'][0]['text']);
         self::assertFalse($view['opinions'][0]['can_decide']);
+        $this->refused(fn () => $this->flow->opinions->decide(Flow::TENANT, Flow::COORDINATOR_TWO, $view['opinions'][0]['id'], 'removed', null), 'holding this now');
+        // WHIT-1856: whoever sent it on does, until the head has acted.
+        self::assertTrue($this->view($routeId)['opinions'][0]['can_decide']);
+        $this->decide($view['opinions'][0]['id'], 'kept');
+        self::assertSame('kept', $this->view($routeId)['opinions'][0]['decision']);
+        $this->flow->router->act(Flow::TENANT, Flow::HEAD, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        self::assertFalse($this->view($routeId)['opinions'][0]['can_decide']);
         $this->refused(fn () => $this->decide($view['opinions'][0]['id'], 'removed'), 'holding this now');
+    }
+
+    /** WHIT-1856: the card says why nobody can be asked, and who may see who was invited. */
+    public function testWhenNobodyCanBeAskedItSaysWhy(): void
+    {
+        [, $route] = $this->flow->send();
+        $routeId = (int) $route['id'];
+        $why = fn (): ?string => $this->view($routeId)['nobody']['reason'] ?? null;
+        self::assertNull($why());
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, $routeId, [Flow::REVIEWER, Flow::REVIEWER_TWO], null, null);
+        self::assertSame('all_asked', $why());
+
+        // Only the person who applied has the role.
+        $pdo = $this->flow->pdo;
+        $pdo->exec('UPDATE memberships SET role_id = ' . Flow::ROLE_MEMBER . ' WHERE role_id = ' . Flow::ROLE_REVIEWER . ' AND tenant_id = ' . Flow::TENANT);
+        $pdo->exec('UPDATE memberships SET role_id = ' . Flow::ROLE_REVIEWER . ' WHERE profile_id = ' . Flow::APPLICANT);
+        self::assertSame('left_out', $why());
+
+        // Nobody in this workspace; one holds it in the other, which says nothing here.
+        $pdo->exec('UPDATE memberships SET role_id = ' . Flow::ROLE_MEMBER . ' WHERE profile_id = ' . Flow::APPLICANT);
+        self::assertSame(
+            ['reason' => 'no_holder', 'role' => 'flow_reviewer', 'invited' => 0, 'invited_people' => []],
+            $this->view($routeId)['nobody']
+        );
+
+        $invite = static fn (int $tenant, string $email, string $status, string $until): int|false => $pdo->exec(
+            "INSERT INTO invitations (tenant_id, email, role_id, token_hash, status, expires_at)
+             VALUES ({$tenant}, '{$email}', " . Flow::ROLE_REVIEWER . ", '" . hash('sha256', $tenant . $email) . "', '{$status}', '{$until}')"
+        );
+        $invite(Flow::TENANT, 'dana@example.test', 'pending', '2027-01-01 00:00:00');
+        $invite(Flow::TENANT, 'omar@example.test', 'pending', '2027-01-01 00:00:00');
+        $invite(Flow::TENANT, 'late@example.test', 'pending', '2026-01-01 00:00:00');
+        $invite(Flow::TENANT, 'gone@example.test', 'revoked', '2027-01-01 00:00:00');
+        $invite(Flow::OTHER, 'other@example.test', 'pending', '2027-01-01 00:00:00');
+        $seen = fn (?bool $mayRead): array => Flow::body((new \Whity\Api\RouteOpinionsApiHandler(
+            $this->flow->opinions,
+            $mayRead === null ? null : Flow::roles($mayRead),
+        ))->list(Flow::request('GET', '/x', Flow::COORDINATOR), ['routeId' => (string) $routeId]))['data']['nobody'];
+        foreach ([null, false] as $mayRead) {
+            self::assertSame(['invited', 2, []], [$seen($mayRead)['reason'], $seen($mayRead)['invited'], $seen($mayRead)['invited_people']]);
+        }
+        self::assertSame(['dana@example.test', 'omar@example.test'], $seen(true)['invited_people']);
+        // Somebody who only held the stage is told nothing about it.
+        $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::FORWARDED, null);
+        self::assertNull($this->view($routeId)['nobody']);
     }
 
     public function testAnApplicantWhoIsAlsoACoordinatorOrReviewerReadsNoOpinionAndIsNotAsked(): void
@@ -288,6 +341,24 @@ final class RouteOpinionsRealEngineTest extends TestCase
         $this->flow->now = $this->flow->now->modify('+30 days');
         self::assertSame(['reminded' => 0, 'late' => 1], $this->flow->opinions->sweep());
         self::assertSame([OpinionNotifier::REQUESTED], $this->types(Flow::REVIEWER));
+    }
+
+    /** WHIT-2104: the coordinator is away, so whoever stands in for them hears that it is late, and that an opinion arrived. */
+    public function testAStandInHearsWhatTheCoordinatorHears(): void
+    {
+        [, $route] = $this->flow->send();
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], 3, null);
+        $this->flow->pdo->prepare(
+            "INSERT INTO away_periods (tenant_id, profile_id, delegate_profile_id, starts_on, back_on, covers) VALUES (1, ?, ?, ?, ?, '[\"flows\"]')"
+        )->execute([Flow::COORDINATOR, Flow::MEMBER, gmdate('Y-m-d', time() - 86400), gmdate('Y-m-d', time() + 172800)]);
+        $this->flow->now = $this->flow->now->modify('+4 days');
+        $this->flow->opinions->sweep();
+        self::assertSame([OpinionNotifier::LATE], $this->types(Flow::MEMBER));
+
+        $this->answer($this->flow->opinionRows->listForRoute((int) $route['id'], Flow::TENANT)[0]['id'], Flow::REVIEWER, 'Shorten it.');
+        self::assertSame([OpinionNotifier::LATE, OpinionNotifier::ANSWERED], $this->types(Flow::MEMBER));
+        self::assertSame($this->types(Flow::MEMBER), $this->types(Flow::COORDINATOR));
+        self::assertSame([], $this->types(Flow::COORDINATOR_TWO));
     }
 
     public function testTwoSweepsAtOnceSendOneNotice(): void
@@ -414,6 +485,28 @@ final class RouteOpinionsRealEngineTest extends TestCase
         $status = static fn (int $who): int => $api->submission(Flow::request('GET', '/x', $who), ['id' => (string) $submission])->getStatusCode();
         self::assertSame(404, $status(Flow::REVIEWER));
         self::assertNotSame(404, $status(Flow::COORDINATOR));
+    }
+
+    /** The preview of a printout theme prints a real response, office part included. */
+    public function testAReviewerDoesNotReadThePrintoutThroughTheThemePreview(): void
+    {
+        [$older, $olderRoute] = $this->flow->send();
+        [$newer, $newerRoute] = $this->flow->send();
+        $ask = fn (array $route) => $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], null, null);
+        $api = new FormPrintoutsApiHandler($this->flow->pdo, $this->printouts(), null, null, static fn (): bool => true, fn (Request $request, int $tenantId, int $id): bool
+            => $this->flow->opinions->isOnlyReviewer($tenantId, 'form_submission', $id, (int) ($request->user->profile_id ?? 0)));
+        $status = static fn (int $who, array $body = []): int => $api->themePreview(Flow::request('POST', '/x', $who, $body))->getStatusCode();
+
+        $ask($newerRoute);
+        self::assertSame(404, $status(Flow::REVIEWER, ['submissionId' => $newer]));
+        // 503: let through, and no PDF service is wired here.
+        self::assertSame(503, $status(Flow::REVIEWER, ['submissionId' => $older]));
+        self::assertSame(503, $status(Flow::REVIEWER), 'the newest one they may see');
+        self::assertSame(503, $status(Flow::COORDINATOR, ['submissionId' => $newer]));
+
+        $ask($olderRoute);
+        self::assertSame(404, $status(Flow::REVIEWER), 'none is left for them');
+        self::assertSame(503, $status(Flow::COORDINATOR));
     }
 
     public function testThePrintoutNamesTheHeadAndNobodyWhoPrepared(): void

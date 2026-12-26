@@ -48,7 +48,7 @@
 import { useCallback, useMemo, type ReactNode } from 'react'
 import type { DataTableColumn } from '@whity/ui/data-table'
 
-import { useFormattingLocale } from '../i18n/useFormattingLocale'
+import { useDateLocale } from './arabic-months'
 import { useDateDisplayPreferences } from './date-display-context'
 import {
   formatCalendarLabel,
@@ -83,6 +83,8 @@ export interface DateColumnSpec<TData> {
   enableSorting?: boolean
   size?: number
   className?: string
+  /** Where the date stands in a phone's card, as `DataTableColumn.phone`. */
+  phone?: DataTableColumn<TData>['phone']
 }
 
 export interface DateDisplay {
@@ -126,7 +128,7 @@ const EM_DASH = '—'
 export function useDateDisplay(options: DateDisplayOptions = {}): DateDisplay {
   const preferences = useDateDisplayPreferences()
   const hidden = preferences.hidden
-  const locale = useFormattingLocale()
+  const locale = useDateLocale()
   const timeZone = options.timeZone ?? preferences.timeZone
 
   const date = useCallback(
@@ -182,6 +184,9 @@ export function useDateDisplay(options: DateDisplayOptions = {}): DateDisplay {
         enableSorting: spec.enableSorting,
         size: spec.size,
         className: spec.className,
+        phone: spec.phone,
+        // A phone's card leaves out a date that isn't there, unless words stand for it.
+        phoneHide: spec.empty === undefined ? (row: TData) => !spec.value(row) : undefined,
       }))
     },
     [hidden, locale, timeZone]

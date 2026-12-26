@@ -21,6 +21,7 @@ use Whity\Core\Loyalty\LoyaltyAccounts;
 use Whity\Core\Loyalty\LoyaltyRejectedException;
 use Whity\Core\Loyalty\LoyaltyWallets;
 use Whity\Core\Loyalty\Referrals\Referrals;
+use Whity\Core\Messaging\RequestIdConflict;
 use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
@@ -556,6 +557,9 @@ final class CustomerAreaApiHandler
 
             return Response::json(['data' => [
                 'can_start' => $this->chatOn($ws['id']),
+                // The message POSTs take `request_id` (WHIT-2082): an app may
+                // send again after a lost answer without making two.
+                'takes_request_id' => true,
                 'private_chats' => $this->privateChats !== null && ($this->privateChats)()->waiting($ws['id'], $me['profile_id']) !== null,
                 'conversations' => array_map(static fn (array $row): array => [
                     'id' => (int) $row['id'],
@@ -608,13 +612,24 @@ final class CustomerAreaApiHandler
             if ($text === null) {
                 return Response::error('Write a message first.', 422);
             }
-            $message = $this->messaging->ingest(
-                $ws['id'],
-                WebChatChannel::KEY,
-                new InboundMessage(from: 'profile:' . $me['profile_id'], fromName: $me['name'] !== '' ? $me['name'] : null, body: $text),
-                null,
-                $me['profile_id']
-            );
+            $requestId = $this->requestId($request, (int) $me['profile_id']);
+            if ($requestId === false) {
+                return Response::error(self::REQUEST_ID_RULE, 422);
+            }
+            try {
+                $message = $this->messaging->ingest(
+                    $ws['id'],
+                    WebChatChannel::KEY,
+                    new InboundMessage(from: 'profile:' . $me['profile_id'], fromName: $me['name'] !== '' ? $me['name'] : null, body: $text, externalId: $requestId),
+                    null,
+                    $me['profile_id']
+                    // Writing to the workspace names no conversation: the
+                    // first try went to the open one or opened one, and the
+                    // same press is that message wherever it went.
+                ) ?? ($requestId !== null ? $this->messaging->sentBefore($ws['id'], $requestId, $text) : null);
+            } catch (RequestIdConflict) {
+                return Response::error(RequestIdConflict::SENTENCE, 409);
+            }
 
             return Response::json(['data' => $message !== null ? [
                 'conversation_id' => (int) $message['conversation_id'],
@@ -635,13 +650,21 @@ final class CustomerAreaApiHandler
             if ($text === null) {
                 return Response::error('Write a message first.', 422);
             }
-            $message = $this->messaging->ingest(
-                $ws['id'],
-                (string) $c['channel'],
-                new InboundMessage(from: (string) $c['contact_address'], fromName: $me['name'] !== '' ? $me['name'] : null, body: $text),
-                (int) $c['id'],
-                $me['profile_id']
-            );
+            $requestId = $this->requestId($request, (int) $me['profile_id']);
+            if ($requestId === false) {
+                return Response::error(self::REQUEST_ID_RULE, 422);
+            }
+            try {
+                $message = $this->messaging->ingest(
+                    $ws['id'],
+                    (string) $c['channel'],
+                    new InboundMessage(from: (string) $c['contact_address'], fromName: $me['name'] !== '' ? $me['name'] : null, body: $text, externalId: $requestId),
+                    (int) $c['id'],
+                    $me['profile_id']
+                ) ?? ($requestId !== null ? $this->messaging->sentBefore($ws['id'], $requestId, $text, (int) $c['id']) : null);
+            } catch (RequestIdConflict) {
+                return Response::error(RequestIdConflict::SENTENCE, 409);
+            }
 
             return Response::json(['data' => $message !== null ? MessagesPresenter::customerMessage($message) : null], 201);
         });
@@ -795,6 +818,39 @@ final class CustomerAreaApiHandler
             }
 
             return Response::error(self::NOT_FOUND, 404);
+        });
+    }
+
+    /**
+     * New codes for all the customer's own cards here (WHIT-1988): the old ones
+     * stop at once, and what they have stays. Then the page with the new ones.
+     *
+     * @param array<string, string> $params
+     */
+    public function newLoyaltyCode(Request $request, array $params): Response
+    {
+        return $this->write($request, $params, function (array $ws, array $me): Response {
+            $contacts = $this->records->contactIds($ws['id'], $me['profile_id']);
+            $collects = array_filter($contacts, fn (int $id): bool => $this->loyalty !== null && $this->loyalty->idsForContact($ws['id'], $id) !== []);
+            if ($this->loyalty === null || $collects === []) {
+                return Response::error('You have no loyalty card here yet.', 409, ['code' => 'no_card']);
+            }
+            $limited = RateLimits::loyaltyNewCodePerPerson()->hit($this->store, 'loyalty-new-code:' . $ws['id'] . ':p' . $me['profile_id']);
+            if ($limited !== null) {
+                return $limited;
+            }
+            foreach ($this->loyalty->newCodes($ws['id'], $contacts) as $accountId) {
+                // Never the code itself: whoever reads the log could show it at the counter.
+                $this->audit?->record('loyalty.code.renewed', [
+                    'tenant_id' => $ws['id'],
+                    'actor_user_id' => $me['profile_id'],
+                    'target_type' => 'loyalty_account',
+                    'target_id' => $accountId,
+                    'metadata' => ['name' => self::nameOf($me)],
+                ]);
+            }
+
+            return $this->loyaltyPage($ws['id'], $me['profile_id']);
         });
     }
 
@@ -1058,7 +1114,7 @@ final class CustomerAreaApiHandler
             try {
                 $claims = ($this->claims)($request);
                 $profileId = is_array($claims) && is_int($claims['profile_id'] ?? null) ? $claims['profile_id'] : null;
-                $key = $profileId !== null ? 'p' . $profileId : 'ip' . (\Whity\Core\RateLimit\ClientIp::fromRequest($request) ?? '');
+                $key = $profileId !== null ? 'p' . $profileId : 'ip' . (\Whity\Core\RateLimit\ClientIp::limitKey($request) ?? '');
                 $limited = $rule->take($this->store, 'customer-area:' . $key);
                 if ($limited !== null) {
                     return $limited;
@@ -1322,6 +1378,23 @@ final class CustomerAreaApiHandler
         $text = trim($checked->value('message'));
 
         return $text !== '' ? $text : null;
+    }
+
+    private const REQUEST_ID_RULE = 'request_id is 16 to 64 letters, digits or dashes.';
+
+    /**
+     * The app's own id for this message, as its external id (WHIT-2082, the
+     * same rule as the website form's, WHIT-2072): null when there is none,
+     * false when it breaks the rule.
+     */
+    private function requestId(Request $request, int $profileId): string|null|false
+    {
+        $id = JsonBody::parsed($request)['request_id'] ?? null;
+        if ($id === null) {
+            return null;
+        }
+
+        return is_string($id) && preg_match('/^[A-Za-z0-9-]{16,64}$/D', $id) === 1 ? MessagingService::customerRequestId($profileId, $id) : false;
     }
 
     private function chatOn(int $tenantId): bool

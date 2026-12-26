@@ -45,7 +45,7 @@ final class PublicPlatformApiHandler
     public function show(Request $request, array $params): Response
     {
         $ip = ClientIp::fromRequest($request);
-        $limited = $ip === null || $ip === '' ? null : RateLimits::publicPlatformPerAddress()->take($this->store, 'platform:page:' . $ip);
+        $limited = $ip === null || $ip === '' ? null : RateLimits::publicPlatformPerAddress()->take($this->store, 'platform:page:' . ClientIp::countingKey($ip));
         if ($limited !== null) {
             return $limited;
         }
@@ -71,7 +71,7 @@ final class PublicPlatformApiHandler
                     $this->categories->list($platform['id'])
                 ),
                 'brand' => $this->branding?->forPublicPage($tenantId, $this->tenants->findNameById($tenantId) ?? $platform['handle']),
-            ])]);
+            ])])->withHeaders(['Cache-Control' => 'public, no-cache']);
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[PublicPlatformApiHandler] failed', $e);
 

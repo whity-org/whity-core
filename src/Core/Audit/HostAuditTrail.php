@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Audit;
 
 use PDO;
+use Whity\Core\Privacy\PrivatePeople;
 use Whity\Sdk\Audit\AuditEntry;
 use Whity\Sdk\Audit\AuditTrail;
 use Whity\Sdk\PluginNamespace;
@@ -15,6 +16,9 @@ use Whity\Sdk\PluginNamespace;
  * the actor and IP address are left for the logger to take from
  * {@see AuditContext}. The namespace on the action is the attribution, and a
  * bare name can't carry a colon to write its own.
+ *
+ * While the plugin runs for an AI app, its entries come without what it saved in
+ * them (WHIT-1849), as the activity log's do ({@see AuditPresenter::shown()}).
  */
 final class HostAuditTrail implements AuditTrail
 {
@@ -84,7 +88,7 @@ final class HostAuditTrail implements AuditTrail
     /** @param array<string, mixed> $row */
     private function entryOf(array $row): AuditEntry
     {
-        $metadata = json_decode((string) ($row['metadata'] ?? '{}'), true);
+        $metadata = PrivatePeople::areLeftOut() ? [] : json_decode((string) ($row['metadata'] ?? '{}'), true);
         $targetType = $row['target_type'] === null ? null : (string) $row['target_type'];
         if ($targetType !== null && str_starts_with($targetType, $this->prefix())) {
             $targetType = substr($targetType, strlen($this->prefix()));
@@ -95,7 +99,7 @@ final class HostAuditTrail implements AuditTrail
             substr((string) $row['action'], strlen($this->prefix())),
             $targetType,
             $row['target_id'] === null ? null : (int) $row['target_id'],
-            is_array($metadata) ? $metadata : [],
+            is_array($metadata) ? SecretFields::cover($metadata) : [],
             $row['actor_kind'] === null ? null : (string) $row['actor_kind'],
             $row['actor_user_id'] === null ? null : (int) $row['actor_user_id'],
             $row['on_behalf_of_profile_id'] === null ? null : (int) $row['on_behalf_of_profile_id'],
@@ -122,7 +126,7 @@ final class HostAuditTrail implements AuditTrail
     {
         $tenantId = ($this->tenant)();
         if ($tenantId === null || $tenantId === 0) {
-            throw new \RuntimeException('The audit trail needs a workspace, and none is in scope.');
+            throw new \Whity\Core\Plugin\NoWorkspaceInScope('The audit trail needs a workspace, and none is in scope.');
         }
 
         return $tenantId;

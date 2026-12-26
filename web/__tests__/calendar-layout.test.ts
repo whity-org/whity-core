@@ -157,8 +157,9 @@ describe('zone conversion', () => {
     expect(groups.map((g) => dateKey(g.date))).toEqual(['2026-11-14', '2026-11-15']);
   });
 
-  it('prints headings in the zone with Levantine Arabic months and Western digits', () => {
-    expect(formatCalendarLabel('2026-10-27T09:00:00Z', 'monthYear', 'ar', AMMAN)).toBe('تشرين الأول 2026');
+  it('prints headings in the zone with the workspace’s Arabic months and Western digits', () => {
+    expect(formatCalendarLabel('2026-10-27T09:00:00Z', 'monthYear', 'ar-JO', AMMAN)).toBe('تشرين الأول 2026');
+    expect(formatCalendarLabel('2026-10-27T09:00:00Z', 'monthYear', 'ar', AMMAN)).toBe('أكتوبر 2026');
     expect(formatCalendarLabel('2026-11-14T09:00:00Z', 'weekdayDay', 'en', AMMAN)).toMatch(/Sat.*14/);
     expect(formatCalendarLabel('2026-11-14T09:00:00Z', 'dayNumber', 'ar', AMMAN)).toBe('14');
   });

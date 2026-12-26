@@ -69,6 +69,7 @@ function ReportTable({ report, loading }: { report: PlatformReport | null; loadi
   const name = useLocalName();
   const columns: DataTableColumn<Row>[] = (report?.columns ?? []).map((column) => ({
     id: column.key,
+    phoneHide: (row) => row[column.key] === null || row[column.key] === undefined || row[column.key] === '',
     header: name(column.label),
     cell: (row) => <ReportCell kind={column.kind} value={row[column.key]} />,
   }));

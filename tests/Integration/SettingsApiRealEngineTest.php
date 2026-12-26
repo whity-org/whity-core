@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Integration;
 
 use PDO;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Whity\Core\i18n\LanguageRegistry;
 use Whity\Core\i18n\LanguageRepository;
@@ -14,6 +15,7 @@ use Whity\Core\Tenant\StaticTenantContextAdapter;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\SettingsApiHandler;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Mail\MailerFactory;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
@@ -167,7 +169,9 @@ final class SettingsApiRealEngineTest extends TestCase
         // 74 since WHIT-1688: forms.guided_mode.
         // 75 since WHIT-1722: branding_skin.
         // 77 since WHIT-1812: easy_mode.start and easy_mode.ask.
-        self::assertCount(77, $data['registry']);
+        // 78 since WHIT-1874: documents.waiting_email.
+        // 79 since WHIT-2151: lists.start_order.
+        self::assertCount(79, $data['registry']);
         self::assertArrayNotHasKey('auth.self_registration_enabled', $data['effective']);
         self::assertSame([], $data['overridden']);
     }
@@ -622,6 +626,82 @@ final class SettingsApiRealEngineTest extends TestCase
             'true',
             $this->scalar("SELECT value FROM app_settings WHERE setting_key = 'auth.self_registration_enabled'")
         );
+    }
+
+    /**
+     * WHIT-2060: the mail password belongs to the server it was typed for.
+     *
+     * @param array<string, string|null> $change
+     */
+    #[DataProvider('mailServerChanges')]
+    public function testTheMailPasswordStaysWithItsServer(array $change, bool $cleared): void
+    {
+        TenantContext::setTenantId(self::SYSTEM_TENANT);
+        $this->seedGlobal('mail.smtp.host', 'mail.northwind.example');
+        $this->seedGlobal('mail.smtp.port', '465');
+        $this->seedGlobal(MailerFactory::SMTP_PASSWORD_SETTING_KEY, 'v1:stored');
+
+        $response = $this->handler->patchGlobal(
+            $this->req('PATCH', '/api/settings/global', ['settings' => $change], self::USER_FULL, self::SYSTEM_TENANT)
+        );
+
+        self::assertSame(200, $response->getStatusCode(), $response->getBody());
+        self::assertSame(
+            $cleared ? 0 : 1,
+            (int) $this->scalar("SELECT COUNT(*) FROM app_settings WHERE setting_key = '" . MailerFactory::SMTP_PASSWORD_SETTING_KEY . "'")
+        );
+        $body = $this->decode($response);
+        self::assertSame($cleared, $body['mail_password_cleared'] ?? false);
+        foreach ($change as $key => $value) {
+            if ($value !== null) {
+                self::assertSame($value, $body['data'][$key]);
+            }
+        }
+        self::assertStringNotContainsString('v1:stored', $response->getBody());
+    }
+
+    /** WHIT-2060: a save that stops halfway never leaves the new server with the old password. */
+    public function testAHalfSavedMailServerNeverKeepsTheOldPassword(): void
+    {
+        TenantContext::setTenantId(self::SYSTEM_TENANT);
+        $this->seedGlobal('mail.smtp.host', 'mail.northwind.example');
+        $this->seedGlobal(MailerFactory::SMTP_PASSWORD_SETTING_KEY, 'v1:stored');
+        $globals = new GlobalSettingsRepository($this->pdo);
+
+        // Refused as a whole: the old server keeps its own password.
+        $refused = $this->handler->patchGlobal($this->req(
+            'PATCH',
+            '/api/settings/global',
+            ['settings' => ['mail.smtp.host' => 'mail.orbit.example', 'mail.smtp.port' => 'none']],
+            self::USER_FULL,
+            self::SYSTEM_TENANT
+        ));
+        self::assertSame(422, $refused->getStatusCode(), $refused->getBody());
+        self::assertSame('mail.northwind.example', $globals->get('mail.smtp.host'));
+        self::assertSame('v1:stored', $globals->get(MailerFactory::SMTP_PASSWORD_SETTING_KEY));
+
+        // One key after the other, as every other caller saves: the password goes with the host.
+        $settings = new SettingsService($globals, new TenantSettingsRepository($this->pdo));
+        try {
+            $settings->setGlobal('mail.smtp.host', 'mail.orbit.example');
+            $settings->setGlobal('mail.smtp.port', 'none');
+            self::fail('the port is not valid');
+        } catch (\Whity\Core\Settings\SettingsValidationException) {
+            self::assertSame('mail.orbit.example', $globals->get('mail.smtp.host'));
+            self::assertNull($globals->get(MailerFactory::SMTP_PASSWORD_SETTING_KEY));
+        }
+    }
+
+    /** @return iterable<string, array{array<string, string|null>, bool}> */
+    public static function mailServerChanges(): iterable
+    {
+        yield 'another host' => [['mail.smtp.host' => 'mail.orbit.example'], true];
+        yield 'another port' => [['mail.smtp.port' => '587'], true];
+        yield 'the port back to its default' => [['mail.smtp.port' => null], true];
+        yield 'no encryption any more' => [['mail.smtp.encryption' => 'none'], true];
+        yield 'the same server again' => [['mail.smtp.host' => 'mail.northwind.example', 'mail.smtp.port' => '465', 'mail.smtp.encryption' => 'tls'], false];
+        yield 'the other encryption' => [['mail.smtp.encryption' => 'ssl'], false];
+        yield 'another username' => [['mail.smtp.username' => 'post@northwind.example'], false];
     }
 
     public function testTenantPatchRejectsGlobalOnlyGovernanceKeyWith422(): void

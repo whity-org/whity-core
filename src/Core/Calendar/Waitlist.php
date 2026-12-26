@@ -9,6 +9,7 @@ use DateTimeZone;
 use PDO;
 use Throwable;
 use Whity\Core\Contacts\CustomerContacts;
+use Whity\Core\Contacts\PhoneNumber;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Security\PublicToken;
@@ -48,6 +49,9 @@ final class Waitlist
     /** Times of day, in the person's branch zone: before 12:00, 12:00–17:00, from 17:00. */
     public const TIMES = ['morning', 'afternoon', 'evening'];
     public const ANY = 'any';
+
+    /** Entries one email or phone may have open from the booking page, as many as open bookings. */
+    public const OPEN_PER_PERSON_MAX = 3;
 
     public function __construct(
         private readonly PDO $db,
@@ -95,6 +99,9 @@ final class Waitlist
         }
         $settings = $this->booking->settingsFor($tenantId);
         $today = $this->booking->now()->setTimezone($settings->zone)->format('Y-m-d');
+        if ($source === 'public' && $this->openFor($tenantId, $email, $phone, $today) >= self::OPEN_PER_PERSON_MAX) {
+            throw new CalendarRejectedException('You are already on the waitlist several times here. We will tell you when a time is free.', 422, ['code' => 'too_many_waitlist_entries']);
+        }
         $from = self::date($v['date_from'] ?? null) ?? $today;
         $to = self::date($v['date_to'] ?? null) ?? $from;
         if ($from < $today) {
@@ -211,7 +218,8 @@ final class Waitlist
 
     /**
      * A time was freed (a cancel, a move, "I can't come"): offer it to every
-     * entry that matches, oldest first, all at once. Only when the time is
+     * entry that matches, oldest first, all at once; one offer per email or
+     * phone, however many of its entries match. Only when the time is
      * really free for that person and service, and far enough ahead for the
      * minimum notice. Returns how many were offered. Never throws.
      */
@@ -230,7 +238,7 @@ final class Waitlist
             $part = self::partOfDay((int) $local->format('G'));
 
             $stmt = $this->db->prepare(
-                "SELECT id, times FROM calendar_waitlist
+                "SELECT id, times, customer_email, customer_phone FROM calendar_waitlist
                   WHERE tenant_id = :tenant_id AND service_id = :service_id AND status IN ('waiting', 'offered')
                     AND (profile_id IS NULL OR profile_id = :profile_id)
                     AND date_from <= :date AND date_to >= :date2
@@ -238,11 +246,17 @@ final class Waitlist
             );
             $stmt->execute([':tenant_id' => $tenantId, ':service_id' => $serviceId, ':profile_id' => $profileId, ':date' => $date, ':date2' => $date]);
             $offered = 0;
+            $told = [];
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $times = (string) $row['times'];
                 if ($times !== self::ANY && !in_array($part, explode(',', $times), true)) {
                     continue;
                 }
+                $reach = self::reach((string) $row['customer_email'], (string) $row['customer_phone']);
+                if (array_intersect($reach, $told) !== []) {
+                    continue;
+                }
+                $told = [...$told, ...$reach];
                 if ($this->offer($tenantId, (int) $row['id'], $serviceId, $profileId, $start, $expires, null) !== null) {
                     $offered++;
                 }
@@ -397,6 +411,35 @@ final class Waitlist
 
     // ── inside ──────────────────────────────────────────────────────────
 
+    /** Entries this email or phone added on the booking page, still open and not past. */
+    private function openFor(int $tenantId, string $email, string $phone, string $today): int
+    {
+        $reach = self::reach($email, $phone);
+        $stmt = $this->db->prepare(
+            "SELECT customer_email, customer_phone FROM calendar_waitlist
+              WHERE tenant_id = :tenant_id AND source = 'public' AND status IN ('waiting', 'offered') AND date_to >= :today"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':today' => $today]);
+
+        return count(array_filter(
+            $stmt->fetchAll(PDO::FETCH_ASSOC),
+            static fn (array $row): bool => array_intersect($reach, self::reach((string) $row['customer_email'], (string) $row['customer_phone'])) !== [],
+        ));
+    }
+
+    /**
+     * Where a message to this customer goes, written one way whatever they typed.
+     *
+     * @return list<string>
+     */
+    private static function reach(string $email, string $phone): array
+    {
+        $email = mb_strtolower(trim($email));
+        $phone = PhoneNumber::tidy($phone)['value'] ?? trim($phone);
+
+        return array_values(array_filter([$email, $phone], static fn (string $v): bool => $v !== ''));
+    }
+
     /** @return array<string, mixed>|null the offer created, or null when this entry already has this time */
     private function offer(int $tenantId, int $entryId, int $serviceId, int $profileId, DateTimeImmutable $start, DateTimeImmutable $expires, ?int $actor): ?array
     {
@@ -458,7 +501,7 @@ final class Waitlist
             $phone = (string) $entry['customer']['phone'];
             if ($phone !== '' && $this->texts !== null) {
                 $arabic = $entry['language'] === 'ar';
-                $when = EmailBookingMessenger::when($start->setTimezone($zone), $arabic);
+                $when = EmailBookingMessenger::when($start->setTimezone($zone), $arabic, $this->booking->settingsFor($tenantId)->arabicMonths());
                 $names = is_array($entry['service_name']) ? $entry['service_name'] : [];
                 $service = (string) ($names[$arabic ? 'ar' : 'en'] ?? $names['en'] ?? reset($names) ?: '');
                 $text = $arabic

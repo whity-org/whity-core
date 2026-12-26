@@ -51,6 +51,8 @@ final class EmailGateTest extends TestCase
             "INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
              VALUES ({$this->profileId}, 'amro@example.test', true, true, CURRENT_TIMESTAMP)"
         );
+        $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (901, 'staff', '', 1, CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind, created_at) VALUES ({$this->profileId}, 1, 901, 'active', 'member', CURRENT_TIMESTAMP)");
         $this->settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
         $this->gate = new EmailGate($this->settings, $this->pdo);
     }
@@ -146,6 +148,29 @@ final class EmailGateTest extends TestCase
         ))->success);
         self::assertStringContainsString("الطلب مكتمل.\n\nيمكنك فتحه الآن.", $mailer->sent[0][2]);
         self::assertStringContainsString('الطلب مكتمل.', (string) $mailer->sent[0][3]);
+    }
+
+    /** WHIT-1856: a notice that says it in Arabic too is emailed in Arabic to an Arabic workspace, unless the workspace wrote its own. */
+    public function testANoticeWithArabicWordsIsEmailedInTheWorkspacesLanguage(): void
+    {
+        $mailer = new CapturingMailer();
+        $transport = new NotificationEmailTransport(new BrandedEmailSender($mailer, new EmailLayout(), $this->settings), new ProfileEmailRepository($this->pdo));
+        $send = fn (array $data): bool => $transport->send(new NotificationMessage(
+            channel: 'email',
+            recipient: (string) $this->profileId,
+            tenantId: self::TENANT,
+            type: 'document.routing.awaiting',
+            subject: 'Leave request is waiting for you',
+            body: 'It is in your inbox.',
+            data: $data + ['subjectAr' => 'بانتظارك: طلب إجازة', 'bodyAr' => 'تجده في الوارد لديك.'],
+        ))->success;
+
+        self::assertTrue($send(['_own_words' => true]));
+        (new TenantSettingsRepository($this->pdo))->set(self::TENANT, SettingsRegistry::LOCALE, 'ar');
+        self::assertTrue($send(['_own_words' => true]));
+        self::assertTrue($send([]));
+        self::assertSame(['Leave request is waiting for you', 'بانتظارك: طلب إجازة', 'Leave request is waiting for you'], array_column($mailer->sent, 1));
+        self::assertStringContainsString('تجده في الوارد لديك.', $mailer->sent[1][2]);
     }
 
     public function testTheDispatcherQueuesNoEmailWhenTheWorkspaceTurnedItOff(): void

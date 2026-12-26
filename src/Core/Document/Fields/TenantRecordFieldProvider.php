@@ -132,7 +132,7 @@ final class TenantRecordFieldProvider implements DocumentFieldProvider
 
         $values = [];
         foreach ($this->fields() as $name => $field) {
-            $values['record.' . $name] = $this->format($tenantId, $field, $data[$name] ?? null);
+            $values['record.' . $name] = $this->format($tenantId, $field, $data[$name] ?? null, $hasPermission);
             if (self::isWritableInWords($field)) {
                 $minor = $data[$name] ?? null;
                 foreach (['en', 'ar'] as $language) {
@@ -171,7 +171,16 @@ final class TenantRecordFieldProvider implements DocumentFieldProvider
     /** @param callable(string): bool $hasPermission */
     private function canRead(callable $hasPermission): bool
     {
-        $read = $this->declaration()['permissions']['read'] ?? null;
+        return self::mayRead($this->declaration(), $hasPermission);
+    }
+
+    /**
+     * @param array<string, mixed>   $declaration
+     * @param callable(string): bool $hasPermission
+     */
+    private static function mayRead(array $declaration, callable $hasPermission): bool
+    {
+        $read = $declaration['permissions']['read'] ?? null;
 
         return is_string($read) && $read !== '' && $hasPermission($read);
     }
@@ -190,8 +199,11 @@ final class TenantRecordFieldProvider implements DocumentFieldProvider
         return '#' . (int) $row['id'] . ($title !== '' ? ' · ' . $title : '');
     }
 
-    /** @param array<string, mixed> $field */
-    private function format(int $tenantId, array $field, mixed $value): ?string
+    /**
+     * @param array<string, mixed>   $field
+     * @param callable(string): bool $hasPermission
+     */
+    private function format(int $tenantId, array $field, mixed $value, callable $hasPermission): ?string
     {
         if ($value === null || $value === '' || $value === []) {
             return null;
@@ -201,12 +213,12 @@ final class TenantRecordFieldProvider implements DocumentFieldProvider
             'money' => is_int($value) ? $this->money($value, (string) ($field['currency'] ?? '')) : null,
             'number' => is_int($value) || is_float($value) ? (string) $value : null,
             'boolean' => is_bool($value) ? ($value ? $this->labels->get('fields.yes', 'Yes') : $this->labels->get('fields.no', 'No')) : null,
-            'date' => is_string($value) ? $this->date($value, false) : null,
-            'datetime' => is_string($value) ? $this->date($value, true) : null,
+            'date' => is_string($value) ? $this->date($tenantId, $value, false) : null,
+            'datetime' => is_string($value) ? $this->date($tenantId, $value, true) : null,
             'choice' => is_scalar($value) ? $this->option($field, (string) $value) : null,
             'multi_choice' => is_array($value) ? implode(', ', array_map(fn (mixed $v): string => $this->option($field, (string) $v), $value)) : null,
             'person' => is_int($value) && $this->personName !== null ? ($this->personName)($tenantId, $value) : null,
-            'record' => is_int($value) ? $this->linked($tenantId, (string) ($field['record'] ?? ''), $value) : null,
+            'record' => is_int($value) ? $this->linked($tenantId, (string) ($field['record'] ?? ''), $value, $hasPermission) : null,
             // An organisational unit by name comes later; its id isn't worth printing.
             'ou' => null,
             default => is_scalar($value) ? (string) $value : null,
@@ -235,7 +247,7 @@ final class TenantRecordFieldProvider implements DocumentFieldProvider
         }
     }
 
-    private function date(string $value, bool $withTime): ?string
+    private function date(int $tenantId, string $value, bool $withTime): ?string
     {
         try {
             $date = new \DateTimeImmutable($value);
@@ -243,7 +255,7 @@ final class TenantRecordFieldProvider implements DocumentFieldProvider
             return null;
         }
 
-        return $this->labels->date($date) . ($withTime ? ' ' . $date->format('H:i') : '');
+        return $this->labels->date($date, $tenantId) . ($withTime ? ' ' . $date->format('H:i') : '');
     }
 
     /** @param array<string, mixed> $field */
@@ -258,8 +270,13 @@ final class TenantRecordFieldProvider implements DocumentFieldProvider
         return $value;
     }
 
-    /** A linked record of this plugin, by its title, if it still exists. */
-    private function linked(int $tenantId, string $type, int $id): ?string
+    /**
+     * A linked record of this plugin, by its title, if it still exists; by its
+     * number for somebody who may not read that type.
+     *
+     * @param callable(string): bool $hasPermission
+     */
+    private function linked(int $tenantId, string $type, int $id, callable $hasPermission): ?string
     {
         if ($type === '' || !isset($this->manifest->records()[$type])) {
             return null;
@@ -267,6 +284,9 @@ final class TenantRecordFieldProvider implements DocumentFieldProvider
         $row = $this->records->find($tenantId, $this->manifest->name(), $type, $id);
         if ($row === null) {
             return null;
+        }
+        if (!self::mayRead($this->manifest->records()[$type], $hasPermission)) {
+            return '#' . $id;
         }
         $titleField = $this->manifest->records()[$type]['titleField'] ?? null;
         $data = is_array($row['data'] ?? null) ? $row['data'] : [];

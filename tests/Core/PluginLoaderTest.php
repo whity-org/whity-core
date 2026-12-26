@@ -2031,6 +2031,7 @@ PHP;
         // Use a fresh SQLite PDO — no real DB needed.
         $pdo = new \PDO('sqlite::memory:');
         $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        \Tests\Support\PersonalSwitchTables::create($pdo);
         $pdo->exec('CREATE TABLE core_schema_migrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             migration_name VARCHAR(255) NOT NULL UNIQUE,
@@ -2066,6 +2067,7 @@ PHP;
 
         $pdoWithTable = new \PDO('sqlite::memory:');
         $pdoWithTable->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        \Tests\Support\PersonalSwitchTables::create($pdoWithTable);
         $pdoWithTable->exec('CREATE TABLE core_schema_migrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             migration_name VARCHAR(255) NOT NULL UNIQUE,
@@ -2324,12 +2326,10 @@ PHP;
         $loaderA = new PluginLoader($this->tempDir, $this->router);
         $loaderA->load();
 
-        // Trip the lifecycle into Failed via consecutive recorded errors.
+        // A plugin that failed while loading.
         $lifecycle = $loaderA->getLifecycle($key);
         $this->assertNotNull($lifecycle);
-        for ($i = 0; $i < \Whity\Core\PluginLifecycle::MAX_CONSECUTIVE_ERRORS; $i++) {
-            $lifecycle->recordError(new \RuntimeException('boom'));
-        }
+        $lifecycle->quarantine('boom');
         $this->assertSame(\Whity\Core\PluginState::Failed, $lifecycle->getState());
 
         // No disk signal was written for the auto-fail.

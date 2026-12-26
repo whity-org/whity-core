@@ -31,7 +31,7 @@ final class RouteOpinionRepository
 
     private const COLUMNS = 'o.id, o.tenant_id, o.route_id, o.step_id, o.reviewer_profile_id, o.requested_by,
                     o.message, o.requested_at, o.due_at, o.reminded_at, o.late_told_at, o.answered_at,
-                    o.subject_version, o.closed_at, o.closed_reason, o.closed_by, o.used_event_id';
+                    o.subject_version, o.closed_at, o.closed_reason, o.closed_by, o.used_event_id, o.overall';
 
     public function __construct(private readonly PDO $db)
     {
@@ -95,6 +95,25 @@ final class RouteOpinionRepository
     }
 
     /**
+     * The newest request to one person about one subject, however it ended.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function lastForReviewer(int $tenantId, string $subjectType, int $subjectId, int $reviewerId): ?array
+    {
+        $rows = $this->rows(
+            'SELECT ' . self::COLUMNS . ' FROM route_opinions o
+               JOIN document_routes dr ON dr.id = o.route_id AND dr.tenant_id = :tenant_id
+              WHERE o.tenant_id = :tenant_id AND o.reviewer_profile_id = :reviewer
+                AND dr.subject_type = :subject_type AND dr.subject_id = :subject_id
+              ORDER BY o.id DESC LIMIT 1',
+            [':tenant_id' => $tenantId, ':reviewer' => $reviewerId, ':subject_type' => $subjectType, ':subject_id' => $subjectId]
+        );
+
+        return $rows[0] ?? null;
+    }
+
+    /**
      * What one person was asked about one subject and may still read: open
      * requests, and those they answered. A request taken back or overtaken
      * before they answered is not theirs any more.
@@ -123,12 +142,12 @@ final class RouteOpinionRepository
      * End a request. False when it had already ended, so two callers never both
      * believe they ended it.
      */
-    public function close(int $tenantId, int $id, string $reason, ?int $by, string $now, ?int $subjectVersion = null): bool
+    public function close(int $tenantId, int $id, string $reason, ?int $by, string $now, ?int $subjectVersion = null, ?string $overall = null): bool
     {
         $stmt = $this->db->prepare(
             'UPDATE route_opinions
                 SET closed_at = :now, closed_reason = :reason, closed_by = :closed_by,
-                    answered_at = :answered_at, subject_version = :subject_version
+                    answered_at = :answered_at, subject_version = :subject_version, overall = :overall
               WHERE id = :id AND tenant_id = :tenant_id AND closed_at IS NULL'
         );
         $stmt->execute([
@@ -137,6 +156,7 @@ final class RouteOpinionRepository
             ':closed_by' => $by,
             ':answered_at' => $reason === self::ANSWERED ? $now : null,
             ':subject_version' => $subjectVersion,
+            ':overall' => $overall,
             ':id' => $id,
             ':tenant_id' => $tenantId,
         ]);
@@ -183,11 +203,15 @@ final class RouteOpinionRepository
         $stmt->execute([':event_id' => $eventId, ':tenant_id' => $tenantId, ':route_id' => $routeId, ':step_id' => $stepId]);
     }
 
-    public function addNote(int $tenantId, int $opinionId, string $kind, ?string $body, int $by, string $now): void
+    /**
+     * @param ?string $part the section it is about, {@see OpinionParts::WHOLE}, or null for the whole opinion
+     * @param array<string, string>|null $title the section's title as it is now: the form may change later
+     */
+    public function addNote(int $tenantId, int $opinionId, string $kind, ?string $body, int $by, string $now, ?string $part = null, ?array $title = null): void
     {
         $this->db->prepare(
-            'INSERT INTO route_opinion_notes (tenant_id, opinion_id, kind, body, by_profile_id, created_at)
-             VALUES (:tenant_id, :opinion_id, :kind, :body, :by_profile, :now)'
+            'INSERT INTO route_opinion_notes (tenant_id, opinion_id, kind, body, by_profile_id, created_at, part, part_title)
+             VALUES (:tenant_id, :opinion_id, :kind, :body, :by_profile, :now, :part, :part_title)'
         )->execute([
             ':tenant_id' => $tenantId,
             ':opinion_id' => $opinionId,
@@ -195,18 +219,20 @@ final class RouteOpinionRepository
             ':body' => $body,
             ':by_profile' => $by,
             ':now' => $now,
+            ':part' => $part,
+            ':part_title' => $title === null ? null : json_encode($title, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
         ]);
     }
 
     /**
      * Every note of a route's opinions, oldest first, by opinion.
      *
-     * @return array<int, list<array{kind: string, body: ?string, by: ?int, at: string}>>
+     * @return array<int, list<array{id: int, kind: string, body: ?string, by: ?int, at: string, part: ?string, title: array<string, string>|null}>>
      */
     public function notesForRoute(int $routeId, int $tenantId): array
     {
         $stmt = $this->db->prepare(
-            'SELECT n.opinion_id, n.kind, n.body, n.by_profile_id, n.created_at
+            'SELECT n.id, n.opinion_id, n.kind, n.body, n.by_profile_id, n.created_at, n.part, n.part_title
                FROM route_opinion_notes n
                JOIN route_opinions o ON o.id = n.opinion_id AND o.tenant_id = :tenant_id
               WHERE n.tenant_id = :tenant_id AND o.route_id = :route_id
@@ -216,29 +242,19 @@ final class RouteOpinionRepository
 
         $out = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $title = $row['part_title'] !== null ? json_decode((string) $row['part_title'], true) : null;
             $out[(int) $row['opinion_id']][] = [
+                'id' => (int) $row['id'],
                 'kind' => (string) $row['kind'],
                 'body' => $row['body'] !== null ? (string) $row['body'] : null,
                 'by' => $row['by_profile_id'] !== null ? (int) $row['by_profile_id'] : null,
                 'at' => (string) $row['created_at'],
+                'part' => $row['part'] !== null ? (string) $row['part'] : null,
+                'title' => is_array($title) ? array_map(strval(...), array_filter($title, is_scalar(...))) : null,
             ];
         }
 
         return $out;
-    }
-
-    /** The reviewer's own words, which never change. */
-    public function originalText(int $opinionId, int $tenantId): ?string
-    {
-        $stmt = $this->db->prepare(
-            "SELECT body FROM route_opinion_notes
-              WHERE tenant_id = :tenant_id AND opinion_id = :opinion_id AND kind = 'original'"
-        );
-        $stmt->execute([':tenant_id' => $tenantId, ':opinion_id' => $opinionId]);
-        $body = $stmt->fetchColumn();
-        $stmt->closeCursor();
-
-        return is_string($body) ? $body : null;
     }
 
     /**
@@ -307,6 +323,32 @@ final class RouteOpinionRepository
         $stmt->execute([':tenant_id' => $tenantId, ':role_id' => $roleId, ':active' => 'active']);
 
         return self::byId($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * The addresses invited to a role that nobody has accepted yet (WHIT-1856).
+     *
+     * @return list<string>
+     */
+    public function invitedToRole(int $tenantId, int $roleId, string $now): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT email FROM invitations
+              WHERE tenant_id = :tenant_id AND role_id = :role_id AND status = 'pending' AND expires_at > :now
+              ORDER BY email ASC"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':role_id' => $roleId, ':now' => $now]);
+
+        return array_values(array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    public function roleName(int $tenantId, int $roleId): ?string
+    {
+        $stmt = $this->db->prepare('SELECT name FROM roles WHERE id = :id AND (tenant_id = :tenant_id OR tenant_id IS NULL OR tenant_id = 0)');
+        $stmt->execute([':id' => $roleId, ':tenant_id' => $tenantId]);
+        $name = $stmt->fetchColumn();
+
+        return is_string($name) && trim($name) !== '' ? trim($name) : null;
     }
 
     /**
@@ -500,6 +542,7 @@ final class RouteOpinionRepository
             'closed_reason' => $text('closed_reason'),
             'closed_by' => $int('closed_by'),
             'used_event_id' => $int('used_event_id'),
+            'overall' => $text('overall'),
         ];
     }
 }

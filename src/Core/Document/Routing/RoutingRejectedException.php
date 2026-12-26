@@ -44,10 +44,22 @@ final class RoutingRejectedException extends \RuntimeException
     /** Text written to be shown to the caller, never a wrapped internal error. */
     public readonly string $clientMessage;
 
-    private function __construct(string $clientMessage)
+    /** WHIT-1856: when what the caller was looking at changed (UTC), when that is why. */
+    public readonly ?string $changedAt;
+
+    /** Who settled the step before the caller, when that is why; '' when they can't be named. */
+    public readonly ?string $decidedBy;
+
+    /** The step nobody can do now, when that is why (WHIT-1373); '' when it has no name. */
+    public readonly ?string $nobodyAt;
+
+    private function __construct(string $clientMessage, ?string $changedAt = null, ?string $decidedBy = null, ?string $nobodyAt = null)
     {
         parent::__construct($clientMessage);
         $this->clientMessage = $clientMessage;
+        $this->changedAt = $changedAt;
+        $this->decidedBy = $decidedBy;
+        $this->nobodyAt = $nobodyAt;
     }
 
     /**
@@ -59,5 +71,32 @@ final class RoutingRejectedException extends \RuntimeException
     public static function because(string $clientMessage): self
     {
         return new self($clientMessage);
+    }
+
+    /** It changed after the caller read it (WHIT-1856), so they look at it first. */
+    public static function changedSince(string $clientMessage, string $changedAt): self
+    {
+        return new self($clientMessage, $changedAt);
+    }
+
+    /** Somebody else at the step was first (WHIT-1961). */
+    public static function alreadyDecided(string $decidedBy): self
+    {
+        return new self(
+            $decidedBy === ''
+                ? 'This was already decided, so nothing more is needed from you.'
+                : "This was already decided by {$decidedBy}, so nothing more is needed from you.",
+            decidedBy: $decidedBy,
+        );
+    }
+
+    /** Nobody active holds the step it would go to (WHIT-1373), so it stays where it is. */
+    public static function nobodyAt(string $step): self
+    {
+        return new self(
+            ($step === '' ? 'Nobody can do the next step now.' : "Nobody can do “{$step}” now.")
+                . ' Ask an administrator to give somebody this role, or to choose somebody else for it on the route, then try again. Somebody who was invited has to accept first.',
+            nobodyAt: $step,
+        );
     }
 }

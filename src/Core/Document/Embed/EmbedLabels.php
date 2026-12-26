@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Document\Embed;
 
 use Whity\Core\i18n\ServerLabels;
+use Whity\Core\i18n\WorkspaceCountry;
 
 /**
  * The wording core's record types and chart sources send to the editor, in the
@@ -38,8 +39,10 @@ final class EmbedLabels
 
     private const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-    public function __construct(private readonly ?ServerLabels $labels = null)
-    {
+    public function __construct(
+        private readonly ?ServerLabels $labels = null,
+        private readonly ?WorkspaceCountry $country = null,
+    ) {
     }
 
     public function get(string $key, string $english): string
@@ -47,9 +50,13 @@ final class EmbedLabels
         return $this->labels?->label(self::DOMAIN, $key, $english) ?? $english;
     }
 
-    /** A month's short name, 1 to 12. The year stays Western digits beside it. */
-    public function month(int $month): string
+    /** A month's short name, 1 to 12. The year stays Western digits beside it. Arabic has no short names: the workspace's country decides which (WHIT-1837). */
+    public function month(int $month, int $tenantId): string
     {
+        if (str_starts_with($this->labels?->languageCode() ?? 'en', 'ar')) {
+            return ($this->country ?? new WorkspaceCountry(null))->arabicMonths($tenantId)->name($month);
+        }
+
         return $this->get('embeds.month.' . strtolower(self::MONTHS[$month - 1]), self::MONTHS[$month - 1]);
     }
 }

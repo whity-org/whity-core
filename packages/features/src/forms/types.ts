@@ -51,6 +51,8 @@ export interface FormRow {
   final_document_to_applicant?: boolean
   /** WHIT-1713: email the person who sent it the note and a link when it is sent back. Absent from an older server. */
   sent_back_email?: boolean
+  /** WHIT-1970: how many working days an answer usually takes; null says nothing. Absent from an older server. */
+  usual_answer_days?: number | null
   /** WHIT-1762: reminders to people who started it and did not send it. Absent from an older server. */
   draft_reminders?: boolean
   /** WHIT-1713: the workspace's own words in the approval email; null keeps the standard sentence. */
@@ -231,6 +233,10 @@ export interface SubmissionRow {
   submitted_at: string
   state?: string
   current_step?: string | null
+  /** In the person's own list: it opens on the easy page (WHIT-1867). */
+  easy?: boolean
+  /** In the office's list: it has waited longer than is usual (WHIT-1970). */
+  late?: boolean
   form_key?: string
   form_name?: LocalizedMap | null
 }
@@ -286,6 +292,8 @@ export interface SubmissionProgress {
     outcome: "approved" | "rejected" | null
     /** WHIT-921: the stage that makes the final document. */
     kind?: "finalise"
+    /** WHIT-1873: when it came to this stage, or when a finished one was dealt with. */
+    since?: string | null
     /** Only when the workspace shows who reviewed it. */
     reviewers?: string[]
   }>
@@ -297,6 +305,10 @@ export interface SubmissionProgress {
     at: string
     from?: string | null
   }>
+  /** WHIT-1970: how many working days the office says an answer usually takes. */
+  usual_answer_days?: number | null
+  /** The office has had it for longer than that. */
+  longer_than_usual?: boolean
   can_resubmit: boolean
   resume_from: "sender" | "start" | null
   shows_reviewers: boolean
@@ -369,6 +381,9 @@ export interface UnfinishedSummary {
   /** How many of them have had no reminder and can get one. */
   can_remind: number
 }
+
+/** WHIT-2151: which response a form's Responses start with. */
+export type ResponsesOrder = "newest" | "oldest"
 
 export interface ResponsesSummary {
   total: number

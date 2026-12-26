@@ -6,10 +6,12 @@ namespace Tests\Integration\Sales;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Document\DocumentSourceRepository;
 use Whity\Core\Document\DocumentSourceVersionRepository;
 use Whity\Core\Document\Issuing\TemplateIssuing;
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
@@ -19,6 +21,7 @@ use Whity\Core\Sales\Print\QuoteDocuments;
 use Whity\Core\Sales\Print\QuoteFieldProvider;
 use Whity\Core\Sales\Print\QuoteStarter;
 use Whity\Core\Sales\QuoteConversions;
+use Whity\Core\Sales\QuoteRouteSubject;
 use Whity\Core\Sales\Quotes;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
@@ -38,6 +41,8 @@ use Whity\Database\SequenceCounters;
  */
 final class QuotePrintRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 11;
 
     private PDO $pdo;
@@ -73,6 +78,7 @@ final class QuotePrintRealEngineTest extends TestCase
         $this->quoteId = $this->quotes->create(1, self::AMRO, [
             'contact_id' => 41,
             'terms' => 'Half on order, half on delivery.',
+            'notes' => 'Ask for the deposit first.',
             'lines' => [
                 ['variant_id' => $cake, 'quantity' => '2', 'tax_bp' => 1600, 'discount_bp' => 1000, 'description' => ''],
                 ['description' => 'Decorating, per hour', 'quantity' => '1.5', 'price_minor' => 2000, 'tax_bp' => 1600],
@@ -93,10 +99,12 @@ final class QuotePrintRealEngineTest extends TestCase
         self::assertSame('87654321', $v['quote.customer_tax_number']);
         self::assertSame('orders@example.com', $v['quote.customer_email']);
         self::assertSame('21 December 2026', $v['quote.valid_until']);
-        self::assertSame('21 كانون الأول 2026', $v['quote.valid_until_ar']);
+        self::assertSame('21 ديسمبر 2026', $v['quote.valid_until_ar']);
         self::assertSame('Half on order, half on delivery.', $v['quote.terms']);
         self::assertSame('Amro Saleh', $v['quote.prepared_by']);
         self::assertNull($v['quote.link'], 'a copy made outside sending has no link');
+        self::assertNull($v['quote.notes'], 'the notes are for the team');
+        self::assertStringNotContainsString('deposit first', (string) json_encode($v));
         self::assertNotNull($v['quote.total_words_ar']);
 
         self::assertSame('2', $v['quote.lines.count']);
@@ -109,6 +117,24 @@ final class QuotePrintRealEngineTest extends TestCase
         self::assertSame('Decorating, per hour', $v['quote.lines.2.item']);
         self::assertSame('Decorating, per hour', $v['quote.lines.2.item_ar'], 'a free line prints its own words in both');
         self::assertNull($v['quote.lines.2.discount']);
+    }
+
+    /** WHIT-2039: whoever approves a quote reads its lines, prices and discounts. */
+    public function testWhoeverApprovesAQuoteReadsItsLinesAndDiscounts(): void
+    {
+        $subject = new QuoteRouteSubject(new InventoryDb($this->pdo), $this->quotes);
+        $sheet = new RouteContentSheet();
+        $subject->describe(1, $subject->snapshot(1, $this->quoteId) ?? [], $sheet);
+        $content = $sheet->present();
+
+        self::assertNotNull($content);
+        self::assertContains('Example Café', array_column($content['rows'], 'value'));
+        self::assertContains('2026-12-21', array_column($content['rows'], 'value'));
+        $columns = array_column($content['table']['columns'] ?? [], 'label');
+        $lines = array_map(static fn (array $row): array => array_combine($columns, $row), $content['table']['rows'] ?? []);
+        self::assertSame(['2 pc', '$45.00', '10%'], [$lines[0]['Quantity'] ?? null, $lines[0]['Price'] ?? null, $lines[0]['Discount'] ?? null]);
+        self::assertSame(['Decorating, per hour', null], [$lines[1]['Description'] ?? null, $lines[1]['Discount'] ?? null]);
+        self::assertSame(['lines.variant_id'], self::leftOutOf($subject, 1, $this->quoteId));
     }
 
     public function testTheLinkPrintsOnlyInTheCopyIssuedWhileItIsKnown(): void
@@ -164,6 +190,7 @@ final class QuotePrintRealEngineTest extends TestCase
             self::assertSame(QuoteFieldProvider::RECORD_TYPE, $starter['record_type']);
             $used = self::fieldPaths($starter['blocks']);
             self::assertContains('quote.link', $used, 'the QR opens the public page');
+            self::assertNotContains('quote.notes', $used, 'the notes are for the team');
             foreach ($used as $path) {
                 self::assertArrayHasKey($path, $paths, "the quote ({$lang}) prints {$path}");
             }

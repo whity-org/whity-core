@@ -19,6 +19,7 @@ import { useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useFetch } from '@/hooks/useFetch';
+import { printPdf } from '@/lib/print-pdf';
 import { useToast } from '@/lib/toast-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
@@ -46,26 +47,6 @@ function useLanguageLabel(): (lang: InvoicePaperLanguage) => string {
       : lang === 'both'
         ? t('money.papers.both', 'In English and Arabic')
         : t('money.papers.english', 'In English');
-}
-
-/** Opens the browser's print dialog for a PDF, without leaving the page. */
-function printPdf(pdf: Blob): void {
-  const url = URL.createObjectURL(pdf);
-  const frame = document.createElement('iframe');
-  frame.style.position = 'fixed';
-  frame.style.inlineSize = '0';
-  frame.style.blockSize = '0';
-  frame.style.border = '0';
-  frame.src = url;
-  frame.onload = () => {
-    frame.contentWindow?.focus();
-    frame.contentWindow?.print();
-    window.setTimeout(() => {
-      frame.remove();
-      URL.revokeObjectURL(url);
-    }, 60_000);
-  };
-  document.body.appendChild(frame);
 }
 
 /** Print or download, in a language: an outline button with a menu. */

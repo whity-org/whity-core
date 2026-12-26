@@ -48,9 +48,9 @@ export function CountsTab({ counts, places }: { counts: Loaded; places: Inventor
         </bdi>
       ),
     },
-    { id: 'place', header: t('inventory.column.place', 'Place'), cell: (row) => placeName(row.location_id) },
+    { id: 'place', phone: 'second', header: t('inventory.column.place', 'Place'), cell: (row) => placeName(row.location_id) },
     {
-      id: 'progress',
+      id: 'progress', phoneHide: (row) => (row.counted_count ?? 0) >= (row.line_count ?? 0),
       header: t('inventory.column.counted', 'Counted'),
       cell: (row) => (
         <span className="font-mono tabular-nums" dir="ltr">
@@ -59,7 +59,7 @@ export function CountsTab({ counts, places }: { counts: Loaded; places: Inventor
       ),
     },
     {
-      id: 'by',
+      id: 'by', phoneHide: (row) => !row.created_by_name,
       header: t('inventory.column.by', 'By'),
       cell: (row) => <UserText>{row.created_by_name ?? '–'}</UserText>,
     },
@@ -68,7 +68,7 @@ export function CountsTab({ counts, places }: { counts: Loaded; places: Inventor
       header: t('inventory.column.started', 'Started'),
       cell: (row) => dates.dateTime(row.created_at) ?? '',
     },
-    { id: 'state', header: '', cell: (row) => <OperationStatus operation={row} short /> },
+    { id: 'state', phone: 'top-end', header: '', cell: (row) => <OperationStatus operation={row} short /> },
   ];
 
   if (counts.error) {
@@ -120,7 +120,7 @@ export function TransfersTab({
       ),
     },
     {
-      id: 'route',
+      id: 'route', phone: 'second',
       header: t('inventory.column.route', 'From → to'),
       cell: (row) => `${placeName(row.from_location_id)} → ${placeName(row.to_location_id)}`,
     },
@@ -129,13 +129,13 @@ export function TransfersTab({
       header: t('inventory.column.items', 'Items'),
       cell: (row) => <span className="font-mono tabular-nums">{row.line_count ?? 0}</span>,
     },
-    { id: 'by', header: t('inventory.column.by', 'By'), cell: (row) => <UserText>{row.created_by_name ?? '–'}</UserText> },
+    { id: 'by', phoneHide: (row) => !row.created_by_name, header: t('inventory.column.by', 'By'), cell: (row) => <UserText>{row.created_by_name ?? '–'}</UserText> },
     {
-      id: 'when',
+      id: 'when', phoneHide: (row) => !row.sent_at,
       header: t('inventory.column.sent', 'Sent'),
       cell: (row) => (row.sent_at ? (dates.dateTime(row.sent_at) ?? '') : '–'),
     },
-    { id: 'state', header: '', cell: (row) => <OperationStatus operation={row} short /> },
+    { id: 'state', phone: 'top-end', header: '', cell: (row) => <OperationStatus operation={row} short /> },
   ];
 
   if (transfers.error) {
@@ -154,7 +154,7 @@ export function TransfersTab({
       data={transfers.data ?? []}
       isLoading={transfers.loading && transfers.data === null}
       getRowId={(row) => String(row.id)}
-      onRowClick={(row) => (row.status === 'in_transit' ? onOpen(row) : undefined)}
+      onRowClick={(row) => (row.status === 'in_transit' || (row.status === 'waiting_approval' && row.nobody_can_approve) ? onOpen(row) : undefined)}
       emptyState={{
         title: t('inventory.transfers.empty', 'No transfers yet'),
         description: t('inventory.transfers.emptyHint', 'Move stock between places with Transfer.'),

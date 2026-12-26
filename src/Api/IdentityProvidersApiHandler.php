@@ -11,6 +11,7 @@ use Whity\Core\Identity\ProviderBrand;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Security\EncryptedSecretStore;
+use Whity\Core\Security\SecretAddress;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
 
@@ -212,6 +213,14 @@ final class IdentityProvidersApiHandler
         $lengthError = $this->lengthViolation($data);
         if ($lengthError !== null) {
             return Response::error($lengthError, 422);
+        }
+
+        // The stored secret belongs to the address it was typed for, and is sent
+        // to whatever address the provider has.
+        $current = $this->repo->findById($id, $tenantId);
+        if ($current !== null && ($current['has_secret'] ?? false) === true && ($data['client_secret_encrypted'] ?? null) === null
+            && SecretAddress::moved($current, array_intersect_key($data, ['issuer' => true, 'discovery_url' => true]))) {
+            return SecretAddress::askAgain('Enter the client secret again to change the provider\'s address.', 'client_secret');
         }
 
         try {

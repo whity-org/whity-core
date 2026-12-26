@@ -74,6 +74,8 @@ export interface DatePickerProps {
    */
   className?: string
   id?: string
+  /** The ids of what describes the field, such as its help and its error. */
+  describedBy?: string
   name?: string
   /**
    * The language the field and the calendar are written in (a BCP 47 tag, for
@@ -101,23 +103,13 @@ function parseDateValue(val?: Date | string): Date | null {
   return isNaN(parsed.getTime()) ? null : parsed
 }
 
-/**
- * Bare Arabic reads the Egyptian month names (ديسمبر); the app uses the
- * Levantine ones (كانون الأول, docs/design/08-arabic.md), as every other date
- * on the screen does (WHIT-1536). A region the reader chose is kept.
- */
-export function pickerLocale(locale: string): string {
-  const base = locale.split("-u-")[0]
-  return base === "ar" ? "ar-JO" : locale
-}
-
 function formatDate(date: Date, locale?: string): string {
   if (!locale || locale.startsWith("en")) {
     const m = MONTH_NAMES[date.getMonth()].slice(0, 3)
     return `${m} ${date.getDate()}, ${date.getFullYear()}`
   }
   // @date-display-ignore: the picker's own field and calendar in the interface language (Western digits); the chosen day is handed back as a Date, not displayed as a record timestamp.
-  return new Intl.DateTimeFormat(pickerLocale(locale), {
+  return new Intl.DateTimeFormat(locale, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -128,7 +120,7 @@ function formatDate(date: Date, locale?: string): string {
 function formatMonthYear(year: number, month: number, locale?: string): string {
   if (!locale || locale.startsWith("en")) return `${MONTH_NAMES[month]} ${year}`
   // @date-display-ignore: the picker's own field and calendar in the interface language (Western digits); the chosen day is handed back as a Date, not displayed as a record timestamp.
-  return new Intl.DateTimeFormat(pickerLocale(locale), { month: "long", year: "numeric", numberingSystem: "latn" }).format(
+  return new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", numberingSystem: "latn" }).format(
     new Date(year, month, 1)
   )
 }
@@ -137,7 +129,7 @@ function formatMonthYear(year: number, month: number, locale?: string): string {
 function dayNames(locale?: string): string[] {
   if (!locale || locale.startsWith("en")) return DAY_NAMES
   // @date-display-ignore: the picker's own field and calendar in the interface language (Western digits); the chosen day is handed back as a Date, not displayed as a record timestamp.
-  const format = new Intl.DateTimeFormat(pickerLocale(locale), { weekday: "narrow" })
+  const format = new Intl.DateTimeFormat(locale, { weekday: "narrow" })
   return Array.from({ length: 7 }, (_, i) => format.format(new Date(2023, 0, 1 + i)))
 }
 
@@ -171,6 +163,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
       clearable = true,
       className,
       id,
+      describedBy,
       name,
       locale,
     },
@@ -236,6 +229,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
           <button
             type="button"
             id={id}
+            aria-describedby={describedBy}
             data-slot="date-picker-trigger"
             disabled={disabled}
             className={cn(

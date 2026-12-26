@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Mcp\Tools;
 
 use Whity\Core\Container\HostWiredService;
+use Whity\Mcp\Tools\Discovery\DiscoveryTools;
 
 /**
  * The hand-authored MCP tools plugins contribute (SDK 1.43,
@@ -72,8 +73,11 @@ final class AuthoredToolRegistry implements HostWiredService
      */
     private array $suppressedPlugins = [];
 
-    /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int}> */
+    /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int, everydayWords: list<string>}> */
     private array $toolsets = [];
+
+    /** @var array<string, true> plugin name => one of its toolsets declared `writesNeedApproval` */
+    private array $recordsNeedApproval = [];
 
     /** @var list<string> */
     private array $warnings = [];
@@ -269,9 +273,10 @@ final class AuthoredToolRegistry implements HostWiredService
      * Returns the reasons any were refused, for the caller to log.
      *
      * @param array<mixed> $declarations
+     * @param string|null  $pluginName   The name its record types are registered under.
      * @return list<string>
      */
-    public function registerToolsets(array $declarations, string $pluginKey): array
+    public function registerToolsets(array $declarations, string $pluginKey, ?string $pluginName = null): array
     {
         $root    = CoreToolsets::pluginToolsetIdForClass($pluginKey);
         $refused = [];
@@ -286,6 +291,9 @@ final class AuthoredToolRegistry implements HostWiredService
             $summary  = $declaration['description'] ?? null;
             if (!is_string($relative) || !ToolSurface::isToolsetId($id)) {
                 $refused[] = 'toolset id ' . json_encode($relative) . ' is malformed';
+            } elseif (isset($this->toolsets[$id]) && $this->toolsets[$id]['plugin'] !== $pluginKey) {
+                // Two namespaces can end in the same name; the area stays with the plugin that has it.
+                $refused[] = "toolset '{$id}' belongs to another plugin";
             } elseif (!is_string($title) || trim($title) === '' || mb_strlen($title) > 40) {
                 $refused[] = "toolset '{$id}' needs a title of at most 40 characters";
             } elseif (!is_string($summary) || trim($summary) === '' || mb_strlen($summary) > 160) {
@@ -311,7 +319,12 @@ final class AuthoredToolRegistry implements HostWiredService
                     'writesNeedApproval'  => ($declaration['writesNeedApproval'] ?? false) === true,
                     // How many operations its split lists; the rest are found with search.
                     'toolListLimit'       => self::toolListLimit($declaration['toolListLimit'] ?? null),
+                    // What people say when they need it; search matches them (SDK 1.281).
+                    'everydayWords'       => self::everydayWords($declaration['everydayWords'] ?? [], $id, $refused),
                 ];
+                if ($pluginName !== null && $this->toolsets[$id]['writesNeedApproval']) {
+                    $this->recordsNeedApproval[$pluginName] = true;
+                }
             }
         }
 
@@ -321,6 +334,40 @@ final class AuthoredToolRegistry implements HostWiredService
     /** The smallest and largest list a plugin may ask its split to serve. */
     public const MIN_TOOL_LIST_LIMIT = 10;
     public const MAX_TOOL_LIST_LIMIT = 500;
+
+    /** The most sayings a toolset may bring in one language, and the longest one. */
+    public const MAX_EVERYDAY_WORDS      = 40;
+    public const MAX_EVERYDAY_WORD_CHARS = 60;
+
+    /**
+     * A declaration's `everydayWords`, both languages in one list. A saying
+     * that can't be used is left out with a reason; the toolset stays.
+     *
+     * @param list<string> $refused
+     * @return list<string>
+     */
+    private static function everydayWords(mixed $declared, string $id, array &$refused): array
+    {
+        if (!is_array($declared) || array_diff_key($declared, ['en' => true, 'ar' => true]) !== []) {
+            $refused[] = "toolset '{$id}': everydayWords needs a list of sayings under 'en' and one under 'ar'";
+            return [];
+        }
+        $sayings = [];
+        foreach ($declared as $language => $list) {
+            if (!is_array($list) || count($list) > self::MAX_EVERYDAY_WORDS) {
+                $refused[] = "toolset '{$id}': everydayWords.{$language} needs a list of at most " . self::MAX_EVERYDAY_WORDS . ' sayings';
+                continue;
+            }
+            foreach ($list as $saying) {
+                if (!is_string($saying) || mb_strlen($saying) > self::MAX_EVERYDAY_WORD_CHARS || DiscoveryTools::terms($saying) === []) {
+                    $refused[] = "toolset '{$id}': a saying in everydayWords.{$language} is empty, too common or over " . self::MAX_EVERYDAY_WORD_CHARS . ' characters';
+                    continue;
+                }
+                $sayings[] = $saying;
+            }
+        }
+        return $sayings;
+    }
 
     /** A declared `toolListLimit`, clamped to the allowed range; null when none was declared. */
     private static function toolListLimit(mixed $declared): ?int
@@ -334,7 +381,7 @@ final class AuthoredToolRegistry implements HostWiredService
     /**
      * Every declared plugin toolset, by id.
      *
-     * @return array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int}>
+     * @return array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int, everydayWords: list<string>}>
      */
     public function toolsets(): array
     {
@@ -553,6 +600,16 @@ final class AuthoredToolRegistry implements HostWiredService
         return false;
     }
 
+    /**
+     * Whether changes to this plugin's records wait too when they come through
+     * core's own record tools, which sit in no toolset of the plugin. One area
+     * that waits is enough: core can't tell which area a record belongs to.
+     */
+    public function recordsNeedApproval(string $pluginName): bool
+    {
+        return isset($this->recordsNeedApproval[$pluginName]);
+    }
+
     public function has(string $name): bool
     {
         return isset($this->tools[$name]);
@@ -567,6 +624,7 @@ final class AuthoredToolRegistry implements HostWiredService
      *     requiredRole: ?string,
      *     requiredPermission: ?string,
      *     plugin: string,
+     *     annotations: ?array<string, bool|string>,
      *     toolset: string,
      *     visibility: string,
      *     agentPolicy: string,

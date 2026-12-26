@@ -109,13 +109,18 @@ export function PushSettings() {
       email: false,
     },
     {
+      id: 'customer-messages',
+      types: ['messages.received'],
+      label: t('settings.push.kind.customerMessages', 'New messages from customers'),
+    },
+    {
       id: 'forms-unfinished',
       types: ['form.unfinished'],
       label: t('settings.push.kind.unfinished', 'Reminders about forms you started and did not send'),
     },
     {
       id: 'documents-waiting',
-      types: ['document.routing.awaiting'],
+      types: ['document.routing.awaiting', 'document.routing.taken_back', 'document.routing.changed', 'document.routing.return_asked', 'document.routing.moved'],
       label: t('settings.push.kind.awaiting', 'Documents waiting for you'),
     },
     {

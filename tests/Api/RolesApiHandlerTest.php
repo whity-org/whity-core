@@ -422,7 +422,6 @@ class RolesApiHandlerTest extends TestCase
     {
         $visibility = $this->statement(['1' => 1]);
         $roleRow = $this->statement(['id' => 5, 'name' => 'Editor', 'description' => '']);
-        $delPerms = $this->statement();
         $resolveByName = $this->statement(false, [['id' => 9, 'name' => 'posts:delete']]);
         // #1040: one lookup of the companion map, on every grant path.
         $companionLookup = $this->statement(false, []);
@@ -439,9 +438,11 @@ class RolesApiHandlerTest extends TestCase
             $this->statement(),
             $this->statement(),
             $this->statement(),
-            $delPerms,
             $resolveByName,
             $companionLookup,
+            // What the role has now: to drop what is left out, then to add what is missing.
+            $this->statement(),
+            $this->statement(),
             $insertPerms
         );
 

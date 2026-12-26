@@ -90,11 +90,11 @@ final class InvoiceFieldProvider extends InventoryPrintFields
         'number' => ['fields.invoice.number', 'Invoice number', 'INV-2026-0042'],
         'credits_number' => ['fields.invoice.creditsNumber', 'Invoice it corrects', 'INV-2026-0040'],
         'issued_on' => ['fields.invoice.issuedOn', 'Invoice date', '6 December 2026'],
-        'issued_on_ar' => ['fields.invoice.issuedOnAr', 'Invoice date (Arabic)', '6 كانون الأول 2026'],
+        'issued_on_ar' => ['fields.invoice.issuedOnAr', 'Invoice date (Arabic)', '2026-12-06'],
         'supply_date' => ['fields.invoice.supplyDate', 'Date of supply', '5 December 2026'],
-        'supply_date_ar' => ['fields.invoice.supplyDateAr', 'Date of supply (Arabic)', '5 كانون الأول 2026'],
+        'supply_date_ar' => ['fields.invoice.supplyDateAr', 'Date of supply (Arabic)', '2026-12-05'],
         'due_date' => ['fields.invoice.dueDate', 'Due date', '5 January 2027'],
-        'due_date_ar' => ['fields.invoice.dueDateAr', 'Due date (Arabic)', '5 كانون الثاني 2027'],
+        'due_date_ar' => ['fields.invoice.dueDateAr', 'Due date (Arabic)', '2027-01-05'],
         'payment_type' => ['fields.invoice.paymentType', 'Cash or on credit', 'On credit'],
         'payment_type_ar' => ['fields.invoice.paymentTypeAr', 'Cash or on credit (Arabic)', 'ذمم'],
         'seller' => ['fields.invoice.seller', 'Seller', 'Example Bakery'],
@@ -153,8 +153,8 @@ final class InvoiceFieldProvider extends InventoryPrintFields
     public function groups(int $tenantId): array
     {
         return [
-            ['group' => $this->labels->get('fields.invoice.group', 'Invoice'), 'items' => $this->items('invoice', self::HEAD)],
-            ['group' => $this->labels->get('fields.invoice.lines', 'Invoice lines'), 'items' => $this->items('invoice', self::LINES)],
+            ['group' => $this->labels->get('fields.invoice.group', 'Invoice'), 'items' => $this->items('invoice', self::HEAD, $tenantId)],
+            ['group' => $this->labels->get('fields.invoice.lines', 'Invoice lines'), 'items' => $this->items('invoice', self::LINES, $tenantId)],
         ];
     }
 
@@ -192,17 +192,18 @@ final class InvoiceFieldProvider extends InventoryPrintFields
         $accepted = $i['einvoice_status'] === 'accepted';
         $discount = (int) $i['discount_minor'];
 
+        $months = $this->arabicMonths($tenantId);
         $values = [
             'invoice.kind' => $kind,
             'invoice.kind_ar' => $kindAr,
             'invoice.number' => $number,
             'invoice.credits_number' => self::text($i['credits_number']),
             'invoice.issued_on' => self::date($i['issue_date']),
-            'invoice.issued_on_ar' => self::date($i['issue_date'], 'ar'),
+            'invoice.issued_on_ar' => self::date($i['issue_date'], $months),
             'invoice.supply_date' => self::date($i['supply_date']),
-            'invoice.supply_date_ar' => self::date($i['supply_date'], 'ar'),
+            'invoice.supply_date_ar' => self::date($i['supply_date'], $months),
             'invoice.due_date' => $credit ? null : self::date($i['due_date']),
-            'invoice.due_date_ar' => $credit ? null : self::date($i['due_date'], 'ar'),
+            'invoice.due_date_ar' => $credit ? null : self::date($i['due_date'], $months),
             'invoice.payment_type' => $credit ? null : ($cash ? 'Cash' : 'On credit'),
             'invoice.payment_type_ar' => $credit ? null : ($cash ? 'نقدي' : 'ذمم'),
             'invoice.seller' => $seller['name'],

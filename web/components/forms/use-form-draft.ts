@@ -5,10 +5,13 @@
  * device (migration 210, F.2).
  *
  * A draft is a convenience. Nothing here can stop somebody sending the form: a save
- * that fails says so and tries again on their next change.
+ * that fails says so and is tried again by itself: the site may be away for a minute
+ * while it is updated, and somebody who has stopped typing makes no next change (WHIT-1958).
  *
- * Answers an earlier version kept in this browser move across once, then leave it:
- * a shared computer shouldn't hold them.
+ * With a submission's id, what is kept is that person's changes to a submission that
+ * was sent back to them (WHIT-2110). Two open pages can't overwrite each other then:
+ * the server refuses the one that is behind, and `behind` says so until the person
+ * chooses. Nothing is kept in the browser: a shared computer shouldn't hold it.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,6 +21,9 @@ import type { SuggestedMarks } from '@/components/forms/suggestions';
 
 /** A pause after typing before the save, so each keystroke isn't a request. */
 export const DRAFT_SAVE_DELAY_MS = 1500;
+
+/** How long to wait before saving again after each failure in a row; the last one repeats. */
+export const DRAFT_RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000];
 
 type Answers = Record<string, Answer>;
 
@@ -38,45 +44,114 @@ export interface LoadedDraft {
 }
 
 /** The draft as the server answers it. */
-type StoredDraft = { data?: unknown; suggested?: SuggestedMarks; step?: unknown; files?: unknown; updated_at?: string };
+type StoredDraft = { data?: unknown; suggested?: SuggestedMarks; step?: unknown; files?: unknown; updated_at?: string; version?: string };
 
-export function useFormDraft(id: string) {
+/** Why this page may not save: another one saved since, or the submission was sent or withdrawn there. */
+export type Behind = 'changed_elsewhere' | 'not_sent_back';
+
+/** The reason in a refusal, when it is one of those. */
+export function behindReason(status: number, error: unknown): Behind | null {
+  const reason = (error as { details?: { reason?: string } } | undefined)?.details?.reason;
+
+  return status === 409 && (reason === 'changed_elsewhere' || reason === 'not_sent_back') ? reason : null;
+}
+
+export function useFormDraft(id: string, submissionId: number | null = null) {
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const waiting = useRef<{ data: Answers; step: number; suggested?: SuggestedMarks } | null>(null);
   const inFlight = useRef<Promise<void> | null>(null);
   const paused = useRef(false);
+  const failures = useRef(0);
+  /** The form this page is open on, or null once it is left. */
+  const openOn = useRef<string | null>(null);
+  const sendAgain = useRef<() => void>(() => undefined);
+  const [behind, setBehindShown] = useState<Behind | null>(null);
+  const behindNow = useRef<Behind | null>(null);
+  const setBehind = useCallback((why: Behind | null) => {
+    behindNow.current = why;
+    setBehindShown(why);
+  }, []);
+  /** This open page, and the version of the changes it last read or saved. */
+  const page = useRef('');
+  const seen = useRef<string | null>(null);
+  const place = useCallback(() => {
+    if (page.current === '') page.current = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('');
+
+    return { page: page.current, ...(seen.current !== null ? { seen: seen.current } : {}) };
+  }, []);
 
   const clearTimer = useCallback(() => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
   }, []);
 
+  /** Keeps what failed to save, unless they have changed something since, and tries it again. */
+  const retry = useCallback((body: NonNullable<typeof waiting.current>, worthIt: boolean) => {
+    setRetrying(worthIt);
+    if (!worthIt || openOn.current !== id) return;
+    const wait = DRAFT_RETRY_DELAYS_MS[Math.min(failures.current, DRAFT_RETRY_DELAYS_MS.length - 1)];
+    failures.current += 1;
+    // Newer answers are waiting, with a save of their own on the way.
+    if (waiting.current !== null) return;
+    waiting.current = body;
+    if (!paused.current) timer.current = setTimeout(() => sendAgain.current(), wait);
+  }, [id]);
+
   const send = useCallback(
     (keepalive = false): Promise<void> => {
       clearTimer();
       const body = waiting.current;
-      if (body === null || paused.current) return Promise.resolve();
+      if (body === null || paused.current || behindNow.current !== null) return Promise.resolve();
       waiting.current = null;
 
       const run = (inFlight.current ?? Promise.resolve())
-        .then(() =>
-          api.PUT('/api/v1/me/forms/{id}/draft', {
-            params: { path: { id: id as never } },
+        .then(async () => {
+          if (submissionId === null) {
+            return api.PUT('/api/v1/me/forms/{id}/draft', {
+              params: { path: { id: id as never } },
+              keepalive,
+              headers: { Accept: 'application/json' },
+              body: body as never,
+            });
+          }
+          const saved = await api.PUT('/api/v1/me/form-submissions/{id}/changes', {
+            params: { path: { id: submissionId } },
             keepalive,
             headers: { Accept: 'application/json' },
-            body: body as never,
-          })
-        )
-        .then(({ response }) => {
+            body: { data: body.data, step: body.step, ...place() },
+          });
+          if (saved.response.ok) seen.current = saved.data?.data.version ?? seen.current;
+
+          return saved;
+        })
+        .then(({ response, error }) => {
+          const why = submissionId === null ? null : behindReason(response.status, error);
+          if (why !== null) {
+            // Kept here, for when they choose to go on with what is on this page.
+            waiting.current ??= body;
+            setFailed(false);
+            setRetrying(false);
+            setBehind(why);
+            return;
+          }
           setFailed(!response.ok);
           if (response.ok) {
+            failures.current = 0;
+            setRetrying(false);
             setSavedAt(new Date().toISOString());
+            return;
           }
+          // The server's own "no" stays a no; anything else may pass by itself.
+          retry(body, response.status >= 500 || response.status === 429);
         })
-        .catch(() => setFailed(true))
+        .catch(() => {
+          setFailed(true);
+          retry(body, true);
+        })
         .finally(() => {
           if (inFlight.current === run) inFlight.current = null;
         });
@@ -84,24 +159,37 @@ export function useFormDraft(id: string) {
 
       return run;
     },
-    [clearTimer, id]
+    [clearTimer, id, place, retry, setBehind, submissionId]
   );
+  useEffect(() => {
+    sendAgain.current = () => void send();
+  }, [send]);
 
   // Leaving within the pause after typing still keeps what they typed.
-  useEffect(() => () => void send(true), [send]);
+  useEffect(() => {
+    openOn.current = id;
+
+    return () => {
+      void send(true);
+      openOn.current = null;
+    };
+  }, [id, send]);
 
   /** What they had, or null when this is a fresh start. */
   const load = useCallback(async (): Promise<LoadedDraft | null> => {
     let server: StoredDraft | null = null;
     try {
-      const { data, response } = await api.GET('/api/v1/me/forms/{id}/draft', {
-        params: { path: { id: id as never } },
-        headers: { Accept: 'application/json' },
-      });
+      const { data, response } =
+        submissionId === null
+          ? await api.GET('/api/v1/me/forms/{id}/draft', { params: { path: { id: id as never } }, headers: { Accept: 'application/json' } })
+          : await api.GET('/api/v1/me/form-submissions/{id}/changes', { params: { path: { id: submissionId } }, headers: { Accept: 'application/json' } });
       if (response.ok) {
         const body = (data ?? {}) as { data?: StoredDraft | null };
         server = body.data ?? null;
       }
+      // Whatever is kept there and could not be read must not be written over unseen:
+      // `seen` stays empty, and the server refuses the first save.
+      seen.current = server?.version ?? null;
     } catch {
       // A form with no draft is still a form.
     }
@@ -122,7 +210,7 @@ export function useFormDraft(id: string) {
     }
 
     return null;
-  }, [id]);
+  }, [id, submissionId]);
 
   const schedule = useCallback(
     (data: Answers, step: number, marks: SuggestedMarks = {}) => {
@@ -139,6 +227,7 @@ export function useFormDraft(id: string) {
     clearTimer();
     paused.current = true;
     await inFlight.current;
+    clearTimer();
   }, [clearTimer]);
 
   /** The send was refused, so they are still working on it. */
@@ -146,6 +235,24 @@ export function useFormDraft(id: string) {
     paused.current = false;
     if (waiting.current !== null) void send();
   }, [send]);
+
+  /** The other page's changes are read instead: what waits here goes, and saving starts again. */
+  const takeTheirs = useCallback(() => {
+    clearTimer();
+    waiting.current = null;
+    paused.current = false;
+    setBehind(null);
+  }, [clearTimer, setBehind]);
+
+  /** Go on with what is on this page, over what the other one saved. */
+  const keepMine = useCallback(async () => {
+    const mine = waiting.current;
+    await load();
+    waiting.current ??= mine;
+    paused.current = false;
+    setBehind(null);
+    await send();
+  }, [load, send, setBehind]);
 
   /** The server has the answers and has dropped its draft. */
   const forget = useCallback(() => {
@@ -159,15 +266,32 @@ export function useFormDraft(id: string) {
     clearTimer();
     waiting.current = null;
     await inFlight.current;
+    clearTimer();
+    waiting.current = null;
     setSavedAt(null);
     setFailed(false);
-    await api
-      .DELETE('/api/v1/me/forms/{id}/draft', {
-        params: { path: { id: id as never } },
+    if (submissionId === null) {
+      await api
+        .DELETE('/api/v1/me/forms/{id}/draft', {
+          params: { path: { id: id as never } },
+          headers: { Accept: 'application/json' },
+        })
+        .catch(() => undefined);
+      return;
+    }
+    const gone = await api
+      .DELETE('/api/v1/me/form-submissions/{id}/changes', {
+        params: { path: { id: submissionId }, query: place() },
         headers: { Accept: 'application/json' },
       })
-      .catch(() => undefined);
-  }, [clearTimer, id]);
+      .catch(() => null);
+    if (gone === null || !gone.response.ok) {
+      setBehind(gone === null ? null : behindReason(gone.response.status, gone.error));
+      setFailed(true);
+      return;
+    }
+    seen.current = null;
+  }, [clearTimer, id, place, setBehind, submissionId]);
 
-  return { savedAt, failed, load, schedule, pause, resume, forget, discard };
+  return { savedAt, failed, retrying, behind, setBehind, place, load, schedule, pause, resume, takeTheirs, keepMine, forget, discard };
 }

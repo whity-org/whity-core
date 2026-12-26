@@ -260,19 +260,19 @@ export default function UserGroupsPage() {
       cell: (group) => <span className="font-medium">{group.name}</span>,
     },
     {
-      accessorKey: 'ruleLabel',
+      accessorKey: 'ruleLabel', phone: 'second',
       header: t('userGroups.table.rule', 'Defined as'),
       enableSorting: true,
     },
     {
-      accessorKey: 'description',
+      accessorKey: 'description', phoneHide: (group) => !group.description,
       header: t('userGroups.table.description', 'Description'),
       cell: (group) => (
         <span className="text-muted-foreground">{group.description ?? '—'}</span>
       ),
     },
     {
-      id: 'now',
+      id: 'now', phoneHide: (group) => usage.data?.get(group.id)?.now == null,
       header: t('userGroups.table.now', 'Now'),
       cell: (group) => {
         const now = usage.data?.get(group.id)?.now;
@@ -281,7 +281,7 @@ export default function UserGroupsPage() {
       },
     },
     {
-      id: 'usedIn',
+      id: 'usedIn', phoneHide: (group) => !usage.data?.get(group.id)?.route_templates?.length,
       header: t('userGroups.table.usedIn', 'Used in'),
       cell: (group) => {
         const templates = usage.data?.get(group.id)?.route_templates;

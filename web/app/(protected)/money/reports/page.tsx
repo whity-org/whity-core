@@ -35,7 +35,7 @@ import { NoAccess } from '@/components/no-access';
 import { DatePicker } from '@/components/ui/date-picker';
 import { UserText } from '@/components/ui/user-text';
 import { MoneyTabs } from '@/components/money/money-tabs';
-import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
+import { FigureCell, phoneBody, phoneHead, phoneName, phonePair, phonePairName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { Code, DateRange, accountName, thisMonth } from '@/components/money/ledger-bits';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
@@ -176,7 +176,7 @@ function DatesButton({ text, children }: { text: string | null; children: ReactN
     <Popover>
       <PopoverTrigger className={CHOICE_BUTTON} aria-label={text === null ? name : `${name}: ${text}`} data-testid="report-dates">
         <Icon name="calendar" size={16} />
-        <span className="truncate">{text ?? name}</span>
+        <span className="truncate max-sm:whitespace-normal max-sm:text-start">{text ?? name}</span>
         <Icon name="chevron-down" size={16} />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto max-w-[calc(100vw-2rem)]">
@@ -610,8 +610,8 @@ function TotalLine({
 }
 
 /** On a phone the amount stands beside the name, or under it when the two don't fit: both stay whole. */
-const ROW = 'h-12 max-sm:flex max-sm:h-auto max-sm:flex-wrap max-sm:items-center';
-const NAME = 'px-4 max-sm:min-w-[45%] max-sm:flex-1 max-sm:break-words';
+const ROW = `h-12 ${phonePair}`;
+const NAME = `px-4 ${phonePairName}`;
 
 /**
  * The amount, what it is compared with, and the change. A phone has room for one

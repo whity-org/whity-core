@@ -8,6 +8,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Document\RouteTemplate\RouteTemplateInstantiation;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\Routing\RouteQuorum;
 use Whity\Core\Document\Routing\RoutingRuleRegistry;
 use Whity\Core\Notification\NotificationDispatcher;
@@ -62,7 +63,7 @@ final class OperationRoutes implements OperationApprovals
         ) as $row) {
             $people[] = (int) $row['profile_id'];
         }
-        $what = ((string) $operation['kind'] === 'count' ? 'Stock count ' : 'Stock adjustment ') . (string) $operation['number'];
+        $what = OperationRouteSubject::nameFor((string) $operation['kind']) . ' ' . (string) $operation['number'];
         foreach (array_values(array_unique($people)) as $profileId) {
             try {
                 $this->notifications->dispatch($tenantId, $profileId, self::TYPE_NOBODY_CAN_APPROVE, [
@@ -94,12 +95,12 @@ final class OperationRoutes implements OperationApprovals
         };
         $templateId = (int) (($this->settings)($tenantId)[$key] ?? 0);
         $template = $templateId > 0 ? $this->templates->findById($templateId, $tenantId) : null;
-        $title = match ($kind) {
-            'count' => 'Stock count ',
-            'purchase' => 'Purchase order ',
-            default => 'Stock adjustment ',
-        } . (string) $operation['number'];
+        $title = ($kind === 'purchase' ? 'Purchase order' : OperationRouteSubject::nameFor($kind)) . ' ' . (string) $operation['number'];
         if ($template === null && $kind === 'purchase') {
+            if ($templateId > 0) {
+                // Chosen but no longer there is not "none chosen", as for quotes.
+                throw new InventoryRejectedException('The approval route chosen in the settings no longer exists. Choose another one, or none, and try again.', 409, ['code' => 'route_gone']);
+            }
             // A purchase order travels only the route the workspace chose; with
             // none, the person sending it confirms it directly (IV.12, IV.19).
             return null;
@@ -118,23 +119,32 @@ final class OperationRoutes implements OperationApprovals
             $steps = [[
                 'rule_kind' => RoutingRuleRegistry::KIND_EXPLICIT,
                 'rule_config' => ['profile_ids' => $deciders],
-                'label' => $kind === 'count' ? 'Approve the count differences' : 'Approve the stock adjustment',
+                'label' => match ($kind) {
+                    'count' => 'Approve the count differences',
+                    'transfer' => 'Approve what is missing from the transfer',
+                    default => 'Approve the stock adjustment',
+                },
                 'decision' => true,
                 'decision_quorum' => RouteQuorum::FIRST,
             ]];
         }
 
-        $issued = $this->router->issueOnSubject(
-            $tenantId,
-            $actor,
-            $kind === 'purchase' ? OrderRouteSubject::PURCHASE_ORDER : OperationRouteSubject::typeFor($kind),
-            (int) $operation['id'],
-            null,
-            $title,
-            $steps,
-            $template !== null ? (int) $template['id'] : null,
-            $template !== null ? (string) $template['name'] : null,
-        );
+        try {
+            $issued = $this->router->issueOnSubject(
+                $tenantId,
+                $actor,
+                $kind === 'purchase' ? OrderRouteSubject::PURCHASE_ORDER : OperationRouteSubject::typeFor($kind),
+                (int) $operation['id'],
+                null,
+                $title,
+                $steps,
+                $template !== null ? (int) $template['id'] : null,
+                $template !== null ? (string) $template['name'] : null,
+            );
+        } catch (RoutingRejectedException $e) {
+            // Said to whoever sends it, who can then ask for somebody to be put there (WHIT-1373).
+            throw new InventoryRejectedException($e->clientMessage, 422, $e->nobodyAt === null ? [] : ['code' => 'nobody_at_step', 'step' => $e->nobodyAt]);
+        }
 
         return (int) $issued['route']['id'];
     }

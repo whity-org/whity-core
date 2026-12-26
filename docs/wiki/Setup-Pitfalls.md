@@ -44,6 +44,9 @@ cannot be recovered.
 **Never add `-v` to `docker compose down` unless you mean to wipe everything.** It deletes the
 database volume and the stored files. Take a backup first ([Backups and Restore](Backups-and-Restore.md)).
 
+**Every page fails some time after the database password was changed.**
+The containers still have the old one. See [Changing the database password](DEPLOYMENT_GUIDE.md#changing-the-database-password).
+
 **On Windows, scheduled jobs (backups, deploys) don't run after a reboot.**
 Docker Desktop only starts once someone signs in to Windows. Sign in after a restart, or run
 Docker as a service.
@@ -52,7 +55,10 @@ Docker as a service.
 
 **Domain events are never delivered (notifications, follow-ups stay pending).**
 Run an events relay next to the queue worker: `php bin/whity-cli events:relay`. It exists only
-in `bin/whity-cli`; `public/index.php` has no such command.
+in `bin/whity-cli`; `public/index.php` has no such command. It ends by itself about every half hour,
+without an error, so that it gets a new database connection, and so do the queue worker and the
+scheduler. Whatever runs them must start them again each time: `restart: unless-stopped` in Docker
+Compose, not `on-failure`. The compose files of Whity do this already.
 
 **Documents finished in the background have no verification QR, or links in emails are relative.**
 The workers have no `APP_URL`. Give every worker the same `APP_URL` as the app (for example under
@@ -64,8 +70,9 @@ SSO callback is relative and the identity provider answers `invalid_request`.
 ## Upgrading
 
 **Arabic (or any other language) labels are missing after an upgrade.**
-`migrate run` does not load new labels. After every upgrade run
-`php bin/whity-cli i18n:sync --all`. See [Internationalization](Internationalization.md).
+`migrate run` loads the release's new labels in every language. If it printed "Translations
+weren't loaded", run `php bin/whity-cli i18n:sync --all`. A running app reads labels when it
+starts, so restart it afterwards. See [Internationalization](Internationalization.md).
 
 **Run migrations from the new image before restarting the app.**
 Use a one-off container of the new image (for example

@@ -84,7 +84,28 @@ final class SendNotificationDeliveryJob implements JobInterface
             locale: isset($payload['locale']) ? (string) $payload['locale'] : null,
         );
 
-        $result = $transport->send($message);
+        // Noted before it goes out: a run that was cut off here may have sent it,
+        // so it isn't sent a second time.
+        if (!$this->repo->startDelivery($tenantId, $deliveryId)) {
+            $delivery = $this->repo->findDelivery($tenantId, $deliveryId);
+            if ($delivery !== null) {
+                if ($delivery['status'] === 'sent') {
+                    return ['status' => 'sent', 'channel' => $channel];
+                }
+                $this->repo->markDeliveryFailed($deliveryId, 'cut off while sending');
+                $this->auditOutcome('failed', $tenantId, $deliveryId, $payload, ['reason' => 'cut_off']);
+
+                return ['status' => 'failed', 'reason' => 'cut_off', 'channel' => $channel];
+            }
+        }
+
+        try {
+            $result = $transport->send($message);
+        } catch (\Throwable $e) {
+            // It ended, with an answer of sorts: the queue may try again.
+            $this->repo->markDeliveryFailed($deliveryId, 'the channel failed: ' . $e::class);
+            throw $e;
+        }
 
         if ($result->success) {
             $this->repo->markDeliverySent($deliveryId, $result->providerId);

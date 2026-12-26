@@ -3,7 +3,8 @@
 /**
  * Receiving a transfer on the way (WHIT-1233, register IV.16): each line
  * arrives in full unless the person says less; what didn't arrive is written
- * off as lost on the way. Cancelling sends it back to where it left.
+ * off as lost on the way, after approval when it is worth more than the
+ * workspace's value. Cancelling sends it back to where it left.
  */
 
 import { useState } from 'react';
@@ -78,7 +79,7 @@ export function ReceiveTransferDialog({
           {lines.map((line) => (
             <li key={line.id} className="flex items-center gap-3 px-3 py-2">
               <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-medium">{nameIn(line.item_names, line.item_name, language)}</div>
+                <div className="truncate text-sm font-medium max-sm:whitespace-normal">{nameIn(line.item_names, line.item_name, language)}</div>
                 <div className="text-xs text-muted-foreground">
                   {t('inventory.receive.sent', 'Sent')}{' '}
                   <bdi dir="ltr" className="font-mono">

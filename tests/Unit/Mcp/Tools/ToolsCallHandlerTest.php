@@ -313,7 +313,7 @@ final class ToolsCallHandlerTest extends TestCase
 
         $db = new \PDO('sqlite::memory:', null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
         $db->exec('CREATE TABLE mcp_connected_apps (id INTEGER PRIMARY KEY, tenant_id INT, profile_id INT, app_key TEXT, name TEXT, kind TEXT, address TEXT,
-                   first_used_at TEXT, last_used_at TEXT, revoked_at TEXT, UNIQUE (tenant_id, profile_id, app_key))');
+                   first_used_at TEXT, last_used_at TEXT, revoked_at TEXT, revoked_by TEXT, refused_at TEXT, UNIQUE (tenant_id, profile_id, app_key))');
         $apps = new ConnectedApps($db);
         $apps->admit(new McpPrincipal(self::USER_ID, self::USER_ID, self::TENANT_ID, 'user', ['tools:call'], 'jti-abc'), 'Claude', null);
         $handler = new ToolsCallHandler($this->toolDeriver, $this->router, $this->roleChecker, $this->tokenValidator, connectedApps: $apps);
@@ -609,7 +609,7 @@ final class ToolsCallHandlerTest extends TestCase
         ($handler)(['name' => 'get_api_things', 'arguments' => []], self::BEARER);
     }
 
-    public function testAuditLog_stripsForbiddenKeys_fromArgsSummary(): void
+    public function testAuditLog_keepsWhichFieldsWereSent_neverTheirValues(): void
     {
         $recorded = [];
         /** @var MockObject&AuditLoggerInterface $audit */
@@ -628,12 +628,15 @@ final class ToolsCallHandlerTest extends TestCase
             auditLogger: $audit,
         );
 
-        ($handler)(['name' => 'post_api_things', 'arguments' => ['name' => 'Widget', 'password' => 'secret123']], self::BEARER);
+        ($handler)(['name' => 'post_api_things', 'arguments' => ['id' => 5, 'name' => 'made-up', 'password' => 'made-up', 'credentials' => 'made-up', 'made-up@example.test' => 1, 'config' => ['api_key' => 'made-up', 'host' => 'mail.example.test']]], self::BEARER);
 
         self::assertCount(1, $recorded);
-        $args = $recorded[0]['opts']['metadata']['args'] ?? [];
-        self::assertArrayNotHasKey('password', $args);
-        self::assertArrayHasKey('name', $args);
+        self::assertStringNotContainsString('made-up', (string) json_encode($recorded));
+        $kept = $recorded[0]['opts']['metadata'];
+        self::assertSame('post_api_things', $kept['tool']);
+        self::assertSame(5, $kept['record']);
+        self::assertSame(['name'], $kept['fields'], 'only what the operation declares');
+        self::assertSame(5, $kept['other_fields'], 'the rest is counted: a made-up name is the caller\'s text');
     }
 
     public function testAuditContext_setsActorUserId_afterTokenValidation(): void
@@ -673,6 +676,33 @@ final class ToolsCallHandlerTest extends TestCase
         $result  = ($handler)(['name' => 'get_api_throws', 'arguments' => []], self::BEARER);
 
         self::assertTrue($result['isError']);
+    }
+
+    /** WHIT-2049: an app that reads `outcome: unknown` doesn't repeat the call by itself. */
+    public function testAToolTheDatabaseStoppedAfterASaveSaysTheOutcomeIsUnknown(): void
+    {
+        foreach ([true, false] as $caught) {
+            $router = new Router('');
+            $router->registerUnversioned('POST', '/api/stops', static function () use ($caught): Response {
+                \Whity\Core\Http\Outcome::done();
+                $e = new \PDOException('stopped');
+                $e->errorInfo = ['57014', 7, 'stopped'];
+                \Whity\Database\QueryLimits::note($e, new \Whity\Database\QueryLimits(25_000, 5_000));
+                if ($caught) {
+                    return Response::error('Database error', 500);
+                }
+                throw $e;
+            });
+            $deriver = new ToolDeriver([['method' => 'POST', 'path' => '/api/stops', 'schema' => ['summary' => 'Stops', 'mcp' => true]]]);
+            $handler = new ToolsCallHandler($deriver, $router, $this->roleChecker, $this->tokenValidator);
+
+            $result = ($handler)(['name' => 'post_api_stops', 'arguments' => []], self::BEARER);
+
+            self::assertTrue($result['isError']);
+            self::assertStringContainsString('Check whether it was saved', $result['content'][0]['text']);
+            self::assertStringContainsString('"outcome":"unknown"', $result['content'][0]['text']);
+            \Whity\Database\QueryLimits::takeStopped();
+        }
     }
 
     public function testUnknownTool_doesNotRecordAuditLog(): void

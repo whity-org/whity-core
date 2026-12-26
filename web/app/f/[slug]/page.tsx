@@ -9,8 +9,9 @@
  * person sees.
  *
  * IT IS DELIBERATELY OUTSIDE `(protected)`. The whole point is that the reader
- * has no account, so nothing here may touch the auth context or any chrome that
- * assumes a session. It sits beside `login` and `verify/[token]` — the other
+ * has no account, so nothing here may need a session. A form that asks for a
+ * sign-in only looks whether this browser already has one (`signed-in-start.tsx`).
+ * It sits beside `login` and `verify/[token]` — the other
  * pages a stranger can open.
  *
  * IT ASKS FOR NOTHING IT DOES NOT NEED. No name, no email, no "who are you";
@@ -28,7 +29,7 @@ import { use, useCallback, useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Button } from '@whity/ui/button';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import type { FormBannerValue } from '@whity/features/forms';
+import { useUsualAnswer, type FormBannerValue } from '@whity/features/forms';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
@@ -38,7 +39,7 @@ import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-c
 import { formSignInHref, joinHref, MY_SUBMISSIONS_PATH, readJoinSlug } from '@/lib/form-return';
 import { openPage } from '@/lib/open-page';
 import { useDirection } from '@/lib/direction-context';
-import { useDateDisplay } from '@whity/features/datetime';
+import { ArabicMonthsProvider, readArabicMonths, useDateDisplay, type ArabicMonths } from '@whity/features/datetime';
 import { LanguageSwitcher, useCurrentLanguage, useTranslation } from '@whity/features/i18n';
 import { TurnstileWidget } from '@/components/auth/turnstile-widget';
 import { useThemeMode } from '@/lib/theme-mode-context';
@@ -49,6 +50,7 @@ import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec
 import { FormHeading } from '@/components/forms/form-heading';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { WHITY_ID_ADDRESSES_HREF } from '@/components/sso-login-buttons';
+import { SignedInStartPanel, useSignedInStart } from '@/components/forms/signed-in-start';
 import { DomainSentence, domainList } from '@/components/auth/domain-sentence';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { useGuidedTest } from '@/components/forms/use-guided-test';
@@ -68,6 +70,8 @@ interface PublicForm {
   fields: FillableField[];
   sections: FormSectionSpec[];
   accepts_submissions: boolean;
+  /** WHIT-1970: how many working days an answer usually takes; null when the office has not said. */
+  usual_answer_days?: number | null;
   opens_at: string | null;
   closes_at: string | null;
   /** WHIT-920: the visitor signs in and fills it in at /forms/{form_id}, under their own name. */
@@ -75,6 +79,8 @@ interface PublicForm {
   form_id?: number | null;
   /** WHIT-932: false when the workspace's plan removes "Built on Whity". */
   built_on_whity?: boolean;
+  /** WHIT-1837: which Arabic month names the workspace's country uses. */
+  arabic_months?: string;
   /** WHIT-1688: the guided way (beta) is offered. */
   guided_mode?: boolean;
   /** WHIT-1707: the server says which version this visitor gets. */
@@ -135,15 +141,27 @@ function signInHref(slug: string, formId: number, join: string | null, choose = 
 /** Refusals another account can get past: trying again lets the person pick or add one. */
 const PICK_ANOTHER: readonly SsoOutcome[] = ['domain', 'refused', 'email_unverified'];
 
+/** The form names its workspace's Arabic months (WHIT-1837): on a shared address the page can't know them. */
 export default function PublicFormPage({ params }: { params: Promise<{ slug: string }> }) {
+  const [months, setMonths] = useState<ArabicMonths | undefined>(undefined);
+
+  return (
+    <ArabicMonthsProvider months={months}>
+      <PublicFormScreen params={params} onMonths={setMonths} />
+    </ArabicMonthsProvider>
+  );
+}
+
+function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string }>; onMonths: (months: ArabicMonths) => void }) {
   const { slug } = use(params);
   const { dir } = useDirection();
   const preferArabic = dir === 'rtl';
   // Safe with no provider above it — the hook is documented as non-throwing and
   // falls back to "dates are shown", which is what a page a stranger opens has
-  // always done. Nothing here reads a session.
+  // always done.
   const { dateTime } = useDateDisplay();
   const t = useTranslation('forms');
+  const usual = useUsualAnswer();
   const refusalMessage = useRefusalMessage();
 
   const [form, setForm] = useState<PublicForm | null>(null);
@@ -174,6 +192,13 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
   const [kiosk, setKiosk] = useState(false);
   // WHIT-1617: signed in by a code, with something already sent from this form.
   const [hasSent, setHasSent] = useState(false);
+  // Still signed in here, so no new code. Not at the desk's tablet, which many
+  // people use, nor right after a sign-in that was refused.
+  const returning = useSignedInStart(
+    form?.sign_in_required === true && form.accepts_submissions && typeof form.form_id === 'number' && !kiosk && ssoOutcome === null
+      ? form.form_id
+      : null
+  );
   const guidedTest = useGuidedTest(async (report, keepalive) => {
     const { data, response } = await api.POST('/api/v1/public/forms/{slug}/guided-test', {
       params: { path: { slug } },
@@ -217,6 +242,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
           await askVersion();
           if (cancelled) return;
         }
+        if (body.data.arabic_months !== undefined) onMonths(readArabicMonths(body.data.arabic_months));
         setForm(body.data);
         setIntake(token);
         setKiosk(atTheDesk);
@@ -237,7 +263,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
     return () => {
       cancelled = true;
     };
-  }, [slug, askVersion]);
+  }, [slug, askVersion, onMonths]);
 
   function labelOf(fieldKey: string): string {
     const field = form?.fields.find((candidate) => candidate.field_key === fieldKey);
@@ -427,6 +453,7 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
           {reference !== null && (
             <p className="text-sm font-medium">{t('fill.reference', 'Your reference: {reference}', { reference })}</p>
           )}
+          {!kiosk && usual(form.usual_answer_days) !== null && <p className="text-sm">{usual(form.usual_answer_days)}</p>}
         </CardHeader>
       </Card>
     );
@@ -474,6 +501,10 @@ export default function PublicFormPage({ params }: { params: Promise<{ slug: str
                   </Button>
                 </div>
               </div>
+            ) : returning.start === null ? (
+              <p className="py-4 text-center text-sm text-muted-foreground" role="status">{t('fill.loading', 'Loading…')}</p>
+            ) : returning.start !== false ? (
+              <SignedInStartPanel formId={form.form_id} start={returning.start} onLeave={returning.leave} />
             ) : form.email_code === true ? (
               ssoOutcome !== 'pending' && (
                 <>

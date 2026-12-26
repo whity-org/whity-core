@@ -7,6 +7,7 @@ namespace Whity\Core\Document\Issuing;
 use Whity\Core\Document\DocumentState;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
 use Whity\Core\Document\Fields\FieldLabels;
+use Whity\Core\Document\Fields\TodayFieldProvider;
 use Whity\Core\Document\Slots\BackgroundIssuing;
 use Whity\Core\Document\Slots\SlotBindings;
 use Whity\Core\Document\Slots\TemplateSlotRegistry;
@@ -290,6 +291,10 @@ final class TemplateIssuing
      */
     private static function diff(array $before, array $after): array
     {
+        // The day at the top in each language is `today` again, not a change of its own.
+        $again = array_flip(TodayFieldProvider::IN_LANGUAGE);
+        $before = array_diff_key($before, $again);
+        $after = array_diff_key($after, $again);
         $before = array_filter($before, static fn (string $v): bool => $v !== '');
         $after = array_filter($after, static fn (string $v): bool => $v !== '');
         $changed = [];

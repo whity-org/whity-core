@@ -15,11 +15,13 @@ use Whity\Core\Document\Routing\RouteFinalisationRepository;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteReplacement;
 use Whity\Core\Document\Routing\RouteRepository;
+use Whity\Core\Document\Routing\RouteSatisfaction;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\RouteTemplate\RouteTemplateInstantiation;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRejectedException;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 
@@ -36,8 +38,9 @@ use Whity\Core\Settings\SettingsService;
  * reach nobody. Everything else about the template is checked by the router, as
  * for a new form.
  *
- * NOBODY IS TOLD ({@see RouteReplacement}). The new holders find it in their
- * inbox.
+ * NOTHING IS ANNOUNCED PER FORM ({@see RouteReplacement}): the sender hears nothing.
+ * The people it now waits for get one message for the whole move, however many forms
+ * it was (WHIT-1957), when `$tell` is given. The server's own command gives none.
  *
  * A PREVIEW IS THE MOVE, ROLLED BACK, so it can't promise something the move then
  * refuses. Each form is its own transaction: one that can't move stops nothing.
@@ -77,6 +80,8 @@ final class SubmissionRouteMoves
         private readonly RouteRecipientRepository $recipients,
         private readonly SettingsService $settings,
         private readonly ?AuditLoggerInterface $audit = null,
+        /** @var (\Closure(int, int, list<int>): void)|null Tenant, person, and the forms that now wait for them. */
+        private readonly ?\Closure $tell = null,
     ) {
         $this->opinions = new RouteOpinionRepository($db);
         $this->finalisations = new RouteFinalisationRepository($db);
@@ -84,7 +89,8 @@ final class SubmissionRouteMoves
     }
 
     /**
-     * The forms of one kind that still have somebody to wait for, oldest first.
+     * The forms of one kind that still have somebody to wait for, or that wait to
+     * start because nobody could do the first step (WHIT-1373), oldest first.
      *
      * @return list<int>
      */
@@ -93,11 +99,11 @@ final class SubmissionRouteMoves
         $stmt = $this->db->prepare(
             "SELECT s.id FROM form_submissions s
               WHERE s.tenant_id = :tenant_id AND s.form_id = :form_id AND s.withdrawn_at IS NULL
-                AND EXISTS (
+                AND (s.route_waits_since IS NOT NULL OR EXISTS (
                     SELECT 1 FROM document_routes r
                       JOIN document_route_recipients i ON i.route_id = r.id AND i.tenant_id = r.tenant_id AND i.closed_by_event_id IS NULL
                      WHERE r.tenant_id = s.tenant_id AND r.subject_type = 'form_submission' AND r.subject_id = s.id
-                )
+                ))
               ORDER BY s.id"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':form_id' => $formId]);
@@ -129,8 +135,26 @@ final class SubmissionRouteMoves
         }
 
         $out = [];
+        $waiting = [];
         foreach (array_values(array_unique($submissionIds)) as $id) {
-            $out[] = $this->one($tenantId, $formId, $id, $templateId, (string) ($template['name'] ?? ''), $steps, $refused, $apply, $movedBy);
+            $holders = [];
+            $out[] = $this->one($tenantId, $formId, $id, $templateId, (string) ($template['name'] ?? ''), $steps, $refused, $apply, $movedBy, $holders);
+            foreach ($holders as $profileId) {
+                // Whoever moved them knows.
+                if ($profileId !== $movedBy) {
+                    $waiting[$profileId][] = $id;
+                }
+            }
+        }
+        if ($this->tell !== null) {
+            foreach ($waiting as $profileId => $ids) {
+                try {
+                    ($this->tell)($tenantId, $profileId, $ids);
+                } catch (\Throwable $e) {
+                    // They are moved already, and each one is in the inbox.
+                    ScrubbedErrorLog::failure('[SubmissionRouteMoves] telling a new holder failed', $e);
+                }
+            }
         }
 
         return $out;
@@ -138,10 +162,11 @@ final class SubmissionRouteMoves
 
     /**
      * @param list<array<string, mixed>> $steps
+     * @param list<int> $holders Filled with who has it now, once it really moved.
      * @return array{submission_id: int, reference: ?string, from: ?string, from_step: ?string,
      *     to_step: ?string, people: int, waits_for_sender: bool, can_move: bool, reason: ?string, message: ?string}
      */
-    private function one(int $tenantId, int $formId, int $id, int $templateId, string $templateName, array $steps, ?string $refused, bool $apply, ?int $movedBy): array
+    private function one(int $tenantId, int $formId, int $id, int $templateId, string $templateName, array $steps, ?string $refused, bool $apply, ?int $movedBy, array &$holders): array
     {
         $result = [
             'submission_id' => $id, 'reference' => null, 'from' => null, 'from_step' => null,
@@ -170,13 +195,15 @@ final class SubmissionRouteMoves
                 $reason = self::TEMPLATE;
                 $result['message'] = $refused;
             }
-            if ($reason !== null || $old === null) {
+            if ($reason !== null) {
                 $this->db->rollBack();
 
-                return ['reason' => $reason ?? self::NO_ROUTE] + $result;
+                return ['reason' => $reason] + $result;
             }
 
-            $moved = $this->replace($tenantId, $id, $old, $templateId, $templateName, $steps, $movedBy);
+            $moved = $old !== null
+                ? $this->replace($tenantId, $id, $old, $templateId, $templateName, $steps, $movedBy)
+                : $this->start($tenantId, $id, $submission, $templateId, $templateName, $steps, $movedBy);
             if (is_string($moved)) {
                 $this->db->rollBack();
 
@@ -190,10 +217,11 @@ final class SubmissionRouteMoves
                 return $result;
             }
             $this->db->commit();
+            $holders = $moved['holders'];
         } catch (RoutingRejectedException $e) {
             $this->db->rollBack();
 
-            return ['reason' => self::TEMPLATE, 'message' => $e->clientMessage] + $result;
+            return ($e->nobodyAt !== null ? ['reason' => self::NOBODY] : ['reason' => self::TEMPLATE, 'message' => $e->clientMessage]) + $result;
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
                 $this->db->rollBack();
@@ -206,7 +234,7 @@ final class SubmissionRouteMoves
             'actor_user_id' => $movedBy,
             'target_type' => 'form_submission',
             'target_id' => $id,
-            'metadata' => ['from_route_id' => (int) $old['id'], 'to_route_id' => $moved['route_id'], 'route_template_id' => $templateId],
+            'metadata' => ['from_route_id' => $old !== null ? (int) $old['id'] : null, 'to_route_id' => $moved['route_id'], 'route_template_id' => $templateId],
         ]);
 
         return $result;
@@ -221,6 +249,9 @@ final class SubmissionRouteMoves
         $old = $routes[0] ?? null;
         if (($this->submissions->find($tenantId, $id)['withdrawn_at'] ?? null) !== null) {
             return self::WITHDRAWN;
+        }
+        if ($old === null && $this->waitsToStart($tenantId, $id)) {
+            return null;
         }
         if ($old === null) {
             // One from before routes travelled on forms still has its document's route.
@@ -244,7 +275,7 @@ final class SubmissionRouteMoves
     /**
      * @param array<string, mixed>       $old
      * @param list<array<string, mixed>> $steps
-     * @return string|array{route_id: int, step: ?string, people: int, waits: bool} A reason, or where it is now.
+     * @return string|array{route_id: int, step: ?string, people: int, waits: bool, holders: list<int>} A reason, or where it is now.
      */
     private function replace(int $tenantId, int $id, array $old, int $templateId, string $templateName, array $steps, ?int $movedBy): string|array
     {
@@ -285,6 +316,58 @@ final class SubmissionRouteMoves
             return self::SAME_ROUTE;
         }
 
+        $now = $this->whereNow($tenantId, $issued, $author !== null);
+        if (is_array($now)) {
+            $this->routes->supersede($tenantId, $oldId, $newId);
+        }
+
+        return $now;
+    }
+
+    /** WHIT-1373: nobody could do the first step when it was sent. */
+    private function waitsToStart(int $tenantId, int $id): bool
+    {
+        $stmt = $this->db->prepare('SELECT 1 FROM form_submissions WHERE tenant_id = :tenant_id AND id = :id AND route_waits_since IS NOT NULL');
+        $stmt->execute([':tenant_id' => $tenantId, ':id' => $id]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * Start the route of a form that waited for somebody to be there (WHIT-1373).
+     *
+     * @param array<string, mixed>       $submission
+     * @param list<array<string, mixed>> $steps
+     * @return array{route_id: int, step: ?string, people: int, waits: bool, holders: list<int>}|string A reason, or where it is now.
+     */
+    private function start(int $tenantId, int $id, array $submission, int $templateId, string $templateName, array $steps, ?int $movedBy): string|array
+    {
+        $issued = $this->router->issueOnSubject(
+            $tenantId,
+            // Whoever sent it, as when a form is sent.
+            $submission['submitted_by_profile_id'] !== null ? (int) $submission['submitted_by_profile_id'] : null,
+            FormSubmissionRouteSubject::TYPE,
+            $id,
+            null,
+            (string) (new FormSubmissionRouteSubject($this->db))->title($tenantId, $id),
+            $steps,
+            $templateId,
+            $templateName,
+            new RouteReplacement($movedBy, null),
+        );
+        $this->db->prepare('UPDATE form_submissions SET route_waits_since = NULL WHERE tenant_id = :tenant_id AND id = :id')
+            ->execute([':tenant_id' => $tenantId, ':id' => $id]);
+
+        return $this->whereNow($tenantId, $issued, false);
+    }
+
+    /**
+     * @param array<string, mixed> $issued
+     * @return array{route_id: int, step: ?string, people: int, waits: bool, holders: list<int>}|string
+     */
+    private function whereNow(int $tenantId, array $issued, bool $waits): string|array
+    {
+        $newId = (int) $issued['route']['id'];
         $open = array_values(array_filter(
             $this->recipients->listForRoute($newId, $tenantId),
             static fn (array $item): bool => $item['closed_by_event_id'] === null,
@@ -294,16 +377,23 @@ final class SubmissionRouteMoves
         if ($open === []) {
             return self::NOBODY;
         }
-        $this->routes->supersede($tenantId, $oldId, $newId);
-
         $label = null;
+        $asked = [];
         foreach ($issued['steps'] as $step) {
+            // Somebody it is only delivered to has nothing to do.
+            $asked[(int) $step['id']] = !RouteSatisfaction::isDelivery($step['satisfied_by'] ?? null);
             if ((int) $step['id'] === (int) $open[0]['step_id']) {
                 $label = $step['label'] !== null ? (string) $step['label'] : null;
             }
         }
 
-        return ['route_id' => $newId, 'step' => $label, 'people' => $author !== null ? 0 : count($open), 'waits' => $author !== null];
+        return [
+            'route_id' => $newId, 'step' => $label, 'people' => $waits ? 0 : count($open), 'waits' => $waits,
+            'holders' => $waits ? [] : array_values(array_unique(array_map(
+                static fn (array $item): int => (int) $item['profile_id'],
+                array_filter($open, static fn (array $item): bool => $asked[(int) $item['step_id']] ?? true),
+            ))),
+        ];
     }
 
     /** The line the old route's trail ends with, in the workspace's language. */

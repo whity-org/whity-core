@@ -120,6 +120,19 @@ final class AccountSecurityMailerTest extends TestCase
         self::assertStringContainsString('dir="rtl"', (string) $html);
     }
 
+    public function testTheArabicMonthIsTheOneTheWorkspacesCountryUses(): void
+    {
+        $this->settings->setGlobal(SettingsRegistry::LOCALE, 'ar');
+        $at = new \DateTimeImmutable('2026-12-06 18:02:00', new \DateTimeZone('UTC'));
+
+        $this->subject->twoStepTurnedOff($this->profileId, 0, $at);
+        $this->settings->setGlobal(SettingsRegistry::TIMEZONE, 'Asia/Baghdad');
+        $this->subject->twoStepTurnedOff($this->profileId, 0, $at);
+
+        self::assertStringContainsString('6 ديسمبر 2026، 18:02 UTC', $this->mailer->sent[0][2]);
+        self::assertStringContainsString('6 كانون الأول 2026، 18:02 UTC', $this->mailer->sent[1][2]);
+    }
+
     public function testAResetByAdministratorsAlwaysTellsThePersonWhatToDo(): void
     {
         $this->settings->setGlobal(SettingsRegistry::MAIL_EVENT_PASSWORD_RESET, 'false');
@@ -144,6 +157,21 @@ final class AccountSecurityMailerTest extends TestCase
         $this->pdo->exec("UPDATE profiles SET language_code = 'ar' WHERE id = {$this->profileId}");
         $this->subject->twoStepResetByAdmins($this->profileId, 0);
         self::assertSame(['Your two-step sign-in was reset', 'أُعيد ضبط الدخول بخطوتين لحسابك'], array_column(array_slice($this->mailer->sent, 3), 1));
+    }
+
+    public function testAnAddedAddressIsToldToTheMainOneAndANewMainOneToTheOld(): void
+    {
+        self::assertTrue($this->subject->addressAdded($this->profileId, 0, 'new@example.test'));
+        self::assertTrue($this->subject->mainAddressChanged($this->profileId, 0, 'before@example.test', 'new@example.test'));
+        self::assertSame(['amro@example.test', 'before@example.test'], array_column($this->mailer->sent, 0));
+        foreach ($this->mailer->sent as [, , $text]) {
+            self::assertStringContainsString('new@example.test', $text);
+            self::assertStringContainsString("If it wasn't you", $text);
+        }
+
+        $this->settings->setGlobal(SettingsRegistry::LOCALE, 'ar');
+        $this->subject->addressAdded($this->profileId, 0, 'new@example.test');
+        self::assertSame('أُضيف عنوان بريد إلى حسابك', $this->mailer->sent[2][1]);
     }
 
     public function testDeviceLabelsInPlainWords(): void

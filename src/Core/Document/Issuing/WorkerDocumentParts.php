@@ -7,6 +7,7 @@ namespace Whity\Core\Document\Issuing;
 use PDO;
 use Whity\Core\Document\DocumentArtifactRepository;
 use Whity\Core\Document\DocumentArtifactStore;
+use Whity\Core\Document\DocumentContentFiles;
 use Whity\Core\Document\DocumentIssuer;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentSourceFileStore;
@@ -29,9 +30,14 @@ use Whity\Core\Entitlement\MeterService;
 use Whity\Core\Entitlement\TenantEntitlementRepository;
 use Whity\Core\Http\FrontendUrls;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\i18n\LanguageRegistry;
+use Whity\Core\i18n\LanguageRepository;
+use Whity\Core\i18n\ServerLabels;
+use Whity\Core\i18n\TranslationRepository;
 use Whity\Core\Security\EncryptedSecretStore;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Store\DatabaseSharedStore;
+use Whity\Core\Tenant\StaticTenantContextAdapter;
 use Whity\Storage\StorageDriverFactory;
 use Whity\Storage\StorageDriverInterface;
 use Whity\Storage\TenantRoutingStorageDriver;
@@ -61,6 +67,7 @@ final class WorkerDocumentParts
 {
     private ?StorageDriverInterface $storage = null;
     private ?DocumentIssuer $issuer = null;
+    private ?PrintLabels $printLabels = null;
     private ?FlowDocumentRenderer $flow = null;
     private ?DocumentQrService $qr = null;
     private ?DocumentIssuing $issuing = null;
@@ -94,6 +101,20 @@ final class WorkerDocumentParts
         }
 
         return $this->storage;
+    }
+
+    /**
+     * The words on a page. Nobody is reading in a job, so they are English
+     * until a document asks for its own language (WHIT-1855); the catalogue is
+     * read when the first one does.
+     */
+    public function printLabels(): PrintLabels
+    {
+        return $this->printLabels ??= new PrintLabels(new ServerLabels(new LanguageRegistry(
+            new LanguageRepository($this->pdo),
+            new TranslationRepository($this->pdo),
+            new StaticTenantContextAdapter(),
+        )));
     }
 
     public function issuer(): DocumentIssuer
@@ -142,7 +163,7 @@ final class WorkerDocumentParts
                     $this->embeds,
                     $this->settings,
                     new DocumentSourceFileStore($storage, $this->pdo),
-                    new PrintLabels(),
+                    $this->printLabels(),
                     new LetterheadLogo($this->settings, $storage),
                     new DocumentThemeRepository($this->pdo),
                     new WorkspaceName($this->pdo),
@@ -158,7 +179,7 @@ final class WorkerDocumentParts
                 $this->documents(),
                 $this->artifacts(),
                 // Editor M7 (E.38): synced saved blocks frozen when a one-off document is issued.
-                new SavedBlockExpander(new SavedBlockRepository($this->pdo)),
+                new SavedBlockExpander(new SavedBlockRepository($this->pdo), files: new DocumentContentFiles($this->pdo)),
             );
         }
 

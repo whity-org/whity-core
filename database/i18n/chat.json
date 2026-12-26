@@ -194,6 +194,7 @@
         "customer.assigned": "Assigned {name}",
         "customer.assignedLabel": "Assigned",
         "customer.close": "Close",
+        "customer.copied": "Copied on this conversation",
         "customer.kind": "Customer",
         "customer.noteOnly": "Only the team sees this",
         "customer.openContact": "Open contact",
@@ -392,7 +393,6 @@
         "mode.ask": "Ask first",
         "mode.off": "Off",
         "msg.actions": "Message actions",
-        "msg.approve": "Approve",
         "msg.copy": "Copy text",
         "msg.decline": "Decline",
         "msg.delete": "Delete",
@@ -408,6 +408,7 @@
         "msg.more": "More actions",
         "msg.moreReactions": "More reactions",
         "msg.oneReply": "1 reply",
+        "msg.openToSee": "Open it to see everything it does.",
         "msg.pin": "Pin to the top",
         "msg.pinned": "Pinned",
         "msg.quoteOpen": "Go to the message from {name}",
@@ -972,6 +973,14 @@
         "voice.play": "Play voice message",
         "voice.record": "Record a voice message",
         "voice.recording": "Recording a voice message",
-        "voice.send": "Send voice message"
+        "voice.send": "Send voice message",
+        "website.call": "Call",
+        "website.channel": "Website form",
+        "website.copied": "Copied",
+        "website.copy": "Copy",
+        "website.copyFailed": "That could not be copied. Select the address instead.",
+        "website.email": "Write an email",
+        "website.noReply": "An answer here doesn’t reach {name}. They wrote from your website and left this address. It was not checked.",
+        "website.noReplyNoAddress": "An answer here doesn’t reach {name}. They wrote from your website; their address is in the message."
     }
 }

@@ -45,6 +45,7 @@ use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Storage\UnusedFiles;
 use Whity\Core\Store\DatabaseSharedStore;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Http\Response;
@@ -183,6 +184,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
             new FormRenderer($this->fields, new PrefillResolver($this->pdo)),
             $submissionRepository,
             new PublicFormLink('https://records.example.test'),
+            $this->storage,
         );
     }
 
@@ -388,6 +390,52 @@ final class FormUploadsApiRealEngineTest extends TestCase
         $response = $this->submit($formId, ['title' => 'Invented', 'paper' => $invented]);
 
         self::assertSame(422, $response->getStatusCode());
+        self::assertSame(0, $this->claimedUploads());
+    }
+
+    /** A form that asks for the same paper twice takes one upload (WHIT-1914). */
+    public function testOneFileMayAnswerTwoQuestionsOfTheSameSubmission(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $this->addField($formId, 'copy', FieldType::FILE, self::TENANT, true);
+        $reference = $this->upload($formId, self::PAPER);
+
+        $response = $this->submit($formId, ['title' => 'On sandstone', 'paper' => $reference, 'copy' => $reference]);
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertSame(1, $this->claimedUploads());
+        /** @var array<string, mixed> $data */
+        $data = json_decode((string) $this->onlySubmission()['data'], true);
+        self::assertSame([$reference, $reference], [$data['paper'], $data['copy']]);
+        // It is spent all the same: the next submission can't have it.
+        self::assertSame(422, $this->submit($formId, ['title' => 'Again', 'paper' => $reference, 'copy' => $reference])->getStatusCode());
+        self::assertSame(1, $this->countRows('form_submissions', self::TENANT));
+    }
+
+    /** A file used again counts like any other in a question that takes only so many. */
+    public function testAReusedFileCountsTowardsHowManyAQuestionTakes(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $this->addField($formId, 'photos', FieldType::FILE, self::TENANT, true, ['maxFiles' => 2]);
+        $paper = $this->upload($formId, self::PAPER);
+        $photos = [$this->upload($formId, self::PAPER . 'a'), $this->upload($formId, self::PAPER . 'b')];
+
+        $tooMany = $this->submit($formId, ['title' => 'x', 'paper' => $paper, 'photos' => [$paper, ...$photos]]);
+        self::assertSame(422, $tooMany->getStatusCode());
+        self::assertSame(0, $this->claimedUploads());
+        self::assertSame(201, $this->submit($formId, ['title' => 'x', 'paper' => $paper, 'photos' => [$paper, $photos[0]]])->getStatusCode());
+        self::assertSame(2, $this->claimedUploads());
+    }
+
+    /** Naming a file twice proves nothing about whose it is. */
+    public function testAFileFromAnotherFormIsRefusedInBothQuestions(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $this->addField($formId, 'copy', FieldType::FILE, self::TENANT, true);
+        $elsewhere = $this->upload($this->publishedFormWithFileField(), self::PAPER);
+
+        self::assertSame(422, $this->submit($formId, ['title' => 'x', 'paper' => $elsewhere, 'copy' => $elsewhere])->getStatusCode());
+        self::assertSame(0, $this->countRows('form_submissions', self::TENANT));
         self::assertSame(0, $this->claimedUploads());
     }
 
@@ -787,6 +835,30 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertSame(1, $this->claimedUploads());
     }
 
+    public function testADeletedFormTakesTheFilesNobodySentWithIt(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $unsent = $this->upload($formId, self::PAPER);
+        $answered = $this->publishedFormWithFileField();
+        $sent = $this->upload($answered, self::PAPER);
+        $this->submit($answered, ['title' => 'Kept', 'paper' => $sent]);
+        $this->forms->transition(self::TENANT, $formId, 'published', 'archived');
+        $this->forms->transition(self::TENANT, $answered, 'published', 'archived');
+
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+        $this->enterTenant(self::TENANT);
+        self::assertSame(200, $this->manage->delete(self::json([]), ['id' => (string) $formId])->getStatusCode());
+        self::assertSame(409, $this->manage->delete(self::json([]), ['id' => (string) $answered])->getStatusCode());
+
+        self::assertTrue($this->storage->exists($unsent), 'the deletion can still be taken back');
+        self::assertSame(['used_again' => 0, 'deleted' => 1, 'kept' => 0], (new UnusedFiles($this->pdo, $this->storage))->clean(new \DateTimeImmutable('+31 days')));
+        self::assertFalse($this->storage->exists($unsent));
+        self::assertTrue($this->storage->exists($sent), 'a form that stays keeps its files');
+        $rows = $this->pdo->prepare('SELECT COUNT(*) FROM stored_files WHERE storage_key = ?');
+        $rows->execute([$unsent]);
+        self::assertSame(0, (int) $rows->fetchColumn());
+    }
+
     /** A fresh upload is not swept out from under somebody still filling the form in. */
     public function testTheSweepSparesAnUploadInsideItsTtl(): void
     {
@@ -1052,12 +1124,14 @@ final class FormUploadsApiRealEngineTest extends TestCase
         return $id;
     }
 
+    /** @param array<string, mixed> $validation */
     private function addField(
         int $formId,
         string $key,
         string $type,
         int $tenantId,
         bool $required,
+        array $validation = [],
     ): void {
         $this->fields->create(
             $tenantId,
@@ -1068,7 +1142,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
             null,
             $required,
             [],
-            [],
+            $validation,
             null,
             null,
             null,

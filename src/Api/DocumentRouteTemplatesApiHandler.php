@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Document\Routing\RouteQuorum;
+use Whity\Core\Document\Routing\RouteStepKind;
+use Whity\Core\Document\RouteTemplate\GuidedReview;
 use Whity\Core\Document\RouteTemplate\RouteTemplateGraph;
 use Whity\Core\Document\RouteTemplate\RouteTemplatePresenter;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRejectedException;
@@ -100,6 +102,8 @@ final class DocumentRouteTemplatesApiHandler
         private readonly RouteTemplateGraph $graph,
         private readonly SettingsService $settings,
         ?\Closure $finaliseAvailable = null,
+        // Who may choose which final document template. Without it none can be chosen.
+        private readonly ?DocumentSourcesApiHandler $sources = null,
     ) {
         $this->finaliseAvailable = $finaliseAvailable;
     }
@@ -239,7 +243,43 @@ final class DocumentRouteTemplatesApiHandler
             return Response::error('A route template named "' . $name . '" already exists in this tenant.', 409);
         }
 
-        $this->templates->update((int) $template['id'], $tenantId, $name, $description);
+        // WHIT-1857. Turning it on needs a shape the easy pages can show. Turning
+        // it off never does.
+        $guided = null;
+        if (array_key_exists('guided_review', $body)) {
+            $guided = $body['guided_review'];
+            if (!is_bool($guided)) {
+                return Response::error("'guided_review' must be true or false", 422);
+            }
+            if ($guided) {
+                $id = (int) $template['id'];
+                $problem = GuidedReview::problems(
+                    $this->templates->stepsFor($id, $tenantId),
+                    $this->templates->edgesFor($id, $tenantId),
+                )[0] ?? null;
+                if ($problem !== null) {
+                    return Response::error(GuidedReview::message($problem['code']), 422);
+                }
+            }
+        }
+
+        // WHIT-1866. For a design that ends with the document they print, on the
+        // easy pages: that is where they say it is ready.
+        $byHand = null;
+        if (array_key_exists('certificate_by_hand', $body)) {
+            $byHand = $body['certificate_by_hand'];
+            if (!is_bool($byHand)) {
+                return Response::error("'certificate_by_hand' must be true or false", 422);
+            }
+            if ($byHand && ($guided ?? $template['guided_review']) !== true) {
+                return Response::error('Turn on easy review first.', 422);
+            }
+            if ($byHand && !in_array(RouteStepKind::FINALISE, array_column($this->templates->stepsFor((int) $template['id'], $tenantId), 'kind'), true)) {
+                return Response::error('Add the final document as the last stage first: that is the certificate they print and sign.', 422);
+            }
+        }
+
+        $this->templates->update((int) $template['id'], $tenantId, $name, $description, $guided, $byHand);
 
         $updated = $this->templates->findById((int) $template['id'], $tenantId);
         if ($updated === null) {
@@ -260,7 +300,7 @@ final class DocumentRouteTemplatesApiHandler
         if ($resolved instanceof Response) {
             return $resolved;
         }
-        [$tenantId, , $template] = $resolved;
+        [$tenantId, $callerId, $template] = $resolved;
 
         $body = JsonBody::parsed($request);
 
@@ -291,6 +331,15 @@ final class DocumentRouteTemplatesApiHandler
         }
 
         $id = (int) $template['id'];
+        // The one already chosen may stay, whoever saves the design.
+        $chosen = array_column($this->templates->stepsFor($id, $tenantId), 'final_template_id');
+        foreach ($validated['steps'] as $step) {
+            $final = $step['final_template_id'] ?? null;
+            if ($final !== null && !in_array($final, $chosen, true)
+                && $this->sources?->mayChooseTemplate($final, $tenantId, $callerId) !== true) {
+                return Response::error("Step {$step['position']}: 'final_template_id' must be a document template you can open.", 422);
+            }
+        }
         $this->templates->replaceGraph($id, $tenantId, $validated['steps'], $validated['edges']);
 
         $saved = $this->templates->findById($id, $tenantId);
@@ -320,10 +369,11 @@ final class DocumentRouteTemplatesApiHandler
     /**
      * DELETE /api/document-route-templates/{id} — discard a design.
      *
-     * Nothing is checked first. Routes already issued from this template carry
-     * their own step rows, written when the document was issued, and no running
-     * circulation reads back through a template — so deleting a design cannot
-     * change the history of anything that followed it.
+     * Routes already issued from this template carry their own step rows,
+     * written when the document was issued, and no running circulation reads
+     * back through a template — so deleting a design cannot change the history
+     * of anything that followed it. A design the workspace's settings choose
+     * for approvals is refused (409): what it approves would have no route.
      *
      * @param array<string, string> $params
      */
@@ -336,6 +386,12 @@ final class DocumentRouteTemplatesApiHandler
         [$tenantId, , $template] = $resolved;
 
         $id = (int) $template['id'];
+        $effective = $this->settings->effective($tenantId);
+        foreach (SettingsRegistry::APPROVAL_ROUTE_KEYS as $key) {
+            if ((int) ($effective[$key] ?? 0) === $id) {
+                return Response::error('This route is chosen for approvals in the settings. Choose another one there first, then delete it.', 409);
+            }
+        }
         $this->templates->delete($id, $tenantId);
 
         return Response::json(['data' => ['id' => $id, 'deleted' => true]]);

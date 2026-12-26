@@ -1,6 +1,6 @@
 {
   "name": "@whity/ui",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Shared UI primitives for Whity products",
   "license": "MIT",
   "repository": {
@@ -101,6 +101,7 @@
     "./money/money-input": "./src/money/money-input.tsx",
     "./money/money": "./src/money/money.tsx",
     "./open-on-computer": "./src/open-on-computer.tsx",
+    "./order-menu": "./src/order-menu.tsx",
     "./page-states": "./src/page-states.tsx",
     "./save-bar": "./src/save-bar.tsx",
     "./search-field": "./src/search-field.tsx",

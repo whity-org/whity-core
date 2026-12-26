@@ -59,6 +59,16 @@ final class HostPluginServices
                 new \Whity\Core\Theme\ThemeLibrary($themes, $pluginThemes),
             ));
         }
+        // SDK 1.262 (WHIT-1837): the workspace's country and Arabic month names;
+        // SDK 1.273 (WHIT-1951): its time zone and today's date.
+        $dateSettings = new \Whity\Core\Settings\SettingsService(
+            new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
+            new \Whity\Core\Settings\TenantSettingsRepository($pdo),
+        );
+        \Whity\register_service(\Whity\Sdk\I18n\WorkspaceDates::class, new \Whity\Core\i18n\HostWorkspaceDates(
+            new \Whity\Core\i18n\WorkspaceCountry($dateSettings),
+            new \Whity\Core\i18n\WorkspaceTimeZone($dateSettings),
+        ));
         // SDK 1.152 (#1686): where a plugin's $ctx->log() writes, scrubbed.
         if ($logger !== null) {
             \Whity\register_service(LoggerInterface::class, $logger);

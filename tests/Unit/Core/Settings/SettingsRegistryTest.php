@@ -103,6 +103,10 @@ final class SettingsRegistryTest extends TestCase
              'forms.show_reviewer_names',
              // WHIT-1688: whether people are offered the guided way (beta). Off.
              'forms.guided_mode',
+             // WHIT-2151: what the Inbox and a form's responses start with.
+             'lists.start_order',
+             // WHIT-1874: one email on work days of what waits. Off.
+             'documents.waiting_email',
              // WHIT-1812: easy mode's start and question.
              'easy_mode.start', 'easy_mode.ask',
              // #1730: whether the public check names who signed. Off.
@@ -164,7 +168,7 @@ final class SettingsRegistryTest extends TestCase
             'branding.credit_label',
             'branding.credit_url',
              'website.plans',
-             'website.contact_workspace',
+             'website.contact_workspace', 'website.contact_email', 'website.contact_confirm',
              // WHIT-1035: customer sign-up, moved from workspace_signup_settings.
              'signup.mode', 'signup.role_id', 'signup.allowed_domains', 'signup.unlisted_domains', 'signup.customer_invites',
              // WHIT-1043.
@@ -192,6 +196,8 @@ final class SettingsRegistryTest extends TestCase
              // WHIT-1535: how customers see prices.
              'accounting.customer_prices',
              'accounting.bill_route_template_id',
+             // WHIT-1988: asking for the name before a loyalty reward.
+             'loyalty.redeem_check',
              'feed.enabled',
              // WHIT-1416: the customer area.
              'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar', 'splash.show_new', 'splash.show_tips', 'splash.show_offers', 'private_chats.outside_contact', 'private_chats.invitations_per_day', 'private_chats.emails_per_day',
@@ -381,7 +387,9 @@ final class SettingsRegistryTest extends TestCase
         // 74 since WHIT-1688: forms.guided_mode.
         // 75 since WHIT-1722: branding_skin.
         // 77 since WHIT-1812: easy_mode.start and easy_mode.ask.
-        self::assertCount(77, SettingsRegistry::tenantTextKeys());
+        // 78 since WHIT-1874: documents.waiting_email.
+        // 79 since WHIT-2151: lists.start_order.
+        self::assertCount(79, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -594,7 +602,11 @@ final class SettingsRegistryTest extends TestCase
         // 209 since WHIT-1746: private_chats.emails_per_day.
         // 211 since WHIT-1812: easy_mode.start and easy_mode.ask.
         // 214 since WHIT-1804: the three splash.show_* switches.
-        self::assertCount(214, $describe);
+        // 215 since WHIT-1874: documents.waiting_email.
+        // 216 since WHIT-1988: loyalty.redeem_check.
+        // 218 since WHIT-2115: website.contact_email and contact_confirm.
+        // 219 since WHIT-2151: lists.start_order.
+        self::assertCount(219, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

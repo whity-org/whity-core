@@ -72,6 +72,12 @@ final class VisitRecords
         return !$isAgent && $actor > 0 && $actor === (int) ($booking['profile_id'] ?? 0);
     }
 
+    /** Whether anything was written or attached for this visit. */
+    public function exists(int $tenantId, int $bookingId): bool
+    {
+        return $this->notes($tenantId, $bookingId) !== null || $this->files($tenantId, $bookingId) !== [];
+    }
+
     /**
      * The record, for someone allowed to see it. The read is audited.
      *

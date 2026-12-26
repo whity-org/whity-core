@@ -11,6 +11,8 @@ use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
+use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Platform\InWorkspace;
 use Whity\Core\Security\PublicToken;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Sdk\Hooks\Events;
@@ -42,7 +44,9 @@ use Whity\Sdk\Sql\SequenceAllocator;
  * 6. Accepted, it turns into whatever {@see QuoteConversions} offers (QT.6),
  *    each target once.
  * 7. A quote made for a phase of a proposal (`proposal_id`, WHIT-1479) is
- *    changed, approved and sent only with its proposal.
+ *    changed, approved, sent and withdrawn only with its proposal, and its
+ *    customer answers on the proposal's page. A person may still record here
+ *    what the customer said.
  *
  * MONEY is minor units in the quote's currency (CU.1-CU.4). A line is its
  * quantity times its price, less its discount. Tax is worked out per rate on
@@ -354,6 +358,15 @@ final class Quotes
             $number = $fresh['number'] ?? null;
             if (!is_string($number) || $number === '') {
                 $number = sprintf('QUO-%04d', $this->sequences->next($tenantId, 'sales:quote'));
+            } else {
+                // One answer per number: an accepted version stays the one that counts.
+                $versions = $this->db->all(
+                    'SELECT status FROM sales_quotes WHERE tenant_id = :tenant_id AND number = :number AND id <> :id ORDER BY id' . ($this->db->isPostgres() ? ' FOR UPDATE' : ''),
+                    [':tenant_id' => $tenantId, ':number' => $number, ':id' => $id]
+                );
+                if (array_intersect(array_column($versions, 'status'), ['accepted', 'converted']) !== []) {
+                    throw new SalesRejectedException('The customer has already accepted an earlier version of this quote. Make a new quote for anything else.', 409, ['code' => 'accepted']);
+                }
             }
             $updated = $this->db->run(
                 "UPDATE sales_quotes SET status = 'sent', number = :number, issue_date = :today, public_token_hash = :hash,
@@ -376,35 +389,56 @@ final class Quotes
     }
 
     /**
-     * A new link for a sent quote; the old one stops working. Only the hash of
-     * a link is kept, so this is how a person gets one to copy again.
+     * A new link for a sent quote; every link given out for it before stops
+     * working, those of its earlier versions too. Only the hash of a link is
+     * kept, so this is how a person gets one to copy again.
      */
     public function newLink(int $tenantId, int $id): string
     {
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
+        self::notAProposals($quote);
         if (!in_array($quote['status'], ['sent', 'accepted', 'declined', 'expired', 'converted'], true)) {
             throw new SalesRejectedException('Only a quote that has gone out has a link', 409);
         }
         $token = PublicToken::make(32);
-        $this->db->run(
-            'UPDATE sales_quotes SET public_token_hash = :hash, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id',
-            [':hash' => PublicToken::hash($token), ':tenant_id' => $tenantId, ':id' => $id]
-        );
+        $this->db->transaction(function () use ($tenantId, $id, $token): void {
+            $this->db->run(
+                'UPDATE sales_quotes SET public_token_hash = :hash, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id',
+                [':hash' => PublicToken::hash($token), ':tenant_id' => $tenantId, ':id' => $id]
+            );
+            $this->endEarlierLinks($tenantId, $id);
+        });
 
         return $token;
+    }
+
+    /** Ends the links of the versions this quote replaced. */
+    private function endEarlierLinks(int $tenantId, int $id): void
+    {
+        $this->db->run(
+            "UPDATE sales_quotes SET public_token_hash = NULL
+              WHERE tenant_id = :tenant_id AND id <> :id AND status = 'replaced'
+                AND number = (SELECT number FROM sales_quotes WHERE tenant_id = :own_tenant_id AND id = :own_id)",
+            [':tenant_id' => $tenantId, ':id' => $id, ':own_tenant_id' => $tenantId, ':own_id' => $id]
+        );
     }
 
     // ── deciding ─────────────────────────────────────────────────────────
 
     /**
      * The customer's answer: accepted or declined, by name. `$actor` is the
-     * person who recorded it, or null when the customer answered online.
+     * person who recorded it, or null when the customer answered online. A
+     * proposal's quote is answered online only through its proposal, which
+     * asks for the signature and keeps the record.
      *
      * @return array<string, mixed>
      */
-    public function decide(int $tenantId, int $id, bool $accepted, string $name, string $reason, ?int $actor, bool $online): array
+    public function decide(int $tenantId, int $id, bool $accepted, string $name, string $reason, ?int $actor, bool $online, bool $byProposal = false): array
     {
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
+        if ($online && !$byProposal && $quote['proposal_id'] !== null) {
+            throw new SalesRejectedException('This is part of a proposal. Open the proposal to answer it.', 409, ['code' => 'proposal']);
+        }
         $this->expireIfDue($tenantId, $quote);
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
         if ($quote['status'] !== 'sent') {
@@ -443,25 +477,35 @@ final class Quotes
     }
 
     /**
-     * Withdraws a quote before the customer decided.
+     * Withdraws a quote before the customer decided. One that has gone out
+     * takes the links of its earlier versions with it; dropping a revision
+     * nobody has seen leaves the version before it, and its link, as they are.
      *
      * @return array<string, mixed>
      */
-    public function cancel(int $tenantId, int $id, ?int $actor): array
+    public function cancel(int $tenantId, int $id, ?int $actor, bool $byProposal = false): array
     {
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
+        if (!$byProposal) {
+            self::notAProposals($quote);
+        }
         if (!in_array($quote['status'], ['draft', 'waiting_approval', 'ready', 'sent'], true)) {
             throw new SalesRejectedException('This quote is already ' . str_replace('_', ' ', (string) $quote['status']), 409);
         }
-        $updated = $this->db->run(
-            "UPDATE sales_quotes SET status = 'cancelled', public_token_hash = NULL, cancelled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-              WHERE tenant_id = :tenant_id AND id = :id AND status IN ('draft', 'waiting_approval', 'ready', 'sent')",
-            [':tenant_id' => $tenantId, ':id' => $id]
-        );
-        if ($updated->rowCount() !== 1) {
-            $latestStatus = (string) ($this->row($tenantId, $id)['status'] ?? 'decided');
-            throw new SalesRejectedException('This quote is already ' . str_replace('_', ' ', $latestStatus), 409);
-        }
+        $this->db->transaction(function () use ($tenantId, $id): void {
+            $updated = $this->db->run(
+                "UPDATE sales_quotes SET status = 'cancelled', public_token_hash = NULL, cancelled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+                  WHERE tenant_id = :tenant_id AND id = :id AND status IN ('draft', 'waiting_approval', 'ready', 'sent')",
+                [':tenant_id' => $tenantId, ':id' => $id]
+            );
+            $now = $this->row($tenantId, $id);
+            if ($updated->rowCount() !== 1) {
+                throw new SalesRejectedException('This quote is already ' . str_replace('_', ' ', (string) ($now['status'] ?? 'decided')), 409);
+            }
+            if (($now['sent_at'] ?? null) !== null) {
+                $this->endEarlierLinks($tenantId, $id);
+            }
+        });
         $this->event(Events::SALES_QUOTE_CANCELLED, $tenantId, $id, $actor);
 
         return $this->get($tenantId, $id);
@@ -480,8 +524,14 @@ final class Quotes
         );
         $n = 0;
         foreach ($rows as $r) {
-            if ($this->markExpired((int) $r['tenant_id'], (int) $r['id'])) {
-                $n++;
+            try {
+                // In the quote's own workspace, so its event is announced there.
+                if (InWorkspace::run((int) $r['tenant_id'], fn (): bool => $this->markExpired((int) $r['tenant_id'], (int) $r['id']))) {
+                    $n++;
+                }
+            } catch (\Throwable $e) {
+                // One listener's failure doesn't keep the other quotes from expiring.
+                ScrubbedErrorLog::failure('[sales] expiring quote ' . (int) $r['id'] . ' failed', $e);
             }
         }
 
@@ -659,7 +709,8 @@ final class Quotes
     /**
      * The workspace and quote a customer's link names, or null. When the
      * quote has been replaced, its newest sent revision instead, with
-     * `replaced` true.
+     * `replaced` true, as long as that one is for the same customer and was
+     * not withdrawn.
      *
      * @return array{tenant_id: int, quote_id: int, replaced: bool}|null
      */
@@ -669,7 +720,7 @@ final class Quotes
             return null;
         }
         // @tenant-guard-ignore: the customer's quote link — this read is what RESOLVES the tenant, from a 256-bit token stored only as its hash under a global unique index (uq_sales_quotes_token), on a path where the caller has no account. Every later read and write binds the tenant_id it returns. Mirrors ManageLinks::find().
-        $row = $this->db->one('SELECT tenant_id, id, number, status FROM sales_quotes WHERE public_token_hash = :hash LIMIT 1', [':hash' => PublicToken::hash($raw)]);
+        $row = $this->db->one('SELECT tenant_id, id, number, status, contact_id FROM sales_quotes WHERE public_token_hash = :hash LIMIT 1', [':hash' => PublicToken::hash($raw)]);
         if ($row === null) {
             return null;
         }
@@ -678,12 +729,14 @@ final class Quotes
             return ['tenant_id' => $tenantId, 'quote_id' => (int) $row['id'], 'replaced' => false];
         }
         $latest = $this->db->one(
-            "SELECT id FROM sales_quotes WHERE tenant_id = :tenant_id AND number = :number
-                AND status NOT IN ('draft', 'waiting_approval', 'ready', 'replaced') ORDER BY revision DESC LIMIT 1",
+            "SELECT id, contact_id, status FROM sales_quotes WHERE tenant_id = :tenant_id AND number = :number
+                AND sent_at IS NOT NULL AND status <> 'replaced' ORDER BY revision DESC LIMIT 1",
             [':tenant_id' => $tenantId, ':number' => $row['number']]
         );
 
-        return $latest === null ? null : ['tenant_id' => $tenantId, 'quote_id' => (int) $latest['id'], 'replaced' => true];
+        return $latest === null || $latest['status'] === 'cancelled' || (int) $latest['contact_id'] !== (int) $row['contact_id']
+            ? null
+            : ['tenant_id' => $tenantId, 'quote_id' => (int) $latest['id'], 'replaced' => true];
     }
 
     /**

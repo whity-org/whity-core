@@ -78,6 +78,12 @@ Seeding also reconciles the bootstrap administrator's address with
 `migrate run` has already happened can set the variable and re-seed. See the
 [Go-Live Checklist](Go-Live-Checklist.md) for retiring the account afterwards.
 
+### The easy review try-out
+
+`--with-review-demo` makes a workspace of its own with three invented people, one
+route and two applications, on a local or a test copy only. See
+[Trying easy review](Easy-Review-Try-It.md).
+
 ### The document demo dataset
 
 Every document surface renders an honest empty state, and honest empty states
@@ -252,4 +258,4 @@ domain.
 
 ## Authentication
 
-The CLI tool uses a system-generated JWT token for authentication against the API handlers. It automatically assumes the `admin` role and operates on the system tenant (ID: 1) by default.
+The CLI tool uses a system-generated JWT token for authentication against the API handlers. It automatically assumes the `admin` role and operates on the system tenant (ID: 0) by default.

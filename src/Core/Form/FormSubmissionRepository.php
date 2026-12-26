@@ -6,6 +6,7 @@ namespace Whity\Core\Form;
 
 use Whity\Core\i18n\LocalizedText;
 use PDO;
+use Whity\Core\Document\RouteTemplate\RouteCertificateRepository;
 
 /**
  * Data-access layer for `form_submissions` (migration 127). All SQL touching the
@@ -70,6 +71,68 @@ final class FormSubmissionRepository
     }
 
     /**
+     * The people and units a submission's answers name, as whoever is reading
+     * may see them (WHIT-1858): an answer that names somebody is kept as an id,
+     * and no screen shows an id.
+     *
+     * @param list<array<string, mixed>> $fields
+     * @return array{profile_ref: list<array{value: string, label: string}>, ou_ref: list<array{value: string, label: string}>}
+     */
+    public function answerNames(int $tenantId, array $fields, mixed $data): array
+    {
+        $ids = [FieldType::PROFILE_REF => [], FieldType::OU_REF => []];
+        $take = static function (mixed $type, mixed $value) use (&$ids): void {
+            foreach (is_array($value) ? $value : [$value] as $one) {
+                if (is_string($type) && isset($ids[$type]) && (is_int($one) || (is_string($one) && ctype_digit($one)))) {
+                    $ids[$type][(int) $one] = true;
+                }
+            }
+        };
+        foreach (is_array($data) ? $fields : [] as $field) {
+            $answer = $data[(string) ($field['field_key'] ?? '')] ?? null;
+            $take($field['field_type'] ?? null, $answer);
+            if (($field['field_type'] ?? null) === FieldType::REPEATING && is_array($answer)) {
+                foreach (FieldType::columnsOf($field) as $column) {
+                    $take($column['type'], array_column(array_filter($answer, is_array(...)), $column['key']));
+                }
+            }
+        }
+
+        $people = $this->namesById(
+            'SELECT p.id, p.display_name FROM profiles p
+              WHERE EXISTS (SELECT 1 FROM memberships m WHERE m.profile_id = p.id AND m.tenant_id = ?) AND p.id IN ',
+            $tenantId,
+            array_keys($ids[FieldType::PROFILE_REF]),
+        );
+        $units = $this->namesById('SELECT id, name FROM organizational_units WHERE tenant_id = ? AND id IN ', $tenantId, array_keys($ids[FieldType::OU_REF]));
+        $options = static fn (array $names): array => array_map(
+            static fn (int $id, string $name): array => ['value' => (string) $id, 'label' => $name],
+            array_keys($names),
+            array_values($names),
+        );
+
+        return [
+            FieldType::PROFILE_REF => $options($people === [] ? [] : \Whity\Core\Privacy\PrivatePeople::names($this->db, $people, $tenantId)),
+            FieldType::OU_REF => $options($units),
+        ];
+    }
+
+    /**
+     * @param list<int> $ids
+     * @return array<int, string>
+     */
+    private function namesById(string $sql, int $tenantId, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $stmt = $this->db->prepare($sql . '(' . implode(', ', array_fill(0, count($ids), '?')) . ')');
+        $stmt->execute([$tenantId, ...$ids]);
+
+        return array_filter(array_map(trim(...), array_map(strval(...), $stmt->fetchAll(PDO::FETCH_KEY_PAIR))), static fn (string $name): bool => $name !== '');
+    }
+
+    /**
      * Submissions as whoever is reading may see them (WHIT-1735). A printout
      * and the approved document read the rows as they are.
      *
@@ -116,6 +179,7 @@ final class FormSubmissionRepository
                             WHERE wd.id = s.document_id AND wd.tenant_id = s.tenant_id
                               AND wd.withdrawn_at IS NOT NULL
                          ) THEN 'withdrawn'
+                         WHEN s.route_waits_since IS NOT NULL THEN 'waiting to start'
                          WHEN NOT EXISTS (
                            SELECT 1 FROM document_routes dr
                             WHERE dr.tenant_id = s.tenant_id
@@ -217,7 +281,7 @@ final class FormSubmissionRepository
     }
 
     /**
-     * A page of the tenant's submissions, newest first, optionally narrowed to
+     * A page of the tenant's submissions, newest first unless asked otherwise, optionally narrowed to
      * one form and/or one submitter.
      *
      * The join to `forms` is what lets a list render "which form was this?"
@@ -225,6 +289,7 @@ final class FormSubmissionRepository
      * sides — a form row is only ever joined to a submission of the same tenant,
      * which is a statement the query makes rather than one it assumes.
      *
+     * @param list<int>|null $onlyIds Only these; null for all.
      * @return list<array<string, mixed>>
      */
     public function listForTenant(
@@ -233,7 +298,12 @@ final class FormSubmissionRepository
         ?int $submittedByProfileId = null,
         int $limit = 50,
         int $offset = 0,
+        ?array $onlyIds = null,
+        bool $oldestFirst = false,
     ): array {
+        if ($onlyIds === []) {
+            return [];
+        }
         $sql = 'SELECT ' . self::COLUMNS . ', f.form_key, f.name AS form_name' . self::ROUTE_STATE . '
                   FROM form_submissions s
                   JOIN forms f ON f.id = s.form_id AND f.tenant_id = s.tenant_id
@@ -250,11 +320,17 @@ final class FormSubmissionRepository
             $params[':submitted_by'] = $submittedByProfileId;
         }
 
+        if ($onlyIds !== null) {
+            $sql .= ' AND s.id IN (' . implode(', ', array_map(intval(...), $onlyIds)) . ')';
+        }
+
         // `s.id DESC` beside the timestamp so two submissions in the same clock
         // tick cannot tie — a tie makes the boundary between two pages
         // non-deterministic, which shows up as a row appearing twice or not at
         // all while somebody pages through.
-        $sql .= ' ORDER BY s.submitted_at DESC, s.id DESC LIMIT :limit OFFSET :offset';
+        $sql .= $oldestFirst
+            ? ' ORDER BY s.submitted_at ASC, s.id ASC LIMIT :limit OFFSET :offset'
+            : ' ORDER BY s.submitted_at DESC, s.id DESC LIMIT :limit OFFSET :offset';
 
         $stmt = $this->db->prepare($sql);
         foreach ($params as $name => $value) {
@@ -267,7 +343,32 @@ final class FormSubmissionRepository
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        return array_map([self::class, 'normalizeRow'], $rows);
+        $list = array_map([self::class, 'normalizeRow'], $rows);
+
+        return $submittedByProfileId === null ? $list : $this->asTold($tenantId, $list);
+    }
+
+    /** WHIT-1866: its applicant hears of an approval only when the certificate is ready, and it isn't. */
+    public function certificateWaits(int $tenantId, int $id): bool
+    {
+        return (new RouteCertificateRepository($this->db))->waitingFor($tenantId, [$id]) !== [];
+    }
+
+    /**
+     * Submissions as the person who sent them hears of them (WHIT-1866): one that
+     * was approved, and whose certificate somebody still has to sign, is in progress.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    private function asTold(int $tenantId, array $rows): array
+    {
+        $done = array_filter($rows, static fn (array $row): bool => $row['state'] === 'completed');
+        $waiting = (new RouteCertificateRepository($this->db))->waitingFor($tenantId, array_map(intval(...), array_column($done, 'id')));
+
+        return array_map(static fn (array $row): array => $row['state'] === 'completed' && isset($waiting[(int) $row['id']])
+            ? ['state' => 'in progress', 'document_id' => null] + $row
+            : $row, $rows);
     }
 
     /**
@@ -292,8 +393,16 @@ final class FormSubmissionRepository
         $params = [':tenant_id' => $tenantId, ':id' => $id];
 
         if ($submittedByProfileId !== null) {
-            $sql .= ' AND s.submitted_by_profile_id = :submitted_by';
+            // WHIT-2132: or whoever an administrator gave it to, while it is theirs to change or once they did.
+            $sql .= " AND (s.submitted_by_profile_id = :submitted_by
+                      OR EXISTS (SELECT 1 FROM document_route_recipients rc
+                                   JOIN document_routes dr ON dr.id = rc.route_id AND dr.tenant_id = rc.tenant_id
+                                   LEFT JOIN document_route_events ev ON ev.id = rc.closed_by_event_id AND ev.tenant_id = rc.tenant_id
+                                  WHERE rc.tenant_id = s.tenant_id AND rc.role = 'author' AND rc.profile_id = :given_to
+                                    AND (rc.closed_by_event_id IS NULL OR ev.actor_profile_id = rc.profile_id)
+                                    AND dr.subject_type = 'form_submission' AND dr.subject_id = s.id))";
             $params[':submitted_by'] = $submittedByProfileId;
+            $params[':given_to'] = $submittedByProfileId;
         }
         $sql .= ' LIMIT 1';
 
@@ -301,7 +410,12 @@ final class FormSubmissionRepository
         $stmt->execute($params);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return $row === false ? null : self::normalizeRow($row);
+        if ($row === false) {
+            return null;
+        }
+        $found = self::normalizeRow($row);
+
+        return $submittedByProfileId === null ? $found : $this->asTold($tenantId, [$found])[0];
     }
 
     /**
@@ -365,6 +479,25 @@ final class FormSubmissionRepository
     }
 
     /**
+     * End one for the workspace, because nobody is left to change it (WHIT-2132). The
+     * caller checks that, and holds the transaction. Changes nobody sent go with it.
+     */
+    public function markEnded(int $tenantId, int $id, int $endedBy): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE form_submissions SET withdrawn_at = NOW(), withdrawn_by_profile_id = :ended_by
+              WHERE tenant_id = :tenant_id AND id = :id AND withdrawn_at IS NULL'
+        );
+        $stmt->execute([':ended_by' => $endedBy, ':tenant_id' => $tenantId, ':id' => $id]);
+        if ($stmt->rowCount() !== 1) {
+            return false;
+        }
+        (new SubmissionChanges($this->db))->delete($tenantId, $id);
+
+        return true;
+    }
+
+    /**
      * How many submissions a form has received.
      *
      * Asked by the builder so an author about to change a published form can see
@@ -413,13 +546,20 @@ final class FormSubmissionRepository
     }
 
     /**
+     * Answers that can't be written are refused, never kept as an empty response.
+     *
      * @param array<string, mixed> $values
+     *
+     * @throws FormRejectedException
      */
     private static function encode(array $values): string
     {
         $json = json_encode($values, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            throw new FormRejectedException('One of the answers has text that can’t be read. Type it again and send.');
+        }
 
-        return $json === false ? '{}' : $json;
+        return $json;
     }
 
     /**
@@ -490,5 +630,12 @@ final class FormSubmissionRepository
         }
 
         return $normalized;
+    }
+
+    /** Nobody could do the first step of its route when it was sent (WHIT-1373). */
+    public function waitsForRoute(int $tenantId, int $id): void
+    {
+        $this->db->prepare('UPDATE form_submissions SET route_waits_since = NOW() WHERE tenant_id = :tenant_id AND id = :id')
+            ->execute([':tenant_id' => $tenantId, ':id' => $id]);
     }
 }

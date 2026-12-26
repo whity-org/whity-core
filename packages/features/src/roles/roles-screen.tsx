@@ -64,7 +64,7 @@ import { identityTranslate } from '../nav/types';
 import { ROLES_WRITE, ROLES_DELETE } from './capabilities';
 import { CreateRoleModal } from './create-modal';
 import { DeleteRoleModal } from './delete-modal';
-import { useRoleLabel } from './use-role-label';
+import { useRoleDescription, useRoleLabel } from './use-role-label';
 import type { Role, RolesScreenProps, RolesTranslate } from './types';
 
 /**
@@ -85,6 +85,7 @@ export function RolesScreen({
 }: RolesScreenProps) {
   const t: RolesTranslate = injectedT ?? identityTranslate;
   const roleLabel = useRoleLabel();
+  const roleDescription = useRoleDescription();
 
   const canCreate = can(ROLES_WRITE);
   const canEdit = can(ROLES_WRITE);
@@ -265,11 +266,15 @@ export function RolesScreen({
     },
     {
       accessorKey: 'description',
+      phone: 'second',
+      phoneHide: (role) => !role.description,
       header: t('roles.table.description', 'Description'),
       enableSorting: true,
+      cell: (role) => roleDescription(role.description ?? ''),
     },
     {
       accessorKey: 'peopleCount',
+      phoneHide: (role) => (role.peopleCount ?? 0) === 0,
       header: t('roles.table.people', 'People'),
       enableSorting: false,
       cell: (role) =>

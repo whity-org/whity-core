@@ -52,7 +52,7 @@ final class VariantLabelFieldProvider extends InventoryPrintFields
 
     public function groups(int $tenantId): array
     {
-        return [['group' => $this->labels->get('fields.item.group', 'Item'), 'items' => $this->items('item', self::FIELDS)]];
+        return [['group' => $this->labels->get('fields.item.group', 'Item'), 'items' => $this->items('item', self::FIELDS, $tenantId)]];
     }
 
     public function values(int $tenantId, int $callerId, callable $hasPermission, ?string $recordId): ?array

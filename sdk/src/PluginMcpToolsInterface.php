@@ -114,6 +114,11 @@ namespace Whity\Sdk;
  *   A preview informs the person and nothing else: no
  *   plugin can approve, decline or change a proposal.
  *
+ *   The app that asked reads the rows through `get_proposal`, so from SDK 1.263
+ *   (WHIT-1849) core's services answer a preview, and `version`, as they answer
+ *   the tool: private people left out, activity entries without their values.
+ *   That holds for `peopleOnly` rows too.
+ *
  * SDK 1.249 (WHIT-1766), optional:
  *
  * - `'peopleOnly' => true` on a row of `preview`: the person sees the row, and
@@ -125,7 +130,11 @@ namespace Whity\Sdk;
  *   counter; null when it has none. The host reads it when the call is asked for
  *   and again just before an approved call runs, and refuses the call when the
  *   two differ. Run like `preview`. When it throws, the call is not asked for,
- *   and an approved one is not run.
+ *   and an approved one is not run. Without it the host can't tell whether the
+ *   record changed while the call waited, and an approved call runs over what
+ *   somebody saved meanwhile: name it on every tool that changes something that
+ *   exists. Tools core makes from your PUT, PATCH and DELETE routes are checked
+ *   for you from SDK 1.285, where the same address answers a GET with `_version`.
  * - `title` and `titleAr` (string, at most 80 characters): the tool in plain
  *   words for the person, in English and Arabic, on the approvals card and in
  *   the activity. Without them the card shows `description`.

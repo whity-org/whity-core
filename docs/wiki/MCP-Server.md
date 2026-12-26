@@ -146,11 +146,11 @@ Call `ToolDeriver::clearCache()` after registering plugin routes to ensure the n
 
 ## Search and call (the default since WHIT-750)
 
-Core alone derives over 300 operations, about 150 KB of definitions every agent would load before doing anything, and every plugin adds more. Several clients handle far fewer, and agents pick tools less reliably past about 50 (WHIT-707). So a client connecting to **`/mcp`** gets `init_session` (WHIT-794: call it first; it briefs the model on who it acts as, which areas it can reach, what needs a person's approval, how to work here and its limits, built from the same filter as `tools/list`), a handful of everyday read-only tools (my inbox, get a document, list templates, search records), and two tools that reach everything else:
+Core alone derives over 300 operations, about 150 KB of definitions every agent would load before doing anything, and every plugin adds more. Several clients handle far fewer, and agents pick tools less reliably past about 50 (WHIT-707). So a client connecting to **`/mcp`** gets `init_session` (WHIT-794: call it first; it briefs the model on who it acts as, which areas it can reach, what needs a person's approval, how to work here and its limits, built from the same filter as `tools/list`), a handful of everyday read-only tools (get a document, list templates, search records), and two tools that reach everything else:
 
 | Tool | Does |
 |---|---|
-| `search_operations` | `{query?, toolset?, operationId?, limit?}`. With a query: matches by what they do, each with operationId, title, a short summary, toolset, whether it reads or deletes, and its agent policy. With an empty query: the areas (toolsets) the caller can search. With `operationId`: that one operation in full, including its input schema. |
+| `search_operations` | `{query?, toolset?, operationId?, limit?}`. With a query: matches by what they do, each with operationId, title, a short summary, toolset, whether it reads or deletes, and its agent policy. When the query has all the words of a saying a plugin declared for its area (`everydayWords`), also `areas`: that area's title and description, with its operations when none matched by itself. With an empty query: the areas (toolsets) the caller can search. With `operationId`: that one operation in full, including its input schema. |
 | `call_operation` | Calls one operation: `{operationId, arguments}`. Refusals and unknown names come back as tool errors the model can read. |
 | `call_operation_for_list` | Asks the person to approve up to 50 calls of one operation together: `{operationId, items}`. Nothing runs until they approve. See [A list for one approval](#a-list-for-one-approval). |
 
@@ -235,9 +235,10 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 - The person unticks what they don't want and approves the rest: `POST /api/me/agent-proposals/{id}/approve {"items": [1, 3]}`. Without `items` a list is refused, so a screen that can't show it can't approve it.
 - The kept items run one by one with today's permissions, each with its own audit entry and its own undo. Five that fail in a row stop the rest.
 - Each item is saved as started just before it runs. If the run is cut short, that item reads `unsure`, never `not_run`: it may have been done, so the app is told not to repeat it. While a run is going, items read `running`.
-- A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). See [Plugin development](Plugin-Development.md).
-- Approve works once the person has looked through the whole list, unless every item can be undone.
+- A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). Core does the same when an invoice or a quote is issued or sent, or a bill posted: the draft must still say what it said when the app asked. The same goes for a record of a record type that is changed (trash, restore, retire, delete, bulk). See [Plugin development](Plugin-Development.md).
+- The whole list stands on the page, with Approve under it.
 - `get_proposal` then gives each item's outcome and the number of its record, not what it answered, and names in `leftOut` the ones the person left out.
+- `get_proposal` without an `id` lists what this app asked for, for this person, that still waits: its state, summary, dates and a link to Approvals, not its arguments or preview. Other apps' and other people's requests are never in it.
 - It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 
 The approval and undo routes are never on the MCP surface: an agent can't approve its own proposal or undo what it did. See `docs/design/MCP-TOOL-SURFACE.md` §5.11.
@@ -262,6 +263,7 @@ Apps such as Claude and ChatGPT connect by pasting the URL and signing in, which
 
 - `MCP_OAUTH_ISSUER` names it (default plan: Whity-Auth). Unset means OAuth is off.
 - With it set (and `APP_URL` known), `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` serve RFC 9728 metadata. Fields: `resource` = `APP_URL/mcp`, `authorization_servers` = the issuer, `scopes_supported` = the MCP capabilities, `bearer_methods_supported` = `header`.
+- The server's own metadata document also carries `sso_client_id` when the operator (never a workspace) set up one single sign-on client at that issuer, so the issuer can match the installation to its entry there. It is not a secret.
 - The 401 challenge names that metadata: `Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp", scope="tools:call resources:read prompts:read"`.
 - The web tier forwards both documents when the bundled admin serves the public origin.
 
@@ -271,6 +273,7 @@ The access tokens it issues are accepted on `/mcp` alongside MCP tokens (`OAuthA
 - **Claims:** `exp` is required, `iss` must equal the issuer, and `aud` must include `APP_URL/mcp`. A token for another resource is refused.
 - **Who:** `(iss, sub)` is looked up in the global-trust links of `external_identities`, the table single sign-on keeps. So the issuer must also be configured as an operator (system-tenant) identity provider, and each person signs in to Whity with it once. A tenant's own identity provider never answers here.
 - **Which workspace:** the `tenant_id` claim (renamed with `MCP_OAUTH_TENANT_CLAIM`) when present, else the person's only active workspace. An active membership is always required. The system tenant cannot be reached with an OAuth token.
+- **Removed apps:** an app somebody removed stays out until it is allowed again under Connected AI apps: by its person when they removed it, by an administrator when one did. A person who removed an app can also connect it anew, if the server sends the optional `connected_at` claim: Unix time, when they last allowed the app, the same on every renewed token. Without that claim signing in again is not enough, because Whity can't tell it from a renewed token. A refused app gets a plain message, not a 401, so it does not ask the person to sign in over and over.
 - **Scope:** `scope` (or `scp`), keeping only `tools:call`, `resources:read` and `prompts:read`.
 - **Answers:** a token that fails verification gets the usual 401, so the app signs in again. A genuine token that can't be used (no linked account, several workspaces and no claim, no MCP scope) gets **403** with a message that says what to fix, because signing in again would not help.
 
@@ -423,12 +426,12 @@ Fixed-window semantics: the TTL is set once on the first call in the window and 
   "target_type":   "tool",
   "metadata": {
     "tool": "post_api_users",
-    "args": { "email": "alice@example.com" }
+    "fields": ["email"]
   }
 }
 ```
 
-Arguments are redacted before storage: any key whose name contains `password`, `secret`, `token`, `code`, `hash`, `backup_code`, or `two_factor_secret` is stripped. This matches the redaction logic in `AuditLogger` (defense-in-depth).
+The log keeps which of the operation's own fields were sent (a field inside another reads `lines.quantity`), how many others came with them (`other_fields`; their names are the caller's text, so they stay out), and `record`, the number of the record when the call names one with `id`. It never keeps a value (WHIT-2052). A decided request keeps its other fields: `core.agents.decided_secrets`, queued hourly by `schedule:run`, empties the secret ones once nobody can undo what was done (WHIT-2092). Log entries from before this hold `args`. The log is sealed, so they stay as they are, and secret fields in them are covered wherever they are shown or exported (`SecretFields`).
 
 ### Argument errors
 

@@ -11,6 +11,7 @@ use Whity\Core\Health\HealthProbe;
 use Whity\Core\Health\HealthProbeRegistry;
 use Whity\Core\Health\HealthSampleRepository;
 use Whity\Core\Health\HealthStatus;
+use Whity\Core\Plugin\PluginTopologyEpoch;
 use Whity\Core\PluginLoader;
 use Whity\Core\Router;
 use Whity\Database\Database;
@@ -144,12 +145,15 @@ final class HealthWatchCommand implements CliCommand
     /** Successful passes since the last "alive" line; forces one on the first. */
     private int $passesSinceHeartbeatLog = self::HEARTBEAT_LOG_EVERY_PASSES;
 
+    /** @param (\Closure(): bool)|null $outdated Whether the plugins changed since their probes were read (WHIT-2042). */
     public function __construct(
         ?PDO $pdo = null,
         ?callable $sleeper = null,
         ?HealthProbeRegistry $probes = null,
         ?callable $logger = null,
         ?string $heartbeatPath = null,
+        private ?\Closure $outdated = null,
+        private readonly ?string $pluginDir = null,
     ) {
         $this->pdo = $pdo;
         $this->probes = $probes;
@@ -204,8 +208,13 @@ final class HealthWatchCommand implements CliCommand
             }
 
             // A pass that recorded nothing waits longer than one that worked,
-            // but the loop itself is unconditional: there is no exit from here
-            // other than --once. Whatever is broken, this process keeps trying.
+            // but no failure ends the loop. Whatever is broken, this process
+            // keeps trying. Only --once ends it, or a pass that worked while the
+            // plugins changed: the supervisor starts it with the new ones.
+            if ($recorded && $this->outdated !== null && ($this->outdated)()) {
+                $this->log('[health:watch] starting again: the plugins changed');
+                break;
+            }
             ($this->sleeper)($recorded ? $interval : $this->backoffSeconds($interval));
         }
 
@@ -239,7 +248,7 @@ final class HealthWatchCommand implements CliCommand
                 $pdo,
                 $samples,
                 self::renderService(),
-                $this->probeRegistry()
+                $this->probeRegistry($pdo)
             );
             $probe->runAll();
             $recorded += $probe->recordedCount();
@@ -485,7 +494,7 @@ final class HealthWatchCommand implements CliCommand
      * hook manager or role seeder: nothing in this process serves HTTP, so the
      * only capability being harvested is the probe declaration.
      */
-    private function probeRegistry(): HealthProbeRegistry
+    private function probeRegistry(PDO $pdo): HealthProbeRegistry
     {
         if ($this->probes !== null) {
             return $this->probes;
@@ -495,8 +504,9 @@ final class HealthWatchCommand implements CliCommand
         $registry->registerCoreProbes();
 
         try {
+            $loadedAt = (new PluginTopologyEpoch($pdo))->current();
             $loader = new PluginLoader(
-                dirname(__DIR__, 3) . '/plugins',
+                $this->pluginDir ?? dirname(__DIR__, 3) . '/plugins',
                 new Router(''),
                 null,
                 null,
@@ -505,7 +515,15 @@ final class HealthWatchCommand implements CliCommand
                 null,
                 $registry
             );
+            // WHIT-1338: a blocked plugin's code doesn't run here either.
+            $loader->setKillSwitch(\Whity\Core\Plugin\Workspace\CodePluginActivation::killSwitch($this->pdo(...)));
             $loader->load();
+            $this->outdated = \Whity\Core\Queue\PluginJobs::outdated(
+                // Its own connection each time, as each pass has: the database may have been away.
+                fn (): int => ($now = $this->pdo()) === null ? $loadedAt : (new PluginTopologyEpoch($now))->current(),
+                $loader,
+                $loadedAt
+            );
         } catch (Throwable $e) {
             $this->log(
                 '[health:watch] plugin probes unavailable, collecting core components only: '

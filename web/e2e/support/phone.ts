@@ -32,11 +32,21 @@ export async function allow(page: Page, permissions: readonly string[]): Promise
   });
 }
 
-/** Answers GETs under /api/v1 by path, with made-up records. */
+const WHOLE = Symbol('the whole answer');
+/** An answer with more than `data`, such as its pages. */
+export const whole = (body: Record<string, unknown>) => ({ [WHOLE]: body });
+
+/** Answers GETs under /api/v1 by path, with or without its first slash, with made-up records. */
 export async function answer(page: Page, answers: Record<string, unknown>): Promise<void> {
+  const byPath = new Map(Object.entries(answers).map(([path, found]) => [path.replace(/^\/?/, '/api/v1/'), found]));
   await page.route(
-    (url) => url.pathname.startsWith('/api/v1/') && url.pathname.slice(7) in answers,
-    (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { data: answers[new URL(route.request().url()).pathname.slice(7)] } }) : route.fallback()),
+    (url) => byPath.has(url.pathname),
+    (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const found = byPath.get(new URL(route.request().url()).pathname);
+      const body = typeof found === 'object' && found !== null && WHOLE in found ? found[WHOLE] : { data: found };
+      return route.fulfill({ json: body });
+    },
   );
 }
 
@@ -66,11 +76,30 @@ export async function expectAmountsWhole(page: Page): Promise<void> {
   expect(amounts.filter(({ whole }) => !whole)).toEqual([]);
 }
 
-/** The same page on the smallest phone in use: nothing sideways, every amount whole. */
+/** Every row and every cell is inside the screen, and every amount in it whole. */
+export async function expectRowsFit(page: Page): Promise<void> {
+  const out = await page.evaluate(() => {
+    const found: string[] = [];
+    const outside = (part: Element, left: number, right: number) => {
+      const box = part.getBoundingClientRect();
+      return box.width > 0 && (box.left < left - 1 || box.right > right + 1);
+    };
+    for (const row of document.querySelectorAll('main tr')) {
+      const box = row.getBoundingClientRect();
+      if (outside(row, 0, window.innerWidth)) found.push(`row: ${row.textContent}`);
+      for (const cell of row.querySelectorAll('td')) if (box.width > 0 && outside(cell, box.left, box.right)) found.push(`cell: ${cell.textContent}`);
+      for (const amount of row.querySelectorAll('[data-slot="money"], input')) if (box.width > 0 && outside(amount, box.left, box.right)) found.push(`amount: ${amount.textContent}`);
+    }
+    return found;
+  });
+  expect(out).toEqual([]);
+}
+
+/** The same page on the smallest phone in use: nothing sideways, everything whole. */
 export async function expectFitsTheSmallest(page: Page): Promise<void> {
   await page.setViewportSize({ width: 320, height: 640 });
   await expectNothingSideways(page);
-  await expectAmountsWhole(page);
+  await expectRowsFit(page);
 }
 
 /** Scrolled to the end, `last` stands above the bar at the bottom. */

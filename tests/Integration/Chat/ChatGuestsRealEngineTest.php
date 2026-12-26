@@ -49,6 +49,20 @@ final class ChatGuestsRealEngineTest extends TestCase
         $this->guests = new ChatGuests($this->pdo, $repo, $this->chat);
     }
 
+    public function testAStaffMembersOwnChatAboutTheThingIsNotTheConversationOnIt(): void
+    {
+        $own = $this->chat->discuss(self::BAKERY, ChatViewer::person(self::AWSS), ['type' => 'record', 'id' => 'acme_orders:order:42', 'label' => 'Order 42']);
+        self::assertTrue($own['created']);
+
+        self::assertNull($this->guests->find(self::BAKERY, 'acme_orders:order', '42'));
+        $opened = $this->guests->open(self::BAKERY, 'acme_orders:order', '42', 'Order 42', [self::AMRO]);
+
+        self::assertTrue($opened['created']);
+        self::assertNotSame($own['id'], $opened['id']);
+        self::assertSame($opened['id'], $this->guests->find(self::BAKERY, 'acme_orders:order', '42'));
+        $this->refused(fn () => $this->chat->show(self::BAKERY, ChatViewer::person(self::AWSS), $opened['id']), 404);
+    }
+
     public function testOneConversationPerThingWithTheStaffGiven(): void
     {
         $first = $this->guests->open(self::BAKERY, 'acme_orders:order', '42', 'Order 42', [self::AMRO]);
@@ -191,6 +205,18 @@ final class ChatGuestsRealEngineTest extends TestCase
         $picked = array_values(array_filter($staff, static fn (array $m): bool => ($m['body'] ?? null) === 'Picked up.'))[0];
         self::assertSame('Emad Nasser', $picked['author']['name'] ?? null, 'the line keeps its writer');
         self::assertContains('Emad Nasser left.', array_map(static fn (array $m): string => (string) ($m['body'] ?? ''), $staff));
+    }
+
+    public function testAGuestWhoLeftTheCompanyTheyCameForLosesIt(): void
+    {
+        $id = $this->order();
+        $this->guests->addGuest(self::BAKERY, $id, self::EMAD, 'mover', self::COURIERS, 'acme_orders');
+        self::assertCount(1, $this->guests->listFor(self::EMAD));
+        $this->pdo->prepare('DELETE FROM memberships WHERE tenant_id = ? AND profile_id = ?')->execute([self::COURIERS, self::EMAD]);
+
+        self::assertSame([], $this->guests->listFor(self::EMAD));
+        $this->refused(fn () => $this->guests->messages(self::EMAD, $id, null, null), 404);
+        self::assertSame([], $this->guests->guests(self::BAKERY, $id));
     }
 
     public function testAClosedConversationIsReadFor30DaysAndNotWritten(): void

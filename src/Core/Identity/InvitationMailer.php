@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace Whity\Core\Identity;
 
 use PDO;
+use Whity\Auth\EmailSignInCodes;
 use Whity\Core\Document\Print\WorkspaceName;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailBranding;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Mail\EmailOptions;
 use Whity\Core\Mail\ReaderLanguage;
+use Whity\Core\Security\PublicToken;
 use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\i18n\WorkspaceTimeZone;
 
 /**
  * Sends the tenant-invitation email (WHIT-417).
@@ -53,33 +58,52 @@ final class InvitationMailer
         private readonly BrandedEmailSender $sender,
         private readonly string $acceptUrlBase,
         private readonly PDO $db,
+        private readonly ?SettingsService $settings = null,
     ) {}
 
     /**
-     * Send the invitation link.
+     * Send the invitation link, and note on the invitation what became of it.
+     *
+     * Who invites, as what, for what and until when are read from the invitation
+     * itself (WHIT-2025), so whoever sends it says the same.
      *
      * @param int    $tenantId   The inviting workspace. One with no name falls
      *        back to the instance name, so there is a sentence and not a gap.
      * @param string $rawToken   Resolved from {@see InvitationService::invite()}
      *        and embedded in the link; nothing else about it is transmitted.
-     * @param int    $ttlDays    How long the link stays usable — stated in the
-     *        mail so "it stopped working" is an expectation, not a support ticket.
+     * @param int    $ttlDays    How long the link stays usable, for the preview
+     *        line and for an invitation that can't be read.
      *
      * @return self::SENT|self::OFF
      * @throws \Throwable when the mail server refuses it; the caller reports {@see FAILED}
      */
     public function sendInvitation(string $email, int $tenantId, string $rawToken, int $ttlDays): string
     {
-        if (!$this->eventEnabled() || !$this->sender->canDeliver()) {
+        if (!$this->canSend()) {
+            $this->note($tenantId, $rawToken, self::OFF);
+
             return self::OFF;
         }
+        try {
+            $this->send($email, $tenantId, $rawToken, $ttlDays);
+        } catch (\Throwable $e) {
+            $this->note($tenantId, $rawToken, self::FAILED);
 
+            throw $e;
+        }
+        $this->note($tenantId, $rawToken, self::SENT);
+
+        return self::SENT;
+    }
+
+    private function send(string $email, int $tenantId, string $rawToken, int $ttlDays): void
+    {
         $language = $this->languageOf($email) ?? $this->sender->language($tenantId);
         $ar = $language === 'ar';
         $branding = $this->sender->branding(0);
         $workspace = (new WorkspaceName($this->db))->in($tenantId, $language) ?? $branding->siteName;
-        $link = $this->buildLink($rawToken) . '&lang=' . $language;
-        $expiry = match (true) {
+        $link = $this->buildLink($rawToken);
+        $days = match (true) {
             !$ar => $ttlDays === 1 ? '1 day' : $ttlDays . ' days',
             $ttlDays === 1 => 'يومًا واحدًا',
             $ttlDays === 2 => 'يومين',
@@ -87,33 +111,125 @@ final class InvitationMailer
             default => $ttlDays . ' يومًا',
         };
 
+        $invitation = InvitationService::forEmail($this->db, $tenantId, $rawToken);
+        $inviter = $invitation['inviter'] ?? null;
+        $role = $this->roleInWords($invitation['role'] ?? null, $ar);
+        $note = $invitation['note'] ?? null;
+        $rows = [];
+        if ($role !== null) {
+            $rows[] = [$ar ? 'دورك' : 'Your role', $role];
+        }
+        if ($invitation !== null) {
+            $rows[] = [$ar ? 'يعمل الرابط حتى' : 'The link works until', $this->until($invitation['expires_at'], $tenantId, $ar)];
+        }
+
+        // "دعوة من", not "دعاك": the email doesn't know whether a man or a woman invites.
+        $title = match (true) {
+            $inviter === null => $ar ? 'دعوة إلى ' . $workspace : 'You are invited to ' . $workspace,
+            default => $ar ? 'دعوة من ' . $inviter . ' إلى ' . $workspace : $inviter . ' invited you to ' . $workspace,
+        };
+        // The same words whether or not they have an account (see above).
+        $how = $this->settings === null || PasswordSignIn::allowed($this->settings)
+            ? ($ar
+                ? 'إن لم يكن لديك حساب هنا، فستكتب اسمك وتختار كلمة مرور جديدة في الصفحة التي تفتح. لا نطلب كلمة مرور بريدك أبدًا.'
+                : "If you don't have an account here yet, you give your name and choose a new password on the page that opens. We never ask for your email's password.")
+            : ($ar
+                ? 'في الصفحة التي تفتح تقبل الدعوة بتسجيل الدخول، ولا تحتاج إلى كلمة مرور جديدة.'
+                : 'On the page that opens you accept by signing in. You need no new password.');
+
+        $paragraphs = [$how];
+        if ($this->needsCodeApp($tenantId, $rawToken)) {
+            // Before they sit down to it: the app asks for this right after they accept.
+            $paragraphs[] = $ar
+                ? 'لتسجيل الدخول هنا تحتاج أيضًا إلى تطبيق مصادقة على هاتفك، مثل Google Authenticator أو Microsoft Authenticator. ثبّته قبل أن تبدأ، وبعد قبول الدعوة نوضّح لك كيف تربطه.'
+                : 'To sign in here you also need a code app on your phone, such as Google Authenticator or Microsoft Authenticator. Install it before you start; after you accept, we show you how to connect it.';
+        }
+
         // EM.1 `invitation`: sent by the workspace, so its name heads the email.
         $this->sender->deliver(
             0,
             $email,
-            $ar ? 'دعوة إلى ' . $workspace : 'You have been invited to ' . $workspace,
+            $title,
             new EmailContent(
-                heading: $ar ? 'ندعوك إلى ' . $workspace : 'You are invited to ' . $workspace,
-                paragraphs: [
-                    $ar ? 'اختر كلمة مرورك وستدخل مباشرة؛ يستغرق ذلك دقيقة.' : "Set your password and you're in; it takes a minute.",
-                ],
-                ctaLabel: $ar ? 'اقبل الدعوة' : 'Accept the invitation',
-                ctaUrl: $link,
+                heading: $title,
+                paragraphs: $paragraphs,
+                ctaLabel: $ar ? 'افتح الدعوة' : 'Open the invitation',
+                ctaUrl: $link . '&lang=' . $language,
                 footnote: $ar
-                    ? 'يعمل الرابط ' . $expiry . ' ولمرة واحدة. إن لم تكن تتوقع هذه الدعوة فتجاهلها، فلن يُنشأ شيء قبل قبولها.'
-                    : 'The link works for ' . $expiry . " and only once. If you weren't expecting this, you can ignore it: nothing is created until you accept.",
-                preheader: $ar
-                    ? 'انضم إلى الفريق في ' . $workspace . '. يعمل الرابط ' . $expiry . '.'
-                    : 'Join the team in ' . $workspace . '. The link works for ' . $expiry . '.',
-                notice: $ar
-                    ? 'أرسلتها ' . $workspace . ' لأن أحدًا دعا هذا العنوان.'
-                    : 'Sent by ' . $workspace . ' because someone invited this address.',
+                    ? 'يعمل الرابط مرة واحدة. إن لم تكن تتوقع هذه الدعوة فتجاهلها، فلن يُنشأ شيء قبل قبولها.'
+                    : "The link works once. If you weren't expecting this, you can ignore it: nothing is created until you accept.",
+                preheader: $ar ? 'يعمل الرابط ' . $days . '.' : 'The link works for ' . $days . '.',
+                rows: $rows,
+                notice: match (true) {
+                    $inviter === null => $ar ? 'أرسلتها ' . $workspace . ' لأن أحدًا دعا ' . $email . '.' : 'Sent by ' . $workspace . ' because someone invited ' . $email . '.',
+                    default => $ar ? 'أرسلتها ' . $workspace . ' إلى ' . $email . ' بطلب من ' . $inviter . '.' : 'Sent by ' . $workspace . ' because ' . $inviter . ' invited ' . $email . '.',
+                },
                 language: $language,
+                rowsFirst: true,
+                // Nobody may have said which language they read, so the other one is always one press away.
+                linkLine: $ar
+                    ? ['before' => 'Prefer English? ', 'label' => 'Open it in English', 'url' => $link . '&lang=en', 'after' => '']
+                    : ['before' => 'تفضّل العربية؟ ', 'label' => 'افتح الدعوة بالعربية', 'url' => $link . '&lang=ar', 'after' => ''],
+                leadLine: $note === null ? null : ['before' => $ar ? 'المطلوب منك:' : 'What you are asked to do:', 'strong' => '', 'after' => ''],
+                quote: $note,
             ),
             new EmailOptions(branding: new EmailBranding($workspace, $branding->brandColor, $branding->supportEmail, $branding->footerText, $branding->whiteLabel)),
         );
+    }
 
-        return self::SENT;
+    /**
+     * Whether everybody in this workspace signs in with a code app. A rule for one
+     * unit or one person is left out: the email would tell others something untrue.
+     *
+     * It holds whichever way they sign in: the rule is asked of somebody who comes through
+     * the workspace's own provider too. Only a customer is passed over, where customers sign
+     * in with emailed codes ({@see \Whity\Auth\AuthHandler}, WHIT-1617). And while password
+     * sign-in is off nobody can set an app up, so the email doesn't say it will be shown.
+     */
+    private function needsCodeApp(int $tenantId, string $rawToken): bool
+    {
+        if (!PasswordSignIn::allowed($this->settings)) {
+            return false;
+        }
+        $stmt = $this->db->prepare(
+            "SELECT i.kind FROM two_factor_policies t
+               JOIN invitations i ON i.tenant_id = t.tenant_id AND i.token_hash = :hash
+              WHERE t.tenant_id = :tenant_id AND t.scope_type = 'tenant' LIMIT 1"
+        );
+        $stmt->execute([':hash' => PublicToken::hash($rawToken), ':tenant_id' => $tenantId]);
+        $kind = $stmt->fetchColumn();
+
+        return $kind !== false && !($kind === InvitationService::KIND_CUSTOMER && EmailSignInCodes::allowed($this->settings));
+    }
+
+    /** The two roles every workspace starts with have code names; any other is the workspace's own word. */
+    private function roleInWords(?string $role, bool $ar): ?string
+    {
+        return match ($role) {
+            'user' => $ar ? 'عضو' : 'Member',
+            'admin' => $ar ? 'مسؤول' : 'Administrator',
+            default => $role,
+        };
+    }
+
+    /** "31 December 2026, 10:24": the end of the link in the workspace's own time. */
+    private function until(string $utc, int $tenantId, bool $ar): string
+    {
+        $zone = (new WorkspaceTimeZone($this->settings))->name($tenantId);
+        $end = (new \DateTimeImmutable($utc, new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone($zone));
+
+        return ($ar ? $this->sender->arabicMonths($tenantId)->date($end) . '، ' : $end->format('j F Y') . ', ') . $end->format('H:i')
+            . ($zone === WorkspaceTimeZone::FALLBACK ? ' UTC' : '');
+    }
+
+    /** For the inviter's list. The email has gone or not either way, so this never fails it. */
+    private function note(int $tenantId, string $rawToken, string $result): void
+    {
+        try {
+            InvitationService::markEmail($this->db, $tenantId, $rawToken, $result);
+        } catch (\PDOException $e) {
+            ScrubbedErrorLog::failure('[invitations] what became of the email was not noted', $e);
+        }
     }
 
     /** What the person behind this address chose, when it is somebody's confirmed address here. */
@@ -126,6 +242,12 @@ final class InvitationMailer
         $stmt->execute([EmailAddress::normalise($email)]);
 
         return ReaderLanguage::from($stmt->fetchColumn());
+    }
+
+    /** Whether an invitation would be emailed at all, before its link is replaced by a new one. */
+    public function canSend(): bool
+    {
+        return $this->eventEnabled() && $this->sender->canDeliver();
     }
 
     private function eventEnabled(): bool

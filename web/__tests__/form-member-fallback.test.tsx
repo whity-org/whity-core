@@ -5,7 +5,7 @@
  */
 
 import React, { Suspense } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import FillFormPage from '@/app/(protected)/forms/[id]/page';
 
@@ -53,13 +53,15 @@ const json = (status: number, body: unknown) => ({
   json: async () => body,
 });
 
+let usualDays: number | null = null;
+
 function serve(renderStatusAtForms: number, draft: unknown = null) {
   client.mockImplementation(async (url: string, init?: { method?: string }) => {
     if (url === '/api/v1/ous') return json(403, {});
     if (url.endsWith('/render')) {
       if (url.startsWith('/api/v1/forms/') && renderStatusAtForms !== 200) return json(renderStatusAtForms, { error: 'no' });
 
-      return json(200, { data: rendered });
+      return json(200, { data: { ...rendered, form: { ...rendered.form, usual_answer_days: usualDays } } });
     }
     if (url.endsWith('/draft')) {
       if (init?.method === 'PUT') return json(200, { data: { step: 0 } });
@@ -101,6 +103,19 @@ describe('where a form is filled in', () => {
     window.localStorage.clear();
     held = ['forms:submit'];
     capabilitiesLoading = false;
+  });
+
+  it('says how long an answer usually takes once it is sent, only when the office said so (WHIT-1970)', async () => {
+    serve(200);
+    usualDays = 10;
+    await send(await open());
+    expect(await screen.findByText('An answer usually takes 10 working days.')).toBeInTheDocument();
+    cleanup();
+
+    usualDays = null;
+    await send(await open());
+    expect(await screen.findByText('Submitted')).toBeInTheDocument();
+    expect(screen.queryByText(/usually takes/)).not.toBeInTheDocument();
   });
 
   it('goes straight to the member routes without the permission, with no refused calls', async () => {
@@ -254,6 +269,14 @@ describe('unsent answers', () => {
 
     await open();
     await userEvent.click(screen.getByRole('button', { name: 'Start over' }));
+
+    // WHIT-2070: one press deletes nothing.
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Keep my answers' }));
+    expect(draftCalls('DELETE')).toEqual([]);
+    expect(((await screen.findByLabelText(/Supplier/)) as HTMLInputElement).value).toBe('Example Mill');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Start over' }));
 
     await waitFor(() => expect(draftCalls('DELETE').length).toBe(1));
     expect(((await screen.findByLabelText(/Supplier/)) as HTMLInputElement).value).toBe('');

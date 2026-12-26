@@ -15,6 +15,7 @@ use Whity\Core\Document\Embed\IssuedDocumentRecordProvider;
 use Whity\Core\Document\Embed\IssuedDocumentsByMonthChartSource;
 use Whity\Core\Document\Fields\CompanyFieldProvider;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
+use Whity\Core\Document\Fields\FieldLabels;
 use Whity\Core\Document\Fields\IssuedDocumentFieldProvider;
 use Whity\Core\Document\Fields\TenantRecordFieldProvider;
 use Whity\Core\Document\Fields\TodayFieldProvider;
@@ -29,6 +30,7 @@ use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
 use Whity\Core\Document\Slots\TemplateSlotRegistry;
 use Whity\Core\Form\FormSubmissionRouteSubject;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Plugin\Tenant\TenantManifestHost;
 use Whity\Core\Plugin\Tenant\TenantPluginRepository;
 use Whity\Core\Plugin\Tenant\TenantRecordRepository;
@@ -97,7 +99,7 @@ final class WorkerDocumentServices
         $fields = new DocumentFieldRegistry();
         $fields->add(new IssuedDocumentFieldProvider($documents, $visibility));
         $fields->add(new CompanyFieldProvider($settings));
-        $fields->add(new TodayFieldProvider());
+        $fields->add(new TodayFieldProvider(new FieldLabels(null, new WorkspaceCountry($settings))));
         $fields->add(new \Whity\Core\Document\Fields\IssuedDocumentNumberFieldProvider());
         $fields->add(new \Whity\Core\Document\Fields\RouteValueFieldProvider($pdo));
         $fields->add(new \Whity\Core\Document\Fields\RouteApprovalFieldProvider($pdo));
@@ -204,6 +206,7 @@ final class WorkerDocumentServices
             $fields,
             new QueueService(new JobRepository($pdo)),
             $hooks,
+            $parts->printLabels(),
         );
     }
 }

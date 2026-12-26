@@ -42,9 +42,9 @@ final class LotLabelFieldProvider extends InventoryPrintFields
     private const LOT_FIELDS = [
         'code' => ['fields.lot.code', 'Batch code', 'B-0412'],
         'expires_on' => ['fields.lot.expiresOn', 'Expires on', '31 March 2027'],
-        'expires_on_ar' => ['fields.lot.expiresOnAr', 'Expires on, in Arabic', '31 آذار 2027'],
+        'expires_on_ar' => ['fields.lot.expiresOnAr', 'Expires on, in Arabic', '2027-03-31'],
         'made_on' => ['fields.lot.madeOn', 'Made on', '1 November 2026'],
-        'made_on_ar' => ['fields.lot.madeOnAr', 'Made on, in Arabic', '1 تشرين الثاني 2026'],
+        'made_on_ar' => ['fields.lot.madeOnAr', 'Made on, in Arabic', '2026-11-01'],
         'barcode' => ['fields.lot.barcode', 'Batch barcode', '(01)06251234567890(17)270331(10)B-0412'],
     ];
 
@@ -61,8 +61,8 @@ final class LotLabelFieldProvider extends InventoryPrintFields
     public function groups(int $tenantId): array
     {
         return [
-            ['group' => $this->labels->get('fields.lot.group', 'Batch'), 'items' => $this->items('lot', self::LOT_FIELDS)],
-            ['group' => $this->labels->get('fields.item.group', 'Item'), 'items' => $this->items('item', self::ITEM_FIELDS)],
+            ['group' => $this->labels->get('fields.lot.group', 'Batch'), 'items' => $this->items('lot', self::LOT_FIELDS, $tenantId)],
+            ['group' => $this->labels->get('fields.item.group', 'Item'), 'items' => $this->items('item', self::ITEM_FIELDS, $tenantId)],
         ];
     }
 
@@ -90,6 +90,7 @@ final class LotLabelFieldProvider extends InventoryPrintFields
         $made = $lot['made_on'] === null ? null : substr((string) $lot['made_on'], 0, 10);
         $sku = (string) $lot['sku'];
 
+        $months = $this->arabicMonths($tenantId);
         return [
             'label' => $en . ' · ' . $code,
             'values' => [
@@ -98,9 +99,9 @@ final class LotLabelFieldProvider extends InventoryPrintFields
                 'item.sku' => self::text($sku),
                 'lot.code' => self::text($code),
                 'lot.expires_on' => self::date($expires),
-                'lot.expires_on_ar' => self::date($expires, 'ar'),
+                'lot.expires_on_ar' => self::date($expires, $months),
                 'lot.made_on' => self::date($made),
-                'lot.made_on_ar' => self::date($made, 'ar'),
+                'lot.made_on_ar' => self::date($made, $months),
                 'lot.barcode' => self::gs1(is_string($lot['barcode']) ? $lot['barcode'] : null, $code, DbBool::of($lot['is_serial']), $expires) ?? $sku,
             ],
         ];

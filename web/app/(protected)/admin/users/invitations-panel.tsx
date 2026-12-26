@@ -27,13 +27,21 @@ import {
 import { IconMenu2, IconSend } from "@tabler/icons-react";
 import { useTranslation } from "@whity/features/i18n";
 import { useDateDisplay } from "@whity/features/datetime";
+import { useRoleLabel } from "@whity/features/roles";
 import { useRoleOptions } from "./use-role-options";
 import {
+  CorrectAddressDialog,
   InviteLinkDialog,
   InviteModal,
   useReportDelivery,
   type InvitationDelivery,
 } from "@/components/invitations/invite-dialogs";
+import {
+  InviteRefused,
+  useInviteRefusal,
+  type InvitePlaces,
+  type InviteRefusal,
+} from "@/components/invitations/invite-refusals";
 
 /**
  * Pending invitations, on the Users screen rather than a page of its own
@@ -67,7 +75,7 @@ type Invitation = components["schemas"]["InvitationItem"];
  *   invitations.status.pending = Pending
  *   invitations.status.accepted = Accepted
  *   invitations.status.revoked = Revoked
- *   invitations.status.superseded = Superseded
+ *   invitations.status.superseded = Replaced
  *   invitations.status.expired = Expired
  *   invitations.status.declined = Declined
  */
@@ -78,10 +86,14 @@ const STATUS_LABELS: Record<
   pending: { key: "invitations.status.pending", english: "Pending" },
   accepted: { key: "invitations.status.accepted", english: "Accepted" },
   revoked: { key: "invitations.status.revoked", english: "Revoked" },
-  superseded: { key: "invitations.status.superseded", english: "Superseded" },
+  superseded: { key: "invitations.status.superseded", english: "Replaced" },
   expired: { key: "invitations.status.expired", english: "Expired" },
   declined: { key: "invitations.status.declined", english: "Declined" },
 };
+
+/** Still to be answered, or run out before it was: the ones somebody can do something about. */
+const isOpenOne = (invitation: Invitation): boolean =>
+  invitation.status === "pending" || invitation.status === "expired";
 
 /**
  * `inviteOpen` and `onInviteOpenChange` let the page header's Invite people
@@ -92,16 +104,20 @@ export function InvitationsPanel({
   inviteOpen,
   onInviteOpenChange,
   inviteEmail,
+  leftOut,
 }: {
   inviteOpen?: boolean;
   onInviteOpenChange?: (open: boolean) => void;
   /** Filled into the invite form when it opens (⌘K `/invite`, WHIT-1069). */
   inviteEmail?: string;
+  /** What the quick command held besides addresses. */
+  leftOut?: string[];
 } = {}) {
   const { addToast } = useToast();
   const { hasPermission } = useCapabilities();
   const t = useTranslation("admin");
   const dates = useDateDisplay();
+  const roleLabel = useRoleLabel();
 
   const canRead = hasPermission(USERS_READ);
   const canWrite = hasPermission(USERS_WRITE);
@@ -116,6 +132,11 @@ export function InvitationsPanel({
   // Email is off on this server: the link to pass on by hand, shown once.
   const [handOver, setHandOver] = useState<InvitationDelivery | null>(null);
 
+  const [correcting, setCorrecting] = useState<Invitation | null>(null);
+  const [refusal, setRefusal] = useState<InviteRefusal | null>(null);
+  const [showClosed, setShowClosed] = useState(false);
+
+  const refusalOf = useInviteRefusal();
   const reportDelivery = useReportDelivery(setHandOver);
   const { roleOptions, isLoadingRoles } = useRoleOptions(isInviteOpen);
 
@@ -125,7 +146,7 @@ export function InvitationsPanel({
     refetch,
   } = useFetch(async () => {
     if (!canRead) {
-      return [] as Invitation[];
+      return { invitations: [] as Invitation[], places: null as InvitePlaces };
     }
     const { data: body, error } = await api.GET("/api/v1/invitations");
     if (error !== undefined || body === undefined) {
@@ -133,13 +154,21 @@ export function InvitationsPanel({
         t("invitations.error.load", "Failed to load invitations"),
       );
     }
-    return body.data;
+    return { invitations: body.data, places: body.places as InvitePlaces };
   }, [canRead]);
 
-  const invitations = data ?? [];
+  const all = data?.invitations ?? [];
+  const closed = all.filter((invitation) => !isOpenOne(invitation));
+  // What needs somebody comes first; each group keeps the server's order, newest first.
+  const invitations = [
+    ...all.filter((invitation) => invitation.status === "pending"),
+    ...all.filter((invitation) => invitation.status === "expired"),
+    ...(showClosed ? closed : []),
+  ];
 
   const handleResend = async (invitation: Invitation) => {
     setBusyId(invitation.id);
+    setRefusal(null);
     try {
       const {
         data: body,
@@ -149,10 +178,10 @@ export function InvitationsPanel({
         params: { path: { id: invitation.id } },
       });
       if (error !== undefined || body === undefined || !response.ok) {
-        throw new Error(
-          error?.error ??
-            t("invitations.resend.error", "Failed to resend the invitation"),
-        );
+        setRefusal(refusalOf(error, response));
+        // Somebody else was quicker: the list shows what became of it.
+        if (response.status === 404) refetch();
+        return;
       }
       reportDelivery(
         body.data,
@@ -165,13 +194,8 @@ export function InvitationsPanel({
         ),
       );
       refetch();
-    } catch (err) {
-      addToast(
-        err instanceof Error
-          ? err.message
-          : t("invitations.resend.error", "Failed to resend the invitation"),
-        "error",
-      );
+    } catch {
+      setRefusal(refusalOf(undefined));
     } finally {
       setBusyId(null);
     }
@@ -179,15 +203,18 @@ export function InvitationsPanel({
 
   const handleRevoke = async (invitation: Invitation) => {
     setBusyId(invitation.id);
+    setRefusal(null);
     try {
       const { error, response } = await api.DELETE("/api/v1/invitations/{id}", {
         params: { path: { id: invitation.id } },
       });
+      if (response.status === 404) {
+        setRefusal(refusalOf(error, response));
+        refetch();
+        return;
+      }
       if (error !== undefined || !response.ok) {
-        throw new Error(
-          error?.error ??
-            t("invitations.revoke.error", "Failed to revoke the invitation"),
-        );
+        throw new Error();
       }
       addToast(
         t(
@@ -200,13 +227,8 @@ export function InvitationsPanel({
         "success",
       );
       refetch();
-    } catch (err) {
-      addToast(
-        err instanceof Error
-          ? err.message
-          : t("invitations.revoke.error", "Failed to revoke the invitation"),
-        "error",
-      );
+    } catch {
+      addToast(t("invitations.revoke.error", "Failed to revoke the invitation"), "error");
     } finally {
       setBusyId(null);
     }
@@ -215,20 +237,51 @@ export function InvitationsPanel({
   const statusLabel = (status: Invitation["status"]): string =>
     t(STATUS_LABELS[status].key, STATUS_LABELS[status].english);
 
+  // Only what the server knows (WHIT-2025): the mail service took the email, and
+  // the link was opened. Not that it arrived, nor who opened it, and never that
+  // it was not opened: an opening can be missed.
+  const emailLine = (invitation: Invitation): string | null => {
+    if (invitation.status !== "pending") return null;
+    if (invitation.email_result === "failed") {
+      return t("invitations.email.failed", "The mail service refused the email. Choose Resend, or tell them another way.");
+    }
+    if (invitation.email_result !== "sent") return null;
+    if (invitation.opened_at) {
+      const date = dates.dateTime(invitation.opened_at);
+      return date === null
+        ? t("invitations.email.opened", "The link was opened.")
+        : t("invitations.email.openedOn", "The link was opened on {date}.", { date });
+    }
+    const date = dates.date(invitation.emailed_at);
+    return date === null
+      ? t("invitations.email.sent", "Email sent.")
+      : t("invitations.email.sentOn", "Email sent on {date}.", { date });
+  };
+
   const columns: DataTableColumn<Invitation>[] = [
     {
       accessorKey: "email",
       header: t("invitations.table.email", "Email"),
       enableSorting: true,
       enableColumnFilter: true,
+      cell: (invitation) => {
+        const line = emailLine(invitation);
+        return (
+          <>
+            <bdi dir="ltr">{invitation.email}</bdi>
+            {line !== null && <span className="block whitespace-normal text-sm font-normal text-muted-foreground">{line}</span>}
+          </>
+        );
+      },
     },
     {
-      accessorKey: "role_name",
+      accessorKey: "role_name", phone: "second",
       header: t("invitations.table.role", "Role"),
       enableSorting: true,
+      cell: (invitation) => roleLabel(invitation.role_name),
     },
     {
-      accessorKey: "status",
+      accessorKey: "status", phone: "second-end",
       header: t("invitations.table.status", "Status"),
       enableSorting: true,
       cell: (invitation) => (
@@ -253,7 +306,7 @@ export function InvitationsPanel({
       },
       {
         id: "created_at",
-        header: t("invitations.table.createdAt", "Sent"),
+        header: t("invitations.table.createdAt", "Invited"),
         value: (invitation) => invitation.created_at,
         enableSorting: true,
       },
@@ -261,9 +314,9 @@ export function InvitationsPanel({
   ];
 
   const rowActions = (invitation: Invitation) => {
-    // Only a live invitation can be resent or withdrawn; the closed states are
-    // history, kept visible so "we did invite them" stays answerable.
-    if (!canWrite || invitation.status !== "pending") return null;
+    // One that ran out is sent again like a waiting one; the closed states are
+    // history, kept so "we did invite them" stays answerable.
+    if (!canWrite || !isOpenOne(invitation)) return null;
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -280,6 +333,11 @@ export function InvitationsPanel({
           <DropdownMenuItem onClick={() => void handleResend(invitation)}>
             {t("invitations.rowActions.resend", "Resend")}
           </DropdownMenuItem>
+          {invitation.kind !== "customer" && (
+            <DropdownMenuItem onClick={() => setCorrecting(invitation)}>
+              {t("invitations.rowActions.correct", "Wrong address?")}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             variant="destructive"
             onClick={() => setRevoking(invitation)}
@@ -317,7 +375,8 @@ export function InvitationsPanel({
           </Button>
         )}
       </CardHeader>
-      <CardContent>
+      <CardContent className="space-y-3">
+        <InviteRefused refusal={refusal} />
         <DataTable
           ariaLabel={t("users.invitations.table.label", "Pending invitations")}
           columns={columns}
@@ -326,7 +385,25 @@ export function InvitationsPanel({
           rowActions={rowActions}
           isLoading={isLoading}
           pagination={{ pageSize: 10 }}
+          // The page's own button hides on a phone: there the list's bottom bar holds it, as on People.
+          phone={{
+            mainAction:
+              canWrite && controlled
+                ? {
+                    label: t("users.invitePeople", "Invite people"),
+                    short: t("users.invite", "Invite"),
+                    onClick: () => setIsInviteOpen(true),
+                  }
+                : undefined,
+          }}
         />
+        {closed.length > 0 && (
+          <Button variant="ghost" size="sm" aria-expanded={showClosed} onClick={() => setShowClosed(!showClosed)}>
+            {showClosed
+              ? t("invitations.closed.hide", "Hide the closed ones")
+              : t("invitations.closed.show", "Show the closed ones ({count})", { count: closed.length })}
+          </Button>
+        )}
       </CardContent>
 
       <ConfirmAction
@@ -356,9 +433,13 @@ export function InvitationsPanel({
         isOpen={isInviteOpen}
         onOpenChange={setIsInviteOpen}
         initialEmail={inviteEmail}
+        places={data?.places}
         roleOptions={roleOptions}
         isLoadingRoles={isLoadingRoles}
         send={(body) => api.POST("/api/v1/invitations", { body })}
+        check={(emails) => api.POST("/api/v1/invitations/check", { body: { emails } })}
+        onListSent={refetch}
+        leftOut={leftOut}
         onSuccess={(sent) => {
           setIsInviteOpen(false);
           reportDelivery(
@@ -371,6 +452,17 @@ export function InvitationsPanel({
               },
             ),
           );
+          refetch();
+        }}
+      />
+
+      <CorrectAddressDialog
+        invitation={correcting}
+        role={correcting === null ? "" : roleLabel(correcting.role_name)}
+        onClose={() => setCorrecting(null)}
+        onSent={(sent) => {
+          setCorrecting(null);
+          reportDelivery(sent, t("invitations.invite.success", "An invitation was sent to {email}.", { email: sent.email }));
           refetch();
         }}
       />

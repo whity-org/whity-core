@@ -53,6 +53,11 @@ use Whity\Sdk\Hooks\HookVetoException;
  * refused its content) fails at once with the reason. A person who may manage
  * the route can ask for another try ({@see retry()}).
  *
+ * MADE ONCE, WHEREVER IT IS CUT OFF (WHIT-2033): the document is found by its
+ * origin key, the PDF is noted in the transaction that records it, and what is
+ * still to be announced stays owed on the row. The next attempt goes on from
+ * there. Listeners can hear of the same end twice, never not at all.
+ *
  * It never throws to its caller: the act that reached the step has already
  * been committed and reported, and a PDF problem must not undo it.
  */
@@ -175,7 +180,35 @@ final class RouteFinaliser implements RouteFinaliseService
         if ($row === null) {
             return self::NOT_YET;
         }
+        $id = (int) $row['id'];
+        if (!$this->finalisations->hold($id)) {
+            // Another process is still at it, even if its PDF takes very long.
+            return self::BUSY;
+        }
+        try {
+            // Read again: the one that held it a moment ago may have finished it.
+            $row = $this->finalisations->findForRoute($tenantId, $routeId);
+
+            return $row === null ? self::NOT_YET : $this->finaliseHeld($tenantId, $routeId, $row, $scheduleRetry);
+        } finally {
+            try {
+                $this->finalisations->letGo($id);
+            } catch (Throwable $e) {
+                // The connection is gone, and the lock with it; or a caller's transaction
+                // failed, and the lock ends with this request.
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[RouteFinaliser] letting go of route ' . $routeId . ' failed', $e);
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $row the step, held by this process */
+    private function finaliseHeld(int $tenantId, int $routeId, array $row, bool $scheduleRetry): string
+    {
         if ($row['status'] !== RouteFinalisationRepository::WAITING) {
+            if ($row['tell_owed'] === true && !$this->tellAgain($tenantId, $row)) {
+                return self::BUSY;
+            }
+
             return $row['status'] === RouteFinalisationRepository::DONE ? self::DONE : self::FAILED;
         }
         // The route is complete only when nothing on it is open: another chain
@@ -183,23 +216,38 @@ final class RouteFinaliser implements RouteFinaliseService
         if ($this->recipients->hasOpenOnRoute($tenantId, $routeId)) {
             return self::NOT_YET;
         }
+        if ($scheduleRetry && $row['attempts'] === 0) {
+            // This process may be gone before it is made: then the queue goes on.
+            $this->schedule($tenantId, $routeId, RouteFinalisationRepository::CLAIM_SECONDS + 60, 'watch-' . bin2hex(random_bytes(4)), true);
+        }
         $token = $this->finalisations->claim($tenantId, (int) $row['id']);
-        if ($token === null) {
+        // Read again: what an earlier attempt left may be newer than the first look.
+        $row = $token === null ? null : $this->finalisations->findForRoute($tenantId, $routeId);
+        if ($token === null || $row === null) {
             return self::BUSY;
         }
-        $attempt = (int) $row['attempts'] + 1;
+        $attempt = (int) $row['attempts'];
+
+        // Taken back unfinished: what one branch approved is not the outcome.
+        if ($this->events->endedUnfinished($routeId, $tenantId)) {
+            $this->finalisations->fail($tenantId, (int) $row['id'], $token, self::REASON_WITHDRAWN, null);
+
+            return self::FAILED;
+        }
 
         // A final document is made from what was approved. A route whose last
         // word was a rejection (another branch ended it) makes none.
         if ($this->events->latestVerdictOnRoute($routeId, $tenantId) === RouteVerdict::REJECTED) {
-            $this->finalisations->fail($tenantId, (int) $row['id'], $token, self::REASON_NOT_APPROVED, null);
+            $this->finalisations->fail($tenantId, (int) $row['id'], $token, self::REASON_NOT_APPROVED, null, false);
 
             return self::FAILED;
         }
 
         $documentId = null;
         try {
-            [$outcome, $reason, $documentId, $artifactId] = $this->attempt($tenantId, $row);
+            [$outcome, $reason, $documentId, $artifactId] = $this->attempt($tenantId, $row, $token);
+        } catch (RouteAttemptOvertaken) {
+            return self::BUSY;
         } catch (HookVetoException $e) {
             [$outcome, $reason, $artifactId] = [self::FAILED, self::REASON_REFUSED_BY_PLUGIN, null];
         } catch (DocumentOriginKeyConflictException $e) {
@@ -210,10 +258,10 @@ final class RouteFinaliser implements RouteFinaliseService
         }
 
         if ($outcome === self::DONE && $documentId !== null && $artifactId !== null) {
-            // False when a slower attempt was overtaken: the faster one finished
-            // it, and this one's PDF stays as an extra artifact on the document.
+            // False when a slower attempt was overtaken: the faster one finishes it.
             if ($this->finalisations->complete($tenantId, (int) $row['id'], $token, $documentId, $artifactId)) {
                 $this->announceFinalised($tenantId, $row, $documentId, $artifactId);
+                $this->finalisations->told($tenantId, (int) $row['id'], $token);
             }
 
             return self::DONE;
@@ -228,6 +276,7 @@ final class RouteFinaliser implements RouteFinaliseService
             $this->reprintOwedNumber($tenantId, $row);
             if ($failed) {
                 $this->announceFailed($tenantId, $row, $reason, $documentId);
+                $this->finalisations->told($tenantId, (int) $row['id'], $token);
             }
 
             return self::FAILED;
@@ -239,6 +288,45 @@ final class RouteFinaliser implements RouteFinaliseService
         }
 
         return self::WAITING;
+    }
+
+    /**
+     * Whether the process that was making it is gone: an attempt began and
+     * never ended, or its end was never told. A step that waits for its next
+     * try has a job of its own.
+     */
+    public function wasCutOff(int $tenantId, int $routeId): bool
+    {
+        $row = $this->finalisations->findForRoute($tenantId, $routeId);
+        if ($row === null) {
+            return false;
+        }
+
+        return $row['tell_owed'] === true
+            || ($row['status'] === RouteFinalisationRepository::WAITING && ($row['attempts'] === 0 || $row['attempt_started_at'] !== null));
+    }
+
+    /**
+     * The end that was never told, or only in part. False while the process
+     * that made it may still be telling.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function tellAgain(int $tenantId, array $row): bool
+    {
+        $token = $this->finalisations->claimTelling($tenantId, (int) $row['id']);
+        if ($token === null) {
+            return false;
+        }
+        if ($row['status'] === RouteFinalisationRepository::DONE) {
+            $this->announceFinalised($tenantId, $row, (int) $row['document_id'], (int) $row['artifact_id']);
+        } else {
+            $this->reprintOwedNumber($tenantId, $row);
+            $this->announceFailed($tenantId, $row, (string) $row['reason'], $row['document_id']);
+        }
+        $this->finalisations->told($tenantId, (int) $row['id'], $token);
+
+        return true;
     }
 
     /**
@@ -258,7 +346,7 @@ final class RouteFinaliser implements RouteFinaliseService
      */
     public function retry(int $tenantId, int $routeId): bool
     {
-        if (!$this->finalisations->reopen($tenantId, $routeId)) {
+        if ($this->events->endedUnfinished($routeId, $tenantId) || !$this->finalisations->reopen($tenantId, $routeId)) {
             return false;
         }
         $this->schedule($tenantId, $routeId, 0, 'retry-' . bin2hex(random_bytes(4)));
@@ -273,7 +361,7 @@ final class RouteFinaliser implements RouteFinaliseService
      * @param array<string, mixed> $row
      * @return array{0: string, 1: string, 2: ?int, 3: ?int} outcome, reason, document id, artifact id
      */
-    private function attempt(int $tenantId, array $row): array
+    private function attempt(int $tenantId, array $row, string $token): array
     {
         $subjectType = (string) $row['subject_type'];
         $subjectId = (int) $row['subject_id'];
@@ -284,6 +372,10 @@ final class RouteFinaliser implements RouteFinaliseService
         if ($provider->isWithdrawn($tenantId, $subjectId)) {
             return [self::FAILED, self::REASON_WITHDRAWN, null, null];
         }
+        if ($row['document_id'] !== null && $row['artifact_id'] !== null) {
+            // An attempt before this one stored it, and was gone before it could say so.
+            return [self::DONE, '', $row['document_id'], $row['artifact_id']];
+        }
         $existingDocumentId = $provider->documentId($tenantId, $subjectId);
         $existing = $existingDocumentId !== null ? $this->documents->findById($existingDocumentId, $tenantId) : null;
 
@@ -291,7 +383,7 @@ final class RouteFinaliser implements RouteFinaliseService
         if ($templateId === null && $subjectType === \Whity\Core\Form\FormSubmissionRouteSubject::TYPE) {
             // Design 3.4 (FP.1): a form with no final document template prints
             // its response in the automatic layout.
-            return $this->attemptPrintout($tenantId, $row, $provider, $subjectId, $existingDocumentId);
+            return $this->attemptPrintout($tenantId, $row, $provider, $subjectId, $existingDocumentId, $token);
         }
         $source = is_int($templateId) ? $this->sources->findById($templateId, $tenantId) : null;
         if ($source === null) {
@@ -338,22 +430,19 @@ final class RouteFinaliser implements RouteFinaliseService
         }
 
         // Announced as soon as it exists, whatever happens to the PDF.
-        $number = $this->number($tenantId, $existingDocumentId);
-        if ($number !== null) {
-            $this->announceNumber($tenantId, $existingDocumentId, $number, (int) $row['route_id']);
-        }
+        $this->number($tenantId, $row, $existingDocumentId);
         $document = $this->documents->findById($existingDocumentId, $tenantId);
         if ($document === null) {
             return [self::FAILED, self::REASON_NO_SUBJECT, null, null];
         }
 
         $footnote = $approved['version'] > 0
-            ? $this->labels->madeFrom($approved['version'], $approved['content_hash'])
+            ? $this->labels->onPaper((string) ($source['lang'] ?? 'en'))->madeFrom($approved['version'], $approved['content_hash'])
             : '';
         // #1730: who signed and stamped on this route, and the evidence page.
         $evidence = (new \Whity\Core\Document\Signing\SignatureEvidence($this->db))
             ->blocksForRoute($tenantId, (int) $row['route_id'], (string) ($source['lang'] ?? 'en'));
-        [$outcome, $artifact] = $issuing->renderFinal($actor, $source, $templateVersion, $values, $document, $footnote, $evidence);
+        [$outcome, $artifact] = $issuing->renderFinal($actor, $source, $templateVersion, $values, $document, $footnote, $evidence, $this->keep($tenantId, $row, $token, $existingDocumentId));
 
         if ($artifact !== null) {
             return [self::DONE, '', $existingDocumentId, (int) $artifact['id']];
@@ -378,7 +467,7 @@ final class RouteFinaliser implements RouteFinaliseService
      * @param array<string, mixed> $row
      * @return array{0: string, 1: string, 2: ?int, 3: ?int}
      */
-    private function attemptPrintout(int $tenantId, array $row, RouteSubjectFinaliseInterface&RouteSubjectProviderInterface $provider, int $subjectId, ?int $documentId): array
+    private function attemptPrintout(int $tenantId, array $row, RouteSubjectFinaliseInterface&RouteSubjectProviderInterface $provider, int $subjectId, ?int $documentId, string $token): array
     {
         if (!$this->isAvailable($tenantId)) {
             return [self::FAILED, self::REASON_PDFS_OFF, $documentId, null];
@@ -400,15 +489,15 @@ final class RouteFinaliser implements RouteFinaliseService
         if ($document === null) {
             return [self::FAILED, self::REASON_NO_SUBJECT, null, null];
         }
-        $footnote = $approved['version'] > 0 ? $this->labels->madeFrom($approved['version'], $approved['content_hash']) : '';
+        $labels = $this->labels;
         $printouts = $issuing->formPrintouts($this->db);
         $evidence = new \Whity\Core\Document\Signing\SignatureEvidence($this->db);
 
-        [$outcome, $artifact] = $issuing->renderBuiltPayload($actor, $document, static function (?\Whity\Core\Document\Qr\DocumentQrStamp $stamp) use ($printouts, $tenantId, $subjectId, $answers, $routeId, $footnote, $evidence): ?array {
-            $closing = static function (string $lang) use ($tenantId, $routeId, $footnote, $evidence): array {
+        [$outcome, $artifact] = $issuing->renderBuiltPayload($actor, $document, static function (?\Whity\Core\Document\Qr\DocumentQrStamp $stamp) use ($printouts, $tenantId, $subjectId, $answers, $routeId, $approved, $labels, $evidence): ?array {
+            $closing = static function (string $lang) use ($tenantId, $routeId, $approved, $labels, $evidence): array {
                 return [
                     // WHIT-921: which version a final document was made from.
-                    ...($footnote !== '' ? [['type' => 'paragraph', 'text' => $footnote]] : []),
+                    ...($approved['version'] > 0 ? [['type' => 'paragraph', 'text' => $labels->onPaper($lang)->madeFrom($approved['version'], $approved['content_hash'])]] : []),
                     // #1730: a submission route that still carries a document can be signed.
                     ...$evidence->blocksForRoute($tenantId, $routeId, $lang),
                 ];
@@ -424,7 +513,7 @@ final class RouteFinaliser implements RouteFinaliseService
                 'verify' => $stamp !== null ? ['url' => $stamp->url, 'reference' => $stamp->reference] : null,
                 'closing' => $closing,
             ]);
-        });
+        }, $this->keep($tenantId, $row, $token, $documentId));
         if ($artifact !== null) {
             return [self::DONE, '', $documentId, (int) $artifact['id']];
         }
@@ -603,15 +692,43 @@ final class RouteFinaliser implements RouteFinaliseService
         }
     }
 
-    /** The number this call handed out, or null. */
-    private function number(int $tenantId, int $documentId): ?string
+    /**
+     * Notes the stored PDF on the step, in the transaction that records it.
+     *
+     * @param array<string, mixed> $row
+     * @return \Closure(int): void
+     */
+    private function keep(int $tenantId, array $row, string $token, int $documentId): \Closure
     {
-        if (!$this->numbering->isPending($tenantId, $documentId)) {
-            return null;
-        }
-        $assigned = $this->numbering->assign($tenantId, $documentId);
+        return function (int $artifactId) use ($tenantId, $row, $token, $documentId): void {
+            if (!$this->finalisations->made($tenantId, (int) $row['id'], $token, $documentId, $artifactId)) {
+                throw new RouteAttemptOvertaken('Another attempt has taken over.');
+            }
+        };
+    }
 
-        return $assigned['minted'] ? $assigned['number'] : null;
+    /**
+     * Hands out the document's number when it has none yet, and announces it:
+     * also one that an attempt before this one handed out without saying so.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function number(int $tenantId, array $row, int $documentId): void
+    {
+        $number = null;
+        if ($this->numbering->isPending($tenantId, $documentId)) {
+            $this->finalisations->oweNumber($tenantId, (int) $row['id'], true);
+            $assigned = $this->numbering->assign($tenantId, $documentId);
+            $number = $assigned['minted'] ? $assigned['number'] : null;
+        } elseif ($row['number_owed'] === true) {
+            $number = $this->documents->findById($documentId, $tenantId)['number'] ?? null;
+        } else {
+            return;
+        }
+        if ($number !== null) {
+            $this->announceNumber($tenantId, $documentId, (string) $number, (int) $row['route_id']);
+        }
+        $this->finalisations->oweNumber($tenantId, (int) $row['id'], false);
     }
 
     private function announceNumber(int $tenantId, int $documentId, string $number, int $routeId): void
@@ -646,13 +763,13 @@ final class RouteFinaliser implements RouteFinaliseService
      * route: a dead job keeps its key, and a key per route would drop every
      * later retry without a word.
      */
-    private function schedule(int $tenantId, int $routeId, int $delay, string $suffix): void
+    private function schedule(int $tenantId, int $routeId, int $delay, string $suffix, bool $watch = false): void
     {
         if ($this->queue === null) {
             return;
         }
         try {
-            $this->queue->dispatch(Jobs\FinaliseRouteJob::NAME, ['route_id' => $routeId], [
+            $this->queue->dispatch(Jobs\FinaliseRouteJob::NAME, ['route_id' => $routeId] + ($watch ? ['watch' => true] : []), [
                 'tenant_id' => $tenantId,
                 'delay' => $delay,
                 'max_attempts' => self::MAX_ATTEMPTS,

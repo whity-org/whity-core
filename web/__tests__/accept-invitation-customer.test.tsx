@@ -18,6 +18,7 @@ jest.mock('next/navigation', () => ({
 
 jest.mock('@/lib/branding-context', () => ({
   useBranding: () => ({ siteName: 'Whity', logoWideUrl: null, logoSquareUrl: null, builtOnWhity: true }),
+  useHomePath: () => '/dashboard',
   WorkspaceBrandProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 jest.mock('@/components/auth/public-shell', () => ({
@@ -33,8 +34,9 @@ jest.mock('@/components/sso-login-buttons', () => ({ SsoLoginButtons: () => null
 
 const GET = jest.fn();
 const POST = jest.fn();
+const OPENED = jest.fn();
 jest.mock('@/lib/api/client', () => ({
-  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => POST(...a) },
+  api: { GET: (...a: unknown[]) => GET(...a), POST: (...a: unknown[]) => (a[0] === '/api/v1/invitations/opened' ? Promise.resolve(OPENED(...a)) : POST(...a)) },
 }));
 
 import { LanguageContext } from '@whity/features/i18n';
@@ -86,7 +88,7 @@ describe('the invitation page (WHIT-1534)', () => {
     GET.mockResolvedValue(ok({ ...preview, customer_account: false, customer_area_path: null }));
     render(<AcceptInvitationPage />);
 
-    expect(await screen.findByTestId('invitation-role')).toHaveTextContent('Your role: user.');
+    expect(await screen.findByTestId('invitation-role')).toHaveTextContent('Your role: Member.');
     expect(screen.getByText('Accept your invitation')).toBeInTheDocument();
     expect(screen.queryByTestId('public-shell')).toBeNull();
   });
@@ -100,7 +102,7 @@ describe('the invitation page (WHIT-1534)', () => {
     [404, 'invitation_expired', 'has expired'],
     [404, 'invitation_replaced', 'newer invitation'],
     [404, 'invitation_withdrawn', 'withdrawn or declined'],
-    [404, 'invitation_closed', 'can’t be used now'],
+    [404, 'invitation_closed', 'can’t be used any more. Ask the workspace'],
     [404, undefined, 'isn’t an invitation link we know'],
     [429, undefined, 'wasn’t checked'],
     [500, undefined, 'not in your link'],
@@ -147,10 +149,11 @@ describe('the invitation page (WHIT-1534)', () => {
     POST.mockReset().mockResolvedValue(ok({ status: 'joined' }));
     const value = { currentLanguage: 'ar', availableLanguages: [], isLoading: false, getTranslation: (_d: string, _k: string, fallback: string) => fallback, ensureDomain: jest.fn() } as never;
     render(<LanguageContext.Provider value={value}><AcceptInvitationPage /></LanguageContext.Provider>);
-    await userEvent.type(await screen.findByLabelText('Choose a password'), 'a-long-enough-password');
+    await userEvent.type(await screen.findByLabelText('What do you want to be called?'), 'سارة');
+    await userEvent.type(screen.getByLabelText('Choose a password'), 'a-long-enough-password');
     await userEvent.type(screen.getByLabelText('Confirm password'), 'a-long-enough-password');
     await userEvent.click(screen.getByRole('button', { name: 'Open my account' }));
-    await waitFor(() => expect(POST).toHaveBeenCalledWith('/api/v1/invitations/accept', { body: { token: 'abc', password: 'a-long-enough-password', language: 'ar' } }));
+    await waitFor(() => expect(POST).toHaveBeenCalledWith('/api/v1/invitations/accept', { body: { token: 'abc', password: 'a-long-enough-password', name: 'سارة', language: 'ar' } }));
   });
 
   it('keeps the form when there were too many tries, and says when it was the seats', async () => {

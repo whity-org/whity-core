@@ -979,7 +979,7 @@ export interface paths {
         };
         /**
          * Money at a glance
-         * @description What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month's profit, and money in and out over the last six months. Minor units of the base currency.
+         * @description What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month's profit beside the whole month before, and money in and out over the last six months. With `invoices:read` also the customers to ask first, and with `bills:read` the bills to pay next. Minor units of the base currency.
          */
         get: operations["get_api_v1_accounting_overview"];
         put?: never;
@@ -2019,7 +2019,7 @@ export interface paths {
         put?: never;
         /**
          * Count that an app shown an in-app message (public, anonymous)
-         * @description Adds one to the message total. No person, device or address is kept. Only a message showing now counts.
+         * @description Adds one to the message total. No person, device or address is kept with it. Only a message showing now counts, and one address counts so many times an hour.
          */
         post: operations["post_api_v1_app_messages_id_shown"];
         delete?: never;
@@ -2039,7 +2039,7 @@ export interface paths {
         put?: never;
         /**
          * Count that an app tapped an in-app message (public, anonymous)
-         * @description Adds one to the message total. No person, device or address is kept. Only a message showing now counts.
+         * @description Adds one to the message total. No person, device or address is kept with it. Only a message showing now counts, and one address counts so many times an hour.
          */
         post: operations["post_api_v1_app_messages_id_tapped"];
         delete?: never;
@@ -2157,10 +2157,13 @@ export interface paths {
         put?: never;
         /**
          * Keep the licence file of an air-gapped installation
-         * @description A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud.
+         * @description A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud. For the platform operator only.
          */
         post: operations["post_api_v1_apps_licence_file"];
-        /** Remove the licence file, so the licence is fetched from Whity ID again */
+        /**
+         * Remove the licence file, so the licence is fetched from Whity ID again
+         * @description For the platform operator only.
+         */
         delete: operations["delete_api_v1_apps_licence_file"];
         options?: never;
         head?: never;
@@ -2389,7 +2392,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Logout — revoke both auth tokens and clear cookies */
+        /**
+         * Logout — revoke both auth tokens and clear cookies
+         * @description The answer also asks the browser to drop what it cached (`Clear-Site-Data: "cache"`).
+         */
         post: operations["post_api_v1_auth_logout"];
         delete?: never;
         options?: never;
@@ -4274,7 +4280,7 @@ export interface paths {
         put?: never;
         /**
          * Turn on a person's calendar feed, or replace its address
-         * @description Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Your own with `calendar:write`; anybody else's needs `calendar:manage`.
+         * @description Returns an ICS address a calendar app can subscribe to. It is shown once; turning it on again replaces it and the old one stops working. The feed includes customer names. Only for your own calendar.
          */
         post: operations["post_api_v1_calendar_staff_profileid_feed"];
         /** Turn off a person's calendar feed */
@@ -6299,6 +6305,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connections/products/{id}/unsure/{record}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Leave a record that waits, and don't send it
+         * @description A new record is never sent by itself afterwards, later edits included. A change is dropped, and the next edit goes out.
+         */
+        post: operations["post_api_v1_connections_products_id_unsure_record_leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/products/{id}/unsure/{record}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link an unsure record with the one that is there
+         * @description After a person looked and it is there already. The product is asked first whether it still has it.
+         */
+        post: operations["post_api_v1_connections_products_id_unsure_record_link"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/products/{id}/unsure/{record}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an unsure record again, or a change that was set aside
+         * @description After a person looked and the other product doesn't have it. If it does, it is there twice afterwards. A change to a linked record is safe to send again.
+         */
+        post: operations["post_api_v1_connections_products_id_unsure_record_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connections/webhooks": {
         parameters: {
             query?: never;
@@ -6612,7 +6678,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import, within 24 hours of it running
-         * @description Contacts it added are removed, contacts it changed get their earlier values back, and the tags it added come off.
+         * @description Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. Contacts it brought back are archived again. `summary.kept` names what stayed.
          */
         post: operations["post_api_v1_contacts_imports_id_undo"];
         delete?: never;
@@ -8100,6 +8166,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/customer-area/{handle}/loyalty/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Get new codes for the customer's loyalty cards
+         * @description For someone whose code was seen or copied. All their cards here get a new one and the old ones stop at once; what they have stays, and a card saved in a phone's wallet is updated. Three times a day. Refused with `no_card` when they don't collect here. Takes no body.
+         */
+        post: operations["post_api_v1_customer_area_handle_loyalty_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/customer-area/{handle}/loyalty/wallet": {
         parameters: {
             query?: never;
@@ -8883,7 +8969,10 @@ export interface paths {
         get: operations["get_api_v1_document_route_templates_id"];
         put?: never;
         post?: never;
-        /** Discard a design. Routes already issued from it are untouched — they carry their own steps */
+        /**
+         * Discard a design. Routes already issued from it are untouched — they carry their own steps
+         * @description Refused (409) while the workspace's settings choose it for approvals: choose another one there first.
+         */
         delete: operations["delete_api_v1_document_route_templates_id"];
         options?: never;
         head?: never;
@@ -9245,7 +9334,7 @@ export interface paths {
         };
         /**
          * Download a file placed in an editor document
-         * @description Readable exactly when the document is. The file id is bound to the document and the tenant. Images are served inline, anything else as an attachment, with nosniff and a private immutable cache.
+         * @description Readable exactly when the document is. The file id is bound to the document and the tenant. Images are served inline, anything else as an attachment, with nosniff. The browser asks again before each use; an unchanged file is a 304.
          */
         get: operations["get_api_v1_document_sources_id_files_fileid_content"];
         put?: never;
@@ -10498,7 +10587,7 @@ export interface paths {
         };
         /**
          * List the tenant's submissions
-         * @description Newest first, optionally narrowed by `form_id` or `submitted_by`. Each row carries the form key and name so a list renders without a round trip per row. `document_id` is null for a submission to a form with no route template (it collected, it did not circulate) and for one whose document was later deleted — both ordinary states, not failures.
+         * @description Newest first unless `order` says otherwise, optionally narrowed by `form_id` or `submitted_by`. Each row carries the form key and name so a list renders without a round trip per row. `document_id` is null for a submission to a form with no route template (it collected, it did not circulate) and for one whose document was later deleted — both ordinary states, not failures.
          */
         get: operations["get_api_v1_form_submissions"];
         put?: never;
@@ -11082,6 +11171,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/frontend/features/{id}/unpaid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Say why a screen is missing, when its paid plugin is off here because it is not paid for
+         * @description data is null for every other id, whether it exists or not, and for whoever does not work in the workspace.
+         */
+        get: operations["get_api_v1_frontend_features_id_unpaid"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/glossary/terms": {
         parameters: {
             query?: never;
@@ -11455,7 +11564,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import from another tool, within 24 hours
-         * @description What it made is removed (items and deals archived), what it filled in is put back, and its links are forgotten; refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.
+         * @description What it made is removed (items and deals archived, and contacts that something was added to), what it filled in is put back, and its links are forgotten; what somebody changed since stays, and `summary.kept` names it; refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.
          */
         post: operations["post_api_v1_imports_from_source_file_id_undo"];
         delete?: never;
@@ -11776,7 +11885,7 @@ export interface paths {
         put?: never;
         /**
          * Undo an import, within 24 hours
-         * @description Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; opening stock is reversed, unless that stock has moved since (409).
+         * @description Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; what somebody changed since stays, and `summary.kept` names it; opening stock is reversed, unless that stock has moved since (409).
          */
         post: operations["post_api_v1_inventory_imports_kind_id_undo"];
         delete?: never;
@@ -12319,7 +12428,7 @@ export interface paths {
         put?: never;
         /**
          * Set opening stock, or adjust stock with a reason
-         * @description `kind: opening` adds stock to a place. `kind: adjustment` changes it by a signed amount with a `reason_code` from the workspace's reasons, at one place, and waits for approval when a line is worth more than the workspace's value (then `batch_key` is null and `operation.status` is `waiting_approval`). With an `idempotency_key`, sending the same key again changes nothing and answers the first result (200).
+         * @description `kind: opening` adds stock to a place; for an item that already moved there, a line worth more than the workspace's value is refused (409, code `needs_approval`): send an adjustment. `kind: adjustment` changes it by a signed amount with a `reason_code` from the workspace's reasons, at one place, and waits for approval when a line is worth more than the workspace's value (then `batch_key` is null and `operation.status` is `waiting_approval`). With an `idempotency_key`, sending the same key again changes nothing and answers the first result (200).
          */
         post: operations["post_api_v1_inventory_stock_adjustments"];
         delete?: never;
@@ -12339,7 +12448,7 @@ export interface paths {
         put?: never;
         /**
          * Undo a stock change
-         * @description Posts the same moves the other way, linked to the originals. A change can be undone once.
+         * @description Posts the same moves the other way, linked to the originals. A change can be undone once, within 24 hours. Goods received or delivered are not undone here (409, code `not_undoable`), nor is a change that puts on or takes off more than the workspace's value a line (409, code `needs_approval`): send an adjustment.
          */
         post: operations["post_api_v1_inventory_stock_batches_key_undo"];
         delete?: never;
@@ -12457,7 +12566,7 @@ export interface paths {
         put?: never;
         /**
          * Receive a transfer on the way
-         * @description Everything arrives unless a line says less; what did not arrive is written off as lost on the way.
+         * @description Everything arrives unless a line says less; what did not arrive is written off as lost on the way. When a line is missing more than the workspace's value, nothing posts yet: `status` is `waiting_approval` until someone approves it; turned down, the transfer is on the way again.
          */
         post: operations["post_api_v1_inventory_transfers_id_receive"];
         delete?: never;
@@ -12534,6 +12643,43 @@ export interface paths {
         put?: never;
         /** Accept an invitation (public); a password is required only for a new address */
         post: operations["post_api_v1_invitations_accept"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What this workspace knows about each address of a list, before inviting them */
+        post: operations["post_api_v1_invitations_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invitations/opened": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The invitation page was opened in a browser (public, rate-limited)
+         * @description Sent by the page once it has loaded. Keeps the time of the first opening while the invitation waits, and nothing about the reader. The answer never says whether the token is real.
+         */
+        post: operations["post_api_v1_invitations_opened"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13218,7 +13364,7 @@ export interface paths {
         put?: never;
         /**
          * Hand over a reward at the counter
-         * @description Takes what it costs from the customer's balance. No order is needed. Refused with `not_enough` when they have too few.
+         * @description Takes what it costs from the customer's balance. No order is needed. Refused with `not_enough` when they have too few, and with `needs_check` when nobody asked the customer their name yet: `name` and `mobile_end` (the last 3 digits) are for the person at the counter to compare with. While the workspace asks for the name, only a person signed in to Whity hands rewards over: an AI app or an API key is refused with `person_only`.
          */
         post: operations["post_api_v1_loyalty_redeem"];
         delete?: never;
@@ -13403,6 +13549,27 @@ export interface paths {
          * @description `archived` true removes it, false brings it back. Rewards already given keep the name they had.
          */
         patch: operations["patch_api_v1_loyalty_rewards_id"];
+        trace?: never;
+    };
+    "/api/v1/loyalty/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get how rewards are handed over */
+        get: operations["get_api_v1_loyalty_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change how rewards are handed over
+         * @description Turning the name check on or off is for a person signed in to Whity, and is kept in the activity log. An AI app or an API key is refused with `person_only`.
+         */
+        patch: operations["patch_api_v1_loyalty_settings"];
         trace?: never;
     };
     "/api/v1/me": {
@@ -14160,6 +14327,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/form-submissions/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the caller has changed in a returned submission and not sent yet, or null
+         * @description Only the caller sees it: not the reviewers, not whoever manages the form.
+         */
+        get: operations["get_api_v1_me_form_submissions_id_changes"];
+        /**
+         * Keep the caller's unsent changes to a returned submission
+         * @description Not validated, like a draft. `true` for a file question keeps the file already attached. Refused with `details.reason` `changed_elsewhere` when another open page saved since: nothing is written then. Sending or withdrawing the submission deletes them.
+         */
+        put: operations["put_api_v1_me_form_submissions_id_changes"];
+        post?: never;
+        /**
+         * Throw away the caller's unsent changes
+         * @description Back to what was sent. Refused as a save is, with `page` and `seen` in the query.
+         */
+        delete: operations["delete_api_v1_me_form_submissions_id_changes"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/form-submissions/{id}/files/{fileId}": {
         parameters: {
             query?: never;
@@ -14563,6 +14758,26 @@ export interface paths {
         put?: never;
         /** Write in one of the caller's own conversations */
         post: operations["post_api_v1_me_messages_id"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say what you want to be called, or that you leave it (WHIT-1980)
+         * @description Your name in every workspace. No current password is needed.
+         */
+        put: operations["put_api_v1_me_name"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -15503,6 +15718,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The applications waiting for the caller on the easy review pages, with what is next for each
+         * @description Only forms on a route template that has easy review turned on, and only what the caller holds, or holds for somebody away. Ordered by what is next, then the one sent first.
+         */
+        get: operations["get_api_v1_me_reviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/setup-steps": {
         parameters: {
             query?: never;
@@ -15591,7 +15826,7 @@ export interface paths {
         };
         /**
          * What is waiting for the caller: every inbox source and their agent proposals, oldest first
-         * @description At most `limit` rows, with the real totals in `counts`. A source that fails is named in `unavailable` and the rest is still served. With `order=newest`, the Inbox's list: urgent first, then the newest, paged by `next_cursor`, with `types` naming each kind in the list and how many it has.
+         * @description At most `limit` rows, with the real totals in `counts`. A source that fails is named in `unavailable` and the rest is still served. With `order`, the Inbox's list: urgent first, then the newest or the longest waiting, paged by `next_cursor`, with `types` naming each kind in the list and how many it has. Longest waiting counts a form from the day it was first sent.
          */
         get: operations["get_api_v1_me_waiting"];
         put?: never;
@@ -15770,6 +16005,23 @@ export interface paths {
         put?: never;
         /** Invite somebody into one of my workspaces, as POST /api/invitations does in the current one */
         post: operations["post_api_v1_me_workspaces_workspaceid_invitations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/workspaces/{workspaceId}/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What one of my workspaces knows about each address of a list, before inviting them */
+        post: operations["post_api_v1_me_workspaces_workspaceid_invitations_check"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16353,6 +16605,26 @@ export interface paths {
         put?: never;
         /** Cancel a message that has not been sent yet */
         post: operations["post_api_v1_messages_id_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/messages/{id}/send-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send a message that failed once more, as a new message
+         * @description For a person: when sending was cut off, the first one may have arrived. Two people who ask at once send one.
+         */
+        post: operations["post_api_v1_messages_id_send_again"];
         delete?: never;
         options?: never;
         head?: never;
@@ -17727,6 +17999,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/stopped-jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Background jobs that were cut off and stay stopped, one line for each workspace and kind of job (system tenant only) */
+        get: operations["get_api_v1_platform_stopped_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/stopped-jobs/{id}/leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leave a line of stopped jobs: they never run (system tenant only) */
+        post: operations["post_api_v1_platform_stopped_jobs_id_leave"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/stopped-jobs/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a line of stopped jobs again (system tenant only) */
+        post: operations["post_api_v1_platform_stopped_jobs_id_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform/vendors": {
         parameters: {
             query?: never;
@@ -18311,7 +18634,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Uninstall a plugin: turned off and kept 30 days, or removed at once with now */
+        /** Uninstall a plugin: turned off and kept 30 days, or removed at once with now and its name in confirm */
         post: operations["post_api_v1_plugins_id_uninstall"];
         delete?: never;
         options?: never;
@@ -18345,7 +18668,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Grant a plugin role the core permissions the plugin asks for it in one workspace, all of them or the listed part */
+        /** Grant a plugin role the core permissions the plugin asks for it in one workspace: the listed ones */
         post: operations["post_api_v1_plugins_name_core_grants_role_approve"];
         delete?: never;
         options?: never;
@@ -19843,7 +20166,7 @@ export interface paths {
         put?: never;
         /**
          * Join the waitlist on the public page (public, WHIT-1442)
-         * @description The same protection as booking: per-IP limits, a hidden field, a minimum time on the page and the bot check. When a time that matches frees up, the customer is emailed a link to take it.
+         * @description The same protection as booking: per-IP limits, a hidden field, a minimum time on the page, the bot check, a day's ceiling for the workspace, and at most three open entries for one email or phone (`too_many_waitlist_entries`). When a time that matches frees up, the customer is emailed a link to take it.
          */
         post: operations["post_api_v1_public_booking_workspace_waitlist"];
         delete?: never;
@@ -20780,7 +21103,7 @@ export interface paths {
         };
         /**
          * Frames waiting for the caller
-         * @description After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`.
+         * @description After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`. Only a few callers wait at once, each person with one computer and one phone. One that finds no place gets an empty answer at once, or 429, and asks again after `Retry-After`; frames that are already there always come at once.
          */
         get: operations["get_api_v1_remote_frames"];
         put?: never;
@@ -21236,6 +21559,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{routeId}/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whom the caller can ask for an opinion, and the email they get
+         * @description For whoever holds a stage of a route on the easy review pages that asks for opinions; everybody else gets a 404. Nothing is sent: `POST /api/v1/routes/{routeId}/opinions` asks.
+         */
+        get: operations["get_api_v1_routes_routeid_ask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/ask/invitations/{id}/remind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email somebody who was invited to the role this stage asks their invitation again
+         * @description For whoever may ask on this route. Once a day for each person; it replaces the link they had.
+         */
+        post: operations["post_api_v1_routes_routeid_ask_invitations_id_remind"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/certificate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The certificate of an approved application that somebody signs by hand
+         * @description For whoever could decide on it, or who manages forms, once it is approved; everybody else gets a 404.
+         */
+        get: operations["get_api_v1_routes_routeid_certificate"];
+        put?: never;
+        /**
+         * Say that the certificate is signed, and tell the applicant where to collect it
+         * @description Once. Until then the applicant sees the application as still in progress.
+         */
+        post: operations["post_api_v1_routes_routeid_certificate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/decide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What approving and refusing an application send, before the caller decides
+         * @description For whoever decides on a route on the easy review pages, themselves or for somebody away; everybody else gets a 404. The reason of a refusal is quoted in its email as typed.
+         */
+        get: operations["get_api_v1_routes_routeid_decide"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End what was sent back to somebody who is gone
+         * @description Only while it waits for changes from whoever sent it, and they have no access any more. A form is withdrawn; a document stays and can be sent again. Same callers as giving a step to somebody.
+         */
+        post: operations["post_api_v1_routes_routeid_end"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{routeId}/files/{fileId}": {
         parameters: {
             query?: never;
@@ -21293,6 +21720,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{routeId}/move-to": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who a step nobody can answer may be given to
+         * @description For an administrator signed in to Whity, never an AI app or an API key: a workspace owner, or somebody who may manage forms (a form) or route documents (anything else). Leaves out whoever sent it and whoever the step leaves out.
+         */
+        get: operations["get_api_v1_routes_routeid_move_to"];
+        put?: never;
+        /**
+         * Give a step nobody can answer to somebody
+         * @description Only while everybody the step waits for has lost their access. What was already decided at the step stays, and the reason stays on the trail. Same callers as reading who it may go to.
+         */
+        post: operations["post_api_v1_routes_routeid_move_to"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's own notes beside the answers of an application
+         * @description For somebody who reviews it on the easy pages, or was asked for an opinion there; everybody else gets a 404. Nobody can read another person's notes. A note that was sent is no longer here.
+         */
+        get: operations["get_api_v1_routes_routeid_notes"];
+        /** Write, change or take away the caller's own note on one question */
+        put: operations["put_api_v1_routes_routeid_notes"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{routeId}/opinions": {
         parameters: {
             query?: never;
@@ -21311,6 +21783,66 @@ export interface paths {
          * @description By whoever holds the step now. Each person is told, reminded once before it is due, and answers once.
          */
         post: operations["post_api_v1_routes_routeid_opinions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/pass-on": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who gets an application when the caller passes it on, and the email they get
+         * @description For whoever holds a stage of a route on the easy review pages that is passed on; everybody else gets a 404. The email is the one that is sent, without the summary, which is quoted in it as typed.
+         */
+        get: operations["get_api_v1_routes_routeid_pass_on"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/send-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The email the applicant gets when the caller sends an application back for changes
+         * @description For whoever holds a stage of a route on the easy review pages that may send it back; everybody else gets a 404. Every word but the note, which is quoted in it as typed.
+         */
+        get: operations["get_api_v1_routes_routeid_send_back"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/where": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who gets a route next, who has it now, and whether the caller can take it back
+         * @description For somebody who may read the route. Nothing is written: asking who gets it next does not pass it on.
+         */
+        get: operations["get_api_v1_routes_routeid_where"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -21743,6 +22275,26 @@ export interface paths {
          * @description Rename it, change its description or sharing, or its blocks and per-document keys. Only the fields sent change. A change of blocks bumps the version and keeps the old one, so a published template keeps printing what it was published with until it is published again (E.38). The owner changes their own blocks; changing someone else's workspace block, or sharing one with the workspace, needs documents:publish. Managing the workspace library needs documents:publish for now (the register's documents:library:manage is not minted yet). Send version to refuse a change made in between (409 changed). mode can't change.
          */
         patch: operations["patch_api_v1_saved_blocks_id"];
+        trace?: never;
+    };
+    "/api/v1/saved-blocks/{id}/files/{fileId}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a file placed in a saved block
+         * @description Readable exactly when the saved block is. Images are served inline, anything else as an attachment, with nosniff. The browser asks again before each use; an unchanged file is a 304.
+         */
+        get: operations["get_api_v1_saved_blocks_id_files_fileid_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/saved-blocks/{id}/usage": {
@@ -22841,6 +23393,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{id}/subscription/ended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Note that a tenant's subscription was ended at the payment provider, while no payment plugin is on (operator) */
+        post: operations["post_api_v1_tenants_id_subscription_ended"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/theme": {
         parameters: {
             query?: never;
@@ -23915,6 +24484,26 @@ export interface paths {
         patch: operations["patch_api_v1_users_id"];
         trace?: never;
     };
+    "/api/v1/users/{id}/give-access-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a suspended person their access to this workspace back
+         * @description They get the roles they had, so the caller must hold what those roles give.
+         */
+        post: operations["post_api_v1_users_id_give_access_back"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/make-staff": {
         parameters: {
             query?: never;
@@ -23978,6 +24567,26 @@ export interface paths {
         put?: never;
         /** Send this user a password-reset link (never returns a credential) */
         post: operations["post_api_v1_users_id_password_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Suspend a person in this workspace
+         * @description They are signed out of this workspace and may not use it until their access is given back. Their keys and connected apps are refused meanwhile. Other workspaces are not affected.
+         */
+        post: operations["post_api_v1_users_id_suspend"];
         delete?: never;
         options?: never;
         head?: never;
@@ -25515,11 +26124,17 @@ export interface components {
                 total_minor: number;
                 late_minor: number;
                 late_count: number;
+                not_due_minor: number;
+                /** @description Paid or credited ahead and settling nothing yet; the total is what is late and not due, less this. */
+                credit_minor: number;
             };
             to_pay: {
                 total_minor: number;
                 late_minor: number;
                 late_count: number;
+                not_due_minor: number;
+                /** @description Paid or credited ahead and settling nothing yet; the total is what is late and not due, less this. */
+                credit_minor: number;
             };
             sales_tax: {
                 due_minor: number;
@@ -25533,6 +26148,16 @@ export interface components {
                 running_costs_minor?: number;
                 net_profit_minor: number;
             };
+            /** @description The whole month before this one, or null when nothing was posted in it. */
+            last_month: {
+                from: string;
+                to: string;
+                income_minor: number;
+                cost_of_sales_minor?: number;
+                gross_profit_minor?: number;
+                running_costs_minor?: number;
+                net_profit_minor: number;
+            } | null;
             cash_flow: {
                 month: string;
                 from: string;
@@ -25543,6 +26168,30 @@ export interface components {
                 net_minor: number;
                 closing_minor?: number;
             }[];
+            /** @description Up to three open invoices: the oldest late first, then due soonest. Null without `invoices:read`. */
+            ask_first: {
+                id: number;
+                number: string | null;
+                contact_id: number;
+                contact_name: string;
+                due_date: string | null;
+                /** @description Days until it is due; below zero when it is late. */
+                due_in_days: number | null;
+                owed_minor: number;
+                currency: string;
+            }[] | null;
+            /** @description Up to three open bills, in the same order. Null without `bills:read`. */
+            pay_next: {
+                id: number;
+                number: string | null;
+                contact_id: number;
+                contact_name: string;
+                due_date: string | null;
+                /** @description Days until it is due; below zero when it is late. */
+                due_in_days: number | null;
+                owed_minor: number;
+                currency: string;
+            }[] | null;
         };
         AccountingPayment: {
             id: number;
@@ -27322,6 +27971,10 @@ export interface components {
             staff_name?: string;
             /** @description A booking of several services (WHIT-1173): each, in order, with who does it and when. Empty for one service. `service_id`, `profile_id` and `room_id` are then the first service's, the times span them all and `price_minor` is the total. */
             items?: components["schemas"]["CalendarBookingItem"][];
+        };
+        CalendarBookingAcceptRequest: {
+            /** @description The start time that was shown, ISO 8601 with an offset. When the booking starts at another time now, nothing is accepted. */
+            starts_at?: string;
         };
         CalendarBookingCancelRequest: {
             /** @description Why, in a few words; shown to the customer. */
@@ -30023,6 +30676,8 @@ export interface components {
                 id?: number;
                 display_name?: string;
             } | null;
+            /** @description The address was changed while the contact had quotes, orders or bills. It opens nothing in the customer area until somebody who may read them all confirms it. */
+            link_waits?: boolean;
             /**
              * @description A person or a company (WHIT-1451).
              * @enum {string}
@@ -30104,6 +30759,29 @@ export interface components {
                     to: string;
                 }[];
                 tags?: string[];
+                /** @description What stayed after an undo, up to 200 of them by name; left out when everything went back. */
+                kept?: {
+                    changed: number;
+                    archived: number;
+                    rows: {
+                        name: string;
+                        /** @enum {string} */
+                        result: "changed" | "archived";
+                        reason: string;
+                    }[];
+                };
+                /** @description Archived contacts the rows are about, up to 200 by name; left out when there are none. One that undoing an earlier import archived (`by_undo`) is brought back, counted under `update`, unless `bring_back` is false. One that somebody archived (`by_hand`) stays archived, and a new contact is added. */
+                archived?: {
+                    by_undo: number;
+                    by_hand: number;
+                    rows: {
+                        row: number;
+                        name: string;
+                        contact_id: number;
+                        /** @enum {string} */
+                        result: "by_undo" | "by_hand";
+                    }[];
+                };
             } | null;
             imported_at: string | null;
             undone_at: string | null;
@@ -30130,6 +30808,8 @@ export interface components {
             default_kind?: "customer" | "supplier" | "both";
             /** @description Tags added to every imported contact. */
             add_tags?: string[];
+            /** @description Whether a contact that undoing an earlier import archived is brought back for the row that is about it (same email, tax number or phone). Default true; false adds a new contact. */
+            bring_back?: boolean;
         };
         ContactImportListItem: {
             id: number;
@@ -30177,8 +30857,10 @@ export interface components {
             is_customer?: boolean;
             /** @description The workspace buys from them. A contact can be both. */
             is_supplier?: boolean;
-            /** @description Link to a person in the workspace; null unlinks. */
+            /** @description Link to a person in the workspace; null unlinks. For a contact with quotes, orders or bills, and for yourself, you need to be allowed to read them all. */
             profile_id?: number | null;
+            /** @description True confirms a changed address that waits (`link_waits`). You need to be allowed to read the contact's quotes, orders, proposals and bills. */
+            link_confirmed?: boolean;
             /** @description `person` or `company`. A new contact is a person unless you say so. (`customer` and `supplier` are ignored here; use is_customer and is_supplier.) */
             kind?: string;
             /** @description For a person: the company (a contact of kind company) they work at; null for none. */
@@ -31283,6 +31965,8 @@ export interface components {
         };
         CustomerAreaMessageRequest: {
             message: string;
+            /** @description The app's own random id for this message (WHIT-2082): sent again with the same words, it answers with the first message and nothing new is filed or told; with other words, 409. */
+            request_id?: string;
         };
         CustomerAreaMoveRequest: {
             /** @description The new start, with an offset or Z, from the free times. */
@@ -31850,6 +32534,16 @@ export interface components {
             appModeAsked: boolean;
             /** @description A plugin on in this workspace brings an easy mode of its own (WHIT-1820): show neither the easy frame nor the choice here. */
             appModeOwn: boolean;
+            /**
+             * @description What the Inbox's To do starts with in this workspace (WHIT-2151). Null while the person hasn't chosen.
+             * @enum {string|null}
+             */
+            inboxOrder?: "newest" | "oldest" | null;
+            /**
+             * @description What a form's responses start with in this workspace (WHIT-2151). Null while the person hasn't chosen.
+             * @enum {string|null}
+             */
+            responsesOrder?: "newest" | "oldest" | null;
         };
         DisplayPreferencesResponse: {
             data: components["schemas"]["DisplayPreferences"];
@@ -31872,6 +32566,16 @@ export interface components {
             appMode?: "easy" | "full";
             /** @description The person's own choice to be asked after they sign in (WHIT-1812). False once they ticked Don't ask me again. */
             askAppMode?: boolean;
+            /**
+             * @description What the Inbox's To do starts with, in this workspace.
+             * @enum {string}
+             */
+            inboxOrder?: "newest" | "oldest";
+            /**
+             * @description What a form's responses start with, in this workspace.
+             * @enum {string}
+             */
+            responsesOrder?: "newest" | "oldest";
         };
         Document: {
             id: number;
@@ -32543,14 +33247,16 @@ export interface components {
             edges: components["schemas"]["DocumentRouteEdge"][];
             /** @enum {string} */
             default_quorum: "all" | "any" | "majority" | "first";
+            /** @description The newest entry of its history when it was read. An act sends it back as `seen`. */
+            state?: number;
             values?: components["schemas"]["RouteStepValue"][];
         };
         DocumentRouteActionRequest: {
             /**
-             * @description What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back) or `declined` (declining to sign, with a reason). Signing has its own endpoint.
+             * @description What you did with the document: `forwarded`, `acknowledged`, `returned`, `noted`, `sent_back` (to the author for changes, with a note), `resubmitted` (by the author, after a send-back), `declined` (declining to sign, with a reason), `taken_back` (what you forwarded, while nobody in the next stage has acted), `changed` (your own note and values on what you forwarded, for as long as you can take it back: send all of them as they should be) or `return_asked` (asking the people who have it now to return it). Signing has its own endpoint.
              * @enum {string}
              */
-            action: "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "declined";
+            action: "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "declined" | "taken_back" | "changed" | "return_asked";
             /** @description Comment for the trail. Required for `noted`. */
             note?: string | null;
             /**
@@ -32569,6 +33275,8 @@ export interface components {
             values?: {
                 [key: string]: string;
             };
+            /** @description The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared. */
+            seen?: number | null;
         };
         DocumentRouteActionResponse: {
             data: components["schemas"]["DocumentTrailEvent"];
@@ -32609,7 +33317,7 @@ export interface components {
                 sign_capacity?: string | null;
                 /** @description On a signing step: whom the signer signs for, such as the workspace. At most 200 characters. */
                 sign_on_behalf_of?: string | null;
-                /** @description On a `finalise` step: the document template to render with. Absent uses the template the subject names: the final document template of a form, or the template of a document. */
+                /** @description On a `finalise` step: the document template to render with. It must be one you can open, or the document's own. Absent uses the template the subject names: the final document template of a form, or the template of a document. */
                 final_template_id?: number | null;
             }[];
         };
@@ -33721,7 +34429,7 @@ export interface components {
             step_id?: number | null;
             actor_profile_id?: number | null;
             /** @enum {string} */
-            action: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined";
+            action: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined" | "taken_back" | "changed" | "return_asked" | "handed_on";
             from_ou_id?: number | null;
             to_ou_id?: number | null;
             note?: string | null;
@@ -33735,6 +34443,7 @@ export interface components {
             resume_from?: "sender" | "start" | null;
             occurred_at: string;
             on_behalf_of_profile_id?: number | null;
+            asked_profile_ids?: number[];
             prev_hash?: string | null;
             entry_hash?: string | null;
         };
@@ -33943,6 +34652,7 @@ export interface components {
             final_template_id?: number | null;
             final_document_to_applicant?: boolean;
             sent_back_email?: boolean;
+            usual_answer_days?: number | null;
             draft_reminders?: boolean;
             approved_email?: {
                 ar?: string;
@@ -34515,8 +35225,47 @@ export interface components {
                 en?: string;
             };
             /** @enum {string} */
-            state?: "not routed" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
+            state?: "not routed" | "waiting to start" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
             current_step?: string | null;
+            /** @description In the caller's own list only: whether it opens on their easy page. */
+            easy?: boolean;
+            /** @description In the office's list only: whether it has waited for the office longer than the form says is usual. */
+            late?: boolean;
+        };
+        FormSubmissionChangesResponse: {
+            data: {
+                data: {
+                    [key: string]: unknown;
+                };
+                /** @description Each newly attached file still held, by its upload reference. */
+                files: {
+                    [key: string]: {
+                        filename: string | null;
+                        byte_size: number;
+                    };
+                };
+                step?: number | null;
+                version: string;
+                updated_at: string;
+            } | null;
+        };
+        FormSubmissionChangesSaveRequest: {
+            /** @description All the answers as they stand on the page, keyed by field key. */
+            data: {
+                [key: string]: unknown;
+            };
+            /** @description Which step the person is on. */
+            step?: number | null;
+            /** @description A random word this open page chose, 8 to 64 letters, digits or dashes. */
+            page: string;
+            /** @description The version this page last read or saved; null when there was none. */
+            seen?: string | null;
+        };
+        FormSubmissionChangesSavedResponse: {
+            data: {
+                version: string;
+                updated_at: string;
+            };
         };
         FormSubmissionCreateRequest: {
             /** @description Answers keyed by field key, each typed by its field: text, number, boolean, or a list for multiselect. */
@@ -34545,10 +35294,26 @@ export interface components {
                 }[];
                 form_version_now?: number | null;
                 progress?: components["schemas"]["FormSubmissionProgress"];
+                /** @description On the caller's own submission, when `progress.easy`: how the form is read. */
+                reading?: {
+                    headline: string | null;
+                    sections: {
+                        [key: string]: unknown;
+                    }[];
+                    hidden: string[];
+                    references: {
+                        [key: string]: unknown;
+                    };
+                } | null;
             };
         };
         FormSubmissionListResponse: {
             data: components["schemas"]["FormSubmission"][];
+            /**
+             * @description The order these are in (WHIT-2151).
+             * @enum {string}
+             */
+            order?: "newest" | "oldest";
         };
         FormSubmissionProgress: {
             state: string;
@@ -34562,6 +35327,8 @@ export interface components {
                 reviewers?: string[];
                 /** @enum {string} */
                 kind?: "finalise";
+                /** @description When it came to the stage it is at now, or when a finished stage was dealt with. Null for a stage not reached and for the final document. */
+                since: string | null;
             }[];
             notes: {
                 /** @enum {string} */
@@ -34583,6 +35350,17 @@ export interface components {
                 /** @description Whether the form gives its final document to the person who sent it. False: do not tell them it will appear. */
                 to_applicant: boolean;
             } | null;
+            /** @description Read on the applicant's easy page; nobody is named there. */
+            easy: boolean;
+            /** @description A certificate signed by hand, once it is ready to be collected. */
+            certificate: {
+                told_at: string;
+                place: string;
+            } | null;
+            /** @description How many working days the office says an answer usually takes; null when it has not said. */
+            usual_answer_days: number | null;
+            /** @description Whether the office has had it for longer than that. Time it waited for the sender is not counted. */
+            longer_than_usual: boolean;
         };
         FormSubmissionResubmitRequest: {
             /** @description The changed answers, keyed by field key. A file question left unanswered keeps the file already attached. */
@@ -34591,6 +35369,10 @@ export interface components {
             };
             /** @description An optional note for the reviewers. */
             note?: string | null;
+            /** @description The open page this comes from, when it keeps unsent changes. Refused with `changed_elsewhere` if another page saved since. */
+            page?: string;
+            /** @description The version of the unsent changes that page last read or saved. */
+            seen?: string | null;
         };
         FormSubmissionResubmitResponse: {
             data: components["schemas"]["FormSubmission"];
@@ -34699,10 +35481,12 @@ export interface components {
             reference_assign?: "submit" | "approval";
             /** @description The public link asks visitors to sign in: only the workspace's members and customers can send it, under their own name, so it can be sent back to them for changes. */
             public_requires_sign_in?: boolean;
-            /** @description The document template a route's final document stage uses when it names none; null for none. */
+            /** @description The document template a route's final document stage uses when it names none; null for none. It must be one you can open, unless it is already chosen. */
             final_template_id?: number | null;
             /** @description Whether the person who sent the form can open its final document from My submissions. */
             final_document_to_applicant?: boolean;
+            /** @description How many working days an answer usually takes, 1 to 60. The person who sent the form sees it while they wait. Null says nothing. */
+            usual_answer_days?: number | null;
             /** @description Email the person who sent the form the note and a link to change it when it is sent back. Off by default. */
             sent_back_email?: boolean;
             /** @description Remind people who started the form and did not send it, by email and in the app: after 2 days, once more after 7, then never. Off by default. */
@@ -34847,6 +35631,11 @@ export interface components {
                 global: components["schemas"]["SettingsValueMap"];
                 registry: components["schemas"]["SettingsRegistryEntry"][];
             };
+        };
+        GlobalSettingsUpdateResponse: {
+            data: components["schemas"]["SettingsValueMap"];
+            /** @description True when the mail server moved: its stored password is gone and has to be entered again. */
+            mail_password_cleared?: boolean;
         };
         GlossaryTerm: {
             id: number;
@@ -35307,6 +36096,142 @@ export interface components {
         };
         GuestConversationResponse: {
             data: components["schemas"]["GuestConversation"];
+        };
+        GuidedAskResponse: {
+            data: {
+                days: number;
+                /** @description The stage's own number. */
+                default_days: number;
+                /** @description When an answer would be due, asked now (UTC). */
+                due_at: string;
+                people: {
+                    profile_id: number;
+                    name: string;
+                    /** @description Asked already, and has not answered. */
+                    asked: boolean;
+                    /** @description Other applications they still have to give an opinion on. */
+                    reading: number;
+                    /** @description False when the workspace or this person has emails off; they still find it in the app. */
+                    emailed: boolean;
+                    /** @description The language of their email; null when they get none. */
+                    language: string | null;
+                }[];
+                /** @description Invited to the role this stage asks, and not joined yet. */
+                invited: {
+                    id: number;
+                    /** @description Shortened for a caller who may not read invitations. */
+                    address: string;
+                    /** @description When they were last emailed (UTC). */
+                    sent_at: string;
+                    /** @description False for a day after an email. */
+                    can_remind: boolean;
+                }[];
+                /** @description The email word for word, once for each language somebody here reads. The caller's own words are not in it: they are on the page it opens. */
+                emails: {
+                    language: string;
+                    subject: string;
+                    body: string;
+                    button: string;
+                }[];
+            };
+        };
+        GuidedDecisionEmail: {
+            language: string;
+            subject: string;
+            heading: string;
+            lines: string[];
+            rows: {
+                label: string;
+                value: string;
+            }[];
+            button: string;
+            footnote: string | null;
+        };
+        GuidedReviewDecisionResponse: {
+            data: {
+                /** @description Whether somebody signs a certificate by hand after an approval. The applicant then hears of it only when it is ready. */
+                certificate: boolean;
+                /** @description Who passed it on; they are told what is decided. */
+                passed_on_by: string | null;
+                return_to: string | null;
+                /** @description False when the workspace or the applicant has these emails off; they still find it in the app. */
+                emailed: boolean;
+                approved: components["schemas"]["GuidedDecisionEmail"];
+                refused: components["schemas"]["GuidedDecisionEmail"];
+            };
+        };
+        GuidedReviewItem: {
+            route_id: number;
+            subject_type: string;
+            subject_id: number;
+            /** @description What it is about, when the form asks for a title. */
+            headline: string | null;
+            /** @description The form's name, by language. */
+            form: {
+                [key: string]: string;
+            };
+            reference: string | null;
+            applicant: string | null;
+            sent_at: string;
+            since: string;
+            /** @enum {string} */
+            state: "give_opinion" | "returned" | "opinions" | "changed" | "certificate" | "decide" | "new" | "asked";
+            /** @description Whose act brought it to the caller. */
+            from: string | null;
+            /** @description When their opinion is due, with `give_opinion` (UTC). */
+            due_at: string | null;
+            opinions: {
+                undecided: number;
+                waiting: number;
+            };
+            on_behalf_of: {
+                profile_id: number;
+                name: string;
+            } | null;
+        };
+        GuidedReviewListResponse: {
+            data: components["schemas"]["GuidedReviewItem"][];
+        };
+        GuidedReviewPassOnResponse: {
+            data: {
+                people: {
+                    profile_id: number;
+                    name: string;
+                    /** @description False when the workspace or this person has emails off; they still find it in the app. */
+                    emailed: boolean;
+                }[];
+                total: number;
+                /** @description Whether they decide, rather than read it and pass it on. */
+                decides: boolean;
+                /** @description Why it can't be passed on now. */
+                problem: string | null;
+                email: {
+                    language: string;
+                    subject: string;
+                    heading: string;
+                    before: string;
+                    title: string;
+                    after: string;
+                    button: string;
+                } | null;
+            };
+        };
+        GuidedReviewSendBackResponse: {
+            data: {
+                /** @description False when the workspace or the applicant has these emails off; they still find it in the app. */
+                emailed: boolean;
+                email: {
+                    language: string;
+                    subject: string;
+                    heading: string;
+                    before: string;
+                    title: string;
+                    after: string;
+                    button: string;
+                    footnote: string;
+                    reference: string | null;
+                };
+            };
         };
         HealthResponse: {
             /** @enum {string} */
@@ -35773,7 +36698,7 @@ export interface components {
                 label: string;
             }[];
             options?: Record<string, never> | null;
-            /** @description Counts, and up to 200 rows with what each does and why. */
+            /** @description Counts, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to. */
             summary?: Record<string, never> | null;
             imported_at?: string | null;
             undone_at?: string | null;
@@ -35915,7 +36840,7 @@ export interface components {
             shelf_life_days?: number | null;
             /** @description Selling price in the currency's minor units (cents, or fils with three decimals). */
             sale_price_minor?: number | null;
-            /** @description Usual buying price in the currency's minor units. */
+            /** @description Usual buying price in the currency's minor units. Without `purchases:read` it is null in every answer, and null or nothing here keeps the stored one. */
             purchase_price_minor?: number | null;
             /** @description The workspace's currency when left out and a price is set. */
             currency?: string | null;
@@ -36611,6 +37536,8 @@ export interface components {
         InvitationAcceptRequest: {
             token: string;
             password?: string;
+            /** @description What the person wants to be called, up to 100 characters. An account that was there keeps its own. */
+            name?: string;
             /** @description The language the invitation was read in. A new account starts with it; an existing one keeps its own. */
             language?: string;
         };
@@ -36619,17 +37546,53 @@ export interface components {
                 /** @enum {string} */
                 status: "joined" | "already_member";
                 message: string;
+                /** @description True when this emailed link has just made the account: the session cookies are set. Otherwise the person signs in. */
+                signed_in: boolean;
+                /** @description Present and true when the password sent was not used, because the account already has one. */
+                password_kept?: boolean;
+                /** @description Present when the workspace wants a second step set up before anything is shown. */
+                enrollment_token?: string;
+            };
+        };
+        InvitationCheckRequest: {
+            /** @description The email addresses to look up, at most 50. They are neither stored nor logged, and nobody is invited. */
+            emails: string[];
+        };
+        InvitationCheckResponse: {
+            data: {
+                people: {
+                    email: string;
+                    /**
+                     * @description `invited`: an invitation is waiting. `member`: here already.
+                     * @enum {string}
+                     */
+                    state: "new" | "invited" | "member";
+                }[];
+                /** @description The people the plan includes; `blocks` when nobody can be invited past them. Null when nothing is limited. */
+                places: {
+                    limit: number;
+                    used: number;
+                    blocks: boolean;
+                } | null;
             };
         };
         InvitationCreateRequest: {
             /** @description Email address to invite into this tenant. */
             email: string;
+            /** @description What you call them, up to 100 characters. Optional, and only a suggestion: the person says what they are called. */
+            name?: string;
+            /** @description What you will ask of them, shown in the email. Optional: plain words, up to 300 characters, no web or email address. */
+            note?: string;
             /** @description Role to grant on acceptance, by name. Absent means the global `user` role. */
             role?: string;
             /** @description Role to grant on acceptance, by id (see GET /api/roles). */
             role_id?: number;
             /** @description Organizational unit to place the person in on acceptance (see GET /api/ous). */
             ou_id?: number;
+            /** @description True refuses an address with an invitation waiting here (`already_invited`) instead of replacing it. For lists. */
+            only_new?: boolean;
+            /** @description An open staff invitation sent to a wrong address: it is taken back, and its role, unit, name and note are kept. */
+            replaces?: number;
         };
         InvitationItem: {
             id: number;
@@ -36647,12 +37610,29 @@ export interface components {
              * @enum {string}
              */
             kind?: "member" | "customer";
+            /**
+             * @description The email with the current link. `sent`: the mail server took it, which is not proof that it arrived. Null when it is not known.
+             * @enum {string|null}
+             */
+            email_result?: "sent" | "off" | "failed" | null;
+            /** @description When the mail server took it (UTC). */
+            emailed_at?: string | null;
+            /** @description When the page behind the current link was first opened in a browser (UTC). It says the link was opened, not by whom. */
+            opened_at?: string | null;
         };
         InvitationItemResponse: {
             data: components["schemas"]["InvitationSentItem"];
         };
         InvitationListResponse: {
             data: components["schemas"]["InvitationItem"][];
+            /** @description How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited. */
+            places: {
+                limit: number;
+                used: number;
+            } | null;
+        };
+        InvitationOpenedRequest: {
+            token: string;
         };
         InvitationPreviewResponse: {
             data: {
@@ -36663,7 +37643,17 @@ export interface components {
                     en?: string;
                 };
                 requires_password: boolean;
+                /** @description The address has an account already; false when the link was handed over instead of emailed. With `requires_password`, somebody else made the account and the chosen password replaces its old one. */
+                existing_account: boolean;
+                /**
+                 * @description Whether the person signed in on this browser is the one invited, having shown they hold the address; null when nobody is signed in, or when that has not been shown.
+                 * @enum {string|null}
+                 */
+                reader: "invitee" | "other" | null;
+                /** @description The workspace, for the invitee themself once signed in; otherwise null. */
+                tenant_id: number | null;
                 password_sign_in: boolean;
+                suggested_name?: string | null;
                 inviter_name: string | null;
                 role_name: string | null;
                 customer_account?: boolean;
@@ -36698,6 +37688,12 @@ export interface components {
             delivery: "sent" | "off" | "failed";
             /** @description The accept link, only when `delivery` is `off`, to pass on by hand. Shown once. */
             link?: string;
+            /** @description Present when this invitation goes past the people the plan includes. */
+            seats?: {
+                limit: number;
+                used: number;
+                message: string;
+            };
         };
         Invoice: {
             id: number;
@@ -37414,6 +38410,11 @@ export interface components {
                 name: string;
                 mobile: string;
             };
+            /**
+             * @description `name`: staff ask the customer their name before a reward. `off`: they don't.
+             * @enum {string}
+             */
+            redeem_check: "name" | "off";
             programs: {
                 program: components["schemas"]["LoyaltyProgramBase"];
                 account: components["schemas"]["LoyaltyMember"] | null;
@@ -37602,6 +38603,11 @@ export interface components {
             reward_id: number;
             /** @description The customer: the id of a contact. */
             contact_id: number;
+            /**
+             * @description Send `name` only after you asked the customer their name and it matches: the activity log keeps who said so. Only a person can send it. Needed while `redeem_check` is `name`.
+             * @enum {string}
+             */
+            checked?: "name";
             /** @description A note for staff. The customer never sees it. */
             note?: string;
             /** @description Your own reference. Sent twice, it counts once. */
@@ -37634,6 +38640,13 @@ export interface components {
             cost?: number;
             /** @description True removes the reward, false brings it back. */
             archived?: boolean;
+        };
+        LoyaltySettings: {
+            /**
+             * @description `name`: staff ask the customer their name before a reward. `off`: they don't.
+             * @enum {string}
+             */
+            redeem_check: "name" | "off";
         };
         LoyaltyText: {
             en?: string;
@@ -37735,6 +38748,8 @@ export interface components {
         };
         MeEmailAddRequest: {
             email: string;
+            /** @description The current password, when the account has one. */
+            current_password?: string;
         };
         MeEmailListResponse: {
             data: components["schemas"]["MeEmail"][];
@@ -37772,6 +38787,15 @@ export interface components {
                 /** @description When you last used this workspace, on any device; null when never. */
                 last_used_at?: string | null;
             }[];
+            /** @description Whether to ask once what you want to be called (WHIT-1980); null when there is nothing to ask. */
+            name_question?: {
+                /**
+                 * @description `ask`: nobody has named you. `confirm`: your sign-in or your inviter brought the name.
+                 * @enum {string}
+                 */
+                kind: "ask" | "confirm";
+                name: string;
+            } | null;
         };
         MeIdentity: {
             id: number;
@@ -38014,6 +39038,8 @@ export interface components {
                 en?: string;
             } | null;
             status: string;
+            /** @description How many working days an answer usually takes; null when the office has not said. */
+            usual_answer_days?: number | null;
         };
         MemberFormListResponse: {
             data: components["schemas"]["MemberForm"][];
@@ -38130,6 +39156,12 @@ export interface components {
                     channel: string;
                     address: string;
                 }[];
+                /** @description Set when the person wrote from the website form: a reply here is refused, because it can't reach them. `contact` is the email or phone they typed, not checked; write to them there. */
+                website_request?: {
+                    contact: string | null;
+                    is_email: boolean;
+                    language?: string | null;
+                } | null;
             };
         };
         MessagingConversationListResponse: {
@@ -38158,6 +39190,8 @@ export interface components {
             /** @enum {string} */
             status: "received" | "queued" | "sent" | "delivered" | "read" | "failed" | "cancelled" | "noted";
             status_detail?: string | null;
+            /** @description Why an email came back, as a code: returned.no_address, returned.mailbox_full, returned.mailbox_closed, returned.too_large or returned.not_delivered. status_detail says the same in English. */
+            status_reason?: string | null;
             attachments_not_shown?: number;
             /** @description Booking times, a form or a payment link the team sent (UC.5). Only the team sees it; the customer got words and the link. */
             block?: components["schemas"]["ChatCustomerBlock"] | null;
@@ -38166,6 +39200,8 @@ export interface components {
             created_at: string;
             /** @description The channel this message came or went on; one conversation can span channels (C5). */
             channel?: string | null;
+            /** @description Set on an answer from somebody the thread was copied to: their address. The conversation stays the customer's. */
+            copied_from?: string | null;
         };
         MessagingMessageResponse: {
             data: components["schemas"]["MessagingMessage"];
@@ -38355,6 +39391,17 @@ export interface components {
             course: string;
             lessons?: number;
         };
+        MyNameRequest: {
+            /** @description One line, up to 100 characters. */
+            name?: string;
+            /** @description True leaves the name as it is; you are not asked again. */
+            skip?: boolean;
+        };
+        MyNameResponse: {
+            data: {
+                name: string;
+            };
+        };
         MyOrders: {
             workspaces: {
                 id: number;
@@ -38427,6 +39474,19 @@ export interface components {
             late: boolean;
             answered_at: string | null;
             text: string | null;
+            /** @enum {string|null} */
+            overall: "good" | "changes" | "against" | null;
+            parts: {
+                /** @description The key of the section it is about; empty for the application as a whole; null for an opinion written as one text, or a choice about all of it. */
+                part: string | null;
+                /** @description The section's title when it was written, by language. */
+                title: {
+                    [key: string]: string;
+                } | null;
+                text: string;
+            }[];
+            /** @description Whether they answer on the easy review pages first. */
+            guided: boolean;
         };
         MyWorkspace: {
             id: number;
@@ -38470,6 +39530,11 @@ export interface components {
                 id: number;
                 name: string;
             }[];
+            /** @description How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited. */
+            invite_places?: {
+                limit: number;
+                used: number;
+            } | null;
         };
         MyWorkspaceResponse: {
             data: components["schemas"]["MyWorkspace"];
@@ -40051,12 +41116,14 @@ export interface components {
             data: {
                 message: string;
                 state?: string | null;
+                /** @description Something that needs a look, in a plain sentence. Absent when all went well. */
+                warning?: string;
             };
         };
         PluginCoreGrantChangeRequest: {
             /** @description The workspace the approval holds in, also for a plugin's global role; 0 for every workspace. Required (WHIT-1592). */
             tenant_id: number;
-            /** @description Only these; absent or null for everything the plugin asks for this role. */
+            /** @description Only these. Approving needs the list that was shown; taking back without one takes back everything approved for this role. */
             permissions?: string[] | null;
         };
         PluginCoreGrantChangeResponse: {
@@ -40105,6 +41172,11 @@ export interface components {
                 checked_at: string;
                 offline: boolean;
             } | null;
+            /** @description How many workspaces have it on, and whether it is on for all of them. Operators only. */
+            used_by?: {
+                workspaces: number;
+                all: boolean;
+            };
             install?: {
                 source: string;
                 store_host?: string | null;
@@ -40146,6 +41218,7 @@ export interface components {
                 removed_at: string;
                 purge_after: string;
                 purge_failed: boolean;
+                purge_blocked: boolean;
             }[];
         };
         PluginRoleApprovalResponse: {
@@ -40173,6 +41246,21 @@ export interface components {
                 expires_at?: number | null;
                 stale: boolean;
             };
+        };
+        PluginUninstallResponse: {
+            data: {
+                plugin: string;
+                /** @description Something that needs a look, in a plain sentence. Absent when all went well. */
+                warning?: string;
+            };
+        };
+        PluginUpdateApproveRequest: {
+            /** @description The version that was shown. When another one waits now, nothing is applied. */
+            version: string;
+            /** @description The new permissions that were shown. */
+            new_permissions: string[];
+            /** @description The new outside addresses that were shown. */
+            new_domains: string[];
         };
         PluginUpdateRequest: {
             /** @description The store access token, when the store requires one to download. */
@@ -40856,6 +41944,10 @@ export interface components {
         ProductConnectionUpdateRequest: {
             name: string;
         };
+        ProductFoundRequest: {
+            /** @description The `found.id` that was shown. */
+            found: string;
+        };
         ProductOAuthFinishRequest: {
             state?: string;
             code?: string;
@@ -40918,6 +42010,25 @@ export interface components {
              * @description When.
              */
             created_at: string;
+        };
+        ProductUnsureRecord: {
+            id: number;
+            record_type: string;
+            whity_id: number;
+            /** @description Null when you may not see that kind of record. */
+            name: string | null;
+            /** @description The other side has it more than once, so it is not linked and can't be sent again. */
+            twice: boolean;
+            /** @description A record there that looks like this one, where the product can be asked for it. */
+            found: {
+                id: string;
+                name: string | null;
+            } | null;
+            /**
+             * Format: date-time
+             * @description When it was being sent.
+             */
+            since: string | null;
         };
         ProfileRelationsResponse: {
             data: {
@@ -42660,6 +43771,8 @@ export interface components {
             /** @enum {string} */
             lang?: "en" | "ar";
             website?: string;
+            came_from?: string;
+            request_id?: string;
         };
         PublicContactResponse: {
             data: {
@@ -42792,6 +43905,8 @@ export interface components {
                 fields: components["schemas"]["PublicFormField"][];
                 sections: components["schemas"]["FormSection"][];
                 accepts_submissions: boolean;
+                /** @description How many working days an answer usually takes; null when the office has not said. */
+                usual_answer_days?: number | null;
                 opens_at?: string | null;
                 closes_at?: string | null;
                 sign_in_required?: boolean;
@@ -42799,6 +43914,11 @@ export interface components {
                 form_id?: number | null;
                 /** @description Whether the page shows "Built on Whity". */
                 built_on_whity?: boolean;
+                /**
+                 * @description Which Arabic month names the workspace uses, by its country: levant (كانون الأول) or gregorian (ديسمبر).
+                 * @enum {string}
+                 */
+                arabic_months?: "levant" | "gregorian";
                 /** @description Whether the guided way to fill it is offered (beta, WHIT-1688). */
                 guided_mode?: boolean;
                 /** @description Whether the form is testing the guided way: its `guided-test` route says which version this person gets (WHIT-1707). */
@@ -43314,6 +44434,8 @@ export interface components {
         PublicSignupConfirmRequest: {
             token: string;
             password?: string;
+            /** @description The language of the page (WHIT-1984). An account made here starts in it; one that was there already is not changed. */
+            language?: string;
         };
         PublicSignupConfirmResponse: {
             data: {
@@ -43357,6 +44479,8 @@ export interface components {
             referral_code?: string;
             /** @description The form they came from (WHIT-1616). The emailed link carries it, so the page leads back to the form. */
             form_id?: number;
+            /** @description The language of the page, for the email (WHIT-1984). One that is not offered is ignored: the email is then in the workspace's language. */
+            language?: string;
         };
         PublicWaitlistJoined: {
             id: number;
@@ -43437,6 +44561,13 @@ export interface components {
             } | null;
             /** @description False when the plan of the workspace removes "Built on Whity" (brand.remove_badge). */
             built_on_whity?: boolean;
+            /** @description The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown. */
+            country?: string | null;
+            /**
+             * @description Which Arabic month names the workspace uses, by its country: levant (كانون الأول) or gregorian (ديسمبر).
+             * @enum {string}
+             */
+            arabic_months?: "levant" | "gregorian";
             /** @description A skin's parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen. */
             skin?: {
                 [key: string]: unknown;
@@ -44003,6 +45134,20 @@ export interface components {
                 restored_from: string;
             };
         };
+        ReviewNoteWriteRequest: {
+            /** @description The question's key. */
+            field: string;
+            /** @description Empty takes the note away. */
+            text: string;
+        };
+        ReviewNotesResponse: {
+            data: {
+                /** @description By the question's key. */
+                notes: {
+                    [key: string]: string;
+                };
+            };
+        };
         Role: {
             id: number;
             name: string;
@@ -44115,6 +45260,56 @@ export interface components {
             /** @description The complete new permission set, replacing the current one: `[]` revokes everything, omitting the key leaves grants unchanged. */
             permissions?: (number | string)[];
         };
+        RouteCertificateReadyRequest: {
+            /** @description Where it can be collected, in the words the applicant reads. */
+            place: string;
+            /** @description The route's `state` when it was read. Refused (409) if it was changed since. */
+            seen?: number;
+        };
+        RouteCertificateReadyResponse: {
+            data: {
+                emailed: boolean;
+            };
+        };
+        RouteCertificateResponse: {
+            data: {
+                /**
+                 * @description The document to print and sign.
+                 * @enum {string}
+                 */
+                document: "ready" | "waiting" | "failed" | "none";
+                /** @description Where the last one from the same design was collected; empty for the first. */
+                place: string;
+                told: {
+                    at: string;
+                    by: string | null;
+                    place: string;
+                } | null;
+                emailed: boolean;
+                email: {
+                    language: string;
+                    subject: string;
+                    heading: string;
+                    before: string;
+                    title: string;
+                    after: string;
+                    button: string;
+                } | null;
+            };
+        };
+        RouteChangedSinceResponse: {
+            error: string;
+            changed_at: string;
+        };
+        RouteEndRequest: {
+            /** @description Why. It stays on the trail. */
+            reason: string;
+        };
+        RouteEndResponse: {
+            data: {
+                ended: boolean;
+            };
+        };
         RouteFinalisation: {
             step_id: number;
             /**
@@ -44136,6 +45331,53 @@ export interface components {
         };
         RouteFinalisationResponse: {
             data: components["schemas"]["RouteFinalisation"];
+        };
+        RouteMoveChoicesResponse: {
+            data: {
+                /** @description The step to move. Null when somebody can answer. */
+                step_id: number | null;
+                people: {
+                    id: number;
+                    name: string;
+                }[];
+                /** @description There are more people than these: search for them by name. */
+                more: boolean;
+            };
+        };
+        RouteMoveRequest: {
+            step_id: number;
+            profile_id: number;
+            /** @description Why. It stays on the trail. */
+            reason: string;
+        };
+        RouteMoveResponse: {
+            data: {
+                step_id: number;
+                profile_id: number;
+            };
+        };
+        RouteNow: {
+            /**
+             * @description `with_author`: back with the person who sent it, for changes.
+             * @enum {string}
+             */
+            state: "waiting" | "with_author" | "finished" | "withdrawn";
+            /** @description The stage that has it. Null when it has no name, or nobody has it. */
+            stage: string | null;
+            position: number | null;
+            /** @description Names of the people who have it, the first few. */
+            people: string[];
+            /** @description How many more have it. */
+            more: number;
+            /** @description When it got there (UTC). */
+            since: string | null;
+            /**
+             * @description The last decision, once it is finished.
+             * @enum {string|null}
+             */
+            outcome: "approved" | "rejected" | null;
+            /** @description With `with_author`: somebody else changes it, because whoever sent it has no access any more. */
+            instead: boolean;
         };
         RouteOpinion: {
             id: number;
@@ -44161,19 +45403,62 @@ export interface components {
             decision: "kept" | "edited" | "removed" | null;
             /** @description The note as it stands; null when removed or not answered. */
             text: string | null;
+            /** @description All the reviewer wrote, as they wrote it. */
+            original: string | null;
+            /**
+             * @description What they think of the whole application, when they were asked that.
+             * @enum {string|null}
+             */
+            overall: "good" | "changes" | "against" | null;
+            /** @description What they wrote about each section, and how each note stands. */
+            parts: {
+                /** @description The key of the section it is about; empty for the application as a whole; null for an opinion written as one text, or a choice about all of it. */
+                part: string | null;
+                /** @description The section's title when it was written, by language. */
+                title: {
+                    [key: string]: string;
+                } | null;
+                original: string;
+                /** @enum {string|null} */
+                decision: "kept" | "edited" | "removed" | null;
+                text: string | null;
+            }[];
+            /** @description Send it back as `seen` with a choice about this opinion. */
+            state: number;
             /** @description The original first, then every choice made about it. Entries are only ever added. */
             history: {
                 /** @enum {string} */
                 kind: "original" | "kept" | "edited" | "removed";
                 text: string | null;
+                /** @description The key of the section it is about; empty for the application as a whole; null for an opinion written as one text, or a choice about all of it. */
+                part: string | null;
+                /** @description The section's title when it was written, by language. */
+                title: {
+                    [key: string]: string;
+                } | null;
                 by: components["schemas"]["RouteOpinionPerson"];
                 at: string;
             }[];
         };
         RouteOpinionAnswerRequest: {
-            text: string;
+            /** @description The opinion as one text. Not used with `overall`. */
+            text?: string;
+            /**
+             * @description What they think of the whole application. Anything but `good` needs at least one of `parts`.
+             * @enum {string}
+             */
+            overall?: "good" | "changes" | "against";
+            parts?: {
+                /** @description A section's key, or empty for the application as a whole. */
+                part: string;
+                text: string;
+            }[];
+            /** @description The version of the application they read. If it changed since, the answer is 409 with `changed_at`. */
+            seen_version?: number | null;
         };
         RouteOpinionAskRequest: {
+            /** @description The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared. */
+            seen?: number | null;
             reviewers: number[];
             /** @description Days to answer in. The step's own number when absent. */
             days?: number;
@@ -44184,11 +45469,20 @@ export interface components {
                 ok: boolean;
             };
         };
+        RouteOpinionEndedResponse: {
+            error: string;
+            /** @enum {string} */
+            opinion_ended: "cancelled" | "moved_on";
+        };
         RouteOpinionNoteRequest: {
             /** @enum {string} */
             decision: "kept" | "edited" | "removed";
             /** @description The new wording, with `edited`. */
             text?: string | null;
+            /** @description One of the opinion's `parts`; without it the choice is about all of it. */
+            part?: string | null;
+            /** @description The opinion's `state` when the caller read it. If somebody chose something since, the answer is 409 with `changed_at`. */
+            seen?: number | null;
         };
         RouteOpinionPerson: {
             profile_id: number;
@@ -44205,6 +45499,17 @@ export interface components {
                 undecided: number;
                 /** @description The kept notes joined, to start the note to the applicant from. */
                 note: string;
+                /** @description Why nobody can be asked, when the caller would ask. */
+                nobody: {
+                    /** @enum {string} */
+                    reason: "no_holder" | "invited" | "left_out" | "all_asked";
+                    /** @description The role the stage asks. */
+                    role: string | null;
+                    /** @description How many people were invited to the role and have not accepted. */
+                    invited: number;
+                    /** @description Their addresses, for a caller who may read invitations. */
+                    invited_people: string[];
+                } | null;
             };
         };
         RouteStepInput: {
@@ -44247,6 +45552,10 @@ export interface components {
             description?: string | null;
             step_count: number;
             usage_count?: number;
+            /** @description Whether people on routes started from it get the easy review pages first. Off until somebody turns it on. */
+            guided_review?: boolean;
+            /** @description Whether somebody signs the final document by hand, so the applicant hears of an approval only when it is ready. */
+            certificate_by_hand?: boolean;
             created_by?: number | null;
             created_at: string;
             updated_at: string;
@@ -44275,6 +45584,15 @@ export interface components {
                 id: number;
                 name: string;
                 description?: string | null;
+                guided_review?: boolean;
+                certificate_by_hand?: boolean;
+                /** @description Why this design can't use the easy review pages; empty when it can. */
+                guided_problems?: {
+                    /** @enum {string} */
+                    code: "no_stages" | "no_review" | "no_decision" | "after_decision" | "several_deciders" | "all_must_act" | "branches" | "tells_only" | "signs" | "asks_values" | "plugin_rule";
+                    /** @description The stage it is about, or null for the whole design. */
+                    position: number | null;
+                }[];
                 step_count?: number;
                 default_quorum: string;
                 max_steps: number;
@@ -44324,6 +45642,102 @@ export interface components {
         RouteTemplateUpdateRequest: {
             name?: string;
             description?: string | null;
+            /** @description Turning it on is refused (422) for a design the easy review pages can't show, with the reason. */
+            guided_review?: boolean;
+            /** @description Needs easy review and a final document (422 without them). For routes started from now on. */
+            certificate_by_hand?: boolean;
+        };
+        RouteWhereResponse: {
+            data: {
+                /** @description Who gets it when the caller passes it on; null when they hold nothing to pass on. */
+                next: {
+                    stage: string | null;
+                    position: number | null;
+                    /**
+                     * @description What they are asked to do. Null when nobody is asked: it ends there.
+                     * @enum {string|null}
+                     */
+                    asks: "decide" | "sign" | "stamp" | "pass_on" | "confirm" | null;
+                    people: {
+                        profile_id: number;
+                        name: string;
+                    }[];
+                    total: number;
+                    /** @description People who are only told on the way. */
+                    told: number;
+                    /** @description Keys of the questions whose answer, a person, does not get it. */
+                    leaves_out: string[];
+                    /** @description The final document is made next. */
+                    final_document: boolean;
+                    /** @description Why it cannot be passed on now, in words for the person. */
+                    problem: string | null;
+                } | null;
+                /** @description Who it goes back to when the caller returns it. */
+                return_to: string | null;
+                now: components["schemas"]["RouteNow"];
+                /** @description What the caller passed on last here, and whether they can still take it back. Null when there is nothing of theirs to take back. */
+                take_back: {
+                    can: boolean;
+                    event_id: number;
+                    sent_at: string;
+                    /** @enum {string|null} */
+                    reason: "acted" | "finished" | null;
+                    /** @description Who worked on it since. */
+                    by: string | null;
+                    at: string | null;
+                } | null;
+                /** @description The caller’s own part of what they passed on, as it stands. */
+                sent: {
+                    step_id: number;
+                    note: string | null;
+                    /** @description What the caller filled in, by key. */
+                    values: {
+                        [key: string]: string;
+                    };
+                    changed_at: string | null;
+                    /** @description Whether `changed` is open to them now. False after they took it back, when this fills in what they send again. */
+                    can_change: boolean;
+                } | null;
+                /** @description When the sender last changed what the people who have it now were sent. */
+                changed: {
+                    by: string | null;
+                    at: string;
+                    /** @description Null when the note is as it was sent. */
+                    note: {
+                        before: string | null;
+                        after: string | null;
+                    } | null;
+                    /** @description The values that differ. A person is given by name. */
+                    values: {
+                        key: string;
+                        before: string;
+                        after: string;
+                    }[];
+                } | null;
+                /** @description Who asked the people who have it now to return it. */
+                return_asked: {
+                    by: string | null;
+                    at: string;
+                    mine: boolean;
+                } | null;
+                /** @description Whether the caller can ask them to: too late to take it back, somebody has it, and the caller has not asked yet. */
+                can_ask_return: boolean;
+                /** @description The step nobody can answer, because everybody it waits for lost their access. Null while somebody can. */
+                stuck: {
+                    step_id: number;
+                    stage: string | null;
+                    /** @description Whether it waits for whoever sent it, to change it. */
+                    sent_back: boolean;
+                    /** @description Whether the caller may give it to somebody else. */
+                    can_move: boolean;
+                    /** @description Whether the caller sent the document and may take it back with `taken_back`, which ends this route. */
+                    can_take_back: boolean;
+                    /** @description Whether the caller may end what was sent back. */
+                    can_end: boolean;
+                } | null;
+                /** @description Who has the caller’s own request while the caller stands in for them: it waits until they are back. Null otherwise. */
+                own_request_with: string | null;
+            };
         };
         RoutesBySubjectResponse: {
             data: {
@@ -44335,12 +45749,56 @@ export interface components {
                     version: number | null;
                     content_hash?: string | null;
                     can_send_back: boolean;
-                    /** @description On a form submission: its questions, its answers and its files. */
+                    /** @description Who sent it, while they belong to the workspace. The name is in `people`. */
+                    author_profile_id?: number | null;
+                    /** @description On a form submission: the form's name, by language. */
+                    names?: {
+                        [key: string]: string;
+                    };
+                    /** @description On a form submission: its questions (`fields`), its answers (`data`), the names of the people and units in them (`references`), its files, its `sections` in order, its `headline` when the form asks for a title, and the questions that were not asked (`hidden`). */
                     form?: {
                         [key: string]: unknown;
                     } | null;
+                    /** @description On an invoice, a bill, a quote, a purchase order, a stock change, a won deal and a join request: what `version` recorded, with labels in the caller's language. Null when there is nothing to show. */
+                    content?: {
+                        rows: {
+                            label: string;
+                            value: string;
+                            /** @enum {string} */
+                            kind: "text" | "number" | "money" | "date" | "time";
+                        }[];
+                        table: {
+                            columns: {
+                                label: string;
+                                /** @enum {string} */
+                                kind: "text" | "number" | "money" | "date" | "time";
+                            }[];
+                            rows: (string | null)[][];
+                        } | null;
+                        /** @description What was recorded but cannot be written here, by its label */
+                        unshown: string[];
+                        /** @description The caller has not the right to see the amounts of this record, so they are left out */
+                        value_withheld: boolean;
+                    } | null;
                 };
                 routes: (components["schemas"]["DocumentRoute"] & {
+                    /** @description Whether this route is read on the easy review pages first. */
+                    guided?: boolean;
+                    /** @description Null unless the route ends with a certificate signed by hand. */
+                    certificate?: {
+                        approved: boolean;
+                        told_at: string | null;
+                        told_by: number | null;
+                        place: string | null;
+                        /** @description Whether the caller may say that it is signed and ready. */
+                        can_tell: boolean;
+                    } | null;
+                    /** @description On an easy review route: what is open there for the caller, or null. */
+                    my_item?: {
+                        step_id: number;
+                        /** @description The person who is away, when the caller decides for them. */
+                        on_behalf_of: string | null;
+                    } | null;
                     trail: components["schemas"]["DocumentTrailEvent"][];
                     recipients: components["schemas"]["DocumentRouteRecipient"][];
                     changes: {
@@ -44348,6 +45806,10 @@ export interface components {
                         current_version: number | null;
                         changes: {
                             key: string;
+                            /** @description On anything but a form: what the value is called, in the caller's language */
+                            label?: string;
+                            /** @enum {string} */
+                            kind?: "text" | "number" | "money" | "date" | "time";
                             before?: unknown;
                             after?: unknown;
                         }[];
@@ -44362,6 +45824,11 @@ export interface components {
                 };
                 /** @description What the caller was asked an opinion on, newest first. Somebody only asked for an opinion gets these with the subject, and no routes or people. */
                 my_opinions: components["schemas"]["MyRouteOpinion"][];
+                /**
+                 * @description How the caller's last request for an opinion ended without an answer, on the easy review pages.
+                 * @enum {string|null}
+                 */
+                opinion_ended?: "cancelled" | "moved_on" | null;
             };
         };
         RoutingRule: {
@@ -44430,11 +45897,12 @@ export interface components {
             quote_number?: string | null;
             deal_title?: string | null;
             delivered_percent?: number | null;
-            invoiced_minor?: number;
+            invoiced_minor?: number | null;
             /** @description Whether it can still be changed or cancelled. */
             can_change?: boolean;
             lines: components["schemas"]["SalesOrderLine"][];
             deliveries: components["schemas"]["SalesDelivery"][];
+            /** @description Null, like `invoiced_minor`, for somebody without `invoices:read`. */
             invoices: {
                 id: number;
                 number?: string | null;
@@ -44442,7 +45910,7 @@ export interface components {
                 issue_date?: string | null;
                 currency: string;
                 total_minor: number;
-            }[];
+            }[] | null;
         };
         SalesOrderCancelRequest: {
             /** @description Why it was cancelled, kept on the order. Optional. */
@@ -45007,6 +46475,8 @@ export interface components {
             key: string;
             type: string;
             default: string;
+            /** @description On the time zone only: the zones whose Arabic month names are the levant ones, كانون الثاني to كانون الأول. */
+            levantMonthZones?: string[];
         };
         SettingsResponse: {
             data: {
@@ -45028,6 +46498,10 @@ export interface components {
             settings: {
                 [key: string]: string | null;
             };
+            /** @description Keys whose warning (409 confirm_needed) the person read and confirmed. */
+            confirm?: string[];
+            /** @description Platform operator only: save although the plugin could not check the change. Never overrides a refusal. */
+            override_unanswered?: boolean;
         };
         SettingsValueMap: {
             site_name: string;
@@ -45225,6 +46699,8 @@ export interface components {
             }[];
         };
         SignRequest: {
+            /** @description The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared. */
+            seen?: number | null;
             /** @description The `subject.content_hash` the signer was shown. Refused (409) when the content changed since. */
             content_hash: string;
             /** @description The signer ticked the consent line. Must be true. */
@@ -45443,7 +46919,7 @@ export interface components {
                 label: string;
             }[];
             options?: Record<string, never> | null;
-            /** @description What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. */
+            /** @description What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. `archived` counts and names the archived contacts the rows are about: one that undoing an earlier import archived (`by_undo`) is brought back unless `bring_back` is false, one that somebody archived (`by_hand`) stays archived. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to. */
             summary?: Record<string, never> | null;
             imported_at?: string | null;
             undone_at?: string | null;
@@ -45468,6 +46944,8 @@ export interface components {
              * @enum {string|null}
              */
             tax?: "standard" | "zero" | null;
+            /** @description Contacts: whether a contact that undoing an earlier import archived is brought back for the row that is about it (same number in the tool, email, tax number or phone). Default true; false adds a new contact. */
+            bring_back?: boolean;
         };
         Splash: {
             id: number;
@@ -45696,6 +47174,8 @@ export interface components {
             };
         };
         StampRequest: {
+            /** @description The route’s `state` when the caller read it. If the sender changed what they sent after that, or sent it again, the answer is 409 with `changed_at`: read the route again and let the person look. Without it nothing is compared. */
+            seen?: number | null;
             content_hash: string;
             consent: boolean;
             /** @description The stamp consent version from the stamping context. */
@@ -45736,6 +47216,37 @@ export interface components {
         };
         StampingContextResponse: {
             data: components["schemas"]["StampingContext"];
+        };
+        StoppedJob: {
+            /** @description The newest job or event of the line. */
+            id: string;
+            /** @description What kind of job it is. */
+            label: {
+                en: string;
+                ar: string;
+            };
+            /** @description What it may have done before it was cut off. */
+            done: {
+                en: string;
+                ar: string;
+            };
+            workspace: string;
+            /** @description How many of this kind stopped in this workspace. */
+            times: number;
+            /** @description When the last one started. */
+            started_at: string | null;
+            /** @description True when it failed on every try, false when it was cut off. */
+            failed: boolean;
+            /** @description Whether it may run again. */
+            can_run: boolean;
+        };
+        StoppedJobSettledResponse: {
+            data: {
+                id: string;
+            };
+        };
+        StoppedJobsResponse: {
+            data: components["schemas"]["StoppedJob"][];
         };
         StorageConfig: {
             id: number;
@@ -45901,6 +47412,8 @@ export interface components {
             enforcement_mode?: string | null;
             grace_until?: string | null;
             external_ref?: string | null;
+            /** @description It has a subscription, and no payment plugin is on that could tell about it or stop it. */
+            out_of_reach: boolean;
         };
         SubscriptionPutRequest: {
             plan_id?: number | null;
@@ -47222,6 +48735,16 @@ export interface components {
         UiKitDemoTasksResponse: {
             data: components["schemas"]["UiKitDemoTask"][];
         };
+        UnpaidFeatureResponse: {
+            data: {
+                /** @description The plugin's name, in the caller's language */
+                plugin: string;
+                /** @description The sentence to show, in the caller's language */
+                message: string;
+                /** @description The caller can open Settings › Plugins and turn it on there, by a free trial or by buying it */
+                mayTurnOn: boolean;
+            } | null;
+        };
         UnreadCountResponse: {
             unread_count: number;
         };
@@ -47281,6 +48804,8 @@ export interface components {
             kind?: "member" | "customer";
             /** @enum {string} */
             accountStatus?: "active" | "inactive";
+            /** @description The account is off and whoever runs the installation switched it off, so a workspace can not switch it on. */
+            switchedOffByInstallation?: boolean;
             /** @enum {string} */
             authMethod?: "local" | "idp" | "both";
         };
@@ -47391,6 +48916,13 @@ export interface components {
         UserResponse: {
             data: components["schemas"]["User"];
         };
+        UserStandingResponse: {
+            data: {
+                id: number;
+                /** @enum {string} */
+                status: "active" | "suspended";
+            };
+        };
         UserTwoStepClearedResponse: {
             data: {
                 profile_id: number;
@@ -47424,7 +48956,7 @@ export interface components {
             /** @description Organizational unit to move the user to. An explicit null removes them from their unit. */
             ou_id?: number | null;
             /**
-             * @description `inactive` blocks sign-in for this person everywhere; `active` restores it. Refused with 409 when they also belong to another workspace, unless the caller is the system tenant.
+             * @description `inactive` blocks sign-in for this person everywhere; `active` restores it. Only the system tenant may send `inactive`, or switch on an account it switched off (403). Refused with 409 when they also belong to another workspace, unless the caller is the system tenant.
              * @enum {string}
              */
             accountStatus?: "active" | "inactive";
@@ -47473,7 +49005,7 @@ export interface components {
             ahead: boolean;
             reasons: {
                 /** @enum {string} */
-                code: "platform" | "payment" | "refund" | "tax_invoice" | "renewal" | "plugin_table" | "linked_rows" | "kept" | "late" | "payment_service" | "storage" | "plugin" | "files" | "rows" | "error";
+                code: "platform" | "payment" | "refund" | "tax_invoice" | "renewal" | "plugin_table" | "linked_rows" | "kept" | "late" | "payment_service" | "subscription" | "storage" | "plugin" | "files" | "rows" | "error";
                 /** @description Which tables or files, or what a plugin said. File names are left out for a connected AI app. */
                 details: string[];
                 /** @description How many more there are than the details name. */
@@ -47505,6 +49037,11 @@ export interface components {
                 total: number;
             };
             unavailable: string[];
+            /**
+             * @description The order these rows are in (WHIT-2151).
+             * @enum {string}
+             */
+            order?: "newest" | "oldest";
             types?: {
                 key: string;
                 label: string;
@@ -47728,6 +49265,8 @@ export interface components {
             onboarding?: boolean;
             /** @description Plugins turned on with it in this workspace */
             dependsOn?: string[];
+            /** @description What of people's own it can read: calendars of people who switch it on, finished documents of people who switch it on, only those each may see */
+            reads?: ("calendars" | "documents")[];
             /** @description Sold per seat (SDK 1.110): how many this workspace has, and what one is called */
             seats?: {
                 count?: number;
@@ -47815,6 +49354,8 @@ export interface components {
                 purge_at: string;
                 /** @description Its time has come, and something still stands in the way. It can still be kept. */
                 is_late: boolean;
+                /** @description What stands in the way is its subscription, which nobody here can stop while payments are off. */
+                waits_for_subscription: boolean;
             } | null;
             /** @description How long it stays closed before it is deleted. */
             days: number;
@@ -58574,6 +60115,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Too many from this address; try again later */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Internal server error */
             500: {
                 headers: {
@@ -58614,6 +60164,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many from this address; try again later */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -63876,7 +65435,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarBookingAcceptRequest"];
+            };
+        };
         responses: {
             /** @description The booking */
             200: {
@@ -63887,6 +65450,15 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["CalendarBooking"];
                     };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Missing or invalid authentication */
@@ -63918,6 +65490,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The time changed since it was shown; `code` is time_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -70279,7 +71860,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Another person's calendar without calendar:manage */
+            /** @description Another person's calendar */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -74491,6 +76072,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Missing or invalid authentication */
             401: {
                 headers: {
@@ -78097,6 +79685,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Missing or invalid authentication */
             401: {
                 headers: {
@@ -80676,6 +82271,10 @@ export interface operations {
                             jobs: components["schemas"]["ProductSyncJob"][];
                             /** @description How many records are linked. */
                             links: number;
+                            /** @description Records that were sent and got no answer, because the sync was stopped or the other side was silent three times. They may be there already. */
+                            unsure: components["schemas"]["ProductUnsureRecord"][];
+                            /** @description Changes to linked records that got no answer three times, so they were set aside. */
+                            not_sent: components["schemas"]["ProductUnsureRecord"][];
                             log: components["schemas"]["ProductSyncLogLine"][];
                         };
                     };
@@ -81445,6 +83044,292 @@ export interface operations {
             header?: never;
             path: {
                 id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProductConnection"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_connections_products_id_unsure_record_leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                record: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProductConnection"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_connections_products_id_unsure_record_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                record: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProductFoundRequest"];
+            };
+        };
+        responses: {
+            /** @description The connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProductConnection"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The other product refused or could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_connections_products_id_unsure_record_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                record: number;
             };
             cookie?: never;
         };
@@ -85048,7 +86933,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The same external_ref was sent before */
+            /** @description The same external_ref was sent before; only its id, with `repeated`, when the caller can't see that deal */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -86404,7 +88289,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The lead made before with this external_ref */
+            /** @description The lead made before with this external_ref; only its id, with `repeated`, when the caller can't see that lead */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -90963,6 +92848,85 @@ export interface operations {
             };
         };
     };
+    post_api_v1_customer_area_handle_loyalty_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The workspace's @handle. */
+                handle: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The programmes, with the new codes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["CustomerAreaLoyalty"];
+                    };
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not here, not yours, or the area is off */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible now */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_customer_area_handle_loyalty_wallet: {
         parameters: {
             query?: never;
@@ -91165,6 +93129,8 @@ export interface operations {
                     "application/json": {
                         data: {
                             can_start: boolean;
+                            /** @description The message POSTs take request_id (WHIT-2082). */
+                            takes_request_id?: boolean;
                             private_chats: boolean;
                             conversations: {
                                 id: number;
@@ -95270,6 +97236,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Chosen for approvals in the settings */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Internal server error */
             500: {
                 headers: {
@@ -97258,6 +99233,13 @@ export interface operations {
                     "image/jpeg": string;
                     "application/pdf": string;
                 };
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Missing or invalid authentication */
             401: {
@@ -100115,7 +102097,7 @@ export interface operations {
                              * @description Only at the `stage`, `described` and `signed` disclosure levels
                              * @enum {string}
                              */
-                            stage?: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined";
+                            stage?: "issued" | "forwarded" | "acknowledged" | "returned" | "noted" | "sent_back" | "resubmitted" | "signed" | "stamped" | "declined" | "taken_back" | "changed" | "return_asked" | "handed_on";
                             /** @description Date only, and only at the `stage` level */
                             stage_on?: string | null;
                             /** @description Only at `described`, and only when the template has a public name: what kind of document it is. Never its title. */
@@ -100802,6 +102784,13 @@ export interface operations {
                     "application/pdf": string;
                 };
             };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Missing or invalid authentication */
             401: {
                 headers: {
@@ -100944,6 +102933,13 @@ export interface operations {
                 content: {
                     "application/pdf": string;
                 };
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Missing or invalid authentication */
             401: {
@@ -102101,6 +104097,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It changed after the caller read it (`seen`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteChangedSinceResponse"];
                 };
             };
             /** @description No open item on this route, a forward from the last step, a return from the first, an empty note, or an unknown action */
@@ -103876,6 +105881,10 @@ export interface operations {
                 form_id?: number;
                 /** @description Restrict to one submitter. */
                 submitted_by?: number;
+                /** @description `oldest` for the first sent first, `chosen` for the order the caller chose for this list or their workspace starts with. Left out, newest first. A response sent again after changes keeps its place. */
+                order?: "chosen" | "newest" | "oldest";
+                /** @description 1 for only those that have waited for the office longer than their form says is usual. */
+                late?: number;
                 /** @description Page size (default 50, max 200). */
                 limit?: number;
                 /** @description Rows to skip. */
@@ -106862,6 +108871,73 @@ export interface operations {
             };
         };
     };
+    get_api_v1_frontend_features_id_unpaid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What to tell the caller, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnpaidFeatureResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_glossary_terms: {
         parameters: {
             query?: never;
@@ -108555,7 +110631,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
             };
             cookie?: never;
@@ -108627,7 +110703,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
             };
             cookie?: never;
@@ -108730,7 +110806,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -108803,7 +110879,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -108907,7 +110983,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -108998,7 +111074,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -109087,7 +111163,7 @@ export interface operations {
             path: {
                 /** @description The tool the export comes from. */
                 source: "hubspot" | "odoo" | "quickbooks";
-                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. */
+                /** @description The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it. */
                 file: string;
                 id: number;
             };
@@ -114082,7 +116158,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Already undone */
+            /** @description Already undone, older than 24 hours, or not undoable here */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -115112,7 +117188,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description That address is already an active member of this tenant */
+            /** @description Already an active member (`already_member`), already invited with `only_new` (`already_invited`), suspended here (`suspended`), turned down as a registration (`turned_down`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -115296,6 +117372,169 @@ export interface operations {
             };
         };
     };
+    post_api_v1_invitations_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description A line for each address, in the order sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationCheckResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No list, or more than 50 addresses */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many lists checked */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_invitations_opened: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationOpenedRequest"];
+            };
+        };
+        responses: {
+            /** @description Heard */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many attempts */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     delete_api_v1_invitations_id: {
         parameters: {
             query?: never;
@@ -115412,6 +117651,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It had expired, and no staff place is left (`seat_limit`) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -117219,7 +119467,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Invalid credentials or unverified email */
+            /** @description Invalid credentials or unverified email. After the right password only: `details.reason` is `access_paused` when the person is suspended in every workspace they belong to */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -119856,6 +122104,162 @@ export interface operations {
             };
         };
     };
+    get_api_v1_loyalty_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltySettings"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch_api_v1_loyalty_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoyaltySettings"];
+            };
+        };
+        responses: {
+            /** @description The settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["LoyaltySettings"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right: `field` says which */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me: {
         parameters: {
             query?: never;
@@ -121478,7 +123882,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Insufficient permissions */
+            /** @description The caller may not do this kind of work themselves */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -121505,7 +123909,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The assistant is not on in this workspace, or is paused */
+            /** @description The assistant is not on in this workspace, is paused, or the caller stopped using it */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -122919,7 +125323,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Authentication required */
+            /** @description Not signed in, or the current password is missing (`password_needed`) or wrong (`password_wrong`) */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -123631,6 +126035,250 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_form_submissions_id_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The unsent changes, or null */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSubmissionChangesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An app or a key: only the person themselves */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's submissions */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not waiting for the caller's changes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_me_form_submissions_id_changes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FormSubmissionChangesSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description What is kept now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormSubmissionChangesSavedResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An app or a key: only the person themselves */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's submissions */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Changed on another open page, or not waiting for the caller's changes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_me_form_submissions_id_changes: {
+        parameters: {
+            query: {
+                /** @description The open page, as for a save. */
+                page: string;
+                /** @description The version that page last read or saved. */
+                seen?: string;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An app or a key: only the person themselves */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the caller's submissions */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Changed on another open page, or not waiting for the caller's changes */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_form_submissions_id_files_fileid: {
         parameters: {
             query?: never;
@@ -123727,6 +126375,13 @@ export interface operations {
                 content: {
                     "application/pdf": string;
                 };
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Missing or invalid authentication */
             401: {
@@ -125550,6 +128205,93 @@ export interface operations {
                 };
             };
             /** @description The message cannot be sent: empty, too long, the channel is off, or the address is not valid */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_me_name: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyNameRequest"];
+            };
+        };
+        responses: {
+            /** @description Your name */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyNameResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This session belongs to one workspace's own sign-in provider */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a usable name */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -131017,6 +133759,71 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_reviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What waits for the caller */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidedReviewListResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_setup_steps: {
         parameters: {
             query?: never;
@@ -131454,15 +134261,15 @@ export interface operations {
     get_api_v1_me_waiting: {
         parameters: {
             query?: {
-                /** @description How many rows (default 6, max 200; with `order=newest` default 25, max 100) */
+                /** @description How many rows (default 6, max 200; with `order` default 25, max 100) */
                 limit?: number;
-                /** @description `newest` for the list of the Inbox and Home; omit for the oldest first */
-                order?: string;
-                /** @description With `order=newest`: `done` for what the caller has dealt with instead */
+                /** @description The list of the Inbox and Home: `chosen` for the order the caller chose or their workspace starts with, or one by name. Left out, a few of the oldest rows and no pages. */
+                order?: "chosen" | "newest" | "oldest";
+                /** @description With `order`: `done` for what the caller has dealt with instead, always newest first */
                 state?: string;
-                /** @description With `order=newest`: only this kind, a key from `types` */
+                /** @description With `order`: only this kind, a key from `types` */
                 source?: string;
-                /** @description With `order=newest`: the next_cursor of the previous page */
+                /** @description With `order`: the next_cursor of the previous page */
                 cursor?: string;
             };
             header?: never;
@@ -132094,7 +134901,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`) */
+            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`), or its subscription can not be stopped while payments are off here (`billing_off`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -132306,7 +135113,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`) */
+            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`), or its subscription can not be stopped while payments are off here (`billing_off`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -132846,6 +135653,114 @@ export interface operations {
                 };
             };
             /** @description Too many invitations sent */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_workspaces_workspaceid_invitations_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description One of your workspaces. */
+                workspaceId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description A line for each address, in the order sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitationCheckResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description That workspace is paused until it is paid */
+            402: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such workspace of yours */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No list, or more than 50 addresses */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many lists checked */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -135921,6 +138836,91 @@ export interface operations {
             };
             /** @description The message has already been sent or does not exist */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_messages_id_send_again: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The new message */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessagingMessageResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The caller may not write to customers, or is not a person */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The message was already sent again, or it did not fail */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The message cannot be sent: empty, too long, the channel is off, or the address is not valid */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -143488,6 +146488,223 @@ export interface operations {
             };
         };
     };
+    get_api_v1_platform_stopped_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stopped jobs, newest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoppedJobsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_stopped_jobs_id_leave: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They are left */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoppedJobSettledResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not waiting any more */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_platform_stopped_jobs_id_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description They wait in the queue again */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoppedJobSettledResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not waiting any more, or may not run again */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_platform_vendors: {
         parameters: {
             query?: {
@@ -146347,7 +149564,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimpleMessageResponse"];
+                    "application/json": components["schemas"]["PluginUninstallResponse"];
                 };
             };
             /** @description Invalid plugin identifier */
@@ -146402,6 +149619,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SimpleMessageResponse"];
+                };
+            };
+            /** @description Removing at once needs the plugin's name in confirm; details.deletes says what would go */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Internal error */
@@ -146688,7 +149914,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimpleMessageResponse"];
+                    "application/json": components["schemas"]["PluginActionResponse"];
                 };
             };
             /** @description Plugin not found or already disabled */
@@ -147101,7 +150327,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginUpdateApproveRequest"];
+            };
+        };
         responses: {
             /** @description Updated */
             200: {
@@ -147110,6 +150340,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PluginUpdateResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Unauthorized */
@@ -147141,6 +150380,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another update waits now than the one shown; the answer carries it, with `code` update_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -154446,7 +157694,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Missing details, days in the wrong order, or refused as spam */
+            /** @description Missing details, days in the wrong order, too many open entries, or refused as spam */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -154555,7 +157803,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarBookingAcceptRequest"];
+            };
+        };
         responses: {
             /** @description Booked */
             200: {
@@ -154566,6 +157818,15 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["PublicBooking"];
                     };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description This link is invalid or has expired */
@@ -154579,6 +157840,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The time changed since it was shown; `code` is time_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -158592,6 +161862,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description No place to wait for a frame; see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Internal server error */
             500: {
                 headers: {
@@ -160058,7 +163337,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Role has active user assignments */
+            /** @description Somebody has the role (`role_in_use`), or a waiting invitation gives it (`role_invited`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -161077,6 +164356,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description The application changed since it was read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteChangedSinceResponse"];
+                };
+            };
             /** @description No text, or it is no longer waiting for an opinion */
             422: {
                 headers: {
@@ -161242,6 +164530,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description Somebody chose something else since */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteChangedSinceResponse"];
+                };
+            };
             /** @description Nothing answered yet, used already, or the step is no longer theirs */
             422: {
                 headers: {
@@ -161319,6 +164616,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Asked for an opinion here, and no longer: it was taken back, or the application went on */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionEndedResponse"];
                 };
             };
             /** @description The subject type and id are required */
@@ -161410,7 +164716,493 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description It changed after the caller read it (`seen`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteChangedSinceResponse"];
+                };
+            };
             /** @description The act is not available to the caller on this route */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_ask: {
+        parameters: {
+            query?: {
+                /** @description Days to answer in, 1 to 90. The stage's own number when absent. */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whom to ask, and what they are sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidedAskResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or nobody here for the caller to ask */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a number of days that can be given */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_ask_invitations_id_remind: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionDoneResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not an invitation to the role this stage asks */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Emailed today already, no longer waiting, or this workspace sends no emails */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_certificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The certificate, and the email the applicant gets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteCertificateResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not theirs to sign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_certificate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteCertificateReadyRequest"];
+            };
+        };
+        responses: {
+            /** @description The applicant was told */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteCertificateReadyResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not theirs to sign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Somebody already told the applicant, or it was changed since it was read */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No place, or it is too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What each decision sends */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidedReviewDecisionResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not theirs to decide */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_end: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteEndRequest"];
+            };
+        };
+        responses: {
+            /** @description Ended */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteEndResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Somebody can answer it, or no reason was given */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -161527,6 +165319,13 @@ export interface operations {
                     "application/pdf": string;
                 };
             };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Missing or invalid authentication */
             401: {
                 headers: {
@@ -161641,6 +165440,321 @@ export interface operations {
             };
             /** @description There is no final document to try again */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_move_to: {
+        parameters: {
+            query?: {
+                /** @description Part of a name. */
+                q?: string;
+            };
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 20 people */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteMoveChoicesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_move_to: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteMoveRequest"];
+            };
+        };
+        responses: {
+            /** @description Moved, and they were told */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteMoveResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Somebody can answer, the person can't take it, or no reason was given */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_notes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their notes by question */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewNotesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or nothing here for the caller to review */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_routes_routeid_notes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewNoteWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionDoneResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, nothing here for the caller to review, or no such question */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The question or the text is missing, or the text is too long */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -161795,8 +165909,218 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description It changed after the caller read it (`seen`) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteChangedSinceResponse"];
+                };
+            };
             /** @description Somebody who cannot be asked, or the step is no longer theirs */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_pass_on: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who gets it, and what they are told */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidedReviewPassOnResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or nothing here to pass on */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_send_back: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the applicant is told */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuidedReviewSendBackResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or it can't be sent back from here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_where: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where it goes and where it is */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteWhereResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -164401,6 +168725,92 @@ export interface operations {
             };
         };
     };
+    get_api_v1_saved_blocks_id_files_fileid_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                fileId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stored bytes, with the content type they were stored under */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                    "image/jpeg": string;
+                    "application/pdf": string;
+                };
+            };
+            /** @description The file has not changed since the ETag in If-None-Match */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Saved block or file not found, or not visible to the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The stored file could not be read from storage */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_saved_blocks_id_usage: {
         parameters: {
             query?: never;
@@ -164921,6 +169331,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Validation failed (unknown key or invalid value) */
             422: {
                 headers: {
@@ -165434,7 +169853,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SettingsValueMapResponse"];
+                    "application/json": components["schemas"]["GlobalSettingsUpdateResponse"];
                 };
             };
             /** @description Invalid request body */
@@ -165475,6 +169894,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -165587,6 +170015,8 @@ export interface operations {
             content: {
                 "application/json": {
                     language_code: string | null;
+                    /** @description Save it only when the account has no language yet; the answer is the one the account has. */
+                    only_if_unset?: boolean;
                 };
             };
         };
@@ -172158,6 +176588,82 @@ export interface operations {
             };
         };
     };
+    post_api_v1_tenants_id_subscription_ended: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The updated subscription */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Tenant not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It has no subscription, or a payment plugin is on and tells about it itself */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_theme: {
         parameters: {
             query?: never;
@@ -175968,6 +180474,13 @@ export interface operations {
                             hideDates: boolean;
                             /** @description The IANA time zone of the workspace (`timezone`), which every time on a screen is shown in; null when unknown. */
                             timeZone?: string | null;
+                            /** @description The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown. */
+                            country?: string | null;
+                            /**
+                             * @description Which Arabic month names the workspace uses, by its country: levant (كانون الأول) or gregorian (ديسمبر).
+                             * @enum {string}
+                             */
+                            arabicMonths?: "levant" | "gregorian";
                         };
                     };
                 };
@@ -177466,6 +181979,8 @@ export interface operations {
                 two_step?: string;
                 /** @description `active` or `inactive`. Both are listed when omitted. */
                 account_status?: string;
+                /** @description `suspended` lists the people whose access to this workspace is suspended, instead of those who have access (`active`, the default). */
+                membership_status?: string;
             };
             header?: never;
             path?: never;
@@ -178049,6 +182564,82 @@ export interface operations {
             };
         };
     };
+    post_api_v1_users_id_give_access_back: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether they may come in now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserStandingResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not suspended, or no staff seat left */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post_api_v1_users_id_make_staff: {
         parameters: {
             query?: never;
@@ -178438,6 +183029,82 @@ export interface operations {
             };
             /** @description Invalid user id, or the user has no email address */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_users_id_suspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether they may come in now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserStandingResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description User not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description An owner of the workspace, the caller themselves, or suspended already */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

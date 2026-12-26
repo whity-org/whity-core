@@ -111,7 +111,7 @@ export default function PromotionsPage() {
       enableColumnFilter: true,
     },
     {
-      accessorKey: 'kind',
+      accessorKey: 'kind', phone: 'second',
       header: t('promotions.table.code', 'Code'),
       enableSorting: true,
       cell: (row) =>
@@ -123,10 +123,10 @@ export default function PromotionsPage() {
           </span>
         ),
     },
-    { accessorKey: 'discount', header: t('promotions.table.discount', 'Discount') },
+    { accessorKey: 'discount', phone: 'second-end', header: t('promotions.table.discount', 'Discount') },
     { accessorKey: 'taken', header: t('promotions.table.taken', 'Redeemed') },
     {
-      accessorKey: 'is_active',
+      accessorKey: 'is_active', phone: 'top-end',
       header: t('promotions.table.status', 'Status'),
       cell: (row) =>
         row.is_active ? (

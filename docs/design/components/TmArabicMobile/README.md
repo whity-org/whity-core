@@ -7,4 +7,4 @@ One exception, for one-handed use: **the main button follows the hand setting (M
 - Text is Noto Sans Arabic at the same sizes; line height a little taller (1.45 for titles).
 - **Numbers stay Western digits** and amounts, codes and invoice numbers stay left to right in mono ($312.00, INV-1042), inside right-to-left sentences.
 - Names of companies stay as written (Example Café); the product name is always "Whity" in Latin letters.
-- Dates use the Levantine month names (تشرين الثاني) by default; the installation can choose Gregorian month names.
+- Dates use the Arabic month names of the workspace's country: تشرين الثاني in Iraq, Jordan, Lebanon, Palestine and Syria, نوفمبر elsewhere. The server says which (`arabicMonths`).

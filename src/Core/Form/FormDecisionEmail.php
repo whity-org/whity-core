@@ -9,8 +9,11 @@ use PDO;
 use Whity\Core\Calendar\EmailBookingMessenger;
 use Whity\Core\Document\DocumentArtifactRepository;
 use Whity\Core\Document\DocumentArtifactStore;
+use Whity\Core\Document\RouteTemplate\GuidedReviewEmail;
+use Whity\Core\Document\RouteTemplate\RouteCertificateRepository;
 use Whity\Core\Document\Routing\RouteFinalisationRepository;
 use Whity\Core\Document\Routing\RouteFinaliser;
+use Whity\Core\Document\Routing\RouteStepKind;
 use Whity\Core\Document\Routing\RouteStepValueRepository;
 use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Hooks\HookManager;
@@ -19,6 +22,8 @@ use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Mail\EmailOptions;
 use Whity\Core\Mail\MailAttachment;
+use Whity\Core\Privacy\PrivatePeople;
+use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Store\SharedStoreInterface;
@@ -51,6 +56,9 @@ use Whity\Sdk\Hooks\Events;
  * a second event for the same route and decision finds the key and sends
  * nothing. A send that fails gives the key back, so a later attempt can send.
  *
+ * An approval whose certificate somebody signs by hand is not told here at all:
+ * {@see CertificateReadyEmail} tells it when it is ready (WHIT-1866).
+ *
  * Public submissions have no submitter and get nothing (see
  * {@see FormReceivedEmail}). Like `form-received`, the person can turn it off;
  * the workspace's email switch applies. Best-effort: never fails the route.
@@ -82,6 +90,8 @@ final class FormDecisionEmail
         private readonly string $appUrl,
         DocumentArtifactStore|\Closure|null $artifacts = null,
         private readonly ?SharedStoreInterface $sent = null,
+        /** WHIT-1866: on a route read on the easy pages a refusal carries its reason, as whoever refused it read it. */
+        private readonly ?GuidedReviewEmail $guided = null,
     ) {
         $this->artifacts = $artifacts;
     }
@@ -171,9 +181,77 @@ final class FormDecisionEmail
      */
     private function send(int $tenantId, int $submissionId, int $routeId, bool $approved, ?string $pdf, string $kind = self::DECISION): bool
     {
-        if ($tenantId <= 0 || $submissionId <= 0) {
+        if ($tenantId <= 0 || $submissionId <= 0
+            || ($approved && (new RouteCertificateRepository($this->db))->find($tenantId, $routeId) !== null)) {
             return false;
         }
+        $letter = $this->letter($tenantId, $submissionId, $routeId, $approved, $pdf, $kind);
+        if ($letter === null || $letter['to'] === null) {
+            return false;
+        }
+
+        // Exactly once per route and decision, whichever process gets here;
+        // the owed document has a key of its own.
+        $decisionKey = self::key($tenantId, $routeId, $submissionId, $approved);
+        $key = $kind === self::READY ? $decisionKey . ':document' : $decisionKey;
+        if ($this->sent !== null && $this->sent->increment($key, self::SENT_TTL) > 1) {
+            return false;
+        }
+        $delivered = $this->sender->send(
+            $tenantId,
+            $letter['to'],
+            $letter['subject'],
+            $letter['content'],
+            new EmailOptions(
+                attachments: $letter['pdf'] !== null ? [new MailAttachment('approval.pdf', 'application/pdf', $letter['pdf'])] : [],
+                replyTo: $letter['reply_to'],
+            ),
+        );
+        if (!$delivered) {
+            $this->sent?->delete($key); // Not sent: a later attempt may.
+        } elseif ($letter['owed']) {
+            $this->sent?->increment($decisionKey . ':pending', self::SENT_TTL); // A later document follows it.
+        }
+
+        return $delivered;
+    }
+
+    /**
+     * What the applicant would be told, for whoever is about to decide (WHIT-1866).
+     * Null when nobody is known to have sent it.
+     *
+     * @return array{emailed: bool, email: array{language: string, subject: string, heading: string, lines: list<string>, rows: list<array{label: string, value: string}>, button: string, footnote: string|null}}|null
+     */
+    public function preview(int $tenantId, int $submissionId, int $routeId, bool $approved): ?array
+    {
+        // The PDF doesn't exist yet: '' is that there will be one.
+        $letter = $this->letter($tenantId, $submissionId, $routeId, $approved, $approved && $this->endsWithDocument($tenantId, $routeId) ? '' : null, self::DECISION, true);
+        if ($letter === null) {
+            return null;
+        }
+        $content = $letter['content'];
+
+        return [
+            'emailed' => $this->sender->canDeliver() && $letter['to'] !== null,
+            'email' => [
+                'language' => $content->language,
+                'subject' => $letter['subject'],
+                'heading' => $content->heading,
+                'lines' => $content->paragraphs,
+                'rows' => array_map(static fn (array $row): array => ['label' => (string) $row[0], 'value' => (string) $row[1]], $content->rows),
+                'button' => (string) $content->ctaLabel,
+                'footnote' => $content->footnote,
+            ],
+        ];
+    }
+
+    /**
+     * @param self::DECISION|self::PENDING|self::READY $kind
+     * @param bool $shown for somebody else to read, rather than to be sent
+     * @return array{to: ?string, subject: string, content: EmailContent, pdf: ?string, reply_to: ?string, owed: bool}|null
+     */
+    private function letter(int $tenantId, int $submissionId, int $routeId, bool $approved, ?string $pdf, string $kind, bool $shown = false): ?array
+    {
         $stmt = $this->db->prepare(
             'SELECT s.submitted_by_profile_id, s.reference, f.name AS form_name,
                     f.final_document_to_applicant, f.approved_email, p.display_name
@@ -185,21 +263,20 @@ final class FormDecisionEmail
         $stmt->execute([':tid' => $tenantId, ':id' => $submissionId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         $profileId = is_array($row) && $row['submitted_by_profile_id'] !== null ? (int) $row['submitted_by_profile_id'] : null;
-        if (!is_array($row) || $profileId === null || !$this->sender->gate()->allows($tenantId, $profileId, self::TYPE)) {
-            return false;
+        if (!is_array($row) || $profileId === null) {
+            return null;
         }
         // #2682: never email a confidential final PDF when the form keeps it from applicants.
         $toApplicant = \Whity\Core\Db\DbBool::of($row['final_document_to_applicant'] ?? true);
         if (!$toApplicant) {
             $pdf = null;
             if ($kind === self::READY) {
-                return false; // Nothing of theirs was owed.
+                return null; // Nothing of theirs was owed.
             }
         }
-        $email = trim((string) ($this->emails->findPrimaryForProfile($profileId)['email'] ?? ''));
-        if ($email === '') {
-            return false;
-        }
+        $email = $this->sender->gate()->allows($tenantId, $profileId, self::TYPE)
+            ? trim((string) ($this->emails->findPrimaryForProfile($profileId)['email'] ?? ''))
+            : '';
 
         $lang = $this->sender->language($tenantId);
         $ar = $lang === 'ar';
@@ -208,6 +285,9 @@ final class FormDecisionEmail
         $form = ($label[$lang] ?? '') !== '' ? $label[$lang] : LocalizedText::resolve($label);
         $form = $form !== '' ? $form : ($ar ? 'طلبك' : 'form');
         $name = trim((string) ($row['display_name'] ?? ''));
+        if ($shown && $name !== '') {
+            $name = PrivatePeople::names($this->db, [$profileId => $name], $tenantId)[$profileId];
+        }
         $reference = trim((string) ($row['reference'] ?? ''));
         $decision = $approved ? ($ar ? 'تمت الموافقة' : 'Approved') : ($ar ? 'لم تتم الموافقة' : 'Not approved');
         $conditions = $approved ? $this->conditions($tenantId, $routeId) : null;
@@ -233,18 +313,9 @@ final class FormDecisionEmail
         if ($approved) {
             $rows[] = [$ar ? 'الشروط' : 'Conditions', $conditions ?? ($ar ? 'لا يوجد' : 'None')];
         }
-        $attachments = $pdf !== null
-            ? [new MailAttachment('approval.pdf', 'application/pdf', $pdf)]
-            : [];
-        $mine = rtrim($this->appUrl, '/') . '/admin/x/my-form-submissions';
+        $easy = $this->guided?->route($tenantId, $routeId) !== null;
+        $mine = rtrim($this->appUrl, '/') . '/admin/x/my-form-submissions' . ($easy ? '?id=' . $submissionId : '');
 
-        // Exactly once per route and decision, whichever process gets here;
-        // the owed document has a key of its own.
-        $decisionKey = self::key($tenantId, $routeId, $submissionId, $approved);
-        $key = $kind === self::READY ? $decisionKey . ':document' : $decisionKey;
-        if ($this->sent !== null && $this->sent->increment($key, self::SENT_TTL) > 1) {
-            return false;
-        }
         $owed = $kind === self::PENDING && $toApplicant;
 
         $greeting = $ar ? ($name !== '' ? 'مرحباً ' . $name . '، ' : '') : ($name !== '' ? 'Hello ' . $name . ', ' : '');
@@ -257,35 +328,55 @@ final class FormDecisionEmail
         if ($owed) {
             $paragraphs[] = $ar ? 'ستصلك وثيقة الموافقة لاحقاً؛ وقد أُبلغ الموظفون.' : 'Your approval letter will follow; staff have been told.';
         }
+        // On the easy pages the applicant reads why, under what was decided.
+        $reason = !$approved && !$shown && $easy ? $this->reason($tenantId, $routeId) : null;
+        $lead = $reason !== null ? array_shift($paragraphs) : null;
         $heading = $kind === self::READY ? ($ar ? 'وثيقتك جاهزة' : 'Your document is ready') : $decision;
 
-        $delivered = $this->sender->send(
-            $tenantId,
-            $email,
-            trim($heading . ': ' . $form . ($reference !== '' ? ' ' . $reference : '')),
-            new EmailContent(
+        return [
+            'to' => $email !== '' ? $email : null,
+            'pdf' => $pdf,
+            'reply_to' => $replyTo,
+            'owed' => $owed,
+            'subject' => trim($heading . ': ' . $form . ($reference !== '' ? ' ' . $reference : '')),
+            'content' => new EmailContent(
                 heading: $heading,
                 paragraphs: $paragraphs,
                 ctaLabel: $approved && $pdf !== null ? ($ar ? 'نزّل الموافقة' : 'Download the approval') : ($ar ? 'اعرض ما أرسلته' : 'See what you sent'),
                 ctaUrl: $mine,
-                footnote: $attachments !== []
+                footnote: $pdf !== null
                     ? ($ar ? 'الملف مرفق أيضاً. يمكن لأي شخص التحقق من أصالته بمسح رمز QR.' : 'The PDF is attached too. Anyone can check it is genuine by scanning its QR code.')
                     : null,
-                preheader: $attachments !== [] ? ($ar ? 'الموافقة مرفقة كملف PDF مع رمز QR.' : 'The approval is attached as a PDF with its QR code.') : null,
+                preheader: $pdf !== null ? ($ar ? 'الموافقة مرفقة كملف PDF مع رمز QR.' : 'The approval is attached as a PDF with its QR code.') : null,
                 rows: $rows,
                 notice: implode(' · ', array_filter([$workspace, $address])),
                 language: $lang,
                 rowStyles: [0 => 'strong'],
+                leadLine: $lead !== null ? ['before' => $lead, 'strong' => '', 'after' => ''] : null,
+                quote: $reason,
             ),
-            new EmailOptions(attachments: $attachments, replyTo: $replyTo),
-        );
-        if (!$delivered) {
-            $this->sent?->delete($key); // Not sent: a later attempt may.
-        } elseif ($owed) {
-            $this->sent?->increment($decisionKey . ':pending', self::SENT_TTL); // A later document follows it.
-        }
+        ];
+    }
 
-        return $delivered;
+    private function endsWithDocument(int $tenantId, int $routeId): bool
+    {
+        $stmt = $this->db->prepare('SELECT 1 FROM document_route_steps WHERE tenant_id = :tid AND route_id = :rid AND kind = :kind');
+        $stmt->execute([':tid' => $tenantId, ':rid' => $routeId, ':kind' => RouteStepKind::FINALISE]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** Why it was refused, as written for the applicant. */
+    private function reason(int $tenantId, int $routeId): ?string
+    {
+        $stmt = $this->db->prepare(
+            'SELECT note FROM document_route_events
+              WHERE tenant_id = :tid AND route_id = :rid AND verdict = :verdict AND to_author = TRUE ORDER BY id DESC LIMIT 1'
+        );
+        $stmt->execute([':tid' => $tenantId, ':rid' => $routeId, ':verdict' => RouteVerdict::REJECTED]);
+        $reason = trim((string) $stmt->fetchColumn());
+
+        return $reason !== '' ? $reason : null;
     }
 
     /** The final document's PDF when it fits in an email, else null. */
@@ -337,7 +428,7 @@ final class FormDecisionEmail
             $zone = new \DateTimeZone('UTC');
         }
 
-        return EmailBookingMessenger::when(new \DateTimeImmutable('now', $zone), $ar);
+        return EmailBookingMessenger::when(new \DateTimeImmutable('now', $zone), $ar, (new WorkspaceCountry($this->settings))->arabicMonths($tenantId));
     }
 
     /** @param \Closure(): mixed $work */

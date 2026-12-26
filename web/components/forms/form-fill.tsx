@@ -22,8 +22,11 @@ import { Stepper } from '@whity/ui/stepper';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import {
+  ACCEPTED_FILE_TYPES,
   FormField, type Answer, type FileUploader, type FormFieldSpec, type KnownFiles, type LocalizedText, type ReferenceOption
 } from '@/components/forms/form-fields';
+import { filesElsewhere } from '@/components/forms/use-file-again';
+import { FILES_AT_ONCE_MIN, FilesAtOnce, type FileQuestion } from '@/components/forms/files-at-once';
 import { fieldVisibility, type FieldConditionRule } from '@/components/forms/form-conditions';
 import type { TableRow } from '@/components/forms/form-field-kinds';
 import { cellId, focusQuestion, hasText, isUnanswered, useAnswerChecks } from '@/components/forms/form-checks';
@@ -117,6 +120,11 @@ export function notApplicableValue(field: FillableField): string | null {
   }
 
   return null;
+}
+
+/** How many files a file question takes. */
+function filesTaken(field: FillableField): number {
+  return Math.max(field.validation?.maxFiles ?? 1, 1);
 }
 
 const NO_MARKS: SuggestedMarks = {};
@@ -218,10 +226,14 @@ export function FormFill({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // Where in a question to land: the empty cell of a table row, by question.
   const errorTargets = useRef<Record<string, string>>({});
+  // Where focus goes once the step it is on is drawn: a question, or the step's heading.
+  const [landing, setLanding] = useState<{ on: string | null } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   // Set when Continue or Send was blocked, so the summary lists what is missing.
   const [blocked, setBlocked] = useState(false);
+  // Just come back to a form begun earlier: what is still needed is said once, until they move on (WHIT-2069).
+  const [cameBack, setCameBack] = useState(resuming);
   // The questions the last Mark the rest as Not applicable filled, for Undo.
   const [markedNotApplicable, setMarkedNotApplicable] = useState<string[]>([]);
   // The guided way (WHIT-1688): the same answers drawn one question at a time.
@@ -282,6 +294,23 @@ export function FormFill({
     if (!guided) onAtStart?.(current === 0);
   }, [guided, current, onAtStart]);
 
+  // After the draw, never beside it: a slow draw left the question out of the page when focus
+  // looked for it, and somebody on a keyboard was left nowhere (WHIT-2001).
+  useEffect(() => {
+    if (landing === null) return;
+    const { on } = landing;
+    requestAnimationFrame(() => {
+      if (on !== null) {
+        focusQuestion(on, errorTargets.current[on]);
+
+        return;
+      }
+      top.current?.scrollIntoView?.({ block: 'start' });
+      // The new step's heading takes focus, so a screen reader starts at its title.
+      heading.current?.focus({ preventScroll: true });
+    });
+  }, [landing]);
+
   const placeKey = steps[stepped ? current : 0]?.section.key ?? null;
   const placeReview = onReview || (guided && guidedReview);
   useEffect(() => {
@@ -304,6 +333,13 @@ export function FormFill({
         return rest;
       });
     }
+  }
+
+  /** WHIT-1875: one of the files chosen together, on the question they gave it. */
+  function attachTo(fieldKey: string, reference: string) {
+    const field = byKey.get(fieldKey);
+    const held = latest.current.answers[fieldKey];
+    answerQuestion(fieldKey, field !== undefined && filesTaken(field) > 1 ? [...(Array.isArray(held) ? (held as string[]) : []), reference] : reference);
   }
 
   function switchVersion(to: FormVersion) {
@@ -339,21 +375,13 @@ export function FormFill({
 
   /** Opens a step. With `focusKey`, that question takes focus instead of the heading. */
   function goTo(index: number, focusKey?: string) {
+    setCameBack(false);
     setStepIndex(index);
     onStepChange?.(index);
     setFormError(null);
     setMarkedNotApplicable([]);
-    if (focusKey !== undefined) {
-      requestAnimationFrame(() => focusQuestion(focusKey, errorTargets.current[focusKey]));
-
-      return;
-    }
-    setBlocked(false);
-    requestAnimationFrame(() => {
-      top.current?.scrollIntoView?.({ block: 'start' });
-      // The new step's heading takes focus, so a screen reader starts at its title.
-      heading.current?.focus({ preventScroll: true });
-    });
+    setLanding({ on: focusKey ?? null });
+    if (focusKey === undefined) setBlocked(false);
   }
 
   /** Blocked on this step: the summary appears and the first missing question takes focus. */
@@ -485,6 +513,12 @@ export function FormFill({
   // What is missing on this step, in the order it is asked.
   const missingHere = onReview ? [] : visibleFields.filter((field) => fieldErrors[field.field_key] !== undefined);
   const showSummary = blocked && missingHere.length > 0;
+  // A file they don't have yet mustn't keep them from the other questions (WHIT-1959). Sending
+  // still asks for it. An answer that is wrong, rather than missing, is put right here.
+  const canSkip = stepped && !onReview && missingHere.every((field) => isUnanswered(field, answers[field.field_key]));
+  // WHIT-2069: everything Send would stop at, over all steps, so nobody has to press it to find out.
+  const sendStopsAt = stepped && (onReview || cameBack) ? check(asked, answers).errors : {};
+  const stillNeeded = asked.filter((field) => sendStopsAt[field.field_key] !== undefined);
   const answeredHere = visibleFields.filter((field) => !isUnanswered(field, answers[field.field_key])).length;
   // Mark the rest as Not applicable: single choices with an n_a option nobody has answered.
   const notApplicableHere = onReview
@@ -494,6 +528,23 @@ export function FormFill({
 
         return value !== null && isUnanswered(field, answers[field.field_key]) ? [{ key: field.field_key, value }] : [];
       });
+
+  // What Attach several files together offers: this step's file questions.
+  const fileQuestions: FileQuestion[] = onReview
+    ? []
+    : visibleFields
+        .filter((field) => field.field_type === 'file')
+        .map((field) => {
+          const value = answers[field.field_key];
+          const held = Array.isArray(value) ? value.length : isUnanswered(field, value) ? 0 : filesTaken(field);
+
+          return {
+            key: field.field_key,
+            label: labelOf(field.field_key),
+            names: typeof field.label === 'string' ? [field.label] : [field.label?.en ?? '', field.label?.ar ?? ''],
+            room: Math.max(filesTaken(field) - held, 0),
+          };
+        });
 
   function markRestNotApplicable() {
     if (notApplicableHere.length === 0) return;
@@ -626,7 +677,11 @@ export function FormFill({
           stepOfLabel={(number, total) => t('step.of', 'Step {number} of {total}', { number, total })}
           current={current}
           steps={[
-            ...steps.map((step, index) => ({ label: stepTitle(step.section, index) })),
+            ...steps.map((step, index) => ({
+              label: stepTitle(step.section, index),
+              // Gone past without an answer it needs (WHIT-1959): no tick yet.
+              unfinished: step.fields.some((field) => field.is_required && isUnanswered(field, answers[field.field_key])),
+            })),
             { label: t('step.review', 'Review') },
           ]}
         />
@@ -638,6 +693,21 @@ export function FormFill({
             ? t('step.review', 'Review')
             : stepTitle(steps[current]?.section ?? { key: null, field_keys: [] }, current)}
         </h2>
+      )}
+
+      {stillNeeded.length > 0 && !showSummary && (
+        <StillNeeded
+          questions={stillNeeded.map((field) => ({ key: field.field_key, label: labelOf(field.field_key) }))}
+          onOpen={(key) => goTo(steps.findIndex((step) => step.fields.some((field) => field.field_key === key)), key)}
+        />
+      )}
+      {stepped && cameBack && !onReview && stillNeeded.length === 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-control bg-muted px-3 py-2 text-sm" data-testid="nothing-missing">
+          <p>{t('fill.nothingMissing', 'Every question that needs an answer has one. Check your answers and send the form.')}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => goTo(reviewIndex)}>
+            {t('fill.toReview', 'Go to Review')}
+          </Button>
+        </div>
       )}
 
       {onReview ? (
@@ -696,6 +766,9 @@ export function FormFill({
               {notApplicableTools}
             </div>
           )}
+          {upload !== undefined && fileQuestions.length >= FILES_AT_ONCE_MIN && (
+            <FilesAtOnce key={current} questions={fileQuestions} accept={ACCEPTED_FILE_TYPES} upload={upload} onAttach={attachTo} />
+          )}
           {visibleFields.map((field) => (
             <div key={field.field_key} id={`question-${field.field_key}`} tabIndex={-1} className="space-y-1.5 outline-none">
               <FormField
@@ -705,6 +778,7 @@ export function FormFill({
                 references={references}
                 upload={upload}
                 knownFiles={knownFiles}
+                filesElsewhere={filesElsewhere(fields, answers, knownFiles, field.field_key)}
                 onChange={(value) => answerQuestion(field.field_key, value)}
               />
               {/* Only on what the guided way filled in before they switched here. */}
@@ -736,8 +810,8 @@ export function FormFill({
         >
           <p className="font-medium text-destructive">
             {missingHere.length === 1
-              ? t('fill.missingOne', '1 question needs an answer before you can carry on.')
-              : t('fill.missingMany', '{count} questions need an answer before you can carry on.', { count: missingHere.length })}
+              ? t('fill.missingOne', '1 question needs an answer.')
+              : t('fill.missingMany', '{count} questions need an answer.', { count: missingHere.length })}
           </p>
           <ul className="space-y-1">
             {missingHere.map((field) => (
@@ -752,6 +826,14 @@ export function FormFill({
               </li>
             ))}
           </ul>
+          {canSkip && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <Button type="button" variant="outline" size="sm" onClick={() => goTo(current + 1)}>
+                {t('fill.skipForNow', 'Go on and answer later')}
+              </Button>
+              <span className="text-muted-foreground">{t('fill.skipNote', 'You need it before you can send.')}</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -780,6 +862,39 @@ export function FormFill({
   );
 }
 
+/** How many questions are named at once; the rest are counted. */
+const STILL_NEEDED_SHOWN = 5;
+
+/** What is left before the form can be sent (WHIT-2069), each a way to its question. */
+function StillNeeded({ questions, onOpen }: { questions: { key: string; label: string }[]; onOpen: (key: string) => void }) {
+  const t = useTranslation('forms');
+  const more = questions.length - STILL_NEEDED_SHOWN;
+
+  return (
+    <div className="space-y-2 rounded-control bg-muted px-3 py-2 text-sm" data-testid="still-needed">
+      <p className="font-medium">
+        {questions.length === 1
+          ? t('fill.neededOne', 'Before you can send, 1 question still needs an answer:')
+          : t('fill.neededMany', 'Before you can send, {count} questions still need an answer:', { count: questions.length })}
+      </p>
+      <ul className="space-y-1">
+        {questions.slice(0, STILL_NEEDED_SHOWN).map((question) => (
+          <li key={question.key}>
+            <button
+              type="button"
+              className="text-start text-sm underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              onClick={() => onOpen(question.key)}
+            >
+              {question.label}
+            </button>
+          </li>
+        ))}
+        {more > 0 && <li className="text-muted-foreground">{t('fill.neededMore', 'And {count} more.', { count: more })}</li>}
+      </ul>
+    </div>
+  );
+}
+
 export function ReviewAnswer({
   field,
   value,
@@ -798,8 +913,8 @@ export function ReviewAnswer({
   const nothing = <span className="text-muted-foreground">{t('review.noAnswer', 'No answer')}</span>;
 
   /** A stored choice as the person picked it, never the value kept for it. */
-  function choiceLabel(options: FillableField['options'], one: string): string {
-    const chosen = options.find((option) => typeof option !== 'string' && option.value === one);
+  function choiceLabel(options: FillableField['options'] | null | undefined, one: string): string {
+    const chosen = options?.find((option) => typeof option !== 'string' && option.value === one);
 
     return (chosen !== undefined && typeof chosen !== 'string' ? localizedText(chosen.label, preferArabic ? 'ar' : 'en') : '') || one;
   }

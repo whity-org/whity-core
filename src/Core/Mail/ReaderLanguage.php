@@ -21,6 +21,20 @@ final class ReaderLanguage
         return self::from($stmt->fetchColumn());
     }
 
+    /** A language a visitor's request names, or null when it is not one this server offers. */
+    public static function offered(PDO $db, mixed $code): ?string
+    {
+        // 'ar' and 'ar-JO' are Arabic; any other word that begins so is not.
+        $code = is_string($code) && preg_match('/\A[A-Za-z]{2}(-[A-Za-z0-9]{2,6})?\z/', $code) === 1 ? self::from($code) : null;
+        if ($code === null) {
+            return null;
+        }
+        $stmt = $db->prepare('SELECT 1 FROM languages WHERE code = :code AND enabled = true');
+        $stmt->execute([':code' => $code]);
+
+        return $stmt->fetchColumn() === false ? null : $code;
+    }
+
     /** @param mixed $code `profiles.language_code` */
     public static function from(mixed $code): ?string
     {

@@ -24,7 +24,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-whity_dev}
       POSTGRES_DB: ${DB_NAME:-whity_core}
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -65,6 +65,7 @@ services:
       # service worker, offline page. Empty leaves it on. The app.installable
       # system setting, once an operator saves it, wins over this.
       PWA_ENABLED: ${PWA_ENABLED:-}
+      REMOTE_WAITS: ${REMOTE_WAITS:-}
       # The reference plugins (HelloWorld, ExamplePlugin) run in development,
       # CI and e2e, which use HelloWorld; the release image turns them off
       # (#1831, docs/wiki/Plugin-Distribution.md).
@@ -85,6 +86,9 @@ services:
       # a query. Throttles liveness checks so a hot worker is not pinged on every
       # request while still catching connections that died while the worker idled.
       DB_PING_INTERVAL: ${DB_PING_INTERVAL:-5}
+      # How long one query of a web request may run, and wait for a lock (0 = no limit).
+      WEB_QUERY_TIMEOUT: ${WEB_QUERY_TIMEOUT:-25s}
+      WEB_LOCK_TIMEOUT: ${WEB_LOCK_TIMEOUT:-5s}
       JWT_SECRET: ${JWT_SECRET:-dev_secret_key_change_in_production}
       # ENCRYPTION_KEY: secret used to AES-256-CBC encrypt stored TOTP 2FA secrets (WC-95).
       # MUST be identical across setup/confirm and login so encrypt/decrypt use the same key.
@@ -222,12 +226,10 @@ services:
     profiles:
       - queue
     restart: unless-stopped
-    # WHIT-550: `exec` below makes php the container's main process, so
-    # `docker compose stop` sends SIGTERM to php itself instead of to a shell
-    # that ignores it, and the container stops at once instead of waiting out
-    # the timeout. The grace period is room for a clean shutdown before Docker
-    # sends SIGKILL (QueueWorkCommand explains why a hard stop is still safe).
-    stop_grace_period: 30s
+    # `exec` below makes php the container's main process, so `docker compose
+    # stop` sends SIGTERM to php itself (WHIT-550). It takes no new job and
+    # finishes the one it has; this is the time it gets (WHIT-2033).
+    stop_grace_period: 5m
     command:
       - sh
       - -c
@@ -271,7 +273,7 @@ services:
     # `docker compose stop` sends SIGTERM to php itself instead of to a shell
     # that ignores it, and the container stops at once instead of waiting out
     # the timeout. The grace period is room for a clean shutdown before Docker
-    # sends SIGKILL (QueueWorkCommand explains why a hard stop is still safe).
+    # sends SIGKILL.
     stop_grace_period: 30s
     command:
       - sh
@@ -457,8 +459,8 @@ services:
     image: axllent/mailpit:latest
     container_name: whity_mailpit
     ports:
-      - "1025:1025"  # SMTP submission (host=mailpit inside the compose network)
-      - "8025:8025"  # web inbox UI
+      - "127.0.0.1:1025:1025"  # SMTP submission (host=mailpit inside the compose network)
+      - "127.0.0.1:8025:8025"  # web inbox UI
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: "1"
       MP_SMTP_AUTH_ALLOW_INSECURE: "1"

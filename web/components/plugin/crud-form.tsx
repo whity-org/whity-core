@@ -25,9 +25,11 @@ import type {
   LocalizedTextValue,
   ReferenceConfig,
 } from '@/lib/plugin-crud-schema';
+import { keepMine } from '@/lib/record-version';
 import { usePluginData } from '@/lib/use-plugin-data';
+import { fieldHelp } from '@/components/plugin/field-help';
 import { Button } from '@whity/ui/button';
-import { BilingualInput } from '@whity/ui/bilingual-input';
+import { BilingualInput } from '@/components/bilingual-input';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@whity/ui/textarea';
 import {
@@ -166,13 +168,18 @@ export function validateFormValues(
 
 /**
  * Convert form values to the JSON payload; empty optional fields are omitted.
+ * On an edit, a field that `row` had a value for and is now empty is sent
+ * emptied: the server reads a missing field as "unchanged", so leaving it out
+ * kept the old value under a "saved" message (WHIT-1971).
  * Exported for unit testing (the reference-id coercion in particular).
  */
 export function toPayload(
   fields: CrudField[],
-  values: FormValues
+  values: FormValues,
+  row: CrudRow | null = null
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
+  const before = initialFormValues(fields, row);
   for (const field of fields) {
     const value = values[field.name];
     if (field.kind === 'checkbox') {
@@ -183,6 +190,10 @@ export function toPayload(
       const localized = typeof value === 'object' ? value : {};
       const isEmpty = !localized.ar?.trim() && !localized.en?.trim();
       if (isEmpty && !field.required) {
+        const had = before[field.name];
+        if (typeof had === 'object' && (had.ar?.trim() || had.en?.trim())) {
+          payload[field.name] = field.nullable ? null : { ar: '', en: '' };
+        }
         continue;
       }
       payload[field.name] = { ar: localized.ar ?? '', en: localized.en ?? '' };
@@ -190,6 +201,10 @@ export function toPayload(
     }
     const text = typeof value === 'string' ? value : '';
     if (text === '' && !field.required) {
+      if (before[field.name] !== '') {
+        const isText = field.kind === 'text' || field.kind === 'textarea';
+        payload[field.name] = isText && !field.nullable ? '' : null;
+      }
       continue;
     }
     // A reference submits its chosen value; coerce a numeric id (the common
@@ -221,6 +236,7 @@ function ReferenceField({
 }) {
   const t = useTranslation('plugin');
   const inputId = `crud-field-${field.name}`;
+  const help = fieldHelp(inputId, field.help, error);
   const state = usePluginData<Array<Record<string, unknown>>>(
     reference.resource,
     (body) => (Array.isArray(body) ? (body as Array<Record<string, unknown>>) : null)
@@ -269,6 +285,7 @@ function ReferenceField({
             id={inputId}
             className="w-full"
             aria-invalid={error !== undefined}
+            aria-describedby={help.describedBy}
           >
             <SelectValue
               placeholder={
@@ -289,7 +306,8 @@ function ReferenceField({
           </SelectContent>
         </Select>
       )}
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {help.line}
+      {error && <p id={help.errorId} className="text-xs text-destructive">{error}</p>}
     </div>
   );
 }
@@ -330,6 +348,7 @@ export function CrudFields({
       {fields.map((field) => {
         const inputId = `crud-field-${field.name}`;
         const error = errors[field.name];
+        const help = fieldHelp(inputId, field.help, error);
         const value = values[field.name];
         const text = typeof value === 'string' ? value : '';
 
@@ -343,13 +362,15 @@ export function CrudFields({
                 <input
                   id={inputId}
                   type="checkbox"
+                  aria-describedby={help.describedBy}
                   checked={value === true}
                   onChange={(event) => onChange(field.name, event.target.checked)}
                   className="size-4 rounded border-border"
                 />
                 <span className="text-sm font-medium">{field.label}</span>
               </label>
-              {error && <p className="text-xs text-destructive">{error}</p>}
+              {help.line}
+              {error && <p id={help.errorId} className="text-xs text-destructive">{error}</p>}
             </div>
           );
         }
@@ -366,8 +387,10 @@ export function CrudFields({
                 id={inputId}
                 value={localized}
                 onChange={(next) => onChange(field.name, next)}
+                describedBy={help.describedBy}
               />
-              {error && <p className="text-xs text-destructive">{error}</p>}
+              {help.line}
+              {error && <p id={help.errorId} className="text-xs text-destructive">{error}</p>}
             </div>
           );
         }
@@ -401,6 +424,7 @@ export function CrudFields({
                   id={inputId}
                   className="w-full"
                   aria-invalid={error !== undefined}
+                  aria-describedby={help.describedBy}
                 >
                   <SelectValue
                     placeholder={t('crud.select.placeholder', 'Select {label}', {
@@ -422,6 +446,7 @@ export function CrudFields({
                 value={text}
                 maxLength={field.maxLength}
                 aria-invalid={error !== undefined}
+                aria-describedby={help.describedBy}
                 onChange={(event) => onChange(field.name, event.target.value)}
               />
             ) : (
@@ -431,11 +456,13 @@ export function CrudFields({
                 value={text}
                 maxLength={field.maxLength}
                 aria-invalid={error !== undefined}
+                aria-describedby={help.describedBy}
                 onChange={(event) => onChange(field.name, event.target.value)}
               />
             )}
 
-            {error && <p className="text-xs text-destructive">{error}</p>}
+            {help.line}
+            {error && <p id={help.errorId} className="text-xs text-destructive">{error}</p>}
           </div>
         );
       })}
@@ -452,8 +479,11 @@ export function CrudFields({
  * shell's header action slot, and a component owning both would have to grow a
  * prop to say which.
  */
-export function useCrudForm(fields: CrudField[], row: CrudRow | null) {
+export function useCrudForm(fields: CrudField[], opened: CrudRow | null) {
   const t = useTranslation('plugin');
+  // The record the values are compared with: the one that was opened, or the
+  // newer one after somebody else saved it.
+  const [row, setRow] = useState(opened);
   const [values, setValues] = useState<FormValues>(() =>
     initialFormValues(fields, row)
   );
@@ -473,7 +503,7 @@ export function useCrudForm(fields: CrudField[], row: CrudRow | null) {
    * "submitted and the server said no".
    */
   const submit = async (
-    onSubmit: (payload: Record<string, unknown>) => Promise<boolean>
+    onSubmit: (payload: Record<string, unknown>, row: CrudRow | null) => Promise<boolean>
   ): Promise<boolean> => {
     const validationErrors = validateFormValues(fields, values, t);
     setErrors(validationErrors);
@@ -483,11 +513,24 @@ export function useCrudForm(fields: CrudField[], row: CrudRow | null) {
 
     try {
       setIsSubmitting(true);
-      return await onSubmit(toPayload(fields, values));
+      return await onSubmit(toPayload(fields, values, row), row);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  return { values, errors, isSubmitting, setValue, submit };
+  /**
+   * Go on from a newer version of the record: with what was typed kept, or
+   * with that version as it is.
+   */
+  const continueFrom = (current: CrudRow, keepTyped: boolean): void => {
+    const theirs = initialFormValues(fields, current);
+    setValues((mine) =>
+      keepTyped ? keepMine(mine, initialFormValues(fields, row), theirs) : theirs
+    );
+    setErrors({});
+    setRow(current);
+  };
+
+  return { values, errors, isSubmitting, row, setValue, submit, continueFrom };
 }

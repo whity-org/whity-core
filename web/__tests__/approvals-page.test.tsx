@@ -12,7 +12,8 @@
 import React from 'react';
 import { render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { proposalChanges, undoWindowWords, type ProposalWords } from '@/components/agents/proposals';
+import { undoWindowWords, type ProposalWords } from '@/components/agents/proposals';
+import { proposalChanges } from '@/components/agents/proposal-changes';
 
 const mockApiClient = jest.fn();
 jest.mock('@/lib/auth-context', () => ({
@@ -24,6 +25,9 @@ const addToast = jest.fn();
 jest.mock('@/lib/toast-context', () => ({
   useToast: () => ({ addToast }),
 }));
+
+let mockQuery = '';
+jest.mock('next/navigation', () => ({ ...jest.requireActual('next/navigation'), useSearchParams: () => new URLSearchParams(mockQuery) }));
 
 jest.mock('next/link', () => ({
   __esModule: true,
@@ -346,5 +350,27 @@ describe('proposal helpers', () => {
     expect(
       proposalChanges({ ...(proposal(1) as object), diff: [{ field: 'status', before: 'Unpaid', after: 'Paid' }] } as never),
     ).toEqual([{ label: 'Status', before: 'Unpaid', after: 'Paid' }]);
+  });
+});
+
+describe('opened from a chat (WHIT-2039)', () => {
+  afterEach(() => {
+    mockQuery = '';
+  });
+  const open = async (query: string) => {
+    mockQuery = query;
+    mockApiClient.mockImplementation(() => jsonResponse(200, { data: [proposal(1), proposal(2)] }));
+    render(<ApprovalsPage />);
+    await screen.findAllByText('Create form 2');
+  };
+
+  it('shows that request, and the way back to the same message', async () => {
+    await open('proposal=2&chat=4&m=20&t=18');
+    expect(screen.getByRole('link', { name: 'Back to the chat' })).toHaveAttribute('href', '/chat?c=4&m=20&t=18');
+  });
+
+  it('goes back to nothing but a chat', async () => {
+    await open('proposal=2&chat=elsewhere&m=20');
+    expect(screen.queryByRole('link', { name: 'Back to the chat' })).not.toBeInTheDocument();
   });
 });

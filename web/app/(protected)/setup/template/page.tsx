@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
+import { useTextsReady } from '@/hooks/use-texts-ready';
 import { templateSetupPath } from '@/lib/workspace-template';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { Button } from '@whity/ui/button';
 import { Card } from '@whity/ui/card';
@@ -16,7 +18,10 @@ import { Icon } from '@whity/ui/icon';
 import { iconNames, type IconName } from '@whity/ui/icon-map';
 import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
-import { useHomePath } from '@/lib/branding-context';
+import { useHomePath, useRefreshBranding, useWorkspaceCurrency } from '@/lib/branding-context';
+import { useToast } from '@/lib/toast-context';
+import { DEMO_SETUP_DAYS, demoTemplateKey, forgetDemoSetup, pendingDemoSetup, takeDemoProblem, tellAlreadySetUp } from '@/lib/demo-setup';
+import { moneyText, parseMoney } from '@whity/ui/money/currency';
 import { TemplatePlan } from '@/components/workspace-templates/template-plan';
 
 type Template = components['schemas']['WorkspaceTemplateCard'];
@@ -32,19 +37,44 @@ type Template = components['schemas']['WorkspaceTemplateCard'];
  * applies it as the person, and opens its guided setup. Start blank is
  * always last.
  *
+ * Someone who built a company in the website's demo (WHIT-1860) finds its
+ * ready setup already open, with the look and the write-off limit they chose
+ * there switched on. They confirm it like any other; nothing is set before.
+ *
  * No card for this screen yet: brand ask brand-ask-workspace-templates.md §1.
  * Built from TplWelcomeWorkspace and PluginCard.
  */
 export default function TemplatePickerPage() {
   const t = useTranslation('admin');
+  const textsReady = useTextsReady('admin');
+  const language = useLanguageCode();
   const router = useRouter();
   const homePath = useHomePath();
   const { data, loading, error, refetch } = useFetch(async () => {
-    const { data: body, error: failed } = await api.GET('/api/v1/workspace/templates');
+    const { data: body, error: failed, response } = await api.GET('/api/v1/workspace/templates');
+    // Someone who may not set this workspace up: the server refuses the list and the setup alike.
+    if (response?.status === 403) return null;
     if (failed || !body) throw new Error(t('templates.loadError', 'The templates could not be loaded.'));
-    return body.data;
+    // Only for a workspace that is still being started.
+    const waiting = pendingDemoSetup();
+    const demo = body.data.offerPicker ? waiting : null;
+    const notice = waiting === null ? takeDemoProblem() : demo === null && tellAlreadySetUp() ? ('already-set-up' as const) : null;
+    return { ...body.data, demo, notice, demoTheme: demo?.theme ? await findTheme(demo.theme) : null };
   }, []);
-  const [chosen, setChosen] = useState<Template | null>(null);
+  // Undefined until the person opens or closes one: then the demo's is open.
+  const [picked, setPicked] = useState<Template | null | undefined>(undefined);
+  const demo = data?.demo ?? null;
+  const demoTheme = data?.demoTheme ?? null;
+  const preselected = demo
+    ? (data?.templates.find((template) => template.key === demoTemplateKey(demo)) ??
+      data?.templates.find((template) => template.key === 'blank') ??
+      null)
+    : null;
+  const chosen = picked === undefined ? preselected : picked;
+  const [useLimit, setUseLimit] = useState(true);
+  const currency = useWorkspaceCurrency();
+  const refreshBranding = useRefreshBranding();
+  const { addToast } = useToast();
   const [examples, setExamples] = useState(true);
   const [useTheme, setUseTheme] = useState(true);
   const [applying, setApplying] = useState(false);
@@ -56,25 +86,77 @@ export default function TemplatePickerPage() {
     try {
       const { response } = await api.POST('/api/v1/workspace/templates/{key}/apply', {
         params: { path: { key: template.key } },
-        body: { examples: template.hasExamples ? examples : false, theme: template.theme ? useTheme : false },
+        body: { examples: template.hasExamples ? examples : false, theme: template.theme && !demoTheme ? useTheme : false },
       });
       if (!response.ok) {
         setApplyError(t('templates.applyError', 'The template could not be set up. Try again, or start blank.'));
         return;
       }
+      if (demo) {
+        forgetDemoSetup();
+        await applyDemo();
+      }
       router.push(template.hasSetup || template.offer ? templateSetupPath(template.key) : homePath);
       // The theme is drawn by the layout: fetch it again so the new look shows.
       if (template.theme && useTheme) router.refresh();
+    } catch {
+      // Lost halfway: setting it up again only adds what is missing (WHIT-1956).
+      setApplyError(t('templates.dropped', 'The connection dropped before it finished. Press Set it up again: it only adds what is missing.'));
     } finally {
       setApplying(false);
     }
   }
 
-  if (loading) {
-    return <LoadingRows label={t('templates.loading', 'Loading the templates')} headers={[t('templates.template', 'Template')]} />;
+  /** The demo's look and limit, after the setup itself: one that fails is said, and the rest stands. */
+  async function applyDemo() {
+    if (demoTheme && useTheme && !(await saved(api.PATCH('/api/v1/settings', { body: { settings: { branding_theme: demoTheme.id } } })))) {
+      addToast(t('templates.demo.themeFailed', 'Your workspace is set up, but the look could not be saved. Choose it in Branding.'), 'warning', 8000);
+    }
+    if (demoTheme && useTheme) void refreshBranding();
+    if (
+      demo?.limit &&
+      useLimit &&
+      !(await saved(api.PATCH('/api/v1/inventory/settings', { body: { approve_adjustments_above: String(demo.limit) } })))
+    ) {
+      addToast(t('templates.demo.limitFailed', 'Your workspace is set up, but the write-off limit could not be saved.'), 'warning', 8000);
+    }
   }
-  if (error || !data) {
-    return <AreaError message={error ?? ''} retryLabel={t('plugins.tryAgain', 'Try again')} onRetry={() => void refetch()} />;
+
+  function close() {
+    // Turned down: it doesn't open again by itself.
+    if (demo) forgetDemoSetup();
+    setPicked(null);
+  }
+
+  if (loading || !textsReady) {
+    return (
+      <LoadingRows
+        label={textsReady ? t('templates.loading', 'Loading the templates') : ''}
+        headers={[textsReady ? t('templates.template', 'Template') : '']}
+      />
+    );
+  }
+  // Always a way on: a sign-in can lead here while the server isn't answering (WHIT-1956).
+  const toHome = (
+    <Button asChild variant="outline">
+      <Link href={homePath}>{t('templates.home', 'Go to the home page')}</Link>
+    </Button>
+  );
+  if (error) {
+    return (
+      <div className="space-y-4">
+        <AreaError message={error} retryLabel={t('plugins.tryAgain', 'Try again')} onRetry={() => void refetch()} />
+        <div className="flex justify-center">{toHome}</div>
+      </div>
+    );
+  }
+  if (!data) {
+    return (
+      <div className="mx-auto max-w-md space-y-4 px-4 py-16 text-center" data-testid="template-no-access">
+        <p className="text-foreground">{t('templates.noAccess', 'This workspace is set up by the people who manage its settings. You can start working right away.')}</p>
+        {toHome}
+      </div>
+    );
   }
 
   return (
@@ -86,15 +168,30 @@ export default function TemplatePickerPage() {
           'Pick the one closest to your business. It sets up the basics in a minute, free. It only adds what is missing, and you can change everything later.',
         )}
       />
+      {data.notice ? (
+        <Alert data-testid="demo-setup-notice">
+          <AlertDescription>
+            {data.notice === 'already-set-up'
+              ? t(
+                  'templates.demo.alreadySetUp',
+                  'This workspace is already set up, so what you built in the demo was not added. You can still pick a ready setup here: it only adds what is missing.',
+                )
+              : t('templates.demo.expired', 'What you built in the demo was kept for {days} days, and that time has passed. Pick the ready setup closest to it.', {
+                  days: DEMO_SETUP_DAYS,
+                })}
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {data.templates.map((template) => (
           <li key={template.key}>
-            <TemplateCard template={template} onChoose={() => setChosen(template)} />
+            <TemplateCard template={template} onChoose={() => setPicked(template)} />
           </li>
         ))}
       </ul>
+      {toHome}
 
-      <Dialog open={chosen !== null} onOpenChange={(open) => !open && !applying && setChosen(null)}>
+      <Dialog open={chosen !== null} onOpenChange={(open) => !open && !applying && close()}>
         {chosen ? (
           <DialogContent>
             <DialogHeader>
@@ -102,6 +199,13 @@ export default function TemplatePickerPage() {
               <DialogDescription>{chosen.summary}</DialogDescription>
             </DialogHeader>
             <div className="max-h-[60vh] space-y-4 overflow-y-auto">
+              {demo && picked === undefined ? (
+                <p className="text-sm text-foreground" data-testid="demo-setup-note">
+                  {demoTemplateKey(demo) === chosen.key && chosen.key !== 'blank'
+                    ? t('templates.demo.note', 'This is the closest ready setup to the company you built. Nothing is set up until you confirm.')
+                    : t('templates.demo.noteBlank', 'There is no ready setup for the company you built yet, so it starts empty. Go back to see the others.')}
+                </p>
+              ) : null}
               {chosen.hasExamples ? (
                 <label className="flex items-start gap-3 text-sm">
                   <Switch checked={examples} onCheckedChange={setExamples} />
@@ -113,7 +217,19 @@ export default function TemplatePickerPage() {
                   </span>
                 </label>
               ) : null}
-              {chosen.theme ? (
+              {demoTheme ? (
+                <label className="flex items-start gap-3 text-sm">
+                  <Switch checked={useTheme} onCheckedChange={setUseTheme} />
+                  <span>
+                    <span className="block text-foreground">
+                      {t('templates.demo.theme', 'Use the look you chose: {name}', { name: demoTheme.name[language ?? 'en'] ?? demoTheme.name.en ?? demoTheme.id })}
+                    </span>
+                    <span className="block text-muted-foreground">
+                      {t('templates.demo.themeHint', 'Its colours, shapes and fonts. Change it any time in Branding.')}
+                    </span>
+                  </span>
+                </label>
+              ) : chosen.theme ? (
                 <label className="flex items-start gap-3 text-sm">
                   <Switch checked={useTheme} onCheckedChange={setUseTheme} />
                   <span>
@@ -126,11 +242,26 @@ export default function TemplatePickerPage() {
                   </span>
                 </label>
               ) : null}
+              {demo?.limit ? (
+                <label className="flex items-start gap-3 text-sm">
+                  <Switch checked={useLimit} onCheckedChange={setUseLimit} />
+                  <span>
+                    <span className="block text-foreground">
+                      {t('templates.demo.limit', 'Ask for approval to write off stock worth more than {amount}', {
+                        amount: `\u2066${moneyText(parseMoney(String(demo.limit), currency), currency)}\u2069`,
+                      })}
+                    </span>
+                    <span className="block text-muted-foreground">
+                      {t('templates.demo.limitHint', 'The stock changes only after someone approves it.')}
+                    </span>
+                  </span>
+                </label>
+              ) : null}
               {chosen.key !== 'blank' ? (
                 <WhatThisAdds
                   templateKey={chosen.key}
                   examples={chosen.hasExamples ? examples : false}
-                  theme={chosen.theme ? useTheme : false}
+                  theme={chosen.theme && !demoTheme ? useTheme : false}
                 />
               ) : (
                 <SetsUp lines={chosen.setsUp} />
@@ -142,7 +273,7 @@ export default function TemplatePickerPage() {
               ) : null}
             </div>
             <DialogFooter>
-              <Button variant="outline" disabled={applying} onClick={() => setChosen(null)}>
+              <Button variant="outline" disabled={applying} onClick={close}>
                 {t('templates.back', 'Back')}
               </Button>
               <Button disabled={applying} onClick={() => void apply(chosen)}>
@@ -154,6 +285,25 @@ export default function TemplatePickerPage() {
       </Dialog>
     </div>
   );
+}
+
+/** Whether a save went through; a dropped connection counts as not. */
+async function saved(request: Promise<{ response: Response }>): Promise<boolean> {
+  try {
+    return (await request).response.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** The theme when this workspace can use it, else null: then it is not offered. */
+async function findTheme(id: string) {
+  try {
+    const { data } = await api.GET('/api/v1/themes');
+    return data?.data.themes.find((theme) => theme.id === id) ?? null;
+  } catch {
+    return null;
+  }
 }
 
 function TemplateCard({ template, onChoose }: { template: Template; onChoose: () => void }) {

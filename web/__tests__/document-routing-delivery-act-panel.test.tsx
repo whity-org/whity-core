@@ -28,7 +28,13 @@ import { render, screen } from '@testing-library/react';
 
 const mockApiClient = { post: jest.fn() };
 
-jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/client-via-mock').clientVia(() => mockApiClient));
+// WHIT-1856: the panel also asks where it goes; answered apart, so the acts can be counted.
+const mockWhere = jest.fn();
+jest.mock('@/lib/api/client', () =>
+  jest
+    .requireActual('./helpers/client-via-mock')
+    .clientVia(() => (url: string, options?: RequestInit) => (String(url).endsWith('/where') ? mockWhere(url) : mockApiClient(url, options)))
+);
 jest.mock('@/lib/auth-context', () => ({
   useAuth: () => ({ apiClient: mockApiClient, user: { id: 7 } }),
 }));
@@ -134,7 +140,7 @@ describe('the act panel, for somebody who was delivered to', () => {
       'data-delivered',
       'false'
     );
-    expect(screen.getByText(/Nothing on this route is awaiting you/)).toBeInTheDocument();
+    expect(screen.getByText(/This is not waiting for you/)).toBeInTheDocument();
   });
 
   it('describes the OPEN item when the same person was delivered to earlier', () => {
@@ -153,7 +159,7 @@ describe('the act panel, for somebody who was delivered to', () => {
       'data-delivered',
       'false'
     );
-    expect(screen.getByText(/You have an open item at step 4/)).toBeInTheDocument();
+    expect(screen.getByText(/This is waiting for you, at stage 4/)).toBeInTheDocument();
   });
 
   it('ignores a delivery to somebody else', () => {

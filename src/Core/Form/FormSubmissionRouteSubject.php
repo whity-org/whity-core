@@ -157,6 +157,16 @@ final class FormSubmissionRouteSubject implements RouteSubjectProviderInterface,
         return $name !== '' ? $name : (string) $row['form_key'];
     }
 
+    /**
+     * The form's name in each language it has (WHIT-1869).
+     *
+     * @return array<string, string>
+     */
+    public function names(int $tenantId, int $subjectId): array
+    {
+        return (new SubmissionNames($this->db))->forms($tenantId, [$subjectId])[$subjectId] ?? [];
+    }
+
     public function documentId(int $tenantId, int $subjectId): ?int
     {
         $stmt = $this->db->prepare(

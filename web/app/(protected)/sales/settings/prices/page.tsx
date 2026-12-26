@@ -57,7 +57,7 @@ export default function PriceBookPage() {
       ),
     },
     {
-      id: 'price',
+      id: 'price', phone: 'second-end',
       header: t('proposals.price.amount', 'Price'),
       cell: (row) =>
         row.price_minor == null ? (
@@ -88,7 +88,7 @@ export default function PriceBookPage() {
       ),
     },
     {
-      id: 'source',
+      id: 'source', phoneHide: (row) => !row.source_url,
       header: t('proposals.price.sourceShort', 'Read on'),
       cell: (row) =>
         row.source_url ? (
@@ -100,7 +100,7 @@ export default function PriceBookPage() {
         ),
     },
     {
-      id: 'used',
+      id: 'used', phoneHide: (row) => row.used_by === 0,
       header: t('proposals.price.used', 'Options using it'),
       cell: (row) => <bdi dir="ltr">{row.used_by}</bdi>,
     },

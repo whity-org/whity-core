@@ -6,7 +6,9 @@ namespace Whity\Mcp\Tools;
 
 use Whity\Core\Agent\ProposalList;
 use Whity\Core\Container\HostWiredService;
+use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Sdk\Mcp\McpToolContext;
 
 /**
@@ -29,6 +31,11 @@ use Whity\Sdk\Mcp\McpToolContext;
  * A preview never blocks the agent from asking. One that returns nothing leaves
  * the proposal without a diff. One that FAILED is kept on the proposal as failed
  * ({@see self::preview()}): the person can't approve what nobody could show them.
+ *
+ * A plugin's preview and version run as the app's own call would (WHIT-1849):
+ * `get_proposal` hands the rows to the app, so core's services tell them only
+ * what the app may read, also when the person has the preview made again. One
+ * rule at every reading also keeps a version the same when nothing changed.
  *
  * Registered while the worker boots and read-only after that: worker-safe.
  */
@@ -71,9 +78,9 @@ final class ProposalDiffRegistry implements HostWiredService
      * @param array<string, mixed> $arguments
      * @return array<array-key, mixed>|null
      */
-    public function diffFor(string $tool, array $arguments, int $tenantId, ?McpToolContext $context = null): ?array
+    public function diffFor(string $tool, array $arguments, int $tenantId, ?McpToolContext $context = null, ?object $caller = null): ?array
     {
-        return $this->preview($tool, $arguments, $tenantId, $context)['diff'];
+        return $this->preview($tool, $arguments, $tenantId, $context, $caller)['diff'];
     }
 
     /**
@@ -81,9 +88,10 @@ final class ProposalDiffRegistry implements HostWiredService
      * preview threw, ran out of time, or answered something that is no preview.
      *
      * @param array<string, mixed> $arguments
+     * @param object|null          $caller    the app that asks, for {@see McpCallerScope}; a plugin's preview needs it
      * @return array{diff: array<array-key, mixed>|null, failed: bool}
      */
-    public function preview(string $tool, array $arguments, int $tenantId, ?McpToolContext $context = null): array
+    public function preview(string $tool, array $arguments, int $tenantId, ?McpToolContext $context = null, ?object $caller = null): array
     {
         $preview = $this->previews[$tool] ?? null;
         if ($preview !== null) {
@@ -96,7 +104,7 @@ final class ProposalDiffRegistry implements HostWiredService
             return ['diff' => is_array($diff) ? $diff : null, 'failed' => false];
         }
 
-        return $this->pluginPreview($tool, $arguments, $tenantId, $context);
+        return $this->pluginPreview($tool, $arguments, $tenantId, $context, $caller);
     }
 
     /**
@@ -106,18 +114,18 @@ final class ProposalDiffRegistry implements HostWiredService
      * @param array<string, mixed> $arguments
      * @throws \RuntimeException when the tool names versions and this one can't be read
      */
-    public function versionFor(string $tool, array $arguments, int $tenantId, ?McpToolContext $context): ?string
+    public function versionFor(string $tool, array $arguments, int $tenantId, ?McpToolContext $context, ?object $caller): ?string
     {
         $declared = $this->authored?->get($tool);
         $version  = $declared['version'] ?? null;
         if ($declared === null || !is_callable($version)) {
             return null;
         }
-        if ($this->readOnly === null || $context === null || $context->tenantId !== $tenantId) {
+        if ($this->readOnly === null || $caller === null || $context === null || $context->tenantId !== $tenantId) {
             throw new \RuntimeException('no read-only run for a version');
         }
         try {
-            $value = ($this->readOnly)(static fn (): mixed => $version($arguments, $context));
+            $value = ($this->readOnly)(static fn (): mixed => McpCallerScope::runAs($caller, static fn (): mixed => $version($arguments, $context)));
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure("[mcp] plugin '{$declared['plugin']}' version for {$tool} (tenant {$tenantId})", $e);
             throw new \RuntimeException('the version could not be read');
@@ -134,18 +142,18 @@ final class ProposalDiffRegistry implements HostWiredService
      * @param array<string, mixed> $arguments
      * @return array{diff: list<array{label: string, before?: string, after: string, peopleOnly?: true}>|null, failed: bool}
      */
-    private function pluginPreview(string $tool, array $arguments, int $tenantId, ?McpToolContext $context): array
+    private function pluginPreview(string $tool, array $arguments, int $tenantId, ?McpToolContext $context, ?object $caller): array
     {
         $declared = $this->authored?->get($tool);
         $preview  = $declared['preview'] ?? null;
         if ($declared === null || !is_callable($preview) || $this->readOnly === null) {
             return ['diff' => null, 'failed' => false];
         }
-        if ($context === null || $context->tenantId !== $tenantId) {
+        if ($caller === null || $context === null || $context->tenantId !== $tenantId) {
             return self::FAILED;
         }
         try {
-            $diff = ($this->readOnly)(static fn (): mixed => $preview($arguments, $context));
+            $diff = ($this->readOnly)(static fn (): mixed => McpCallerScope::runAs($caller, static fn (): mixed => $preview($arguments, $context)));
         } catch (\Throwable $e) {
             error_log("[mcp] plugin '{$declared['plugin']}' preview for {$tool} failed (tenant {$tenantId}): " . $e->getMessage());
             return self::FAILED;
@@ -158,7 +166,9 @@ final class ProposalDiffRegistry implements HostWiredService
 
     /**
      * Only what the approvals card shows: a list of rows with a `label`, an
-     * optional `before` and an `after`, each as short text.
+     * optional `before` and an `after`, each as short text. What is left out is
+     * counted where it was, `… (+400)`, so nobody approves a part of something
+     * as if it were all of it (WHIT-2015).
      *
      * @return list<array{label: string, before?: string, after: string, peopleOnly?: true}>|null
      */
@@ -184,6 +194,10 @@ final class ProposalDiffRegistry implements HostWiredService
             $rows[] = $kept;
         }
 
+        if ($rows !== [] && count($diff) > count($rows)) {
+            $rows[] = ['label' => '…', 'after' => '(+' . (count($diff) - count($rows)) . ')'];
+        }
+
         return $rows === [] ? null : $rows;
     }
 
@@ -197,6 +211,24 @@ final class ProposalDiffRegistry implements HostWiredService
             default                      => (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
         };
 
-        return mb_substr($text, 0, self::MAX_TEXT);
+        $length = mb_strlen($text);
+        if ($length <= self::MAX_TEXT) {
+            return $text;
+        }
+        $short = LocalizedText::shorten($text, self::MAX_TEXT - 40);
+        $cut   = json_decode($short, true);
+        if (is_array($cut)) {
+            // One text in several languages: each says how much of it is missing.
+            foreach (LocalizedText::decode($text) as $language => $whole) {
+                $left = mb_strlen($whole) - mb_strlen((string) ($cut[$language] ?? ''));
+                if ($left > 0) {
+                    $cut[$language] = ($cut[$language] ?? '') . "… (+{$left})";
+                }
+            }
+
+            return LocalizedText::encode($cut);
+        }
+
+        return $short . '… (+' . ($length - mb_strlen($short)) . ')';
     }
 }

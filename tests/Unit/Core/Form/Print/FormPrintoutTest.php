@@ -608,7 +608,9 @@ final class FormPrintoutTest extends TestCase
         self::assertStringStartsWith('تشهد هذه الوثيقة بأنّ الطلب المبيّن أدناه قد رُوجع من قِبَل جامعة المثال وتمّت الموافقة عليه.', $cover[2]['text'], 'the same words for a university or a board');
         self::assertSame('تمت الموافقة', $cover[4]['word']);
         self::assertSame('الموافقات', $cover[5]['title']);
-        self::assertSame('12 تشرين الثاني 2026، 10:14', $cover[5]['rows'][0]['at'], 'Western digits');
+        self::assertSame('12 نوفمبر 2026، 10:14', $cover[5]['rows'][0]['at'], 'Western digits');
+        $jordan = self::cover($this->build(lang: 'ar', extra: ['certificate' => [], 'arabicMonths' => \Whity\Sdk\I18n\ArabicMonths::forCountry('JO')]));
+        self::assertSame('12 تشرين الثاني 2026، 10:14', $jordan[5]['rows'][0]['at'], 'the names its country uses');
     }
 
     public function testTheCertificateEndsInAPlaceToSignByHandWhenAskedFor(): void

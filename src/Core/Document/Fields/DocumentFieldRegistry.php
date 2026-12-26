@@ -36,6 +36,27 @@ final class DocumentFieldRegistry implements HostWiredService
     /** @var array<string, string> record type => the plugin that registered it */
     private array $owners = [];
 
+    /** @var (\Closure(string, int): bool)|null */
+    private ?\Closure $isOn = null;
+
+    /**
+     * Whether a plugin shows in a workspace. Where it is off, its record types
+     * are not there: not offered, and no record or value is read.
+     *
+     * @param \Closure(string, int): bool $isOn plugin name, workspace
+     */
+    public function followPluginSwitch(\Closure $isOn): void
+    {
+        $this->isOn = $isOn;
+    }
+
+    private function hidden(string $recordType, ?int $tenantId): bool
+    {
+        $owner = $this->owners[$recordType] ?? null;
+
+        return $owner !== null && $tenantId !== null && $this->isOn !== null && !($this->isOn)($owner, $tenantId);
+    }
+
     /**
      * A plugin's record type (SDK 1.56, WHIT-742). The plugin may register it
      * again when it reloads; any other owner, or core, keeps its own.
@@ -104,6 +125,9 @@ final class DocumentFieldRegistry implements HostWiredService
     {
         $out = [];
         foreach ($this->typed as $key => $provider) {
+            if ($this->hidden((string) $key, $tenantId)) {
+                continue;
+            }
             $out[] = ['key' => $key, 'label' => $provider->recordLabel()];
         }
         foreach ($tenantId !== null ? $this->tenantTypes($tenantId) : [] as $key => $provider) {
@@ -217,7 +241,7 @@ final class DocumentFieldRegistry implements HostWiredService
     private function provider(?int $tenantId, string $recordType): ?DocumentFieldProvider
     {
         if (isset($this->typed[$recordType])) {
-            return $this->typed[$recordType];
+            return $this->hidden($recordType, $tenantId) ? null : $this->typed[$recordType];
         }
 
         return $tenantId !== null ? ($this->tenantTypes($tenantId)[$recordType] ?? null) : null;

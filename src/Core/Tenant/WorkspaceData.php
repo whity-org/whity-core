@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Tenant;
 
+use Whity\Core\Storage\StoredFiles;
+
 /**
  * Where a workspace's data lives in core's database, and what happens to each
  * part when an owner downloads everything (MW.5) or deletes the workspace
@@ -30,7 +32,7 @@ final class WorkspaceData
         ],
         'Working data that means nothing once it is done.' => [
             'acc_balances', 'calendar_booking_reminders', 'calendar_busy_check_failures', 'calendar_holds', 'chat_link_previews',
-            'chat_presence', 'connection_sync_jobs', 'connection_sync_log', 'data_type_restore_states', 'deployments', 'device_events',
+            'chat_presence', 'connection_sync_jobs', 'connection_sync_log', 'connection_sync_sending', 'data_type_restore_states', 'deployments', 'device_events',
             'document_agent_requests', 'document_issue_batch_items', 'document_issue_batches', 'document_route_effect_attempts',
             'domain_events', 'event_outbox', 'feed_deletions', 'import_job_changes', 'import_jobs', 'jobs', 'migration_rollbacks',
             'notification_deliveries', 'plugin_automation_runs', 'plugin_document_links', 'plugin_starter_seeds', 'route_finalisations',
@@ -48,9 +50,9 @@ final class WorkspaceData
             'usage_ledger',
         ],
         "One person's own, which nobody else in the workspace sees." => [
-            'assistant_tasks', 'calendar_view_preferences', 'chat_drafts', 'chat_person_state', 'chat_profile_settings', 'chat_reminders',
+            'assistant_tasks', 'calendar_outside_syncs', 'calendar_view_preferences', 'chat_drafts', 'chat_person_state', 'chat_profile_settings', 'chat_reminders',
             'chat_saved', 'chat_scheduled', 'chat_thread_follows', 'dashboard_layout', 'document_collection_items', 'document_collections',
-            'form_draft_reminders', 'form_drafts', 'notifications', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
+            'form_draft_reminders', 'form_drafts', 'form_submission_changes', 'notifications', 'plugin_document_readers', 'review_notes', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
         ],
         "What each person did with a splash screen: the workspace sees only totals." => [
             'splash_answers',
@@ -77,7 +79,8 @@ final class WorkspaceData
      *
      * The condition is true for a row to leave out. `t` is the table; a
      * `{chat:column}`, `{source:column}` or `{block:column}` is replaced by
-     * the test for the chat, document or saved block the column names.
+     * the test for the chat, document or saved block the column names, and
+     * `{unused:t}` by the test that no record points at the file.
      *
      * @var array<string, string>
      */
@@ -95,7 +98,7 @@ final class WorkspaceData
         // Documents only their author sees.
         'document_sources' => "t.scope = 'personal'",
         'document_source_versions' => '{source:t.source_id}',
-        'document_source_files' => '{source:t.source_id}',
+        'document_source_files' => '({source:t.source_id} OR {block:t.saved_block_id})',
         'document_comment_threads' => '{source:t.source_id}',
         'document_suggestions' => '{source:t.source_id}',
         'document_comments' => 'EXISTS (SELECT 1 FROM document_comment_threads pt WHERE pt.id = t.thread_id AND pt.tenant_id = t.tenant_id AND {source:pt.source_id})',
@@ -107,11 +110,15 @@ final class WorkspaceData
         'calendar_event_people' => "EXISTS (SELECT 1 FROM calendar_events pe WHERE pe.id = t.event_id AND pe.tenant_id = t.tenant_id AND pe.kind = 'external')",
         // Attached to a form nobody has sent yet.
         'form_uploads' => 't.submission_id IS NULL',
-        // The files of all of these, and pictures kept for link previews.
+        // The files of all of these, pictures kept for link previews, and what
+        // is left of a document or form that was deleted.
         'stored_files' => "(t.kind = 'chat_link_picture'"
+            . " OR (t.kind IN ('document_source', 'form_upload', 'form_banner') AND {unused:t})"
             . ' OR EXISTS (SELECT 1 FROM form_uploads pu WHERE pu.stored_file_id = t.id AND pu.tenant_id = t.tenant_id AND pu.submission_id IS NULL)'
             . ' OR EXISTS (SELECT 1 FROM chat_attachments pa WHERE pa.stored_file_id = t.id AND pa.tenant_id = t.tenant_id AND {chat:pa.conversation_id})'
-            . ' OR EXISTS (SELECT 1 FROM document_source_files pf WHERE pf.stored_file_id = t.id AND pf.tenant_id = t.tenant_id AND {source:pf.source_id}))',
+            // A file can be in several documents: private only while every one of them is.
+            . ' OR (EXISTS (SELECT 1 FROM document_source_files pf WHERE pf.stored_file_id = t.id AND pf.tenant_id = t.tenant_id AND ({source:pf.source_id} OR {block:pf.saved_block_id}))'
+            . ' AND NOT EXISTS (SELECT 1 FROM document_source_files pf WHERE pf.stored_file_id = t.id AND pf.tenant_id = t.tenant_id AND NOT ({source:pf.source_id} OR {block:pf.saved_block_id}))))',
     ];
 
     /** @var array<string, string> table => why its rows stay when a workspace is deleted */
@@ -186,13 +193,14 @@ final class WorkspaceData
         $sql = self::PRIVATE_ROWS[$table] ?? null;
 
         return $sql === null ? null : (string) preg_replace_callback(
-            '/\{(chat|source|block):([a-z_.]+)\}/',
+            '/\{(chat|source|block|unused):([a-z_.]+)\}/',
             static fn (array $m): string => match ($m[1]) {
                 // It says what may leave, so a kind of conversation nobody has decided on stays: with
                 // customers, and team channels open to the whole workspace. Not chats with private people.
                 'chat' => "NOT EXISTS (SELECT 1 FROM conversations pk WHERE pk.id = {$m[2]} AND pk.tenant_id = t.tenant_id AND (pk.kind = 'customer' OR (pk.kind = 'team'"
                     . " AND EXISTS (SELECT 1 FROM chats pc WHERE pc.conversation_id = pk.id AND pc.tenant_id = pk.tenant_id AND pc.type = 'channel' AND pc.visibility = 'public'))))",
                 'source' => "EXISTS (SELECT 1 FROM document_sources ps WHERE ps.id = {$m[2]} AND ps.tenant_id = t.tenant_id AND ps.scope = 'personal')",
+                'unused' => 'NOT (' . StoredFiles::inUseSql($m[2]) . ')',
                 default => "EXISTS (SELECT 1 FROM saved_blocks pb WHERE pb.id = {$m[2]} AND pb.tenant_id = t.tenant_id AND pb.sharing = 'me')",
             },
             $sql

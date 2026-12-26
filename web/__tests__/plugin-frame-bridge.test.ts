@@ -38,7 +38,7 @@ function setup(overrides: Partial<FrameBridgeOptions> = {}) {
     embedPath: '/api/v1/bom/designer',
     fetchToken,
     send,
-    context: () => ({ locale: 'ar', dir: 'rtl', theme: 'dark' }),
+    context: () => ({ locale: 'ar', dateLocale: 'ar-JO-u-nu-latn', dir: 'rtl', theme: 'dark' }),
     onResize,
     onNavigate,
     onToast,
@@ -60,7 +60,7 @@ describe('plugin frame bridge (#1688)', () => {
     b.say({ type: 'ready' });
     expect(b.posted).toEqual([
       {
-        message: { whity: FRAME_PROTOCOL, type: 'init', locale: 'ar', dir: 'rtl', theme: 'dark', apiBase: '/api/v1' },
+        message: { whity: FRAME_PROTOCOL, type: 'init', locale: 'ar', dateLocale: 'ar-JO-u-nu-latn', dir: 'rtl', theme: 'dark', apiBase: '/api/v1' },
         origin: '*',
       },
     ]);

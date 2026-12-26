@@ -20,6 +20,7 @@ use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Document\Routing\RoleBelowActorRuleResolver;
 use Whity\Core\Document\Routing\RoleRuleResolver;
+use Whity\Core\Document\Routing\RoutingPresenter;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\Routing\RoutingRuleRegistry;
 use Whity\Core\Group\GroupResolver;
@@ -156,6 +157,44 @@ final class DocumentRouterVerdictRealEngineTest extends TestCase
         $counters = $this->pdo->query('SELECT SUM(value) FROM sequence_counters WHERE tenant_id = 1');
         self::assertNotFalse($counters);
         self::assertSame(1, (int) $counters->fetchColumn());
+    }
+
+    /** The second approver left: the first approval alone must not finish the route as approved. */
+    public function testAnApprovalWaitsWhenNobodyCanMakeTheNextOne(): void
+    {
+        $documentId = $this->seedAwaitingNumber();
+        $gate = static fn (int $profileId, string $label): array => [
+            'rule_kind' => RoutingRuleRegistry::KIND_EXPLICIT, 'rule_config' => ['profile_ids' => [$profileId]], 'label' => $label, 'decision' => true,
+        ];
+        $route = $this->router->issue(self::TENANT, self::DEAN, ['id' => $documentId], 'Two approvals', [$gate(self::HEAD_A, 'Head'), $gate(self::HEAD_B, 'Finance')])['route'];
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = " . self::HEAD_B);
+
+        try {
+            $this->router->act(self::TENANT, self::HEAD_A, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+            self::fail('approved with the second approval never asked for');
+        } catch (RoutingRejectedException $e) {
+            self::assertStringContainsString('Finance', $e->clientMessage);
+        }
+        self::assertNull($this->documentRow($documentId)['number']);
+        self::assertSame('in_review', $this->documentRow($documentId)['state']);
+
+        // Somebody is there again: the same approval goes through and the second one is asked for.
+        $this->pdo->exec("UPDATE memberships SET status = 'active' WHERE profile_id = " . self::HEAD_B);
+        $this->router->act(self::TENANT, self::HEAD_A, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        self::assertNull($this->documentRow($documentId)['number']);
+        $this->router->act(self::TENANT, self::HEAD_B, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        self::assertNotNull($this->documentRow($documentId)['number']);
+    }
+
+    /** A rejection needs nobody after it. */
+    public function testARejectionIsNeverHeldUpByAnEmptyStep(): void
+    {
+        $documentId = $this->seedAwaitingNumber();
+        $route = $this->issueGate($documentId, 'Approval');
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = " . self::TECH_A);
+
+        $this->router->act(self::TENANT, self::HEAD_A, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::REJECTED);
+        self::assertSame('draft', $this->documentRow($documentId)['state']);
     }
 
     public function testARejectionHandsOutNoNumberAndLeavesADraft(): void
@@ -467,6 +506,8 @@ final class DocumentRouterVerdictRealEngineTest extends TestCase
             } catch (RoutingRejectedException $e) {
                 // Told politely who settled it (the first answer decided).
                 self::assertStringContainsString('already decided by', $e->clientMessage);
+                self::assertStringContainsString((string) $e->decidedBy, $e->clientMessage);
+                self::assertSame('already_decided', json_decode(RoutingPresenter::refused($e)->getBody(), true)['code'] ?? null);
             }
         }
 

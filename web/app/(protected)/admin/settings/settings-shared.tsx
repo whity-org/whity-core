@@ -22,10 +22,12 @@ import * as React from 'react';
 import type { components } from '@whity/api-client';
 import type { useToast } from '@/lib/toast-context';
 import { Badge } from '@whity/ui/badge';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { Input } from '@/components/ui/input';
 import { EasyModeStartControl } from './easy-mode-start-control';
 import { FieldSelect } from '@/components/field-select';
 import { Switch } from '@whity/ui/switch';
+import { dateLocaleFor, monthNames } from '@whity/features/datetime';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 
 // Granular RBAC for the Website Settings console (mirrors the backend catalogue):
@@ -113,6 +115,10 @@ export const DISPLAY_SETTING_KEYS: readonly string[] = [
   'notifications.push_show_content',
   // WHIT-1688 (beta): offer the guided way to fill this workspace's forms.
   'forms.guided_mode',
+  // WHIT-1874: one email on work days of what waits for each person.
+  'documents.waiting_email',
+  // WHIT-2151: what the Inbox and a form's responses start with.
+  'lists.start_order',
 ];
 
 /**
@@ -267,6 +273,20 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       help: t(
         'settings.meta.forms.guided_mode.help',
         'People filling your forms can choose to see one question at a time, with large buttons for choices, and switch back to the normal form at any time. Their answers and drafts stay the same either way.'
+      ),
+    },
+    'documents.waiting_email': {
+      label: t('settings.meta.documents.waiting_email.label', 'Email people once a day about what waits for them'),
+      help: t(
+        'settings.meta.documents.waiting_email.help',
+        'Anyone with a request or document waiting since before today gets one email on work days: how many, how long the oldest has waited, and one button. Each person can stop it in their preferences.'
+      ),
+    },
+    'lists.start_order': {
+      label: t('settings.meta.lists.start_order.label', 'What people see first in their work'),
+      help: t(
+        'settings.meta.lists.start_order.help',
+        'For the Inbox and the responses to a form. Each person can change it for themselves, and urgent items always come first. Oldest first puts whoever sent a form first at the top, also after changes or a move to another route.'
       ),
     },
     'easy_mode.start': {
@@ -716,6 +736,20 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'The workspace whose Messages inbox receives the contact form on your website. Leave empty to turn the form off.'
       ),
     },
+    'website.contact_email': {
+      label: t('settings.meta.website.contact_email.label', 'Email each request to'),
+      help: t(
+        'settings.meta.website.contact_email.help',
+        'Every request from that form is emailed here at once. Reply to the email to write to the person. Leave empty to send none.'
+      ),
+    },
+    'website.contact_confirm': {
+      label: t('settings.meta.website.contact_confirm.label', 'Confirm to the person'),
+      help: t(
+        'settings.meta.website.contact_confirm.help',
+        'Someone who leaves an email gets a short email in their language: we got it, and one of us will write to you. At most one a day.'
+      ),
+    },
     'plugins.store_allowed_hosts': {
       label: t('settings.meta.plugins.store_allowed_hosts.label', 'Trusted plugin stores'),
       help: t(
@@ -871,6 +905,13 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         'A line beside Built on Whity on the public pages that names who runs this installation for its users.'
       ),
       keys: ['branding.credit_label', 'branding.credit_url'],
+    },
+    {
+      // The operator's own website: its contact form and its plans.
+      id: 'website',
+      title: t('settings.section.website.title', 'Your website'),
+      description: t('settings.section.website.description', 'The contact form on your website, and the plans it shows.'),
+      keys: ['website.contact_workspace', 'website.contact_email', 'website.contact_confirm', 'website.plans'],
     },
     {
       id: 'plugin-store',
@@ -1042,6 +1083,11 @@ export function isTruthyFlag(value: string): boolean {
 /** Common protocol acronyms shown uppercased in enum dropdowns. */
 const ENUM_ACRONYMS = new Set(['smtp', 'tls', 'ssl', 's3', 'oidc', 'mcp']);
 
+/** The choices of `lists.start_order` in words. */
+export function listOrderLabel(t: TranslateFn, order: string): string {
+  return order === 'oldest' ? t('settings.listOrder.oldest', 'Oldest first') : t('settings.listOrder.newest', 'Newest first');
+}
+
 /** Human-facing label for an enum option value (e.g. "smtp" → "SMTP"). */
 export function enumOptionLabel(option: string): string {
   const lower = option.toLowerCase();
@@ -1084,6 +1130,27 @@ interface SelectFieldProps {
   invalid?: boolean;
   describedBy?: string;
   onChange: (value: string) => void;
+}
+
+/**
+ * WHIT-1837: beside the time zone, which Arabic month names it brings, so a
+ * workspace on the wrong zone sees it and can put it right. The server lists
+ * the zones; a main language with a country (`ar-JO`) decides instead, and then
+ * there is nothing to say here.
+ */
+function ArabicMonthsNote({ id, zone, levantZones, mainLanguage = '' }: { id: string; zone: string; levantZones: string[] | undefined; mainLanguage?: string }) {
+  const t = useTranslation('admin');
+  if (levantZones === undefined || /^ar-[A-Z]{2}$/.test(mainLanguage)) return null;
+  const months = monthNames(dateLocaleFor('ar', levantZones.includes(zone) ? 'levant' : 'gregorian'));
+
+  return (
+    <p id={id} className="text-xs text-muted-foreground" data-testid={id}>
+      {t('settings.meta.timezone.arabicMonths', 'Arabic month names follow this: {names}', {
+        // Kept together in an English sentence.
+        names: `\u2067${months.slice(0, 2).join('، ')} … ${months[11]}\u2069`,
+      })}
+    </p>
+  );
 }
 
 /** Choice of IANA timezone identifiers. */
@@ -1175,6 +1242,61 @@ export function fieldErrorsFrom(error: unknown): Record<string, string> {
  * Extract a human-friendly message from a failed client call. Prefers per-field
  * `details` messages, then the top-level `error` string, then the fallback.
  */
+/** A plugin's warning about one of its own settings, which the person confirms before it is saved (WHIT-2114). */
+export interface SettingWarning {
+  key: string;
+  message: string;
+}
+
+/** The warnings a 409 asks the person to confirm, or null when the answer is not that. */
+export function confirmNeededFrom(error: unknown): SettingWarning[] | null {
+  if (!error || typeof error !== 'object' || !('confirm_needed' in error)) {
+    return null;
+  }
+  const list = (error as { confirm_needed?: unknown }).confirm_needed;
+  if (!Array.isArray(list)) {
+    return null;
+  }
+  const warnings = list.filter(
+    (w): w is SettingWarning =>
+      !!w && typeof w === 'object' && typeof (w as SettingWarning).key === 'string' && typeof (w as SettingWarning).message === 'string'
+  );
+  return warnings.length > 0 ? warnings : null;
+}
+
+/** Shows a plugin's warnings in its own words; saving again with them confirmed is the caller's. */
+export function ConfirmSettingChange({
+  warnings,
+  onConfirm,
+  onCancel,
+}: {
+  warnings: SettingWarning[] | null;
+  onConfirm: (keys: string[]) => void | Promise<void>;
+  onCancel: () => void;
+}) {
+  const t = useTranslation('admin');
+  return (
+    <ConfirmAction
+      open={warnings !== null}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+      title={t('settings.confirmChange.title', 'Save this change?')}
+      description={
+        <span className="flex flex-col gap-2" data-testid="setting-warnings">
+          {(warnings ?? []).map((w) => (
+            <span key={w.key}>{w.message}</span>
+          ))}
+        </span>
+      }
+      confirmLabel={t('settings.confirmChange.confirm', 'Save the change')}
+      cancelLabel={t('settings.confirmChange.cancel', 'Cancel')}
+      variant="default"
+      onConfirm={() => onConfirm((warnings ?? []).map((w) => w.key))}
+    />
+  );
+}
+
 export function errorMessage(error: unknown, fallback: string): string {
   if (error && typeof error === 'object') {
     if ('details' in error) {
@@ -1214,6 +1336,10 @@ interface SettingsFieldProps {
   status?: 'overridden' | 'inherited';
   /** How an enum option reads, for a screen that translates its own choices. */
   optionLabel?: (option: string) => string;
+  /** On the time zone: the registry's `levantMonthZones` (WHIT-1837). */
+  levantZones?: string[];
+  /** The main language showing on the same form. */
+  mainLanguage?: string;
 }
 
 /**
@@ -1230,6 +1356,8 @@ export function SettingsField({
   disabled,
   onChange,
   status,
+  levantZones,
+  mainLanguage,
 }: SettingsFieldProps) {
   const t = useTranslation('admin');
   const id = `${idPrefix}-${settingKey}`;
@@ -1252,7 +1380,16 @@ export function SettingsField({
       </div>
 
       {settingKey === 'timezone' ? (
-        <TimezoneSelect id={id} value={value} disabled={disabled} onChange={onChange} />
+        <>
+          <TimezoneSelect
+            id={id}
+            value={value}
+            disabled={disabled}
+            describedBy={levantZones ? `${id}-months` : undefined}
+            onChange={onChange}
+          />
+          <ArabicMonthsNote id={`${id}-months`} zone={value} levantZones={levantZones} mainLanguage={mainLanguage} />
+        </>
       ) : settingKey === 'locale' ? (
         <LocaleSelect id={id} value={value} disabled={disabled} onChange={onChange} />
       ) : (
@@ -1278,6 +1415,8 @@ interface RegistrySettingControlProps {
   status?: 'overridden' | 'inherited';
   /** How an enum option reads, for a screen that translates its own choices. */
   optionLabel?: (option: string) => string;
+  /** The main language showing on the same form, for the line under the time zone. */
+  mainLanguage?: string;
   onChange: (value: string) => void;
 }
 
@@ -1296,6 +1435,7 @@ export function RegistrySettingControl({
   error,
   status,
   optionLabel = enumOptionLabel,
+  mainLanguage,
   onChange,
 }: RegistrySettingControlProps) {
   const t = useTranslation('admin');
@@ -1398,14 +1538,17 @@ export function RegistrySettingControl({
       </div>
       {helpNode}
       {key === 'timezone' ? (
-        <TimezoneSelect
-          id={id}
-          value={value}
-          disabled={disabled}
-          invalid={Boolean(error)}
-          describedBy={describedBy}
-          onChange={onChange}
-        />
+        <>
+          <TimezoneSelect
+            id={id}
+            value={value}
+            disabled={disabled}
+            invalid={Boolean(error)}
+            describedBy={[describedBy, entry.levantMonthZones && `${id}-months`].filter(Boolean).join(' ') || undefined}
+            onChange={onChange}
+          />
+          <ArabicMonthsNote id={`${id}-months`} zone={value} levantZones={entry.levantMonthZones} mainLanguage={mainLanguage} />
+        </>
       ) : key === 'locale' ? (
         <LocaleSelect
           id={id}

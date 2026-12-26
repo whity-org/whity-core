@@ -132,11 +132,12 @@ export default function DocumentSourcesPage() {
           </span>
         ),
       },
-      { id: 'writer', header: t('blockEditor.list.column.writer', 'Written by'), cell: (row) => writer(row) },
+      { id: 'writer', phone: 'second', header: t('blockEditor.list.column.writer', 'Written by'), cell: (row) => writer(row) },
       { id: 'shared', header: t('blockEditor.list.column.shared', 'Shared with'), cell: (row) => sharedWith(row) },
       ...dates.dateColumns<Page>([
         {
           id: 'updated_at',
+          phone: 'second-end',
           header: t('blockEditor.list.column.changed', 'Changed'),
           value: (row) => row.updated_at,
           enableSorting: true,

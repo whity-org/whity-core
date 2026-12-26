@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Auth\RoleChecker;
 use Whity\Core\Document\Opinion\RouteOpinions;
+use Whity\Core\Document\Routing\RoutingPresenter;
 use Whity\Core\Document\Routing\RoutingRejectedException;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -28,8 +31,11 @@ use Whity\Http\JsonBody;
  */
 final class RouteOpinionsApiHandler
 {
-    public function __construct(private readonly RouteOpinions $opinions)
-    {
+    public function __construct(
+        private readonly RouteOpinions $opinions,
+        /** WHIT-1856: who was invited is shown to people who may read invitations. Without it, only how many. */
+        private readonly ?RoleChecker $roleChecker = null,
+    ) {
     }
 
     /** @param array<string, string> $params */
@@ -59,7 +65,11 @@ final class RouteOpinionsApiHandler
             if ($message !== null && !is_string($message)) {
                 return Response::error("'message' must be text", 422);
             }
-            $this->opinions->ask($tenantId, $callerId, $routeId, $reviewers, $days, $message);
+            $seen = $body['seen'] ?? null;
+            if ($seen !== null && !is_int($seen)) {
+                return Response::error("'seen' must be the route's 'state', a whole number", 422);
+            }
+            $this->opinions->ask($tenantId, $callerId, $routeId, $reviewers, $days, $message, $seen);
 
             return $this->shown($tenantId, $callerId, $routeId, 201);
         });
@@ -83,8 +93,13 @@ final class RouteOpinionsApiHandler
             if (!is_string($decision) || ($text !== null && !is_string($text))) {
                 return Response::error("'decision' is required, and 'text' must be text", 422);
             }
+            $part = $body['part'] ?? null;
+            $seen = $body['seen'] ?? null;
+            if (($part !== null && !is_string($part)) || ($seen !== null && !is_int($seen))) {
+                return Response::error("'part' must be text, and 'seen' the opinion's 'state'", 422);
+            }
 
-            return self::done($this->opinions->decide($tenantId, $callerId, (int) ($params['id'] ?? 0), $decision, $text));
+            return self::done($this->opinions->decide($tenantId, $callerId, (int) ($params['id'] ?? 0), $decision, $text, $part, $seen));
         });
     }
 
@@ -92,7 +107,11 @@ final class RouteOpinionsApiHandler
     public function answer(Request $request, array $params): Response
     {
         return $this->with($request, function (int $tenantId, int $callerId) use ($request, $params): Response {
-            $text = JsonBody::parsed($request)['text'] ?? null;
+            $body = JsonBody::parsed($request);
+            if (array_key_exists('overall', $body)) {
+                return $this->answerInParts($tenantId, $callerId, (int) ($params['id'] ?? 0), $body);
+            }
+            $text = $body['text'] ?? null;
             if ($text !== null && !is_string($text)) {
                 return Response::error("'text' must be text", 422);
             }
@@ -101,9 +120,29 @@ final class RouteOpinionsApiHandler
         });
     }
 
+    /** @param array<mixed> $body */
+    private function answerInParts(int $tenantId, int $callerId, int $id, array $body): Response
+    {
+        $written = $body['parts'] ?? [];
+        $seen = $body['seen_version'] ?? null;
+        if (!is_string($body['overall']) || !is_array($written) || !array_is_list($written) || ($seen !== null && !is_int($seen))) {
+            return Response::error("'overall' must be text, 'parts' a list, and 'seen_version' a whole number", 422);
+        }
+        $parts = [];
+        foreach ($written as $one) {
+            if (!is_array($one) || !is_string($one['part'] ?? null) || !is_string($one['text'] ?? null)) {
+                return Response::error("Each of 'parts' needs a 'part' and a 'text'", 422);
+            }
+            $parts[] = ['part' => $one['part'], 'text' => $one['text']];
+        }
+
+        return self::done($this->opinions->answerInParts($tenantId, $callerId, $id, $body['overall'], $parts, $seen));
+    }
+
     private function shown(int $tenantId, int $callerId, int $routeId, int $status): Response
     {
-        $data = $this->opinions->forCoordinator($tenantId, $callerId, $routeId);
+        $seesInvitations = $this->roleChecker?->hasPermissionForProfile($callerId, CorePermissions::USERS_READ, $tenantId) ?? false;
+        $data = $this->opinions->forCoordinator($tenantId, $callerId, $routeId, $seesInvitations);
 
         return $data === null ? Response::error('Not found', 404) : Response::json(['data' => $data], $status);
     }
@@ -127,7 +166,7 @@ final class RouteOpinionsApiHandler
         try {
             return $answer($tenantId, $actor->profile_id);
         } catch (RoutingRejectedException $e) {
-            return Response::error($e->clientMessage, 422);
+            return RoutingPresenter::refused($e);
         }
     }
 }

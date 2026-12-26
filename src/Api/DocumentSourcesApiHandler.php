@@ -7,6 +7,7 @@ namespace Whity\Api;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Document\Collab\DocumentCollab;
 use Whity\Core\Document\DocumentAccessPolicy;
+use Whity\Core\Document\DocumentContentFiles;
 use Whity\Core\Document\DocumentPeople;
 use Whity\Core\Document\DocumentSourceFileStore;
 use Whity\Core\Document\DocumentSourceRepository;
@@ -18,6 +19,7 @@ use Whity\Core\Document\Theme\DocumentThemeResolver;
 use Whity\Core\Document\Theme\DocumentThemeTokens;
 use Whity\Core\Form\FormRejectedException;
 use Whity\Core\Form\FormUploadPolicy;
+use Whity\Core\Http\PrivateFile;
 use Whity\Core\Ou\OuReachResolver;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\ScopedPermissionSet;
@@ -241,6 +243,7 @@ final class DocumentSourcesApiHandler
         // notes and wiki pages open continuous.
         $defaultView = $fields['default_view'] ?? (in_array($kind, ['note', 'wiki'], true) ? 'continuous' : 'page');
 
+        $blocks = $fields['blocks'] ?? [];
         $id = $this->repo->create($tenantId, [
             'kind'                => $kind,
             'title'               => $fields['title'] ?? '',
@@ -249,14 +252,14 @@ final class DocumentSourcesApiHandler
             'full_width'          => $fields['full_width'] ?? false,
             'page'                => $fields['page'] ?? null,
             'record_type'         => $recordType,
-            'blocks'              => $fields['blocks'] ?? [],
+            'blocks'              => $blocks,
             'own_fields'          => $fields['own_fields'] ?? null,
             'scope'               => $scope,
             'required_permission' => $requiredPermission,
             'created_by'          => $callerId,
             'owner_ou_id'         => $ownerOuId,
-        ]);
-        $this->savedBlocks?->recordUses($tenantId, $id, SavedBlockRepository::usesIn($fields['blocks'] ?? []));
+        ], fn (int $id, mixed $content): mixed => $this->ownFiles($tenantId, DocumentContentFiles::DOCUMENT, $id, $content, $callerId));
+        $this->savedBlocks?->recordUses($tenantId, $id, SavedBlockRepository::usesIn($blocks));
         $row = $this->repo->findById($id, $tenantId);
 
         return Response::json(['data' => $row], 201)->withHeaders(['ETag' => self::etag(1)]);
@@ -293,6 +296,18 @@ final class DocumentSourcesApiHandler
         }
         if ($fields === []) {
             return Response::error('No updatable fields supplied', 422);
+        }
+
+        // A save against an older draft is refused below, so it takes no files over.
+        if ($row['draft_version'] === $base) {
+            // Only the person themselves edits a personal document. In a shared one, a file a
+            // colleague named before is not this person's doing, so it is not taken over for them.
+            $before = $row['scope'] === DocumentAccessPolicy::SCOPE_PERSONAL ? null : [$row['page'], $row['blocks']];
+            foreach (['page', 'blocks'] as $part) {
+                if (isset($fields[$part])) {
+                    $fields[$part] = $this->ownFiles($tenantId, DocumentContentFiles::DOCUMENT, $id, $fields[$part], $callerId, $before);
+                }
+            }
         }
 
         $version = $this->repo->saveDraft($id, $tenantId, $base, $fields, $callerId);
@@ -557,7 +572,7 @@ final class DocumentSourcesApiHandler
             'required_permission' => null,
             'created_by'          => $callerId,
             'owner_ou_id'         => null,
-        ]);
+        ], fn (int $id, mixed $content): mixed => $this->ownFiles($tenantId, DocumentContentFiles::DOCUMENT, $id, $content, $callerId));
 
         $created = $this->repo->findById($id, $tenantId);
 
@@ -580,7 +595,12 @@ final class DocumentSourcesApiHandler
         if ($this->visibleRow($id, $tenantId, $callerId) === null) {
             return Response::error('Document not found', 404);
         }
-        $this->repo->delete($id, $tenantId);
+        $delete = fn (): bool => $this->repo->delete($id, $tenantId);
+        if ($this->files === null) {
+            $delete();
+        } else {
+            $this->files->deleteWith($tenantId, $id, $delete, fn (int $profileId): bool => $this->visibleRow($id, $tenantId, $profileId) !== null);
+        }
 
         return Response::json([], 204);
     }
@@ -767,6 +787,8 @@ final class DocumentSourcesApiHandler
      * GET /api/document-sources/{id}/files/{fileId}/content: the bytes of a
      * file, readable exactly when its document is. The file id is bound to the
      * document and the tenant, so a guessed id cannot be walked across others.
+     * A document also shows the files of the synced saved blocks in it, to who
+     * may see those blocks.
      *
      * @param array<string, string> $params
      */
@@ -782,33 +804,48 @@ final class DocumentSourcesApiHandler
         }
 
         $id = (int) ($params['id'] ?? 0);
+        $fileId = (int) ($params['fileId'] ?? 0);
         $file = $this->visibleRow($id, $tenantId, $callerId) === null
             ? null
-            : $this->files->find((int) ($params['fileId'] ?? 0), $id, $tenantId);
-        if ($file === null) {
-            return Response::error('File not found', 404);
+            : $this->files->find($fileId, $id, $tenantId) ?? $this->files->findInSavedBlock($fileId, null, $tenantId, $callerId);
+
+        return $this->fileResponse($request, $this->files, $file);
+    }
+
+    /**
+     * GET /api/saved-blocks/{id}/files/{fileId}/content: a file of a saved
+     * block, readable by who may see the block ({@see SavedBlocksApiHandler}).
+     */
+    public function savedBlockFile(Request $request, int $tenantId, int $callerId, int $savedBlockId, int $fileId): Response
+    {
+        if ($this->files === null) {
+            return Response::error('File storage is not configured', 503);
         }
 
-        try {
-            $bytes = $this->files->bytes((string) $file['storage_key']);
-        } catch (StorageException $e) {
-            error_log('[DocumentSourcesApiHandler] reading a stored file failed: ' . $e->getMessage());
+        return $this->fileResponse($request, $this->files, $this->files->findInSavedBlock($fileId, $savedBlockId, $tenantId, $callerId));
+    }
 
-            return Response::error('The file is temporarily unavailable', 503);
+    /** @param array<string, mixed>|null $file */
+    private function fileResponse(Request $request, DocumentSourceFileStore $files, ?array $file): Response
+    {
+        if ($file === null) {
+            return Response::error('File not found', 404);
         }
 
         $type = (string) $file['content_type'];
         $name = preg_replace('/[^A-Za-z0-9._-]/', '_', (string) ($file['filename'] ?? 'file')) ?: 'file';
 
-        return new Response(200, $bytes, [
-            'Content-Type' => $type,
-            // Images show in the page; anything else downloads.
-            'Content-Disposition' => (str_starts_with($type, 'image/') ? 'inline' : 'attachment') . '; filename="' . $name . '"',
-            // A stored file never changes, so it caches hard, but privately: the bytes are permission-gated.
-            'ETag' => '"' . $file['checksum_sha256'] . '"',
-            'Cache-Control' => 'private, max-age=31536000, immutable',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        try {
+            return PrivateFile::respond($request, (string) $file['checksum_sha256'], static fn (): string => $files->bytes((string) $file['storage_key']), [
+                'Content-Type' => $type,
+                // Images show in the page; anything else downloads.
+                'Content-Disposition' => (str_starts_with($type, 'image/') ? 'inline' : 'attachment') . '; filename="' . $name . '"',
+            ]);
+        } catch (StorageException $e) {
+            error_log('[DocumentSourcesApiHandler] reading a stored file failed: ' . $e->getMessage());
+
+            return Response::error('The file is temporarily unavailable', 503);
+        }
     }
 
     /**
@@ -945,6 +982,47 @@ final class DocumentSourcesApiHandler
         }
 
         return $row;
+    }
+
+    /**
+     * Content a person puts into a document or saved block, naming files of its
+     * own: each file they can open elsewhere is shared with it (WHIT-2041).
+     *
+     * @template T
+     * @param DocumentContentFiles::DOCUMENT|DocumentContentFiles::SAVED_BLOCK $owner
+     * @param T $content
+     * @param mixed $before What was there already: the files it names are not put in now, so they stay as they are.
+     * @return T
+     */
+    public function ownFiles(int $tenantId, string $owner, int $ownerId, mixed $content, int $callerId, mixed $before = null): mixed
+    {
+        if ($this->files === null) {
+            return $content;
+        }
+        $files = $this->files;
+        $there = DocumentContentFiles::namedIn($before);
+
+        return $files->contents()->adopt(
+            $tenantId,
+            $owner,
+            $ownerId,
+            $content,
+            fn (array $file): bool => !in_array($file['id'], $there, true) && ($file['source_id'] !== null
+                ? $this->visibleRow($file['source_id'], $tenantId, $callerId) !== null
+                : $files->findInSavedBlock($file['id'], null, $tenantId, $callerId) !== null),
+            $callerId,
+        );
+    }
+
+    /**
+     * Whether this person may choose a template for a final document: only one
+     * they can open. The document is issued by the workspace, not by them, so
+     * the choice is where their access is asked. Every place that saves a
+     * `final_template_id` asks this.
+     */
+    public function mayChooseTemplate(int $id, int $tenantId, int $callerId): bool
+    {
+        return ($this->visibleRow($id, $tenantId, $callerId)['kind'] ?? null) === 'template';
     }
 
     /**

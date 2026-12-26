@@ -105,7 +105,7 @@ final class PublicChatApiHandler
             // sets up the bot check, so the page says so before anyone types.
             'bot_check_ready' => $this->bot->isReady(),
             'brand' => $this->brandFor($workspace['id'], $workspace['name']),
-        ]]);
+        ]])->withHeaders(['Cache-Control' => 'public, no-cache']);
     }
 
     /**
@@ -131,7 +131,7 @@ final class PublicChatApiHandler
     public function start(Request $request, array $params = []): Response
     {
         $ip = ClientIp::fromRequest($request);
-        if (($limited = $this->limit('chat:start:ip:', $ip, RateLimits::publicChatStartPerAddress())) !== null) {
+        if (($limited = $this->limit('chat:start:ip:', ClientIp::countingKey($ip), RateLimits::publicChatStartPerAddress())) !== null) {
             return $limited;
         }
         $workspace = $this->workspace($request, $params);
@@ -162,7 +162,7 @@ final class PublicChatApiHandler
             }
         }
 
-        $ipHash = $ip !== null ? hash_hmac('sha256', $tenantId . '|' . $ip, $this->ipPepper) : null;
+        $ipHash = $ip !== null ? hash_hmac('sha256', $tenantId . '|' . ClientIp::countingKey($ip), $this->ipPepper) : null;
         // Counted from the chats themselves over the last day, not a store key,
         // so the wait is the whole window.
         $openRule = RateLimits::publicChatOpenPerAddress();

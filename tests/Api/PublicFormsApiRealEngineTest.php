@@ -230,6 +230,34 @@ final class PublicFormsApiRealEngineTest extends TestCase
         );
     }
 
+    /** Such a number can't be stored, and once took every other answer with it. */
+    public function testANumberTooBigToStoreIsRefusedAndNothingIsRecorded(): void
+    {
+        $formId = $this->publishedForm();
+        $this->fields->create(self::TENANT, $formId, 'count', 'number', ['en' => 'Count'], null, false, [], [], null, null, null);
+        $slug = $this->openLink($formId);
+
+        foreach (['1e999', '-1e999'] as $number) {
+            $response = $this->submit($slug, ['full_name' => 'Layla Haddad', 'count' => $number]);
+            self::assertSame(422, $response->getStatusCode(), $number);
+            self::assertStringContainsString('must be a number', $response->getBody());
+        }
+        $stmt = $this->pdo->query('SELECT COUNT(*) FROM form_submissions');
+        self::assertNotFalse($stmt);
+        self::assertSame(0, (int) $stmt->fetchColumn());
+
+        self::assertSame(201, $this->submit($slug, ['full_name' => 'Layla Haddad', 'count' => '1e20'])->getStatusCode());
+        self::assertEquals(1e20, json_decode((string) $this->onlySubmission()['data'], true)['count']);
+    }
+
+    public function testAnswersThatCannotBeWrittenAreAnErrorAndNotAnEmptyResponse(): void
+    {
+        $formId = $this->publishedForm();
+
+        $this->expectException(\Whity\Core\Form\FormRejectedException::class);
+        (new FormSubmissionRepository($this->pdo))->create(self::TENANT, $formId, 1, null, null, ['full_name' => 'Layla Haddad', 'count' => INF]);
+    }
+
     public function testAPublicReceiptCarriesTheReferenceAndCountsOn(): void
     {
         $formId = $this->publishedForm();
@@ -519,12 +547,16 @@ final class PublicFormsApiRealEngineTest extends TestCase
             [
                 // `title` and `banner` (WHIT-944) are written for this very reader.
                 'slug', 'name', 'description', 'description_i18n', 'submit_label', 'title', 'banner', 'fields', 'sections',
-                'accepts_submissions', 'opens_at', 'closes_at',
+                'accepts_submissions',
+                // WHIT-1970: what the office says to everyone who sends it.
+                'usual_answer_days', 'opens_at', 'closes_at',
                 // WHIT-920: whether the visitor must sign in, and only then the
                 // form's id, so the page can send them to the signed-in form.
                 'sign_in_required', 'form_id',
                 // WHIT-932: whether the page shows "Built on Whity".
                 'built_on_whity',
+                // WHIT-1837: كانون الأول or ديسمبر, for the dates on the page.
+                'arabic_months',
                 // WHIT-1688: whether the workspace offers the guided way (beta).
                 // A yes or no about how the page draws, nothing about who runs it.
                 'guided_mode', 'guided_test', 'suggestions',

@@ -17,6 +17,8 @@ use Whity\Core\Document\DocumentSourceVersionRepository;
 use Whity\Core\Document\Qr\DocumentQrScanRepository;
 use Whity\Core\Document\Qr\DocumentQrService;
 use Whity\Core\Document\Qr\DocumentQrTokenRepository;
+use Whity\Core\Document\Render\FlowDocumentRenderer;
+use Whity\Core\Document\Render\RenderServiceClient;
 use Whity\Core\Document\RouteTemplate\RouteTemplateGraph;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Document\Routing\DocumentRouter;
@@ -24,6 +26,7 @@ use Whity\Core\Document\Routing\RoleBelowActorRuleResolver;
 use Whity\Core\Document\Routing\RoleRuleResolver;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RouteEventRepository;
+use Whity\Core\Document\Routing\RouteFinaliser;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteRepository;
 use Whity\Core\Document\Routing\RouteStepRepository;
@@ -38,6 +41,7 @@ use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Database\BootstrapIdentity;
 use Whity\Database\Database;
 use Whity\Database\Seeder;
+use Whity\Database\Seeders\ReviewDemoSeeder;
 use Whity\Storage\StorageDriverFactory;
 
 /**
@@ -111,6 +115,7 @@ use Whity\Storage\StorageDriverFactory;
  *   php public/index.php seed                       - Seed the database
  *   php public/index.php seed --with-fixtures       - …including the demo accounts
  *   php public/index.php seed --with-document-demo  - …including the document demo dataset
+ *   php public/index.php seed --with-review-demo    - …including a workspace for trying easy review
  *   php bin/whity-cli seed                          - Same, via the CLI tool
  */
 class SeedCommand implements CommandHelp, CliCommand
@@ -132,6 +137,12 @@ class SeedCommand implements CommandHelp, CliCommand
      * a flag meaning something else.
      */
     public const BILLING_DEMO_FLAG = '--with-billing-demo';
+
+    /** A made-up workspace for trying easy review (WHIT-1868), only where nobody works. */
+    public const REVIEW_DEMO_FLAG = '--with-review-demo';
+
+    /** Says that a staging install is a test copy, for the flag above. */
+    public const TEST_COPY_FLAG = '--test-copy';
 
     /** The flag that forces the demo accounts on outside development. */
     public const FIXTURES_FLAG = '--with-fixtures';
@@ -161,6 +172,10 @@ class SeedCommand implements CommandHelp, CliCommand
         echo "                          Invoices go to a tenant this seeder CREATES, never to a\n";
         echo "                          real one: an invoice against a customer is a debt they do\n";
         echo "                          not owe on a screen they can open.\n";
+        echo "  " . self::REVIEW_DEMO_FLAG . "    Also make a workspace for trying easy review: three invented\n";
+        echo "                          people, one route and two applications. Never on a live\n";
+        echo "                          installation; on a staging one it also needs " . self::TEST_COPY_FLAG . ".\n";
+        echo "                          Run it again for two new applications.\n";
         echo "  --help, -h              Show this help and do nothing else.\n\n";
         echo "The base seed is idempotent: running it twice does not duplicate anything.\n";
 
@@ -170,7 +185,7 @@ class SeedCommand implements CommandHelp, CliCommand
     /** @return list<string> */
     public function knownFlags(): ?array
     {
-        return [self::FIXTURES_FLAG, self::DOCUMENT_DEMO_FLAG, self::BILLING_DEMO_FLAG, '--help', '-h'];
+        return [self::FIXTURES_FLAG, self::DOCUMENT_DEMO_FLAG, self::BILLING_DEMO_FLAG, self::REVIEW_DEMO_FLAG, self::TEST_COPY_FLAG, '--help', '-h'];
     }
 
     public function execute(array $argv): int
@@ -178,6 +193,14 @@ class SeedCommand implements CommandHelp, CliCommand
         try {
             $withFixtures = in_array(self::FIXTURES_FLAG, $argv, true) ? true : null;
             $withDocumentDemo = self::wantsDocumentDemo($argv);
+
+            $withReviewDemo = in_array(self::REVIEW_DEMO_FLAG, $argv, true);
+            if ($withReviewDemo && !self::mayTryOut((string) ($_ENV['APP_ENV'] ?? getenv('APP_ENV')), $argv)) {
+                echo "\033[0;31m✗ Nothing was done. The review try-out is only for a local or a test copy, and this one says it is live.\033[0m\n";
+                echo '  On a staging install that is a test copy, add ' . self::TEST_COPY_FLAG . ".\n";
+
+                return 1;
+            }
 
             $db = Database::connect();
 
@@ -225,6 +248,11 @@ class SeedCommand implements CommandHelp, CliCommand
                 echo "    EVERY environment, development included — nothing depends on it, so it is\n";
                 echo "    seeded only because somebody wants something to click through.\n";
             }
+            if ($withReviewDemo) {
+                foreach ((new ReviewDemoSeeder($db->getPdo(), self::canPrint($db->getPdo())))->seed() as $line) {
+                    echo "  - {$line}\n";
+                }
+            }
             echo "\n";
 
             return 0;
@@ -271,6 +299,30 @@ class SeedCommand implements CommandHelp, CliCommand
     public static function wantsBillingDemo(array $argv): bool
     {
         return in_array(self::BILLING_DEMO_FLAG, $argv, true);
+    }
+
+    /**
+     * Where the review try-out may be made: never where people work. An install
+     * that doesn't say what it is counts as live.
+     *
+     * @param list<string> $argv
+     */
+    public static function mayTryOut(string $environment, array $argv): bool
+    {
+        return in_array($environment, ['development', 'test', 'testing'], true)
+            || ($environment === 'staging' && in_array(self::TEST_COPY_FLAG, $argv, true));
+    }
+
+    /** @return \Closure(int): bool the app's own answer to whether a route may end with a PDF */
+    private static function canPrint(PDO $pdo): \Closure
+    {
+        $env = static fn (string $key, string $default): string => (string) ($_ENV[$key] ?? (getenv($key) !== false ? getenv($key) : $default));
+        $settings = new SettingsService(new GlobalSettingsRepository($pdo), new TenantSettingsRepository($pdo));
+
+        return RouteFinaliser::pdfsCanBeMade(
+            new FlowDocumentRenderer($settings, new RenderServiceClient($env('RENDER_SERVICE_URL', 'http://render:8130'), $env('RENDER_SHARED_SECRET', ''))),
+            $settings,
+        );
     }
 
     /**

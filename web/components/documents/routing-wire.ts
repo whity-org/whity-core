@@ -53,6 +53,8 @@ export const ROUTE_ACTIONS = [
   'noted',
   'sent_back',
   'resubmitted',
+  // WHIT-1856: whoever sent it took it back, so an item can arrive by it.
+  'taken_back',
 ] as const;
 
 export type RouteActionName = (typeof ROUTE_ACTIONS)[number];
@@ -298,6 +300,8 @@ export interface DocumentRoute {
   default_quorum: RouteQuorumName;
   /** WHIT-1016: what people entered at the steps that ask for values. */
   values?: RouteStepValue[];
+  /** WHIT-1856: what the reader is looking at. An act sends it back as `seen`. Absent from an older server. */
+  state?: number;
 }
 
 export interface RoutesResponse {
@@ -582,6 +586,21 @@ export interface InboxListResponse {
   source: string;
 }
 
+/** WHIT-1856: who has a route now, from `RouteWhereabouts::now()`. */
+export interface RouteNow {
+  state: 'waiting' | 'with_author' | 'finished' | 'withdrawn';
+  /** The stage that has it, when it has a name. */
+  stage: string | null;
+  position: number | null;
+  /** The first few names; `more` counts the rest. */
+  people: string[];
+  more: number;
+  since: string | null;
+  outcome: RouteVerdictName | null;
+  /** WHIT-2132: with `with_author`, somebody else changes it, because whoever sent it has no access. Absent from an older server. */
+  instead?: boolean;
+}
+
 /** The routing detail on an inbox item, when the item came from routing. */
 export interface RoutingItemMeta {
   route_id: number;
@@ -607,6 +626,15 @@ export interface RoutingItemMeta {
   decision: boolean;
   /** S5: the document was withdrawn, so this item was taken away rather than done. */
   document_withdrawn: boolean;
+  /** WHIT-1856: on an item the reader dealt with, where it is now. Null from an older server. */
+  now: RouteNow | null;
+  /** They passed it on themselves, rather than a colleague settling it. */
+  sent_on: boolean;
+  can_take_back: boolean;
+  /** On an item still with them: when the sender changed it since it came. */
+  changed_at: string | null;
+  /** WHIT-2132: it was sent back to them, to change it and send it again. */
+  to_change: boolean;
 }
 
 /**
@@ -664,6 +692,11 @@ export function routingMeta(item: InboxItem): RoutingItemMeta | null {
     // absence of a verdict has never meant a verdict.
     decision: meta['decision'] === true,
     document_withdrawn: meta['document_withdrawn'] === true,
+    now: typeof meta['now'] === 'object' ? (meta['now'] as RoutingItemMeta['now']) : null,
+    sent_on: meta['sent_on'] === true,
+    can_take_back: meta['can_take_back'] === true,
+    changed_at: typeof meta['changed_at'] === 'string' ? meta['changed_at'] : null,
+    to_change: meta['role'] === 'author',
   };
 }
 
@@ -684,6 +717,8 @@ export function routingHref(meta: RoutingItemMeta): string {
   if (meta.subject_type === 'document' && meta.document_id !== null) {
     return `/admin/document-library/${meta.document_id}?tab=routing`;
   }
+  // Whoever sent it may not read the review page; their own answers are here, with the button to change them.
+  if (meta.to_change && meta.subject_type === 'form_submission') return `/forms/responses/${meta.subject_id}`;
   return `/admin/routes/${encodeURIComponent(meta.subject_type)}/${meta.subject_id}`;
 }
 

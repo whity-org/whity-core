@@ -140,10 +140,36 @@ final class RouteAction
     public const DECLINED = 'declined';
 
     /**
+     * Whoever passed it on took it back (WHIT-1856), while nobody it reached had
+     * acted. Closes the items the forward opened and opens the sender's again;
+     * the forward itself stays in the trail. Not something a recipient does to
+     * their own item, so it is not in {@see recipientActions()}.
+     */
+    public const TAKEN_BACK = 'taken_back';
+
+    /**
+     * Whoever passed it on changed their own part of it (WHIT-1856): the note and
+     * the values their stage asked for, never the applicant's answers. Moves
+     * nothing. What they sent first stays in the trail.
+     */
+    public const CHANGED = 'changed';
+
+    /** Whoever passed it on asked the people who have it to return it (WHIT-1856). Moves nothing. */
+    public const RETURN_ASKED = 'return_asked';
+
+    /**
+     * The step was given to somebody else, because nobody it waited for could
+     * answer any more (WHIT-2118). With no actor, the step's own rule was asked
+     * again; with one, that administrator chose the person and the note is why.
+     * Never something a recipient does.
+     */
+    public const HANDED_ON = 'handed_on';
+
+    /**
      * Every action, in the order a reader meets them.
      *
      * Must stay in step with the trail's CHECK constraint (migration 112,
-     * widened once by migration 226).
+     * widened by migrations 226, 487, 491 and 512).
      * {@see \Tests\Core\Document\Routing\RouteActionVocabularyTest} reads the
      * migration source and asserts the two agree, so a verb added to one and not
      * the other fails a build rather than producing either a constant the
@@ -157,6 +183,7 @@ final class RouteAction
         return [
             self::ISSUED, self::FORWARDED, self::ACKNOWLEDGED, self::RETURNED, self::NOTED,
             self::SENT_BACK, self::RESUBMITTED, self::SIGNED, self::STAMPED, self::DECLINED,
+            self::TAKEN_BACK, self::CHANGED, self::RETURN_ASKED, self::HANDED_ON,
         ];
     }
 

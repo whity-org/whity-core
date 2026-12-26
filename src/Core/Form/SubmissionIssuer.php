@@ -12,6 +12,7 @@ use Whity\Core\Document\RouteTemplate\RouteTemplateInstantiation;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRejectedException;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\NobodyAtStepNotice;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteRepository;
 use Whity\Core\Document\Routing\RoutingRejectedException;
@@ -139,9 +140,22 @@ final class SubmissionIssuer
 
             $routed = false;
             $routeId = null;
+            $nobodyAt = null;
             if ($routeTemplateId !== null) {
-                $routeId = $this->route($tenantId, $actorProfileId, $submissionId, $title, $routeTemplateId);
-                $routed = true;
+                // What the refused route wrote is undone on its own: left there, a
+                // route nobody holds would read as finished.
+                $this->db->exec('SAVEPOINT form_route');
+                try {
+                    $routeId = $this->route($tenantId, $actorProfileId, $submissionId, $title, $routeTemplateId);
+                    $routed = true;
+                } catch (RoutingRejectedException $e) {
+                    // WHIT-1373: whoever sent it can't put somebody at the step, so
+                    // it is kept, waiting to start, and the administrators are told.
+                    $this->db->exec('ROLLBACK TO SAVEPOINT form_route');
+                    $nobodyAt = (string) $e->nobodyAt;
+                    $this->submissions->waitsForRoute($tenantId, $submissionId);
+                }
+                $this->db->exec('RELEASE SAVEPOINT form_route');
             }
 
             $submission = $this->submissions->find($tenantId, $submissionId);
@@ -164,6 +178,16 @@ final class SubmissionIssuer
             SubmissionEvents::announce($this->hooks, Events::FORM_SUBMITTED, $tenantId, (int) $submission['id'], $formId, $actorProfileId, [
                 'route_id' => $routeId,
             ]);
+            if ($nobodyAt !== null) {
+                $this->hooks?->dispatch(NobodyAtStepNotice::EVENT, [
+                    'tenant_id' => $tenantId,
+                    'subject_type' => FormSubmissionRouteSubject::TYPE,
+                    'subject_id' => $submissionId,
+                    'title' => $title,
+                    'step' => $nobodyAt,
+                    'started' => false,
+                ]);
+            }
         }
 
         // WHIT-921: a route that went straight to its final document makes it
@@ -191,6 +215,8 @@ final class SubmissionIssuer
      * @param array<string, mixed>       $submission The author's own submission.
      * @param list<array<string, mixed>> $fields     The questions the author answers.
      * @param array<string, mixed>       $data       The RAW new answers.
+     * @param array{page: string, seen: string|null}|null $place The open page they come from (WHIT-2110):
+     *        refused when another page kept changes this one never showed.
      *
      * @return array{submission: array<string, mixed>, ignored: list<string>}
      *
@@ -204,6 +230,7 @@ final class SubmissionIssuer
         array $fields,
         array $data,
         ?string $note,
+        ?array $place = null,
     ): array {
         $submissionId = (int) $submission['id'];
         $route = $this->sentBackRoute($tenantId, $submissionId, $authorProfileId);
@@ -242,15 +269,29 @@ final class SubmissionIssuer
         }
 
         try {
+            $changes = new SubmissionChanges($this->db);
+            $changes->lock($tenantId, $submissionId);
+            if ($place !== null && !$changes->known($tenantId, $authorProfileId, $submissionId, $place['page'], $place['seen'])) {
+                throw new FormRejectedException('These changes were also edited on another open page', '', null, 'changed_elsewhere');
+            }
             $this->attach($tenantId, $authorProfileId, (int) $submission['form_id'], $submissionId, $fields, $values, $kept);
             $this->submissions->replaceValues($tenantId, $submissionId, $values);
 
             try {
                 $this->router->resubmit($tenantId, $authorProfileId, $route, $note);
             } catch (RoutingRejectedException $e) {
-                throw new FormRejectedException($e->clientMessage, 'resubmit refused: ' . $e->getMessage(), $e);
+                throw new FormRejectedException(
+                    $e->clientMessage,
+                    'resubmit refused: ' . $e->getMessage(),
+                    $e,
+                    $e->nobodyAt === null ? null : 'nobody_at_step',
+                    null,
+                    $e->nobodyAt === null ? [] : ['step' => $e->nobodyAt],
+                );
             }
 
+            // What was sent is the answer now, so the unsent copy goes with it (WHIT-2110).
+            $changes->delete($tenantId, $submissionId);
             $fresh = $this->submissions->find($tenantId, $submissionId);
 
             if ($ownTransaction) {
@@ -300,6 +341,7 @@ final class SubmissionIssuer
      * to spend an upload belonging to THIS tenant, on THIS form, made by THIS
      * caller, and not yet spent — and a null is every one of those failing. One
      * refusal sentence for all of them, about the file rather than the system.
+     * A file named by two questions of one submission is claimed once.
      *
      * @param list<array<string, mixed>> $fields
      * @param array<string, mixed>       $values The NORMALIZED answers.
@@ -345,6 +387,9 @@ final class SubmissionIssuer
                         $key,
                     );
                 }
+                // One file may answer two questions of the same submission. The claim above
+                // proved it is theirs; a second one would find it spent and refuse.
+                $kept[$reference] = true;
             }
         }
     }
@@ -387,6 +432,9 @@ final class SubmissionIssuer
                 (string) $template['name'],
             );
         } catch (RoutingRejectedException $e) {
+            if ($e->nobodyAt !== null) {
+                throw $e;
+            }
             throw new FormRejectedException($e->clientMessage, 'route issue failed: ' . $e->getMessage(), $e);
         }
 

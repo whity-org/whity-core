@@ -20,13 +20,16 @@ import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Checkbox } from '@whity/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@whity/ui/dialog';
+import { localizedText } from '@whity/ui/localized-text';
 import { Textarea } from '@whity/ui/textarea';
 import { useDateDisplay } from '@whity/features/datetime';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
+import type { OpinionsBeforeSending } from './route-where';
+import { RouteNewsFor, useChangedSince } from './route-where';
 import type { DocumentRoute, RouteRecipient } from './routing-wire';
 
 type RouteOpinion = components['schemas']['RouteOpinion'];
@@ -44,6 +47,19 @@ export interface RouteOpinionsState {
   data: RouteOpinions | null;
   failed: boolean;
   reload: () => Promise<void>;
+  /** The form that asks people, opened from here or from the confirmation before sending (WHIT-1856). */
+  asking: boolean;
+  setAsking: (open: boolean) => void;
+}
+
+/** What a reviewer thinks of the whole application, when the easy pages asked (WHIT-1864). */
+export function useOverallWords(): Record<NonNullable<RouteOpinion['overall']>, string> {
+  const t = useTranslation('documents');
+  return {
+    good: t('opinions.overall.good', 'Good as it is'),
+    changes: t('opinions.overall.changes', 'It needs changes'),
+    against: t('opinions.overall.against', 'It should not go ahead'),
+  };
 }
 
 /** The server's own sentence for a refusal, or ours when it sent none. */
@@ -66,6 +82,7 @@ export function useRouteOpinions(
     viewerProfileId !== null && route.recipients.some((item) => item.profile_id === viewerProfileId && collecting.includes(item.step_id ?? -1));
   const [data, setData] = useState<RouteOpinions | null>(null);
   const [failed, setFailed] = useState(false);
+  const [asking, setAsking] = useState(false);
   const routeId = route.id;
 
   const reload = useCallback(async () => {
@@ -84,14 +101,36 @@ export function useRouteOpinions(
     void reload();
   }, [reload, version]);
 
-  return { data, failed, reload };
+  return { data, failed, reload, asking, setAsking };
+}
+
+/** What the confirmation before sending says about the opinions, or null where none are asked for. */
+export function opinionsBeforeSending({ data, setAsking }: RouteOpinionsState): OpinionsBeforeSending | null {
+  if (data === null || !data.can_ask) return null;
+  const thisRound = data.opinions.filter((opinion) => !opinion.used && (opinion.status === 'waiting' || opinion.status === 'answered'));
+  return {
+    asked: thisRound.length,
+    waiting: thisRound.filter((opinion) => opinion.status === 'waiting').length,
+    undecided: data.undecided,
+    onAsk: data.reviewers.length > 0 ? () => setAsking(true) : null,
+  };
 }
 
 /** What the holder of the step sees and does. Nothing at all where there is nothing to say. */
-export function RouteOpinionsPanel({ routeId, state }: { routeId: number; state: RouteOpinionsState }) {
+export function RouteOpinionsPanel({
+  routeId,
+  state,
+  route,
+  onStale,
+}: {
+  routeId: number;
+  state: RouteOpinionsState;
+  /** What the reader is looking at, and reading it again when it changed under them (WHIT-1856). */
+  route?: DocumentRoute;
+  onStale?: () => void;
+}) {
   const t = useTranslation('documents');
-  const [asking, setAsking] = useState(false);
-  const { data, failed, reload } = state;
+  const { data, failed, reload, asking, setAsking } = state;
 
   if (failed) {
     return (
@@ -135,15 +174,15 @@ export function RouteOpinionsPanel({ routeId, state }: { routeId: number; state:
           </Button>
         ) : (
           <p className="text-sm text-muted-foreground">
-            {data.opinions.some((opinion) => opinion.status === 'waiting')
-              ? t('opinions.nobodyLeft', 'Everybody who can be asked has been asked.')
-              : t('opinions.nobody', 'There is nobody to ask: no one else has the role this stage asks.')}
+            {whyNobody(t, data.nobody)}
           </p>
         ))}
 
       {asking && (
         <AskDialog
           routeId={routeId}
+          route={route}
+          onStale={onStale}
           reviewers={data.reviewers}
           defaultDays={data.default_days}
           onClose={() => setAsking(false)}
@@ -152,6 +191,25 @@ export function RouteOpinionsPanel({ routeId, state }: { routeId: number; state:
       )}
     </section>
   );
+}
+
+/** Why nobody can be asked, and what to do about it (WHIT-1856). */
+function whyNobody(t: Translate, nobody: RouteOpinions['nobody'] | undefined): string {
+  const role = nobody?.role ?? t('opinions.nobody.thisRole', 'the role this stage asks');
+  switch (nobody?.reason) {
+    case 'all_asked':
+      return t('opinions.nobodyLeft', 'Everybody who can be asked has been asked.');
+    case 'left_out':
+      return t('opinions.nobody.leftOut', 'There is nobody to ask. Only you, the person who applied, or people named in the form have the role “{role}”. Ask an administrator to give it to somebody else, or decide on your own.', { role });
+    case 'invited': {
+      const invited = t('opinions.nobody.invited', 'There is nobody to ask yet. People invited to the role “{role}” who haven’t accepted: {count}. They can be asked once they accept, or decide on your own.', { role, count: nobody.invited });
+      return nobody.invited_people.length === 0
+        ? invited
+        : `${invited} ${t('opinions.nobody.who', 'Invited: {people}.', { people: nobody.invited_people.slice(0, 5).join(', ') + (nobody.invited_people.length > 5 ? '…' : '') })}`;
+    }
+    default:
+      return t('opinions.nobody', 'There is nobody to ask: no one has the role “{role}” yet. Ask an administrator to give it to somebody, or decide on your own.', { role });
+  }
 }
 
 function StatusBadge({ opinion, t }: { opinion: RouteOpinion; t: Translate }) {
@@ -164,6 +222,7 @@ function StatusBadge({ opinion, t }: { opinion: RouteOpinion; t: Translate }) {
   }
   if (opinion.status === 'cancelled') return <Badge variant="secondary">{t('opinions.status.cancelled', 'Taken back')}</Badge>;
   if (opinion.status === 'moved_on') return <Badge variant="secondary">{t('opinions.status.movedOn', 'Ended without an answer')}</Badge>;
+  if (opinion.parts?.length === 0) return <Badge variant="success">{t('opinions.status.noNotes', 'Answered, no notes')}</Badge>;
   if (opinion.decision === 'kept') return <Badge variant="success">{t('opinions.status.kept', 'Kept')}</Badge>;
   if (opinion.decision === 'edited') return <Badge variant="success">{t('opinions.status.edited', 'Kept with your changes')}</Badge>;
   if (opinion.decision === 'removed') return <Badge variant="secondary">{t('opinions.status.removed', 'Removed')}</Badge>;
@@ -185,13 +244,16 @@ function historyWord(t: Translate, kind: RouteOpinion['history'][number]['kind']
 
 function OpinionRow({ opinion, onChanged }: { opinion: RouteOpinion; onChanged: () => Promise<void> }) {
   const t = useTranslation('documents');
+  const language = useLanguageCode();
   const { addToast } = useToast();
   const { date, dateTime } = useDateDisplay();
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const formerMember = t('record.person.former', 'A former member');
   const name = opinion.reviewer?.name || formerMember;
-  const original = opinion.history[0]?.text ?? '';
+  // Written section by section on the easy pages, it is several rows of the history.
+  const original = opinion.original ?? opinion.history[0]?.text ?? '';
+  const overall = useOverallWords();
 
   async function run(call: () => Promise<{ response: Response; error?: unknown }>, done: string) {
     setBusy(true);
@@ -244,7 +306,8 @@ function OpinionRow({ opinion, onChanged }: { opinion: RouteOpinion; onChanged: 
       {opinion.message !== null && (
         <p className="text-sm text-muted-foreground">{t('opinions.question', 'Asked: {message}', { message: opinion.message ?? '' })}</p>
       )}
-      {opinion.answered_at !== null && draft === null && (
+      {opinion.overall != null && <p className="text-sm font-medium">{overall[opinion.overall]}</p>}
+      {opinion.answered_at !== null && draft === null && original !== '' && (
         <p dir="auto" className={`whitespace-pre-wrap text-sm ${opinion.decision === 'removed' ? 'text-muted-foreground line-through' : ''}`}>
           {opinion.text ?? original}
         </p>
@@ -311,7 +374,7 @@ function OpinionRow({ opinion, onChanged }: { opinion: RouteOpinion; onChanged: 
             {opinion.history.map((entry, index) => (
               <li key={index} className="border-s border-border ps-3">
                 <p className="text-xs text-muted-foreground">
-                  {[entry.by?.name || formerMember, historyWord(t, entry.kind), dateTime(entry.at)].filter(Boolean).join(' · ')}
+                  {[entry.by?.name || formerMember, historyWord(t, entry.kind), localizedText(entry.title ?? null, language, 'en', ''), dateTime(entry.at)].filter(Boolean).join(' · ')}
                 </p>
                 {entry.text !== null && entry.kind !== 'kept' && (
                   <p dir="auto" className="whitespace-pre-wrap">
@@ -329,12 +392,16 @@ function OpinionRow({ opinion, onChanged }: { opinion: RouteOpinion; onChanged: 
 
 function AskDialog({
   routeId,
+  route,
+  onStale,
   reviewers,
   defaultDays,
   onClose,
   onAsked,
 }: {
   routeId: number;
+  route?: DocumentRoute;
+  onStale?: () => void;
   reviewers: RouteOpinions['reviewers'];
   defaultDays: number;
   onClose: () => void;
@@ -347,6 +414,8 @@ function AskDialog({
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [lookAgain, setLookAgain] = useState(false);
+  const changedSince = useChangedSince();
   const wholeDays = /^\d+$/.test(days) ? Number(days) : 0;
   const daysFit = wholeDays >= 1 && wholeDays <= MAX_DAYS;
 
@@ -356,8 +425,16 @@ function AskDialog({
     try {
       const { response, error } = await api.POST('/api/v1/routes/{routeId}/opinions', {
         params: { path: { routeId } },
-        body: { reviewers: chosen, days: wholeDays, message: message.trim() === '' ? null : message.trim() },
+        body: { reviewers: chosen, days: wholeDays, message: message.trim() === '' ? null : message.trim(), ...(route?.state === undefined ? {} : { seen: route.state }) },
       });
+      const changed = changedSince(response.status, error);
+      if (changed !== null) {
+        // What was chosen stays, and the dialog shows what changed.
+        setRefusal(changed);
+        setLookAgain(true);
+        onStale?.();
+        return;
+      }
       if (!response.ok) {
         setRefusal(refusalText(error, t('opinions.ask.failed', 'They could not be asked. Try again.')));
         return;
@@ -382,6 +459,7 @@ function AskDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
+          {lookAgain && route !== undefined && <RouteNewsFor route={route} />}
           <fieldset className="space-y-1">
             <legend className="text-sm font-medium">{t('opinions.ask.who', 'Who to ask')}</legend>
             <div className="max-h-60 overflow-y-auto rounded-control border border-border">
@@ -461,6 +539,7 @@ function MyOpinionCard({ opinion, onSent }: { opinion: MyOpinion; onSent: () => 
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const overall = useOverallWords();
   const asker = opinion.requested_by || t('opinions.mine.somebody', 'The person handling this');
   const due = date(opinion.due_at);
 
@@ -493,7 +572,8 @@ function MyOpinionCard({ opinion, onSent }: { opinion: MyOpinion; onSent: () => 
           <CardTitle>{t('opinions.mine.sent', 'You sent your opinion')}</CardTitle>
           {when !== null && <CardDescription>{when}</CardDescription>}
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-1">
+          {opinion.overall != null && <p className="text-sm font-medium">{overall[opinion.overall]}</p>}
           <p dir="auto" className="whitespace-pre-wrap text-sm">
             {opinion.text}
           </p>

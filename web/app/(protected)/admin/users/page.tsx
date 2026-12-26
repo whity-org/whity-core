@@ -8,6 +8,8 @@ import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api/client';
 import type { components } from '@whity/api-client';
 import { useToast } from '@/lib/toast-context';
+import { useAuth } from '@/lib/auth-context';
+import { useStanding } from '@/components/users-standing';
 import { useFetch } from '@/hooks/useFetch';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { USERS_WRITE, USERS_DELETE, SECURITY_MANAGE, ROLES_READ, OUS_READ } from '@/lib/capabilities';
@@ -39,6 +41,7 @@ import { useLocalizedUnits, type UnitNames } from '@/hooks/useLocalizedUnits';
 import { useDateDisplay } from '@whity/features/datetime';
 import { CreateUserModal } from './create-modal';
 import { DeleteUserModal } from './delete-modal';
+import { addressesIn } from '@/lib/invite-list';
 import { InvitationsPanel } from './invitations-panel';
 import { MembershipsModal } from './memberships-modal';
 import { MakeStaffModal } from './make-staff-modal';
@@ -61,6 +64,7 @@ const rowKey = (user: User): string => `${user.tenantId}:${user.id}`;
 
 export default function UsersPage() {
   const { addToast } = useToast();
+  const { user: me } = useAuth();
   const router = useRouter();
   const { hasPermission } = useCapabilities();
   const t = useTranslation('admin');
@@ -78,10 +82,13 @@ export default function UsersPage() {
   const [tab, setTab] = useState('people');
   const [isInviteOpen, setIsInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
+  const [leftOut, setLeftOut] = useState<string[]>([]);
   // ⌘K `/invite` and `/new person` (WHIT-1069): the invite form, filled in
-  // with the first address typed. Nothing is sent until Invite is pressed.
+  // with every address typed, and the words it left out. Nothing is sent until Invite is pressed.
   useNewIntent('person', ({ text }) => {
-    setInviteEmail(text.split(/[\s,;]+/).find((part) => part.includes('@')) ?? '');
+    const asked = addressesIn(text);
+    setInviteEmail(asked.text);
+    setLeftOut(asked.leftOut);
     setTab('invitations');
     setIsInviteOpen(true);
   });
@@ -126,7 +133,8 @@ export default function UsersPage() {
   if (roleFilter.length > 0) filterParams.set('role_id', roleFilter.join(','));
   if (unitFilter.length > 0) filterParams.set('ou_id', unitFilter.join(','));
   if (twoStepFilter.length > 0) filterParams.set('two_step', twoStepFilter[0]);
-  if (statusFilter !== 'all') filterParams.set('account_status', statusFilter);
+  if (statusFilter === 'suspended') filterParams.set('membership_status', 'suspended');
+  else if (statusFilter !== 'all') filterParams.set('account_status', statusFilter);
   const filterString = filterParams.toString();
   const queryString = [dataTableQueryString(query.request), filterString].filter((part) => part !== '').join('&');
   const hasFilters = roleFilter.length > 0 || unitFilter.length > 0 || twoStepFilter.length > 0 || statusFilter !== 'active';
@@ -190,6 +198,8 @@ export default function UsersPage() {
       totalPages: body.pagination?.totalPages ?? 1,
     };
   }, [queryString]);
+
+  const { suspend, giveBack, dialog: suspendDialog } = useStanding(() => fetchUsers());
 
   const users = data?.rows ?? [];
 
@@ -340,14 +350,14 @@ export default function UsersPage() {
         <div className="flex items-center gap-3">
           <Avatar name={user.name || user.email} size={32} />
           <div className="min-w-0">
-            <p className="truncate font-medium text-foreground">{user.name || user.email}</p>
-            <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+            <p className="truncate font-medium text-foreground max-sm:whitespace-normal">{user.name || user.email}</p>
+            <p className="truncate text-sm text-muted-foreground max-sm:whitespace-normal">{user.email}</p>
           </div>
         </div>
       ),
     },
     {
-      accessorKey: 'role',
+      accessorKey: 'role', phone: 'second',
       header: t('users.table.role', 'Role'),
       enableSorting: true,
       cell: (user) =>
@@ -364,12 +374,12 @@ export default function UsersPage() {
         ),
     },
     {
-      accessorKey: 'ouName',
+      accessorKey: 'ouName', phone: 'second-end', phoneHide: (user) => !user.ouName,
       header: t('users.table.unit', 'Unit'),
       cell: (user) => user.ouName ?? <span className="text-muted-foreground">{t('users.table.noUnit', 'No unit')}</span>,
     },
     {
-      id: 'twoStep',
+      id: 'twoStep', phoneHide: (user) => user.twoStep?.enabled === true,
       header: t('users.table.twoStep', 'Two-step'),
       cell: (user) => {
         if (user.twoStep?.enabled) return <Badge variant="success">{t('users.twoStep.on', 'On')}</Badge>;
@@ -381,13 +391,15 @@ export default function UsersPage() {
       },
     },
     {
-      accessorKey: 'accountStatus',
+      accessorKey: 'accountStatus', phone: 'top-end', phoneHide: (user) => user.accountStatus !== 'inactive' && user.status !== 'suspended',
       header: t('users.table.status', 'Status'),
       enableSorting: true,
       cell: (user) => (
-        <Badge variant={user.accountStatus === 'inactive' ? 'secondary' : 'success'}>
+        <Badge variant={user.accountStatus === 'inactive' || user.status === 'suspended' ? 'secondary' : 'success'}>
           {user.accountStatus === 'inactive'
             ? t('users.status.inactive', 'Deactivated')
+            : user.status === 'suspended'
+            ? t('users.status.suspended', 'Suspended')
             : t('users.status.active', 'Active')}
         </Badge>
       ),
@@ -438,7 +450,20 @@ export default function UsersPage() {
               {t('users.rowActions.makeStaff', 'Make staff')}
             </DropdownMenuItem>
           )}
-          {canEdit && (
+          {canEdit && user.status === 'suspended' && user.tenantId === (me?.tenant_id ?? user.tenantId) && (
+            <DropdownMenuItem onClick={() => giveBack(user)}>
+              {t('users.rowActions.giveAccessBack', 'Give access back')}
+            </DropdownMenuItem>
+          )}
+          {/* In this workspace only; an owner stops being one first. */}
+          {canEdit && user.status !== 'suspended' && user.tenantId === (me?.tenant_id ?? user.tenantId)
+            && user.id !== me?.id && !(owners.data ?? []).includes(user.id) && (
+            <DropdownMenuItem onClick={() => suspend(user)}>
+              {t('users.rowActions.suspend', 'Suspend')}
+            </DropdownMenuItem>
+          )}
+          {/* The whole account, in every workspace: off is for whoever runs the installation, and what they switched off they switch on. */}
+          {canEdit && (me?.tenant_id === 0 || (user.accountStatus === 'inactive' && !user.switchedOffByInstallation)) && (
             <DropdownMenuItem onClick={() => handleToggleAccountStatus(user)}>
               {user.accountStatus === 'inactive'
                 ? t('users.rowActions.reactivate', 'Reactivate')
@@ -499,6 +524,7 @@ export default function UsersPage() {
       value={statusFilter}
       options={[
         { value: 'active', label: t('users.filter.status.active', 'Active') },
+        { value: 'suspended', label: t('users.filter.status.suspended', 'Suspended') },
         { value: 'inactive', label: t('users.filter.status.inactive', 'Deactivated') },
         { value: 'all', label: t('users.filter.status.all', 'All') },
       ]}
@@ -534,6 +560,8 @@ export default function UsersPage() {
             label:
               statusFilter === 'inactive'
                 ? t('users.filter.status.inactive', 'Deactivated')
+                : statusFilter === 'suspended'
+                ? t('users.filter.status.suspended', 'Suspended')
                 : t('users.filter.status.all', 'All'),
             onRemove: () => changeFilter(setStatusFilter)('active'),
           },
@@ -608,7 +636,7 @@ export default function UsersPage() {
               getRowId={rowKey}
               onRowClick={openRecord}
               selection={
-                canEdit || canRequireTwoStep
+                statusFilter !== 'suspended' && (canEdit || canRequireTwoStep)
                   ? {
                       selected: new Set(chosen.map(rowKey)),
                       onSelectedChange: setSelected,
@@ -708,7 +736,7 @@ export default function UsersPage() {
         </TabsContent>
 
         <TabsContent value="invitations" className="mt-6">
-          <InvitationsPanel inviteOpen={isInviteOpen} onInviteOpenChange={setIsInviteOpen} inviteEmail={inviteEmail} />
+          <InvitationsPanel inviteOpen={isInviteOpen} onInviteOpenChange={setIsInviteOpen} inviteEmail={inviteEmail} leftOut={leftOut} />
         </TabsContent>
       </Tabs>
 
@@ -804,6 +832,7 @@ export default function UsersPage() {
           />
         </>
       )}
+      {suspendDialog}
     </div>
   );
 }

@@ -15,6 +15,7 @@ use Whity\Core\Document\Issuing\DocumentIssuing;
 use Whity\Core\Document\Issuing\IssueRequest;
 use Whity\Core\Document\Embed\DocumentEmbedRegistry;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
+use Whity\Core\Document\Fields\TodayFieldProvider;
 use Whity\Core\Document\Print\DocumentPublishCheck;
 use Whity\Core\Document\Print\LabelCsv;
 use Whity\Core\Document\Print\LetterheadLogo;
@@ -107,7 +108,7 @@ final class DocumentPublishingApiHandler
         ?EntitlementService $entitlements = null,
     ) {
         $this->savedBlocks = $savedBlocks !== null
-            ? new SavedBlockExpander($savedBlocks, $documentBlocks !== null ? new PluginBlockPrinter($documentBlocks) : null)
+            ? new SavedBlockExpander($savedBlocks, $documentBlocks !== null ? new PluginBlockPrinter($documentBlocks) : null, $files?->contents())
             : null;
         $this->print = new SourceDocumentPrinter($fields, $embeds, $settings, $files, $printLabels, $logo, $themes, $workspace, $entitlements);
         $this->issuing = $issuing ?? ($issuer !== null
@@ -202,7 +203,7 @@ final class DocumentPublishingApiHandler
         // never resolves again, so a theme changed later reaches it only when
         // a person publishes it again.
         $theme = $this->print->theme($tenantId, $row['theme'] ?? null, (string) $row['kind']);
-        $version = $this->versions->publish((int) $row['id'], $tenantId, $base, $callerId, $theme, $this->freeze($tenantId, (string) ($row['lang'] ?? 'en'), $callerId));
+        $version = $this->versions->publish((int) $row['id'], $tenantId, $base, $callerId, $theme, $this->freeze($tenantId, (string) ($row['lang'] ?? 'en'), $callerId, (int) $row['id']));
         if ($version === null) {
             return Response::error('The document changed since it was checked', 409);
         }
@@ -223,7 +224,7 @@ final class DocumentPublishingApiHandler
         }
         $theme = $this->print->theme($tenantId, $row['theme'] ?? null, (string) $row['kind']);
 
-        return $this->versions->publish((int) $row['id'], $tenantId, (int) $row['draft_version'], $callerId, $theme, $this->freeze($tenantId, (string) ($row['lang'] ?? 'en'), $callerId));
+        return $this->versions->publish((int) $row['id'], $tenantId, (int) $row['draft_version'], $callerId, $theme, $this->freeze($tenantId, (string) ($row['lang'] ?? 'en'), $callerId, (int) $row['id']));
     }
 
     /** @param array<string, string> $params */
@@ -284,6 +285,9 @@ final class DocumentPublishingApiHandler
             return Response::error('Record not found', 404);
         }
 
+        // The day as the PDF will say it (WHIT-1855).
+        $resolved['values'] = TodayFieldProvider::valuesOnPaper($resolved['values'], (string) $row['lang']);
+
         return Response::json(['data' => $resolved]);
     }
 
@@ -330,7 +334,7 @@ final class DocumentPublishingApiHandler
 
         $version = null;
         if ($draft) {
-            $doc = ['title' => (string) $row['title'], 'page' => $row['page'], 'blocks' => $this->current($tenantId, $row['blocks'], (string) ($row['lang'] ?? 'en'), $callerId), 'version' => null];
+            $doc = ['title' => (string) $row['title'], 'page' => $row['page'], 'blocks' => $this->current($tenantId, $row['blocks'], (string) ($row['lang'] ?? 'en'), $callerId, (int) $row['id']), 'version' => null];
         } else {
             $published = $row['published_version'] !== null
                 ? $this->versions->find((int) $row['id'], $tenantId, (int) $row['published_version'])
@@ -388,7 +392,7 @@ final class DocumentPublishingApiHandler
             ], 201);
         }
 
-        $printer = $this->print->printer($tenantId, $callerId, $hasPermission, (int) $row['id'], $values, $type);
+        $printer = $this->print->printer($tenantId, $callerId, $hasPermission, (int) $row['id'], $values, $type, (string) $row['lang']);
 
         // E.27: refuse rather than print a document with a required field missing.
         $missing = $printer->missingRequired($doc['blocks']);
@@ -475,7 +479,7 @@ final class DocumentPublishingApiHandler
 
         $body = JsonBody::parsed($request);
         if (($body['draft'] ?? false) === true) {
-            $doc = ['page' => $row['page'], 'blocks' => $this->current($tenantId, $row['blocks'], (string) ($row['lang'] ?? 'en'), $callerId), 'own_fields' => $row['own_fields'] ?? []];
+            $doc = ['page' => $row['page'], 'blocks' => $this->current($tenantId, $row['blocks'], (string) ($row['lang'] ?? 'en'), $callerId, (int) $row['id']), 'own_fields' => $row['own_fields'] ?? []];
             $theme = $this->print->theme($tenantId, $row['theme'] ?? null, (string) $row['kind']);
         } else {
             $published = $row['published_version'] !== null
@@ -525,6 +529,10 @@ final class DocumentPublishingApiHandler
                 return Response::error($parsed, 422);
             }
             foreach ($parsed as $values) {
+                if (isset($values['today'])) {
+                    // The file's own date, as it is written there.
+                    $values += array_fill_keys(TodayFieldProvider::IN_LANGUAGE, $values['today']);
+                }
                 $rows[] = $values + ($shared['values'] ?? []);
             }
         } else {
@@ -535,7 +543,7 @@ final class DocumentPublishingApiHandler
         $labels = [];
         $missing = [];
         foreach ($rows as $n => $values) {
-            $printer = $this->print->printer($tenantId, $callerId, $hasPermission, $sourceId, $values, $type);
+            $printer = $this->print->printer($tenantId, $callerId, $hasPermission, $sourceId, $values, $type, (string) $row['lang']);
             $gaps = $printer->missingRequired($doc['blocks']);
             if ($gaps !== []) {
                 $missing[] = ['label' => $n + 1, 'fields' => $gaps];
@@ -600,11 +608,11 @@ final class DocumentPublishingApiHandler
      *
      * @return list<mixed>
      */
-    private function current(int $tenantId, mixed $blocks, string $lang = 'en', ?int $callerId = null): array
+    private function current(int $tenantId, mixed $blocks, string $lang, ?int $callerId, int $sourceId): array
     {
         $blocks = is_array($blocks) ? array_values($blocks) : [];
 
-        return $this->savedBlocks?->expand($tenantId, $blocks, $lang, $callerId) ?? $blocks;
+        return $this->savedBlocks?->expand($tenantId, $blocks, $lang, $callerId, $sourceId) ?? $blocks;
     }
 
     /**
@@ -613,11 +621,11 @@ final class DocumentPublishingApiHandler
      *
      * @return (callable(list<mixed>): list<mixed>)|null
      */
-    private function freeze(int $tenantId, string $lang, ?int $callerId = null): ?callable
+    private function freeze(int $tenantId, string $lang, ?int $callerId, int $sourceId): ?callable
     {
         $expander = $this->savedBlocks;
 
-        return $expander !== null ? static fn (array $blocks): array => $expander->expand($tenantId, $blocks, $lang, $callerId) : null;
+        return $expander !== null ? static fn (array $blocks): array => $expander->expand($tenantId, $blocks, $lang, $callerId, $sourceId) : null;
     }
 
     /**
@@ -627,7 +635,7 @@ final class DocumentPublishingApiHandler
     private function blockers(int $tenantId, int $callerId, array $row): array
     {
         // Checked as it would publish: synced saved blocks as their blocks (E.38).
-        $blocks = $this->current($tenantId, $row['blocks'] ?? [], (string) ($row['lang'] ?? 'en'), $callerId);
+        $blocks = $this->current($tenantId, $row['blocks'] ?? [], (string) ($row['lang'] ?? 'en'), $callerId, (int) $row['id']);
         $row['blocks'] = $blocks;
         $type = $row['record_type'] !== null ? (string) $row['record_type'] : null;
         $blockers = DocumentPublishCheck::blockers(
@@ -703,7 +711,7 @@ final class DocumentPublishingApiHandler
             return null;
         }
         $type = $row['record_type'] !== null ? (string) $row['record_type'] : null;
-        $printer = $this->print->printer($tenantId, $callerId, $this->permissions($callerId, $tenantId), (int) $row['id'], [], $type);
+        $printer = $this->print->printer($tenantId, $callerId, $this->permissions($callerId, $tenantId), (int) $row['id'], [], $type, (string) $row['lang']);
         if ($row['kind'] === 'label') {
             $payload = ['labels' => [$printer->labelContent($blocks)], 'title' => (string) $row['title']];
         } else {

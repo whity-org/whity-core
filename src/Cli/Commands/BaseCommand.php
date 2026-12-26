@@ -321,7 +321,10 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         // Messages (ADR 0016): open conversations assigned to the person.
         $inboxSourceRegistry->registerCoreSource(
             \Whity\Core\Messaging\MessagesInboxSource::KEY,
-            new \Whity\Core\Messaging\MessagesInboxSource(new \Whity\Core\Messaging\ConversationRepository($db->getPdo()))
+            new \Whity\Core\Messaging\MessagesInboxSource(
+                new \Whity\Core\Messaging\ConversationRepository($db->getPdo()),
+                static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+            )
         );
         \Whity\register_service(\Whity\Core\Inbox\InboxSourceRegistry::class, $inboxSourceRegistry);
 
@@ -422,7 +425,7 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         $documentFieldRegistry = new \Whity\Core\Document\Fields\DocumentFieldRegistry();
         $documentFieldRegistry->add(new \Whity\Core\Document\Fields\IssuedDocumentFieldProvider($embedDocuments, $embedVisibility));
         $documentFieldRegistry->add(new \Whity\Core\Document\Fields\CompanyFieldProvider($settingsService));
-        $documentFieldRegistry->add(new \Whity\Core\Document\Fields\TodayFieldProvider());
+        $documentFieldRegistry->add(new \Whity\Core\Document\Fields\TodayFieldProvider(new \Whity\Core\Document\Fields\FieldLabels(null, new \Whity\Core\i18n\WorkspaceCountry($settingsService))));
         $documentFieldRegistry->add(new \Whity\Core\Document\Fields\IssuedDocumentNumberFieldProvider());
         $documentFieldRegistry->add(new \Whity\Core\Document\Fields\RouteValueFieldProvider($db->getPdo()));
         $documentFieldRegistry->add(new \Whity\Core\Document\Fields\RouteApprovalFieldProvider($db->getPdo()));

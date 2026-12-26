@@ -15,6 +15,10 @@ use Whity\Core\Document\Routing\RouteRepository;
 use Whity\Core\Document\Routing\RouteStepKind;
 use Whity\Core\Document\Routing\RouteStepRepository;
 use Whity\Core\Document\Routing\RouteVerdict;
+use Whity\Core\Document\RouteTemplate\GuidedReview;
+use Whity\Core\Document\RouteTemplate\RouteCertificateRepository;
+use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
+use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 
@@ -59,6 +63,7 @@ final class SubmissionProgress
         private readonly SettingsService $settings,
         // WHIT-921: what the route's finalise step did, if it has one.
         private readonly ?RouteFinalisationRepository $finalisations = null,
+        private readonly ?UsualAnswerTime $usual = null,
     ) {
     }
 
@@ -67,7 +72,8 @@ final class SubmissionProgress
      *
      * @return array{state: string, stages: list<array<string, mixed>>, notes: list<array<string, mixed>>,
      *               can_resubmit: bool, resume_from: ?string, shows_reviewers: bool,
-     *               final_document: array{status: string, can_open: bool, to_applicant: bool}|null}
+     *               final_document: array{status: string, can_open: bool, to_applicant: bool}|null,
+     *               easy: bool, certificate: array{told_at: string, place: string}|null, usual_answer_days: ?int, longer_than_usual: bool}
      */
     public function forSubmission(int $tenantId, array $submission, ?int $viewerProfileId): array
     {
@@ -85,11 +91,22 @@ final class SubmissionProgress
                 'resume_from' => null,
                 'shows_reviewers' => $showNames,
                 'final_document' => null,
+                'easy' => false,
+                'certificate' => null,
+                'usual_answer_days' => null,
+                'longer_than_usual' => false,
             ];
         }
 
         $routeId = (int) $route['id'];
+        // WHIT-1866: approved, and not told yet because the certificate has to be signed.
+        $certificate = (new RouteCertificateRepository($this->db))->find($tenantId, $routeId);
+        $untold = $certificate !== null && $certificate['told_at'] === null;
         $steps = $this->steps->listForRoute($routeId, $tenantId);
+        // WHIT-1867: read on the applicant's own easy page, where nobody is ever named.
+        $easy = (new GuidedReview(new RouteTemplateRepository($this->db)))
+            ->appliesTo($tenantId, $route, $steps, (new RouteEdgeRepository($this->db))->listForRoute($routeId, $tenantId));
+        $showNames = $showNames && !$easy;
         $trail = $this->events->listForRoute($routeId, $tenantId);
         $items = $this->recipients->listForRoute($routeId, $tenantId);
         // WHIT-1714: the notes written for the applicant before the office moved
@@ -113,14 +130,31 @@ final class SubmissionProgress
         $openAuthorItem = null;
         $reached = [];
         $openAt = [];
+        // WHIT-1873: when it came to each stage, and when each was last acted on.
+        $cameTo = [];
+        $actedAt = [];
+        // WHIT-1856: a stage it was taken back from was never dealt with there.
+        $takenBack = [];
+        foreach ($trail as $event) {
+            if ($event['action'] === RouteAction::TAKEN_BACK) {
+                $takenBack[(int) $event['id']] = true;
+            }
+        }
         foreach ($items as $item) {
+            if ($item['closed_by_event_id'] !== null && isset($takenBack[(int) $item['closed_by_event_id']])) {
+                continue;
+            }
             if ($item['role'] === RouteRecipientRepository::ROLE_AUTHOR) {
-                if ($item['closed_by_event_id'] === null) {
+                // The viewer's own, when somebody else was given it too (WHIT-2132).
+                if ($item['closed_by_event_id'] === null && ($openAuthorItem === null || $openAuthorItem['profile_id'] !== $viewerProfileId)) {
                     $openAuthorItem = $item;
                 }
                 continue;
             }
             $reached[(int) $item['step_id']] = true;
+            $arrived = (string) $item['created_at'];
+            // A stage can be reached again after changes: the latest visit counts.
+            $cameTo[(int) $item['step_id']] = max($cameTo[(int) $item['step_id']] ?? $arrived, $arrived);
             if ($item['closed_by_event_id'] === null) {
                 $openAt[(int) $item['step_id']] = true;
             }
@@ -155,6 +189,11 @@ final class SubmissionProgress
             if (!$acted) {
                 continue;
             }
+            if ($untold && $event['verdict'] === RouteVerdict::APPROVED) {
+                $openAt[$stepId] = true;
+                continue;
+            }
+            $actedAt[$stepId] = (string) $event['occurred_at'];
             if ($event['verdict'] !== null) {
                 $outcomeAt[$stepId] = (string) $event['verdict'];
                 if ($event['verdict'] === RouteVerdict::REJECTED) {
@@ -177,7 +216,7 @@ final class SubmissionProgress
         }
         $names = $showNames ? $this->names($tenantId, $actorIds) : [];
 
-        $finalisation = $this->finalisations?->findForRoute($tenantId, $routeId);
+        $finalisation = $untold ? null : $this->finalisations?->findForRoute($tenantId, $routeId);
         $finalDocument = null;
         if ($finalisation !== null && $finalisation['step_id'] !== null) {
             $toApplicant = $this->applicantGetsFinalDocument($tenantId, (int) $submission['form_id']);
@@ -203,12 +242,13 @@ final class SubmissionProgress
                     'position' => (int) $step['position'],
                     'label' => is_string($step['label'] ?? null) && $step['label'] !== '' ? (string) $step['label'] : null,
                     'kind' => RouteStepKind::FINALISE,
-                    'status' => match ($finalDocument['status'] ?? null) {
+                    'status' => $certificate !== null && !$untold ? self::STAGE_DONE : match ($finalDocument['status'] ?? null) {
                         'ready' => self::STAGE_DONE,
                         'waiting', 'failed' => self::STAGE_CURRENT,
                         default => self::STAGE_WAITING,
                     },
                     'outcome' => null,
+                    'since' => null,
                 ];
                 continue;
             }
@@ -226,6 +266,12 @@ final class SubmissionProgress
                 'label' => is_string($step['label'] ?? null) && $step['label'] !== '' ? (string) $step['label'] : null,
                 'status' => $status,
                 'outcome' => $outcomeAt[$stepId] ?? null,
+                // WHIT-1873: since when it waits here, or when this stage was done.
+                'since' => match ($status) {
+                    self::STAGE_WAITING => null,
+                    self::STAGE_CURRENT => $cameTo[$stepId] ?? null,
+                    default => $actedAt[$stepId] ?? null,
+                },
             ];
             if ($showNames) {
                 $stage['reviewers'] = array_values(array_filter(array_map(
@@ -238,7 +284,8 @@ final class SubmissionProgress
 
         $notes = [];
         foreach ($noted as $event) {
-            if (!DbBool::of($event['to_author'] ?? false) || $event['note'] === null) {
+            // Why it was given to somebody else is for the administrators (WHIT-2132).
+            if (!DbBool::of($event['to_author'] ?? false) || $event['action'] === RouteAction::HANDED_ON || $event['note'] === null || ($untold && $event['verdict'] === RouteVerdict::APPROVED)) {
                 continue;
             }
             $stepId = $event['step_id'];
@@ -272,10 +319,53 @@ final class SubmissionProgress
             'resume_from' => $openAuthorItem !== null ? $resumeFrom : null,
             'shows_reviewers' => $showNames,
             'final_document' => $finalDocument,
+            'easy' => $easy,
+            // Signed by hand: where to collect it, once somebody said it is ready.
+            'certificate' => $certificate !== null && $certificate['told_at'] !== null
+                ? ['told_at' => $certificate['told_at'], 'place' => (string) $certificate['place']]
+                : null,
+            // WHIT-1970: what the office says an answer usually takes, in working days.
+            'usual_answer_days' => $this->usualAnswerDays($tenantId, (int) $submission['form_id']),
+            // Once it is, saying what is usual would be false to the person still waiting.
+            'longer_than_usual' => $state === 'in progress'
+                && ($this->usual ?? new UsualAnswerTime($this->db, $this->settings))->longer($tenantId, [(int) $submission['id']]) !== [],
         ];
     }
 
+    /**
+     * Which of these are on a route with easy review on, so a list opens their
+     * own page (WHIT-1867).
+     *
+     * @param list<int> $submissionIds
+     * @return array<int, true>
+     */
+    public function easyOnes(int $tenantId, array $submissionIds): array
+    {
+        if ($submissionIds === []) {
+            return [];
+        }
+        $marks = implode(', ', array_fill(0, count($submissionIds), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT DISTINCT r.subject_id FROM document_routes r
+               JOIN document_route_templates t ON t.id = r.template_id AND t.tenant_id = r.tenant_id
+              WHERE r.tenant_id = ? AND r.subject_type = ? AND r.superseded_by_route_id IS NULL
+                AND t.guided_review = TRUE AND r.subject_id IN ({$marks})"
+        );
+        $stmt->execute([$tenantId, FormSubmissionRouteSubject::TYPE, ...$submissionIds]);
+
+        return array_fill_keys(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)), true);
+    }
+
     /** WHIT-921: whether the form lets the person who sent it open its final document. */
+    private function usualAnswerDays(int $tenantId, int $formId): ?int
+    {
+        $stmt = $this->db->prepare('SELECT usual_answer_days FROM forms WHERE id = :id AND tenant_id = :tenant_id');
+        $stmt->execute([':id' => $formId, ':tenant_id' => $tenantId]);
+        $value = $stmt->fetchColumn();
+
+        return $value === false || $value === null ? null : (int) $value;
+    }
+
     private function applicantGetsFinalDocument(int $tenantId, int $formId): bool
     {
         $stmt = $this->db->prepare(

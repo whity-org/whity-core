@@ -158,6 +158,7 @@ final class TenantOwnedTables
         'calendar_plan_steps' => '372_create_calendar_plans.php',
         'calendar_plan_templates' => '372_create_calendar_plans.php',
         // Design 3.5: each person's own calendar view choices (CV.2, CV.4).
+        'calendar_outside_syncs' => '504_create_calendar_outside_syncs.php',
         'calendar_view_preferences' => '278_create_calendar_view_preferences.php',
         'calendar_event_people' => '284_extend_calendar_events.php',
         // Shared calendars (WHIT-1565, design section 49). Every query binds tenant_id.
@@ -365,6 +366,7 @@ final class TenantOwnedTables
         'plugin_core_grants' => '325_create_plugin_core_grants.php',
         // WHIT-1592: who a plugin's jobs act as, per workspace and plugin role.
         'plugin_actors' => '433_create_plugin_actors.php',
+        'plugin_document_readers' => '513_create_plugin_document_readers.php',
         // WHIT-838: a plugin's secrets, per workspace (migration 187).
         'plugin_secrets' => '187_create_plugin_secrets.php',
 
@@ -430,6 +432,9 @@ final class TenantOwnedTables
         // WHIT-1712: opinions asked for at a route step, and their notes.
         'route_opinions'             => '465_create_route_opinions.php',
         'route_opinion_notes'        => '465_create_route_opinions.php',
+        // WHIT-1862: what a person writes beside the answers while they review.
+        'review_notes'               => '489_create_review_notes.php',
+        'route_certificates'         => '490_create_route_certificates.php',
         // WHIT-922: signatures, saved drawn signatures and signing confirmations.
         'route_signatures'           => '232_add_route_signatures.php',
         'saved_signatures'           => '232_add_route_signatures.php',
@@ -706,6 +711,9 @@ final class TenantOwnedTables
         // `form_drafts` (migration 210) — one person's unsent answers. Every statement
         // binds the tenant and the profile.
         'form_drafts' => '210_create_form_drafts.php',
+        // `form_submission_changes` (migration 511) — changes to a returned submission that its
+        // sender has not sent yet. Every statement binds the tenant.
+        'form_submission_changes' => '511_create_form_submission_changes.php',
         // `form_draft_reminders` (migration 476) — who was reminded about a form they did
         // not finish. The scheduled run and the email's stop link are marked; the rest bind the tenant.
         'form_draft_reminders' => '476_create_form_draft_reminders.php',
@@ -888,6 +896,7 @@ final class TenantOwnedTables
         'external_links' => '425_create_external_links.php',
         'connection_sync_jobs' => '426_create_connection_sync.php',
         'connection_sync_log' => '426_create_connection_sync.php',
+        'connection_sync_sending' => '502_create_connection_sync_sending.php',
         // A vendor's place on a platform and its applications (WHIT-1519, design
         // section 45 §4). Its own `tenant_id`, and the `platform_id` the
         // platform's owner reads it by: see PlatformSharedTables.

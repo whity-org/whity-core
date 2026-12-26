@@ -26,6 +26,7 @@ import { UserText } from '@/components/ui/user-text';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { NobodyCanApprove } from '@/components/inventory/nobody-can-approve';
 import { OperationStatus } from '@/components/inventory/operation-status';
+import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { RecordWasteDialog } from '@/components/inventory/record-waste-dialog';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
@@ -41,6 +42,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import {
   INVENTORY_READ,
+  PURCHASES_READ,
   STOCK_ADJUST,
   inventoryApi,
   nameIn,
@@ -75,6 +77,8 @@ export default function WasteAndAdjustmentsPage() {
   const toast = useToast();
   const { has, loading: accessLoading } = useCapabilities();
   const canAdjust = has(STOCK_ADJUST);
+  // What stock is worth comes with the purchases; without them those figures are left out.
+  const seesWorth = has(PURCHASES_READ);
   const { reasons, reasonName } = useReasons();
   const workspaceCurrency = useWorkspaceCurrency();
   const [recording, setRecording] = useState(false);
@@ -202,7 +206,7 @@ export default function WasteAndAdjustmentsPage() {
             <div>
               <KpiStrip
               items={[
-                { label: t('inventory.waste.kpiWeek', 'This week, at cost'), value: money(numbers.wasteMinor) },
+                ...(seesWorth ? [{ label: t('inventory.waste.kpiWeek', 'This week, at cost'), value: money(numbers.wasteMinor) }] : []),
                 {
                   label: t('inventory.waste.kpiWaiting', 'Waiting for approval'),
                   value: String(numbers.waiting.length),
@@ -213,15 +217,19 @@ export default function WasteAndAdjustmentsPage() {
                           .join(', ')
                       : undefined,
                 },
-                {
-                  label: t('inventory.waste.kpiMost', 'Most wasted'),
-                  value: numbers.most?.[0] ?? '–',
-                  note: numbers.most ? placeName(numbers.most[1].place) : undefined,
-                },
-                {
-                  label: t('inventory.waste.kpiFound', 'Found in counts'),
-                  value: numbers.found > 0 ? `+${money(numbers.found)}` : money(0),
-                },
+                ...(seesWorth
+                  ? [
+                      {
+                        label: t('inventory.waste.kpiMost', 'Most wasted'),
+                        value: numbers.most?.[0] ?? '–',
+                        note: numbers.most ? placeName(numbers.most[1].place) : undefined,
+                      },
+                      {
+                        label: t('inventory.waste.kpiFound', 'Found in counts'),
+                        value: numbers.found > 0 ? `+${money(numbers.found)}` : money(0),
+                      },
+                    ]
+                  : []),
               ]}
               />
             </div>
@@ -238,8 +246,8 @@ export default function WasteAndAdjustmentsPage() {
 
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
             <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full text-sm" data-testid="waste-rows">
-                <thead className="bg-muted/50 text-xs text-muted-foreground">
+              <table className={`${phoneTable} w-full text-sm`} data-testid="waste-rows">
+                <thead className={`${phoneHead} bg-muted/50 text-xs text-muted-foreground`}>
                   <tr>
                     <th className="px-4 py-3 text-start font-medium">{t('inventory.column.when', 'When')}</th>
                     <th className="px-4 py-3 text-start font-medium">{t('inventory.column.where', 'Where')}</th>
@@ -251,35 +259,39 @@ export default function WasteAndAdjustmentsPage() {
                     <th className="px-4 py-3" />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border">
+                <tbody className={`${phoneBody} divide-y divide-border`}>
                   {rows.map(({ key, operation, line, reason }) => (
-                    <tr key={key} className="h-12 align-top">
-                      <td className="whitespace-nowrap px-4 py-3">{when(operation.done_at ?? operation.created_at)}</td>
-                      <td className="px-4 py-3">{placeName(operation.location_id)}</td>
-                      <td className="px-4 py-3 font-medium">
+                    <tr key={key} className={`${phoneRow} h-12 align-top`}>
+                      <FigureCell label={t('inventory.column.when', 'When')} className="py-3 max-sm:py-0 text-start max-sm:order-1 max-sm:text-end">
+                        <span className="whitespace-nowrap">{when(operation.done_at ?? operation.created_at)}</span>
+                      </FigureCell>
+                      <FigureCell label={t('inventory.column.where', 'Where')} className="py-3 max-sm:py-0 text-start max-sm:order-1 max-sm:text-end">
+                        {placeName(operation.location_id)}
+                      </FigureCell>
+                      <td className={`px-4 py-3 font-medium max-sm:pt-0 ${phoneName}`}>
                         <UserText>{nameIn(line.item_names, line.item_name, language)}</UserText>
                       </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-end">
-                        <bdi dir="ltr" className={`font-mono tabular-nums ${Number(line.change ?? 0) < 0 ? 'text-destructive' : ''}`}>
+                      <FigureCell label={t('inventory.column.change', 'Change')} className="py-3 max-sm:py-0">
+                        <bdi dir="ltr" className={`whitespace-nowrap font-mono tabular-nums ${Number(line.change ?? 0) < 0 ? 'text-destructive' : ''}`}>
                           {Number(line.change ?? 0) > 0 ? '+' : ''}
                           {quantityText(line.change ?? '0')} <span className="text-xs text-muted-foreground">{line.unit}</span>
                         </bdi>
-                      </td>
-                      <td className="px-4 py-3">
+                      </FigureCell>
+                      <FigureCell label={t('inventory.column.reason', 'Reason')} className="py-3 max-sm:py-0 text-start max-sm:text-end">
                         {reasonName(reason)}
                         {(line.note || operation.note) && (
                           <div className="text-xs text-muted-foreground">
                             <UserText>{line.note || operation.note}</UserText>
                           </div>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-end">
+                      </FigureCell>
+                      <FigureCell label={t('inventory.column.value', 'Value')} empty={line.value_minor == null || !line.currency} className="py-3 max-sm:py-0">
                         {line.value_minor != null && line.currency ? <Money minor={line.value_minor} currency={line.currency} /> : <span className="text-muted-foreground">–</span>}
-                      </td>
-                      <td className="px-4 py-3">
+                      </FigureCell>
+                      <FigureCell label={t('inventory.column.by', 'By')} empty={!operation.created_by_name} className="py-3 max-sm:py-0 text-start max-sm:order-1 max-sm:text-end">
                         <UserText>{operation.created_by_name ?? '–'}</UserText>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">
+                      </FigureCell>
+                      <td className="whitespace-nowrap px-4 py-3 max-sm:order-1 max-sm:px-0 max-sm:pb-0 max-sm:pt-1">
                         <OperationStatus operation={operation} short />
                       </td>
                     </tr>
@@ -297,25 +309,27 @@ export default function WasteAndAdjustmentsPage() {
             </div>
 
             <div className="space-y-6">
-              <section className="space-y-2 rounded-lg border border-border p-5" data-testid="waste-chart">
-                <h2 className="font-semibold">{t('inventory.waste.chart', 'Waste this week')}</h2>
-                <p className="text-sm text-muted-foreground">{t('inventory.waste.chartHint', 'At cost, by reason')}</p>
-                {numbers.byReason.size === 0 ? (
-                  <p className="py-6 text-sm text-muted-foreground">{t('inventory.waste.chartNone', 'Nothing wasted this week.')}</p>
-                ) : (
-                  <Chart
-                    type="bar"
-                    data={[...numbers.byReason.entries()].map(([code, minor]) => ({
-                      label: reasonName(code),
-                      value: minor / 10 ** (numbers.currency ? currencyExponent(numbers.currency) : 2),
-                    }))}
-                    xKey="label"
-                    series={[{ key: 'value', label: t('inventory.waste.chartHint', 'At cost, by reason'), color: 1 }]}
-                    height={160}
-                    legend={false}
-                  />
-                )}
-              </section>
+              {seesWorth && (
+                <section className="space-y-2 rounded-lg border border-border p-5" data-testid="waste-chart">
+                  <h2 className="font-semibold">{t('inventory.waste.chart', 'Waste this week')}</h2>
+                  <p className="text-sm text-muted-foreground">{t('inventory.waste.chartHint', 'At cost, by reason')}</p>
+                  {numbers.byReason.size === 0 ? (
+                    <p className="py-6 text-sm text-muted-foreground">{t('inventory.waste.chartNone', 'Nothing wasted this week.')}</p>
+                  ) : (
+                    <Chart
+                      type="bar"
+                      data={[...numbers.byReason.entries()].map(([code, minor]) => ({
+                        label: reasonName(code),
+                        value: minor / 10 ** (numbers.currency ? currencyExponent(numbers.currency) : 2),
+                      }))}
+                      xKey="label"
+                      series={[{ key: 'value', label: t('inventory.waste.chartHint', 'At cost, by reason'), color: 1 }]}
+                      height={160}
+                      legend={false}
+                    />
+                  )}
+                </section>
+              )}
               <section className="space-y-2 rounded-lg border border-border p-5" data-testid="waste-rules">
                 <h2 className="font-semibold">{t('inventory.waste.rules', 'Rules')}</h2>
                 <dl className="divide-y divide-border text-sm">

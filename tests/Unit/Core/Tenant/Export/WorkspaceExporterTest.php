@@ -38,6 +38,7 @@ final class WorkspaceExporterTest extends TestCase
 
     private PDO $pdo;
     private string $root;
+    private string|false $errorLogBefore = false;
     private LocalStorageDriver $storage;
     private ?ExportPackage $package = null;
 
@@ -49,11 +50,16 @@ final class WorkspaceExporterTest extends TestCase
         $this->pdo = FullWorkspaces::emptyDatabase() ?? self::markTestSkipped('The filler rows are for SQLite');
         $this->root = sys_get_temp_dir() . '/export-test-' . bin2hex(random_bytes(6));
         mkdir($this->root, 0700);
+        // The exporter logs each file or plugin it leaves out. On the command
+        // line that goes to STDERR, and Infection stops the whole run at the
+        // first byte there (WHIT-1850).
+        $this->errorLogBefore = ini_set('error_log', $this->root . '/error.log');
         $this->storage = new LocalStorageDriver($this->root . '/storage');
     }
 
     protected function tearDown(): void
     {
+        ini_set('error_log', $this->errorLogBefore === false ? '' : $this->errorLogBefore);
         $this->package?->discard();
         $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($this->root, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
         foreach ($files as $file) {
@@ -133,6 +139,29 @@ final class WorkspaceExporterTest extends TestCase
         self::assertSame([], $files);
     }
 
+    /** What is left of a deleted document or form is not in the copy, and counted; a file in use is. */
+    public function testAFileOfADeletedDocumentOrFormIsLeftOutAndCounted(): void
+    {
+        $this->fill(self::OURS, self::READABLE);
+        $insert = $this->pdo->prepare("INSERT INTO stored_files (id, tenant_id, kind, storage_key, content_type, byte_size, filename) VALUES (?, ?, ?, ?, 'application/pdf', 5, ?)");
+        foreach (['document_source', 'form_upload', 'document_source'] as $i => $kind) {
+            $key = 'tenants/' . self::OURS . "/files/more-{$i}.pdf";
+            $this->storage->put($key, "MORE-{$i}");
+            $insert->execute([101 + $i, self::OURS, $kind, $key, "more-{$i}.pdf"]);
+        }
+        $this->pdo->exec('UPDATE acc_invoices SET receipt_stored_file_id = 103');
+        $this->export();
+
+        $all = implode("\n", [...array_keys($this->zip), ...$this->zip]);
+        self::assertStringNotContainsString('MORE-0', $all);
+        self::assertStringNotContainsString('more-0', $all);
+        self::assertStringNotContainsString('MORE-1', $all);
+        self::assertStringNotContainsString('more-1', $all);
+        self::assertSame('MORE-2', $this->zip['files/103 more-2.pdf'], 'a receipt still points at it');
+        self::assertCount(2, $this->lines('data/stored_files.jsonl'));
+        self::assertSame(2, json_decode($this->zip['manifest.json'], true)['left_out']['stored_files']);
+    }
+
     /** Only how many messages there are. Not what was reported, and not the words or files of a message taken back, which stay 30 days (WHIT-1744). */
     public function testNothingOfAPrivateChatIsInACopy(): void
     {
@@ -179,12 +208,86 @@ final class WorkspaceExporterTest extends TestCase
         $this->fill(self::OURS, self::READABLE);
         $this->storage->put('tenants/' . self::OURS . '/files/a.pdf', 'NOT WHAT WAS STORED');
         $this->assertFileIsMissing();
+        self::assertStringContainsString('[workspace-export] a stored file is not what was stored', $this->logged());
         $this->storage->delete('tenants/' . self::OURS . '/files/a.pdf');
         $this->assertFileIsMissing();
         // A row that points into another workspace gets nothing from there.
         $this->storage->put('tenants/' . self::THEIRS . '/files/a.pdf', 'FILE');
         $this->pdo->exec("UPDATE stored_files SET storage_key = 'tenants/" . self::THEIRS . "/files/a.pdf'");
         $this->assertFileIsMissing();
+    }
+
+    /** The checksum fits, so the workspace in the key is all that keeps it out. */
+    public function testAFileOfAnotherWorkspaceIsNeverCopiedEvenWhenTheChecksumMatches(): void
+    {
+        $this->fill(self::OURS, self::READABLE);
+        $theirs = 'tenants/' . self::THEIRS . '/files/a.pdf';
+        $this->storage->put($theirs, 'FILE of THEIRS');
+        $this->pdo->prepare('UPDATE stored_files SET storage_key = ?, checksum_sha256 = ?')->execute([$theirs, hash('sha256', 'FILE of THEIRS')]);
+        $result = $this->export();
+
+        self::assertCount(1, $result->missingFiles);
+        self::assertStringNotContainsString('FILE of THEIRS', implode($this->zip));
+        self::assertStringContainsString('[workspace-export] The file is not under this workspace', $this->logged());
+    }
+
+    public function testTheListOfFilesSaysWhatEachOneIs(): void
+    {
+        $this->fill(self::OURS, self::READABLE);
+        $this->storage->put('tenants/' . self::OURS . '/branding/logo.png', 'OUR-LOGO');
+        $id = self::OURS;
+        $issued = "documents/{$id} W{$id}-documents-number.pdf";
+
+        self::assertSame(2, $this->export()->files);
+        self::assertSame("FILE of W{$id}", $this->zip[$issued]);
+        self::assertSame([
+            ['path', 'stored_file_id', 'kind', 'name', 'type', 'state', 'sha256'],
+            [$issued, (string) $id, "W{$id}-stored_files-kind", "W{$id}-stored_files-filename", "W{$id}-stored_files-content_type", 'ok', hash('sha256', "FILE of W{$id}")],
+            ['files/branding/logo.png', '', 'branding', 'logo.png', '', 'ok', hash('sha256', 'OUR-LOGO')],
+        ], $this->sheet('files/list.csv'));
+
+        // A file no document was made into keeps its own name.
+        $this->pdo->exec('DELETE FROM document_artifacts');
+        $this->pdo->exec("UPDATE stored_files SET filename = 'price:list.pdf'");
+        $this->export();
+        self::assertArrayHasKey("files/{$id} price list.pdf", $this->zip);
+    }
+
+    public function testATableOpensInASpreadsheet(): void
+    {
+        $this->fill(self::OURS, self::READABLE);
+        $this->fill(self::THEIRS, self::READABLE);
+        $this->pdo->exec("UPDATE contacts SET name = '=1+1', is_customer = 1, archived_at = NULL");
+        $insert = $this->pdo->prepare("INSERT INTO contacts (id, tenant_id, name, kind) VALUES (?, ?, ?, 'person')");
+        for ($i = 1; $i <= 600; $i++) {
+            $insert->execute([$i, self::OURS, 'contact ' . $i]);
+        }
+        $this->export();
+
+        $rows = $this->sheet('tables/Contacts.csv');
+        self::assertSame(['Contact', 'Name', 'Kind (person or company)', 'Customer'], array_slice($rows[0], 0, 4));
+        self::assertNotContains('Deleted', $rows[0]);
+        $rows = array_column(array_slice($rows, 1), null, 0);
+        self::assertCount(601, $rows, 'Every contact of ours once, over more than one page.');
+        self::assertSame(["'=1+1", 'true', 'false'], [$rows[self::OURS][1], $rows[self::OURS][3], $rows[self::OURS][14]]);
+        self::assertSame('contact 600', $rows[600][1]);
+
+        // Nothing to show is no sheet at all.
+        $this->pdo->exec('DELETE FROM contacts');
+        $this->export();
+        self::assertArrayNotHasKey('tables/Contacts.csv', $this->zip);
+    }
+
+    public function testALongExportIsSeenToBeAlive(): void
+    {
+        $this->fill(self::OURS, self::READABLE);
+        $calls = 0;
+        $this->export([new ExportPlugin('Silent', 'silent', null)], function () use (&$calls): void {
+            self::assertFalse($this->pdo->inTransaction(), 'That transaction only reads.');
+            $calls++;
+        });
+
+        self::assertGreaterThan(5, $calls);
     }
 
     public function testEachPluginHasItsOwnFolderAndAFailureIsNamed(): void
@@ -205,10 +308,20 @@ final class WorkspaceExporterTest extends TestCase
             new ExportPlugin('Broken', 'broken', $bad),
             new ExportPlugin('Climber', 'climber', $climbs),
             new ExportPlugin('Silent', 'silent', null),
+            new ExportPlugin('Last', 'last', self::part(static fn (int $tenantId, ExportWriter $export) => $export->file('note.txt', 'still here'))),
         ]);
 
+        self::assertSame('still here', $this->zip['plugins/last/note.txt']);
+        $manifest = json_decode($this->zip['manifest.json'], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(1, $manifest['format']);
+        self::assertFalse($manifest['complete']);
+        self::assertSame(['files' => [], 'plugins' => ['Broken', 'Climber', 'Silent']], $manifest['missing']);
+        self::assertSame(2, $manifest['records']['plugins/orders/orders.jsonl']);
+        self::assertSame(1, $manifest['records']['data/workspace.jsonl']);
+        self::assertStringContainsString('- Orders: أرقام البطاقات', $this->zip['README.txt']);
         self::assertFalse($result->isComplete());
         self::assertSame(['Broken', 'Climber', 'Silent'], $result->missingPlugins);
+        self::assertStringContainsString('[workspace-export] Broken failed: no', $this->logged());
         self::assertSame("{\"id\":1,\"for\":9000001}\n{\"id\":2,\"for\":9000001}\n", $this->zip['plugins/orders/orders.jsonl']);
         self::assertArrayNotHasKey('plugins/broken/half.txt', $this->zip);
         self::assertStringContainsString('THIS COPY IS NOT COMPLETE', $this->zip['README.txt']);
@@ -226,6 +339,11 @@ final class WorkspaceExporterTest extends TestCase
         $this->export();
 
         self::assertCount(1101, array_unique(array_column($this->lines('data/tags.jsonl'), 'name')));
+    }
+
+    private function logged(): string
+    {
+        return (string) file_get_contents($this->root . '/error.log');
     }
 
     private function assertFileIsMissing(): void
@@ -247,12 +365,24 @@ final class WorkspaceExporterTest extends TestCase
         ], $values));
     }
 
+    /** @return list<list<string>> */
+    private function sheet(string $path): array
+    {
+        self::assertArrayHasKey($path, $this->zip);
+        self::assertStringStartsWith("\xEF\xBB\xBF", $this->zip[$path], 'Without the mark, Excel reads Arabic as another alphabet.');
+
+        return array_map(
+            static fn (string $line): array => array_map(strval(...), str_getcsv($line, ',', '"', '')),
+            explode("\r\n", rtrim(substr($this->zip[$path], 3), "\r\n")),
+        );
+    }
+
     /** @param list<ExportPlugin> $plugins */
-    private function export(array $plugins = []): ExportResult
+    private function export(array $plugins = [], ?\Closure $stillWorking = null): ExportResult
     {
         $this->package?->discard();
         $this->package = new ExportPackage($this->root);
-        $result = (new WorkspaceExporter($this->pdo, $this->storage))->write(self::OURS, $this->package, $plugins, 'en');
+        $result = (new WorkspaceExporter($this->pdo, $this->storage, $stillWorking))->write(self::OURS, $this->package, $plugins, 'en');
         $zip = new ZipArchive();
         self::assertTrue($zip->open($this->package->pack()));
         $this->zip = [];

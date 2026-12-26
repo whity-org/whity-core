@@ -13,6 +13,7 @@
  */
 
 import { useState } from 'react';
+import { AddFirstContact } from '@/components/contacts/add-first-contact';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -131,7 +132,13 @@ export function OrderForm({ order, currency: workspaceCurrency, customerId, deal
             </SelectContent>
           </Select>
           {customers.data !== null && customerList.length === 0 && (
-            <p className="text-sm text-muted-foreground">{t('sales.form.noCustomers', 'No customers yet: add one in Contacts first.')}</p>
+            <AddFirstContact
+              as="customer"
+              onAdded={async (contact) => {
+                await customers.refetchSilent();
+                setCustomer(String(contact.id));
+              }}
+            />
           )}
         </div>
         {has('inventory:read') && (

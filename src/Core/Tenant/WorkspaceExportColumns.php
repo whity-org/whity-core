@@ -46,10 +46,10 @@ final class WorkspaceExportColumns
         'acc_tax_codes' => 'id code name names pack direction rate_bp treatment category account_id return_box einvoice_category valid_from valid_to is_seeded '
             . 'owner_plugin archived_at created_at',
         'agent_actions' => 'id agent_principal_id on_behalf_of_profile_id proposal_id tool summary permissions undo_window_seconds undoable_until status '
-            . 'undone_by_profile_id undone_at created_at',
+            . 'undone_by_profile_id undone_at created_at emptied_at covered_fields',
         'agent_assignments' => 'id agent_id profile_id grant_modes revoked_at updated_by_profile_id created_at updated_at last_active_at',
         'agent_proposals' => 'id agent_principal_id on_behalf_of_profile_id tool scope permissions summary undo_window_seconds status decided_by_profile_id decided_at '
-            . 'expires_at created_at decline_reason',
+            . 'expires_at created_at decline_reason emptied_at covered_fields',
         'agents' => 'id slug name name_ar role role_ar instructions instructions_ar tone language toolsets grant_template preset_key preset_version status '
             . 'created_by_profile_id updated_by_profile_id created_at updated_at paused_at paused_by_profile_id may_read features notify_by_email',
         'ai_usage' => 'id provider model key_source purpose agent_id profile_id input_tokens output_tokens cache_read_tokens cache_write_tokens created_at',
@@ -114,7 +114,7 @@ final class WorkspaceExportColumns
         'connections' => 'id profile_id provider plugin name status auth_kind scopes account_id account_label last_error attention_since last_sync_at disconnected_at '
             . 'created_at updated_at',
         'contacts' => 'id is_customer is_supplier name contact_person email mobile phone tax_number payment_terms address notes profile_id created_by_profile_id '
-            . 'archived_at created_at updated_at kind company_id job_title website owner_profile_id',
+            . 'archived_at created_at updated_at kind company_id job_title website owner_profile_id link_waits_since',
         'convening_bodies' => 'id body_key name ou_id description is_active created_at updated_at',
         'convening_body_members' => 'id body_id profile_id member_role joined_at left_at',
         'conversation_contacts' => 'id channel address_key conversation_id contact_id created_at updated_at',
@@ -146,16 +146,16 @@ final class WorkspaceExportColumns
         'document_route_edges' => 'id route_id from_step_id to_step_id verdict created_at',
         'document_route_events' => 'id document_id route_id step_id actor_profile_id action from_ou_id to_ou_id note occurred_at verdict withdrawal subject_version content_hash '
             . 'to_author resume_from prev_hash entry_hash entry_body on_behalf_of_profile_id',
-        'document_route_recipients' => 'id document_id route_id step_id profile_id ou_id parent_recipient_id created_by_event_id closed_by_event_id created_at role',
+        'document_route_recipients' => 'id document_id route_id step_id profile_id ou_id parent_recipient_id created_by_event_id closed_by_event_id created_at role asked_by_event_id',
         'document_route_step_effects' => 'id step_id position effect_kind effect_config created_at',
         'document_route_steps' => 'id route_id position rule_kind rule_config label created_at decision decision_quorum satisfied_by kind allow_send_back sign_capacity '
             . 'sign_on_behalf_of final_template_id inputs exclude_named_in left_out stamp_id opinion_role_id opinion_days first_act_closes',
         'document_route_template_edges' => 'id template_id from_step_id to_step_id verdict created_at',
         'document_route_template_steps' => 'id template_id position rule_kind rule_config label decision decision_quorum canvas_x canvas_y created_at satisfied_by allow_send_back kind '
             . 'final_template_id inputs exclude_named_in opinion_role_id opinion_days first_act_closes',
-        'document_route_templates' => 'id name description created_by created_at updated_at',
+        'document_route_templates' => 'id name description created_by created_at updated_at guided_review certificate_by_hand',
         'document_routes' => 'id document_id title created_by created_at template_id template_name subject_type subject_id superseded_by_route_id',
-        'document_source_files' => 'id source_id uploaded_by_profile_id created_at stored_file_id',
+        'document_source_files' => 'id source_id saved_block_id uploaded_by_profile_id created_at stored_file_id copied_from',
         'document_source_versions' => 'id source_id version title page blocks published_by_profile_id published_at own_fields theme theme_resolved',
         'document_sources' => 'id kind title lang default_view full_width page record_type blocks draft_version published_version scope required_permission created_by '
             . 'owner_ou_id updated_by created_at updated_at own_fields starter_key legacy_template_id theme numbering public_name',
@@ -171,13 +171,13 @@ final class WorkspaceExportColumns
             . 'visible_when suggestions',
         'form_guided_runs' => 'id form_id profile_id assigned shown share excluded switches switched_step furthest_step active_seconds opened_at last_seen_at started_at '
             . 'submitted_at submitted_in suggestions_kept suggestions_changed',
-        'form_submissions' => 'id form_id form_version submitted_by_profile_id document_id data submitted_at created_at reference withdrawn_at withdrawn_by_profile_id '
+        'form_submissions' => 'id form_id form_version submitted_by_profile_id document_id data submitted_at created_at reference withdrawn_at withdrawn_by_profile_id route_waits_since '
             . 'booking_id contact_id',
         'form_uploads' => 'id form_id uploaded_by_profile_id created_at claimed_at submission_id stored_file_id',
         'forms' => 'id form_key name description status version route_template_id created_by_profile_id created_at updated_at public_enabled public_slug '
             . 'public_opens_at public_closes_at public_enabled_at public_enabled_by_profile_id sections submit_label reference_format open_to_members '
             . 'members_opened_at members_opened_by_profile_id title banner public_requires_sign_in final_template_id final_document_to_applicant '
-            . 'document_left_out reference_assign public_alias guided_fill guided_share sent_back_email approved_email draft_reminders_since',
+            . 'document_left_out reference_assign public_alias guided_fill guided_share sent_back_email approved_email draft_reminders_since usual_answer_days',
         'goal_snapshots' => 'id goal_id on_date progress verdict created_at',
         'goal_updates' => 'id goal_id kind author_profile_id person_view body hand_progress counted_verdict field old_value new_value created_at',
         'goals' => 'id title reason level ou_id person_profile_id owner_profile_id parent_id period_from period_to progress_from kpi_id start_amount '
@@ -213,7 +213,7 @@ final class WorkspaceExportColumns
         'inv_supplier_items' => 'id variant_id contact_id supplier_sku unit_id price_minor currency min_quantity lead_days is_preferred created_at updated_at',
         'inv_units' => 'id code name names dimension decimals to_base_num to_base_den is_seeded archived_at created_at updated_at',
         'inv_variants' => 'id item_id sku options sale_price_minor purchase_price_minor sort_order archived_at created_at updated_at',
-        'invitations' => 'id email role_id ou_id status invited_by expires_at accepted_at revoked_at created_at updated_at kind annotations contact_id chat_list_id link_shown',
+        'invitations' => 'id email role_id ou_id status invited_by expires_at accepted_at revoked_at created_at updated_at kind annotations contact_id chat_list_id link_shown email_result emailed_at opened_at',
         'invoice_lines' => 'id invoice_id position description quantity unit_amount_minor subtotal_minor discount_minor tax_rate_bp tax_minor total_minor created_at',
         'invoices' => 'id profile_id number series status currency subtotal_minor discount_minor tax_minor total_minor tax_rate_bp tax_label tax_inclusive '
             . 'seller_name seller_address seller_tax_id buyer_name buyer_address buyer_tax_id plan_id promotion_id period_start period_end issued_at due_at '
@@ -237,7 +237,7 @@ final class WorkspaceExportColumns
         'meetings' => 'id body_id meeting_number title scheduled_at held_at location status created_by_profile_id created_at',
         'memberships' => 'id profile_id role_id ou_id is_primary status created_at kind rejected_at contact_email added_to_existing',
         'messages' => 'id conversation_id kind author_profile_id by_agent source body_text body_html external_id in_reply_to status status_detail '
-            . 'attachments_not_shown send_after sent_at created_at chat_meta reply_to_message_id thread_root_id in_chat edited_at deleted_at pinned_at '
+            . 'attachments_not_shown send_after send_started_at sent_at created_at chat_meta reply_to_message_id thread_root_id in_chat edited_at deleted_at pinned_at '
             . 'pinned_by_profile_id changed_at channel channel_address client_id',
         'notification_templates' => 'id type channel locale subject body_text body_html created_at updated_at',
         'opening_hours' => 'id subject_type subject_id weekday on_date opens closes note created_at',
@@ -306,8 +306,9 @@ final class WorkspaceExportColumns
         'resource_role_assignments' => 'id resource_type resource_id role_id profile_id created_at',
         'role_permissions' => 'id role_id permission_id created_at granted_by_plugin',
         'roles' => 'id name created_at description parent_id plugin_key private_set_by',
+        'route_certificates' => 'route_id told_at told_by place',
         'route_opinions' => 'id route_id step_id reviewer_profile_id requested_by message requested_at due_at reminded_at late_told_at answered_at subject_version '
-            . 'closed_at closed_reason closed_by used_event_id',
+            . 'closed_at closed_reason closed_by used_event_id overall',
         'route_signatures' => 'id document_id route_id event_id step_id subject_type subject_id subject_version content_hash signer_profile_id signer_name signer_email '
             . 'capacity on_behalf_of confirmed_by signed_at ip_address user_agent consent_version appearance appearance_hash record_hash seal seal_key_id '
             . 'kind stamp_id stamp_name stamp_legal_name',
@@ -397,7 +398,7 @@ final class WorkspaceExportColumns
         'sales_deliveries' => ['idempotency_key' => 'used once to stop the same thing happening twice'],
         'sales_orders' => ['idempotency_key' => 'used once to stop the same thing happening twice'],
         'sales_quotes' => ['idempotency_key' => 'used once to stop the same thing happening twice', 'public_token_hash' => 'secret'],
-        'stored_files' => ['storage_key' => 'where Whity keeps the file; the file itself is in the export'],
+        'stored_files' => ['storage_key' => 'where Whity keeps the file; the file itself is in the export', 'unused_since' => 'only set on a file that waits to be deleted, which is not in the export'],
         'tenant_email_domains' => ['verification_token' => 'secret'],
         'tenant_notification_settings' => ['config' => 'may hold a secret', 'credentials_encrypted' => 'secret'],
         'tenant_plan' => ['external_ref' => "the payment provider's reference"],

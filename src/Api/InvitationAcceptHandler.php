@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Identity\ChosenName;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Identity\PasswordSignIn;
 use Whity\Core\Log\ScrubbedErrorLog;
@@ -41,12 +42,11 @@ use Whity\Http\JsonBody;
  * prober still gets one answer. It used to be one sentence for all of them, and
  * people wrote to their administrator about a link they had already used.
  *
- * WHY ACCEPTING DOES NOT SIGN YOU IN. It would have to mint a session for a
- * profile whose sole proof of identity is a link that may have been forwarded.
- * A password reset gets away with that because it CHANGES the credential; this
- * flow deliberately does not touch an existing one. So both branches finish at
- * the sign-in page — where an existing profile's own password, 2FA and
- * tenant-selection prompt all still apply.
+ * WHO ACCEPTING SIGNS IN (WHIT-1980). Only the person whose account this very
+ * link has just made, when the link was emailed to them: they chose the password
+ * a moment ago, so typing it again proves nothing more. Everybody whose account
+ * was there before finishes at the sign-in page, where their own password, 2FA
+ * and tenant-selection prompt all still apply; a link may have been forwarded.
  */
 final class InvitationAcceptHandler
 {
@@ -54,12 +54,12 @@ final class InvitationAcceptHandler
 
     /** What to say about a link that doesn't work, by {@see InvitationService::whyNot()}. */
     private const LINK = [
-        InvitationService::LINK_UNKNOWN => 'This is not an invitation link we know. Check that you copied all of it',
+        InvitationService::LINK_UNKNOWN => 'This is not an invitation link we know. Check that you copied all of it, or ask whoever invited you for a new one',
         InvitationService::LINK_USED => 'This invitation has already been accepted. Sign in to continue',
         InvitationService::LINK_EXPIRED => 'This invitation has expired. Ask whoever invited you for a new one',
         InvitationService::LINK_REPLACED => 'There is a newer invitation than this one. Use the link in the latest email',
         InvitationService::LINK_WITHDRAWN => 'This invitation was withdrawn or declined. Ask whoever invited you for a new one',
-        InvitationService::LINK_CLOSED => 'This invitation can\'t be used now. Ask whoever invited you',
+        InvitationService::LINK_CLOSED => 'This invitation can\'t be used any more. Ask the workspace for a new one',
     ];
 
     /** One answer for gone, and for somebody else's (WHIT-1365). */
@@ -72,11 +72,35 @@ final class InvitationAcceptHandler
         private readonly ?SettingsService $settings = null,
     ) {}
 
+    /** @var (\Closure(int, int, string, Request): Response)|null {@see \Whity\Auth\AuthHandler::completeInvitationEntry()} */
+    private ?\Closure $enter = null;
+
+    /** @param \Closure(int, int, string, Request): Response $enter */
+    public function useEntry(\Closure $enter): void
+    {
+        $this->enter = $enter;
+    }
+
+    /** @var (\Closure(Request): ?int)|null {@see \Whity\Auth\AuthHandler::signedInProfile()} */
+    private ?\Closure $reader = null;
+
+    /** @param \Closure(Request): ?int $reader */
+    public function useReader(\Closure $reader): void
+    {
+        $this->reader = $reader;
+    }
+
     /**
      * GET /api/v1/invitations/accept?token=… — describe the invitation without
      * consuming it, so the page can render the right form on first paint.
      */
     public function preview(Request $request): Response
+    {
+        // It depends on who is signed in, so nobody keeps it, and nobody else gets it.
+        return $this->describe($request)->withHeaders(['Cache-Control' => 'private, no-store', 'Vary' => 'Cookie, Authorization']);
+    }
+
+    private function describe(Request $request): Response
     {
         $throttled = $this->throttle($request);
         if ($throttled instanceof Response) {
@@ -97,14 +121,26 @@ final class InvitationAcceptHandler
             return $this->linkError($token, 404);
         }
 
+        $signedIn = $this->reader === null ? null : ($this->reader)($request);
+        $isInvitee = $signedIn !== null && $signedIn === $preview['invitee_id'];
+        // Their account, but nobody has shown the address is theirs: neither the
+        // invitee nor somebody else, so the page says nothing about it.
+        $unproven = $signedIn !== null && !$isInvitee && $signedIn === $preview['profile_id'];
+
         return Response::json(['data' => [
             'email' => $preview['email'],
             'tenant_name' => $preview['tenant_name'],
             'tenant_names' => $preview['tenant_names'] === [] ? new \stdClass() : $preview['tenant_names'],
             'requires_password' => $preview['requires_password'],
+            'existing_account' => $preview['existing_account'],
+            // Whether whoever is signed in on this browser is the person invited.
+            // Only they learn which workspace to open, and see their own role there.
+            'reader' => $signedIn === null || $unproven ? null : ($isInvitee ? 'invitee' : 'other'),
+            'tenant_id' => $isInvitee ? $preview['tenant_id'] : null,
             // WHIT-1168: off means a new invitee accepts by signing in with the
             // identity provider, never by choosing a password.
             'password_sign_in' => PasswordSignIn::allowed($this->settings),
+            'suggested_name' => $preview['suggested_name'],
             'inviter_name' => $preview['inviter_name'],
             'role_name' => $preview['role_name'],
             // WHIT-1428: an invitation to a customer's account, and where it lands.
@@ -115,12 +151,36 @@ final class InvitationAcceptHandler
     }
 
     /**
+     * POST /api/v1/invitations/opened (WHIT-2025): the page tells that it was
+     * opened, once it has loaded. The answer is the same for every token, and
+     * not being able to note it is nobody's problem on that page.
+     */
+    public function opened(Request $request): Response
+    {
+        $ip = ClientIp::fromRequest($request);
+        $throttled = $ip === null ? null : RateLimits::invitationOpenedPerAddress()->take($this->store, 'invite:opened:ip:' . ClientIp::countingKey($ip));
+        if ($throttled instanceof Response) {
+            return $throttled;
+        }
+        $token = JsonBody::parsed($request)['token'] ?? null;
+        try {
+            $this->service->markOpened(is_string($token) ? $token : '');
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[invitations] opening not noted', $e);
+        }
+
+        return Response::json([], 204);
+    }
+
+    /**
      * POST /api/v1/invitations/accept — consume the token.
      *
      * A password is required only when the address has no profile yet; one sent
      * alongside an address that already has an account is ignored rather than
      * applied, because joining a workspace is not a credential change. `language`
      * is the one the page was read in, and only a new account starts with it.
+     * `name` is what the person wants to be called; it is used wherever the
+     * password is, and the inviter's suggestion only when it is absent.
      */
     public function accept(Request $request): Response
     {
@@ -137,6 +197,14 @@ final class InvitationAcceptHandler
             return Response::error('An invitation token is required', 422);
         }
 
+        $name = null;
+        if (($body['name'] ?? null) !== null) {
+            $name = ChosenName::clean($body['name']);
+            if ($name === null) {
+                return Response::error('Enter a name of up to ' . ChosenName::MAX_LENGTH . ' characters', 422, ['field' => 'name']);
+            }
+        }
+
         $passwordAllowed = PasswordSignIn::allowed($this->settings);
         $passwordHash = null;
         if ($password !== '' && $passwordAllowed) {
@@ -147,13 +215,18 @@ final class InvitationAcceptHandler
                 // (CE-7). Bound to a local first, as UsersApiHandler does: it is
                 // written by the policy for the person typing, not driver text.
                 $validationError = $e->getMessage();
-                return Response::error($validationError, 422);
+                // The code lets the page say it in the reader's language.
+                return Response::error($validationError, 422, ['code' => match (true) {
+                    $validationError === PasswordPolicy::BREACHED_MESSAGE => 'password_known',
+                    strlen($password) > PasswordPolicy::MAX_LENGTH => 'password_long',
+                    default => 'password_short',
+                }]);
             }
             $passwordHash = password_hash($password, PASSWORD_BCRYPT);
         }
 
         try {
-            $result = $this->service->accept($token, $passwordHash, is_string($body['language'] ?? null) ? $body['language'] : null);
+            $result = $this->service->accept($token, $passwordHash, is_string($body['language'] ?? null) ? $body['language'] : null, $name);
         } catch (\Throwable $e) {
             error_log('[invitations] accept failed: ' . $e->getMessage());
 
@@ -237,7 +310,7 @@ final class InvitationAcceptHandler
     }
 
     /**
-     * @param array{result: string, tenant_id: int|null, profile_id: int|null} $result
+     * @param array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true} $result
      */
     private function outcome(Request $request, array $result, bool $passwordAllowed, string $token): Response
     {
@@ -275,7 +348,7 @@ final class InvitationAcceptHandler
     // ── internals ────────────────────────────────────────────────────────────
 
     /**
-     * @param array{result: string, tenant_id: int|null, profile_id: int|null} $result
+     * @param array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true} $result
      */
     private function accepted(Request $request, array $result): Response
     {
@@ -292,7 +365,36 @@ final class InvitationAcceptHandler
             'message' => $result['result'] === InvitationService::ACCEPT_ALREADY_MEMBER
                 ? 'You already have access to this workspace. Sign in to continue.'
                 : 'Your invitation has been accepted. Sign in to continue.',
-        ]], 200);
+        ] + $this->entry($request, $result) + (isset($result['password_kept']) ? ['password_kept' => true] : [])], 200);
+    }
+
+    /**
+     * Sign in the person this link has just made an account for, or say they
+     * sign in themselves. The invitation is already accepted, so nothing that
+     * goes wrong here may look like a failure of it.
+     *
+     * @param array{result: string, tenant_id: int|null, profile_id: int|null, enter_as?: string, password_kept?: true} $result
+     * @return array{signed_in: bool, enrollment_token?: string}
+     */
+    private function entry(Request $request, array $result): array
+    {
+        if ($this->enter === null || !isset($result['enter_as'], $result['profile_id'], $result['tenant_id'])) {
+            return ['signed_in' => false];
+        }
+        try {
+            $answer = ($this->enter)($result['profile_id'], $result['tenant_id'], $result['enter_as'], $request);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure('[invitations] entry failed', $e);
+
+            return ['signed_in' => false];
+        }
+        if ($answer->getStatusCode() === 200) {
+            return ['signed_in' => true];
+        }
+        // The workspace wants a second step before anything is shown (WC-525).
+        $token = json_decode($answer->getBody(), true)['enrollment_token'] ?? null;
+
+        return ['signed_in' => false] + (is_string($token) ? ['enrollment_token' => $token] : []);
     }
 
     private function invalid(Request $request, string $token): Response
@@ -325,7 +427,7 @@ final class InvitationAcceptHandler
             return null;
         }
 
-        return RateLimits::invitationAcceptPerAddress()->take($this->store, 'invite:accept:ip:' . $ip);
+        return RateLimits::invitationAcceptPerAddress()->take($this->store, 'invite:accept:ip:' . ClientIp::countingKey($ip));
     }
 
     /**

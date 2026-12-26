@@ -606,6 +606,69 @@ final class DataTypesApiHandler
         return null;
     }
 
+    /**
+     * The permission one of these routes would check for the given arguments,
+     * for a caller that must know it before the call runs (an agent's grant and
+     * its approval step). Null for any other route; empty when the type or the
+     * action isn't one that exists, so the call can't be made at all.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public function permissionForCall(string $method, string $path, array $arguments): ?string
+    {
+        $action = match ("{$method} {$path}") {
+            'GET /api/data-types/{type}/{id}'          => LifecycleAction::READ,
+            'POST /api/data-types/{type}/{id}/trash'   => LifecycleAction::TRASH,
+            'POST /api/data-types/{type}/{id}/restore' => LifecycleAction::RESTORE,
+            'POST /api/data-types/{type}/{id}/retire'  => LifecycleAction::RETIRE,
+            'DELETE /api/data-types/{type}/{id}'       => LifecycleAction::DELETE,
+            'POST /api/data-types/{type}/bulk'         => $arguments['action'] ?? null,
+            default                                    => false,
+        };
+        if ($action === false) {
+            return null;
+        }
+        $type = $arguments['type'] ?? null;
+
+        return is_string($action) && is_string($type) ? $this->registry->get($type)?->permissionFor(trim($action)) ?? '' : '';
+    }
+
+    /**
+     * The plugin whose records a call is about: one of these routes, or the
+     * tags on a record. Null for any other route or type.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public function pluginForCall(string $path, array $arguments): ?string
+    {
+        $type = match (true) {
+            str_starts_with($path, '/api/data-types/{type}') => $arguments['type'] ?? null,
+            str_starts_with($path, '/api/entity-tags')       => $arguments['entity_type'] ?? null,
+            default                                          => null,
+        };
+
+        return is_string($type) ? $this->registry->get($type)?->source() : null;
+    }
+
+    /**
+     * A version of the records one of these routes would change, so what a
+     * person approved is done to the record they were asked about (WHIT-1986).
+     * Null for any other route or type.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public function versionForCall(string $path, array $arguments, int $tenantId): ?string
+    {
+        $type = $arguments['type'] ?? null;
+        $definition = str_starts_with($path, '/api/data-types/{type}/') && is_string($type) ? $this->registry->get($type) : null;
+        $ids = array_key_exists('id', $arguments) ? [$arguments['id']] : ($arguments['ids'] ?? null);
+        if ($definition === null || !is_array($ids)) {
+            return null;
+        }
+
+        return $this->lifecycle->versionOf($definition, $tenantId, array_values(array_filter($ids, static fn (mixed $id): bool => is_string($id) || is_int($id))));
+    }
+
     /** Whether the request's MCP credential, if any, reaches the type's permission for $action. */
     private static function credentialPermits(Request $request, DataTypeDefinition $definition, string $action): bool
     {

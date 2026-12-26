@@ -169,6 +169,9 @@ final class ProfileProvisioner
      * ({@see AccountFreshStart}). A second change keeps the first moment, and an
      * address shown between the two is nobody's for certain.
      *
+     * A shown address without a moment to go by is not the administrator's word
+     * either, so it is left with no origin: it is never taken for a typed one.
+     *
      * @param bool $addressToo the address itself was typed: nothing earlier counts
      */
     public function typedByAdministrator(int $profileId, int $tenantId, bool $addressToo = false): void
@@ -176,13 +179,16 @@ final class ProfileProvisioner
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         $typed = $this->db->prepare('SELECT 1 FROM profile_emails WHERE profile_id = ? AND shown_by IS NULL AND vouched_by_tenant_id IS NOT NULL LIMIT 1');
         $typed->execute([$profileId]);
-        $moment = $typed->fetchColumn() === false ? 'CURRENT_TIMESTAMP' : 'NULL';
+        $certain = $typed->fetchColumn() === false && !$addressToo;
+        $moment = $certain ? 'CURRENT_TIMESTAMP' : 'NULL';
+        $typist = $certain ? '?' : 'CASE WHEN shown_by IS NOT NULL THEN NULL ELSE CAST(? AS INTEGER) END';
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         $this->db->prepare(
             "UPDATE profile_emails
                 SET vouched_at = CASE WHEN shown_by IS NOT NULL THEN {$moment} ELSE vouched_at END,
                     vouched_second_step = CASE WHEN shown_by IS NOT NULL THEN ? ELSE vouched_second_step END,
-                    shown_by = NULL, vouched_by_tenant_id = ?
+                    vouched_by_tenant_id = {$typist},
+                    shown_by = NULL
               WHERE profile_id = ?"
         )->execute([$this->secondStepOf($profileId), $tenantId, $profileId]);
         if ($addressToo) {
@@ -209,7 +215,9 @@ final class ProfileProvisioner
      *
      * When somebody else could have been using the account until now, because
      * they typed its address or password, everything they may have left on it
-     * ends in the same step ({@see AccountFreshStart}).
+     * ends in the same step ({@see AccountFreshStart}). So does the first address
+     * a person adds and shows while the account's own was typed and never shown:
+     * only then is anybody certain to be there. The typed address stays as it is.
      *
      * @param string   $how      one of the SHOWN_BY_ values
      * @param int|null $keepLink the linked sign-in this person has just used
@@ -237,9 +245,11 @@ final class ProfileProvisioner
                       WHERE id = ? AND shown_by IS NULL'
                 );
                 $write->execute([$how, (int) $row['id']]);
+                $besideTyped = $row['vouched_by_tenant_id'] === null && $this->hasTypedAddress($profileId);
                 // An address the person added and had not confirmed yet is only theirs.
                 $fresh = $write->rowCount() === 1
-                    && (DbBool::of($row['verified'] ?? false) || $row['vouched_by_tenant_id'] !== null);
+                    && (DbBool::of($row['verified'] ?? false) || $row['vouched_by_tenant_id'] !== null
+                        || ($besideTyped && !$this->hasOtherShownAddress($profileId, (int) $row['id'])));
                 if ($fresh) {
                     (new AccountFreshStart($this->db))->begin(
                         $profileId,
@@ -247,6 +257,7 @@ final class ProfileProvisioner
                         $keepLink,
                         $row['vouched_at'] === null ? null : (string) $row['vouched_at'],
                         $row['vouched_second_step'] !== null && trim((string) $row['vouched_second_step']) === $this->secondStepOf($profileId),
+                        $besideTyped,
                     );
                 }
             }
@@ -261,6 +272,25 @@ final class ProfileProvisioner
             }
             throw $e;
         }
+    }
+
+    /** Whether an address of this account was typed by an administrator and its owner has never shown it. */
+    private function hasTypedAddress(int $profileId): bool
+    {
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $stmt = $this->db->prepare('SELECT 1 FROM profile_emails WHERE profile_id = ? AND shown_by IS NULL AND vouched_by_tenant_id IS NOT NULL AND vouched_at IS NULL LIMIT 1');
+        $stmt->execute([$profileId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    private function hasOtherShownAddress(int $profileId, int $emailId): bool
+    {
+        // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $stmt = $this->db->prepare('SELECT 1 FROM profile_emails WHERE profile_id = ? AND id <> ? AND shown_by IS NOT NULL LIMIT 1');
+        $stmt->execute([$profileId, $emailId]);
+
+        return $stmt->fetchColumn() !== false;
     }
 
     /**

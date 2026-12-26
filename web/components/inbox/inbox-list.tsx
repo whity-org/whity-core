@@ -21,11 +21,12 @@ import { RowChanges } from '@/components/agents/decide-in-row';
 import { PreviewFailedLine, TryPreviewAgain } from '@/components/agents/preview-failed';
 import { SubjectParts } from '@/components/agents/proposal-subject';
 import { useDecideProposal } from '@/components/agents/use-decide-proposal';
+import { useTakeBack } from '@/components/documents/route-where';
 import { useWhen } from '@/lib/use-when';
 import { cn } from '@/lib/utils';
 import type { InboxRow, RowWords } from './inbox-kinds';
 import { QuietLine } from './quiet-line';
-import type { useInboxList } from './use-inbox-list';
+import type { InboxOrder, useInboxList } from './use-inbox-list';
 import type { InboxSearch } from './use-inbox-search';
 
 export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType<typeof useInboxList>; search: InboxSearch; done: boolean; onAllTypes: () => void }) {
@@ -52,6 +53,15 @@ export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType
     if (proposal === null) return;
     setBusy(row.key);
     if (await decide(proposal, verdict)) focusNext.current = (shown[index + 1] ?? shown[index - 1])?.row.key ?? '';
+    setBusy(null);
+  };
+
+  const takeBack = useTakeBack();
+  const bringBack = async (row: InboxRow, routeId: number) => {
+    setBusy(row.key);
+    await takeBack(routeId);
+    // Also when it was refused: somebody has worked on it, and the row says who has it.
+    await list.refetch();
     setBusy(null);
   };
 
@@ -101,7 +111,7 @@ export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType
         {shown.length > 0 && (
           <ul className="divide-y divide-border" aria-label={t('inbox.table.label', 'Inbox items')}>
             {shown.map(({ row, words }, index) => (
-              <Row key={row.key} row={row} words={words} busy={busy === row.key} locked={busy !== null} onAnswer={(verdict) => void answer(index, verdict)} onShown={() => void list.refetch()} />
+              <Row key={row.key} row={row} words={words} order={list.order} busy={busy === row.key} locked={busy !== null} onAnswer={(verdict) => void answer(index, verdict)} onShown={() => void list.refetch()} onTakeBack={(routeId) => void bringBack(row, routeId)} />
             ))}
           </ul>
         )}
@@ -117,7 +127,7 @@ export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType
           )
         )}
         {moreFailed && <p className="px-4 pb-3 text-sm text-error-text">{t('inbox.more.failed', 'The rest could not be loaded. Try again.')}</p>}
-        {list.cutShort && <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">{t('inbox.cutShort', 'The oldest items are not listed here.')}</p>}
+        {list.cutShort && <p className="border-t border-border px-4 py-3 text-sm text-muted-foreground">{list.order === 'oldest' ? t('inbox.cutShort.newest', 'Some newer items are not listed here.') : t('inbox.cutShort', 'The oldest items are not listed here.')}</p>}
         {list.incomplete && (
           <p className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-2 text-sm text-muted-foreground">
             {t('inbox.incomplete', 'Some items could not be loaded, so this list is not complete.')}
@@ -131,11 +141,15 @@ export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType
   );
 }
 
-function Row({ row, words, busy, locked, onAnswer, onShown }: { row: InboxRow; words: RowWords; busy: boolean; locked: boolean; onAnswer: (verdict: 'approve' | 'decline') => void; onShown: () => void }) {
+function Row({ row, words, order, busy, locked, onAnswer, onShown, onTakeBack }: { row: InboxRow; words: RowWords; order: InboxOrder; busy: boolean; locked: boolean; onAnswer: (verdict: 'approve' | 'decline') => void; onShown: () => void; onTakeBack: (routeId: number) => void }) {
   const t = useTranslation('documents');
   const tc = useTranslation('common');
   const dates = useDateDisplay();
-  const when = useWhen()(row.at);
+  // A form says when it was first sent. Oldest first goes by that, so there it stands alone.
+  const sentOn = words.sent === null ? null : dates.date(words.sent);
+  const sent = sentOn === null || (order === 'newest' && sentOn === dates.date(row.at)) ? null : t('inbox.sentOn', 'Sent {date}', { date: sentOn });
+  const came = useWhen()(row.at);
+  const when = sent !== null && order === 'oldest' ? null : came;
   // It has buttons of its own, so the row isn't the button.
   const answers = words.decides !== null || words.unshown !== null;
 
@@ -177,7 +191,7 @@ function Row({ row, words, busy, locked, onAnswer, onShown }: { row: InboxRow; w
           <RowChanges changes={words.changes} />
           {words.unshown !== null && <PreviewFailedLine />}
         </div>
-        <p className="shrink-0 text-sm text-muted-foreground sm:w-40" title={dates.dateTime(row.at) ?? ''}>
+        <p className="shrink-0 text-sm text-muted-foreground sm:w-40" title={dates.dateTime(sent !== null && order === 'oldest' && words.sent !== null ? words.sent : row.at) ?? ''}>
           <bdi>{words.from}</bdi>
           {when !== null && (
             <>
@@ -185,7 +199,28 @@ function Row({ row, words, busy, locked, onAnswer, onShown }: { row: InboxRow; w
               <span className="sm:block">{when}</span>
             </>
           )}
+          {sent !== null && (
+            <>
+              <span className="sm:hidden"> · </span>
+              <span className="sm:block">{sent}</span>
+            </>
+          )}
         </p>
+        {words.takeBack !== null && (
+          // Above the row's own link, like Approve and Decline.
+          <div className="relative flex max-sm:mt-1 sm:w-48 sm:justify-end">
+            <Button
+              variant="outline"
+              className="max-sm:h-12 max-sm:w-full"
+              disabled={locked}
+              loading={busy}
+              onClick={() => words.takeBack !== null && onTakeBack(words.takeBack)}
+              aria-label={t('inbox.takeBackNamed', 'Take it back: {title}', { title: words.title })}
+            >
+              {t('where.takeBack', 'Take it back')}
+            </Button>
+          </div>
+        )}
         {words.action !== null && (
           <div className={cn('flex gap-2 sm:w-48 sm:justify-end', answers ? 'max-sm:mt-1' : 'max-sm:hidden')}>
             {answers ? (

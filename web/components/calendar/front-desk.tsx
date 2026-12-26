@@ -7,11 +7,14 @@
  * - **Columns** (one per staff member, or per room or piece of equipment) on
  *   a grid of 48px an hour with now as a red line, or a **List**, one row per
  *   booking in time order. The List is the default under 1024px.
+ * - Each booking is filled by its state, the word always written, and the
+ *   day's count of each state stands above (WHIT-2146, `desk-state.ts`).
  * - Each booking shows its time, customer, service, status and flag. Each
  *   step is one labelled button: Check in, Start, Finish, Didn't come. With a
  *   booking selected, the keys I, S, F and N do the same, and the arrow keys
  *   move the selection.
- * - The side panel: Waiting now (arrived, and walk-ins, with minutes waited),
+ * - The side panel: Waiting now (arrived, with the next step as a button, and
+ *   walk-ins, with minutes waited),
  *   Did they come?, and the selected booking with all its actions.
  * - **Running late**, for a customer (shown, nothing moves) and for a staff
  *   member (their day pushed back, then Move and tell them).
@@ -22,7 +25,8 @@
  * List has 48px rows with Check in on the row and the rest in a sheet (AP.30).
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { ColumnPicker } from '@/components/column-picker';
 import Link from 'next/link';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { Input } from '@/components/ui/input';
@@ -48,6 +52,7 @@ import {
   type CalendarWalkin,
   type DeskStatus,
 } from '@/lib/calendar/api';
+import { DESK_SELECTED, deskCounts, deskFill } from '@/lib/calendar/desk-state';
 import { CalendarNav } from './calendar-nav';
 import { useCalendarAccess, useCalendarBasics } from './use-calendar-basics';
 import { useCalendarWords } from './use-calendar-words';
@@ -59,6 +64,8 @@ import { BookingSheet, CustomerFlag } from './booking-sheet';
 const HOUR_PX = 48;
 /** The light check for changes (AP.28). */
 const CHECK_MS = 20_000;
+/** From here a booking on the grid has room for a second line. */
+const TWO_LINES_PX = 43;
 const LATE_CHOICES = [5, 10, 15];
 const STAFF_LATE_CHOICES = [10, 15, 20, 30];
 
@@ -124,8 +131,6 @@ function useDeskWords() {
         requested: t('desk.status.requested', 'Request'),
         pending_payment: t('desk.status.pending', 'Waiting for payment'),
       })[s] ?? s,
-    variant: (s: string): 'outline' | 'info' | 'warning' | 'success' | 'destructive' =>
-      s === 'arrived' ? 'info' : s === 'with_staff' ? 'warning' : s === 'done' ? 'success' : s === 'no_show' ? 'destructive' : 'outline',
     step: (to: DeskStatus) =>
       ({
         arrived: t('desk.step.checkIn', 'Check in'),
@@ -289,7 +294,18 @@ export function FrontDesk() {
       <AdminHeader
         title={t('desk.title', 'Front desk')}
         description={t('desk.description', 'Today’s bookings as they arrive, are seen and leave.')}
-        action={phone ? undefined : mainButton}
+        action={
+          phone ? undefined : (
+            <>
+              {walkinsOn && data && data.services.length > 0 && (
+                <Button variant="outline" onClick={() => setNewBooking(true)} data-testid="desk-new-booking">
+                  {t('desk.newBooking', 'New booking')}
+                </Button>
+              )}
+              {mainButton}
+            </>
+          )
+        }
       />
       <CalendarNav active="desk" />
 
@@ -334,6 +350,8 @@ export function FrontDesk() {
               />
             )}
           </div>
+
+          {list.length > 0 && <DeskCounts bookings={list} />}
 
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <div className="min-w-0">
@@ -392,7 +410,7 @@ export function FrontDesk() {
                   </CardContent>
                 </Card>
               )}
-              <WaitingNow bookings={list} walkins={walkins} timeZone={timeZone} nowMs={nowMs} onSelect={setSelected} />
+              <WaitingNow bookings={list} walkins={walkins} timeZone={timeZone} nowMs={nowMs} busy={busy} onSelect={setSelected} onStep={step} />
               <DidTheyComeCard unitId={null} reloadKey={reloadKey} timeZone={timeZone} canChange={access.canWrite} onChanged={() => void load(false)} />
               <Card data-testid="desk-waitlist">
                 <CardHeader>
@@ -465,7 +483,7 @@ export function FrontDesk() {
               changed(booking);
             }}
           />
-          {walkinsOn ? (
+          {walkinsOn && (
             <WalkinDialog
               open={addWalkin}
               services={data.services.filter((s) => s.active)}
@@ -476,24 +494,49 @@ export function FrontDesk() {
                 addToast(t('desk.walkinAdded', '{name} is waiting', { name: walkin.name }), 'success');
               }}
             />
-          ) : (
-            <BookingDialog
-              open={newBooking}
-              onOpenChange={setNewBooking}
-              services={data.services}
-              staff={data.staff}
-              timeZone={timeZone}
-              multiService={data.settings.multi_service_booking === true}
-              onBooked={(booking) => {
-                setNewBooking(false);
-                changed(booking);
-                addToast(t('booking.made', 'Booked for {name}', { name: booking.customer.name ?? '' }), 'success');
-              }}
-            />
           )}
+          <BookingDialog
+            open={newBooking}
+            onOpenChange={setNewBooking}
+            services={data.services}
+            staff={data.staff}
+            timeZone={timeZone}
+            multiService={data.settings.multi_service_booking === true}
+            onBooked={(booking) => {
+              setNewBooking(false);
+              changed(booking);
+              addToast(t('booking.made', 'Booked for {name}', { name: booking.customer.name ?? '' }), 'success');
+            }}
+          />
         </>
       )}
     </div>
+  );
+}
+
+/** How many bookings are in each state today, in the colours the bookings wear. */
+function DeskCounts({ bookings }: { bookings: CalendarBooking[] }) {
+  const t = useTranslation('calendar');
+  const desk = useDeskWords();
+  return (
+    <ul className="flex list-none flex-wrap gap-2 p-0 sm:gap-3" aria-label={t('desk.counts', 'Today’s bookings by state')} data-testid="desk-counts">
+      {deskCounts(bookings).map(({ state, count }) => (
+        <li key={state} className={`flex min-h-11 grow basis-24 items-baseline gap-x-2 rounded-card border px-3 py-2 whitespace-nowrap sm:px-4 sm:py-3 ${deskFill(state)}`} data-testid={`desk-count-${state}`}>
+          <span className="text-xl font-semibold tabular-nums">{count}</span> <span className="text-sm">{desk.status(state)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Running late, readable on every fill: its own surface, a clock and words. */
+function LateBadge({ booking, short = false }: { booking: CalendarBooking; short?: boolean }) {
+  const t = useTranslation('calendar');
+  if (!booking.late_minutes) return null;
+  return (
+    <Badge variant="outline" icon="clock" className="shrink-0" data-testid={`desk-late-${booking.id}`}>
+      {short ? t('desk.lateShort', '+{minutes} min', { minutes: booking.late_minutes }) : t('desk.lateBy', 'Running {minutes} min late', { minutes: booking.late_minutes })}
+    </Badge>
   );
 }
 
@@ -509,12 +552,13 @@ function BookingLine({ booking, timeZone }: { booking: CalendarBooking; timeZone
       </span>
       {booking.service_name ? <span>{words.label(booking.service_name)}</span> : null}
       {booking.staff_name ? <span>· {booking.staff_name}</span> : null}
-      {booking.late_minutes ? (
-        <Badge variant="warning" data-testid={`desk-late-${booking.id}`}>
-          {t('desk.lateBy', 'Running {minutes} min late', { minutes: booking.late_minutes })}
-        </Badge>
+      <LateBadge booking={booking} />
+      {booking.customer_flag ? (
+        // Its warning colour is checked on the card, not on a state's fill.
+        <span className="rounded-full bg-card px-2">
+          <CustomerFlag flag={booking.customer_flag} />
+        </span>
       ) : null}
-      {booking.customer_flag ? <CustomerFlag flag={booking.customer_flag} /> : null}
       {/* WHIT-1443 (AP.20): a form still to fill; it never blocks check-in. */}
       {booking.intake?.status === 'not_done' ? (
         <Badge variant="warning" data-testid={`desk-intake-${booking.id}`}>
@@ -527,9 +571,10 @@ function BookingLine({ booking, timeZone }: { booking: CalendarBooking; timeZone
   );
 }
 
-/** Every action on a booking, each a labelled button. */
+/** Every action on a booking, each a labelled button; `filled` when it stands on a state's colour. */
 function BookingActions({
   booking,
+  filled = false,
   busy,
   nowMs,
   onStep,
@@ -537,6 +582,7 @@ function BookingActions({
   onOpen,
 }: {
   booking: CalendarBooking;
+  filled?: boolean;
   busy: boolean;
   nowMs: number;
   onStep: (b: CalendarBooking, to: DeskStatus | 'no_show') => void | Promise<void>;
@@ -549,6 +595,8 @@ function BookingActions({
   const next = NEXT[status] ?? null;
   const back = BACK[status] ?? null;
   const started = new Date(booking.starts_at).getTime() <= nowMs;
+  // A quiet button has no surface of its own, so its words would stand on the state's colour.
+  const quiet = filled ? 'outline' : 'ghost';
   return (
     <div className="flex flex-wrap gap-2">
       {next && (
@@ -567,11 +615,11 @@ function BookingActions({
         </Button>
       )}
       {back && (
-        <Button variant="ghost" size="sm" disabled={busy} onClick={() => void onStep(booking, back)}>
+        <Button variant={quiet} size="sm" disabled={busy} onClick={() => void onStep(booking, back)}>
           {desk.back(back)}
         </Button>
       )}
-      <Button variant="ghost" size="sm" onClick={() => onOpen(booking)} data-testid={`desk-open-${booking.id}`}>
+      <Button variant={quiet} size="sm" onClick={() => onOpen(booking)} data-testid={`desk-open-${booking.id}`}>
         {t('desk.open', 'Open booking')}
       </Button>
     </div>
@@ -608,26 +656,26 @@ function DeskList({
   const dates = useDateDisplay({ timeZone });
   return (
     <Card>
-      <ul className="divide-y divide-divider" data-testid="desk-list" aria-label={t('desk.view.list', 'List')}>
+      <ul className="m-0 grid list-none gap-2 px-2 py-0 sm:px-3" data-testid="desk-list" aria-label={t('desk.view.list', 'List')}>
         {bookings.map((b) => {
           const status = b.desk_status ?? 'expected';
           const next = NEXT[status] ?? null;
           return (
             <li
               key={b.id}
-              className={`flex min-h-12 items-center gap-3 px-4 py-2 ${selected === b.id ? 'bg-primary-tint' : ''}`}
+              className={`flex min-h-12 items-center gap-3 rounded-control border px-3 py-2 ${deskFill(status)} ${selected === b.id && !phone ? DESK_SELECTED : ''}`}
               data-testid={`desk-row-${b.id}`}
               onClick={() => onSelect(b.id)}
               aria-current={selected === b.id ? 'true' : undefined}
             >
-              <span dir="ltr" className={`w-14 shrink-0 tabular-nums ${phone ? 'text-base' : 'text-sm'} font-medium text-foreground`}>
+              <span dir="ltr" className={`w-14 shrink-0 tabular-nums ${phone ? 'text-base' : 'text-sm'} font-medium`}>
                 {dates.time(b.starts_at) ?? '—'}
               </span>
               {phone ? (
                 // On a phone the name opens everything else, in a sheet (AP.30).
                 <button
                   type="button"
-                  className="min-w-0 flex-1 rounded-control text-start outline-none focus-visible:outline-2 focus-visible:outline-ring"
+                  className="min-h-11 min-w-0 flex-1 rounded-control text-start outline-none focus-visible:outline-2 focus-visible:outline-current"
                   onClick={(e) => {
                     e.stopPropagation();
                     onMore(b);
@@ -635,18 +683,21 @@ function DeskList({
                   aria-label={t('desk.moreFor', 'More for {name}', { name: b.customer.name ?? '' })}
                   data-testid={`desk-more-${b.id}`}
                 >
-                  <span className="block truncate text-base font-medium text-foreground">{b.customer.name || t('booking.noName', 'No name given')}</span>
-                  <Badge variant={desk.variant(status)}>{desk.status(status)}</Badge>
+                  <span className="block truncate text-base font-medium">{b.customer.name || t('booking.noName', 'No name given')}</span>
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                    {desk.status(status)}
+                    <LateBadge booking={b} short />
+                  </span>
                 </button>
               ) : (
                 <div className="min-w-0 flex-1">
-                  <p className="m-0 truncate text-sm font-medium text-foreground">{b.customer.name || t('booking.noName', 'No name given')}</p>
-                  <p className="m-0 text-sm text-muted-foreground">
+                  <p className="m-0 truncate text-sm font-medium">{b.customer.name || t('booking.noName', 'No name given')}</p>
+                  <p className="m-0 text-sm">
                     <BookingLine booking={b} timeZone={timeZone} />
                   </p>
                 </div>
               )}
-              {!phone && <Badge variant={desk.variant(status)}>{desk.status(status)}</Badge>}
+              {!phone && <span className="shrink-0 text-sm font-medium" data-testid={`desk-state-${b.id}`}>{desk.status(status)}</span>}
               {phone ? (
                 next?.to === 'arrived' && (
                   <Button variant="outline" loading={busy === b.id} onClick={(e) => { e.stopPropagation(); void onStep(b, 'arrived'); }} data-testid={`desk-step-${b.id}`}>
@@ -655,7 +706,7 @@ function DeskList({
                 )
               ) : (
                 <div onClick={(e) => e.stopPropagation()}>
-                  <BookingActions booking={b} busy={busy === b.id} nowMs={nowMs} onStep={onStep} onLate={onLate} onOpen={onOpen} />
+                  <BookingActions booking={b} filled busy={busy === b.id} nowMs={nowMs} onStep={onStep} onLate={onLate} onOpen={onOpen} />
                 </div>
               )}
             </li>
@@ -693,6 +744,8 @@ function DeskColumns({
   const nowMs = useMinuteClock();
   const nowMinute = minuteOf(new Date(nowMs).toISOString());
 
+  const [phoneKey, setPhoneKey] = useState<number | null>(null);
+
   const columns =
     by === 'people'
       ? staff
@@ -720,14 +773,36 @@ function DeskColumns({
     );
   }
 
+  // A phone shows one person or room at a time (WHIT-1853).
+  const shown = columns.find((c) => c.key === phoneKey) ?? columns[0];
+  const grid = 'grid-cols-[3.5rem_repeat(var(--desk-columns),minmax(11rem,1fr))] max-sm:grid-cols-[3.5rem_minmax(0,1fr)]';
+  const count = { '--desk-columns': columns.length } as CSSProperties;
+  const away = (key: number) => (key === shown.key ? '' : 'max-sm:hidden');
+
   return (
+    <div className="space-y-3">
+    {columns.length > 1 && (
+      <ColumnPicker
+        label={by === 'people' ? t('desk.by.people', 'Person') : t('desk.by.rooms', 'Room or equipment')}
+        columns={columns.map((c) => ({ value: String(c.key), label: c.label, count: bookings.filter((b) => inColumn(b, c.key)).length }))}
+        value={String(shown.key)}
+        onChange={(key) => setPhoneKey(Number(key))}
+        testId="desk-column-picker"
+      />
+    )}
     <Card className="overflow-x-auto" data-testid="desk-columns">
-      <div className="min-w-fit">
-        <div className="sticky top-0 z-10 grid border-b border-border bg-card" style={{ gridTemplateColumns: `3.5rem repeat(${columns.length}, minmax(11rem, 1fr))` }}>
+      <div className="min-w-fit max-sm:min-w-0">
+        <div className={`sticky top-0 z-10 grid border-b border-border bg-card ${grid}`} style={count}>
           <span />
           {columns.map((c) => (
-            <div key={c.key} className="flex min-h-12 items-center justify-between gap-2 border-s border-border px-3 py-2">
-              <span className="truncate text-sm font-medium text-foreground">{c.label}</span>
+            <div key={c.key} className={`flex min-h-12 flex-wrap items-center justify-between gap-2 border-s border-border px-3 py-2 ${away(c.key)}`}>
+              <span className="flex min-w-0 flex-1 basis-28 items-center gap-2">
+                {c.person && <Avatar name={c.label} size={32} />}
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-foreground">{c.label}</span>
+                  <span className="block text-xs text-muted-foreground">{t('desk.today', '{count} today', { count: bookings.filter((b) => inColumn(b, c.key)).length })}</span>
+                </span>
+              </span>
               {c.person && (
                 <Button variant="outline" size="sm" onClick={() => c.person && onStaffLate(c.person)} data-testid={`desk-staff-late-${c.key}`}>
                   {t('desk.late', 'Running late')}
@@ -736,16 +811,17 @@ function DeskColumns({
             </div>
           ))}
         </div>
-        <div className="relative grid" style={{ gridTemplateColumns: `3.5rem repeat(${columns.length}, minmax(11rem, 1fr))`, height: px(last) }}>
+        <div className={`relative isolate grid ${grid}`} style={{ ...count, height: px(last) }}>
           <div className="relative">
             {hours.map((h) => (
-              <span key={h} dir="ltr" className="absolute end-2 text-xs tabular-nums text-muted-foreground" style={{ top: px(h * 60) }}>
-                {String(h).padStart(2, '0')}:00
+              // The hour gives way to the time now where the two would stand on each other.
+              <span key={h} className={`absolute end-2 text-xs tabular-nums text-muted-foreground ${nowMinute !== null && h * 60 > nowMinute - 40 && h * 60 < nowMinute + 15 ? 'invisible' : ''}`} style={{ top: px(h * 60) }}>
+                <bdi dir="ltr">{String(h).padStart(2, '0')}:00</bdi>
               </span>
             ))}
           </div>
           {columns.map((c) => (
-            <div key={c.key} className="relative border-s border-border">
+            <div key={c.key} className={`relative border-s border-border ${away(c.key)}`}>
               {hours.map((h) => (
                 <span key={h} className="absolute inset-x-0 border-t border-divider" style={{ top: px(h * 60) }} aria-hidden />
               ))}
@@ -755,6 +831,12 @@ function DeskColumns({
                   const top = px(minuteOf(b.starts_at) ?? first);
                   const height = Math.max(px(minuteOf(b.ends_at) ?? first) - top, 24);
                   const status = b.desk_status ?? 'expected';
+                  const tall = height >= TWO_LINES_PX;
+                  const time = (
+                    <span dir="ltr" className="shrink-0 tabular-nums">
+                      {dates.time(b.starts_at) ?? ''}
+                    </span>
+                  );
                   return (
                     <button
                       key={b.id}
@@ -762,54 +844,73 @@ function DeskColumns({
                       onClick={() => onSelect(b.id)}
                       aria-pressed={selected === b.id}
                       data-testid={`desk-card-${b.id}`}
-                      className={`absolute inset-x-1 overflow-hidden rounded-control border px-2 py-0.5 text-start text-xs outline-none focus-visible:outline-2 focus-visible:outline-ring ${
-                        selected === b.id ? 'border-primary bg-primary-tint' : 'border-border bg-card'
-                      }`}
+                      className={`absolute inset-x-1 flex flex-col items-stretch overflow-hidden rounded-control border px-2 py-0.5 text-start text-xs outline-none focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring ${deskFill(status)} ${selected === b.id ? DESK_SELECTED : ''}`}
                       style={{ top, height }}
                     >
                       <span className="flex min-w-0 items-center gap-1">
-                        <span dir="ltr" className="shrink-0 tabular-nums font-medium text-foreground">{dates.time(b.starts_at) ?? ''}</span>
-                        <span className="min-w-0 flex-1 truncate font-medium text-foreground">{b.customer.name}</span>
-                        <Badge variant={desk.variant(status)} className="shrink-0">{desk.status(status)}</Badge>
-                        {b.late_minutes ? <Badge variant="warning" className="shrink-0">{t('desk.lateShort', '+{minutes} min', { minutes: b.late_minutes })}</Badge> : null}
+                        {/* One line only: how late matters more than the time, which the grid shows. */}
+                        {!tall && !b.late_minutes && time}
+                        <span className="min-w-0 flex-1 truncate font-semibold">
+                          <bdi>{b.customer.name || t('booking.noName', 'No name given')}</bdi>
+                        </span>
+                        <span className="shrink-0 font-medium">{desk.status(status)}</span>
+                        {!tall && <LateBadge booking={b} short />}
                       </span>
+                      {tall && (
+                        <span className="flex min-w-0 items-center gap-1">
+                          {time}
+                          <span className="min-w-0 flex-1 truncate">{b.service_name ? <>· {words.label(b.service_name)}</> : null}</span>
+                          <LateBadge booking={b} short />
+                        </span>
+                      )}
                     </button>
                   );
                 })}
             </div>
           ))}
           {nowMinute !== null && nowMinute >= first && nowMinute <= last && (
-            <span className="pointer-events-none absolute inset-x-0 border-t-2 border-destructive" style={{ top: px(nowMinute) }} data-testid="desk-now" aria-hidden />
+            // Behind the bookings, so it never crosses a name.
+            <span className="pointer-events-none absolute inset-x-0 -z-10 border-t-2 border-destructive" style={{ top: px(nowMinute) }} data-testid="desk-now" aria-hidden>
+              <span className="absolute start-1 -top-3 rounded-sm bg-destructive px-1 text-xs font-medium tabular-nums text-destructive-foreground">
+                <bdi dir="ltr">{dates.time(new Date(nowMs).toISOString()) ?? ''}</bdi>
+              </span>
+            </span>
           )}
         </div>
       </div>
     </Card>
+    </div>
   );
 }
 
-/** Arrived and walk-ins, in arrival order, with minutes waited. */
+/** Arrived and walk-ins, in arrival order, with minutes waited; a booking starts from here. */
 function WaitingNow({
   bookings,
   walkins,
   timeZone,
   nowMs,
+  busy,
   onSelect,
+  onStep,
 }: {
   bookings: CalendarBooking[];
   walkins: CalendarWalkin[];
   timeZone: string;
   nowMs: number;
+  busy: number | null;
   onSelect: (id: number) => void;
+  onStep: (b: CalendarBooking, to: DeskStatus) => void | Promise<void>;
 }) {
   const t = useTranslation('calendar');
+  const desk = useDeskWords();
   const dates = useDateDisplay({ timeZone });
   const waiting = [
     ...bookings
       .filter((b) => b.desk_status === 'arrived' && b.checked_in_at)
-      .map((b) => ({ key: `b${b.id}`, id: b.id, name: b.customer.name ?? '', since: b.checked_in_at as string, walkIn: false, at: b.starts_at })),
+      .map((b) => ({ key: `b${b.id}`, id: b.id, booking: b as CalendarBooking | null, name: b.customer.name ?? '', since: b.checked_in_at as string, walkIn: false, at: b.starts_at })),
     ...walkins
       .filter((w) => (w.status ?? 'waiting') === 'waiting' && w.added_at)
-      .map((w) => ({ key: `w${w.id}`, id: null, name: w.name, since: w.added_at as string, walkIn: true, at: null })),
+      .map((w) => ({ key: `w${w.id}`, id: null, booking: null, name: w.name, since: w.added_at as string, walkIn: true, at: null })),
   ].sort((a, b) => a.since.localeCompare(b.since));
 
   return (
@@ -825,7 +926,7 @@ function WaitingNow({
             {waiting.map((w) => (
               <li key={w.key} className="flex items-center gap-3">
                 <Avatar name={w.name} size={32} />
-                <button type="button" className="min-w-0 flex-1 text-start" onClick={() => w.id !== null && onSelect(w.id)} disabled={w.id === null}>
+                <button type="button" className="min-h-11 min-w-0 flex-1 text-start" onClick={() => w.id !== null && onSelect(w.id)} disabled={w.id === null}>
                   <span className="block truncate text-sm font-medium text-foreground">{w.name}</span>
                   <span className="block text-sm text-muted-foreground">
                     {w.walkIn
@@ -833,8 +934,15 @@ function WaitingNow({
                       : t('desk.bookedFor', 'Booked for {time}', { time: dates.time(w.at) ?? '—' })}
                     {' · '}
                     {t('desk.waited', 'Waiting {minutes} min', { minutes: Math.max(0, Math.round((nowMs - new Date(w.since).getTime()) / 60000)) })}
+                    {w.booking?.staff_name ? ` · ${w.booking.staff_name}` : ''}
                   </span>
                 </button>
+                {w.booking && (
+                  <Button variant="outline" size="lg" loading={busy === w.id} onClick={() => w.booking && void onStep(w.booking, 'with_staff')} data-testid={`desk-waiting-start-${w.id}`}>
+                    {desk.step('with_staff')}
+                    <span className="sr-only">{w.name}</span>
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

@@ -78,6 +78,9 @@ final class FormSubmissionWithdrawalApiHandler
                 return $this->refusal($tenantId, $id, $profileId);
             }
 
+            // WHIT-2110: changes they had not sent go too.
+            (new \Whity\Core\Form\SubmissionChanges($this->db))->delete($tenantId, $id);
+
             $submission = $this->submissions->find($tenantId, $id, $profileId);
             $documentId = $submission['document_id'] ?? null;
             $document = is_int($documentId) ? $this->documents->findById($documentId, $tenantId) : null;
@@ -141,10 +144,17 @@ final class FormSubmissionWithdrawalApiHandler
         if ($submission === null) {
             return Response::error('Submission not found', 404);
         }
+        // WHIT-2132: somebody who changes it instead of them reads it, and no more.
+        if ($submission['submitted_by_profile_id'] !== $profileId) {
+            return Response::error('Only whoever sent it can withdraw it.', 403, ['reason' => 'not_yours']);
+        }
 
         // #2204: also when the document it produced was withdrawn on its own.
         return $submission['withdrawn_at'] !== null || ($submission['state'] ?? null) === 'withdrawn'
             ? Response::error('This submission has already been withdrawn', 409, ['reason' => 'already_withdrawn'])
-            : Response::error('This submission has already been decided', 409, ['reason' => 'already_decided']);
+            : (($submission['state'] ?? null) === 'in progress'
+                // WHIT-1866: approved, and they are told when the certificate is ready.
+                ? Response::error('This is nearly finished, so it can\'t be withdrawn any more. You will hear from us soon.', 409, ['reason' => 'too_late'])
+                : Response::error('This submission has already been decided', 409, ['reason' => 'already_decided']));
     }
 }

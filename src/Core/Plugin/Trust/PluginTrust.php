@@ -6,6 +6,7 @@ namespace Whity\Core\Plugin\Trust;
 
 use PDO;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Plugin\PluginCoreGrants;
 
 /**
  * Verified marks and the revocation list: checks signatures, and is the only
@@ -283,6 +284,14 @@ final class PluginTrust
             return;
         }
 
+        // A code plugin it names is off for everybody too, so the core
+        // permissions approved for its roles end with it.
+        $installed = $this->pdo->prepare('SELECT version FROM plugin_installs WHERE plugin_name = ?');
+        $installed->execute([$plugin]);
+        if ($version === null || $installed->fetchColumn() === $version) {
+            (new PluginCoreGrants($this->pdo))->removeEverywhere($plugin);
+        }
+
         if ($version === null) {
             // @tenant-guard-ignore: a kill is about the version, wherever it runs, so every workspace on purpose; only a list signed by a pinned key gets here
             $stmt = $this->pdo->prepare('UPDATE tenant_plugins SET enabled = :off, updated_at = NOW() WHERE plugin_key = :plugin');
@@ -297,6 +306,12 @@ final class PluginTrust
             $stmt->bindValue(':version', $version);
         }
         $stmt->execute();
+    }
+
+    /** Whether the accepted revocation list names this version, whatever the action. */
+    public function isWithdrawn(string $plugin, string $version): bool
+    {
+        return $this->revocationOf($plugin, $version) !== null;
     }
 
     /** @return array<string, mixed>|null The list entry naming this version. */

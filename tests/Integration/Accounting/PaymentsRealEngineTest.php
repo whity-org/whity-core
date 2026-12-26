@@ -45,6 +45,8 @@ final class PaymentsRealEngineTest extends TestCase
     private Payments $payments;
     private Receivables $receivables;
     private string $today = '2026-11-22';
+    /** What a colleague does after a payment was checked and before anything is written: run when the clock is read. */
+    private ?\Closure $meanwhile = null;
     /** @var list<string> */
     private array $events = [];
 
@@ -77,7 +79,12 @@ final class PaymentsRealEngineTest extends TestCase
         $invDb = new InventoryDb($this->pdo);
         $invWorkspace = new InventoryWorkspace($invDb);
         $units = new UnitCatalog($invDb, $invWorkspace);
-        $clock = fn (): \DateTimeImmutable => new \DateTimeImmutable($this->today);
+        $clock = function (): \DateTimeImmutable {
+            [$meanwhile, $this->meanwhile] = [$this->meanwhile, null];
+            $meanwhile !== null && $meanwhile();
+
+            return new \DateTimeImmutable($this->today);
+        };
         $this->invoices = new Invoices(
             $db,
             $this->books,
@@ -205,6 +212,27 @@ final class PaymentsRealEngineTest extends TestCase
         } catch (AccountingRejectedException $e) {
             self::assertSame(409, $e->status);
         }
+    }
+
+    /** WHIT-2013: one colleague pays the cheque in while another records that it bounced. */
+    public function testACheckDepositedAndBouncedAtTheSameMomentLeavesNoMoneyInTheBank(): void
+    {
+        $cheque = fn (string $number): int => (int) $this->payments->receive(1, self::AMRO, ['contact_id' => 41, 'amount_minor' => 58000, 'method' => 'cheque', 'cheque_number' => $number, 'cheque_due_on' => '2026-12-01'])['payment']['id'];
+
+        $first = $cheque('100');
+        $this->meanwhile = fn () => $this->payments->bounce(1, $first, self::AMRO, $this->today);
+        try {
+            $this->payments->deposit(1, $first, self::AMRO);
+            self::fail('a bounced cheque was paid in');
+        } catch (AccountingRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+        self::assertSame(0, $this->balance('1110'));
+
+        $second = $cheque('101');
+        $this->meanwhile = fn () => $this->payments->deposit(1, $second, self::AMRO, $this->today);
+        $this->payments->bounce(1, $second, self::AMRO);
+        self::assertSame(0, $this->balance('1110'), 'the deposit is taken back with it');
     }
 
     public function testAgedReceivablesAndTheStatementAgreeWithTheBooks(): void

@@ -92,6 +92,107 @@ final class WorkspacePluginProposalDiffsRealEngineTest extends TestCase
         self::assertSame($second['version_id'], $this->plugins->liveVersionId(self::A, 'CakeOrders'));
     }
 
+    /** WHIT-2042: who may do what, rules and automations are named, and not as safe. */
+    public function testChangesToWhoMayDoWhatAreNamedAndNotSafe(): void
+    {
+        $l = static fn (string $en, string $ar): array => ['en' => $en, 'ar' => $ar];
+        $v1 = AutomationValidatorTest::manifest();
+        $v1['records']['order']['rules'] = [
+            ['require' => ['>' => [['field' => 'weight_kg'], 0]], 'message' => $l('Give a weight', 'أدخل الوزن')],
+            ['require' => ['>' => [['field' => 'price'], 0]], 'message' => $l('Give a price', 'أدخل السعر')],
+        ];
+        $v1['screens'] = [[
+            'id' => 'orders', 'label' => $l('Orders', 'الطلبات'), 'permission' => 'cakeorders:manage',
+            'blocks' => [['type' => 'heading', 'text' => 'Orders', 'level' => 2]],
+        ]];
+        $this->publisher->publish(self::A, $v1);
+        $this->records->create(self::A, 'CakeOrders', 'order', 'draft', ['customer' => 'Example Bakery', 'price' => 20, 'pickup_on' => '2026-11-03'], null);
+
+        $v2 = $v1;
+        $v2['plugin']['version'] = '1.1.0';
+        $v2['records']['order']['permissions']['delete'] = 'cakeorders:read';
+        $v2['records']['order']['lifecycle']['moves']['confirm']['permission'] = 'cakeorders:read';
+        $v2['records']['order']['lifecycle']['initial'] = 'confirmed';
+        $v2['records']['order']['fields']['cake_type']['required'] = true;
+        $v2['records']['order']['fields']['price']['currency'] = 'USD';
+        $v2['records']['order']['rules'] = [['require' => ['>' => [['field' => 'weight_kg'], 1]], 'message' => $l('Give a weight', 'أدخل الوزن')]];
+        $v2['roles']['baker']['permissions'][] = 'cakeorders:manage';
+        $v2['screens'][0]['permission'] = 'cakeorders:read';
+        $v2['automations']['on_change']['on'] = 'order.changed';
+
+        $diff = $this->diffs()->forPublish(['manifest' => $v2], self::A);
+
+        self::assertNotNull($diff);
+        $lines = array_map(static fn (array $c): array => [$c['change'], $c['path'], $c['effect']], $diff['changes']);
+        self::assertEqualsCanonicalizing([
+            ['record_access', 'records.order.permissions.delete', 'data'],
+            ['field_required', 'records.order.fields.cake_type.required', 'data'],
+            ['field_changed', 'records.order.fields.price.currency', 'data'],
+            ['initial_state_changed', 'records.order.lifecycle.initial', 'data'],
+            ['move_access', 'records.order.lifecycle.moves.confirm.permission', 'data'],
+            ['rule_changed', 'records.order.rules', 'data'],
+            ['rule_removed', 'records.order.rules', 'data'],
+            ['role_access', 'roles.baker.permissions', 'data'],
+            ['automation_changed', 'automations.on_change', 'data'],
+            ['screen_access', 'screens.orders.permission', 'data'],
+        ], $lines);
+        self::assertSame('data', $diff['level']);
+        $byPath = array_column($diff['changes'], null, 'path');
+        self::assertSame(
+            'Who may delete "order" records changes from "Manage cake orders" (cakeorders:manage) to "See cake orders" (cakeorders:read)',
+            $byPath['records.order.permissions.delete']['message'],
+        );
+        self::assertSame(1, $byPath['records.order.fields.cake_type.required']['records'], 'the one order has no cake type');
+        self::assertSame(
+            'Automation "on_change" changes. When a "order" record changes, it makes the move "confirm"',
+            $byPath['automations.on_change']['message'],
+        );
+        foreach ($diff['changes'] as $change) {
+            self::assertMatchesRegularExpression('/\p{Arabic}/u', $change['messageAr'], $change['change']);
+        }
+    }
+
+    /** WHIT-2042: a difference with no line of its own still shows in the plan. */
+    public function testWhatHasNoLineOfItsOwnIsNamedByTheLastLine(): void
+    {
+        $v1 = AutomationValidatorTest::manifest();
+        $this->publisher->publish(self::A, $v1);
+        $v2 = $v1;
+        $v2['plugin']['version'] = '1.1.0';
+        self::assertSame([], $this->diffs()->forPublish(['manifest' => $v2], self::A)['changes'] ?? null, 'only the version differs');
+
+        $v2['records']['order']['label']['en'] = 'Order';
+        $v2['documents']['slots']['baking_sheet']['label']['en'] = 'Sheet for the bakers';
+        $quiet = $this->diffs()->forPublish(['manifest' => $v2], self::A);
+        self::assertSame(
+            [['other_changed', 'safe', 'Also changes: names and order in record types, document templates and blocks']],
+            array_map(static fn (array $c): array => [$c['change'], $c['effect'], $c['message']], $quiet['changes'] ?? []),
+        );
+
+        $v2['homeCard'] = [
+            'label' => ['en' => 'Orders', 'ar' => 'الطلبات'], 'permission' => 'cakeorders:read', 'record' => 'order',
+        ];
+        $access = $this->diffs()->forPublish(['manifest' => $v2], self::A);
+        self::assertSame([['other_access', 'data']], array_map(static fn (array $c): array => [$c['change'], $c['effect']], $access['changes'] ?? []));
+    }
+
+    /** WHIT-2042: a new plugin is listed part by part. */
+    public function testANewPluginsPartsAreListed(): void
+    {
+        $diff = $this->diffs()->forPublish(['manifest' => AutomationValidatorTest::manifest()], self::A);
+
+        self::assertNotNull($diff);
+        self::assertSame('safe', $diff['level']);
+        $byPath = array_column($diff['changes'], 'message', 'path');
+        self::assertStringContainsString('delete: "Manage cake orders" (cakeorders:manage)', $byPath['records.order']);
+        self::assertSame('New role "baker" may: "See cake orders" (cakeorders:read)', $byPath['roles.baker']);
+        self::assertSame(
+            'Automation "confirmation" is added. When a "order" record moves to "confirmed" and its condition holds, it sets confirmed_on, adds a "task" record, notifies role "baker", notifies the person in "taken_by"',
+            $byPath['automations.confirmation'],
+        );
+        self::assertSame('It also brings: document templates and blocks', $byPath['other']);
+    }
+
     /** WHIT-1042: failing tests are named on the card, in both languages. */
     public function testFailingTestsAreNamed(): void
     {
@@ -126,7 +227,7 @@ final class WorkspacePluginProposalDiffsRealEngineTest extends TestCase
         $this->diffs()->registerOn($registry);
 
         $diff = $registry->diffFor(WorkspacePluginProposalDiffs::PUBLISH, ['manifest' => RecordTypeValidatorTest::manifest()], self::A);
-        self::assertSame(['safe', ['new_plugin']], [$diff['level'] ?? null, array_column($diff['changes'] ?? [], 'change')]);
+        self::assertSame(['safe', ['new_plugin', 'record_type_added', 'move_added', 'permission_added', 'permission_added']], [$diff['level'] ?? null, array_column($diff['changes'] ?? [], 'change')]);
         self::assertNull($registry->diffFor(WorkspacePluginProposalDiffs::ACTIVATE, ['plugin' => 'nothing', 'id' => 1], self::A));
     }
 

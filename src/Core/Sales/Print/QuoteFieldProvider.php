@@ -70,16 +70,16 @@ final class QuoteFieldProvider extends InventoryPrintFields
         'customer_phone' => ['fields.quote.customerPhone', "Customer's phone", '+96265550101'],
         'customer_email' => ['fields.quote.customerEmail', "Customer's email", 'orders@example.com'],
         'issued_on' => ['fields.quote.issuedOn', 'Quote date', '22 November 2026'],
-        'issued_on_ar' => ['fields.quote.issuedOnAr', 'Quote date (Arabic)', '22 تشرين الثاني 2026'],
+        'issued_on_ar' => ['fields.quote.issuedOnAr', 'Quote date (Arabic)', '2026-11-22'],
         'valid_until' => ['fields.quote.validUntil', 'Valid until', '22 December 2026'],
-        'valid_until_ar' => ['fields.quote.validUntilAr', 'Valid until (Arabic)', '22 كانون الأول 2026'],
+        'valid_until_ar' => ['fields.quote.validUntilAr', 'Valid until (Arabic)', '2026-12-22'],
         'currency' => ['fields.quote.currency', 'Currency', 'USD'],
         'subtotal' => ['fields.quote.subtotal', 'Subtotal', '$260.00'],
         'tax' => ['fields.quote.tax', 'Sales tax', '$41.60'],
         'total' => ['fields.quote.total', 'Total', '$301.60'],
         'total_words_en' => ['fields.quote.totalWordsEn', 'Total in words (English)', 'Three hundred one US dollars and sixty cents'],
         'total_words_ar' => ['fields.quote.totalWordsAr', 'Total in words (Arabic)', 'ثلاثمئة وواحد دولارًا أمريكيًا وستون سنتًا'],
-        'notes' => ['fields.quote.notes', 'Notes', 'Delivered on the morning of the event.'],
+        'notes' => ['fields.quote.notes', 'Notes', '…'],
         'terms' => ['fields.quote.terms', 'Terms', 'Half on acceptance, the rest on delivery.'],
         'prepared_by' => ['fields.quote.preparedBy', 'Prepared by', 'Ahmad Khalil'],
         'link' => ['fields.quote.link', 'Link to accept online', 'https://app.whity.dev/q/…'],
@@ -129,8 +129,8 @@ final class QuoteFieldProvider extends InventoryPrintFields
     public function groups(int $tenantId): array
     {
         return [
-            ['group' => $this->labels->get('fields.quote.group', 'Quote'), 'items' => $this->items('quote', self::HEAD)],
-            ['group' => $this->labels->get('fields.quote.lines', 'Quote lines'), 'items' => $this->items('quote', self::LINES)],
+            ['group' => $this->labels->get('fields.quote.group', 'Quote'), 'items' => $this->items('quote', self::HEAD, $tenantId)],
+            ['group' => $this->labels->get('fields.quote.lines', 'Quote lines'), 'items' => $this->items('quote', self::LINES, $tenantId)],
         ];
     }
 
@@ -142,7 +142,7 @@ final class QuoteFieldProvider extends InventoryPrintFields
         }
         $q = $this->one(
             'SELECT q.number, q.revision, q.issue_date, q.valid_until, q.currency, q.subtotal_minor, q.tax_minor, q.total_minor,
-                    q.notes, q.terms, q.created_by_profile_id, q.created_at,
+                    q.terms, q.created_by_profile_id, q.created_at,
                     c.name AS customer, c.address, c.tax_number, c.phone, c.mobile, c.email
                FROM sales_quotes q
                JOIN contacts c ON c.tenant_id = q.tenant_id AND c.id = q.contact_id
@@ -156,6 +156,7 @@ final class QuoteFieldProvider extends InventoryPrintFields
         $total = (int) $q['total_minor'];
         $issued = $q['issue_date'] ?? $q['created_at'];
         $number = self::text($q['number']);
+        $months = $this->arabicMonths($tenantId);
         $values = [
             'quote.number' => $number,
             'quote.revision' => (string) (int) $q['revision'],
@@ -165,16 +166,17 @@ final class QuoteFieldProvider extends InventoryPrintFields
             'quote.customer_phone' => self::text($q['phone']) ?? self::text($q['mobile']),
             'quote.customer_email' => self::text($q['email']),
             'quote.issued_on' => self::date($issued),
-            'quote.issued_on_ar' => self::date($issued, 'ar'),
+            'quote.issued_on_ar' => self::date($issued, $months),
             'quote.valid_until' => self::date($q['valid_until']),
-            'quote.valid_until_ar' => self::date($q['valid_until'], 'ar'),
+            'quote.valid_until_ar' => self::date($q['valid_until'], $months),
             'quote.currency' => $currency,
             'quote.subtotal' => self::money((int) $q['subtotal_minor'], $currency),
             'quote.tax' => self::money((int) $q['tax_minor'], $currency),
             'quote.total' => self::money($total, $currency),
             'quote.total_words_en' => AmountInWords::write($total, $currency, 'en'),
             'quote.total_words_ar' => AmountInWords::write($total, $currency, 'ar'),
-            'quote.notes' => self::text($q['notes']),
+            // The notes are the team's (the form says so): the customer's paper never gets them. The field stays for templates that name it.
+            'quote.notes' => null,
             'quote.terms' => self::text($q['terms']),
             'quote.prepared_by' => $this->personName($q['created_by_profile_id']),
             'quote.link' => self::$links[$tenantId . ':' . $id] ?? null,

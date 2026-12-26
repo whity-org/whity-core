@@ -21,7 +21,8 @@
  * this person and sends it again (`PUT /api/v1/me/form-submissions/{id}`), and
  * `?from={submission}` starts a new one with the answers of an earlier one (a
  * submission that was not approved). Both seed the answers from the person's
- * own submission and keep no draft.
+ * own submission. What they change in a returned one is kept until they send it
+ * (WHIT-2110); a new one started from an earlier one keeps no draft.
  */
 
 import { use, useEffect, useMemo, useRef, useState } from 'react';
@@ -29,7 +30,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
-import type { FormBannerValue } from '@whity/features/forms';
+import { useUsualAnswer, type FormBannerValue } from '@whity/features/forms';
 import { Button } from '@whity/ui/button';
 import { useDirection } from '@/lib/direction-context';
 import { api } from '@/lib/api/client';
@@ -47,7 +48,8 @@ import { FormHeading } from '@/components/forms/form-heading';
 import { MY_SUBMISSIONS_PATH } from '@/lib/form-return';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
-import { useFormDraft } from '@/components/forms/use-form-draft';
+import { behindReason, useFormDraft } from '@/components/forms/use-form-draft';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { useGuidedTest } from '@/components/forms/use-guided-test';
 import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
 import { localizedText } from '@whity/ui/localized-text';
@@ -66,6 +68,8 @@ interface RenderedForm {
     title?: LocalizedText | null;
     banner?: FormBannerValue | null;
     status: string;
+    /** WHIT-1970: how many working days an answer usually takes; null when the office has not said. */
+    usual_answer_days?: number | null;
     public_enabled?: boolean;
     public_url?: string | null;
   };
@@ -131,10 +135,10 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const { dir } = useDirection();
   const preferArabic = dir === 'rtl';
   const t = useTranslation('forms');
+  const usual = useUsualAnswer();
   const refusalMessage = useRefusalMessage();
   const { hasPermission, loading: capabilitiesLoading } = useCapabilities();
   const { time, dateTime } = useDateDisplay();
-  const draft = useFormDraft(id);
   const guidedTest = useGuidedTest(async (report, keepalive) => {
     const { data, response } = await api.POST('/api/v1/me/forms/{id}/guided-test', {
       params: { path: { id: Number(id) } },
@@ -151,7 +155,14 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const editId = positiveId(searchParams?.get('edit') ?? null);
   const fromId = editId === null ? positiveId(searchParams?.get('from') ?? null) : null;
   const seedId = editId ?? fromId;
-  const [changesAsked, setChangesAsked] = useState<string | null>(null);
+  const draft = useFormDraft(id, editId);
+  // A new submission started from an earlier one keeps no draft: it would replace one of this form.
+  const keeps = fromId === null;
+  const touched = useRef(false);
+  // Bumped to read again what another open page saved.
+  const [round, setRound] = useState(0);
+  // What was asked for each time it came back, the newest last.
+  const [changesAsked, setChangesAsked] = useState<string[]>([]);
   // Fail-closed while loading, so nothing is asked until this is known. Latched, because
   // a later refresh of the permissions mustn't refetch the form and reseed the answers.
   const [capabilitiesKnown, setCapabilitiesKnown] = useState(false);
@@ -184,6 +195,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     [localizedUnits]
   );
   const [restored, setRestored] = useState(false);
+  const [askingToStartOver, setAskingToStartOver] = useState(false);
   // WHIT-1762: when the draft they came back to was last saved.
   const [restoredAt, setRestoredAt] = useState<string | null>(null);
   // Names and sizes of attached files, from the draft and from this visit's uploads.
@@ -294,6 +306,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         // source and the field, and guessing a coercion would put a value in
         // front of somebody as though they had entered it.
         const seed: Record<string, Answer> = {};
+        // On an edit, the files already on the submission.
+        const attached: Record<string, Answer> = {};
         for (const [key, value] of Object.entries(body.data.prefill ?? {})) {
           if (typeof value === 'string' && value !== '') seed[key] = value;
         }
@@ -311,9 +325,11 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
             return;
           }
           const fileKeys = new Set(body.data.fields.filter((f) => f.field_type === 'file').map((f) => f.field_key));
-          Object.assign(seed, answersFrom(ownBody.data.data, fileKeys, editId !== null));
+          const earlier = answersFrom(ownBody.data.data, fileKeys, editId !== null);
+          Object.assign(seed, earlier);
+          for (const [key, value] of Object.entries(earlier)) if (value === true && fileKeys.has(key)) attached[key] = true;
           const asked = (ownBody.data.progress?.notes ?? []).filter((note) => note.kind === 'sent_back');
-          setChangesAsked(asked.length > 0 ? asked[asked.length - 1].note : null);
+          setChangesAsked(asked.map((note) => note.note));
         }
 
         prefilled.current = seed;
@@ -321,11 +337,15 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         // later statement of intent than a default, so it wins.
         const accepts = body.data.accepts_submissions;
         const [saved] = await Promise.all([
-          accepts && seedId === null ? draft.load() : null,
-          accepts && body.data.guided_test === true ? guidedTest.ask(seedId !== null) : null,
+          accepts && keeps ? draft.load() : null,
+          accepts && round === 0 && body.data.guided_test === true ? guidedTest.ask(seedId !== null) : null,
         ]);
         if (cancelled) return;
-        setAnswers({ ...seed, ...(saved?.answers ?? {}) });
+        // Changes are kept whole, so an answer they emptied stays empty. A new form's draft
+        // goes over the prefill.
+        setAnswers(saved !== null && editId !== null ? { ...attached, ...saved.answers } : { ...seed, ...(saved?.answers ?? {}) });
+        touched.current = false;
+        if (round > 0) setAttempt((current) => current + 1);
         setMarks(saved?.marks ?? {});
         setKnownFiles(saved?.files ?? {});
         setRestored(saved !== null);
@@ -347,20 +367,20 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     // `draft` and `hasPermission` change identity freely. Only the form, and learning the
     // permissions, are reasons to load it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, capabilitiesKnown]);
+  }, [id, capabilitiesKnown, round]);
 
   // Keep the draft current, but only once they have changed something: opening a form
   // isn't starting one. File answers go in too (WHIT-1684): an upload is spent only when
   // a submission claims it, the server keeps only this person's unsent uploads on this
   // form, and the daily sweep leaves alone the files a draft still names.
   function keepDraft(next: Record<string, Answer>, step: number, nextMarks: SuggestedMarks) {
-    // Seeded from a submission (WHIT-920): the answers already live on it.
-    if (seedId !== null) return;
+    if (!keeps) return;
     draft.schedule(next, step, nextMarks);
   }
 
   function changeAnswers(next: Record<string, Answer>, nextMarks: SuggestedMarks, byPerson: boolean) {
     if (byPerson) guidedTest.answered();
+    touched.current = true;
     setAnswers(next);
     setMarks(nextMarks);
     keepDraft(next, stepRef.current, nextMarks);
@@ -368,10 +388,12 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
 
   function changeStep(step: number) {
     stepRef.current = step;
-    keepDraft(answers, step, marks);
+    // Only reading a returned submission changes nothing in it.
+    if (editId === null || touched.current) keepDraft(answers, step, marks);
   }
 
   function startOver() {
+    setAskingToStartOver(false);
     void draft.discard();
     setAnswers(prefilled.current);
     setMarks({});
@@ -381,6 +403,12 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     stepRef.current = 0;
     setStartStep(0);
     setAttempt((current) => current + 1);
+  }
+
+  /** What the other open page saved, in place of what is here. */
+  function showOther() {
+    draft.takeTheirs();
+    setRound((current) => current + 1);
   }
 
   function labelOf(fieldKey: string): string {
@@ -439,7 +467,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     await Promise.all([draft.pause(), guidedTest.beforeSubmit(suggested)]);
     // WHIT-920: an edit sends the sent-back submission again rather than a new one.
     // The client sends the CSRF header (`X-Requested-With`) a cookie-authenticated write needs.
-    const payload = { body: { data: toSend } as never };
+    const payload = { body: { data: toSend, ...(editId !== null ? draft.place() : {}) } as never };
     const sent =
       editId !== null
         ? await api.PUT('/api/v1/me/form-submissions/{id}', { params: { path: { id: Number(editId) } }, ...payload })
@@ -449,6 +477,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     const response = sent.response;
     const body = ((sent.data ?? sent.error ?? {}) as unknown) as RefusalBody & { data?: { reference?: string | null } };
     if (!response.ok) {
+      const why = editId === null ? null : behindReason(response.status, body);
+      if (why !== null) draft.setBehind(why);
       draft.resume();
 
       return body;
@@ -509,6 +539,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
           {reference !== null && (
             <p className="text-sm font-medium">{t('fill.reference', 'Your reference: {reference}', { reference })}</p>
           )}
+          {editId === null && usual(rendered.form.usual_answer_days) !== null && <p className="text-sm">{usual(rendered.form.usual_answer_days)}</p>}
           <div className="pt-2">
             <Button asChild variant="outline">
               <Link href="/admin/x/my-form-submissions">{t('fill.viewSubmissions', 'View your submissions')}</Link>
@@ -536,28 +567,55 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                 <div className="space-y-1 rounded-xl border border-border/60 bg-card p-3 text-sm shadow-2xs">
                   <p>
                     {editId !== null
-                      ? t('fill.editing', 'You are changing a submission that was sent back to you. Files you attached stay unless you attach new ones.')
+                      ? `${t('fill.editing', 'You are changing a submission that was sent back to you. Files you attached stay unless you attach new ones.')} ${t('fill.editing.saved', 'Your changes are saved as you go. Nobody else sees them until you send.')}`
                       : t('fill.startingFrom', 'Your earlier answers are filled in. Change what you need and send it as a new submission.')}
                   </p>
-                  {changesAsked !== null && (
-                    <p className="text-muted-foreground">{t('fill.changesAsked', 'Changes asked for: {note}', { note: changesAsked })}</p>
+                  {changesAsked.length > 0 && (
+                    <>
+                      <h2 className="pt-2 font-semibold">{t('fill.whatToChange', 'What to change')}</h2>
+                      <p dir="auto" className="break-words whitespace-pre-line">{changesAsked[changesAsked.length - 1]}</p>
+                    </>
+                  )}
+                  {changesAsked.length > 1 && (
+                    <details className="pt-2">
+                      <summary className="cursor-pointer text-muted-foreground max-sm:py-3">{t('fill.whatWasAsked', 'What was asked before')}</summary>
+                      {changesAsked.slice(0, -1).reverse().map((note, n) => (
+                        <p key={n} dir="auto" className="pt-2 break-words whitespace-pre-line">{note}</p>
+                      ))}
+                    </details>
                   )}
                 </div>
               )}
               {restored && (
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-border/60 bg-card p-3 text-sm shadow-2xs">
                   <span className="text-muted-foreground">
-                    {t('fill.draftRestored', 'You started this earlier. Your answers are back, so you can carry on.')}
+                    {editId !== null
+                      ? t('fill.changesRestored', 'Your changes from before are back. They are not sent yet.')
+                      : t('fill.draftRestored', 'You started this earlier. Your answers are back, so you can carry on.')}
                     {lastSaved !== null && ` ${t('fill.lastSaved', 'Last saved: {when}.', { when: lastSaved })}`}
                   </span>
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={startOver}
+                    onClick={() => setAskingToStartOver(true)}
                   >
-                    {t('fill.startOver', 'Start over')}
+                    {editId !== null ? t('fill.backToSent', 'Go back to what I sent') : t('fill.startOver', 'Start over')}
                   </Button>
+                  {/* WHIT-2070: it removes answers and files for good, so it asks, as Delete draft does. */}
+                  <ConfirmAction
+                    open={askingToStartOver}
+                    onOpenChange={setAskingToStartOver}
+                    title={editId !== null ? t('fill.backToSent.title', 'Go back to what you sent?') : t('fill.startOver.title', 'Start this form over?')}
+                    description={
+                      editId !== null
+                        ? t('fill.backToSent.body', 'The changes and files you have not sent are removed. This can’t be undone.')
+                        : t('fill.startOver.body', 'The answers and files you have not sent are removed. This can’t be undone.')
+                    }
+                    confirmLabel={editId !== null ? t('fill.backToSent.confirm', 'Go back') : t('fill.startOver', 'Start over')}
+                    cancelLabel={editId !== null ? t('fill.backToSent.keep', 'Keep my changes') : t('fill.startOver.keep', 'Keep my answers')}
+                    onConfirm={startOver}
+                  />
                 </div>
               )}
 
@@ -586,7 +644,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   upload={uploadAttachment}
                   knownFiles={knownFiles}
                   onAtStart={setAtStart}
-                  leave={{ href: MY_SUBMISSIONS_PATH, saved: seedId === null }}
+                  leave={{ href: MY_SUBMISSIONS_PATH, saved: keeps && draft.behind === null && !draft.failed }}
                   guidedAvailable={rendered.guided_mode === true}
                   version={guidedTest.version}
                   onVersionChange={guidedTest.switched}
@@ -605,12 +663,32 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                     ) : undefined
                   }
                   footer={
-                    draft.failed ? (
-                      t('fill.draftFailed', 'Your draft could not be saved. You can still send the form.')
+                    draft.behind === 'not_sent_back' ? (
+                      <p role="alert">{t('fill.behind.sent', 'This was sent again or withdrawn on another page. What you change here is not saved.')}</p>
+                    ) : draft.behind !== null ? (
+                      <div role="alert" className="space-y-2 rounded-xl border border-border bg-card p-3 text-foreground">
+                        <p>{t('fill.behind', 'You also changed this on another page or device. What you change here is not saved until you choose.')}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button type="button" variant="outline" onClick={showOther}>
+                            {t('fill.behind.theirs', 'Show the other changes')}
+                          </Button>
+                          <Button type="button" variant="outline" onClick={() => void draft.keepMine()}>
+                            {t('fill.behind.mine', 'Keep what is on this page')}
+                          </Button>
+                        </div>
+                      </div>
+                    ) : draft.failed && draft.retrying ? (
+                      t('fill.draftRetrying', 'Your last changes could not be saved yet. We keep trying, so leave this page open.')
+                    ) : draft.failed ? (
+                      editId !== null
+                        ? t('fill.changesFailed', 'Your changes could not be saved. Keep this page open. You can still send them.')
+                        : t('fill.draftFailed', 'Your draft could not be saved. You can still send the form.')
                     ) : draft.savedAt !== null ? (
                       <span className="inline-flex items-center gap-1.5">
                         <Icon name="check" size={16} />
-                        {t('fill.draftSaved', 'Draft saved at {time}', { time: time(draft.savedAt) ?? '' })}
+                        {editId !== null
+                          ? t('fill.changesSaved', 'Saved at {time}', { time: time(draft.savedAt) ?? '' })
+                          : t('fill.draftSaved', 'Draft saved at {time}', { time: time(draft.savedAt) ?? '' })}
                       </span>
                     ) : undefined
                   }

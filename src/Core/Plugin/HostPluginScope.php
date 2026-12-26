@@ -10,12 +10,16 @@ use Whity\Sdk\Audit\PluginAudit;
 use Whity\Sdk\Calendar\Bookings;
 use Whity\Sdk\Calendar\TimeOff;
 use Whity\Sdk\Calendar\WorkspaceBookings;
+use Whity\Sdk\Calendar\WorkspaceCalendar;
 use Whity\Sdk\Calendar\WorkspaceTimeOff;
 use Whity\Sdk\Contacts\Contacts;
 use Whity\Sdk\Contacts\WorkspaceContacts;
 use Whity\Sdk\Delegation\Away;
 use Whity\Sdk\Delegation\WorkspaceAway;
 use Whity\Core\Accounting\Host\HostAccountingScope;
+use Whity\Core\Calendar\PersonCalendars;
+use Whity\Core\Document\PersonDocuments;
+use Whity\Sdk\Documents\DocumentFiles;
 use Whity\Core\Inventory\Host\HostInventoryScope;
 use Whity\Sdk\Context\AccountingScope;
 use Whity\Sdk\Context\InventoryScope;
@@ -31,6 +35,7 @@ use Whity\Sdk\Documents\PluginDocumentStore;
 use Whity\Sdk\Http\Outbound\AddressPolicy;
 use Whity\Sdk\Http\Outbound\HttpClient;
 use Whity\Sdk\Http\Outbound\StreamHttpClient;
+use Whity\Sdk\I18n\WorkspaceDates;
 use Whity\Sdk\Jobs\JobQueue;
 use Whity\Sdk\Jobs\PluginJobQueue;
 use Whity\Sdk\Live\LiveUpdates;
@@ -71,6 +76,11 @@ final class HostPluginScope implements PluginScope
         $workspace = TenantContext::getTenantId();
 
         return $workspace !== null && $workspace > 0 ? $workspace : null;
+    }
+
+    public function removingData(): bool
+    {
+        return PluginDataRemoval::isFor($this->plugin->getName());
     }
 
     public function settings(): PluginSettingsStore
@@ -125,6 +135,9 @@ final class HostPluginScope implements PluginScope
     public function http(?AddressPolicy $policy = null): HttpClient
     {
         $this->allow(Service::HTTP);
+        // What a plugin asks another server for can't be taken back.
+        \Whity\Core\Http\Outcome::done();
+
         return new StreamHttpClient(addressPolicy: $policy);
     }
 
@@ -152,6 +165,12 @@ final class HostPluginScope implements PluginScope
         }
 
         return $service;
+    }
+
+    /** The workspace's country and Arabic month names (SDK 1.262, WHIT-1837); needs no declaration. */
+    public function dates(): WorkspaceDates
+    {
+        return $this->pinned(WorkspaceDates::class, fn (): WorkspaceDates => $this->factory(WorkspaceDates::class));
     }
 
     /** Core's inventory for this plugin; its stock is bound to this plugin (SDK 1.127, WHIT-1232). */
@@ -245,6 +264,21 @@ final class HostPluginScope implements PluginScope
         return $this->pinned(WorkspaceBookings::class, fn (): WorkspaceBookings => new HostWorkspaceBookings($this->factory(Bookings::class), $this->workspaceId(...)));
     }
 
+    /** The issued documents one person may see here, read only (SDK 1.285). */
+    public function documentFiles(): DocumentFiles
+    {
+        $this->allow(Service::DOCUMENT_FILES);
+        return $this->pinned(DocumentFiles::class, fn (): DocumentFiles => new HostDocumentFiles($this->factory(PersonDocuments::class), PluginIdentity::slugOf($this->plugin), PluginIdentity::nameOf($this->plugin), $this->workspaceId(...)));
+    }
+
+    /** One person's calendar in this workspace, for a sync plugin (SDK 1.285). */
+    public function calendar(): WorkspaceCalendar
+    {
+        $this->allow(Service::CALENDAR);
+        // The loader's name for the plugin, never the one its code answers: it keeps outside events apart.
+        return $this->pinned(WorkspaceCalendar::class, fn (): WorkspaceCalendar => new HostWorkspaceCalendar($this->factory(PersonCalendars::class), PluginIdentity::slugOf($this->plugin), $this->workspaceId(...)));
+    }
+
     /** Tell open screens this plugin's data changed (SDK 1.223, #2862). */
     public function liveUpdates(): LiveUpdates
     {
@@ -316,11 +350,17 @@ final class HostPluginScope implements PluginScope
         return $log;
     }
 
+    /**
+     * People's calendars and documents are named on the page that turns the
+     * plugin on, so a plugin that declares nothing can't have them either.
+     */
+    private const MUST_DECLARE = [Service::CALENDAR, Service::DOCUMENT_FILES];
+
     /** Refuse a service a declaring plugin left out. */
     private function allow(string $service): void
     {
         $declared = PluginCapabilities::forPlugin($this->plugin);
-        if ($declared !== null && !in_array($service, $declared['services'], true)) {
+        if ($declared === null ? in_array($service, self::MUST_DECLARE, true) : !in_array($service, $declared['services'], true)) {
             throw ServiceNotDeclared::named($this->plugin->getName(), $service);
         }
     }

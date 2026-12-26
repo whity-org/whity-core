@@ -23,7 +23,9 @@ app — it degrades to sending nothing.
 - All mail settings are **global-only** (system tenant, id 0). A regular tenant
   admin can never see or change them.
 - The **SMTP password is write-only**: it is stored encrypted at rest and is
-  never returned by any API or shown in the UI again.
+  never returned by any API or shown in the UI again. It belongs to the server it
+  was typed for: another host or port, or turning encryption off, clears it, and
+  it has to be entered again. With a username set and no password, nothing is sent.
 
 Mail settings live in the **`mail.*`** global settings and are edited by the
 operator (a superuser acting in the **system tenant, id 0**) via **Admin →
@@ -171,7 +173,8 @@ PUT /api/v1/settings/mail/smtp-password
 
 # 3. check status (transport + whether a password is stored)
 GET /api/v1/settings/mail/status
-# → { "data": { "transport": "smtp", "has_smtp_password": true } }
+# → { "data": { "transport": "smtp", "has_smtp_password": true, "failures": null } }
+#   after a failed send: "failures": { "count": 3, "last_at": "2026-12-25T09:30:00Z" }, for the last 24 hours
 
 # 4. send a test message via the current transport
 POST /api/v1/settings/mail/test

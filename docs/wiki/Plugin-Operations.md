@@ -27,7 +27,7 @@ carries a typed indicator of this:
   "data": [ /* … plugin entries … */ ],
   "meta": {
     "worker_local": true,
-    "note": "Plugin lifecycle state is per-worker. Admin enable/disable/uninstall persist to disk and converge across workers on reload or worker restart; auto-fail (consecutive-error) state is per-worker until the shared store lands."
+    "note": "Plugin lifecycle state is per-worker. Admin enable/disable/uninstall persist to disk and converge across workers on reload or worker restart; the failed state and the error counts are per-worker."
   }
 }
 ```
@@ -87,19 +87,22 @@ so a freshly-booted worker never serves a stale map left behind by a previous
 worker or deploy. A manifest written before WC-213 (no `fingerprint` key) is
 treated as a miss and rebuilt.
 
-## Auto-fail is deliberately worker-local
+## When a plugin fails
 
-A plugin that throws repeatedly is auto-failed by the error boundary after
-`PluginLifecycle::MAX_CONSECUTIVE_ERRORS` consecutive errors (`recordError()`
-flips it to `Failed`). This is **intentionally not persisted to disk**: a single
-flaky worker must not be able to disable a plugin fleet-wide. Auto-fail therefore
-remains per-worker and transient — a fresh worker loads the plugin as `Active`.
+A fault on one plugin page affects that request only (WHIT-1994). Each error is caught where it happens,
+and no number of requests switches a plugin off, for the workspace or for anyone else.
 
-Sharing auto-fail (and lifecycle state generally) across the pool requires a
-shared store and is deferred to the **Phase-F** work. Until then, to clear an
-auto-failed plugin everywhere, either re-enable it (which converges via the disk
-signal if it had also been administratively disabled) or restart the worker
-pool.
+- **A route** that throws answers `500` with a reference. The error list gets one entry for that route
+  and fault, with the cause and a count, and an alert the first time.
+- **A hook** that throws is skipped for that event and the data passes on unchanged. The same goes for
+  the brand, the menu and other declarations. The error list gets each such fault once an hour from
+  each worker. A long-running command such as the queue worker writes it to the log only.
+- **A plugin that asks for a workspace's records in System**, which has none, is not at fault. Its route
+  answers `409` with the reason `workspace_needed`, and its screen says to open it in a workspace.
+- **Only a plugin that fails while it loads** is off for everyone in that worker. Fix it and
+  restart.
+
+`GET /api/plugins` still shows `consecutive_errors` and `last_error`, for the worker that answers.
 
 ## Agent context: prompts and resources (WHIT-993)
 
@@ -117,6 +120,8 @@ whity-cli plugin agent-context revoke PriceBook
 
 A code plugin is install-wide, so only the system tenant may install, upload, turn on or off, remove, reload or update one. Workspaces can read the list, without errors or file names. `plugins:install` installs from a store; `plugins:upload` uploads unreviewed code.
 
-**Uninstalling keeps everything for 30 days.** The plugin turns off and leaves the Installed list, and Reinstall restores it as it was. When the time is up, the `core.plugins.purge_removed` job runs its migrations' `down()` and removes its files. A `down()` that fails leaves the code and the row in place, and it's tried again. `plugins uninstall <id> --now` skips the wait.
+**Uninstalling keeps everything for 30 days.** The plugin turns off and leaves the Installed list, and Reinstall restores it as it was. When the time is up, the `core.plugins.purge_removed` job runs its migrations' `down()`, deletes the files and secrets it stored in every workspace, closes its public form and webhook addresses, drops its jobs, and removes its code. A plugin installed later under the same name starts off everywhere. Where another plugin has the same short name (a workspace's own one, for instance), nobody can tell whose the files are: they stay there, and the worker's log says how many, by workspace. Files in a workspace's own storage bucket stay, because that bucket is the customer's. A `down()` that fails leaves the code and the row in place, and it's tried again. `whity-cli plugin uninstall <id> --now` skips the wait and runs the same clean-up: it says what is deleted and asks for the plugin's name (`--confirm=<name>` in a script). It also works on a plugin that is already uninstalled and waiting. Only someone at the server or a signed-in operator can do it, never an API key or a connected AI app. `--force` no longer drops the code of a plugin whose clean-up failed: it stays, so the clean-up can be tried again. **Removing at once while one of its jobs runs:** the job isn't stopped, so a file or secret it saves after the clean-up stays. Turn the plugin off and let its jobs finish first.
+
+**The workspaces that had it on are told.** Their owners and admins get a notice in their Inbox, never by email: when it is removed (with the day its data goes), when it is back, and when the data is deleted. A workspace with its own storage is told that its files there are still there. Removing it at once sends one notice instead of two. Dates follow each workspace's time zone and language. Before removing, the page and the command say how many workspaces use it. The notice offers no download, because an uninstalled plugin's data is not in the copy of a workspace; whoever still needs it asks you to reinstall the plugin.
 
 **Updates are by hand.** `POST /api/plugins/{name}/update` fetches the store's latest version and checks it like an install. With no new access it applies; with new permissions or outside domains it waits for `.../update/approve` or `.../update/reject`, and the old version stays. A new version lands turned off, and turning it on runs its migrations. Permissions come from the package; outside domains are only what the store says.

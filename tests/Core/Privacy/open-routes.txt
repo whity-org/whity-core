@@ -33,6 +33,8 @@ POST /api/auth/refresh
 GET /api/auth/select-tenant
 POST /api/auth/select-tenant
 GET /api/auth/sso/email-addresses
+GET /api/auth/sso/native/confirm
+POST /api/auth/sso/native/confirm
 POST /api/auth/sso/native/exchange
 GET /api/auth/sso/providers
 GET /api/auth/sso/workspace
@@ -56,6 +58,7 @@ POST /api/identity/account-events
 GET /api/instance/status
 GET /api/invitations/accept
 POST /api/invitations/accept
+POST /api/invitations/opened
 GET /api/languages
 POST /api/login
 POST /api/login/2fa
@@ -151,6 +154,7 @@ GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/home
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/join
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/leave
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty
+POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/code
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/wallet
 POST /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/loyalty/{id:\d+}/join
 GET /api/customer-area/{handle:[a-z0-9][a-z0-9-]{0,63}}/messages
@@ -171,6 +175,7 @@ POST /api/devices
 DELETE /api/devices/{id}
 GET /api/mcp/apps
 DELETE /api/mcp/apps/{id}
+POST /api/mcp/apps/{id}/allow
 GET /api/mcp/connect
 POST /api/mcp/connect/preview
 GET /api/mcp/connect/sign-ins/{app:[a-z]+}
@@ -187,6 +192,7 @@ POST /api/me/after-sign-in
 POST /api/me/look
 POST /api/me/look/answer
 POST /api/me/look/events
+PUT /api/me/name
 GET /api/me/splash
 POST /api/me/splash/{id:\d+}
 GET /api/me/agent-actions
@@ -228,6 +234,9 @@ GET /api/me/form-drafts
 GET /api/me/form-submissions
 GET /api/me/form-submissions/{id:\d+}
 PUT /api/me/form-submissions/{id:\d+}
+DELETE /api/me/form-submissions/{id:\d+}/changes
+GET /api/me/form-submissions/{id:\d+}/changes
+PUT /api/me/form-submissions/{id:\d+}/changes
 GET /api/me/form-submissions/{id:\d+}/files/{fileId:\d+}
 GET /api/me/form-submissions/{id:\d+}/final-document
 POST /api/me/form-submissions/{id:\d+}/withdraw
@@ -278,6 +287,7 @@ DELETE /api/me/push-subscriptions/{id:\d+}
 GET /api/me/quiet-hours
 PUT /api/me/quiet-hours
 GET /api/me/recent-documents
+GET /api/me/reviews
 DELETE /api/me/sessions
 GET /api/me/sessions
 DELETE /api/me/sessions/{id}
@@ -358,6 +368,7 @@ POST /api/me/workspaces/{workspaceId:\d+}/export
 POST /api/me/workspaces/{workspaceId:\d+}/export/identity-check
 GET /api/me/workspaces/{workspaceId:\d+}/export/{id:\d+}/file
 POST /api/me/workspaces/{workspaceId:\d+}/invitations
+POST /api/me/workspaces/{workspaceId:\d+}/invitations/check
 GET /api/me/workspaces/{workspaceId:\d+}/owners
 POST /api/me/workspaces/{workspaceId:\d+}/owners/offers
 POST /api/me/workspaces/{workspaceId:\d+}/owners/offers/identity-check
@@ -382,11 +393,24 @@ POST /api/route-opinions/{id:\d+}/cancel
 POST /api/route-opinions/{id:\d+}/note
 GET /api/routes
 POST /api/routes/{routeId:\d+}/actions
+GET /api/routes/{routeId:\d+}/ask
+POST /api/routes/{routeId:\d+}/ask/invitations/{id:\d+}/remind
 GET /api/routes/{routeId:\d+}/files/{fileId:\d+}
 GET /api/routes/{routeId:\d+}/final-document
 POST /api/routes/{routeId:\d+}/final-document/retry
+GET /api/routes/{routeId:\d+}/notes
+PUT /api/routes/{routeId:\d+}/notes
 GET /api/routes/{routeId:\d+}/opinions
 POST /api/routes/{routeId:\d+}/opinions
+GET /api/routes/{routeId:\d+}/pass-on
+GET /api/routes/{routeId:\d+}/send-back
+GET /api/routes/{routeId:\d+}/decide
+GET /api/routes/{routeId:\d+}/certificate
+POST /api/routes/{routeId:\d+}/certificate
+GET /api/routes/{routeId:\d+}/where
+GET /api/routes/{routeId:\d+}/move-to
+POST /api/routes/{routeId:\d+}/move-to
+POST /api/routes/{routeId:\d+}/end
 POST /api/screens/{featureId:[a-z0-9-]+}/print
 GET /api/search
 GET /api/search/types
@@ -551,6 +575,7 @@ GET /api/chat/search
 DELETE /api/chat/status
 PUT /api/chat/status
 GET /api/chat/threads
+GET /api/frontend/features/{id}/unpaid
 GET /api/me/agents
 POST /api/me/agents/{id:\d+}/assignment
 GET /api/me/agents/{id:\d+}/assignment/grant

@@ -11,6 +11,7 @@ use Whity\Core\Branding\HostResolver;
 use Whity\Core\Branding\TenantHostRepository;
 use Whity\Core\Form\FormRepository;
 use Whity\Core\Form\PublicFormLink;
+use Whity\Core\Http\AfterResponse;
 use Whity\Core\Http\RequestHost;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\Identity\ProfileProvisioner;
@@ -81,7 +82,7 @@ final class EmailCodeSignInHandler
             return Response::error('Sign-in by emailed code is turned off on this server', 404);
         }
         $ip = ClientIp::fromRequest($request);
-        if ($ip !== null && ($limited = RateLimits::emailCodePerAddress()->take($this->store, 'emailcode:ip:' . $ip)) !== null) {
+        if ($ip !== null && ($limited = RateLimits::emailCodePerAddress()->take($this->store, 'emailcode:ip:' . ClientIp::countingKey($ip))) !== null) {
             return $limited;
         }
 
@@ -159,15 +160,20 @@ final class EmailCodeSignInHandler
             // A newcomer's mail names the workspace the code joins.
             $workspace = $form['tenant_id'] ?? ($profileId === null ? $joinTenantId : null);
             if ($send) {
-                $this->mailer->send(
-                    $email,
-                    $issued['code'],
-                    $workspace === null ? null : $this->tenants->findNameById($workspace),
-                    ($body['language'] ?? null) === 'ar' ? 'ar' : 'en',
-                );
+                // Sent once the answer has gone out, so that neither how long
+                // it took nor a failed send says anything about the address.
+                $name = $workspace === null ? null : $this->tenants->findNameById($workspace);
+                $language = ($body['language'] ?? null) === 'ar' ? 'ar' : 'en';
+                AfterResponse::defer(function () use ($email, $issued, $name, $language): void {
+                    try {
+                        $this->mailer->send($email, $issued['code'], $name, $language);
+                    } catch (\Throwable $e) {
+                        \Whity\Core\Log\ScrubbedErrorLog::write('[email-code] sending failed: ' . $e->getMessage());
+                    }
+                });
             }
         } catch (\Throwable $e) {
-            \Whity\Core\Log\ScrubbedErrorLog::write('[email-code] sending failed: ' . $e->getMessage());
+            \Whity\Core\Log\ScrubbedErrorLog::write('[email-code] could not make a code: ' . $e->getMessage());
 
             return Response::error('We couldn\'t send the code. Try again later.', 503);
         }
@@ -186,7 +192,7 @@ final class EmailCodeSignInHandler
             return Response::error('Sign-in by emailed code is turned off on this server', 404);
         }
         $ip = ClientIp::fromRequest($request);
-        if ($ip !== null && ($limited = RateLimits::emailCodeVerifyPerAddress()->take($this->store, 'emailcode:verify:ip:' . $ip)) !== null) {
+        if ($ip !== null && ($limited = RateLimits::emailCodeVerifyPerAddress()->take($this->store, 'emailcode:verify:ip:' . ClientIp::countingKey($ip))) !== null) {
             return $limited;
         }
 
@@ -247,6 +253,11 @@ final class EmailCodeSignInHandler
                 return Response::json(['data' => ['status' => 'pending_approval']], 200);
             }
             if (in_array($joined['result'], [CustomerSignupService::CONFIRM_REFUSED, CustomerSignupService::CONFIRM_DOMAIN], true)) {
+                $paused = $this->auth->pausedAccess($profileId, $request, $tenantId, 'email_code');
+                if ($paused !== null) {
+                    return $paused;
+                }
+
                 return Response::error('You can\'t join this workspace. Contact it if you think this is wrong.', 409, ['reason' => 'refused']);
             }
         }

@@ -240,7 +240,7 @@ export default function DelegationsPage() {
     },
     { accessorKey: 'until', header: t('delegations.table.when', 'When'), enableSorting: true },
     {
-      accessorKey: 'status',
+      accessorKey: 'status', phone: 'top-end',
       header: t('delegations.table.status', 'Status'),
       enableSorting: true,
       cell: (row) => (

@@ -23,8 +23,22 @@ use Whity\Sdk\PluginNamespace;
  */
 final class TenantPluginRepository
 {
+    /** @var (\Closure(): list<string>)|null */
+    private ?\Closure $installWidePermissions = null;
+
     public function __construct(private readonly PDO $db)
     {
+    }
+
+    /**
+     * The permissions of the plugins loaded for every workspace. Asked for on
+     * each read: the plugins of a worker can change while it lives.
+     *
+     * @param \Closure(): list<string> $permissions
+     */
+    public function setInstallWidePermissions(\Closure $permissions): void
+    {
+        $this->installWidePermissions = $permissions;
     }
 
     /**
@@ -382,10 +396,31 @@ final class TenantPluginRepository
         // policy refuses them now, but a row published before it, or written
         // some other way, must not hide `users:write` from every workspace.
         $coreResources = TenantManifestPolicy::coreResources();
+        // Nor one of a plugin installed for every workspace: a workspace may
+        // have used the name first.
+        $installWide = $this->installWidePermissions();
 
         return array_values(array_filter(
             array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN)),
-            static fn (string $permission): bool => !isset($coreResources[explode(':', $permission, 2)[0]])
+            static fn (string $permission): bool => !isset($coreResources[explode(':', $permission, 2)[0]]) && !isset($installWide[$permission])
         ));
+    }
+
+    /**
+     * The permissions of the plugins installed for every workspace, loaded or
+     * switched off, as a set.
+     *
+     * @return array<string, true>
+     */
+    private function installWidePermissions(): array
+    {
+        $permissions = $this->installWidePermissions !== null ? ($this->installWidePermissions)() : [];
+        $rows        = $this->db->query('SELECT permissions FROM plugin_installs');
+        foreach ($rows === false ? [] : $rows->fetchAll(PDO::FETCH_COLUMN) as $recorded) {
+            $decoded     = json_decode((string) $recorded, true);
+            $permissions = [...$permissions, ...array_filter(is_array($decoded) ? $decoded : [], 'is_string')];
+        }
+
+        return array_fill_keys(array_values($permissions), true);
     }
 }

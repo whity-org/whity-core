@@ -15,6 +15,8 @@
  */
 
 import { use, useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
@@ -31,11 +33,20 @@ import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { useDirection } from '@/lib/direction-context';
 import { ContentDirection } from '@whity/ui/content-direction';
-import { contentLanguage } from '@whity/ui/localized-text';
+import { contentLanguage, localizedText } from '@whity/ui/localized-text';
 import { useToast } from '@/lib/toast-context';
 import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act-panel';
-import { MyOpinions, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
+import { handedOnText } from '@/components/documents/route-stuck';
+import { RecordedContentCard, RecordedValue, type RecordedContent, type RecordedKind } from '@/components/documents/recorded-content';
+import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
+import { MyOpinions, opinionsBeforeSending, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
 import type { DocumentRoute, RouteRecipient } from '@/components/documents/routing-wire';
+import { GivingOpinion, OpinionEnded } from '@/components/guided-review/giving-opinion';
+import { GuidedReview } from '@/components/guided-review/guided-review';
+import { CertificateNotice } from '@/components/guided-review/certificate';
+import { AnswerText } from '@/components/guided-review/reading';
+import { certificateRoute, guidedOpinion, guidedRoute, type GuidedForm, type GuidedRoute, type GuidedView } from '@/components/guided-review/model';
+import type { Answer } from '@/components/forms/form-fields';
 
 type Localized = Record<string, string> | string | null | undefined;
 
@@ -54,6 +65,8 @@ interface TrailEntry {
   verdict: 'approved' | 'rejected' | null;
   to_author: boolean;
   occurred_at: string;
+  /** WHIT-2118: who a `handed_on` entry gave the step to. */
+  asked_profile_ids?: number[];
 }
 
 /** WHIT-921: what the route's final document stage did — the engine's act, not a person's. */
@@ -69,6 +82,15 @@ interface RouteFinalisation {
   can_retry?: boolean;
 }
 
+interface ChangedValue {
+  key: string;
+  /** WHIT-2039: on anything but a form, what it is called and how it is written. */
+  label?: string;
+  kind?: RecordedKind;
+  before: unknown;
+  after: unknown;
+}
+
 interface SubjectRoute extends DocumentRoute {
   /** Whether this route can send it back to anybody (absent on an older server). */
   can_send_back?: boolean;
@@ -79,15 +101,19 @@ interface SubjectRoute extends DocumentRoute {
   changes: {
     seen_version: number | null;
     current_version: number | null;
-    changes: Array<{ key: string; before: unknown; after: unknown }>;
+    changes: ChangedValue[];
   };
 }
+
+type Ended = 'cancelled' | 'moved_on';
 
 interface SubjectView {
   subject: {
     type: string;
     id: number;
     title: string | null;
+    /** The form's name in each language (absent on an older server, and on other kinds). */
+    names?: Record<string, string>;
     document_id: number | null;
     version: number | null;
     can_send_back: boolean;
@@ -96,29 +122,21 @@ interface SubjectView {
       files: Array<{ id: number; field_key: string; filename: string | null }>;
       data: Record<string, unknown> | [];
     } | null;
+    /** WHIT-2039: what the version recorded, on anything without a form or a document (absent on an older server). */
+    content?: RecordedContent | null;
   };
   routes: SubjectRoute[];
   people: Record<string, string>;
   /** WHIT-1712: what the viewer was asked an opinion on, newest first (absent on an older server). */
   my_opinions?: MyOpinion[];
+  /** WHIT-1871: how their last request ended, when nobody waits for their opinion any more. */
+  opinion_ended?: Ended | null;
 }
 
 function text(value: Localized, preferArabic: boolean): string {
   if (value === null || value === undefined) return '';
   if (typeof value === 'string') return value;
   return (preferArabic ? value.ar || value.en : value.en || value.ar) ?? Object.values(value)[0] ?? '';
-}
-
-function answerText(field: SubjectField | undefined, value: unknown, preferArabic: boolean, yes: string, no: string): string {
-  if (value === null || value === undefined || value === '') return '';
-  if (typeof value === 'boolean') return value ? yes : no;
-  const option = (raw: unknown) => {
-    const match = field?.options?.find((o) => o.value === String(raw));
-    return match ? text(match.label, preferArabic) || String(raw) : String(raw);
-  };
-  if (Array.isArray(value)) return value.map((item) => (typeof item === 'object' && item !== null ? '' : option(item))).filter(Boolean).join('; ');
-  if (typeof value === 'object') return '';
-  return option(value);
 }
 
 export default function RouteSubjectPage({ params }: { params: Promise<{ type: string; id: string }> }) {
@@ -129,20 +147,28 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
   const preferArabic = dir === 'rtl';
   const { dateTime } = useDateDisplay();
   const viewerProfileId = user?.id ?? null;
+  const search = useSearchParams();
+  const whole = search.get('whole') === '1';
+  const at = search.get('at');
+  const pathname = usePathname() ?? '';
 
   const [view, setView] = useState<SubjectView | null>(null);
-  const [failed, setFailed] = useState<'missing' | 'error' | null>(null);
+  const [failed, setFailed] = useState<'missing' | 'error' | Ended | null>(null);
   const [version, setVersion] = useState(0);
 
   const load = useCallback(async () => {
     setFailed(null);
     try {
       // `id` is the URL segment, passed through as given (the spec calls it a number).
-      const { data, response } = await api.GET('/api/v1/routes', {
+      const { data, response, error } = await api.GET('/api/v1/routes', {
         params: { query: { subject_type: type, subject_id: id as unknown as number } },
       });
       if (response.status === 404) {
         setFailed('missing');
+        return;
+      }
+      if (response.status === 410) {
+        setFailed((error as { opinion_ended?: Ended } | undefined)?.opinion_ended ?? 'missing');
         return;
       }
       const body = (data ?? null) as { data?: SubjectView } | null;
@@ -182,21 +208,71 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
   if (failed === 'error') {
     return <AreaError message={t('subject.error', 'This could not be loaded.')} retryLabel={t('subject.retry', 'Try again')} onRetry={() => void load()} />;
   }
+  if (failed !== null) {
+    return <OpinionEnded how={failed} whole={false} />;
+  }
   if (view === null) {
     return <p className="text-sm text-muted-foreground">{t('subject.loading', 'Loading…')}</p>;
   }
 
+  // WHIT-1858: where an administrator turned easy review on, its pages come
+  // first for the people of that route. `whole=1` is this page, as it always was.
+  const easy = view as unknown as GuidedView;
+  const easyRoute = guidedRoute(easy, viewerProfileId) ?? (at === 'paper' || at === 'tell' ? certificateRoute(easy) : null);
+  const asked = guidedOpinion(easy, easyRoute);
+  if (asked !== null && !whole) {
+    return <GivingOpinion view={easy as GuidedView & { subject: { form: GuidedForm } }} opinion={asked} onChanged={() => setVersion((current) => current + 1)} />;
+  }
+  if (easyRoute !== null && !whole) {
+    return (
+      <GuidedReview
+        view={easy as GuidedView & { subject: { form: GuidedForm } }}
+        route={easyRoute}
+        viewerId={viewerProfileId}
+        version={version}
+        onChanged={() => setVersion((current) => current + 1)}
+      />
+    );
+  }
+
+  if (view.opinion_ended && !whole) {
+    return <OpinionEnded how={view.opinion_ended} whole />;
+  }
+
+  // The form's name in the reader's language, as the easy pages and the Inbox show it.
+  const title = localizedText(view.subject.names ?? null, preferArabic ? 'ar' : 'en', 'en', '') || (view.subject.title ?? t('subject.untitled', 'Request'));
   const form = view.subject.form ?? null;
   const answers = form === null || Array.isArray(form.data) ? {} : form.data;
   const fieldByKey = new Map((form?.fields ?? []).map((field) => [field.field_key, field]));
   const labelOf = (key: string) => text(fieldByKey.get(key)?.label, preferArabic) || key;
   // WHIT-1379: the answers read in the form's language and direction, not the interface's.
   const content = contentLanguage((form?.fields ?? []).map((field) => field.label), preferArabic ? 'ar' : 'en');
+  // The same words for an answer as on the easy pages, tables and people included (WHIT-2039).
+  const answerOf = (key: string, value: unknown) =>
+    easy.subject.form != null && fieldByKey.has(key) ? (
+      <AnswerText form={easy.subject.form} content={content} fieldKey={key} value={(value ?? undefined) as Answer | undefined} />
+    ) : // A question the form no longer has.
+    typeof value === 'string' || typeof value === 'number' ? (
+      <bdi>{value}</bdi>
+    ) : (
+      '—'
+    );
+
+  // A form's answer is worded by its question; anything else comes worded from the server.
+  const changed = (change: ChangedValue, value: unknown) =>
+    change.kind === undefined ? answerOf(change.key, value) : typeof value === 'string' ? <RecordedValue kind={change.kind} value={value} /> : '—';
+  const changedSince = ({ changes }: SubjectRoute) =>
+    changes.changes.length > 0 || (form === null && changes.seen_version !== null && changes.current_version !== null && changes.seen_version < changes.current_version);
 
   return (
     <div className="space-y-6">
+      {(easyRoute !== null || asked !== null) && (
+        <Button asChild variant="outline">
+          <Link href={pathname}>{t('easyReview.toEasy', 'Back to the easy pages')}</Link>
+        </Button>
+      )}
       <PageHeader
-        title={view.subject.title ?? t('subject.untitled', 'Request')}
+        title={title}
         description={
           view.subject.type === 'form_submission'
             ? t('subject.formSubmission', 'A form somebody sent. It has no document yet: one is made when its route is finished.')
@@ -241,8 +317,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                             ))}
                           </span>
                         ) : (
-                          answerText(field, answers[field.field_key], preferArabic, t('subject.yes', 'Yes'), t('subject.no', 'No')) ||
-                          t('subject.noAnswer', 'No answer')
+                          answerOf(field.field_key, answers[field.field_key])
                         )}
                       </dd>
                     </div>
@@ -254,40 +329,40 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
         </Card>
       )}
 
+      {form === null && view.subject.document_id === null && <RecordedContentCard content={view.subject.content ?? null} version={view.subject.version} />}
+
       {view.routes.map((route) => (
         <Card key={route.id}>
           <CardHeader>
-            <CardTitle>{route.title}</CardTitle>
+            <CardTitle>{route.title === view.subject.title ? title : route.title}</CardTitle>
             {isMoved(route) && (
               <CardDescription>{t('subject.moved', 'Moved to another route. Nobody works on this one any more, and what happened on it stays here.')}</CardDescription>
             )}
           </CardHeader>
           <CardContent className="space-y-6">
-            {route.changes.changes.length > 0 && (
+            {changedSince(route) && (
               <section className="space-y-2 rounded-control border border-border p-3" aria-label={t('subject.changes', 'What changed since you last saw it')}>
                 <h3 className="text-sm font-medium">
                   {t('subject.changes.title', 'Changed since version {seen}', { seen: route.changes.seen_version ?? 0 })}
                 </h3>
+                {route.changes.changes.length === 0 && (
+                  <p className="text-sm">{t('subject.changes.since', 'What changed can’t be shown here. Read all of it again.')}</p>
+                )}
                 <ul className="space-y-1 text-sm">
-                  {route.changes.changes.map((change) => {
-                    const field = fieldByKey.get(change.key);
-                    const yes = t('subject.yes', 'Yes');
-                    const no = t('subject.no', 'No');
-                    return (
-                      <li key={change.key}>
-                        <span className="font-medium">{labelOf(change.key)}</span>
-                        {': '}
-                        <span className="text-muted-foreground line-through">
-                          {answerText(field, change.before, preferArabic, yes, no) || t('subject.noAnswer', 'No answer')}
-                        </span>
-                        {' → '}
-                        <span>{answerText(field, change.after, preferArabic, yes, no) || t('subject.noAnswer', 'No answer')}</span>
-                      </li>
-                    );
-                  })}
+                  {route.changes.changes.map((change) => (
+                    <li key={change.key} className="break-words">
+                      <span className="font-medium">{change.label ?? labelOf(change.key)}</span>
+                      {': '}
+                      <span className="text-muted-foreground line-through">{changed(change, change.before)}</span>
+                      {' → '}
+                      <span>{changed(change, change.after)}</span>
+                    </li>
+                  ))}
                 </ul>
               </section>
             )}
+
+            <CertificateNotice route={route as unknown as GuidedRoute} nameOf={nameOf} />
 
             <RouteWork
               route={route}
@@ -307,7 +382,9 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                     key={entry.id}
                     title={
                       <span className="font-sans">
-                        {trailWord(t, entry, view.routes.some((other) => other.superseded_by_route_id === route.id))}
+                        {entry.action === 'handed_on'
+                          ? handedOnText(t, preferArabic, (entry.asked_profile_ids ?? []).map(nameOf), entry.note !== null, entry.to_author)
+                          : trailWord(t, entry, view.routes.some((other) => other.superseded_by_route_id === route.id))}
                         {entry.verdict !== null && (
                           <Badge variant={entry.verdict === 'approved' ? 'success' : 'secondary'} className="ms-2">
                             {entry.verdict === 'approved' ? t('subject.approved', 'Approved') : t('subject.rejected', 'Not approved')}
@@ -315,7 +392,11 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                         )}
                       </span>
                     }
-                    meta={`${nameOf(entry.actor_profile_id)} · ${dateTime(entry.occurred_at) ?? ''}`}
+                    meta={
+                      <>
+                        <bdi>{entry.action === 'handed_on' && entry.note === null ? 'Whity' : nameOf(entry.actor_profile_id)}</bdi> · {dateTime(entry.occurred_at) ?? ''}
+                      </>
+                    }
                     detail={entry.note ?? undefined}
                   />
                 ))}
@@ -333,17 +414,23 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                             : t('subject.final.waiting', 'Final document waiting')}
                       </span>
                     }
-                    meta={`${t('subject.final.by', '{product}')} · ${
-                      dateTime(route.finalisation.finalised_at ?? route.finalisation.reached_at) ?? ''
-                    }`}
+                    meta={
+                      <>
+                        <bdi>{t('subject.final.by', '{product}')}</bdi> · {dateTime(route.finalisation.finalised_at ?? route.finalisation.reached_at) ?? ''}
+                      </>
+                    }
                     detail={
                       route.finalisation.status !== 'done' && route.finalisation.reason !== null
                         ? finalReason(t, route.finalisation.reason)
                         : route.finalisation.subject_version !== null && route.finalisation.content_hash !== null
-                        ? t('subject.final.version', 'From version {version} · SHA-256 {hash}', {
-                            version: String(route.finalisation.subject_version),
-                            hash: route.finalisation.content_hash,
-                          })
+                        ? (
+                            <span className="wrap-anywhere">
+                              {t('subject.final.version', 'From version {version} · SHA-256 {hash}', {
+                                version: String(route.finalisation.subject_version),
+                                hash: route.finalisation.content_hash,
+                              })}
+                            </span>
+                          )
                         : undefined
                     }
                   />
@@ -395,13 +482,14 @@ function RouteWork({
 
   return (
     <>
-      <RouteOpinionsPanel routeId={route.id} state={opinions} />
+      <RouteOpinionsPanel routeId={route.id} state={opinions} route={route} onStale={onActed} />
       <RouteActPanel
         documentId={route.document_id ?? 0}
         route={route}
         recipients={route.recipients}
         viewerProfileId={viewerProfileId}
         actionsUrl={`/api/v1/routes/${route.id}/actions`}
+        opinions={opinionsBeforeSending(opinions)}
         onActed={onActed}
       />
       <SendBack
@@ -457,7 +545,7 @@ function EnteredValues({
             <dd className="text-sm">
               <span className="font-medium">{choices.get(value.key)?.get(value.value) ?? value.value}</span>
               <span className="ms-2 text-muted-foreground">
-                {nameOf(value.entered_by)} · {dateTime(value.entered_at) ?? ''}
+                <bdi>{nameOf(value.entered_by)}</bdi> · {dateTime(value.entered_at) ?? ''}
               </span>
             </dd>
           </div>
@@ -482,6 +570,12 @@ function trailWord(t: (key: string, fallback?: string) => string, entry: TrailEn
       return t('record.trail.action.acknowledged', 'Acknowledged');
     case 'returned':
       return t('record.trail.action.returned', 'Returned');
+    case 'taken_back':
+      return t('record.trail.action.takenBack', 'Taken back');
+    case 'changed':
+      return t('record.trail.action.changed', 'Changed what they sent');
+    case 'return_asked':
+      return t('record.trail.action.returnAsked', 'Asked for it back');
     case 'noted':
       return entry.to_author ? t('subject.trail.notedToAuthor', 'Note for the sender') : t('record.trail.action.noted', 'Note added');
     case 'sent_back':
@@ -526,6 +620,8 @@ function SendBack({
   const [resume, setResume] = useState<'sender' | 'start'>('sender');
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const [lookAgain, setLookAgain] = useState(false);
+  const changedSince = useChangedSince();
 
   const myStep = useMemo(() => {
     if (viewerProfileId === null) return null;
@@ -550,9 +646,17 @@ function SendBack({
     try {
       const { response, error } = await api.POST('/api/v1/routes/{routeId}/actions', {
         params: { path: { routeId: route.id } },
-        body: { action: 'sent_back', note: note.trim(), resume_from: resume },
+        body: { action: 'sent_back', note: note.trim(), resume_from: resume, ...(route.state === undefined ? {} : { seen: route.state }) },
       });
       const body = (error ?? null) as { error?: string } | null;
+      const changed = changedSince(response.status, body);
+      if (changed !== null) {
+        // The note stays, and the dialog shows what changed.
+        setRefusal(changed);
+        setLookAgain(true);
+        onSent();
+        return;
+      }
       if (!response.ok) {
         setRefusal(body?.error ?? t('subject.sendBack.failed', 'It could not be sent back. Try again.'));
         return;
@@ -580,6 +684,7 @@ function SendBack({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
+            {lookAgain && <RouteNewsFor route={route} />}
             <div className="space-y-1">
               <label htmlFor="send-back-note" className="text-sm font-medium">
                 {t('subject.sendBack.note', 'What needs to change')}

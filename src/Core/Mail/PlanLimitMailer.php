@@ -8,6 +8,7 @@ use Whity\Core\Entitlement\EntitlementRegistry;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Sdk\I18n\ArabicMonths;
 
 /**
  * EM.1 `plan-limit`: tells the people who can choose a plan that the workspace
@@ -50,7 +51,7 @@ final class PlanLimitMailer
             ? ($ar ? 'اليوم' : 'today')
             : ($ar ? 'هذا الشهر' : 'this month');
         $workspace = ($this->workspaceName)($tenantId);
-        $resets = self::date($resetsAt);
+        $resets = self::date($resetsAt, $ar ? $this->sender->arabicMonths($tenantId) : null);
         $warns = $this->warns($tenantId, $key);
 
         $count = $used . ($ar ? ' من ' : ' of ') . $limit . ' ' . $thing . ' ' . $period;
@@ -108,10 +109,12 @@ final class PlanLimitMailer
         }
     }
 
-    private static function date(string $iso): string
+    private static function date(string $iso, ?ArabicMonths $arabic): string
     {
         try {
-            return (new \DateTimeImmutable($iso))->format('j M Y');
+            $day = new \DateTimeImmutable($iso);
+
+            return $arabic !== null ? $arabic->date($day) : $day->format('j M Y');
         } catch (\Throwable) {
             return $iso;
         }
