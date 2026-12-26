@@ -464,6 +464,20 @@ final class RouteEventRepository
         return $counts;
     }
 
+    /** Whether whoever sent it took it back unfinished (WHIT-2118): the route is over, and nothing is made from it. */
+    public function endedUnfinished(int $routeId, int $tenantId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM document_route_events
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND action = :action AND withdrawal = TRUE LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':action' => RouteAction::TAKEN_BACK]);
+        $ended = $stmt->fetchColumn() !== false;
+        $stmt->closeCursor();
+
+        return $ended;
+    }
+
     /**
      * The newest verdict on a route, or null when nobody has decided anything on
      * it, or whoever sent it took it back unfinished (WHIT-2118): an approval of

@@ -189,6 +189,13 @@ final class RouteFinaliser implements RouteFinaliseService
         }
         $attempt = (int) $row['attempts'] + 1;
 
+        // Taken back unfinished: what one branch approved is not the outcome.
+        if ($this->events->endedUnfinished($routeId, $tenantId)) {
+            $this->finalisations->fail($tenantId, (int) $row['id'], $token, self::REASON_WITHDRAWN, null);
+
+            return self::FAILED;
+        }
+
         // A final document is made from what was approved. A route whose last
         // word was a rejection (another branch ended it) makes none.
         if ($this->events->latestVerdictOnRoute($routeId, $tenantId) === RouteVerdict::REJECTED) {
@@ -258,7 +265,7 @@ final class RouteFinaliser implements RouteFinaliseService
      */
     public function retry(int $tenantId, int $routeId): bool
     {
-        if (!$this->finalisations->reopen($tenantId, $routeId)) {
+        if ($this->events->endedUnfinished($routeId, $tenantId) || !$this->finalisations->reopen($tenantId, $routeId)) {
             return false;
         }
         $this->schedule($tenantId, $routeId, 0, 'retry-' . bin2hex(random_bytes(4)));

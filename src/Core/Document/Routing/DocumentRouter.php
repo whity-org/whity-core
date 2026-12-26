@@ -1708,6 +1708,8 @@ final class DocumentRouter
         ]);
         $this->recipients->closeOpenOnRoute($tenantId, $routeId, $eventId);
         $this->opinions->closeOvertaken($tenantId, $routeId, $eventId);
+        // Another branch may have reached the final document: it is not made any more.
+        $this->finalisations->abandon($tenantId, $routeId, RouteFinaliser::REASON_WITHDRAWN);
 
         return $this->events->findById($eventId, $tenantId)
             ?? throw new \RuntimeException('Routing event was appended but could not be read back.');
@@ -1801,7 +1803,7 @@ final class DocumentRouter
             )];
         }
         if ($asked === []) {
-            throw RoutingRejectedException::because('This can’t go to them. Choose somebody else in this workspace, who did not send it and has not answered it.');
+            throw RoutingRejectedException::because('This can’t go to them. Choose somebody else in this workspace, who did not send it and has not dealt with it before. You can’t give it to yourself.');
         }
     }
 
@@ -1838,6 +1840,21 @@ final class DocumentRouter
     }
 
     /**
+     * Whether an administrator can give a step to this person: as {@see mayTakeOver()},
+     * and never to themselves or to somebody who already dealt with this route at
+     * any step. One person would decide alone otherwise. A step's own rule may
+     * still name the same person twice, as it always could.
+     *
+     * @param array<string, mixed> $route
+     */
+    public function mayBeGiven(int $tenantId, array $route, int $stepId, int $cohortEventId, int $profileId, int $by): bool
+    {
+        return $profileId !== $by
+            && !$this->recipients->hasActedOnRoute($tenantId, (int) $route['id'], $profileId)
+            && $this->mayTakeOver($tenantId, $route, $stepId, $cohortEventId, $profileId);
+    }
+
+    /**
      * The one place a stuck step gets new people. Everything is read again with
      * the route held, so two checks at once, or somebody's own answer, leave one
      * result: whoever comes second finds that somebody can answer.
@@ -1867,7 +1884,9 @@ final class DocumentRouter
             }
             $new = [];
             foreach (ActiveMemberFilter::apply($this->db, $tenantId, $choose($step)) as $one) {
-                if ($this->mayTakeOver($tenantId, $route, $stepId, $cohortEventId, $one->profileId)) {
+                if ($actorId === null
+                    ? $this->mayTakeOver($tenantId, $route, $stepId, $cohortEventId, $one->profileId)
+                    : $this->mayBeGiven($tenantId, $route, $stepId, $cohortEventId, $one->profileId, $actorId)) {
                     $new[] = $one;
                 }
             }
