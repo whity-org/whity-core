@@ -78,7 +78,7 @@ Every print, and every change to a computer or a printer, is in the audit log wi
 
 ## For a program that prints
 
-`GET /api/v1/printing/printers` lists the printers the signed-in person may use, and `POST /api/v1/documents/{id}/print` prints a finished document on one. The same `key` with the same document, printer and copies answers with the print it already made; with anything else it is refused (`key_reused`). The paths under `/api/v1/runner/` are for Whity Runner only: each computer has a credential of its own, which only it holds and which works nowhere else.
+`GET /api/v1/printing/printers` lists the printers the signed-in person may use, and `POST /api/v1/documents/{id}/print` prints a finished document on one. The same `key` with the same document or label, printer and copies answers with the print it already made; with anything else it is refused (`key_reused`). The paths under `/api/v1/runner/` are for Whity Runner only: each computer has a credential of its own, which only it holds and which works nowhere else.
 
 ## Limits
 

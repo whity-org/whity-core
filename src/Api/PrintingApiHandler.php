@@ -350,7 +350,7 @@ final class PrintingApiHandler
                     'kind' => $printer['kind'],
                     'online' => ($online[$printer['computer_id']] ?? false) && $printer['missing_since'] === null,
                     'max_copies' => Printers::maxCopies($printer),
-            'label' => $printer['kind'] === Printers::LABEL ? LabelSettings::of($printer['settings']) : null,
+                    'label' => $printer['kind'] === Printers::LABEL ? LabelSettings::of($printer['settings']) : null,
                 ];
             }
         }
@@ -389,7 +389,9 @@ final class PrintingApiHandler
             return $limited;
         }
 
-        return $this->answer($this->jobs->create($tenantId, $profileId, $printer, Printers::LABEL, $key, $copies, static function () use ($label, $printer, $copies): array|string {
+        $document = $label->document();
+
+        return $this->answer($this->jobs->create($tenantId, $profileId, $printer, Printers::LABEL, $key, $copies, static function () use ($label, $document, $printer, $copies): array|string {
             // The limit is on what comes out, however it is asked for.
             if ($label->count() * $copies > Printers::maxCopies($printer)) {
                 return 'too_many_copies';
@@ -401,8 +403,8 @@ final class PrintingApiHandler
                 return 'wrong_label_size';
             }
 
-            return $label->reaches($set) ? $label->document() : 'outside_print_area';
-        }));
+            return $label->reaches($set) ? $document : 'outside_print_area';
+        }, sha256: hash('sha256', $document['bytes'])));
     }
 
     /**

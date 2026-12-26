@@ -581,6 +581,9 @@ final class PrintingRealEngineTest extends TestCase
 
         $job = $this->ok($print('price-of-bread', ['copies' => 100]), 201);
         self::assertSame(['label', 100], [$job['kind'], $job['copies']]);
+        self::assertSame($job['id'], $this->ok($print('price-of-bread', ['copies' => 100]))['id']);
+        self::assertSame('key_reused', $this->code($print('price-of-bread', ['copies' => 99])));
+        self::assertSame('key_reused', $this->code($print('price-of-bread', ['copies' => 100], ['labels' => [[['value' => 'Cake'] + $part]]])), 'another text is another label');
         $taken = $this->ok($this->computer($credential, 'next'));
         self::assertSame(LabelDocument::TYPE, $taken['document']['type']);
         self::assertStringContainsString('خبز Bread', $this->computer($credential, 'document', [], ['id' => (string) $job['id']])->getBody());
