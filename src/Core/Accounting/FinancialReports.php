@@ -36,6 +36,9 @@ final class FinancialReports
 {
     public const MAX_MONTHS = 24;
 
+    /** How many customers to ask and bills to pay the Overview names (WHIT-2146). */
+    private const OVERVIEW_NAMES = 3;
+
     public function __construct(
         private readonly AccountingDb $db,
         private readonly AccountingWorkspace $workspace,
@@ -224,9 +227,13 @@ final class FinancialReports
      * to collect (and how much is late), what is to pay, the sales tax owed on
      * the books, this month's profit, and money in and out over six months.
      *
+     * `ask_first` and `pay_next` (WHIT-2146) name the invoices and bills due
+     * first. They are the documents themselves, so the caller says who may read
+     * them; for anyone else they are null, which is not the same as none.
+     *
      * @return array<string, mixed>
      */
-    public function overview(int $tenantId, string $today): array
+    public function overview(int $tenantId, string $today, bool $invoices = false, bool $bills = false): array
     {
         $today = Periods::date($today, 'as_of');
         $this->workspace->ensure($tenantId);
@@ -269,6 +276,8 @@ final class FinancialReports
             return (int) ($row['n'] ?? 0);
         };
         $monthStart = substr($today, 0, 8) . '01';
+        $lastMonth = [self::monthsBack($monthStart, 1), self::dayBefore($monthStart)];
+        $lastMonthSums = $this->sums($tenantId, $lastMonth[0], $lastMonth[1], null, true);
         $sixMonthsAgo = self::monthsBack($monthStart, 5);
         $flow = $this->cashFlow($tenantId, $sixMonthsAgo, $today);
 
@@ -285,23 +294,70 @@ final class FinancialReports
                 'total_minor' => (int) $receivable['totals']['balance_minor'],
                 'late_minor' => $late($receivable['totals']),
                 'late_count' => $lateCount('sale'),
+                'not_due_minor' => (int) $receivable['totals']['not_due'],
+                'credit_minor' => (int) $receivable['totals']['credit_minor'],
             ],
             'to_pay' => [
                 // What we owe is a credit balance; aged payables already read it as owed.
                 'total_minor' => (int) $payable['totals']['balance_minor'],
                 'late_minor' => $late($payable['totals']),
                 'late_count' => $lateCount('purchase'),
+                'not_due_minor' => (int) $payable['totals']['not_due'],
+                'credit_minor' => (int) $payable['totals']['credit_minor'],
             ],
             'sales_tax' => [
                 // Collected less reclaimable, plus anything already moved to Sales tax to pay.
                 'due_minor' => -$byRole('sales_tax_output') - $byRole('sales_tax_input') - $byRole('sales_tax_payable'),
             ],
             'this_month' => ['from' => $monthStart, 'to' => $today] + self::plTotals($accounts, $this->sums($tenantId, $monthStart, $today, null, true)),
+            // The whole month before, or null when nothing was posted in it.
+            'last_month' => $lastMonthSums === [] ? null : ['from' => $lastMonth[0], 'to' => $lastMonth[1]] + self::plTotals($accounts, $lastMonthSums),
             'cash_flow' => $flow['months'],
+            'ask_first' => $invoices ? $this->dueFirst($tenantId, 'sale', $today) : null,
+            'pay_next' => $bills ? $this->dueFirst($tenantId, 'purchase', $today) : null,
         ];
     }
 
     // ── the pieces ─────────────────────────────────────────────────────────
+
+    /**
+     * The open invoices or bills due first: the oldest late one, then the ones
+     * due soonest. Reads idx_acc_invoices_status.
+     *
+     * @param 'sale'|'purchase' $kind
+     * @return list<array{id: int, number: ?string, contact_id: int, contact_name: string, due_date: ?string, due_in_days: ?int, owed_minor: int, currency: string}>
+     */
+    private function dueFirst(int $tenantId, string $kind, string $today): array
+    {
+        $rows = $this->db->all(
+            "SELECT i.id, i.number, i.supplier_number, i.contact_id, c.name AS contact_name, i.due_date, i.currency,
+                    i.total_minor - i.paid_minor - i.credited_minor AS owed
+               FROM acc_invoices i JOIN contacts c ON c.id = i.contact_id AND c.tenant_id = i.tenant_id
+              WHERE i.tenant_id = :tenant_id AND i.kind = :kind AND i.status IN ('issued', 'partly_paid')
+                AND i.issue_date <= :today AND i.total_minor - i.paid_minor - i.credited_minor > 0
+              ORDER BY CASE WHEN i.due_date IS NULL THEN 1 ELSE 0 END, i.due_date, i.id
+              LIMIT " . self::OVERVIEW_NAMES,
+            [':tenant_id' => $tenantId, ':kind' => $kind, ':today' => $today]
+        );
+        $now = new \DateTimeImmutable($today);
+        // A supplier's bill is known by the supplier's own number.
+        $text = static fn (mixed $v): ?string => is_string($v) && $v !== '' ? $v : null;
+
+        return array_map(static function (array $r) use ($kind, $now, $text): array {
+            $due = is_string($r['due_date']) && $r['due_date'] !== '' ? substr($r['due_date'], 0, 10) : null;
+
+            return [
+                'id' => (int) $r['id'],
+                'number' => $kind === 'purchase' ? ($text($r['supplier_number']) ?? $text($r['number'])) : $text($r['number']),
+                'contact_id' => (int) $r['contact_id'],
+                'contact_name' => (string) $r['contact_name'],
+                'due_date' => $due,
+                'due_in_days' => $due === null ? null : (int) $now->diff(new \DateTimeImmutable($due))->format('%r%a'),
+                'owed_minor' => (int) $r['owed'],
+                'currency' => (string) $r['currency'],
+            ];
+        }, $rows);
+    }
 
     /**
      * Each account's debits and credits for the dates. `$withoutClosing`

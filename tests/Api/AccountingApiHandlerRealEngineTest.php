@@ -356,6 +356,63 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
         self::assertSame('open', $done['body']['data']['status']);
     }
 
+    /**
+     * WHIT-2146: accounting:read opens the Overview, but the invoices and the
+     * bills it names need their own permission, and an app's token its scope.
+     */
+    public function testTheOverviewNamesInvoicesAndBillsOnlyToWhoMayReadThem(): void
+    {
+        TenantContext::setTenantId(1);
+        $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, is_customer, is_supplier) VALUES (41, 1, 'Example Cafe', true, true)");
+        $this->pdo->exec(
+            "INSERT INTO acc_invoices (tenant_id, kind, number, contact_id, issue_date, due_date, status, currency, total_minor, issued_at) VALUES
+             (1, 'sale', 'INV-1', 41, '2025-06-01', '2025-07-01', 'issued', 'JOD', 1000, '2025-06-01 09:00:00'),
+             (1, 'purchase', 'BILL-1', 41, '2025-06-01', '2025-07-01', 'issued', 'JOD', 2000, '2025-06-01 09:00:00')"
+        );
+        $db = new AccountingDb($this->pdo);
+        $books = new AccountingWorkspace($db, static fn (int $t): string => 'JOD');
+        $periods = new Periods($db, $books);
+        $reports = new AccountingReports($db, $books, $periods);
+        $closing = new BooksClosing($db, $books, $periods, new Ledger($db, $books, $periods, new SequenceCounters($this->pdo)), $reports);
+        $financial = new FinancialReports($db, $books, $periods, new Receivables($db, $books));
+        $overview = static function (?array $holds, array $user = []) use ($financial, $closing, $reports, $db, $books): array {
+            $handler = new AccountingReportsApiHandler(
+                $financial,
+                $closing,
+                $reports,
+                $db,
+                $books,
+                null,
+                $holds === null ? null : static fn (int $tenantId, int $profileId, string $permission): bool => $tenantId === 1 && $profileId === 11 && in_array($permission, $holds, true),
+            );
+            $request = new Request('GET', '/api/accounting/overview', [], '');
+            $request->user = (object) ($user + ['profile_id' => 11]);
+            $response = $handler->overview($request);
+            self::assertSame(200, $response->getStatusCode());
+
+            return json_decode($response->getBody(), true)['data'];
+        };
+
+        $both = $overview(['invoices:read', 'bills:read']);
+        self::assertSame(['INV-1'], array_column($both['ask_first'], 'number'));
+        self::assertSame(['BILL-1'], array_column($both['pay_next'], 'number'));
+
+        $invoices = $overview(['invoices:read']);
+        self::assertCount(1, $invoices['ask_first']);
+        self::assertNull($invoices['pay_next']);
+
+        foreach ([$overview([]), $overview(null), $overview(['invoices:read', 'bills:read'], ['profile_id' => 12])] as $neither) {
+            self::assertNull($neither['ask_first']);
+            self::assertNull($neither['pay_next']);
+            self::assertStringNotContainsString('Example Cafe', (string) json_encode($neither));
+        }
+
+        // An app connected with accounting:read alone gets no more than that.
+        $app = $overview(['invoices:read', 'bills:read'], ['type' => 'mcp', 'scope' => ['accounting:read']]);
+        self::assertNull($app['ask_first']);
+        self::assertNull($app['pay_next']);
+    }
+
     private static function isInvoiceRoute(string $path): bool
     {
         return str_contains($path, '/invoices') || str_contains($path, '/tax-codes') || str_contains($path, '/invoice-settings');
