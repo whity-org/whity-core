@@ -860,6 +860,18 @@
       "since": "0.2.32"
     },
     {
+      "path": "/admin/settings/printers",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "website-settings"
+      ],
+      "settings_ids": [
+        "printers"
+      ],
+      "since": "0.2.43"
+    },
+    {
       "path": "/admin/settings/private-chats",
       "kind": "page",
       "area": "protected",

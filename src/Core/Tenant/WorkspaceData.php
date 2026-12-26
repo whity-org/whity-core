@@ -26,7 +26,7 @@ final class WorkspaceData
     private const NOT_EXPORTED = [
         'A way in, not a record: keys, tokens, codes and sessions.' => [
             'api_keys', 'calendar_intake_links', 'chat_webhooks', 'device_activation_codes', 'device_activation_redemptions', 'devices',
-            'feed_keys', 'mcp_call_keys', 'mcp_connected_apps', 'mcp_tokens', 'mcp_workspace_choices', 'plugin_actors', 'plugin_secrets',
+            'feed_keys', 'mcp_call_keys', 'mcp_connected_apps', 'mcp_tokens', 'mcp_workspace_choices', 'plugin_actors', 'plugin_secrets', 'print_computers', 'print_pair_codes',
             'public_form_keys', 'push_subscriptions', 'remote_frames', 'remote_pair_codes', 'remote_pairings', 'sessions',
             'signing_challenges', 'tenant_storage_config',
         ],
@@ -35,7 +35,8 @@ final class WorkspaceData
             'chat_presence', 'connection_sync_jobs', 'connection_sync_log', 'connection_sync_sending', 'data_type_restore_states', 'deployments', 'device_events',
             'document_agent_requests', 'document_issue_batch_items', 'document_issue_batches', 'document_route_effect_attempts',
             'domain_events', 'event_outbox', 'feed_deletions', 'import_job_changes', 'import_jobs', 'jobs', 'migration_rollbacks',
-            'notification_deliveries', 'plugin_automation_runs', 'plugin_document_links', 'plugin_starter_seeds', 'route_finalisations',
+            'notification_deliveries', 'plugin_automation_runs', 'plugin_document_links', 'plugin_starter_seeds',
+            'print_jobs', 'print_printer_plugins', 'print_printer_roles', 'print_printers', 'route_finalisations',
             'scheduled_jobs', 'sequence_counters', 'webhook_deliveries', 'workspace_exports', 'workspace_template_items', 'workspace_template_parts',
             'workspace_template_runs',
         ],

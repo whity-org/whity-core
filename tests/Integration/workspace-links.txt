@@ -273,6 +273,12 @@ plugin_actors.role_id -> roles CASCADE
 plugin_automation_runs.root_run_id -> plugin_automation_runs CASCADE
 plugin_core_grants.role_id -> roles CASCADE
 plugin_document_links.document_id -> documents CASCADE
+print_jobs.computer_id -> print_computers CASCADE
+print_jobs.printer_id -> print_printers CASCADE
+print_printer_plugins.printer_id -> print_printers CASCADE
+print_printer_roles.printer_id -> print_printers CASCADE
+print_printer_roles.role_id -> roles CASCADE
+print_printers.computer_id -> print_computers CASCADE
 private_chat_kept_words.message_id -> messages CASCADE
 private_chat_people.conversation_id -> conversations CASCADE
 private_chat_report_lines.message_id -> messages CASCADE

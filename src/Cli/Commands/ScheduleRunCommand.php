@@ -319,6 +319,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-2155: print jobs nobody took or answered for, with their documents, every five minutes.
+        if ((int) $now->format('i') % 5 === 0) {
+            $this->queue->dispatch(\Whity\Core\Printing\PrintSweepJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'printing-sweep-' . $bucket,
+            ]);
+        }
+
         // WHIT-1712: opinions due soon or late, every five minutes; each notice is
         // claimed when sent, so it goes out once.
         if ((int) $now->format('i') % 5 === 0) {

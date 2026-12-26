@@ -37,6 +37,8 @@ final class AuditPresenter
         'api_key' => ['audit.target.api_key', 'an API key'],
         'payment' => ['audit.target.payment', 'a payment'],
         'loyalty_account' => ['audit.target.customer', 'a customer'],
+        'printer' => ['audit.target.printer', 'a printer'],
+        'print_computer' => ['audit.target.computer', 'a computer'],
         'webhook' => ['audit.target.webhook', 'a webhook'],
         'connection' => ['audit.target.connection', 'a connection'],
         'job' => ['audit.target.job', 'a background job'],

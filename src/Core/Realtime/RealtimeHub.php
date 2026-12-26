@@ -105,6 +105,18 @@ final class RealtimeHub
         return self::RESOURCE . "/workspaces/{$tenantId}/remote/sessions/{$sessionId}";
     }
 
+    /** The private topic of a computer that prints for a workspace (WHIT-2155). */
+    public static function runnerTopic(int $tenantId, int $computerId): string
+    {
+        return self::RESOURCE . "/workspaces/{$tenantId}/runners/{$computerId}";
+    }
+
+    /** Tell a printing computer to look: a job waits, or what it may do changed. Says nothing more. */
+    public function toRunner(int $tenantId, int $computerId): void
+    {
+        $this->send([self::runnerTopic($tenantId, $computerId)], ['runner' => 'look']);
+    }
+
     /**
      * The token that opens exactly one remote party's topic.
      *

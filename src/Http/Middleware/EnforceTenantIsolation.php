@@ -89,6 +89,14 @@ class EnforceTenantIsolation
      * @var list<string>
      */
     private const PUBLIC_ROUTES = [
+        // WHIT-2155: a computer that prints for a workspace. Each call carries
+        // that computer's own credential (or, once, a pairing code), which
+        // RunnerApiHandler checks and takes the workspace from.
+        '/api/v1/runner/pair',
+        '/api/v1/runner/me',
+        '/api/v1/runner/printers',
+        '/api/v1/runner/jobs/next',
+        '/api/v1/runner/live',
         // WC-206: versioned auth surface under /api/v1/.
         '/api/v1/login',
         '/api/v1/login/2fa',
@@ -264,6 +272,8 @@ class EnforceTenantIsolation
      * @var list<string>
      */
     private const PUBLIC_ROUTE_PATTERNS = [
+        // WHIT-2155: one job of a printing computer, authenticated as above.
+        '#^/api/v1/runner/jobs/\d+/(document|result)$#',
         // i18n: the public translation BUNDLE, /translations/{language_code}/{domain}.
         // Clients fetch it before auth exists, to render the interface in the
         // right language.

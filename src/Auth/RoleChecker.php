@@ -307,6 +307,17 @@ class RoleChecker
     }
 
     /**
+     * Whether one of these roles is in effect for a person in a workspace, by
+     * the same reading as {@see self::getEffectiveRolesForProfile()} (WHIT-2155).
+     *
+     * @param list<int> $roleIds
+     */
+    public function holdsAnyRole(int $profileId, int $tenantId, array $roleIds): bool
+    {
+        return $roleIds !== [] && array_intersect($roleIds, $this->getEffectiveRoleIdsForProfile($profileId, $tenantId)) !== [];
+    }
+
+    /**
      * Resolve a profile's full EFFECTIVE permission set within a tenant,
      * using the `memberships` table as the authority for role resolution.
      *

@@ -219,6 +219,8 @@ final class CorePermissionDescriptions
         CorePermissions::BILLS_READ                   => 'See supplier bills and supplier credits',
         CorePermissions::BILLS_WRITE                  => 'Enter, post and credit supplier bills',
         CorePermissions::FEED_USE                     => 'Connect reporting tools such as Power BI or Excel',
+        CorePermissions::PRINTERS_MANAGE              => 'Connect computers that print for Whity, and choose their printers',
+        CorePermissions::PRINTERS_PRINT               => 'Print on the workspace\'s printers',
         CorePermissions::API_KEYS_USE                 => 'Make API keys that act as yourself',
         CorePermissions::API_KEYS_MANAGE              => 'Make keys for service accounts, and see and revoke every key',
         CorePermissions::WEBHOOKS_MANAGE              => 'Choose which other programs Whity tells when something happens',

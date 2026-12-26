@@ -21,11 +21,11 @@
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "katex": "^0.19.1",
+    "pdfjs-dist": "^6.5.438",
     "puppeteer-core": "^26.3.0"
   },
   "devDependencies": {
     "jest": "^30.5.2",
-    "pdfjs-dist": "^6.5.438",
     "supertest": "^7.3.2"
   },
   "overrides": {

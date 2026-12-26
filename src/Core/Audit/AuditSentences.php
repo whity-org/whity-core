@@ -195,6 +195,20 @@ final class AuditSentences
      *   audit.sentence.plugin_store_unsigned_turned_off = {actor} stopped unsigned store plugins from being installed
      *   audit.sentence.plugin_store_unsigned_turned_on = {actor} allowed store plugins that Whity hasn't signed
      *   audit.sentence.plugin_upload = {actor} uploaded a plugin
+     *   audit.sentence.printing_code_made = {actor} made a code to connect a computer that prints
+     *   audit.sentence.printing_computer_approved = {actor} let computer {target} print for Whity
+     *   audit.sentence.printing_computer_paired = Computer {target} asked to print for Whity
+     *   audit.sentence.printing_computer_removed = {actor} removed printing computer {target}
+     *   audit.sentence.printing_job_cancelled = A print by {actor} on {target} was cancelled
+     *   audit.sentence.printing_job_expired = A print by {actor} on {target} ran out of time
+     *   audit.sentence.printing_job_failed = A print by {actor} on {target} failed
+     *   audit.sentence.printing_job_sent = {actor} printed on {target}
+     *   audit.sentence.printing_job_unknown = A print by {actor} on {target} may have come out
+     *   audit.sentence.printing_printer_changed = {actor} changed printer {target}
+     *   audit.sentence.printing_printer_turned_off = {actor} turned off printer {target}
+     *   audit.sentence.printing_printer_turned_on = {actor} turned on printer {target}
+     *   audit.sentence.printing_turned_off = {actor} turned off printing from Whity
+     *   audit.sentence.printing_turned_on = {actor} turned on printing from Whity
      *   audit.sentence.private_chat_deletion_planned = Old private chats were counted; they are deleted in a week
      *   audit.sentence.private_chat_group_changed = {actor} changed a group with private people
      *   audit.sentence.private_chat_group_created = {actor} made a group from a list
@@ -313,6 +327,8 @@ final class AuditSentences
      *   audit.target.unit = a unit
      *   audit.target.customer = a customer
      *   audit.target.payment = a payment
+     *   audit.target.computer = a computer
+     *   audit.target.printer = a printer
      *   audit.target.webhook = a webhook
      *   audit.target.workspace = a workspace
      *
@@ -359,6 +375,20 @@ final class AuditSentences
         'chat.webhook.created' => '{actor} let a program post to a channel',
         'chat.webhook.deleted' => '{actor} stopped a program posting to a channel',
         // WHIT-1742: chats with private people. Never the words.
+        'printing.code_made' => '{actor} made a code to connect a computer that prints',
+        'printing.computer_approved' => '{actor} let computer {target} print for Whity',
+        'printing.computer_paired' => 'Computer {target} asked to print for Whity',
+        'printing.computer_removed' => '{actor} removed printing computer {target}',
+        'printing.job_cancelled' => 'A print by {actor} on {target} was cancelled',
+        'printing.job_expired' => 'A print by {actor} on {target} ran out of time',
+        'printing.job_failed' => 'A print by {actor} on {target} failed',
+        'printing.job_sent' => '{actor} printed on {target}',
+        'printing.job_unknown' => 'A print by {actor} on {target} may have come out',
+        'printing.printer_changed' => '{actor} changed printer {target}',
+        'printing.printer_turned_off' => '{actor} turned off printer {target}',
+        'printing.printer_turned_on' => '{actor} turned on printer {target}',
+        'printing.turned_off' => '{actor} turned off printing from Whity',
+        'printing.turned_on' => '{actor} turned on printing from Whity',
         'private_chat.group_changed' => '{actor} changed a group with private people',
         'private_chat.group_created' => '{actor} made a group from a list',
         'private_chat.closed' => '{actor} closed a chat with a private person',
@@ -603,7 +633,7 @@ final class AuditSentences
         'agents' => ['agent.', 'mcp.', 'ai.'],
         'plugins' => ['plugin.'],
         'billing' => ['billing.', 'plan.', 'subscription.'],
-        'workspace' => ['tenant.', 'taxonomy.', 'settings.', 'audit.', 'notification.', 'platform.'],
+        'workspace' => ['printing.', 'tenant.', 'taxonomy.', 'settings.', 'audit.', 'notification.', 'platform.'],
     ];
 
     public static function template(string $action): ?string
