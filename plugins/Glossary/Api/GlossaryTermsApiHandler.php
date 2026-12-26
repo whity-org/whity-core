@@ -93,7 +93,7 @@ final class GlossaryTermsApiHandler
 
         try {
             $this->db->beginTransaction();
-            // SDK 1.277: read with the row locked, so nobody saves in between.
+            // SDK 1.282: read with the row locked, so nobody saves in between.
             $row = $this->find($id, $tenantId, true);
             if ($row === null) {
                 $this->db->rollBack();

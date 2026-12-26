@@ -38,10 +38,10 @@ final class Service
     /** The workspace's look with every colour filled in, {@see PluginScope::skin()} (SDK 1.238, WHIT-1722). */
     public const SKIN = 'skin';
 
-    /** One person's calendar, {@see PluginScope::calendar()} (SDK 1.284). */
+    /** One person's calendar, {@see PluginScope::calendar()} (SDK 1.282). */
     public const CALENDAR = 'calendar';
 
-    /** Reading the documents a person may see, {@see PluginScope::documentFiles()} (SDK 1.285). */
+    /** Reading the documents a person may see, {@see PluginScope::documentFiles()} (SDK 1.282). */
     public const DOCUMENT_FILES = 'documentFiles';
 
     private function __construct()

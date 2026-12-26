@@ -9,7 +9,7 @@ use Whity\Sdk\Http\Request;
 
 /**
  * One person's calendar in the workspace the call runs in, for a plugin that
- * keeps it in step with an outside one (SDK 1.284). Get it from
+ * keeps it in step with an outside one (SDK 1.282). Get it from
  * {@see \Whity\Sdk\Context\PluginScope::calendar()}.
  *
  * Core asks before every call: the person switched this plugin's sync on

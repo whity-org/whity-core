@@ -8,7 +8,7 @@ use DateTimeImmutable;
 
 /**
  * An event from an outside calendar, for {@see WorkspaceCalendar::keepOutside()}
- * (SDK 1.284). It belongs to the calendar it came from: Whity shows it to the
+ * (SDK 1.282). It belongs to the calendar it came from: Whity shows it to the
  * person it is for, shows colleagues only "Busy", and nobody edits it in Whity.
  *
  * Send a private event with the title "Busy" and nothing else: what core never

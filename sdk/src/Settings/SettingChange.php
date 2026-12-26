@@ -6,7 +6,7 @@ namespace Whity\Sdk\Settings;
 
 /**
  * A change someone asked for to one of your plugin's own settings, before it
- * is written (SDK 1.289, WHIT-2114). See
+ * is written (SDK 1.282, WHIT-2114). See
  * {@see \Whity\Sdk\Contribute\PluginSettingsGuardInterface}.
  */
 final class SettingChange

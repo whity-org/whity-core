@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Whity\Sdk\Calendar;
 
 /**
- * Why {@see WorkspaceCalendar} wrote nothing (SDK 1.284). `reason` is one of
+ * Why {@see WorkspaceCalendar} wrote nothing (SDK 1.282). `reason` is one of
  * the constants below and stable; the message is for logs.
  */
 final class CalendarRefused extends \RuntimeException implements \Whity\Sdk\SdkException

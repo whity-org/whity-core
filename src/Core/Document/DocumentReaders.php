@@ -8,7 +8,7 @@ use PDO;
 use Whity\Core\Audit\AuditLoggerInterface;
 
 /**
- * Who let which plugin read the documents they may see (SDK 1.285). `$plugin`
+ * Who let which plugin read the documents they may see (SDK 1.282). `$plugin`
  * is always the slug the loader gave the plugin.
  */
 final class DocumentReaders

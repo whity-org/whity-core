@@ -7,7 +7,7 @@ namespace Database\Migrations;
 use Whity\Database\Database;
 
 /**
- * Who let which plugin sync their calendar (SDK 1.284, WHIT-2075).
+ * Who let which plugin sync their calendar (SDK 1.282, WHIT-2075).
  *
  * One row for each person, workspace and plugin. Only the person makes one,
  * signed in; without it the plugin reads nothing of their calendar and writes

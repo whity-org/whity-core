@@ -6,7 +6,7 @@ namespace Whity\Sdk\Documents;
 
 use Whity\Sdk\SdkException;
 
-/** A PDF over {@see DocumentFiles::MAX_BYTES} (SDK 1.285). It is refused before it is read. */
+/** A PDF over {@see DocumentFiles::MAX_BYTES} (SDK 1.282). It is refused before it is read. */
 final class DocumentTooLarge extends \RuntimeException implements SdkException
 {
     public function __construct(public readonly int $bytes)

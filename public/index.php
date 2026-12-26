@@ -6510,9 +6510,9 @@ $outsideSyncs = new \Whity\Core\Calendar\OutsideSyncs($db->getPdo(), $auditLogge
 $pluginLoader->onWorkspaceSwitch(static function (string $plugin, int $tenantId) use ($outsideSyncs, $pluginLoader): void {
     $outsideSyncs->settle($pluginLoader->pluginIsOn(...), $tenantId);
 });
-// SDK 1.284: a sync plugin keeps one person's calendar in step with an outside one ($ctx->calendar()).
+// SDK 1.282: a sync plugin keeps one person's calendar in step with an outside one ($ctx->calendar()).
 \Whity\register_service(\Whity\Core\Calendar\PersonCalendars::class, new \Whity\Core\Calendar\PersonCalendars($db->getPdo(), $calendarBookingService, $calendarBookingRepository, $calendarRepository, $roleChecker, $outsideSyncs)); // @phpstan-ignore-line
-// SDK 1.285: a plugin reads the documents a person may see ($ctx->documentFiles()).
+// SDK 1.282: a plugin reads the documents a person may see ($ctx->documentFiles()).
 \Whity\register_service(\Whity\Core\Document\PersonDocuments::class, new \Whity\Core\Document\PersonDocuments($documentRepository, $documentArtifactRepository, $documentArtifactStore, $documentVisibilityPolicy, $roleChecker, new \Whity\Core\Document\DocumentReaders($db->getPdo(), $auditLogger), $auditLogger, static fn (string $pluginName): string => $pluginLoader->getDisplayNames()[$pluginName]['en'] ?? $pluginName)); // @phpstan-ignore-line
 // SDK 1.120 (WHIT-1210): a leave plugin puts time off on core's calendar and
 // reads who is away and who stands in for them.
