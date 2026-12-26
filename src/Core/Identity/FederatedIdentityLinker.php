@@ -199,7 +199,9 @@ final class FederatedIdentityLinker
             // Suspended in this tenant → no login. The workspace's own provider
             // proved the address, so they are told; a registration that was
             // turned down is stored as suspended too, and is not (WHIT-2106).
-            return ['status' => ($membership['rejected_at'] ?? null) === null ? 'refused_suspended' : 'refused_no_account'];
+            return ($membership['rejected_at'] ?? null) === null
+                ? ['status' => 'refused_suspended', 'profile_id' => $profileId]
+                : ['status' => 'refused_no_account'];
         }
         if ($status === MembershipRepository::STATUS_INVITED) {
             // JIT-accept the invite tenant X's admin already extended.

@@ -972,6 +972,10 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
 
         $pause();
         self::assertStringContainsString('/login?sso_error=access_paused', $come(), 'not linked yet');
+        self::assertSame(1, (int) $this->col("SELECT COUNT(*) FROM audit_log WHERE action = 'auth.login.failure' AND metadata LIKE '%access_paused%'"));
+        $this->exec("UPDATE profiles SET status = 'inactive' WHERE id = {$this->profileId}");
+        self::assertStringContainsString('/login?sso_error=no_membership', $come(), 'switched off, not linked yet');
+        $this->exec("UPDATE profiles SET status = 'active' WHERE id = {$this->profileId}");
         $this->exec("UPDATE memberships SET status = 'active' WHERE profile_id = {$this->profileId} AND tenant_id = {$this->tenantId}");
         self::assertStringNotContainsString('sso_error', $come());
         unset($_COOKIE['access_token'], $_COOKIE['refresh_token']);
@@ -980,6 +984,28 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         self::assertArrayNotHasKey('access_token', $_COOKIE);
         $this->exec("UPDATE profiles SET status = 'inactive' WHERE id = {$this->profileId}");
         self::assertStringContainsString('/login?sso_error=no_membership', $come(), 'a switched-off account is not told apart');
+    }
+
+    /** Suspended here and at work elsewhere: they hear that it is paused, and nothing about the other workspace. */
+    public function testPausedHereSaysNothingOfAnotherWorkspace(): void
+    {
+        $this->exec("INSERT INTO tenants (id, name, slug) VALUES (77, 'Other Bakery', 'other-bakery')");
+        $this->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) SELECT profile_id, 77, role_id, 'active', created_at FROM memberships WHERE profile_id = {$this->profileId} AND tenant_id = {$this->tenantId}");
+        foreach (['not linked yet', 'linked'] as $when) {
+            if ($when === 'linked') {
+                $this->exec("UPDATE memberships SET status = 'active' WHERE profile_id = {$this->profileId} AND tenant_id = {$this->tenantId}");
+                $this->primeFlow(emailVerified: true, providerId: $this->tenantProviderId, tenantId: $this->tenantId);
+                $_GET = ['code' => 'authcode', 'state' => 'state-1'];
+                self::assertStringNotContainsString('sso_error', $this->location($this->runCallback()));
+                unset($_COOKIE['access_token'], $_COOKIE['refresh_token']);
+            }
+            $this->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = {$this->profileId} AND tenant_id = {$this->tenantId}");
+            $this->primeFlow(emailVerified: true, providerId: $this->tenantProviderId, tenantId: $this->tenantId);
+            $_GET = ['code' => 'authcode', 'state' => 'state-1'];
+            $answer = $this->runCallback();
+            self::assertStringEndsWith('/login?sso_error=access_paused', $this->location($answer), $when);
+            self::assertArrayNotHasKey('access_token', $_COOKIE, $when);
+        }
     }
 
     public function testCallbackTenantTrustRefusesNonMember(): void
