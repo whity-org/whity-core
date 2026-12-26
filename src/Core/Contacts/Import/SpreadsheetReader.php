@@ -202,7 +202,7 @@ final class SpreadsheetReader
     {
         $out = [];
         $at = -1;
-        $last = max(array_keys($wanted));
+        $last = $wanted === [] ? -1 : max(array_keys($wanted));
         self::walk($zip, 'xl/sharedStrings.xml', static function (XMLReader $xml) use (&$out, &$at, $last, $wanted): bool {
             if ($xml->nodeType !== XMLReader::ELEMENT || $xml->localName !== 'si') {
                 return true;
@@ -231,6 +231,7 @@ final class SpreadsheetReader
         $cells = [];
         $next = 0;
         $keep = static function () use (&$rows, &$cells): void {
+            /** @var array<int, string|int> $cells filled by the walk below */
             if ($cells !== []) {
                 $line = array_fill(0, max(array_keys($cells)) + 1, '');
                 foreach ($cells as $i => $v) {
@@ -241,6 +242,7 @@ final class SpreadsheetReader
             }
         };
         $read = self::walk($zip, $path, static function (XMLReader $xml) use (&$rows, &$wanted, &$cells, &$next, $keep): bool {
+            /** @var list<list<string|int>> $rows filled by $keep */
             if ($xml->nodeType !== XMLReader::ELEMENT) {
                 return true;
             }
@@ -394,7 +396,9 @@ final class SpreadsheetReader
                 }
             }
 
-            return libxml_get_last_error() === false || libxml_get_last_error()->level !== LIBXML_ERR_FATAL;
+            $last = libxml_get_last_error();
+
+            return $last === false || $last->level !== LIBXML_ERR_FATAL;
         } finally {
             $xml->close();
             libxml_clear_errors();
