@@ -68,9 +68,10 @@ export function LabelFields({ value, onChange }: { value: TypedLabel; onChange: 
       )}
     </label>
   );
+  const chosen: Pick<LabelSettings, 'between' | 'dpi'> = value;
   const choice = <K extends 'between' | 'dpi'>(field: K, option: LabelSettings[K], text: string) => (
     <label key={String(option)} className="flex min-h-10 items-center gap-2.5 text-sm max-sm:min-h-12">
-      <input type="radio" name={`label-${field}`} checked={value[field] === option} onChange={() => onChange({ ...value, [field]: option })} data-testid={`label-${field}-${option}`} />
+      <input type="radio" name={`label-${field}`} checked={chosen[field] === option} onChange={() => onChange({ ...value, [field]: option })} data-testid={`label-${field}-${option}`} />
       {text}
     </label>
   );
