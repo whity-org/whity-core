@@ -20887,7 +20887,7 @@ export interface paths {
         };
         /**
          * Frames waiting for the caller
-         * @description After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`.
+         * @description After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`. Only a few callers wait at once, each person with one computer and one phone. One that finds no place gets an empty answer at once, or 429, and asks again after `Retry-After`; frames that are already there always come at once.
          */
         get: operations["get_api_v1_remote_frames"];
         put?: never;
@@ -35162,6 +35162,11 @@ export interface components {
                 global: components["schemas"]["SettingsValueMap"];
                 registry: components["schemas"]["SettingsRegistryEntry"][];
             };
+        };
+        GlobalSettingsUpdateResponse: {
+            data: components["schemas"]["SettingsValueMap"];
+            /** @description True when the mail server moved: its stored password is gone and has to be entered again. */
+            mail_password_cleared?: boolean;
         };
         GlossaryTerm: {
             id: number;
@@ -160023,6 +160028,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description No place to wait for a frame; see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Internal server error */
             500: {
                 headers: {
@@ -167662,7 +167676,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SettingsValueMapResponse"];
+                    "application/json": components["schemas"]["GlobalSettingsUpdateResponse"];
                 };
             };
             /** @description Invalid request body */
