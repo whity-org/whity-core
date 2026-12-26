@@ -142,6 +142,19 @@ class WorkerRuntimeTest extends TestCase
         self::assertSame(0, WorkerRuntime::spread(0), 'a new connection each time stays that');
     }
 
+    public function testAWorkerDoesNotWaitForeverForItsTurn(): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'turn');
+        $other = fopen($file, 'c');
+        self::assertIsResource($other);
+        self::assertTrue(flock($other, LOCK_EX));
+        $from = microtime(true);
+        WorkerRuntime::waitForTurn($file, 1000, 0.3);
+        self::assertEqualsWithDelta(0.4, microtime(true) - $from, 0.2);
+        fclose($other);
+        @unlink($file);
+    }
+
     /** Four processes that want to end at the same moment leave one after the other. */
     public function testWorkersEndOneAfterTheOther(): void
     {

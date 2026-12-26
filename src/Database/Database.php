@@ -83,6 +83,9 @@ class Database
     /** Default minimum seconds between health-check pings (5 seconds). */
     private const DEFAULT_PING_INTERVAL_SECONDS = 5;
 
+    /** {@see firstConnectionIsGone()}: one try, this many seconds at most (libpq's least is 2), and then as long a pause. */
+    private const LOOK_SECONDS = 2;
+
     /** Maximum number of automatic reconnect attempts when establishing a connection. */
     private const MAX_CONNECT_ATTEMPTS = 3;
 
@@ -120,6 +123,9 @@ class Database
      */
     private bool $transactionLost = false;
 
+    /** Until when {@see firstConnectionIsGone()} doesn't try again to find the database. */
+    private float $quietUntil = 0.0;
+
     /** How many connections this object has opened. */
     private int $opened = 0;
 
@@ -139,7 +145,7 @@ class Database
     private int $pingIntervalSeconds;
 
     /**
-     * @param Closure(): PDO $factory             Produces a new PDO connection.
+     * @param Closure(?int=): PDO $factory             Produces a new PDO connection.
      * @param int|null       $maxLifetimeSeconds  Override max lifetime; null reads DB_MAX_LIFETIME env.
      * @param int|null       $pingIntervalSeconds Override ping interval; null reads DB_PING_INTERVAL env.
      */
@@ -191,7 +197,7 @@ class Database
      * Primarily a test seam (inject a mock-PDO factory), but also usable to
      * supply a customised connection builder.
      *
-     * @param Closure(): PDO $factory             Produces a new PDO connection.
+     * @param Closure(?int=): PDO $factory             Produces a new PDO connection.
      * @param int|null       $maxLifetimeSeconds  Optional max-lifetime override (seconds).
      * @param int|null       $pingIntervalSeconds Optional ping-interval override (seconds).
      */
@@ -242,12 +248,12 @@ class Database
 
         $dsn = "pgsql:host={$host};port={$port};dbname={$dbName}";
 
-        $factory = static function () use ($dsn, $user, $password, $connectTimeout): PDO {
+        $factory = static function (?int $timeout = null) use ($dsn, $user, $password, $connectTimeout): PDO {
             return new PDO($dsn, $user, $password, [
                 PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_PERSISTENT => false,
-                PDO::ATTR_TIMEOUT => $connectTimeout,
+                PDO::ATTR_TIMEOUT => $timeout ?? $connectTimeout,
             ]);
         };
 
@@ -333,6 +339,8 @@ class Database
      * connection is gone, and what was built at the start may hold that one's
      * handle for good ({@see getPdo()}). False while no new connection can be
      * opened, because a new process would not find the database either.
+     * It looks for the database only now and then, and briefly: it is asked after
+     * each request, and one that can't be reached must not hold the worker up.
      * Never with a maximum lifetime of 0, which means a new connection each time.
      */
     public function firstConnectionIsGone(): bool
@@ -341,9 +349,14 @@ class Database
             return false;
         }
         if (!$this->pdo instanceof PDO) {
+            if (microtime(true) < $this->quietUntil) {
+                return false;
+            }
             try {
-                $this->openConnection();
+                $this->openConnection(1, self::LOOK_SECONDS);
             } catch (ConnectionException) {
+                $this->quietUntil = microtime(true) + self::LOOK_SECONDS;
+
                 return false;
             }
         }
@@ -532,15 +545,17 @@ class Database
     /**
      * Open a fresh connection via the factory, retrying transient failures.
      *
+     * @param int|null $timeout seconds for one attempt; null is the usual DB_CONNECT_TIMEOUT
+     *
      * @throws ConnectionException When all attempts fail.
      */
-    private function openConnection(): void
+    private function openConnection(int $attempts = self::MAX_CONNECT_ATTEMPTS, ?int $timeout = null): void
     {
         $lastError = null;
 
-        for ($attempt = 1; $attempt <= self::MAX_CONNECT_ATTEMPTS; $attempt++) {
+        for ($attempt = 1; $attempt <= $attempts; $attempt++) {
             try {
-                $pdo = ($this->factory)();
+                $pdo = ($this->factory)($timeout);
                 $this->pdo = $pdo;
                 $this->opened++;
                 $this->connectedAt = microtime(true);
@@ -551,7 +566,7 @@ class Database
                 error_log(sprintf(
                     '[Database] Connection attempt %d/%d failed: %s',
                     $attempt,
-                    self::MAX_CONNECT_ATTEMPTS,
+                    $attempts,
                     $e->getMessage()
                 ));
             }
