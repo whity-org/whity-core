@@ -177,8 +177,8 @@ async function install() {
     await page.locator('aside, nav').getByRole('button').last().click();
     await page.getByText('My settings', { exact: true }).last().click();
     await page.waitForURL('**/settings/profile');
-    await page.getByLabel('New Password', { exact: true }).waitFor();
-    await page.getByLabel('Current Password', { exact: true }).waitFor();
+    await page.getByLabel(/^New Password/).waitFor();
+    await page.getByLabel(/^Current Password/).waitFor();
     check(true, 'the password is changed where the page says');
     await page.getByText('Password and two-step', { exact: true }).first().click();
     await page.waitForURL('**/settings/security');
