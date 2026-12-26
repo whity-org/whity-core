@@ -8,6 +8,7 @@ use PDO;
 use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Contacts\Import\ColumnMatcher;
 use Whity\Core\Contacts\Import\SpreadsheetReader;
+use Whity\Core\Import\ArchivedContacts;
 use Whity\Core\Import\ImportJobRepository;
 use Whity\Core\Import\ImportUndo;
 
@@ -20,7 +21,9 @@ use Whity\Core\Import\ImportUndo;
  *    straight from HubSpot, Odoo or QuickBooks needs no matching.
  * 2. **Check**: every row is worked out: a new record, one already in Whity
  *    it is linked to, or skipped with a reason (not readable, closed, paid,
- *    a customer not brought in yet, or brought in already). **Nothing changes.**
+ *    a customer not brought in yet, or brought in already). A contact that
+ *    undoing an import archived is brought back ({@see ArchivedContacts}).
+ *    **Nothing changes.**
  * 3. **Import**: the same plan, worked out again, applied in one
  *    transaction. Each row's id in the tool is remembered
  *    ({@see SourceLinks}), so bringing the same file in again skips every
@@ -78,7 +81,7 @@ final class SourceImports
     /**
      * Works out what an import will do. Nothing changes.
      *
-     * @param array<string, mixed> $input `mapping` (column index => target), `dates`, `country_code`, `tax`
+     * @param array<string, mixed> $input `mapping` (column index => target), `dates`, `country_code`, `tax`, `bring_back`
      * @param bool $bills whether the person may enter supplier bills; rows that are one are skipped otherwise
      * @return array<string, mixed>
      */
@@ -125,7 +128,7 @@ final class SourceImports
                     }
                     throw new SourceImportRejectedException('Row ' . $row['row'] . ': ' . $message . '. Nothing was brought in.', 409, ['row' => $row['row']]);
                 }
-                $action = $row['action'] === 'create' ? 'created' : 'linked';
+                $action = $row['action'] === 'create' ? 'created' : (($row['bring_back'] ?? false) ? ImportJobRepository::RESTORED : 'linked');
                 $this->links->put($tenantId, $file->source, $file->file, $row['external_id'], $writer->entityType(), $done['entity_id'], $id);
                 $jobs->recordChange($tenantId, $id, $writer->entityType(), $done['entity_id'], $action, $done['before'], ['external_id' => $row['external_id']]
                     + (isset($done['written']) ? [ImportUndo::WRITTEN => $done['written']] : []));
@@ -142,8 +145,11 @@ final class SourceImports
         return $this->show($tenantId, $file, $id);
     }
 
-    /** @return array<string, mixed> */
-    public function undo(int $tenantId, SourceFile $file, int $id): array
+    /**
+     * @param bool $bills whether the person may enter supplier bills, as in {@see self::run()}
+     * @return array<string, mixed>
+     */
+    public function undo(int $tenantId, SourceFile $file, int $id, bool $bills = false): array
     {
         $jobs = $this->jobs($file);
         $writer = $this->writer($file);
@@ -156,7 +162,7 @@ final class SourceImports
             if (!$this->undoable($job['imported_at'], $jobs->now())) {
                 throw new SourceImportRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409);
             }
-            $undo = new ImportUndo($this->db, $tenantId, $job['imported_at']);
+            $undo = new ImportUndo($this->db, $tenantId, $job['imported_at'], $bills);
             foreach ($jobs->changes($tenantId, $id) as $change) {
                 $written = $change['extra'][ImportUndo::WRITTEN] ?? null;
                 $writer->undo($tenantId, $change['action'], $change['entity_id'], $change['before'], is_array($written) ? $written : null, $undo);
@@ -166,7 +172,7 @@ final class SourceImports
                 }
             }
             $kept = $undo->kept();
-            $jobs->markUndone($tenantId, $id, $kept === null ? null : ['kept' => $kept] + $job['summary']);
+            $jobs->markUndone($tenantId, $id, $kept === null ? null : ['kept' => $kept] + $job['summary'], $undo->archivedContacts());
             $this->db->commit();
         } catch (\Throwable $e) {
             if ($this->db->inTransaction()) {
@@ -235,7 +241,7 @@ final class SourceImports
     /**
      * @param list<list<string>> $rows
      * @param array<string, mixed> $options
-     * @return list<array{row: int, action: string, name: string, reason?: string, external_id: string, entity_id?: int, data?: array<string, mixed>, changes?: list<string>}>
+     * @return list<array{row: int, action: string, name: string, reason?: string, external_id: string, entity_id?: int, data?: array<string, mixed>, changes?: list<string>, archived?: array{contact: array<string, mixed>, result: string}, bring_back?: bool}>
      */
     private function plan(int $tenantId, SourceFile $file, array $rows, array $options, bool $bills): array
     {
@@ -284,7 +290,7 @@ final class SourceImports
                 $plan[] = $base + ['action' => 'skip', 'name' => $external, 'reason' => 'Brought in already', 'entity_id' => $linked];
                 continue;
             }
-            $worked = $writer->plan($tenantId, $file, $cells, $options, $memory);
+            $worked = $writer->plan($tenantId, $file, $cells, ['external_id' => $external] + $options, $memory);
             $key = $worked['key'] ?? null;
             unset($worked['key']);
             if ($worked['action'] !== 'skip' && $key !== null) {
@@ -325,7 +331,9 @@ final class SourceImports
             }
         }
 
-        return $counts + ['rows' => $rows, 'skipped' => $skipped, 'fixes' => [], 'tags' => []];
+        $archived = ArchivedContacts::summary($plan);
+
+        return $counts + ['rows' => $rows, 'skipped' => $skipped, 'fixes' => [], 'tags' => []] + ($archived === null ? [] : ['archived' => $archived]);
     }
 
     /**
@@ -385,7 +393,12 @@ final class SourceImports
             $country = null;
         }
 
-        return ['mapping' => $clean, 'dates' => $dates, 'tax' => $tax, 'country_code' => $country];
+        $bringBack = $input['bring_back'] ?? true;
+        if (!is_bool($bringBack)) {
+            throw new SourceImportRejectedException('bring_back is true or false', 422, ['field' => 'bring_back']);
+        }
+
+        return ['mapping' => $clean, 'dates' => $dates, 'tax' => $tax, 'country_code' => $country] + ($bringBack ? [] : ['bring_back' => false]);
     }
 
     /**

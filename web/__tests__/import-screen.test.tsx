@@ -233,3 +233,47 @@ describe('after an undo', () => {
     expect(screen.getByTestId('import-kept-archived')).toHaveTextContent('Orbit');
   });
 });
+
+describe('archived contacts the rows are about', () => {
+  it('brings them back unless told not to, and names the ones somebody archived', async () => {
+    GET.mockResolvedValue({ data: { data: [notes] }, response: new Response(null, { status: 200 }) });
+    const bodies: Record<string, unknown>[] = [];
+    apiFetch.mockImplementation(async (url: string, init?: { body?: string }) => {
+      if (url === '/api/v1/example/imports/notes') return json(job(), 201);
+      if (url.endsWith('/9/check')) {
+        const body = JSON.parse(init?.body ?? '{}') as Record<string, unknown>;
+        bodies.push(body);
+        const archived = {
+          by_undo: 1,
+          by_hand: 1,
+          rows: [
+            { row: 2, name: 'Northwind', contact_id: 4, result: 'by_undo' },
+            { row: 3, name: 'Orbit', contact_id: 5, result: 'by_hand' },
+          ],
+        };
+        const back = body.bring_back !== false;
+        return json(job({ status: 'checked', summary: { create: back ? 1 : 2, update: back ? 1 : 0, skip: 0, rows: [], archived } }));
+      }
+      return json(null, 404);
+    });
+    render(<ImportScreen />);
+    fireEvent.change(await screen.findByLabelText('Spreadsheet'), { target: { files: [new File(['Code\nA1'], 'notes.csv', { type: 'text/csv' })] } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('import-read'));
+    });
+
+    const box = await screen.findByRole('checkbox', { name: 'Bring back the archived contact' }, { timeout: 3000 });
+    expect(box).toBeChecked();
+    expect(bodies[0]).not.toHaveProperty('bring_back');
+    expect(screen.getByTestId('import-archived-by-undo')).toHaveTextContent('Northwind');
+    expect(screen.getByTestId('import-archived-by-hand')).toHaveTextContent('Archived by somebody, so not brought back: 1');
+    expect(screen.getByTestId('import-archived-by-hand')).toHaveTextContent('Orbit');
+
+    await act(async () => {
+      fireEvent.click(box);
+    });
+    await waitFor(() => expect(screen.getByTestId('import-create')).toHaveTextContent('2'), { timeout: 3000 });
+    expect(bodies[bodies.length - 1]).toHaveProperty('bring_back', false);
+    expect(screen.getByRole('checkbox', { name: 'Bring back the archived contact' })).not.toBeChecked();
+  });
+});

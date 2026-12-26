@@ -28,9 +28,10 @@ interface SourceWriter
 
     /**
      * @param array<string, string> $cells target => the trimmed cell
-     * @param array<string, mixed> $options the import's choices (`dates`, `country_code`, `tax`), and `bills`: whether the person may enter supplier bills
+     * @param array<string, mixed> $options the import's choices (`dates`, `country_code`, `tax`), `external_id`: the row's number in the tool, and `bills`: whether the person may enter supplier bills
      * @param array<string, mixed> $memory
-     * @return array{action: string, name: string, reason?: string, entity_id?: int, data?: array<string, mixed>, changes?: list<string>, key?: string}
+     * @return array{action: string, name: string, reason?: string, entity_id?: int, data?: array<string, mixed>, changes?: list<string>, key?: string, archived?: array{contact: array<string, mixed>, result: string}, bring_back?: bool}
+     *         `archived`: an archived contact the row is about; `bring_back`: this update brings it back
      */
     public function plan(int $tenantId, SourceFile $file, array $cells, array $options, array &$memory): array;
 
@@ -44,7 +45,7 @@ interface SourceWriter
     public function apply(int $tenantId, ?int $actor, SourceFile $file, array $row): array;
 
     /**
-     * @param string $action `created` or `linked`
+     * @param string $action `created`, `linked` or `restored` (an archived contact it brought back)
      * @param array<string, mixed>|null $before
      * @param array<mixed>|null $written the same fields as the import left them; null when it didn't say
      * @param ImportUndo $undo what every undo keeps to; tell it what stays

@@ -318,6 +318,110 @@ final class ContactsRealEngineTest extends TestCase
         self::assertSame(['Example Bakery' => 'archived', 'Northwind' => 'archived', 'Orbit' => 'archived', 'Sunrise' => 'archived'], $named);
     }
 
+    public function testALaterImportBringsBackWhatAnUndoArchived(): void
+    {
+        $csv = "Name,Email,Mobile,Phone\nExample Bakery,orders@example.com,,+96265550100\nNorthwind,,+962792222222,\nOrbit,,,+96265550100\nLearnco,learnco@example.com,,\n";
+        $ids = $this->archivedByUndo($csv, ['Example Bakery', 'Northwind', 'Orbit']);
+
+        $checked = $this->checkContacts($csv);
+
+        self::assertSame([1, 3, 0], [$checked['summary']['create'], $checked['summary']['update'], $checked['summary']['skip']]);
+        self::assertSame([3, 0], [$checked['summary']['archived']['by_undo'], $checked['summary']['archived']['by_hand']]);
+        self::assertSame($ids, array_column($checked['summary']['archived']['rows'], 'contact_id', 'name'), 'each row its own, though two share a landline');
+        self::assertCount(3, $this->contacts->list(1, ['archived' => true], 50, 0)['data'], 'a check changes nothing');
+
+        $this->imports->run(1, $checked['id'], 11);
+        $now = array_column($this->contacts->list(1, [], 50, 0)['data'], 'id', 'name');
+        ksort($now);
+        self::assertSame(['Example Bakery', 'Learnco', 'Northwind', 'Orbit'], array_keys($now));
+        self::assertSame($ids, array_intersect_key($now, $ids), 'the same contacts, with what was added to them');
+
+        // The undo archives them again, and the next import finds them again.
+        $undone = $this->imports->undo(1, $checked['id']);
+        self::assertArrayNotHasKey('kept', $undone['summary']);
+        self::assertSame([], $this->contacts->list(1, [], 50, 0)['data']);
+        self::assertSame(3, $this->checkContacts($csv)['summary']['archived']['by_undo']);
+
+        // Asked for new ones, the archived ones stay as they are.
+        $new = $this->checkContacts($csv, ['bring_back' => false]);
+        self::assertSame([4, 0, 3], [$new['summary']['create'], $new['summary']['update'], $new['summary']['archived']['by_undo']]);
+        $this->imports->run(1, $new['id'], 11);
+        self::assertCount(3, $this->contacts->list(1, ['archived' => true], 50, 0)['data']);
+        self::assertCount(4, $this->contacts->list(1, [], 50, 0)['data']);
+    }
+
+    public function testAContactSomebodyArchivedIsOnlyNamed(): void
+    {
+        $csv = "Name,Email,Mobile,Phone\nExample Bakery,orders@example.com,,\nNorthwind,,+962792222222,\n";
+        $ids = $this->archivedByUndo($csv, ['Example Bakery', 'Northwind']);
+        // Brought back by a person, then archived by one: that was a decision.
+        $this->contacts->archive(1, $ids['Example Bakery'], false);
+        $this->contacts->archive(1, $ids['Example Bakery'], true);
+        $this->pdo->exec("UPDATE contacts SET archived_at = '2099-01-01 00:00:00' WHERE id = {$ids['Example Bakery']}");
+
+        $checked = $this->checkContacts($csv);
+
+        self::assertSame([1, 1], [$checked['summary']['create'], $checked['summary']['update']]);
+        self::assertSame(['Example Bakery' => 'by_hand', 'Northwind' => 'by_undo'], array_column($checked['summary']['archived']['rows'], 'result', 'name'));
+        $this->imports->run(1, $checked['id'], 11);
+        self::assertSame([$ids['Example Bakery']], array_column($this->contacts->list(1, ['archived' => true], 50, 0)['data'], 'id'));
+    }
+
+    /** Archived by a person before the undo, it stays that person's doing. */
+    public function testAnUndoDoesNotTakeOverWhatSomebodyArchived(): void
+    {
+        $csv = "Name,Email,Mobile,Phone\nExample Bakery,orders@example.com,,\n";
+        $import = $this->checkContacts($csv);
+        $this->imports->run(1, $import['id'], 11);
+        $id = $this->contacts->list(1, [], 50, 0)['data'][0]['id'];
+        $this->pdo->exec("INSERT INTO crm_activities (tenant_id, kind, contact_id, body, created_by_profile_id) VALUES (1, 'note', {$id}, 'Closed', 31)");
+        $this->contacts->archive(1, $id, true);
+        $this->imports->undo(1, $import['id']);
+
+        self::assertSame([0, 1], [($s = $this->checkContacts($csv)['summary'])['archived']['by_undo'], $s['archived']['by_hand']]);
+    }
+
+    public function testTwoPeopleWithOnePhoneAreNotTheSameContact(): void
+    {
+        $this->archivedByUndo("Name,Email,Mobile,Phone\nAwss Haddad,awss@example.com,+962791234567,\nNorthwind,,,+96265550100\n", ['Awss Haddad', 'Northwind']);
+
+        $checked = $this->checkContacts("Name,Email,Mobile,Phone\nAmro Saleh,amro@example.com,+962791234567,\nSunrise,,,+96265550100\n");
+
+        self::assertSame(2, $checked['summary']['create']);
+        self::assertArrayNotHasKey('archived', $checked['summary']);
+    }
+
+    /**
+     * Imports a file, adds a note to some of its contacts, and undoes it.
+     *
+     * @param list<string> $names
+     * @return array<string, int> the archived ones, by name
+     */
+    private function archivedByUndo(string $csv, array $names): array
+    {
+        $import = $this->checkContacts($csv);
+        $this->imports->run(1, $import['id'], 11);
+        $ids = array_intersect_key(array_column($this->contacts->list(1, [], 50, 0)['data'], 'id', 'name'), array_flip($names));
+        foreach ($ids as $id) {
+            $this->pdo->exec("INSERT INTO crm_activities (tenant_id, kind, contact_id, body, created_by_profile_id) VALUES (1, 'note', {$id}, 'Call after the holiday', 31)");
+        }
+        $this->imports->undo(1, $import['id']);
+        ksort($ids);
+
+        return $ids;
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
+     */
+    private function checkContacts(string $csv, array $options = []): array
+    {
+        $import = $this->imports->upload(1, 11, 'contacts.csv', $csv);
+
+        return $this->imports->check(1, $import['id'], ['mapping' => ['0' => 'name', '1' => 'email', '2' => 'mobile', '3' => 'phone'], 'match_by' => 'email'] + $options);
+    }
+
     /** An import that ran before the written values were kept goes by when the contact was last saved. */
     public function testUndoOfAnOlderImportGoesByWhenTheContactWasSaved(): void
     {

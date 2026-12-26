@@ -225,6 +225,32 @@ final class SourceImportsRealEngineTest extends TestCase
         self::assertNotNull($this->contacts->find(1, $cafe)['archived_at'] ?? null);
     }
 
+    /** Example Cafe has no email or phone in the file: its number in HubSpot says it is the same company. */
+    public function testACompanyAnUndoArchivedComesBackByItsNumber(): void
+    {
+        $companies = $this->bringIn('hubspot', 'companies', 'hubspot-companies.csv');
+        $cafe = (int) $this->contact('name', 'Example Cafe')['id'];
+        $this->pdo->exec("INSERT INTO crm_activities (tenant_id, kind, contact_id, body) VALUES (1, 'call', {$cafe}, 'Wants a price for wedding cakes')");
+        $this->imports->undo(1, SourceImports::file('hubspot', 'companies'), $companies['id']);
+        $this->pdo->exec("UPDATE contacts SET name = 'Example Cafe Irbid', address = '' WHERE id = {$cafe}");
+
+        $again = $this->bringIn('hubspot', 'companies', 'hubspot-companies.csv');
+
+        self::assertSame([1, 1, 0], $this->counts($again));
+        self::assertSame([$cafe => 'by_undo'], array_column($again['summary']['archived']['rows'], 'result', 'contact_id'));
+        $contact = $this->contacts->find(1, $cafe);
+        self::assertNotNull($contact);
+        self::assertNull($contact['archived_at']);
+        self::assertSame('Example Cafe Irbid', $contact['name'], 'only what is empty is filled in');
+        self::assertStringContainsString('Irbid', (string) $contact['address']);
+        self::assertSame([0, 0, 2], $this->counts($this->checked('hubspot', 'companies', 'hubspot-companies.csv')), 'both are linked again');
+
+        $this->imports->undo(1, SourceImports::file('hubspot', 'companies'), $again['id']);
+        $contact = $this->contacts->find(1, $cafe);
+        self::assertNotNull($contact['archived_at'] ?? null, 'archived again');
+        self::assertSame('', (string) ($contact['address'] ?? ''));
+    }
+
     public function testUndoLeavesADraftInvoiceSomebodyWorkedOn(): void
     {
         $this->bringIn('quickbooks', 'customers', 'quickbooks-customers.csv');
@@ -342,7 +368,7 @@ final class SourceImportsRealEngineTest extends TestCase
 
         $this->pdo->exec("UPDATE acc_invoices SET status = 'issued' WHERE external_ref = 'odoo:invoices:__export__.account_move_11'");
         try {
-            $this->imports->undo(1, $export, $import['id']);
+            $this->imports->undo(1, $export, $import['id'], true);
             self::fail('an issued invoice stops the undo');
         } catch (SourceImportRejectedException $e) {
             self::assertSame(409, $e->status);
@@ -373,6 +399,24 @@ final class SourceImportsRealEngineTest extends TestCase
         $this->ask($both, 'check', $again['id'], $mapping);
         self::assertSame([1, 0, 3], $this->counts($this->ask($both, 'runImport', $again['id'])));
         self::assertSame(['purchase', 'sale'], array_column($this->rows("SELECT kind FROM acc_invoices WHERE external_ref LIKE 'odoo:%' ORDER BY kind"), 'kind'));
+    }
+
+    public function testUndoingBillsNeedsWhatEnteringThemNeeds(): void
+    {
+        $this->bringIn('odoo', 'contacts', 'odoo-contacts.csv');
+        $import = $this->bringIn('odoo', 'invoices', 'odoo-invoices.csv');
+        $count = "SELECT COUNT(*) FROM acc_invoices WHERE external_ref LIKE 'odoo:%'";
+
+        try {
+            $this->imports->undo(1, SourceImports::file('odoo', 'invoices'), $import['id']);
+            self::fail('the bill went');
+        } catch (SourceImportRejectedException $e) {
+            self::assertSame(403, $e->status);
+        }
+        self::assertSame(2, (int) $this->value($count), 'nothing is undone halfway');
+
+        $this->ask($this->api(['invoices:write', 'bills:write']), 'undo', $import['id']);
+        self::assertSame(0, (int) $this->value($count));
     }
 
     public function testAnotherWorkspaceSeesNoneOfIt(): void

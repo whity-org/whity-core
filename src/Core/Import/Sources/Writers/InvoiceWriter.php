@@ -169,6 +169,10 @@ final class InvoiceWriter implements SourceWriter
         if ($invoice === null || $invoice['status'] === 'cancelled') {
             return;
         }
+        // Taking a bill back needs what bringing it in needed (`bills:write`).
+        if ($invoice['kind'] === 'purchase' && !$undo->bills) {
+            throw new SourceImportRejectedException('This import made supplier bills, and you can’t change those. Ask somebody who enters bills to undo it.', 403, ['code' => 'bills']);
+        }
         if ($invoice['status'] !== 'draft') {
             throw new SourceImportRejectedException(
                 'An invoice this import made has been issued since, so the import can no longer be undone. Credit the invoices you don’t need instead.',

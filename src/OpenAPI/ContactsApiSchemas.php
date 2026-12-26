@@ -155,7 +155,7 @@ final class ContactsApiSchemas
             ]),
             self::route('POST', '/api/contacts/imports/{id:\d+}/undo', 'contacts:import', [
                 'summary' => 'Undo an import, within 24 hours of it running',
-                'description' => 'Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. `summary.kept` names what stayed.',
+                'description' => 'Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. Contacts it brought back are archived again. `summary.kept` names what stayed.',
                 'tags' => $tags,
                 'responses' => [200 => self::json('The import', $import), 409 => self::error('Not run, already undone, or more than 24 hours ago')] + $notFound + self::auth(),
             ]),
@@ -350,6 +350,7 @@ final class ContactsApiSchemas
                 'country_code' => self::str(true) + ['description' => 'Added to local mobile and phone numbers, such as `+962`.'],
                 'default_kind' => self::str() + ['enum' => ['customer', 'supplier', 'both'], 'description' => 'For rows with no customer-or-supplier column. Default customer.'],
                 'add_tags' => ['type' => 'array', 'maxItems' => 10, 'items' => self::str(), 'description' => 'Tags added to every imported contact.'],
+                'bring_back' => self::bool() + ['description' => 'Whether a contact that undoing an earlier import archived is brought back for the row that is about it (same email, tax number or phone). Default true; false adds a new contact.'],
             ], ['mapping']),
             'ContactImport' => self::object([
                 'id' => self::int(),
@@ -393,6 +394,16 @@ final class ContactsApiSchemas
                             'reason' => self::str(),
                         ], ['name', 'result', 'reason'])],
                     ], ['changed', 'archived', 'rows']) + ['description' => 'What stayed after an undo, up to 200 of them by name; left out when everything went back.'],
+                    'archived' => self::object([
+                        'by_undo' => self::int(),
+                        'by_hand' => self::int(),
+                        'rows' => ['type' => 'array', 'items' => self::object([
+                            'row' => self::int(),
+                            'name' => self::str(),
+                            'contact_id' => self::int(),
+                            'result' => self::str() + ['enum' => ['by_undo', 'by_hand']],
+                        ], ['row', 'name', 'contact_id', 'result'])],
+                    ], ['by_undo', 'by_hand', 'rows']) + ['description' => 'Archived contacts the rows are about, up to 200 by name; left out when there are none. One that undoing an earlier import archived (`by_undo`) is brought back, counted under `update`, unless `bring_back` is false. One that somebody archived (`by_hand`) stays archived, and a new contact is added.'],
                 ]],
                 'imported_at' => self::str(true),
                 'undone_at' => self::str(true),
