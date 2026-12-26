@@ -92,6 +92,9 @@ final class NothingToSomebodySuspendedRealEngineTest extends TestCase
             'https://app.example.test',
         );
         self::assertTrue($notifier->emailsReviewer(1, 11));
+        // Being in the workspace is asked, not being staff: a customer or a guest who is asked hears of it too.
+        $this->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = 11");
+        self::assertTrue($notifier->emailsReviewer(1, 11));
         $this->membership('suspended');
         self::assertFalse($notifier->emailsReviewer(1, 11));
     }
