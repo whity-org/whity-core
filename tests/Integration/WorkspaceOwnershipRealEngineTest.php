@@ -83,10 +83,16 @@ final class WorkspaceOwnershipRealEngineTest extends TestCase
         $awss = $this->memberOf($tenantId, 'Awss Haddad');
 
         $offer = $this->ownership->offer($tenantId, $amro, $awss, WorkspaceOwnership::KIND_TRANSFER, true);
+        $this->pdo->prepare(
+            "INSERT INTO invitations (tenant_id, email, role_id, token_hash, status, expires_at, created_at, updated_at)
+             SELECT m.tenant_id, pe.email, m.role_id, 'sent-before', 'pending', '2090-01-01 00:00:00', NOW(), NOW()
+               FROM memberships m JOIN profile_emails pe ON pe.profile_id = m.profile_id WHERE m.tenant_id = ? AND m.profile_id = ?"
+        )->execute([$tenantId, $amro]);
         $this->ownership->accept($offer['id'], $awss);
 
         self::assertFalse($this->ownership->isStaff($tenantId, $amro));
         self::assertSame(0, $this->countRows('SELECT COUNT(*) FROM memberships WHERE tenant_id = ? AND profile_id = ?', [$tenantId, $amro]));
+        self::assertSame(1, $this->countRows("SELECT COUNT(*) FROM invitations WHERE tenant_id = ? AND status = 'revoked'", [$tenantId]), 'nor by an invitation sent before');
     }
 
     public function testACoOwnerJoinsTheOwners(): void

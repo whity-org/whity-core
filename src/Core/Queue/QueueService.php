@@ -41,4 +41,10 @@ final class QueueService
 
         return $this->repo->enqueue($tenantId, $name, $payload, $opts);
     }
+
+    /** @see JobRepository::releaseStopped() */
+    public function releaseStopped(int $tenantId, string $key, int $quietSeconds): bool
+    {
+        return $this->repo->releaseStopped($tenantId, $key, $quietSeconds);
+    }
 }

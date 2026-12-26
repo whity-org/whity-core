@@ -4460,6 +4460,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             if ($directory !== null) {
                 $this->removeRecursive($directory);
                 $directoryRemoved = true;
+                // An update that still waited would block installing it again (WHIT-2116).
+                (new PluginInstaller($this->pluginDir))->discardStagedUpdate($pluginName);
             }
         }
 
