@@ -60,6 +60,10 @@ export const SSO_ERROR_KEYS: Record<string, { key: string; fallback: string }> =
     key: 'sso.error.noMembership',
     fallback: 'Your account has no active workspace yet. Ask an administrator for access.',
   },
+  access_paused: {
+    key: 'sso.error.paused',
+    fallback: 'Your access is paused. Ask your workspace’s administrator.',
+  },
   state_mismatch: {
     key: 'sso.error.stateMismatch',
     fallback: 'Your sign-in session could not be verified. Please try again.',

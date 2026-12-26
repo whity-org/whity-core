@@ -959,6 +959,29 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
         );
     }
 
+    /** WHIT-2106: whether their sign-in was linked before or not. */
+    public function testAWorkspacesOwnProviderSaysThatAccessIsPaused(): void
+    {
+        $come = function (): string {
+            $this->primeFlow(emailVerified: true, providerId: $this->tenantProviderId, tenantId: $this->tenantId);
+            $_GET = ['code' => 'authcode', 'state' => 'state-1'];
+
+            return $this->location($this->runCallback());
+        };
+        $pause = fn () => $this->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = {$this->profileId} AND tenant_id = {$this->tenantId}");
+
+        $pause();
+        self::assertStringContainsString('/login?sso_error=access_paused', $come(), 'not linked yet');
+        $this->exec("UPDATE memberships SET status = 'active' WHERE profile_id = {$this->profileId} AND tenant_id = {$this->tenantId}");
+        self::assertStringNotContainsString('sso_error', $come());
+        unset($_COOKIE['access_token'], $_COOKIE['refresh_token']);
+        $pause();
+        self::assertStringContainsString('/login?sso_error=access_paused', $come(), 'linked');
+        self::assertArrayNotHasKey('access_token', $_COOKIE);
+        $this->exec("UPDATE profiles SET status = 'inactive' WHERE id = {$this->profileId}");
+        self::assertStringContainsString('/login?sso_error=no_membership', $come(), 'a switched-off account is not told apart');
+    }
+
     public function testCallbackTenantTrustRefusesNonMember(): void
     {
         // A DIFFERENT tenant's member (Bob) — Acme's IdP asserts his verified email.
