@@ -227,7 +227,7 @@ export default function PrintersPage() {
 
       {adding && <AddComputerSheet onClose={() => setAdding(false)} />}
       {editing !== null && data !== null && (
-        <PrinterSheet key={editing.id} printer={editing} roles={data.roles} onClose={() => setEditing(null)} onSaved={() => void refetchSilent()} />
+        <PrinterSheet key={editing.id} printer={editing} roles={data.roles} plugins={data.plugins ?? []} onClose={() => setEditing(null)} onSaved={() => void refetchSilent()} />
       )}
       <ConfirmAction
         open={removing !== null}

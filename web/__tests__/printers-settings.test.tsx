@@ -125,6 +125,28 @@ it('shows the number to compare, and nothing of a waiting computer’s printers'
   expect(calls('DELETE', '/computers/9')).toHaveLength(1);
 });
 
+it('gives a printer to a plugin only when the admin chooses it', async () => {
+  const plugins = [{ key: 'till', name: { en: 'Till', ar: 'الكاشير' } }, { key: 'stock', name: { en: 'Stock', ar: 'المخزون' } }];
+  answers = { 'GET ': { data: overview({ plugins, computers: [computer({ printers: [printer({ plugins: ['stock'] })] })] }) }, 'PATCH /printers/4': { data: {} } };
+  render(<PrintersPage />);
+  await userEvent.click(await screen.findByTestId('edit-4'));
+  const list = within(await screen.findByTestId('printer-plugins'));
+  expect(list.getByRole('checkbox', { name: 'Till' })).not.toBeChecked();
+  await userEvent.click(list.getByRole('checkbox', { name: 'Till' }));
+  await userEvent.click(list.getByRole('checkbox', { name: 'Stock' }));
+  await userEvent.click(screen.getByTestId('printer-save'));
+  await waitFor(() => expect(sent('PATCH', '/printers/4')).toMatchObject({ plugins: ['till'] }));
+});
+
+it('says nothing about plugins where none prints', async () => {
+  answers = { 'GET ': { data: overview() }, 'PATCH /printers/4': { data: {} } };
+  render(<PrintersPage />);
+  await userEvent.click(await screen.findByTestId('edit-4'));
+  expect(screen.queryByTestId('printer-plugins')).not.toBeInTheDocument();
+  await userEvent.click(await screen.findByTestId('printer-save'));
+  await waitFor(() => expect(sent('PATCH', '/printers/4')).not.toHaveProperty('plugins'));
+});
+
 it('does not turn a printer on until it has a role, and warns about a role that can’t print', async () => {
   answers = { 'GET ': { data: overview({ computers: [computer({ printers: [printer({ name: null, on: false, role_ids: [] })] })] }) }, 'PATCH /printers/4': { data: {} } };
   render(<PrintersPage />);

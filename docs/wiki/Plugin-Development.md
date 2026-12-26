@@ -2275,6 +2275,61 @@ too. After that you get only the documents that person may see, asked again at
 every call. The activity log names your plugin as the one who read, for that
 person.
 
+## Step 12g-2 — Print a receipt or a label (SDK 1.291)
+
+`$ctx->printing()` prints on a printer in the shop, without the browser's print
+window. Declare `printing` in `getServices()`, also when you declare nothing
+else yet. An admin then sees your plugin in Settings › Printers and chooses the
+printers it may use. There is none until they do.
+
+```php
+use Whity\Sdk\Printing\{Printing, PrintRefused, Receipt};
+
+$receipt = Receipt::make()                       // rightToLeft() for Arabic
+    ->title('Example Bakery')
+    ->text('Receipt 1042, 27 Dec 2026, 09:42')
+    ->line()
+    ->pair('2 × Bread', '$3.00')
+    ->pair('1 × Cappuccino', '$2.80')
+    ->total('Total', '$5.80')
+    ->text('Thank you!', Receipt::CENTER, bold: true)
+    ->qr('https://example.com/r/1042');
+
+try {
+    $print = $ctx->printing()->receipt($request, $receipt, 'sale-1042', printer: $chosen);
+} catch (PrintRefused $refused) {
+    if ($refused->reason === PrintRefused::CHOOSE) {
+        $printers = $ctx->printing()->printers($request, Printing::RECEIPT);   // id, name, online, maxCopies
+        // Show their names, and ask again with the id the person chose.
+    }
+}
+```
+
+- **You never name a computer or an address**, and can't send a printer's own
+  commands: only lines, codes and, on a label, parts with a place.
+- **It prints with the rights of the person whose request you pass.** They need
+  `printers:print` and a role the printer was given to. Whity asks again when the
+  computer takes the print. An AI app and an API key are refused.
+- **In a job** there is no person. Pass null inside
+  `PluginActor::act()`, and it prints as your plugin's own role: ask for
+  `printers:print` for that role (`CorePermissionRequestsInterface`), and an
+  admin chooses the role for the printer.
+- **The key is your name for this one print.** The same key never prints twice in
+  a workspace, whoever asks: you get the print it already made, with `already`
+  true. Whity remembers a key until 30 days after its print ended, and always
+  while it can still print. When somebody else asked for it, you hear its state
+  and nothing more. With anything else on it, it is `KEY_REUSED`.
+- **A key is used up whatever became of its print**, also when it failed, expired
+  or was cancelled. Asking again with the same key prints nothing: you get the
+  old answer, with `already` true. For "Print again", use a new key, such as
+  `sale-1042-again-1`. After `UNKNOWN` it may be on paper already, so ask the
+  person to look at the printer first.
+- **`status($request, 'sale-1042')`** says how it went. "Sent" means that the printer took
+  it. Never print again by yourself.
+- **Labels** go the same way with `labels($request, [$label, …], $key)`. A
+  `Label::ofSize(50, 30)` must be the size the printer is set up for: nothing is
+  scaled. See [Printers](Printers.md) for its parts.
+
 ## Step 12h — Keep your customers or suppliers as core contacts (SDK 1.119)
 
 Core's Contacts already holds customers and suppliers (`is_customer`,

@@ -27,6 +27,7 @@ $ctx->files()->put('exports/march.csv', $csv, 'text/csv');
 $ctx->documents()->issue($request);
 $ctx->documentFiles()->switchOn($request);                          // 1.285: only the person themself, signed in; switchOff($profileId) ends it
 $ctx->documentFiles()->pdf($profileId, $documentId);                // 1.285: Documents\DocumentFiles, read what that person may see
+$ctx->printing()->receipt($request, $receipt, 'sale-1042');          // 1.291: Printing\Printing, a receipt or labels on a printer an admin allowed; $request's person prints, null in a job inside PluginActor::act()
 $ctx->notify()->toRole('order.shipped', $roleId, $notice);
 $ctx->jobs()->enqueue('catalog.sync');
 $ctx->audit()->record('order.refunded', 'order', $orderId);

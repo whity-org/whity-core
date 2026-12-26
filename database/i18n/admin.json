@@ -5443,6 +5443,8 @@
         "printers.edit.new": "Set up a printer",
         "printers.edit.offHint": "What waits for this printer is cancelled.",
         "printers.edit.on": "People can print on it",
+        "printers.edit.plugins": "Plugins that may use it",
+        "printers.edit.pluginsHint": "A plugin prints for people who may use this printer themselves. In its own work it needs its own role above.",
         "printers.edit.roleCantPrint": "This role can’t print yet. Allow it under Roles: “Print on the workspace’s printers”.",
         "printers.edit.roles": "Who may use it",
         "printers.edit.rolesHint": "Choose at least one role.",

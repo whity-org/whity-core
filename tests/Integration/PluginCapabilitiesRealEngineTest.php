@@ -204,7 +204,7 @@ final class PluginCapabilitiesRealEngineTest extends TestCase
     /** @return array<string, array{string}> */
     public static function peoplesOwn(): array
     {
-        return ['calendars' => ['calendar'], 'documents' => ['documentFiles']];
+        return ['calendars' => ['calendar'], 'documents' => ['documentFiles'], 'printing' => ['printing']];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('peoplesOwn')]

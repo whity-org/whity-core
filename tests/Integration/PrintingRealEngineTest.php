@@ -69,6 +69,8 @@ final class PrintingRealEngineTest extends TestCase
     private ?Response $paymentRefusal = null;
     /** What the render service answers with: pictures, null (too old), or a failure. */
     private PageImages|\Throwable|null $drawn = null;
+    /** @var list<array{key: string, name: array{en: string, ar: string}}> the plugins on here that print */
+    private array $plugins = [];
     /** @var list<array{0: string, 1: int, 2: bool}> */
     private array $drawings = [];
     /** @var list<array{action: string, options: array<string, mixed>}> */
@@ -118,6 +120,7 @@ final class PrintingRealEngineTest extends TestCase
             $hub->toRunner(...),
             new PagesForPrinter($this->images()),
             fn (Request $r, array $params): string|Response => in_array($params['id'], ['7', '9'], true) ? '%PDF of document ' . $params['id'] : Response::error('Document not found', 404),
+            fn (int $workspace): array => $this->plugins,
         );
         $this->runner = new RunnerApiHandler(
             $this->computers,
@@ -233,6 +236,24 @@ final class PrintingRealEngineTest extends TestCase
         self::assertSame('too_many_copies', $this->jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'by-awss-2', 11, ['type' => PageImages::TYPE, 'bytes' => '%PDF']));
         self::assertSame('bad_document', $this->jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'by-awss-3', 1, ['type' => 'application/vnd.cups-raw', 'bytes' => 'x']));
         self::assertSame('wrong_kind', $this->jobs->create(self::BAKERY, self::AWSS, $row, 'label', 'by-awss-4', 1, ['type' => PageImages::TYPE, 'bytes' => '%PDF']));
+    }
+
+    public function testAnAdminChoosesThePluginsOfAPrinter(): void
+    {
+        [, $printer] = $this->ready();
+        $this->plugins = [['key' => 'till', 'name' => ['en' => 'Till', 'ar' => 'الكاشير']]];
+        $page = $this->ok($this->as(self::AMRO, 'overview'));
+        self::assertSame([$this->plugins, []], [$page['plugins'], $page['computers'][0]['printers'][0]['plugins']], 'none may at first');
+        $save = fn (mixed $plugins): Response => $this->as(self::AMRO, 'savePrinter', $plugins === null ? ['name' => 'Till printer'] : ['plugins' => $plugins], ['id' => (string) $printer]);
+        foreach ([['stock'], 'till', [1], ['x' => 'till']] as $wrong) {
+            self::assertSame(422, $save($wrong)->getStatusCode());
+        }
+        self::assertSame(['till'], $this->ok($save(['till', 'till']))['plugins']);
+        self::assertSame(['till'], $this->log[count($this->log) - 1]['options']['metadata']['plugins']);
+        self::assertSame(['till'], $this->ok($save(null))['plugins'], 'left out, it stays as it is');
+        $this->plugins = [];
+        self::assertSame(['till'], $this->ok($save(['till']))['plugins'], 'one that is off for now keeps its place');
+        self::assertSame([], $this->ok($save([]))['plugins']);
     }
 
     public function testAnotherWorkspaceSeesAndReachesNothing(): void

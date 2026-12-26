@@ -227709,6 +227709,13 @@
                             "type": "integer"
                         }
                     },
+                    "plugins": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The plugins that may use it, by key. None at first."
+                    },
                     "max_copies": {
                         "type": "integer"
                     },
@@ -227729,6 +227736,7 @@
                     "on",
                     "missing",
                     "role_ids",
+                    "plugins",
                     "max_copies",
                     "label"
                 ]
@@ -237512,6 +237520,13 @@
                             "type": "integer"
                         }
                     },
+                    "plugins": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "The plugins that may use it, by key. None at first."
+                    },
                     "max_copies": {
                         "type": "integer",
                         "nullable": true,
@@ -237630,13 +237645,45 @@
                                 "can_print"
                             ]
                         }
+                    },
+                    "plugins": {
+                        "type": "array",
+                        "description": "The plugins on here that print.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "key": {
+                                    "type": "string"
+                                },
+                                "name": {
+                                    "type": "object",
+                                    "properties": {
+                                        "en": {
+                                            "type": "string"
+                                        },
+                                        "ar": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "en",
+                                        "ar"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "key",
+                                "name"
+                            ]
+                        }
                     }
                 },
                 "required": [
                     "on",
                     "computers",
                     "jobs",
-                    "roles"
+                    "roles",
+                    "plugins"
                 ]
             },
             "PrintingSwitchRequest": {

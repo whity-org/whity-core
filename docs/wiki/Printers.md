@@ -80,6 +80,12 @@ Every print, and every change to a computer or a printer, is in the audit log wi
 
 `GET /api/v1/printing/printers` lists the printers the signed-in person may use, and `POST /api/v1/documents/{id}/print` prints a finished document on one. The same `key` with the same document or label, printer and copies answers with the print it already made; with anything else it is refused (`key_reused`). The paths under `/api/v1/runner/` are for Whity Runner only: each computer has a credential of its own, which only it holds and which works nowhere else.
 
+## For a plugin that prints
+
+A plugin prints receipts and labels with `$ctx->printing()` (SDK 1.291, "Print a receipt or a label" in [Plugin-Development](Plugin-Development.md)). It says what a print is for and what is on it, never which computer. For each printer an admin chooses the plugins that may use it, under **Plugins that may use it**; none may at first. The list shows the plugins that are on here and said that they print.
+
+It prints with the rights of the person who pressed Print, and all the checks above hold for that person too. In its own work, such as a job at night, a plugin prints as its own role, which must hold `printers:print` and be chosen for the printer. The same print never comes out twice when two people press at the same moment. When a plugin is removed for good, so are its printers.
+
 ## Limits
 
 | What | How many |

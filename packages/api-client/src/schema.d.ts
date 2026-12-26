@@ -39152,6 +39152,8 @@ export interface components {
             /** @description The computer no longer sees it. */
             missing: boolean;
             role_ids: number[];
+            /** @description The plugins that may use it, by key. None at first. */
+            plugins: string[];
             max_copies: number;
             label: components["schemas"]["LabelSettings"] | null;
         };
@@ -41876,6 +41878,8 @@ export interface components {
             kind?: "document" | "receipt" | "label";
             on?: boolean;
             role_ids?: number[];
+            /** @description The plugins that may use it, by key. None at first. */
+            plugins?: string[];
             /** @description For receipts and labels; null for the usual number. */
             max_copies?: number | null;
             /** @description For a label printer. What you leave out stays as it is. */
@@ -41911,6 +41915,14 @@ export interface components {
                 id: number;
                 name: string;
                 can_print: boolean;
+            }[];
+            /** @description The plugins on here that print. */
+            plugins: {
+                key: string;
+                name: {
+                    en: string;
+                    ar: string;
+                };
             }[];
         };
         PrintingSwitchRequest: {

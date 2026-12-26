@@ -158,7 +158,7 @@ final class PrintingApiSchemas
         $printer = [
             'id' => self::int(), 'name' => self::str() + ['nullable' => true], 'system_name' => self::str(), 'kind' => self::kind(),
             'on' => self::bool(), 'missing' => self::bool() + ['description' => 'The computer no longer sees it.'],
-            'role_ids' => ['type' => 'array', 'items' => self::int()], 'max_copies' => self::int(),
+            'role_ids' => ['type' => 'array', 'items' => self::int()], 'plugins' => self::plugins(), 'max_copies' => self::int(),
             'label' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('LabelSettings')]],
         ];
         $label = [
@@ -193,14 +193,17 @@ final class PrintingApiSchemas
                 'computers' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrintComputer')],
                 'jobs' => ['type' => 'array', 'items' => SchemaBuilder::ref('PrintJob')],
                 'roles' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str(), 'can_print' => self::bool()], ['id', 'name', 'can_print'])],
-            ], ['on', 'computers', 'jobs', 'roles']),
+                'plugins' => ['type' => 'array', 'description' => 'The plugins on here that print.', 'items' => self::object([
+                    'key' => self::str(), 'name' => self::object(['en' => self::str(), 'ar' => self::str()], ['en', 'ar']),
+                ], ['key', 'name'])],
+            ], ['on', 'computers', 'jobs', 'roles', 'plugins']),
             'Printer' => self::object([
                 'id' => self::int(), 'name' => self::str(), 'kind' => self::kind(), 'online' => self::bool(), 'max_copies' => self::int(),
                 'label' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('LabelSettings')]],
             ], ['id', 'name', 'kind', 'online', 'max_copies']),
             'PrintingSwitchRequest' => self::object(['on' => self::bool()], ['on']),
             'PrinterRequest' => self::object([
-                'name' => self::str(), 'kind' => self::kind(), 'on' => self::bool(), 'role_ids' => ['type' => 'array', 'items' => self::int()],
+                'name' => self::str(), 'kind' => self::kind(), 'on' => self::bool(), 'role_ids' => ['type' => 'array', 'items' => self::int()], 'plugins' => self::plugins(),
                 'max_copies' => self::int() + ['nullable' => true, 'minimum' => 1, 'maximum' => 1000, 'description' => 'For receipts and labels; null for the usual number.'],
                 'label' => self::object($label, []) + ['description' => 'For a label printer. What you leave out stays as it is.'],
             ], []),
@@ -312,6 +315,12 @@ final class PrintingApiSchemas
     private static function kind(): array
     {
         return ['type' => 'string', 'enum' => ['document', 'receipt', 'label']];
+    }
+
+    /** @return array<string, mixed> */
+    private static function plugins(): array
+    {
+        return ['type' => 'array', 'items' => self::str(), 'description' => 'The plugins that may use it, by key. None at first.'];
     }
 
     /** @return array<string, mixed> */

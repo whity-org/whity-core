@@ -44,6 +44,9 @@ final class Service
     /** Reading the documents a person may see, {@see PluginScope::documentFiles()} (SDK 1.285). */
     public const DOCUMENT_FILES = 'documentFiles';
 
+    /** Receipts and labels on the workspace's own printers, {@see PluginScope::printing()} (SDK 1.291). */
+    public const PRINTING = 'printing';
+
     private function __construct()
     {
     }
@@ -57,6 +60,7 @@ final class Service
             self::CONTACTS, self::TIME_OFF, self::AWAY, self::BOOKINGS, self::LIVE_UPDATES, self::SKIN,
             self::CALENDAR,
             self::DOCUMENT_FILES,
+            self::PRINTING,
         ];
     }
 }
