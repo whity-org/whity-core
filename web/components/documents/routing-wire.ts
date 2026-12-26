@@ -597,6 +597,8 @@ export interface RouteNow {
   more: number;
   since: string | null;
   outcome: RouteVerdictName | null;
+  /** WHIT-2132: with `with_author`, somebody else changes it, because whoever sent it has no access. Absent from an older server. */
+  instead?: boolean;
 }
 
 /** The routing detail on an inbox item, when the item came from routing. */

@@ -39,9 +39,7 @@ final class AddRouteHandedOn
     public static function up(Database $db): void
     {
         self::replaceActionCheck($db, self::NARROW, self::WIDE);
-        if (!self::hasColumn($db)) {
-            $db->getPdo()->exec('ALTER TABLE document_route_recipients ADD COLUMN asked_by_event_id INTEGER NULL');
-        }
+        $db->exec('ALTER TABLE document_route_recipients ADD COLUMN IF NOT EXISTS asked_by_event_id INTEGER NULL');
     }
 
     public static function down(Database $db): void
@@ -58,25 +56,8 @@ final class AddRouteHandedOn
                 . 'and the trail is never rewritten.'
             );
         }
-        if (self::hasColumn($db)) {
-            $db->getPdo()->exec('ALTER TABLE document_route_recipients DROP COLUMN asked_by_event_id');
-        }
+        $db->exec('ALTER TABLE document_route_recipients DROP COLUMN IF EXISTS asked_by_event_id');
         self::replaceActionCheck($db, self::WIDE, self::NARROW);
-    }
-
-    private static function hasColumn(Database $db): bool
-    {
-        $pdo = $db->getPdo();
-        $stmt = $pdo->query($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql'
-            ? "SELECT 1 FROM information_schema.columns
-                WHERE table_schema = current_schema() AND table_name = 'document_route_recipients' AND column_name = 'asked_by_event_id'"
-            : "SELECT 1 FROM pragma_table_info('document_route_recipients') WHERE name = 'asked_by_event_id'");
-        $found = $stmt !== false && $stmt->fetchColumn() !== false;
-        if ($stmt !== false) {
-            $stmt->closeCursor();
-        }
-
-        return $found;
     }
 
     private static function replaceActionCheck(Database $db, string $from, string $to): void
