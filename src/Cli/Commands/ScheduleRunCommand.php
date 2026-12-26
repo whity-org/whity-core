@@ -604,11 +604,11 @@ final class ScheduleRunCommand implements CliCommand
     /**
      * @return \Closure(): void
      */
-    private function pluginScheduleSync(ScheduledJobRepository $schedules, PDO $pdo): \Closure
+    private function pluginScheduleSync(ScheduledJobRepository $schedules, \PDO $pdo): \Closure
     {
         $loader = null;
         $epoch = new \Whity\Core\Plugin\PluginTopologyEpoch($pdo);
-        $killSwitch = \Whity\Core\Plugin\Workspace\CodePluginActivation::killSwitch(static fn (): PDO => $pdo);
+        $killSwitch = \Whity\Core\Plugin\Workspace\CodePluginActivation::killSwitch(static fn (): \PDO => $pdo);
 
         return function () use (&$loader, $schedules, $epoch, $killSwitch): void {
             if ($loader === null) {
