@@ -1137,7 +1137,8 @@ final class ToolsCallHandler implements MethodHandler
                 $toolName,
                 $arguments,
                 $proposalId,
-                $this->toolDeriver->undoFor($toolName),
+                // WHIT-2154: what waited before it went has had its time to be taken back.
+                \Whity\Core\Agent\HeldRun::active() ? null : $this->toolDeriver->undoFor($toolName),
                 ($this->toolDeriver->toolFor($toolName)['description'] ?? $toolName) . $which,
                 $access['requiredPermission'],
                 function () use ($toolName, $arguments, $declaration, $principal, &$status): mixed {

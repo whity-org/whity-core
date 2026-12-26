@@ -98478,6 +98478,10 @@
                                     "acknowledgedDestructive": {
                                         "type": "boolean",
                                         "description": "Needed for a Whity Builder publish or roll back that stops showing data people entered: the person ticked that they understand what is lost."
+                                    },
+                                    "hold": {
+                                        "type": "boolean",
+                                        "description": "Let it wait `holdSeconds` before it goes, so it can be taken back at `/take-back`. Only where the proposal has `holdSeconds`; ignored otherwise. Send it only when you show `goesAt` and a way to take it back."
                                     }
                                 }
                             }
@@ -98556,7 +98560,7 @@
                         }
                     },
                     "422": {
-                        "description": "An impact plan whose tests failed (code tests_failed), or a destructive one without acknowledgedDestructive (code acknowledge_destructive)",
+                        "description": "An impact plan whose tests failed (code tests_failed), a destructive one without acknowledgedDestructive (code acknowledge_destructive), or a total that is not what its lines add up to (code total_mismatch)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -98567,6 +98571,16 @@
                     },
                     "500": {
                         "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "With `hold`: it could not be put in line to go, so nothing was approved",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -99008,6 +99022,107 @@
                     },
                     "409": {
                         "description": "It is no longer waiting",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/agent-proposals/{id}/take-back": {
+            "post": {
+                "operationId": "post_api_v1_me_agent_proposals_id_take_back",
+                "summary": "Take back an approval that has not gone yet",
+                "tags": [
+                    "me"
+                ],
+                "description": "For one approved with `hold`, until `goesAt`. Nothing ran, and it waits for you again.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "ID of the proposal.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The proposal, waiting again",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentProposalResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such proposal made on your behalf",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It has gone already, or it did not wait (code already_gone)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -186854,6 +186969,92 @@
                             "$ref": "#/components/schemas/AgentProposalItem"
                         },
                         "description": "For a list: the calls it holds. Null for a proposal of one call"
+                    },
+                    "kind": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "order",
+                            "letter",
+                            "message",
+                            "money",
+                            "change",
+                            null
+                        ],
+                        "description": "What kind of thing it is, decided by the server. `change` stays inside and can be undone. Null: not known, so show all of it before it is approved"
+                    },
+                    "holdSeconds": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "How long it waits before it goes when it is approved with `hold`; null when it can't wait"
+                    },
+                    "goesAt": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Approved, and goes then (UTC) unless it is taken back. Null once it has begun, or when it ran at once"
+                    },
+                    "amount": {
+                        "type": "object",
+                        "properties": {
+                            "text": {
+                                "type": "string",
+                                "description": "In the record's own currency, such as \"$522.00\""
+                            },
+                            "contact": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "unusual": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "code": {
+                                            "type": "string",
+                                            "enum": [
+                                                "first_time",
+                                                "much_larger"
+                                            ],
+                                            "description": "first_time: nothing of this kind with this contact before. much_larger: more than twice the largest of this kind in the last 12 months"
+                                        },
+                                        "times": {
+                                            "type": "integer"
+                                        },
+                                        "largest": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "code"
+                                    ]
+                                }
+                            },
+                            "mismatch": {
+                                "type": "object",
+                                "properties": {
+                                    "total": {
+                                        "type": "string"
+                                    },
+                                    "lines": {
+                                        "type": "string"
+                                    }
+                                },
+                                "required": [
+                                    "total",
+                                    "lines"
+                                ],
+                                "nullable": true,
+                                "description": "The total is not what its lines add up to. Approving is refused"
+                            }
+                        },
+                        "required": [
+                            "text",
+                            "contact",
+                            "unusual",
+                            "mismatch"
+                        ],
+                        "nullable": true,
+                        "description": "What core checked about the amount of a waiting proposal. Null: nothing was checked, so do not say it was"
                     },
                     "agentPaused": {
                         "type": "boolean",

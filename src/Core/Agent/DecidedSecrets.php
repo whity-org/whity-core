@@ -214,6 +214,10 @@ final class DecidedSecrets
             $set[] = 'arguments_hash = NULL';
         }
         $set[]  = 'emptied_at = NOW()';
+        if ($table === 'agent_proposals') {
+            // WHIT-2154: what waited a day and never went doesn't go any more.
+            $set[] = 'held = NULL';
+        }
         $update = $this->db->prepare("UPDATE {$table} SET " . implode(', ', $set) . " WHERE id = :id AND tenant_id = :tenant_id AND {$isDue}");
         $update->execute($values);
 

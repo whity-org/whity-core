@@ -356,6 +356,8 @@ Search never reveals an operation that RBAC or the grant would refuse.
 
 **Search shows the mode.** For an agent, each match carries its effective `mode` (`allowed` or `ask`) and whether it can be undone. The model knows ahead of time what will become a proposal.
 
+**A wait before it goes (WHIT-2154).** Approving can ask for a wait of 30 minutes with `hold: true`, for what leaves the workspace: an order, a letter or a message. An app sends it only when it shows `goesAt` and a way to take it back; the web app and the phone do not send it and run at once, as before. `POST /api/me/agent-proposals/{id}/take-back` works until it goes, for the person who approved, in a signed-in session only: like every approval route it needs no permission of its own, so it never becomes a tool. When the wait is over, the agent, its grant, the person's permissions and the total are checked again, and it runs once at most. One that was cut off is never tried again, because it may have gone; the person is told. The server also says what kind of thing a proposal is (`kind`, null when it doesn't know) and what it checked about its amount (`amount`, null when it checked nothing). A total that isn't what its lines add up to can't be approved anywhere.
+
 ### 5.12 Splits (optional)
 
 A split serves one slice at its own URL, from the same server, with the same auth, RBAC, audit and rate limits. It is for narrow clients and hard boundaries; the single `/mcp` is the recommended connection.

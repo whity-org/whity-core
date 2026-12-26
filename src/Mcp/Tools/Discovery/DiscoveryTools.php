@@ -744,7 +744,10 @@ final class DiscoveryTools
             'createdAt'   => $proposal['created_at'],
             // WHIT-1042: why the person declined, when they said ("fix these tests").
             'declineReason' => $proposal['decline_reason'] ?? null,
-        ] + ($kept ? ['shownToPersonOnly' => true] : []) + ($proposal['preview_failed'] ? ['previewFailed' => true] : []) + self::listOutcome($proposal, $full)]);
+        ]
+            // WHIT-2154: approved, and nothing has gone yet: the person can still take it back.
+            + ($proposal['run_after'] !== null && $proposal['run_started_at'] === null && $proposal['status'] === AgentProposalRepository::APPROVED ? ['goesAt' => $proposal['run_after']] : [])
+            + ($kept ? ['shownToPersonOnly' => true] : []) + ($proposal['preview_failed'] ? ['previewFailed' => true] : []) + self::listOutcome($proposal, $full)]);
     }
 
     /**

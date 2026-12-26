@@ -8,6 +8,9 @@ use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Core\Agent\AgentProposalEvents;
 use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Agent\HeldRun;
+use Whity\Core\Agent\ProposalChecks;
+use Whity\Core\Agent\ProposalKind;
 use Whity\Core\Agent\ProposalList;
 use Whity\Core\Agent\ProposalSubjects;
 use Whity\Core\Agent\ProposalTier;
@@ -39,6 +42,7 @@ use Whity\Mcp\Tools\ToolsCallHandler;
  *                                                (and the check's `code` when it is Needs verifying);
  *                                                for a list of calls, the `items` the person kept
  *   POST /api/me/agent-proposals/{id}/decline    don't
+ *   POST /api/me/agent-proposals/{id}/take-back  stop an approval that still waits before it goes
  *   POST /api/me/agent-proposals/{id}/preview    show again what it would change, when that failed
  *   POST /api/me/agent-proposals/bulk-approve    several Ordinary (tier-1) ones together (AQ.1)
  *
@@ -63,6 +67,12 @@ final class AgentProposalsApiHandler
     /** WHIT-1042: the longest reason a decline keeps. */
     public const DECLINE_REASON_MAX = 1000;
 
+    /** WHIT-2154: a run of something that waited, without an outcome after this long, was cut off. */
+    public const HELD_CUT_OFF_SECONDS = 600;
+
+    /** WHIT-2154: something that waited and could not go for this long is not sent any more. */
+    public const HELD_TOO_LATE_SECONDS = 43200;
+
     public function __construct(
         private readonly AgentProposalRepository $proposals,
         private readonly ToolsCallHandler $toolsCall,
@@ -79,6 +89,12 @@ final class AgentProposalsApiHandler
         private readonly ?McpTokenService $mcpTokens = null,
         // WHIT-1641: what each proposal acts on, in one line.
         private readonly ?ProposalSubjects $subjects = null,
+        // WHIT-2154: its kind, its amount, and whether it can wait before it goes.
+        private readonly ?ProposalChecks $checks = null,
+        /** @var (\Closure(int, int, string): void)|null queues the run of an approval that waits: workspace, proposal, until when (UTC) */
+        private readonly ?\Closure $queueHeld = null,
+        /** @var (\Closure(int, int, array<string, mixed>): void)|null tells the person that what waited did not go: workspace, person, proposal */
+        private readonly ?\Closure $tellNotSent = null,
     ) {
     }
 
@@ -110,7 +126,7 @@ final class AgentProposalsApiHandler
 
         return Response::json(['data' => array_map(
             fn (array $row): array => self::present($row, $names, $actions[(int) $row['id']] ?? null, in_array((string) $row['agent_principal_id'], $paused, true), $subjects[(int) $row['id']] ?? null, $this->itemNames($tenantId, $row))
-                + ['toolInfo' => $catalogue[$row['tool']] ?? null],
+                + ['toolInfo' => $catalogue[$row['tool']] ?? null] + $this->checked($row),
             $rows,
         )], 200);
     }
@@ -164,7 +180,11 @@ final class AgentProposalsApiHandler
             }
         }
 
-        $outcome = $this->approveOne($tenantId, $profileId, $id, $arguments, $acknowledged, $method, $kept);
+        // WHIT-2154: what leaves can wait half an hour, so the person can take
+        // it back. Only for an app that shows that, so only when it asks.
+        $wait = is_array($body) && ($body['hold'] ?? false) === true && $this->queueHeld !== null && $this->checks?->mayWait($proposal) === true;
+
+        $outcome = $this->approveOne($tenantId, $profileId, $id, $arguments, $acknowledged, $method, $kept, $wait);
         if ($outcome instanceof Response) {
             return $outcome;
         }
@@ -253,7 +273,8 @@ final class AgentProposalsApiHandler
             // WHIT-1042: an impact plan that failed its tests or deletes data
             // is decided on its own, with its tick.
             $blocked = self::previewRefusal($proposal) ?? self::impactPlanRefusal($proposal, false);
-            if ($blocked !== null) {
+            // WHIT-2154: nor one whose amount is unlike the others.
+            if ($blocked !== null || $this->checks?->unusual($proposal) === true) {
                 $refused[] = ['id' => $id, 'reason' => 'open_on_its_own'];
                 continue;
             }
@@ -274,9 +295,10 @@ final class AgentProposalsApiHandler
      * @param array<string, mixed>|null $arguments edited arguments, or null to run as proposed
      * @param string|null $identityCheck how the person confirmed it's them, for a Needs verifying one
      * @param list<int>|null $kept for a list, the items to run, counted from 1
+     * @param bool $wait it goes in half an hour, unless it is taken back (WHIT-2154)
      * @return array<string, mixed>|Response the presented proposal, or the refusal
      */
-    private function approveOne(int $tenantId, int $profileId, int $id, ?array $arguments, bool $acknowledgedDestructive = false, ?string $identityCheck = null, ?array $kept = null): array|Response
+    private function approveOne(int $tenantId, int $profileId, int $id, ?array $arguments, bool $acknowledgedDestructive = false, ?string $identityCheck = null, ?array $kept = null, bool $wait = false): array|Response
     {
         $proposal = $this->proposals->find($id, $tenantId);
         if ($proposal === null || $proposal['on_behalf_of_profile_id'] !== $profileId) {
@@ -296,6 +318,192 @@ final class AgentProposalsApiHandler
             return $blocked;
         }
 
+        $scope = $this->scopeNow($tenantId, $profileId, $proposal);
+        if ($scope instanceof Response) {
+            return $scope;
+        }
+
+        // WHIT-2052: the person was shown a secret covered; left so, it is the one that was asked for.
+        if ($arguments !== null) {
+            $arguments = SecretFields::restore($arguments, $proposal['arguments'], $proposal['secret_fields'] ?? []);
+            if ($arguments === null) {
+                return Response::error('Nothing ran. We can\'t tell which hidden value the dots stand for. Undo your change to that list or field, or type the hidden value again.', 422, ['reason' => 'hidden_value_moved']);
+            }
+        }
+
+        // WHIT-2154: a person is never the only check for arithmetic.
+        $blocked = $this->mismatchRefusal($proposal, $arguments, $kept);
+        if ($blocked !== null) {
+            return $blocked;
+        }
+
+        $held = $wait ? [
+            'until' => gmdate('Y-m-d H:i:s', time() + ProposalKind::HOLD_SECONDS),
+            'with'  => array_filter(['arguments' => $arguments, 'kept' => $kept, 'identity_check' => $identityCheck], static fn (mixed $v): bool => $v !== null),
+        ] : null;
+
+        // Atomic: only the caller that moves it from waiting runs it.
+        if (!$this->proposals->decide($id, $tenantId, $profileId, AgentProposalRepository::APPROVED, $held === null ? $arguments : null, held: $held)) {
+            return Response::error('This proposal is no longer waiting', 409);
+        }
+
+        if ($held !== null) {
+            try {
+                ($this->queueHeld ?? throw new \LogicException('Nothing runs what waits.'))($tenantId, $id, $held['until']);
+            } catch (\Throwable $e) {
+                // Approved with nothing to run it would never go: back to the person.
+                $this->proposals->takeBackHeld($id, $tenantId, $profileId);
+                ScrubbedErrorLog::failure("[AgentProposals] proposal {$id} could not be queued", $e);
+
+                return Response::error('Nothing was approved. It could not be put in line to go. Try again.', 503);
+            }
+            $this->audit?->record('agent.proposal.held', [
+                'tenant_id'   => $tenantId,
+                'target_type' => 'agent_proposal',
+                'target_id'   => $id,
+                'metadata'    => ['tool' => $proposal['tool'], 'edited' => $arguments !== null, 'runs_after' => $held['until']],
+            ]);
+
+            return $this->card($tenantId, $this->proposals->find($id, $tenantId) ?? $proposal);
+        }
+
+        $result = $this->runDecided($tenantId, $profileId, $proposal, $scope, $arguments, $identityCheck, $kept);
+        $this->proposals->recordResult($id, $tenantId, $result);
+
+        return $this->card($tenantId, $this->proposals->find($id, $tenantId) ?? $proposal);
+    }
+
+    /**
+     * Run an approval whose wait is over (WHIT-2154), for {@see \Whity\Core\Agent\HeldProposalJob}.
+     * The agent, its grant and the person's permissions are read as they are NOW,
+     * exactly as for one that runs at once. It is claimed first, so it goes out once
+     * at most; one that was cut off is never tried again, because it may have gone.
+     *
+     * @param string $until when it was to go, as it was queued: one taken back and approved again waits for its own time
+     * @return string what became of it: `ran`, `not_sent`, `unknown`, `running` (somebody else has it) or `skipped`
+     */
+    public function runHeld(int $tenantId, int $id, string $until): string
+    {
+        $proposal = $this->proposals->find($id, $tenantId);
+        if ($proposal === null || $proposal['status'] !== AgentProposalRepository::APPROVED || $proposal['run_after'] === null
+            || strtotime($proposal['run_after'] . ' UTC') !== strtotime($until . ' UTC') || $proposal['result'] !== null) {
+            return 'skipped';
+        }
+        $profileId = (int) $proposal['on_behalf_of_profile_id'];
+        if ($proposal['run_started_at'] !== null) {
+            if (strtotime($proposal['run_started_at'] . ' UTC') > time() - self::HELD_CUT_OFF_SECONDS) {
+                return 'running';
+            }
+            $unknown = self::failed('It was cut off while it was being sent, so it may or may not have gone. Look before you send it again.');
+            if ($this->proposals->endHeld($id, $tenantId, $unknown)) {
+                $this->afterHeld($tenantId, $profileId, $proposal, $unknown);
+            }
+
+            return 'unknown';
+        }
+        $held = (array) ($proposal['held'] ?? []);
+        if (!$this->proposals->startHeld($id, $tenantId)) {
+            return 'skipped';
+        }
+
+        $arguments = is_array($held['arguments'] ?? null) ? $held['arguments'] : null;
+        $kept      = is_array($held['kept'] ?? null) ? array_values(array_filter($held['kept'], 'is_int')) : null;
+        // Nothing sent for so long, because the server was down: it may no longer be
+        // wanted, and its hidden values may be gone. Never with dots in their place.
+        $late      = $proposal['emptied'] || strtotime($until . ' UTC') < time() - self::HELD_TOO_LATE_SECONDS;
+        $scope     = $late
+            ? Response::error('Nothing was sent. It could not go at its time, and that was too long ago. Ask for it again.', 409)
+            : $this->scopeNow($tenantId, $profileId, $proposal);
+        $refusal   = $scope instanceof Response ? $scope : $this->mismatchRefusal($proposal, $arguments, $kept);
+        if ($refusal !== null) {
+            $said   = json_decode($refusal->getBody(), true);
+            $result = self::failed(is_array($said) && is_string($said['error'] ?? null) ? $said['error'] : 'It was refused when it was about to go.');
+        } else {
+            /** @var list<string> $scope */
+            $result = HeldRun::during(fn (): array|string|null => $this->runDecided(
+                $tenantId,
+                $profileId,
+                $proposal,
+                $scope,
+                $arguments,
+                is_string($held['identity_check'] ?? null) ? $held['identity_check'] : null,
+                $kept,
+            ));
+        }
+        $this->proposals->endHeld($id, $tenantId, $result, $arguments);
+        $failed = is_array($result) && ($result['isError'] ?? false) === true;
+        if ($failed) {
+            $this->afterHeld($tenantId, $profileId, $proposal, $result, $refusal !== null);
+        }
+
+        return $failed ? 'not_sent' : 'ran';
+    }
+
+    /**
+     * POST /api/me/agent-proposals/{id}/take-back: stop an approval that still
+     * waits before it goes (WHIT-2154). It waits for the same person again.
+     *
+     * @param array<string, string> $params
+     */
+    public function takeBackHeld(Request $request, array $params = []): Response
+    {
+        $caller = $this->caller($request);
+        if ($caller instanceof Response) {
+            return $caller;
+        }
+        [$tenantId, $profileId] = $caller;
+        $id = (int) ($params['id'] ?? 0);
+
+        $proposal = $this->proposals->find($id, $tenantId);
+        if ($proposal === null || $proposal['on_behalf_of_profile_id'] !== $profileId) {
+            return Response::error('Proposal not found', 404);
+        }
+        if (!$this->proposals->takeBackHeld($id, $tenantId, $profileId)) {
+            return Response::error('It is too late to take this back.', 409, ['code' => 'already_gone']);
+        }
+        $this->audit?->record('agent.proposal.taken_back', [
+            'tenant_id'   => $tenantId,
+            'target_type' => 'agent_proposal',
+            'target_id'   => $id,
+            'metadata'    => ['tool' => $proposal['tool']],
+        ]);
+
+        return Response::json(['data' => $this->card($tenantId, $this->proposals->find($id, $tenantId) ?? $proposal)], 200);
+    }
+
+    /**
+     * What is left to do when something that waited did not go: say so, and
+     * where nothing ran, announce and record the decision that never got to.
+     *
+     * @param array<string, mixed> $proposal
+     * @param array<string, mixed> $result
+     */
+    private function afterHeld(int $tenantId, int $profileId, array $proposal, array $result, bool $record = true): void
+    {
+        if ($record) {
+            $this->record($tenantId, $profileId, $proposal, $result, false, null, []);
+        }
+        try {
+            $this->tellNotSent !== null && ($this->tellNotSent)($tenantId, $profileId, $proposal);
+        } catch (\Throwable $e) {
+            ScrubbedErrorLog::failure("[AgentProposals] telling a person about proposal {$proposal['id']} failed", $e);
+        }
+    }
+
+    /** @return array{content: list<array{type: string, text: string}>, isError: true} */
+    private static function failed(string $words): array
+    {
+        return ['content' => [['type' => 'text', 'text' => $words]], 'isError' => true];
+    }
+
+    /**
+     * What the agent may do for the person NOW, or why nothing can run.
+     *
+     * @param array<string, mixed> $proposal
+     * @return list<string>|Response
+     */
+    private function scopeNow(int $tenantId, int $profileId, array $proposal): array|Response
+    {
         // WHIT-816: a workspace agent's proposal runs under the person's
         // assignment as it is NOW (its toolsets and grant), not as it was when
         // the agent asked; a revoked assignment or an archived or paused agent
@@ -331,19 +539,20 @@ final class AgentProposalsApiHandler
             $scope = $live['scope'];
         }
 
-        // WHIT-2052: the person was shown a secret covered; left so, it is the one that was asked for.
-        if ($arguments !== null) {
-            $arguments = SecretFields::restore($arguments, $proposal['arguments'], $proposal['secret_fields'] ?? []);
-            if ($arguments === null) {
-                return Response::error('Nothing ran. We can\'t tell which hidden value the dots stand for. Undo your change to that list or field, or type the hidden value again.', 422, ['reason' => 'hidden_value_moved']);
-            }
-        }
+        return $scope;
+    }
 
-        // Atomic: only the caller that moves it from waiting runs it.
-        if (!$this->proposals->decide($id, $tenantId, $profileId, AgentProposalRepository::APPROVED, $arguments)) {
-            return Response::error('This proposal is no longer waiting', 409);
-        }
-
+    /**
+     * Run what a person decided, and record it. The decision is taken already.
+     *
+     * @param array<string, mixed>      $proposal
+     * @param list<string>              $scope
+     * @param array<string, mixed>|null $arguments edited arguments, or null to run as proposed
+     * @param list<int>|null            $kept      for a list, the items to run, counted from 1
+     */
+    private function runDecided(int $tenantId, int $profileId, array $proposal, array $scope, ?array $arguments, ?string $identityCheck, ?array $kept): mixed
+    {
+        $id = (int) $proposal['id'];
         $agent = new McpPrincipal(
             $profileId,
             $profileId,
@@ -369,23 +578,81 @@ final class AgentProposalsApiHandler
         // The operation's own words may repeat a secret it was given.
         $given  = ['asked' => $proposal['arguments'], 'ran' => $arguments ?? []];
         $result = SecretFields::without($result, $given, $proposal['secret_fields'] ?? []);
-        $this->proposals->recordResult($id, $tenantId, $result);
+        $this->record($tenantId, $profileId, $proposal, $result, $arguments !== null, $identityCheck, $listed);
+
+        return $result;
+    }
+
+    /**
+     * @param array<string, mixed> $proposal
+     * @param array<string, mixed> $listed what the audit entry says about a list
+     */
+    private function record(int $tenantId, int $profileId, array $proposal, mixed $result, bool $edited, ?string $identityCheck, array $listed): void
+    {
+        $id     = (int) $proposal['id'];
+        $failed = is_array($result) && ($result['isError'] ?? false) === true;
         $this->audit?->record('agent.proposal.approved', [
             'tenant_id'   => $tenantId,
             'target_type' => 'agent_proposal',
             'target_id'   => $id,
-            'metadata'    => ['tool' => $proposal['tool'], 'edited' => $arguments !== null, 'failed' => is_array($result) && ($result['isError'] ?? false) === true]
+            'metadata'    => ['tool' => $proposal['tool'], 'edited' => $edited, 'failed' => $failed]
                 + ($identityCheck !== null ? ['identity_check' => $identityCheck] : []) + $listed,
         ]);
-        $this->proposals->events()?->decided($tenantId, $id, AgentProposalEvents::APPROVED, $profileId, $profileId, (string) $proposal['tool'], is_array($result) && ($result['isError'] ?? false) === true);
+        $this->proposals->events()?->decided($tenantId, $id, AgentProposalEvents::APPROVED, $profileId, $profileId, (string) $proposal['tool'], $failed);
+    }
 
-        $fresh = $this->proposals->find($id, $tenantId) ?? $proposal;
+    /**
+     * One proposal as its card, with everything the server says about it.
+     *
+     * @param array<string, mixed> $proposal
+     * @return array<string, mixed>
+     */
+    private function card(int $tenantId, array $proposal): array
+    {
+        $id = (int) $proposal['id'];
+
         return self::present(
-            $fresh,
-            $this->proposals->agentNames($tenantId, [(string) $fresh['agent_principal_id']]),
+            $proposal,
+            $this->proposals->agentNames($tenantId, [(string) $proposal['agent_principal_id']]),
             $this->actions?->forProposals($tenantId, [$id])[$id] ?? null,
-            subject: $this->subjects?->one($tenantId, $fresh),
-            itemNames: $this->itemNames($tenantId, $fresh),
+            subject: $this->subjects?->one($tenantId, $proposal),
+            itemNames: $this->itemNames($tenantId, $proposal),
+        ) + $this->checked($proposal);
+    }
+
+    /**
+     * @param array<string, mixed> $proposal
+     * @return array<string, mixed>
+     */
+    private function checked(array $proposal): array
+    {
+        return $this->checks?->of($proposal) ?? [];
+    }
+
+    /**
+     * Why nothing can be approved whose total isn't what its lines add up to, or null.
+     *
+     * @param array<string, mixed>      $proposal
+     * @param array<string, mixed>|null $arguments edited arguments
+     * @param list<int>|null            $kept      for a list, the items to run, counted from 1
+     */
+    private function mismatchRefusal(array $proposal, ?array $arguments, ?array $kept): ?Response
+    {
+        $calls = [$arguments ?? (array) $proposal['arguments']];
+        if ($proposal['item_list'] !== null) {
+            $calls = [];
+            foreach ($proposal['item_list']['items'] as $i => $item) {
+                if (in_array($i + 1, $kept ?? [], true)) {
+                    $calls[] = (array) $item['arguments'];
+                }
+            }
+        }
+        $found = $this->checks?->mismatch((int) $proposal['tenant_id'], (string) $proposal['tool'], $calls);
+
+        return $found === null ? null : Response::error(
+            "The total is {$found['total']} but the lines add up to {$found['lines']}, so it can not be approved. Send it back to be corrected.",
+            422,
+            ['code' => 'total_mismatch'],
         );
     }
 
@@ -526,12 +793,7 @@ final class AgentProposalsApiHandler
         $this->proposals->events()?->decided($tenantId, $id, AgentProposalEvents::DECLINED, $profileId, $profileId, (string) $proposal['tool']);
 
         $fresh = $this->proposals->find($id, $tenantId);
-        return Response::json(['data' => $fresh !== null ? self::present(
-            $fresh,
-            $this->proposals->agentNames($tenantId, [(string) $fresh['agent_principal_id']]),
-            $this->actions?->forProposals($tenantId, [$id])[$id] ?? null,
-            subject: $this->subjects?->one($tenantId, $fresh),
-        ) : null], 200);
+        return Response::json(['data' => $fresh !== null ? $this->card($tenantId, $fresh) : null], 200);
     }
 
     /**
@@ -585,12 +847,7 @@ final class AgentProposalsApiHandler
 
         $fresh = $this->proposals->find($id, $tenantId) ?? $proposal;
 
-        return Response::json(['data' => self::present(
-            $fresh,
-            $this->proposals->agentNames($tenantId, [(string) $fresh['agent_principal_id']]),
-            subject: $this->subjects?->one($tenantId, $fresh),
-            itemNames: $this->itemNames($tenantId, $fresh),
-        )], 200);
+        return Response::json(['data' => $this->card($tenantId, $fresh)], 200);
     }
 
     /**
@@ -623,11 +880,7 @@ final class AgentProposalsApiHandler
         ]);
 
         $fresh = $this->proposals->find($id, $tenantId);
-        return Response::json(['data' => $fresh !== null ? self::present(
-            $fresh,
-            $this->proposals->agentNames($tenantId, [(string) $fresh['agent_principal_id']]),
-            subject: $this->subjects?->one($tenantId, $fresh),
-        ) : null], 200);
+        return Response::json(['data' => $fresh !== null ? $this->card($tenantId, $fresh) : null], 200);
     }
 
     /**
@@ -727,6 +980,8 @@ final class AgentProposalsApiHandler
             'result'            => $proposal['result'],
             'decidedAt'         => $proposal['decided_at'],
             'expiresAt'         => $proposal['expires_at'],
+            // WHIT-2154: approved, and goes then (UTC) unless it is taken back; null once it has begun, or when it ran at once.
+            'goesAt'            => ($proposal['run_after'] ?? null) !== null && ($proposal['run_started_at'] ?? null) === null ? $proposal['run_after'] : null,
             'createdAt'         => $proposal['created_at'],
             // WHIT-1042: why the person declined, when they said.
             'declineReason'     => $proposal['decline_reason'] ?? null,
