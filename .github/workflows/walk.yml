@@ -10,7 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/checkout@v7
-        with: { ref: feature/suspend-from-a-workspace, path: src }
+        with: { ref: tmp/suspension-story, path: src }
       - name: Build the branch's web app, on the published server with its texts
         env: { TOKEN: '${{ github.token }}' }
         run: |
@@ -37,7 +37,7 @@ jobs:
           docker compose up -d app queue
           sleep 5; for i in $(seq 1 60); do curl -fsS -o /dev/null localhost:3960/api/health && break; sleep 2; done
           docker compose exec -T postgres psql -U whity -d whity_core -c "DELETE FROM shared_store WHERE store_key LIKE '%register%'"
-          A=0; node entry.mjs || A=1; node owner.mjs || A=1; exit $A
+          node paused.mjs
       - if: always()
         run: docker compose logs --tail 60 app | cut -c1-300
       - if: always()
