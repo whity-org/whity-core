@@ -2,7 +2,8 @@
 
 /**
  * What a person may approve from a row, on Home and in the Inbox, and what the
- * row shows of it (WHIT-1816). One place, so the two never differ.
+ * row shows of it (WHIT-1816). Easy mode offers Yes by the same rule (WHIT-2039).
+ * One place, so they never differ.
  *
  * A row decides only what stays inside the workspace, can be undone, and is
  * shown there in full. Everything else opens: what reaches a customer or moves

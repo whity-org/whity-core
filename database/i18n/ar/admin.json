@@ -556,6 +556,7 @@
         "approvals.agent.unknown": "مساعد",
         "approvals.approve": "موافقة",
         "approvals.askAgain": "اطلب مجددًا",
+        "approvals.backToChat": "العودة إلى المحادثة",
         "approvals.before": "الآن",
         "approvals.decided.agent": "المساعد",
         "approvals.decided.emptyDescription": "تبقى هنا الاقتراحات التي توافق عليها أو ترفضها.",

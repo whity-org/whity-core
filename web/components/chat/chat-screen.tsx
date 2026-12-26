@@ -51,6 +51,7 @@ import { ChatSidePane, CustomerAvatar, CustomerChat, channelName, useListTime } 
 import { ChatError, chatApi, chatErrorText, uploadToChat, type ChatApi, type SearchAsked } from './chat-api';
 import { ChannelNewsDialog, messageWords } from './channel-news';
 import { ChannelProgramsDialog } from './channel-programs';
+import { ProposalCard } from './proposal-card';
 import { ChannelAbout, ChannelBrowser, ChannelGlyph, ChannelNotice, ChannelSettingsDialog, chatTitle } from './channels';
 import { NOTHING_ASKED, SearchEverywhere, ThreadsView, type ChatPlace } from './keeping-up';
 import { LaterView, RemindDialog, SendLaterDialog } from './later';
@@ -2001,7 +2002,6 @@ function MessageRow({
   onMessage: (m: ChatMessage) => void;
   onNotice: (s: string | null) => void;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const author = message.author;
   const isAgent = author?.type === 'agent';
@@ -2047,26 +2047,7 @@ function MessageRow({
           <MessageBody text={message.body} mentions={message.mentions} highlight={highlight} />
         )}
         {message.kind === 'proposal' && message.proposal && (
-          <div className="mt-2 grid max-w-[32.5rem] gap-1.5 rounded-card border-[1.5px] border-dashed border-input bg-background px-3.5 py-3">
-            <b className="text-sm font-semibold">{message.proposal.summary}</b>
-            <footer className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              {message.proposal.status === 'waiting' ? (
-                <Badge variant="warning">
-                  {t('msg.waiting', 'Waiting for {name}', {
-                    name: message.proposal.waiting_for.name.split(' ')[0],
-                  })}
-                </Badge>
-              ) : (
-                <Badge variant={message.proposal.status === 'approved' ? 'success' : 'outline'}>{proposalStatus(message.proposal.status, t)}</Badge>
-              )}
-              {/* Approved there, where everything it does is shown (WHIT-2008). */}
-              <span className="ms-auto flex gap-1.5">
-                <Button variant="outline" size="sm" onClick={() => router.push('/admin/approvals')}>
-                  {t('msg.view', 'View')}
-                </Button>
-              </span>
-            </footer>
-          </div>
+          <ProposalCard proposal={message.proposal} place={{ chat: message.chat_id, message: message.id, thread: message.in_chat ? null : message.thread_root_id }} />
         )}
       </div>
     ) : undefined;
@@ -2096,21 +2077,6 @@ function MessageRow({
       {extra}
     </MessageItem>
   );
-}
-
-function proposalStatus(status: string, t: TranslateFn): string {
-  switch (status) {
-    case 'approved':
-      return t('proposal.approved', 'Approved');
-    case 'declined':
-      return t('proposal.declined', 'Declined');
-    case 'expired':
-      return t('proposal.expired', 'Expired');
-    case 'undone':
-      return t('proposal.undone', 'Undone');
-    default:
-      return status;
-  }
 }
 
 function AgentTag({ t }: { t: TranslateFn }) {

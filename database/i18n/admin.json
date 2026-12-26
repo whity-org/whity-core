@@ -555,6 +555,7 @@
         "approvals.agent.unknown": "An agent",
         "approvals.approve": "Approve",
         "approvals.askAgain": "Ask again",
+        "approvals.backToChat": "Back to the chat",
         "approvals.before": "Now",
         "approvals.decided.agent": "Agent",
         "approvals.decided.emptyDescription": "Suggestions you approve or decline stay here.",
