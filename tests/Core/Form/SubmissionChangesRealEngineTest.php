@@ -171,6 +171,32 @@ final class SubmissionChangesRealEngineTest extends TestCase
         self::assertNotNull($changes->find(Flow::TENANT, Flow::APPLICANT, $other), 'Only the one that ended.');
     }
 
+    /** Ended and deleted together, or neither: what fails after both puts both back. */
+    public function testEndingAndDeletingHappenTogetherOrNotAtAll(): void
+    {
+        $this->save(self::LAPTOP, null, ['subject' => 'Never sent']);
+        $this->senderLeaves();
+        $f = $this->flow;
+        $ended = fn (): int => $f->count('SELECT COUNT(*) FROM form_submissions WHERE withdrawn_at IS NOT NULL AND id = ' . $this->id);
+
+        $inside = $failed = null;
+        try {
+            $f->router->endSentBack(Flow::TENANT, Flow::HEAD, $this->route, 'No longer needed', function () use ($f, $ended, &$inside): bool {
+                $f->submissions->markEnded(Flow::TENANT, $this->id, Flow::HEAD);
+                $inside = [$ended(), $this->rows()];
+
+                throw new \DomainException('The rest failed.');
+            });
+        } catch (\Throwable $e) {
+            $failed = $e->getMessage();
+        }
+
+        self::assertSame('The rest failed.', $failed);
+        self::assertSame([1, 0], $inside, 'Both had happened when the rest failed.');
+        self::assertSame([0, 1], [$ended(), $this->rows()]);
+        self::assertTrue($f->holds($this->route, Flow::APPLICANT));
+    }
+
     public function testASecondPageIsToldAndNothingIsOverwritten(): void
     {
         $first = $this->save(self::LAPTOP, null, ['subject' => 'From the laptop']);
