@@ -109,7 +109,7 @@ final class RouteRecipientRepository
      *
      * @param array{document_id: ?int, route_id: int, step_id: int, profile_id: int,
      *              ou_id?: ?int, parent_recipient_id?: ?int, created_by_event_id: int,
-     *              role?: string} $rec
+     *              asked_by_event_id?: ?int, role?: string} $rec
      *
      * @return int|null The new row's id, or null when an open row already existed.
      */
@@ -128,9 +128,9 @@ final class RouteRecipientRepository
         $stmt = $this->db->prepare(
             'INSERT INTO document_route_recipients
                  (tenant_id, document_id, route_id, step_id, profile_id, ou_id,
-                  parent_recipient_id, created_by_event_id, role, created_at)
+                  parent_recipient_id, created_by_event_id, asked_by_event_id, role, created_at)
              VALUES (:tenant_id, :document_id, :route_id, :step_id, :profile_id, :ou_id,
-                     :parent_recipient_id, :created_by_event_id, :role, NOW())'
+                     :parent_recipient_id, :created_by_event_id, :asked_by_event_id, :role, NOW())'
         );
 
         $useSavepoint = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' && $this->db->inTransaction();
@@ -148,6 +148,8 @@ final class RouteRecipientRepository
                 ':ou_id' => $rec['ou_id'] ?? null,
                 ':parent_recipient_id' => $rec['parent_recipient_id'] ?? null,
                 ':created_by_event_id' => $rec['created_by_event_id'],
+                // WHIT-2118: the entry that gave them a step nobody could answer.
+                ':asked_by_event_id' => $rec['asked_by_event_id'] ?? null,
                 // WHIT-919: `author` only for the item a send-back opens.
                 ':role' => $rec['role'] ?? self::ROLE_STEP,
             ]);
@@ -290,7 +292,8 @@ final class RouteRecipientRepository
         $stmt = $this->db->prepare(
             "SELECT r.id, r.tenant_id, r.document_id, r.route_id, r.step_id, r.profile_id, r.ou_id,
                     r.parent_recipient_id, r.created_by_event_id, r.closed_by_event_id, r.role, r.created_at,
-                    ce.action AS closing_action, ce.verdict AS closing_verdict
+                    r.asked_by_event_id, ce.action AS closing_action, ce.verdict AS closing_verdict,
+                    ce.actor_profile_id AS closing_actor
                FROM document_route_recipients r
                LEFT JOIN document_route_events ce
                  ON ce.id = r.closed_by_event_id AND ce.tenant_id = :tenant_id
@@ -312,6 +315,8 @@ final class RouteRecipientRepository
 
         return array_map(
             static fn (array $row): array => self::normalize($row) + [
+                'asked_by_event_id' => (int) ($row['asked_by_event_id'] ?? 0),
+                'closing_actor' => isset($row['closing_actor']) ? (int) $row['closing_actor'] : null,
                 'closing_action' => isset($row['closing_action'])
                     ? (string) $row['closing_action']
                     : null,
@@ -1052,6 +1057,109 @@ final class RouteRecipientRepository
         );
     }
 
+    /**
+     * Whether this person dealt with a step of this route, for themselves or for
+     * somebody they stand in for.
+     */
+    public function hasActedOnRoute(int $tenantId, int $routeId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM document_route_recipients r
+               JOIN document_route_events e ON e.id = r.closed_by_event_id AND e.tenant_id = r.tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.role = :role AND e.actor_profile_id = :profile_id LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':role' => self::ROLE_STEP, ':profile_id' => $profileId]);
+        $acted = $stmt->fetchColumn() !== false;
+        $stmt->closeCursor();
+
+        return $acted;
+    }
+
+    /**
+     * The steps this route waits at with nobody left who can answer (WHIT-2118),
+     * each with the send that opened it.
+     *
+     * `sent_back` when it waits for whoever sent it, for changes (WHIT-2132).
+     *
+     * @return list<array{step_id: int, cohort_event_id: int, rule_kind: string, label: string, sent_back: bool}>
+     */
+    public function stuckSteps(int $tenantId, int $routeId): array
+    {
+        return array_values(array_map(
+            static fn (array $one): array => [
+                'step_id' => $one['step_id'],
+                'cohort_event_id' => $one['cohort_event_id'],
+                'rule_kind' => $one['rule_kind'],
+                'label' => $one['label'],
+                'sent_back' => $one['sent_back'],
+            ],
+            array_filter($this->openSteps($tenantId, $routeId), static fn (array $one): bool => !$one['waits']),
+        ));
+    }
+
+    /** Whether the route is open and nobody anywhere on it can answer (WHIT-2118). */
+    public function isStuck(int $tenantId, int $routeId): bool
+    {
+        $open = $this->openSteps($tenantId, $routeId);
+
+        return $open !== [] && !in_array(true, array_column($open, 'waits'), true);
+    }
+
+    /**
+     * Where the route is open, and whether an active person holds it there.
+     *
+     * @return array<string, array{step_id: int, cohort_event_id: int, rule_kind: string, label: string, sent_back: bool, waits: bool}>
+     */
+    private function openSteps(int $tenantId, int $routeId): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT r.step_id, r.created_by_event_id, r.role, s.rule_kind, s.label,
+                    CASE WHEN EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
+                                       WHERE m.tenant_id = r.tenant_id AND m.profile_id = r.profile_id AND m.status = 'active')
+                         THEN 1 ELSE 0 END AS there
+               FROM document_route_recipients r
+               JOIN document_routes dr ON dr.id = r.route_id AND dr.tenant_id = r.tenant_id AND dr.superseded_by_route_id IS NULL
+               JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = r.tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.closed_by_event_id IS NULL
+              ORDER BY s.position ASC, r.id ASC"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $key = $row['step_id'] . ':' . $row['created_by_event_id'];
+            $out[$key] = [
+                'step_id' => (int) $row['step_id'],
+                'cohort_event_id' => (int) $row['created_by_event_id'],
+                'rule_kind' => (string) $row['rule_kind'],
+                'label' => trim((string) ($row['label'] ?? '')),
+                'sent_back' => $row['role'] === self::ROLE_AUTHOR,
+                'waits' => ($out[$key]['waits'] ?? false) || (int) $row['there'] === 1,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The send that first brought this one to its step: something taken back or
+     * returned reopens the same step for whoever had it, and says nothing about
+     * where the step's rule starts from (WHIT-2118).
+     */
+    public function openedStepAt(int $tenantId, int $routeId, int $stepId, int $cohortEventId): ?int
+    {
+        $stmt = $this->db->prepare(
+            "SELECT MAX(r.created_by_event_id) FROM document_route_recipients r
+               JOIN document_route_events e ON e.id = r.created_by_event_id AND e.tenant_id = r.tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.step_id = :step_id
+                AND r.created_by_event_id <= :cohort AND e.action NOT IN ('taken_back', 'returned')"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':step_id' => $stepId, ':cohort' => $cohortEventId]);
+        $id = $stmt->fetchColumn();
+        $stmt->closeCursor();
+
+        return $id === false || $id === null ? null : (int) $id;
+    }
+
     /** Whether anyone still has an open item on this route. */
     public function hasOpenOnRoute(int $tenantId, int $routeId): bool
     {
@@ -1068,7 +1176,7 @@ final class RouteRecipientRepository
     /**
      * Whether a person already has an OPEN item at a step. See {@see create()}.
      */
-    private function hasOpen(int $tenantId, int $routeId, int $stepId, int $profileId): bool
+    public function hasOpen(int $tenantId, int $routeId, int $stepId, int $profileId): bool
     {
         $stmt = $this->db->prepare(
             'SELECT 1 FROM document_route_recipients

@@ -146,7 +146,7 @@ final class WorkspaceExportColumns
         'document_route_edges' => 'id route_id from_step_id to_step_id verdict created_at',
         'document_route_events' => 'id document_id route_id step_id actor_profile_id action from_ou_id to_ou_id note occurred_at verdict withdrawal subject_version content_hash '
             . 'to_author resume_from prev_hash entry_hash entry_body on_behalf_of_profile_id',
-        'document_route_recipients' => 'id document_id route_id step_id profile_id ou_id parent_recipient_id created_by_event_id closed_by_event_id created_at role',
+        'document_route_recipients' => 'id document_id route_id step_id profile_id ou_id parent_recipient_id created_by_event_id closed_by_event_id created_at role asked_by_event_id',
         'document_route_step_effects' => 'id step_id position effect_kind effect_config created_at',
         'document_route_steps' => 'id route_id position rule_kind rule_config label created_at decision decision_quorum satisfied_by kind allow_send_back sign_capacity '
             . 'sign_on_behalf_of final_template_id inputs exclude_named_in left_out stamp_id opinion_role_id opinion_days first_act_closes',

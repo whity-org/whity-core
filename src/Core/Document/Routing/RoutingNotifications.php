@@ -264,7 +264,8 @@ final class RoutingNotifications
                 }
             }
 
-            if ($emailedByTheForm) {
+            if ($emailedByTheForm && !($own && $this->signRequestsEmailed !== null
+                && !FormSentBackEmail::goesToSender($this->signRequestsEmailed, $tenantId, (int) ($payload['subject_id'] ?? 0), (int) $recipient['profile_id']))) {
                 $recipientChannels = array_values(array_diff($recipientChannels, ['email']));
                 if ($recipientChannels === []) {
                     continue;

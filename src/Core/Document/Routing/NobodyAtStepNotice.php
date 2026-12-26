@@ -57,7 +57,7 @@ final class NobodyAtStepNotice
     }
 
     /** @return int how many people were told */
-    public function tell(int $tenantId, string $subjectType, int $subjectId, string $title, string $step, bool $started): int
+    public function tell(int $tenantId, string $subjectType, int $subjectId, string $title, string $step, bool $started, bool $namesPeople = false, bool $sentBack = false, bool $formDocument = false): int
     {
         $form = $subjectType === FormSubmissionRouteSubject::TYPE;
         // A form that has not started has no route to show: it is in the form's Responses.
@@ -65,7 +65,7 @@ final class NobodyAtStepNotice
         if ($formId > 0 && $this->alreadyToldToday($tenantId, $formId, $subjectId)) {
             return 0;
         }
-        $people = $this->recipients->profilesHolding($tenantId, $form ? CorePermissions::FORMS_MANAGE : CorePermissions::DOCUMENTS_ROUTE);
+        $people = $this->recipients->profilesHolding($tenantId, $form ? CorePermissions::FORMS_MANAGE : CorePermissions::SETTINGS_WRITE);
         $owners = $this->db->prepare(
             "SELECT o.profile_id FROM workspace_owners o
               WHERE o.tenant_id = :tenant_id
@@ -80,8 +80,21 @@ final class NobodyAtStepNotice
         $who = $step === '' ? 'Nobody can do its next step now.' : "Nobody can do “{$step}” now.";
         $whoAr = $step === '' ? 'لا أحد يستطيع تنفيذ خطوته التالية الآن.' : "لا أحد يستطيع تنفيذ «{$step}» الآن.";
         [$then, $thenAr] = $started
-            ? ['Give somebody this role, or move it to another route.', 'امنح شخصًا هذا الدور، أو انقله إلى مسار آخر.']
+            ? ($namesPeople
+                ? ['Open it and choose “Move it to somebody”.', 'افتحه واختر «انقله إلى شخص آخر».']
+                : ['Give somebody this role and it goes to them within the hour, or open it and choose “Move it to somebody”.', 'امنح شخصًا هذا الدور فيصل إليه خلال ساعة، أو افتحه واختر «انقله إلى شخص آخر».'])
             : ['Give somebody this role, then choose “Move to another route” in the form’s Responses.', 'امنح شخصًا هذا الدور، ثم اختر «النقل إلى مسار آخر» من ردود النموذج.'];
+
+        if ($sentBack) {
+            $who = 'It was sent back for changes, and whoever sent it has no access any more.';
+            $whoAr = 'أُعيد لتعديله، ومن أرسله لم يعد لديه حق الدخول.';
+            // Only a form can be changed and sent again by somebody else, and the document a form made is only withdrawn.
+            [$then, $thenAr] = match (true) {
+                $formDocument => ['Withdraw its document if it is no longer needed.', 'اسحب مستنده إن لم تعد هناك حاجة إليه.'],
+                $form => ['Open it and give it to somebody else, or end it.', 'افتحه وأعطه لشخص آخر، أو أنهِه.'],
+                default => ['Open it and end it. The document stays, and can be sent again.', 'افتحه وأنهِه. يبقى المستند، ويمكن إرساله من جديد.'],
+            };
+        }
 
         $url = $formId > 0 ? '/admin/x/forms-builder/' . $formId : '/admin/routes/' . rawurlencode($subjectType) . '/' . $subjectId;
 

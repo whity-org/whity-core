@@ -88,6 +88,13 @@ export function useWhereText(): (now: RouteNow) => string {
           return when === null ? t('where.with', 'With {who}', { who }) : t('where.withSince', 'With {who}, since {when}', { who, when });
         }
         case 'with_author':
+          // WHIT-2132: whoever sent it has no access any more, so somebody else changes it.
+          if (now.instead && now.people.length > 0) {
+            const who = whoText(t, arabic, now.people, now.more, null);
+            return when === null
+              ? t('where.instead', 'With {who}, to change it instead of whoever sent it', { who })
+              : t('where.insteadSince', 'With {who}, to change it instead of whoever sent it, since {when}', { who, when });
+          }
           return when === null
             ? t('where.author', 'With the person who applied, for changes')
             : t('where.authorSince', 'With the person who applied, for changes, since {when}', { when });
@@ -154,12 +161,12 @@ export function useChangedSince(): (status: number, body: unknown) => string | n
         return typeof step === 'string' && step !== ''
           ? t(
               'where.stuckAt',
-              'Nobody can do "{step}" now. Ask an administrator to give somebody this role, then try again. Somebody who was invited has to accept first.',
+              'Nobody can do "{step}" now. Ask an administrator to give somebody this role, or to choose somebody else for it on the route, then try again. Somebody who was invited has to accept first.',
               { step }
             )
           : t(
               'where.stuckNext',
-              'Nobody can do the next step now. Ask an administrator to give somebody this role, then try again. Somebody who was invited has to accept first.'
+              'Nobody can do the next step now. Ask an administrator to give somebody this role, or to choose somebody else for it on the route, then try again. Somebody who was invited has to accept first.'
             );
       }
       return status === 409 && typeof at === 'string' ? t('where.changedSince', 'This was changed at {when}. Look at it first.', { when: dateTime(at) ?? '' }) : null;
