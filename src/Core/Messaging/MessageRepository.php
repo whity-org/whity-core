@@ -16,6 +16,9 @@ final class MessageRepository
     public const KIND_OUTBOUND = 'outbound';
     public const KIND_NOTE = 'note';
 
+    /** An answer by email from somebody a conversation was copied to; `channel_address` is theirs (WHIT-2051). */
+    public const SOURCE_COPIED = 'copied';
+
     /** A status only moves forward along this order; `failed` and `cancelled` end it. */
     private const RANK = ['queued' => 1, 'sent' => 2, 'delivered' => 3, 'read' => 4];
 

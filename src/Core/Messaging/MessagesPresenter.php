@@ -74,7 +74,15 @@ final class MessagesPresenter
             'block' => self::block($row['chat_meta'] ?? null),
             // C5: the channel this message came or went on (one conversation can span channels).
             'channel' => isset($row['channel']) && $row['channel'] !== '' ? (string) $row['channel'] : null,
+            // WHIT-2051: not the customer, but somebody the thread was copied to.
+            'copied_from' => self::copiedFrom($row),
         ];
+    }
+
+    /** @param array<string, mixed> $row */
+    private static function copiedFrom(array $row): ?string
+    {
+        return ($row['source'] ?? null) === MessageRepository::SOURCE_COPIED ? (string) ($row['channel_address'] ?? '') : null;
     }
 
     /**
@@ -111,12 +119,15 @@ final class MessagesPresenter
      */
     public static function customerMessage(array $row): array
     {
+        $copiedFrom = self::copiedFrom($row);
+
         return [
             'id' => (int) $row['id'],
-            'from' => $row['kind'] === MessageRepository::KIND_INBOUND ? 'you' : 'workspace',
-            'author_name' => $row['kind'] === MessageRepository::KIND_OUTBOUND && !DbBool::of($row['by_agent']) && $row['author_name'] !== null
+            // Somebody the thread was copied to is not "you"; their address says who wrote.
+            'from' => $row['kind'] === MessageRepository::KIND_INBOUND && $copiedFrom === null ? 'you' : 'workspace',
+            'author_name' => $copiedFrom ?? ($row['kind'] === MessageRepository::KIND_OUTBOUND && !DbBool::of($row['by_agent']) && $row['author_name'] !== null
                 ? (string) $row['author_name']
-                : null,
+                : null),
             'body' => (string) $row['body_text'],
             'created_at' => (string) $row['created_at'],
         ];

@@ -35163,6 +35163,11 @@ export interface components {
                 registry: components["schemas"]["SettingsRegistryEntry"][];
             };
         };
+        GlobalSettingsUpdateResponse: {
+            data: components["schemas"]["SettingsValueMap"];
+            /** @description True when the mail server moved: its stored password is gone and has to be entered again. */
+            mail_password_cleared?: boolean;
+        };
         GlossaryTerm: {
             id: number;
             code: string;
@@ -38680,6 +38685,8 @@ export interface components {
             created_at: string;
             /** @description The channel this message came or went on; one conversation can span channels (C5). */
             channel?: string | null;
+            /** @description Set on an answer from somebody the thread was copied to: their address. The conversation stays the customer's. */
+            copied_from?: string | null;
         };
         MessagingMessageResponse: {
             data: components["schemas"]["MessagingMessage"];
@@ -167657,7 +167664,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SettingsValueMapResponse"];
+                    "application/json": components["schemas"]["GlobalSettingsUpdateResponse"];
                 };
             };
             /** @description Invalid request body */
