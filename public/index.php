@@ -1002,7 +1002,7 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         // order is silently skipped by a regroup that matches integers, and a
         // test now enforces the invariant). 1 = Family Relations, 2 = Tag Groups,
         // 3 = Tags, so this is 4 and the catalogue below it is 5.
-        'order' => 5,
+        'order' => 6,
         // Mirrors POST /api/v1/forms, gated forms:manage. Authoring a form is
         // organisational policy — deciding what everyone must declare — so this
         // entry is deliberately NOT visible to the far larger audience that only
@@ -1015,7 +1015,7 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'icon' => 'clipboard-list',
         'href' => '/admin/x/forms-catalog',
         'group' => 'documents',
-        'order' => 6,
+        'order' => 7,
         // Mirrors GET /api/v1/forms and /api/v1/form-submissions, both gated
         // forms:read — the approver's permission, not the author's.
         'requiredPermission' => \Whity\Core\RBAC\CorePermissions::FORMS_READ,
@@ -1319,7 +1319,7 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'href' => '/admin/document-sources',
         'icon' => 'notes',
         'group' => 'documents',
-        'order' => 4,
+        'order' => 5,
         // Editor M2: notes and wiki pages written in the block editor. Mirrors
         // GET /api/document-sources (DocumentSourcesApiHandler), gated on
         // documents:read; rows are filtered by DocumentAccessPolicy on top.
@@ -1331,7 +1331,7 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'href' => '/admin/document-sources/saved-blocks',
         'icon' => 'stack-2',
         'group' => 'documents',
-        'order' => 7,
+        'order' => 8,
         // Editor M7 (E.21-E.22): a person's own saved blocks and the workspace
         // library, to rename, delete, see where a synced block is used and
         // edit the original. Mirrors GET /api/saved-blocks, gated documents:read.
@@ -1345,10 +1345,9 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'group' => 'documents',
         // Group-local, a unique positive integer (#1007/#1010 — a fractional
         // order is silently skipped by a regroup that matches integers, and a
-        // test now enforces the invariant). 1 = Documents, 3 = Approval
-        // Gating, so this is 4 (2 was the old Document Designer, removed in
-        // editor M4c).
-        'order' => 2,
+        // test now enforces the invariant). 1 = Documents, 2 = Waiting
+        // for approval, so this is 3.
+        'order' => 3,
         // A31: the editor's templates and label sheets — who can see each and
         // why, Whity's starters to use a copy of, and the editor to open them
         // in. The editor is a full-screen screen in the `(editor)` route
@@ -1368,9 +1367,9 @@ $hookManager->listen('navigation.register', function ($data, $context) {
         'group' => 'documents',
         // Group-local, a unique positive integer (#1007/#1010 — a fractional
         // order is silently skipped by a regroup that matches integers, and a
-        // test now enforces the invariant). 1 = Document Library, 2 = Documents,
-        // 3 = Approval Gating, 4 = Templates & Blocks, so this is 5.
-        'order' => 3,
+        // test now enforces the invariant). 1 = Documents, 2 = Waiting for
+        // approval, 3 = Document templates, so this is 4.
+        'order' => 4,
         // The node-based flow editor (#1027): the reusable, branching designs a
         // document travels. A sibling of "Templates & Blocks" rather than a tab
         // on it, because the two answer different questions about different

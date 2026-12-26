@@ -122,10 +122,12 @@ final class LateAnswersRealEngineTest extends TestCase
         AddAnswerDaysToRouteSteps::down($db);
         AddAnswerDaysToRouteSteps::down($db);
         AddAnswerDaysToRouteSteps::up($db);
+        // One that stopped half way is run again, and marks the rest.
+        $this->flow->pdo->exec('UPDATE document_route_recipients SET late_told_at = NULL');
+        AddAnswerDaysToRouteSteps::up($db);
         self::assertSame(1, $this->lateOn('2026-12-08 09:00'));
         self::assertSame(0, $this->run_('2026-12-08 09:00'));
         $this->waitingSince('2026-12-03 08:00:00');
-        AddAnswerDaysToRouteSteps::up($db);
         self::assertSame(2, $this->run_('2026-12-09 09:00'), 'What came after it is told of.');
     }
 

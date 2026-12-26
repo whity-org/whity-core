@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Database\Migrations;
 
-use PDO;
 use Whity\Database\Database;
+use Whity\Database\Migration\Backfill;
 
 /**
  * How long somebody has to answer a step, and that they were told it is late
@@ -27,42 +27,23 @@ final class AddAnswerDaysToRouteSteps
     public static function up(Database $db): void
     {
         foreach (self::STEPS as $table) {
-            if (!self::hasColumn($db, $table, 'answer_days')) {
-                $db->getPdo()->exec("ALTER TABLE {$table} ADD COLUMN answer_days INTEGER NULL");
-            }
+            $db->exec("ALTER TABLE {$table} ADD COLUMN IF NOT EXISTS answer_days INTEGER NULL");
         }
-        if (!self::hasColumn($db, 'document_route_recipients', 'late_told_at')) {
-            $db->getPdo()->exec('ALTER TABLE document_route_recipients ADD COLUMN late_told_at TIMESTAMP NULL');
-            // @tenant-guard-ignore: every workspace's open items, once, when the column is made
-            $db->getPdo()->exec('UPDATE document_route_recipients SET late_told_at = CURRENT_TIMESTAMP WHERE closed_by_event_id IS NULL');
-        }
+        $db->exec('ALTER TABLE document_route_recipients ADD COLUMN IF NOT EXISTS late_told_at TIMESTAMP NULL');
+        // Every workspace's open items. A run that stopped half way carries on here.
+        Backfill::inBatches(
+            $db,
+            table: 'document_route_recipients',
+            set: 'late_told_at = CURRENT_TIMESTAMP',
+            where: 'closed_by_event_id IS NULL AND late_told_at IS NULL',
+        );
     }
 
     public static function down(Database $db): void
     {
-        if (self::hasColumn($db, 'document_route_recipients', 'late_told_at')) {
-            $db->getPdo()->exec('ALTER TABLE document_route_recipients DROP COLUMN late_told_at');
-        }
+        $db->exec('ALTER TABLE document_route_recipients DROP COLUMN IF EXISTS late_told_at');
         foreach (self::STEPS as $table) {
-            if (self::hasColumn($db, $table, 'answer_days')) {
-                $db->getPdo()->exec("ALTER TABLE {$table} DROP COLUMN answer_days");
-            }
+            $db->exec("ALTER TABLE {$table} DROP COLUMN IF EXISTS answer_days");
         }
-    }
-
-    private static function hasColumn(Database $db, string $table, string $column): bool
-    {
-        $pdo = $db->getPdo();
-        $stmt = $pdo->query($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql'
-            ? "SELECT 1 FROM information_schema.columns
-                WHERE table_schema = current_schema() AND table_name = '{$table}' AND column_name = '{$column}'"
-            : "SELECT 1 FROM pragma_table_info('{$table}') WHERE name = '{$column}'");
-        $found = $stmt !== false && $stmt->fetchColumn() !== false;
-        // Closed before any DDL: an open read cursor locks the table on SQLite.
-        if ($stmt !== false) {
-            $stmt->closeCursor();
-        }
-
-        return $found;
     }
 }
