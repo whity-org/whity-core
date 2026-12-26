@@ -211,6 +211,11 @@ final class UsersApiRbacTest extends TestCase
         );
     }
 
+    /**
+     * The permission lets the request through to the handler, which has its own
+     * rule: a workspace suspends people, and only whoever runs the installation
+     * switches off a whole account (WHIT-2091).
+     */
     public function testDeactivateAccountWithUsersWriteReachesHandler(): void
     {
         $target = $this->seedUserWithPermissions(1, []);
@@ -224,9 +229,10 @@ final class UsersApiRbacTest extends TestCase
             (string) json_encode(['accountStatus' => 'inactive'])
         ));
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(403, $response->getStatusCode());
+        $this->assertSame('whole_account', json_decode($response->getBody(), true)['reason'] ?? json_decode($response->getBody(), true)['details']['reason'] ?? null, $response->getBody());
         $this->assertSame(
-            'inactive',
+            'active',
             (string) $this->pdo->query("SELECT status FROM profiles WHERE id = {$target}")->fetchColumn()
         );
     }
