@@ -85,9 +85,9 @@ final class JobRepositoryRealEngineTest extends TestCase
         // The worker is gone: the database lets go by itself.
         unset($worker, $connection);
         $until = microtime(true) + 5;
-        do {
-            $stopped = $this->repo->stopAbandoned(300);
-        } while ($stopped === [] && microtime(true) < $until && usleep(50000) === null);
+        while (($stopped = $this->repo->stopAbandoned(300)) === [] && microtime(true) < $until) {
+            usleep(50000);
+        }
         self::assertSame([['id' => $id, 'name' => 'long']], $stopped);
         self::assertNull($this->repo->reserve(), 'nobody runs it by itself');
         self::assertTrue($this->repo->hold($id));
@@ -105,12 +105,16 @@ final class JobRepositoryRealEngineTest extends TestCase
         $worker = new JobRepository($connection);
         self::assertSame($id, $worker->reserve()['id'] ?? null);
         self::assertTrue($worker->hold($id));
-        $pid = (int) $connection->query('SELECT pg_backend_pid()')->fetchColumn();
+        $own = $connection->prepare('SELECT pg_backend_pid()');
+        $own->execute();
+        $pid = (int) $own->fetchColumn();
+        $living = $this->pdo->prepare('SELECT COUNT(*) FROM pg_stat_activity WHERE pid = :pid');
         $this->pdo->exec("SELECT pg_terminate_backend({$pid})");
         $until = microtime(true) + 5;
         do {
             usleep(50000);
-            $alive = (int) $this->pdo->query("SELECT COUNT(*) FROM pg_stat_activity WHERE pid = {$pid}")->fetchColumn();
+            $living->execute([':pid' => $pid]);
+            $alive = (int) $living->fetchColumn();
         } while ($alive > 0 && microtime(true) < $until);
         self::assertSame(0, $alive);
 
@@ -123,7 +127,8 @@ final class JobRepositoryRealEngineTest extends TestCase
         self::assertNull($this->repo->reserve(), 'nor afterwards: the operator decides');
         self::assertTrue((new StoppedJobs($this->pdo, static fn (): bool => true))->runAgain((string) $id, 1));
         $again = $this->repo->reserve();
-        self::assertSame([$id, 2], [$again['id'] ?? null, $again['attempts'] ?? null]);
+        self::assertNotNull($again);
+        self::assertSame([$id, 2], [$again['id'], $again['attempts']]);
         self::assertTrue($this->repo->hold($id));
         self::assertNull($this->repo->reserve(), 'once');
         self::assertTrue($this->repo->markCompleted($id, [], 2));

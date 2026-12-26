@@ -170,7 +170,9 @@ final class QueueWorkCommandRealEngineTest extends TestCase
         }
         self::assertSame(['first half', 'second half'], $steps);
         self::assertSame(1, $this->countJobs(), 'the next one waits, untouched');
-        self::assertSame('pending', $this->pdo->query('SELECT status FROM jobs')->fetchColumn());
+        $left = $this->pdo->prepare('SELECT status FROM jobs');
+        $left->execute();
+        self::assertSame('pending', $left->fetchColumn());
     }
 
     public function testEmptyQueueOnceReturnsImmediately(): void

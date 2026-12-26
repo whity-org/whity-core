@@ -48,13 +48,10 @@ final class QueueRoutingReliabilityRealEngineTest extends TestCase
 
         self::assertCount(2, $repo->stopAbandoned(300));
 
-        $stmt = $this->pdo->prepare('SELECT status FROM jobs WHERE id = :id');
-        $stmt->execute([':id' => $exhaustedId]);
+        $stmt = $this->pdo->prepare('SELECT status FROM jobs WHERE id IN (:one, :two)');
+        $stmt->execute([':one' => $exhaustedId, ':two' => $retriableId]);
         // Neither is queued again: a job that takes its worker down can't do it in a loop (#2574, WHIT-2033).
-        self::assertSame('stopped', $stmt->fetchColumn());
-
-        $stmt->execute([':id' => $retriableId]);
-        self::assertSame('stopped', $stmt->fetchColumn());
+        self::assertSame(['stopped', 'stopped'], $stmt->fetchAll(PDO::FETCH_COLUMN));
     }
 
     public function testDomainEventStoreReclaimExpiredDeadLettersExhaustedPoisonPills(): void

@@ -1576,7 +1576,9 @@ final class RouteFinaliseRealEngineTest extends TestCase
 
         $db->resetSessionState();
         self::assertTrue($this->finalisations->hold(7));
-        self::assertSame('1', (string) $db->getPdo()->query('SELECT 1')->fetchColumn(), 'the same connection goes on');
+        $still = $db->getPdo()->prepare('SELECT 1');
+        $still->execute();
+        self::assertSame('1', (string) $still->fetchColumn(), 'the same connection goes on');
         $this->finalisations->letGo(7);
         $db->disconnect();
     }
