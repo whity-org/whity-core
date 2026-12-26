@@ -45,8 +45,9 @@ final class MemberDeparture
         }
         $this->endKeys($tenantId, $profileId);
         $this->endGrants($tenantId, $profileId);
-        // Before the memberships go: somebody accepting in this moment either
-        // finds the invitation withdrawn, or is in already and goes with the rest.
+        // Before the memberships go, because accepting takes the invitation first
+        // too: somebody accepting in this moment either finds it withdrawn, or is
+        // in already and goes with the rest, and neither waits for the other for ever.
         (new InvitationService($this->db, new ProfileProvisioner($this->db)))->revokeWaitingFor($profileId, $tenantId);
 
         return $conversations;
