@@ -157217,6 +157217,16 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
                     "422": {
                         "description": "Validation failed (unknown key or invalid value)",
                         "content": {
@@ -157911,6 +157921,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -249119,6 +249139,17 @@
                             "type": "string",
                             "nullable": true
                         }
+                    },
+                    "confirm": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Keys whose warning (409 confirm_needed) the person read and confirmed."
+                    },
+                    "override_unanswered": {
+                        "type": "boolean",
+                        "description": "Platform operator only: save although the plugin could not check the change. Never overrides a refusal."
                     }
                 },
                 "required": [

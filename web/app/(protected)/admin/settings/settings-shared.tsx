@@ -22,6 +22,7 @@ import * as React from 'react';
 import type { components } from '@whity/api-client';
 import type { useToast } from '@/lib/toast-context';
 import { Badge } from '@whity/ui/badge';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { Input } from '@/components/ui/input';
 import { EasyModeStartControl } from './easy-mode-start-control';
 import { FieldSelect } from '@/components/field-select';
@@ -1206,6 +1207,61 @@ export function fieldErrorsFrom(error: unknown): Record<string, string> {
  * Extract a human-friendly message from a failed client call. Prefers per-field
  * `details` messages, then the top-level `error` string, then the fallback.
  */
+/** A plugin's warning about one of its own settings, which the person confirms before it is saved (WHIT-2114). */
+export interface SettingWarning {
+  key: string;
+  message: string;
+}
+
+/** The warnings a 409 asks the person to confirm, or null when the answer is not that. */
+export function confirmNeededFrom(error: unknown): SettingWarning[] | null {
+  if (!error || typeof error !== 'object' || !('confirm_needed' in error)) {
+    return null;
+  }
+  const list = (error as { confirm_needed?: unknown }).confirm_needed;
+  if (!Array.isArray(list)) {
+    return null;
+  }
+  const warnings = list.filter(
+    (w): w is SettingWarning =>
+      !!w && typeof w === 'object' && typeof (w as SettingWarning).key === 'string' && typeof (w as SettingWarning).message === 'string'
+  );
+  return warnings.length > 0 ? warnings : null;
+}
+
+/** Shows a plugin's warnings in its own words; saving again with them confirmed is the caller's. */
+export function ConfirmSettingChange({
+  warnings,
+  onConfirm,
+  onCancel,
+}: {
+  warnings: SettingWarning[] | null;
+  onConfirm: (keys: string[]) => void | Promise<void>;
+  onCancel: () => void;
+}) {
+  const t = useTranslation('admin');
+  return (
+    <ConfirmAction
+      open={warnings !== null}
+      onOpenChange={(open) => {
+        if (!open) onCancel();
+      }}
+      title={t('settings.confirmChange.title', 'Save this change?')}
+      description={
+        <span className="flex flex-col gap-2" data-testid="setting-warnings">
+          {(warnings ?? []).map((w) => (
+            <span key={w.key}>{w.message}</span>
+          ))}
+        </span>
+      }
+      confirmLabel={t('settings.confirmChange.confirm', 'Save the change')}
+      cancelLabel={t('settings.confirmChange.cancel', 'Cancel')}
+      variant="default"
+      onConfirm={() => onConfirm((warnings ?? []).map((w) => w.key))}
+    />
+  );
+}
+
 export function errorMessage(error: unknown, fallback: string): string {
   if (error && typeof error === 'object') {
     if ('details' in error) {
