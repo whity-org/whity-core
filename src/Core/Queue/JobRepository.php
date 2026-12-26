@@ -389,7 +389,7 @@ final class JobRepository
     public function releaseStopped(int $tenantId, string $key, int $quietSeconds): bool
     {
         $stmt = $this->pdo->prepare(
-            "UPDATE jobs SET idempotency_key = NULL, status = 'dead', reserved_at = NULL
+            "UPDATE jobs SET idempotency_key = NULL, status = 'dead', reserved_at = NULL, result = '{\"settled\":\"queued_again\"}'
               WHERE tenant_id = :tenant_id AND idempotency_key = :key AND status IN ('dead', 'stopped') AND updated_at <= :cutoff"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':key' => $key, ':cutoff' => date('Y-m-d H:i:s', time() - max(0, $quietSeconds))]);
@@ -420,19 +420,27 @@ final class JobRepository
     /**
      * Put back a job this worker took and couldn't {@see hold()}. It never ran
      * here, so the try that {@see reserve()} counted is given back: a job must
-     * not end dead only because another worker is still on it.
+     * not end dead only because another worker is still on it. With `$youngerThan`
+     * only a job queued less than so many seconds ago.
      */
-    public function giveBack(int $id, int $attempt, int $seconds): bool
+    public function giveBack(int $id, int $attempt, int $seconds, ?int $youngerThan = null): bool
     {
         // @tenant-guard-ignore: worker puts back a job it never started, by id (system infra; cross-tenant queue).
         $stmt = $this->pdo->prepare(
             "UPDATE jobs
                 SET status = 'pending', reserved_at = NULL, attempts = attempts - 1, available_at = :available_at, updated_at = NOW()
-              WHERE id = :id" . self::stillMine($attempt)
+              WHERE id = :id" . self::stillMine($attempt) . ($youngerThan === null ? '' : ' AND created_at > :since')
         );
-        $stmt->execute([':available_at' => date('Y-m-d H:i:s', time() + max(0, $seconds)), ':id' => $id]);
+        $stmt->execute([':available_at' => date('Y-m-d H:i:s', time() + max(0, $seconds)), ':id' => $id] + ($youngerThan === null ? [] : [':since' => date('Y-m-d H:i:s', time() - $youngerThan)]));
 
         return $stmt->rowCount() > 0;
+    }
+
+    /** A later run did what the earlier ones of this kind could not: the operator needn't hear of those ({@see StoppedJobs}). */
+    public function recovered(int $tenantId, string $name): void
+    {
+        $this->pdo->prepare("UPDATE jobs SET result = :result, updated_at = NOW() WHERE tenant_id = :tenant_id AND name = :name AND status = 'dead' AND result IS NULL")
+            ->execute([':result' => self::encode(['settled' => 'later_run']), ':tenant_id' => $tenantId, ':name' => $name]);
     }
 
     public function letGo(int $id): void

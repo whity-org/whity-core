@@ -105,9 +105,13 @@ export function useInboxItemText(): (item: { title: string; subtitle: string | n
             title: t('inbox.item.connectionSignIn', 'Sign in again: {name}', { name: part('name') }),
             subtitle: t('inbox.item.connectionSignInWhy', 'It stopped syncing until someone signs in again'),
           };
+        case 'job_failed':
         case 'job_stopped':
           return {
-            title: t('inbox.item.jobStopped', 'Stopped before it finished: {name}', { name: named() }),
+            title:
+              meta.text === 'job_failed'
+                ? t('inbox.item.jobFailed', 'Failed each time: {name}', { name: named() })
+                : t('inbox.item.jobStopped', 'Stopped before it finished: {name}', { name: named() }),
             subtitle:
               meta.times === 1
                 ? t('inbox.item.jobStoppedIn', 'In {workspace}', { workspace: part('workspace') })

@@ -1488,7 +1488,10 @@ obligations that bite hardest:
   whoever runs the installation chooses Run again, and then your handler gets
   the same payload a second time.
 - **Signal failure by throwing.** A return value is the job's result; an
-  exception is a retry (then a dead-letter).
+  exception is a retry. The last try comes at least five minutes after the one
+  before it. When that fails too, whoever runs the installation sees it in their
+  Inbox and under System statistics, with Run again and Leave it. The message of
+  your exception isn't shown there; it is in the worker's log.
 
 The host restores the enqueuing tenant's `TenantContext` before calling, so
 scope your queries to it — and note that the tenant-isolation conformance kit

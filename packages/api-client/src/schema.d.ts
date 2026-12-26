@@ -46655,6 +46655,8 @@ export interface components {
             times: number;
             /** @description When the last one started. */
             started_at: string | null;
+            /** @description True when it failed on every try, false when it was cut off. */
+            failed: boolean;
             /** @description Whether it may run again. */
             can_run: boolean;
         };

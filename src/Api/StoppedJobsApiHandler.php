@@ -19,7 +19,7 @@ use Whity\Core\Tenant\Deletion\WorkspacePurgeJob;
 use Whity\Core\Tenant\TenantContext;
 
 /**
- * Jobs that were cut off, for the operator (WHIT-2033):
+ * Jobs that were cut off (WHIT-2033) or failed on every try (WHIT-2143), for the operator:
  *
  *   GET    /api/platform/stopped-jobs              one line for each workspace and kind of job
  *   POST   /api/platform/stopped-jobs/{id}/run     run them again
@@ -52,6 +52,7 @@ final class StoppedJobsApiHandler
             'workspace' => $job['workspace'],
             'times' => $job['times'],
             'started_at' => $job['started_at'] === null ? null : self::iso($job['started_at']),
+            'failed' => $job['failed'],
             'can_run' => $job['can_run'],
         ] + $this->words($job['name']), $this->stopped->list())]);
     }

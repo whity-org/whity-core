@@ -230,6 +230,16 @@ final class StoppedJobWords
         return (self::JOBS[$name][2] ?? null) === self::NOTHING;
     }
 
+    /**
+     * Kinds whose next run makes up for a failed one, or shows that the trouble is
+     * over: a failure is shown until one succeeds, not for ever (WHIT-2143). A
+     * notification that failed keeps its own record.
+     */
+    public static function recovers(string $name): bool
+    {
+        return self::sendsNothing($name) || $name === 'core.notifications.deliver';
+    }
+
     public static function knows(string $name): bool
     {
         return isset(self::JOBS[$name]);

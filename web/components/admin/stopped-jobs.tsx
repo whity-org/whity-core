@@ -11,7 +11,7 @@ import { useToast } from '@/lib/toast-context';
 type StoppedJob = components['schemas']['StoppedJob'];
 
 /**
- * Background jobs that were cut off, for the operator (WHIT-2033): what each
+ * Background jobs that were cut off (WHIT-2033) or failed on every try (WHIT-2143), for the operator: what each
  * is, what it may have done, and whether to run it again. Nothing at all when
  * there is none, or for somebody who may not read it.
  */
@@ -67,10 +67,10 @@ export function StoppedJobs() {
   return (
     <section aria-labelledby="stopped-jobs" className="space-y-3">
       <h2 id="stopped-jobs" className="text-lg font-semibold">
-        {t('stoppedJobs.title', 'Stopped before they finished')}
+        {t('stoppedJobs.title', 'Jobs that didn’t finish')}
       </h2>
       <p className="text-sm text-muted-foreground">
-        {t('stoppedJobs.note', 'The server stopped in the middle of these jobs. They don’t run again by themselves, so that nothing is sent or paid twice.')}
+        {t('stoppedJobs.note', 'These jobs in the background were cut off, or failed each time they were tried. They don’t run again by themselves, so that nothing is sent or paid twice.')}
       </p>
       <ul className="divide-y divide-border rounded-lg border border-border" data-testid="stopped-jobs">
         {jobs.map((job) => (
@@ -80,7 +80,7 @@ export function StoppedJobs() {
                 {job.label[language]}
               </p>
               <p className="text-muted-foreground">
-                <bdi>{job.workspace}</bdi>
+                <bdi>{job.workspace}</bdi> · {job.failed ? t('stoppedJobs.failedEachTime', 'failed each time') : t('stoppedJobs.cutOff', 'cut off')}
                 {started(job) !== null && <> · {t('stoppedJobs.started', 'started {when}', { when: started(job) ?? '' })}</>}
                 {job.times > 1 && <> · {t('stoppedJobs.times', '{times} times', { times: String(job.times) })}</>}
               </p>

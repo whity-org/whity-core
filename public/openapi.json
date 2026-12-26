@@ -251371,6 +251371,10 @@
                         "nullable": true,
                         "description": "When the last one started."
                     },
+                    "failed": {
+                        "type": "boolean",
+                        "description": "True when it failed on every try, false when it was cut off."
+                    },
                     "can_run": {
                         "type": "boolean",
                         "description": "Whether it may run again."
@@ -251383,6 +251387,7 @@
                     "workspace",
                     "times",
                     "started_at",
+                    "failed",
                     "can_run"
                 ]
             },

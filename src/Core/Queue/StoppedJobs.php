@@ -11,12 +11,13 @@ use Whity\Core\Settings\SettingsService;
 use Whity\Core\Tenant\Export\WorkspaceExportJob;
 
 /**
- * Jobs that were cut off, for the operator (WHIT-2033): over all workspaces,
- * one line for each workspace and kind of job however often it happened. The
+ * Jobs that were cut off (WHIT-2033) or failed on every try (WHIT-2143), for the
+ * operator: over all workspaces, one line for each workspace and kind of job
+ * however often it happened. A dead job is settled once it has a `result`. The
  * operator runs them again or leaves them; nobody else. The kinds that are safe
  * to run twice went again by themselves ({@see StoppedJobWords::AGAIN}).
  *
- * @phpstan-type Stopped array{id: int, name: string, workspace: string, times: int, started_at: ?string, stopped_at: string, can_run: bool}
+ * @phpstan-type Stopped array{id: int, name: string, workspace: string, times: int, started_at: ?string, stopped_at: string, failed: bool, can_run: bool}
  */
 final class StoppedJobs
 {
@@ -27,6 +28,9 @@ final class StoppedJobs
     private const NOT_AGAIN = [WorkspaceExportJob::NAME];
 
     private const MOST = 100;
+
+    /** Older failures are history: running them again now would surprise people. */
+    private const FAILED_DAYS = 14;
 
     /** @param \Closure(string): bool $known whether something still runs jobs of this name */
     public function __construct(
@@ -41,13 +45,13 @@ final class StoppedJobs
     {
         // @tenant-guard-ignore: the operator's list over all workspaces; the callers check the system workspace.
         $stmt = $this->db->prepare(
-            "SELECT MAX(j.id) AS id, j.name, t.name AS workspace, COUNT(*) AS times, MAX(j.reserved_at) AS started_at, MAX(j.updated_at) AS stopped_at
+            "SELECT MAX(j.id) AS id, j.name, t.name AS workspace, j.status, COUNT(*) AS times, MAX(j.reserved_at) AS started_at, MAX(j.updated_at) AS stopped_at
                FROM jobs j JOIN tenants t ON t.id = j.tenant_id
-              WHERE j.status = 'stopped' AND j.name <> :itself
-              GROUP BY j.tenant_id, t.name, j.name
+              WHERE (j.status = 'stopped' OR (j.status = 'dead' AND j.result IS NULL AND j.updated_at > :since)) AND j.name <> :itself
+              GROUP BY j.tenant_id, t.name, j.name, j.status
               ORDER BY MAX(j.updated_at) DESC, MAX(j.id) DESC LIMIT " . self::MOST
         );
-        $stmt->execute([':itself' => self::BY_ITSELF[0]]);
+        $stmt->execute([':itself' => self::BY_ITSELF[0], ':since' => self::since()]);
 
         return array_map(fn (array $r): array => [
             'id' => (int) $r['id'],
@@ -56,6 +60,7 @@ final class StoppedJobs
             'times' => (int) $r['times'],
             'started_at' => is_string($r['started_at']) ? $r['started_at'] : null,
             'stopped_at' => (string) $r['stopped_at'],
+            'failed' => $r['status'] === 'dead',
             'can_run' => $this->canRun((string) $r['name']),
         ], array_values($stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
@@ -73,7 +78,12 @@ final class StoppedJobs
     /** Leave them: they never run, and the line goes. */
     public function leave(int $id, int $actor): bool
     {
-        return $this->settle($id, $actor, 'job.left', "status = 'dead', reserved_at = NULL", false);
+        return $this->settle($id, $actor, 'job.left', "status = 'dead', reserved_at = NULL, result = '{\"settled\":\"left\"}'", false);
+    }
+
+    private static function since(): string
+    {
+        return date('Y-m-d H:i:s', time() - self::FAILED_DAYS * 86400);
     }
 
     private function canRun(string $name): bool
@@ -85,14 +95,14 @@ final class StoppedJobs
     private function settle(int $id, int $actor, string $action, string $set, bool $run): bool
     {
         // @tenant-guard-ignore: the operator settles a line of any workspace; the callers check the system workspace.
-        $stmt = $this->db->prepare("SELECT tenant_id, name FROM jobs WHERE id = :id AND status = 'stopped'");
-        $stmt->execute([':id' => $id]);
+        $stmt = $this->db->prepare("SELECT tenant_id, name, status FROM jobs WHERE id = :id AND (status = 'stopped' OR (status = 'dead' AND result IS NULL AND updated_at > :since))");
+        $stmt->execute([':id' => $id, ':since' => self::since()]);
         $job = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($job) || in_array($job['name'], self::BY_ITSELF, true) || ($run && !$this->canRun((string) $job['name']))) {
             return false;
         }
-        $change = $this->db->prepare("UPDATE jobs SET {$set}, updated_at = NOW() WHERE tenant_id = :tid AND name = :name AND id <= :id AND status = 'stopped'");
-        $change->execute([':tid' => $job['tenant_id'], ':name' => $job['name'], ':id' => $id]);
+        $change = $this->db->prepare("UPDATE jobs SET {$set}, updated_at = NOW() WHERE tenant_id = :tid AND name = :name AND id <= :id AND status = :status AND result IS NULL AND (status = 'stopped' OR updated_at > :since)");
+        $change->execute([':tid' => $job['tenant_id'], ':name' => $job['name'], ':id' => $id, ':status' => $job['status'], ':since' => self::since()]);
         if ($change->rowCount() === 0) {
             return false; // Somebody else was first.
         }

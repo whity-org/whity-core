@@ -28,6 +28,12 @@ use Whity\Core\Tenant\TenantContext;
  */
 final class JobRunner
 {
+    private const LAST_WAIT = 300;
+
+    /** A worker starts again at least every hour, so within two hours one has read the apps anew. */
+    private const UNKNOWN_WAIT = 300;
+    private const UNKNOWN_FOR = 7200;
+
     private JobRepository $repo;
     private JobRegistry $registry;
     private LoggerInterface $logger;
@@ -115,6 +121,13 @@ final class JobRunner
         $handler = $this->registry->get($name);
 
         if ($handler === null) {
+            // An app installed since this worker started, or a job of a newer version while an update is
+            // under way: the next worker knows it, so the job waits and no try is lost (WHIT-2143).
+            if ($this->repo->giveBack($id, $attempt, self::UNKNOWN_WAIT, self::UNKNOWN_FOR)) {
+                $this->logger->warning('This worker does not know the job yet; it waits', ['job' => $name, 'id' => $id]);
+
+                return;
+            }
             $this->logger->error('No handler registered for job', ['job' => $name, 'id' => $id]);
             $this->repo->deadLetter($id, 'No handler registered for job: ' . $name, $attempt);
 
@@ -148,6 +161,9 @@ final class JobRunner
         try {
             $result = $handler->handle($payload);
             $noted = $this->repo->markCompleted($id, $result, $attempt);
+            if ($noted && StoppedJobWords::recovers($name)) {
+                $this->repo->recovered((int) $job['tenant_id'], $name);
+            }
         } catch (\Throwable $e) {
             // #2575: if the handler opened a transaction that aborted (25P02),
             // roll it back before recording retry/dead-letter so PostgreSQL
@@ -159,7 +175,7 @@ final class JobRunner
             if ($attempt >= (int) $job['max_attempts']) {
                 $noted = $this->repo->deadLetter($id, $e->getMessage(), $attempt);
             } else {
-                $noted = $this->repo->retry($id, self::backoffSeconds($attempt), $e->getMessage(), $attempt);
+                $noted = $this->repo->retry($id, self::waitBeforeNext($attempt, (int) $job['max_attempts']), $e->getMessage(), $attempt);
             }
         } finally {
             // Never leak per-job IN-MEMORY state into the next job
@@ -172,6 +188,16 @@ final class JobRunner
         if (!$noted) {
             $this->logger->warning('Job outcome not noted: the job was no longer this worker\'s', ['job' => $name, 'id' => $id]);
         }
+    }
+
+    /**
+     * As {@see backoffSeconds()}, but the last try comes five minutes later at the
+     * earliest: with three tries they would all be over in six seconds, and a mail
+     * server that restarts would lose the message for good (WHIT-2143).
+     */
+    private static function waitBeforeNext(int $attempt, int $maxAttempts): int
+    {
+        return max(self::backoffSeconds($attempt), $attempt + 1 >= $maxAttempts ? self::LAST_WAIT : 0);
     }
 
     /**

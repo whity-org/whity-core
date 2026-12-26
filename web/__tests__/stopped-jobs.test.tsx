@@ -18,6 +18,7 @@ const job = (id: number, more: object = {}) => ({
   workspace: 'Example Bakery',
   times: 1,
   started_at: '2026-12-25T20:00:00Z',
+  failed: false,
   can_run: true,
   ...more,
 });
@@ -43,6 +44,15 @@ describe('StoppedJobs (WHIT-2033)', () => {
     fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent === 'Run again') as HTMLElement);
     await waitFor(() => expect(container).toBeEmptyDOMElement());
     expect(mockApiClient.mock.calls[1][0]).toContain('/platform/stopped-jobs/7/run');
+  });
+
+  it('tells a job that failed each time from one that was cut off', async () => {
+    mockApiClient.mockResolvedValue(answer({ data: [job(7), job(9, { failed: true, started_at: null })] }));
+    render(<StoppedJobs />);
+
+    expect(await screen.findByText(/cut off$|cut off ·/)).toBeInTheDocument();
+    expect(screen.getByText(/failed each time$/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Run again' })).toHaveLength(2);
   });
 
   it('leaves one, and offers no second run where that is not safe', async () => {

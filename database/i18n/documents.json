@@ -1115,6 +1115,7 @@
         "inbox.item.customerAcceptedQuote": "The customer accepted the quote",
         "inbox.item.heldLine": "A reply to check before it is sent",
         "inbox.item.hoursMoved": "{count} finished projects took about {hours} hours, not {usual}",
+        "inbox.item.jobFailed": "Failed each time: {name}",
         "inbox.item.jobStopped": "Stopped before it finished: {name}",
         "inbox.item.jobStoppedIn": "In {workspace}",
         "inbox.item.jobStoppedTimes": "In {workspace}, {times} times",

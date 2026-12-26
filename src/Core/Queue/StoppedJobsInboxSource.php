@@ -10,7 +10,7 @@ use Whity\Sdk\Inbox\InboxItem;
 use Whity\Sdk\Inbox\InboxSource;
 
 /**
- * Jobs that were cut off, in the Waiting for me of the operator (WHIT-2033).
+ * Jobs that were cut off or failed on every try, in the Waiting for me of the operator (WHIT-2033).
  * One line for each workspace and kind of job: the same one again adds to it.
  */
 final class StoppedJobsInboxSource implements InboxSource
@@ -49,13 +49,13 @@ final class StoppedJobsInboxSource implements InboxSource
 
             return new InboxItem(
                 id: (string) $job['id'],
-                title: 'Stopped before it finished: ' . $label['en'],
+                title: ($job['failed'] ? 'Failed each time: ' : 'Stopped before it finished: ') . $label['en'],
                 subtitle: $job['workspace'],
                 timestamp: $job['stopped_at'],
                 status: 'waiting',
                 resourceType: 'job',
                 resourceId: (string) $job['id'],
-                meta: ['text' => 'job_stopped', 'names' => $label, 'workspace' => $job['workspace'], 'times' => $job['times'], 'url' => '/admin/stats'],
+                meta: ['text' => $job['failed'] ? 'job_failed' : 'job_stopped', 'names' => $label, 'workspace' => $job['workspace'], 'times' => $job['times'], 'url' => '/admin/stats'],
             );
         }, $this->stopped->list());
     }

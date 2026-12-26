@@ -1116,6 +1116,7 @@
         "inbox.item.customerAcceptedQuote": "قبل العميل عرض السعر",
         "inbox.item.heldLine": "ردّ يحتاج إلى مراجعتك قبل إرساله",
         "inbox.item.hoursMoved": "المشاريع المنتهية: {count}. الساعات الفعلية نحو {hours}، والمعتادة {usual}",
+        "inbox.item.jobFailed": "فشلت في كل محاولة: {name}",
         "inbox.item.jobStopped": "توقفت قبل أن تكتمل: {name}",
         "inbox.item.jobStoppedIn": "في {workspace}",
         "inbox.item.jobStoppedTimes": "في {workspace}، {times} مرات",

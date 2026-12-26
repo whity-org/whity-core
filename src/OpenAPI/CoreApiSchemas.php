@@ -14768,8 +14768,9 @@ final class CoreApiSchemas
                 'workspace' => self::str(),
                 'times' => self::int() + ['description' => 'How many of this kind stopped in this workspace.'],
                 'started_at' => self::str(true) + ['description' => 'When the last one started.'],
+                'failed' => self::bool() + ['description' => 'True when it failed on every try, false when it was cut off.'],
                 'can_run' => self::bool() + ['description' => 'Whether it may run again.'],
-            ], ['id', 'label', 'done', 'workspace', 'times', 'started_at', 'can_run']),
+            ], ['id', 'label', 'done', 'workspace', 'times', 'started_at', 'failed', 'can_run']),
             'StoppedJobsResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/StoppedJob']],
             ], ['data']),

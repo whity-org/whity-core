@@ -41,6 +41,7 @@ final class StoppedJobsRealEngineTest extends TestCase
     /** @var list<string> */
     private array $ran = [];
     private bool $storageWrong = false;
+    private bool $broken = false;
 
     protected function setUp(): void
     {
@@ -49,9 +50,12 @@ final class StoppedJobsRealEngineTest extends TestCase
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'bakery'), (2, 'Example Garage', 'garage')");
         $this->repo = new JobRepository($this->pdo);
         $this->registry = new JobRegistry();
-        foreach ([self::EMAIL, 'core.goals.daily', WorkspacePurgeJob::NAME] as $name) {
+        foreach ([self::EMAIL, 'core.goals.daily', 'core.errors.prune', WorkspacePurgeJob::NAME] as $name) {
             $this->registry->register($name, new class (function () use ($name): void {
                 $this->ran[] = $name;
+                if ($this->broken) {
+                    throw new \RuntimeException('no answer from amira@example.com');
+                }
             }) implements JobInterface {
                 public function __construct(private readonly \Closure $ran)
                 {
@@ -103,7 +107,7 @@ final class StoppedJobsRealEngineTest extends TestCase
         self::assertSame(['job.run_again'], $this->audited());
     }
 
-    /** An update cuts off a clean-up: it runs again after a pause, and the operator never sees it. */
+    /** An update cuts off a clean-up: it runs again after a pause, and the operator sees it only when all tries were cut off. */
     public function testAHarmlessKindRunsAgainByItselfUpToItsTries(): void
     {
         $id = (int) $this->repo->enqueue(1, 'core.errors.prune', []);
@@ -121,7 +125,65 @@ final class StoppedJobsRealEngineTest extends TestCase
         $this->pdo->exec("UPDATE jobs SET reserved_at = '2026-12-25 20:00:00' WHERE id = {$id}");
         self::assertSame([], $this->repo->stopAbandoned(300));
         self::assertSame('dead', $this->repo->find(1, $id)['status'] ?? null, 'the third time it gives up');
+        self::assertSame(['Clean-up of old errors'], array_map(static fn (array $l): string => $l['label']['en'], $this->lines()));
+        $this->repo->enqueue(1, 'core.errors.prune', []);
+        $this->work();
+        self::assertSame([], $this->lines(), 'a later run worked, so there is nothing left to decide');
+    }
+
+    /** WHIT-2143: the mail server is away for all three tries. Until now only a line in the log said so. */
+    public function testAJobThatFailsOnEveryTryIsShownAndRunsAgainWhenTheOperatorSaysSo(): void
+    {
+        $this->broken = true;
+        $id = $this->failed(1, self::EMAIL);
+        $line = $this->lines()[0];
+        self::assertSame([$id, 'Example Bakery', 1, true, true], [$line['id'], $line['workspace'], $line['times'], $line['failed'], $line['can_run']]);
+        $inbox = (new StoppedJobsInboxSource($this->stopped, static fn (): bool => true))->list(0, self::OPERATOR, true, 10, 0)[0];
+        self::assertSame(['job_failed', 'Failed each time: Email about documents that wait'], [$inbox->meta['text'], $inbox->title]);
+        self::assertStringNotContainsString('amira', (string) json_encode([$line, $inbox->meta]), 'the error can name a person');
+        // The same kind that was cut off is a line of its own, and settling one leaves the other.
+        $cutOff = $this->cutOff(1, self::EMAIL, 'b');
+        self::assertCount(2, $this->lines());
+        self::assertSame(200, $this->as('leave', $cutOff)->getStatusCode());
+        self::assertSame([$id], array_column($this->lines(), 'id'), 'what was left is not a failure');
+
+        $this->broken = false;
+        $this->ran = [];
+        self::assertSame(200, $this->as('run', $id)->getStatusCode());
+        self::assertSame(409, $this->as('run', $id)->getStatusCode());
+        $this->work();
+        self::assertSame([self::EMAIL], $this->ran);
         self::assertSame([], $this->lines());
+        self::assertSame(['job.left', 'job.run_again'], $this->audited());
+    }
+
+    public function testLeavingAFailedJobEndsItAndAnOldFailureIsHistory(): void
+    {
+        $this->broken = true;
+        $id = $this->failed(1, self::EMAIL);
+        self::assertSame(200, $this->as('leave', $id)->getStatusCode());
+        self::assertSame([], $this->lines());
+        self::assertSame(409, $this->as('run', $id)->getStatusCode());
+        $old = $this->failed(1, self::EMAIL);
+        $this->pdo->exec("UPDATE jobs SET updated_at = '" . date('Y-m-d H:i:s', time() - 15 * 86400) . "' WHERE id = {$old}");
+        self::assertSame([], $this->lines());
+        self::assertSame(409, $this->as('run', $old)->getStatusCode());
+    }
+
+    /** An app installed since the worker started: its job waits for the next worker, and only then counts as failed. */
+    public function testAJobThisWorkerDoesNotKnowWaitsForTheNextOne(): void
+    {
+        $id = (int) $this->repo->enqueue(1, 'newapp:send', []);
+        $this->work();
+        $job = $this->repo->find(1, $id);
+        self::assertSame(['pending', 0], [$job['status'] ?? null, $job['attempts'] ?? null], 'no try is lost');
+        self::assertEqualsWithDelta(time() + 300, strtotime((string) ($job['available_at'] ?? '')), 5);
+        self::assertSame([], $this->lines());
+
+        $this->pdo->exec("UPDATE jobs SET available_at = '2026-12-25 20:00:00', created_at = '" . date('Y-m-d H:i:s', time() - 7300) . "' WHERE id = {$id}");
+        $this->work();
+        self::assertSame('dead', $this->repo->find(1, $id)['status'] ?? null);
+        self::assertSame([true, false], [$this->lines()[0]['failed'], $this->lines()[0]['can_run']]);
     }
 
     /** One that somebody waits for doesn't vanish when it keeps being cut off. */
@@ -224,6 +286,19 @@ final class StoppedJobsRealEngineTest extends TestCase
         $names = array_keys((new \ReflectionProperty($registry, 'handlers'))->getValue($registry));
         self::assertGreaterThan(40, count($names));
         self::assertSame([], array_values(array_filter($names, static fn (int|string $name): bool => !StoppedJobWords::knows((string) $name))));
+    }
+
+    /** Fails on all three tries. */
+    private function failed(int $tenantId, string $name): int
+    {
+        $id = (int) $this->repo->enqueue($tenantId, $name, []);
+        for ($try = 0; $try < 3; $try++) {
+            $this->pdo->exec("UPDATE jobs SET available_at = '2026-12-25 20:00:00' WHERE id = {$id}");
+            $this->work();
+        }
+        self::assertSame('dead', $this->repo->find($tenantId, $id)['status'] ?? null);
+
+        return $id;
     }
 
     private function cutOff(int $tenantId, string $name, string $key): int
