@@ -77,7 +77,7 @@ final class ActiveMemberFilter
      *
      * `status = 'active'` — a suspended or merely invited member is not part of
      * the organisation for the purpose of receiving work or of being counted in
-     * a group. That is the same predicate core's own resolvers apply, and having
+     * a group, nor is one whose account is switched off. That is the same predicate core's own resolvers apply, and having
      * it here as well is not redundancy: a plugin's resolver applies whatever it
      * likes, and this is the line that holds regardless.
      *
@@ -114,6 +114,7 @@ final class ActiveMemberFilter
             "SELECT DISTINCT profile_id FROM memberships
               WHERE tenant_id = :tenant_id
                 AND status = 'active'
+                AND EXISTS (SELECT 1 FROM profiles p WHERE p.id = memberships.profile_id AND p.status <> 'inactive')
                 AND profile_id IN (" . implode(', ', $placeholders) . ')'
         );
         $stmt->execute($params);

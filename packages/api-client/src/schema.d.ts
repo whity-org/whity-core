@@ -6302,6 +6302,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connections/products/{id}/unsure/{record}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an unsure record again
+         * @description After a person looked and the other product doesn't have it. If it does, it is there twice afterwards.
+         */
+        post: operations["post_api_v1_connections_products_id_unsure_record_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connections/webhooks": {
         parameters: {
             query?: never;
@@ -20887,7 +20907,7 @@ export interface paths {
         };
         /**
          * Frames waiting for the caller
-         * @description After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`.
+         * @description After `seq`, oldest first, at most 100. With `wait`, holds up to that many seconds (at most 25) for a frame. `next` is the highest seq returned, or `after`. Only a few callers wait at once, each person with one computer and one phone. One that finds no place gets an empty answer at once, or 429, and asks again after `Retry-After`; frames that are already there always come at once.
          */
         get: operations["get_api_v1_remote_frames"];
         put?: never;
@@ -30299,6 +30319,8 @@ export interface components {
                 id?: number;
                 display_name?: string;
             } | null;
+            /** @description The address was changed while the contact had quotes, orders or bills. It opens nothing in the customer area until somebody who may read them all confirms it. */
+            link_waits?: boolean;
             /**
              * @description A person or a company (WHIT-1451).
              * @enum {string}
@@ -30453,8 +30475,10 @@ export interface components {
             is_customer?: boolean;
             /** @description The workspace buys from them. A contact can be both. */
             is_supplier?: boolean;
-            /** @description Link to a person in the workspace; null unlinks. */
+            /** @description Link to a person in the workspace; null unlinks. For a contact with quotes, orders or bills, and for yourself, you need to be allowed to read them all. */
             profile_id?: number | null;
+            /** @description True confirms a changed address that waits (`link_waits`). You need to be allowed to read the contact's quotes, orders, proposals and bills. */
+            link_confirmed?: boolean;
             /** @description `person` or `company`. A new contact is a person unless you say so. (`customer` and `supplier` are ignored here; use is_customer and is_supplier.) */
             kind?: string;
             /** @description For a person: the company (a contact of kind company) they work at; null for none. */
@@ -34796,7 +34820,7 @@ export interface components {
                 en?: string;
             };
             /** @enum {string} */
-            state?: "not routed" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
+            state?: "not routed" | "waiting to start" | "in progress" | "sent back" | "not approved" | "completed" | "withdrawn";
             current_step?: string | null;
             /** @description In the caller's own list only: whether it opens on their easy page. */
             easy?: boolean;
@@ -35158,6 +35182,11 @@ export interface components {
                 global: components["schemas"]["SettingsValueMap"];
                 registry: components["schemas"]["SettingsRegistryEntry"][];
             };
+        };
+        GlobalSettingsUpdateResponse: {
+            data: components["schemas"]["SettingsValueMap"];
+            /** @description True when the mail server moved: its stored password is gone and has to be entered again. */
+            mail_password_cleared?: boolean;
         };
         GlossaryTerm: {
             id: number;
@@ -37087,6 +37116,8 @@ export interface components {
             role_id?: number;
             /** @description Organizational unit to place the person in on acceptance (see GET /api/ous). */
             ou_id?: number;
+            /** @description An open staff invitation sent to a wrong address: it is taken back, and its role, unit and name are kept. */
+            replaces?: number;
         };
         InvitationItem: {
             id: number;
@@ -37110,6 +37141,11 @@ export interface components {
         };
         InvitationListResponse: {
             data: components["schemas"]["InvitationItem"][];
+            /** @description How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited. */
+            places: {
+                limit: number;
+                used: number;
+            } | null;
         };
         InvitationPreviewResponse: {
             data: {
@@ -37165,6 +37201,12 @@ export interface components {
             delivery: "sent" | "off" | "failed";
             /** @description The accept link, only when `delivery` is `off`, to pass on by hand. Shown once. */
             link?: string;
+            /** @description Present when this invitation goes past the people the plan includes. */
+            seats?: {
+                limit: number;
+                used: number;
+                message: string;
+            };
         };
         Invoice: {
             id: number;
@@ -38663,6 +38705,8 @@ export interface components {
             created_at: string;
             /** @description The channel this message came or went on; one conversation can span channels (C5). */
             channel?: string | null;
+            /** @description Set on an answer from somebody the thread was copied to: their address. The conversation stays the customer's. */
+            copied_from?: string | null;
         };
         MessagingMessageResponse: {
             data: components["schemas"]["MessagingMessage"];
@@ -38991,6 +39035,11 @@ export interface components {
                 id: number;
                 name: string;
             }[];
+            /** @description How many people the plan includes and how many places are used, invited people counted. Null when nothing is limited. */
+            invite_places?: {
+                limit: number;
+                used: number;
+            } | null;
         };
         MyWorkspaceResponse: {
             data: components["schemas"]["MyWorkspace"];
@@ -41439,6 +41488,20 @@ export interface components {
              * @description When.
              */
             created_at: string;
+        };
+        ProductUnsureRecord: {
+            id: number;
+            record_type: string;
+            whity_id: number;
+            /** @description Null when you may not see that kind of record. */
+            name: string | null;
+            /** @description The other side has it more than once, so it is not linked and can't be sent again. */
+            twice: boolean;
+            /**
+             * Format: date-time
+             * @description When it was being sent.
+             */
+            since: string | null;
         };
         ProfileRelationsResponse: {
             data: {
@@ -81547,6 +81610,8 @@ export interface operations {
                             jobs: components["schemas"]["ProductSyncJob"][];
                             /** @description How many records are linked. */
                             links: number;
+                            /** @description Records that were sent and got no answer, because the sync was stopped or the other side was silent three times. They may be there already. */
+                            unsure: components["schemas"]["ProductUnsureRecord"][];
                             log: components["schemas"]["ProductSyncLogLine"][];
                         };
                     };
@@ -82316,6 +82381,94 @@ export interface operations {
             header?: never;
             path: {
                 id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["ProductConnection"];
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such connection in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not possible in its state */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_connections_products_id_unsure_record_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+                record: number;
             };
             cookie?: never;
         };
@@ -116170,7 +116323,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description That address is already an active member of this tenant */
+            /** @description Already an active member (`already_member`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -116470,6 +116623,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It had expired, and no staff place is left (`seat_limit`) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -159987,6 +160149,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description No place to wait for a frame; see Retry-After */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Internal server error */
             500: {
                 headers: {
@@ -167626,7 +167797,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SettingsValueMapResponse"];
+                    "application/json": components["schemas"]["GlobalSettingsUpdateResponse"];
                 };
             };
             /** @description Invalid request body */

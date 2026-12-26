@@ -8,6 +8,7 @@ use Whity\Api\AgentProposalsApiHandler;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Agent\ProposalList;
+use Whity\Core\Audit\SecretFields;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Text\SearchText;
 use Whity\Mcp\Auth\ConnectedApps;
@@ -662,7 +663,7 @@ final class DiscoveryTools
             return self::error('No proposal of yours has that id.');
         }
 
-        [$diff, $kept] = ProposalList::forAgent($proposal['diff']);
+        [$diff, $kept] = ProposalList::forAgent(SecretFields::coverRows($proposal['diff'], $proposal['secret_fields']));
         $full          = $this->toolsCall->answersInFull($proposal['tool']);
 
         return self::result(['proposal' => [
