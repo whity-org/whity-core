@@ -19,6 +19,7 @@ use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
 use Database\Migrations\AddRouteChangedAndReturnAsked;
+use Database\Migrations\AddRouteHandedOn;
 use Database\Migrations\AddRouteTakenBack;
 
 /**
@@ -375,10 +376,13 @@ final class RouteTakeBackRealEngineTest extends TestCase
         $pdo = $this->flow->pdo;
         $db = Database::withFactory(static fn () => $pdo);
         $db->forceConnect();
-        // The later one first, as a rollback does.
+        // The later ones first, as a rollback does.
+        AddRouteHandedOn::down($db);
         AddRouteChangedAndReturnAsked::down($db);
         AddRouteTakenBack::up($db);
         AddRouteTakenBack::down($db);
+        // What the engine writes now, whatever the trail's words are.
+        $pdo->exec('ALTER TABLE document_route_recipients ADD COLUMN asked_by_event_id INTEGER NULL');
         [, $route] = $this->flow->send();
         $this->forward($route);
         try {

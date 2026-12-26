@@ -87,7 +87,7 @@ final class RouteEventRepository
      * @param array{route_id: int, step_id?: ?int, actor_profile_id?: ?int, action: string,
      *              from_ou_id?: ?int, to_ou_id?: ?int, note?: ?string, verdict?: ?string,
      *              subject_version?: ?int, content_hash?: ?string, to_author?: bool,
-     *              resume_from?: ?string, on_behalf_of_profile_id?: ?int} $event
+     *              resume_from?: ?string, on_behalf_of_profile_id?: ?int, withdrawal?: bool} $event
      */
     public function append(int $tenantId, ?int $documentId, array $event): int
     {
@@ -100,7 +100,8 @@ final class RouteEventRepository
             'to_ou_id' => $event['to_ou_id'] ?? null,
             'note' => $event['note'] ?? null,
             'verdict' => $event['verdict'] ?? null,
-            'withdrawal' => false,
+            // A stuck route its sender ended (WHIT-2118): over, and not finished.
+            'withdrawal' => ($event['withdrawal'] ?? false) === true,
             // WHIT-919: the subject version this act was made on, and its hash,
             // so the trail shows which version each approval was given on.
             'subject_version' => $event['subject_version'] ?? null,
@@ -342,7 +343,34 @@ final class RouteEventRepository
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        return array_map(self::normalize(...), $rows);
+        return $this->withAsked($tenantId, array_map(self::normalize(...), $rows));
+    }
+
+    /**
+     * Who each entry that gave a step to somebody else asked (WHIT-2118). Read
+     * from the items it opened, never written on the entry.
+     *
+     * @param list<array<string, mixed>> $events
+     * @return list<array<string, mixed>>
+     */
+    private function withAsked(int $tenantId, array $events): array
+    {
+        $ids = array_column(array_filter($events, static fn (array $event): bool => $event['action'] === RouteAction::HANDED_ON), 'id');
+        if ($ids === []) {
+            return $events;
+        }
+        $marks = implode(', ', array_fill(0, count($ids), '?'));
+        $stmt = $this->db->prepare(
+            "SELECT asked_by_event_id, profile_id FROM document_route_recipients
+              WHERE tenant_id = ? AND asked_by_event_id IN ({$marks}) ORDER BY id ASC"
+        );
+        $stmt->execute([$tenantId, ...$ids]);
+        $asked = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $asked[(int) $row['asked_by_event_id']][] = (int) $row['profile_id'];
+        }
+
+        return array_map(static fn (array $event): array => $event + ['asked' => $asked[(int) $event['id']] ?? []], $events);
     }
 
     /**
@@ -366,7 +394,7 @@ final class RouteEventRepository
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        return array_map(self::normalize(...), $rows);
+        return $this->withAsked($tenantId, array_map(self::normalize(...), $rows));
     }
 
     /**
@@ -436,12 +464,33 @@ final class RouteEventRepository
         return $counts;
     }
 
-    /** The newest verdict on a route, or null when nobody has decided anything on it. */
+    /** Whether whoever sent it took it back unfinished (WHIT-2118): the route is over, and nothing is made from it. */
+    public function endedUnfinished(int $routeId, int $tenantId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM document_route_events
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND action = :action AND withdrawal = TRUE LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':action' => RouteAction::TAKEN_BACK]);
+        $ended = $stmt->fetchColumn() !== false;
+        $stmt->closeCursor();
+
+        return $ended;
+    }
+
+    /**
+     * The newest verdict on a route, or null when nobody has decided anything on
+     * it, or whoever sent it took it back unfinished (WHIT-2118): an approval of
+     * one step is then not the outcome.
+     */
     public function latestVerdictOnRoute(int $routeId, int $tenantId): ?string
     {
         $stmt = $this->db->prepare(
             'SELECT verdict FROM document_route_events
               WHERE tenant_id = :tenant_id AND route_id = :route_id AND verdict IS NOT NULL
+                AND NOT EXISTS (SELECT 1 FROM document_route_events t
+                                 WHERE t.tenant_id = :tenant_id AND t.route_id = :route_id
+                                   AND t.action = \'taken_back\' AND t.withdrawal = TRUE)
               ORDER BY id DESC LIMIT 1'
         );
         $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId]);

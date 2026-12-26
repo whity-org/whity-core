@@ -390,8 +390,16 @@ final class FormSubmissionRepository
         $params = [':tenant_id' => $tenantId, ':id' => $id];
 
         if ($submittedByProfileId !== null) {
-            $sql .= ' AND s.submitted_by_profile_id = :submitted_by';
+            // WHIT-2132: or whoever an administrator gave it to, while it is theirs to change or once they did.
+            $sql .= " AND (s.submitted_by_profile_id = :submitted_by
+                      OR EXISTS (SELECT 1 FROM document_route_recipients rc
+                                   JOIN document_routes dr ON dr.id = rc.route_id AND dr.tenant_id = rc.tenant_id
+                                   LEFT JOIN document_route_events ev ON ev.id = rc.closed_by_event_id AND ev.tenant_id = rc.tenant_id
+                                  WHERE rc.tenant_id = s.tenant_id AND rc.role = 'author' AND rc.profile_id = :given_to
+                                    AND (rc.closed_by_event_id IS NULL OR ev.actor_profile_id = rc.profile_id)
+                                    AND dr.subject_type = 'form_submission' AND dr.subject_id = s.id))";
             $params[':submitted_by'] = $submittedByProfileId;
+            $params[':given_to'] = $submittedByProfileId;
         }
         $sql .= ' LIMIT 1';
 
@@ -465,6 +473,25 @@ final class FormSubmissionRepository
         ]);
 
         return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * End one for the workspace, because nobody is left to change it (WHIT-2132). The
+     * caller checks that, and holds the transaction. Changes nobody sent go with it.
+     */
+    public function markEnded(int $tenantId, int $id, int $endedBy): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE form_submissions SET withdrawn_at = NOW(), withdrawn_by_profile_id = :ended_by
+              WHERE tenant_id = :tenant_id AND id = :id AND withdrawn_at IS NULL'
+        );
+        $stmt->execute([':ended_by' => $endedBy, ':tenant_id' => $tenantId, ':id' => $id]);
+        if ($stmt->rowCount() !== 1) {
+            return false;
+        }
+        (new SubmissionChanges($this->db))->delete($tenantId, $id);
+
+        return true;
     }
 
     /**

@@ -408,6 +408,9 @@ GET /api/routes/{routeId:\d+}/decide
 GET /api/routes/{routeId:\d+}/certificate
 POST /api/routes/{routeId:\d+}/certificate
 GET /api/routes/{routeId:\d+}/where
+GET /api/routes/{routeId:\d+}/move-to
+POST /api/routes/{routeId:\d+}/move-to
+POST /api/routes/{routeId:\d+}/end
 POST /api/screens/{featureId:[a-z0-9-]+}/print
 GET /api/search
 GET /api/search/types

@@ -130,17 +130,71 @@ final class SubmissionChangesRealEngineTest extends TestCase
     public function testWhoeverItIsGivenToStartsFromWhatWasSentAndCanSend(): void
     {
         $this->save(self::LAPTOP, null, ['subject' => 'Never sent']);
-        $f = $this->flow;
-        $f->pdo->prepare('UPDATE form_submissions SET submitted_by_profile_id = ? WHERE id = ?')->execute([Flow::MEMBER, $this->id]);
-        $f->pdo->prepare("UPDATE document_route_recipients SET profile_id = ? WHERE role = 'author' AND closed_by_event_id IS NULL")->execute([Flow::MEMBER]);
+        $this->senderLeaves();
+        $step = $this->flow->recipients->stuckSteps(Flow::TENANT, (int) $this->route['id'])[0]['step_id'];
+        $moved = $this->flow->routesApi(true)->moveTo(
+            Flow::request('POST', '/x', Flow::HEAD, ['step_id' => $step, 'profile_id' => Flow::MEMBER, 'reason' => 'They left']),
+            ['routeId' => (string) $this->route['id']],
+        );
+        self::assertSame(200, $moved->getStatusCode(), $moved->getBody());
 
-        self::assertNull(self::data($this->show(Flow::MEMBER)), 'nothing of the first sender is shown');
+        $shown = $this->show(Flow::MEMBER);
+        self::assertSame(200, $shown->getStatusCode(), $shown->getBody());
+        self::assertNull(self::data($shown), 'nothing of the first sender is shown');
+        self::assertStringNotContainsString('Never sent', $shown->getBody());
         $saved = $this->save(self::PHONE, null, ['subject' => 'Theirs'], null, Flow::MEMBER);
         self::assertSame(200, $saved->getStatusCode(), $saved->getBody());
         self::assertSame(200, $this->sendAgain(['subject' => 'Theirs'], self::PHONE, self::version($saved), Flow::MEMBER)->getStatusCode());
 
         self::assertSame('Theirs', $this->sent()['subject']);
         self::assertSame(0, $this->rows());
+    }
+
+    /** Nobody is given it: an administrator ends it, and what was never sent goes with it. */
+    public function testEndingItTakesUnsentChangesAlong(): void
+    {
+        $changes = new SubmissionChanges($this->flow->pdo);
+        [$other] = $this->flow->send();
+        self::assertTrue($changes->save(Flow::TENANT, Flow::APPLICANT, $other, ['subject' => 'Another form'], null, self::PHONE, null));
+        $this->save(self::LAPTOP, null, ['subject' => 'Never sent']);
+        $this->senderLeaves();
+        $end = fn (string $reason): int => $this->flow->routesApi(true)->end(
+            Flow::request('POST', '/x', Flow::HEAD, ['reason' => $reason]),
+            ['routeId' => (string) $this->route['id']],
+        )->getStatusCode();
+
+        self::assertSame(422, $end(' '));
+        self::assertNotNull($changes->find(Flow::TENANT, Flow::APPLICANT, $this->id), 'It was not ended.');
+
+        self::assertSame(200, $end('No longer needed'));
+        self::assertNull($changes->find(Flow::TENANT, Flow::APPLICANT, $this->id));
+        self::assertNotNull($changes->find(Flow::TENANT, Flow::APPLICANT, $other), 'Only the one that ended.');
+    }
+
+    /** Ended and deleted together, or neither: what fails after both puts both back. */
+    public function testEndingAndDeletingHappenTogetherOrNotAtAll(): void
+    {
+        $this->save(self::LAPTOP, null, ['subject' => 'Never sent']);
+        $this->senderLeaves();
+        $f = $this->flow;
+        $ended = fn (): int => $f->count('SELECT COUNT(*) FROM form_submissions WHERE withdrawn_at IS NOT NULL AND id = ' . $this->id);
+
+        $inside = $failed = null;
+        try {
+            $f->router->endSentBack(Flow::TENANT, Flow::HEAD, $this->route, 'No longer needed', function () use ($f, $ended, &$inside): bool {
+                $f->submissions->markEnded(Flow::TENANT, $this->id, Flow::HEAD);
+                $inside = [$ended(), $this->rows()];
+
+                throw new \DomainException('The rest failed.');
+            });
+        } catch (\Throwable $e) {
+            $failed = $e->getMessage();
+        }
+
+        self::assertSame('The rest failed.', $failed);
+        self::assertSame([1, 0], $inside, 'Both had happened when the rest failed.');
+        self::assertSame([0, 1], [$ended(), $this->rows()]);
+        self::assertTrue($f->holds($this->route, Flow::APPLICANT));
     }
 
     public function testASecondPageIsToldAndNothingIsOverwritten(): void
@@ -324,6 +378,11 @@ final class SubmissionChangesRealEngineTest extends TestCase
         $one->commit();
         self::assertSame([409, 'not_sent_back'], self::refusal($this->save(self::PHONE, null, ['subject' => 'Phone'], null, Flow::APPLICANT, $two)));
         self::assertSame(0, $this->rows());
+    }
+
+    private function senderLeaves(): void
+    {
+        $this->flow->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE tenant_id = 1 AND profile_id = " . Flow::APPLICANT);
     }
 
     private function sendBack(): void

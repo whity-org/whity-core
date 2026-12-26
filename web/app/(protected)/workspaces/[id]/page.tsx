@@ -199,7 +199,7 @@ function WorkspacePage({
             <CardDescription>
               {workspace.is_owner && workspace.owners.length <= 1
                 ? t('myWorkspaces.leave.lastOwner', 'You’re the only owner. Hand the workspace over first, then you can leave.')
-                : t('myWorkspaces.leave.cardText', 'You lose access. What you made there stays, under your name.')}
+                : t('myWorkspaces.leave.cardText', 'You lose access. What you made there stays.')}
             </CardDescription>
           </div>
           <Button

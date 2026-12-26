@@ -1364,6 +1364,40 @@ final class RouteFinaliseRealEngineTest extends TestCase
         self::assertContains('Number: SUP-001', $texts);
     }
 
+    /** WHIT-2118: one branch reached the final document, another waits for somebody without access, and the sender takes it back. */
+    public function testARouteTakenBackUnfinishedNeverMakesItsFinalDocument(): void
+    {
+        $source = $this->editor->sourceRepo->findById($this->letter, self::TENANT);
+        self::assertNotNull($source);
+        $version = $this->editor->issuing->published(self::TENANT, $source);
+        self::assertNotNull($version);
+        $issued = $this->editor->issuing->issue(
+            new IssueRequest($source, $version, ['submission.supplier' => 'Example Oven'], 'Oven letter', render: false),
+            new ActingAs(self::TENANT, self::APPLICANT, static fn (string $p): bool => true),
+        );
+        $named = static fn (int ...$who): array => ['rule_kind' => RoutingRuleRegistry::KIND_EXPLICIT, 'rule_config' => ['profile_ids' => $who]];
+        $route = $this->router->issue(self::TENANT, self::APPLICANT, ['id' => (int) $issued['document']['id']], 'Oven letter', [
+            $named(self::CLERK, self::MEMBER),
+            $named(self::CLERK) + ['decision' => true],
+            ['kind' => RouteStepKind::FINALISE],
+        ])['route'];
+        $id = (int) $route['id'];
+        $this->router->act(self::TENANT, self::CLERK, $route, RouteAction::FORWARDED, null);
+        $this->router->act(self::TENANT, self::CLERK, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        self::assertSame(RouteFinalisationRepository::WAITING, $this->finalisations->findForRoute(self::TENANT, $id)['status'] ?? null);
+
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = " . self::MEMBER);
+        $this->router->act(self::TENANT, self::APPLICANT, $route, RouteAction::TAKEN_BACK, null);
+        $said = fn (): array => array_intersect_key($this->finalisations->findForRoute(self::TENANT, $id), ['status' => 1, 'reason' => 1]);
+        self::assertSame(['status' => RouteFinalisationRepository::FAILED, 'reason' => RouteFinaliser::REASON_WITHDRAWN], $said());
+        self::assertFalse($this->finaliser->retry(self::TENANT, $id), 'Nor by asking for another try.');
+        // Even one that was put back to waiting some other way.
+        $this->finalisations->reopen(self::TENANT, $id);
+        self::assertSame(RouteFinaliser::FAILED, $this->finaliser->finalise(self::TENANT, $id));
+        self::assertSame(['status' => RouteFinalisationRepository::FAILED, 'reason' => RouteFinaliser::REASON_WITHDRAWN], $said());
+        self::assertSame([], $this->render->flowCalls);
+    }
+
     /** The final document is issued by the workspace, so who may use its template is asked when it is chosen. */
     public function testAHandMadeRouteOnlyTakesAFinalTemplateItsSenderCanOpen(): void
     {
