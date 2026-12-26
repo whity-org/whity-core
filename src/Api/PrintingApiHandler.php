@@ -445,7 +445,7 @@ final class PrintingApiHandler
             return $pdf;
         }
 
-        return $this->answer($this->jobs->create($tenantId, $profileId, $printer, $printer['kind'], $key, $copies, fn (): array|string => $this->pages->make($pdf, $printer)));
+        return $this->answer($this->jobs->create($tenantId, $profileId, $printer, $printer['kind'], $key, $copies, fn (): array|string => $this->pages->make($pdf, $printer), documentId: (int) ($params['id'] ?? 0)));
     }
 
     /** @param array<string, string> $params */
