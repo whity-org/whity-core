@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Plugin\Workspace\CodePluginActivation;
+use Whity\Core\PluginInstaller;
 use Whity\Core\PluginLoader;
 use Whity\Core\Queue\JobRegistry;
 use Whity\Core\Queue\JobRepository;
@@ -117,6 +118,21 @@ PHP);
         $id = $this->queued('send');
         $this->pdo->exec("UPDATE jobs SET created_at = '2026-01-01 00:00:00'");
         touch($this->mark);
+
+        $this->worker()->processNext();
+        self::assertSame(['pending', 0], $this->state($id));
+    }
+
+    /** An update that asks for new access can wait for days: the plugin is off from when it lands. */
+    public function testAnUpdateThatWaitedTwoDaysStillKeepsTheJobsWaiting(): void
+    {
+        $id = $this->queued('send');
+        $pending = $this->dir . '/' . PluginInstaller::PENDING_DIR;
+        mkdir("{$pending}/{$this->plugin}", 0777, true);
+        copy("{$this->dir}/{$this->plugin}/Plugin.php", "{$pending}/{$this->plugin}/Plugin.php");
+        touch("{$pending}/{$this->plugin}/" . PluginLoader::DIR_DISABLED_SENTINEL, time() - 172800);
+        (new PluginInstaller($this->dir))->applyStagedUpdate($this->plugin);
+        rmdir($pending);
 
         $this->worker()->processNext();
         self::assertSame(['pending', 0], $this->state($id));
