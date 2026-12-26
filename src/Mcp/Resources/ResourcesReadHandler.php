@@ -11,6 +11,7 @@ use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\i18n\RequestLanguageResolver;
 use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Http\Middleware\PaymentWall;
 use Whity\Http\RequestContext;
 use Whity\Mcp\Auth\OAuth\OAuthTokenRefusedException;
 use Whity\Mcp\Auth\AgentScopeGrant;
@@ -60,7 +61,17 @@ final class ResourcesReadHandler implements MethodHandler
         // WHIT-1729: which connected app is calling, for a plugin's handler.
         // Null: handlers are told no app.
         private readonly ?\Whity\Mcp\Auth\ConnectedApps $connectedApps = null,
+        // The payment wall, asked on every read as the website is on every request.
+        private readonly ?PaymentWall $paymentWall = null,
     ) {}
+
+    /** @throws McpException */
+    private function assertPaid(int $tenantId, ?string $path = null): void
+    {
+        if ($this->paymentWall?->allowsCall($tenantId, false, $path) === false) {
+            throw new McpException(ErrorCode::FORBIDDEN, PaymentWall::CALL_REFUSED);
+        }
+    }
 
     /**
      * @param array<string, mixed>|null $params
@@ -174,6 +185,8 @@ final class ResourcesReadHandler implements MethodHandler
                 throw new McpException(ErrorCode::FORBIDDEN, 'Forbidden');
             }
         }
+
+        $this->assertPaid($tenantId, $fullPath);
 
         // 6. Synthesize the HTTP Request. The full path (including any query
         //    string) is forwarded so query filters reach the handler intact.
@@ -325,6 +338,8 @@ final class ResourcesReadHandler implements MethodHandler
         if (!AgentScopeGrant::permitsRead($principal, $resource['requiredPermission'])) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
         }
+
+        $this->assertPaid($tenantId);
 
         $context = new McpToolContext(
             $tenantId,

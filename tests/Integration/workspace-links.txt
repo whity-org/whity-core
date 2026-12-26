@@ -110,6 +110,7 @@ company_stamp_holders.role_id -> roles CASCADE
 company_stamp_holders.stamp_id -> company_stamps CASCADE
 connection_sync_jobs.connection_id -> connections CASCADE
 connection_sync_log.connection_id -> connections CASCADE
+connection_sync_sending.connection_id -> connections CASCADE
 contacts.company_id -> contacts SET NULL
 convening_bodies.ou_id -> organizational_units SET NULL
 convening_body_members.body_id -> convening_bodies CASCADE

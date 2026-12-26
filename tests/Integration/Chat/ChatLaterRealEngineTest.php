@@ -360,11 +360,28 @@ final class ChatLaterRealEngineTest extends TestCase
         $m = $this->say(self::AWSS, $chat, 'hello');
         $this->schedule(self::EMAD, $chat, 'from the beach', 60);
         $this->save(self::EMAD, $m, 60);
-        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = " . self::EMAD);
+        $this->pdo->exec('DELETE FROM memberships WHERE profile_id = ' . self::EMAD);
         $this->now += 60;
         self::assertSame(['reminded' => 0, 'sent' => 0, 'not_sent' => 0], $this->later->run());
         self::assertSame(['hello'], $this->lines(self::AWSS, $chat));
         self::assertFalse(ChatLater::anythingDue($this->pdo, $this->now));
+    }
+
+    /** WHIT-2113: a suspension pauses. What they put off waits for them, and does not go out by itself later. */
+    public function testWhatSomebodySuspendedPutOffWaitsForThem(): void
+    {
+        $chat = $this->group(self::AWSS, 'Ovens', [self::EMAD]);
+        $id = $this->schedule(self::EMAD, $chat, 'from the beach', 60);
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = " . self::EMAD);
+        $this->now += 60;
+        self::assertSame(['reminded' => 0, 'sent' => 0, 'not_sent' => 1], $this->later->run());
+        self::assertFalse(ChatLater::anythingDue($this->pdo, $this->now));
+
+        $this->pdo->exec("UPDATE memberships SET status = 'active' WHERE profile_id = " . self::EMAD);
+        self::assertSame(['reminded' => 0, 'sent' => 0, 'not_sent' => 0], $this->later->run());
+        self::assertSame([], $this->lines(self::AWSS, $chat));
+        $theirs = $this->all(self::EMAD)['scheduled'];
+        self::assertSame([[$id, 'from the beach', 'Your access was paused when this was due.']], array_map(static fn (array $s): array => [$s['id'], $s['body'], $s['not_sent']], $theirs));
     }
 
     public function testTheQueueWorkerSendsThem(): void

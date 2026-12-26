@@ -50,6 +50,14 @@ final class AccountSecurityMailer
             'approved.preheader' => 'Your new password works now. Was it you who asked?',
             'approved.body' => 'On %s, an administrator approved the password reset for %s. The new password works now, and the old one has stopped working.',
             'approved.not_you' => "If you didn't ask for this, somebody else chose that password. Choose a new one now with \"Forgot password\" on the sign-in page, and tell your administrator.",
+            'added.subject' => 'An email address was added to your account',
+            'added.preheader' => '%s. Was it you?',
+            'added.body' => 'On %s, %s was added to your account. It can be used once it is confirmed.',
+            'main.subject' => 'The main address of your account was changed',
+            'main.preheader' => 'It is now %s. Was it you?',
+            'main.body' => 'On %s, the main address of your account was changed to %s. Messages about your account go there from now on.',
+            'address.not_you' => "If it wasn't you, choose a new password now in Settings › Security and remove the address.",
+            'address.cta' => "It wasn't me",
             'notice' => "Security emails can't be turned off. Sent to %s.",
         ],
         'ar' => [
@@ -78,6 +86,14 @@ final class AccountSecurityMailer
             'approved.preheader' => 'كلمة المرور الجديدة تعمل الآن. هل أنت من طلبها؟',
             'approved.body' => 'في %s وافق أحد المسؤولين على إعادة تعيين كلمة المرور لـ %s. كلمة المرور الجديدة تعمل الآن، والقديمة لم تعد تعمل.',
             'approved.not_you' => 'إن لم تطلب ذلك، فقد اختار شخص آخر كلمة المرور هذه. اختر كلمة مرور جديدة الآن من «نسيت كلمة المرور» في صفحة تسجيل الدخول، وأخبر المسؤول.',
+            'added.subject' => 'أُضيف عنوان بريد إلى حسابك',
+            'added.preheader' => '%s. هل كنت أنت؟',
+            'added.body' => 'في %s أُضيف %s إلى حسابك. يمكن استخدامه بعد تأكيده.',
+            'main.subject' => 'تغيّر العنوان الرئيسي لحسابك',
+            'main.preheader' => 'أصبح %s. هل كنت أنت؟',
+            'main.body' => 'في %s تغيّر العنوان الرئيسي لحسابك إلى %s. من الآن تصل الرسائل عن حسابك إليه.',
+            'address.not_you' => 'إن لم تكن أنت، اختر كلمة مرور جديدة الآن من الإعدادات › الأمان واحذف العنوان.',
+            'address.cta' => 'لم أكن أنا',
             'notice' => 'لا يمكن إيقاف رسائل الأمان. أُرسلت إلى %s.',
         ],
     ];
@@ -194,18 +210,54 @@ final class AccountSecurityMailer
         ), new EmailOptions(whileClosing: true));
     }
 
+    /** An address was added to this account: told to the main one. */
+    public function addressAdded(int $profileId, int $tenantId, string $address, ?\DateTimeImmutable $at = null): bool
+    {
+        $email = $this->primaryEmail($profileId);
+
+        return $email !== null && $this->aboutAnAddress('added', $email, $profileId, $tenantId, $address, $at);
+    }
+
+    /** The main address changed: told to the one it was before. */
+    public function mainAddressChanged(int $profileId, int $tenantId, string $before, string $now, ?\DateTimeImmutable $at = null): bool
+    {
+        return $this->aboutAnAddress('main', $before, $profileId, $tenantId, $now, $at);
+    }
+
+    /** @param 'added'|'main' $what */
+    private function aboutAnAddress(string $what, string $to, int $profileId, int $tenantId, string $address, ?\DateTimeImmutable $at): bool
+    {
+        $lang = ReaderLanguage::of($this->db, $profileId) ?? $this->sender->language($tenantId);
+        $w = self::WORDS[$lang];
+
+        return $this->sender->send($tenantId, $to, $w[$what . '.subject'], new EmailContent(
+            heading: $w[$what . '.subject'],
+            paragraphs: [sprintf($w[$what . '.body'], $this->when($at, $tenantId, $lang), $address), $w['address.not_you']],
+            ctaLabel: $w['address.cta'],
+            ctaUrl: $this->securityUrl,
+            preheader: sprintf($w[$what . '.preheader'], $address),
+            ctaTone: 'danger',
+            notice: sprintf($w['notice'], $to),
+            language: $lang,
+        ), new EmailOptions(whileClosing: true));
+    }
+
     /**
      * The person showed they hold their address, and what others may have set up
      * on the account ended (WHIT-1910). No button: they may be signed out.
+     *
+     * @param int|null $addedEmailId the address they added and showed, which is told; null: the main one is
      */
-    public function startedFresh(int $profileId, int $tenantId, bool $sinceChange): bool
+    public function startedFresh(int $profileId, int $tenantId, bool $sinceChange, ?int $addedEmailId = null): bool
     {
-        $email = $this->primaryEmail($profileId);
+        $added = $addedEmailId === null ? null : $this->emails->findById($addedEmailId);
+        $email = $addedEmailId === null ? $this->primaryEmail($profileId)
+            : (($added['profile_id'] ?? null) === $profileId ? (string) $added['email'] : null);
         if ($email === null) {
             return false;
         }
         $lang = ReaderLanguage::of($this->db, $profileId) ?? $this->sender->language($tenantId);
-        [$subject, $body] = AccountFreshStart::words($lang === 'ar', $sinceChange);
+        [$subject, $body] = AccountFreshStart::words($lang === 'ar', $sinceChange, $addedEmailId !== null);
 
         return $this->sender->send($tenantId, $email, $subject, new EmailContent(
             heading: $subject,

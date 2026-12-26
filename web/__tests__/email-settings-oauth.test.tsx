@@ -9,10 +9,11 @@ import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 const mockApiClient = jest.fn();
 
 let mockGlobal: Record<string, string> = {};
+let mockSaved: Record<string, unknown> = {};
 jest.mock('@/lib/api/client', () => ({
   api: {
     GET: async () => ({ data: { data: { global: mockGlobal, registry: [] } } }),
-    PATCH: async () => ({ data: {} }),
+    PATCH: async () => ({ data: mockSaved }),
   },
   apiFetch: (...args: unknown[]) => mockApiClient(...args),
 }));
@@ -59,6 +60,7 @@ describe('Email settings: OAuth', () => {
   beforeEach(() => {
     mockApiClient.mockReset();
     addToast.mockReset();
+    mockSaved = {};
     mockGlobal = { 'mail.transport': 'smtp', 'mail.smtp.auth_mode': 'oauth2', 'mail.oauth.provider': 'google' };
   });
 
@@ -81,6 +83,31 @@ describe('Email settings: OAuth', () => {
     render(<EmailSettingsPage />);
 
     expect(await screen.findByTestId('email-failures')).toHaveTextContent('in the last 24 hours: 3.');
+  });
+
+  it('asks for the password when the mail server signs in and none is stored', async () => {
+    mockGlobal = { 'mail.transport': 'smtp', 'mail.smtp.auth_mode': 'password', 'mail.smtp.username': 'mail@example-bakery.test' };
+    stubStatus({ has_client_secret: false, has_refresh_token: false, state: 'not_connected' });
+
+    render(<EmailSettingsPage />);
+
+    expect(await screen.findByTestId('email-password-missing')).toHaveTextContent('Enter the password for this mail server');
+  });
+
+  it('says that a new mail server needs its password again', async () => {
+    mockGlobal = { 'mail.transport': 'smtp', 'mail.smtp.auth_mode': 'password' };
+    mockSaved = { data: {}, mail_password_cleared: true };
+    stubStatus({ has_client_secret: false, has_refresh_token: false, state: 'not_connected' });
+    render(<EmailSettingsPage />);
+    await screen.findByTestId('email-password-field');
+
+    const host = document.getElementById('email-mail-smtp-host') as HTMLInputElement;
+    fireEvent.change(host, { target: { value: 'mail.northwind.example' } });
+    fireEvent.click(screen.getByTestId('email-save'));
+
+    await waitFor(() =>
+      expect(addToast).toHaveBeenCalledWith(expect.stringContaining('enter its password again'), 'warning')
+    );
   });
 
   it('replaces the password with the OAuth fields', async () => {

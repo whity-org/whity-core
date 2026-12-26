@@ -60,6 +60,24 @@ final class JobRepositoryRealEngineTest extends TestCase
         self::assertNotNull($this->repo->enqueue(self::TENANT_A, 'x', []));
     }
 
+    public function testAStoppedJobGivesItsKeyFreeOnlyWhenAskedAndOnlyWhenDead(): void
+    {
+        $id = (int) $this->repo->enqueue(self::TENANT_A, 'x', [], ['idempotency_key' => 'k1']);
+        $this->repo->enqueue(self::TENANT_B, 'x', [], ['idempotency_key' => 'k1']);
+        self::assertFalse($this->repo->releaseStopped(self::TENANT_A, 'k1', 0), 'waiting');
+        self::assertNotNull($this->repo->reserve());
+        self::assertFalse($this->repo->releaseStopped(self::TENANT_A, 'k1', 0), 'running');
+
+        $this->repo->deadLetter($id, 'gone');
+        self::assertNull($this->repo->enqueue(self::TENANT_A, 'x', [], ['idempotency_key' => 'k1']), 'an hour\'s or a day\'s key stays taken');
+        self::assertFalse($this->repo->releaseStopped(self::TENANT_A, 'k1', 900), 'too soon');
+        $this->pdo->exec("UPDATE jobs SET updated_at = '2020-01-01 00:00:00' WHERE id = {$id}");
+        self::assertTrue($this->repo->releaseStopped(self::TENANT_A, 'k1', 900));
+        self::assertSame('dead', $this->repo->find(self::TENANT_A, $id)['status'] ?? null, 'the stopped job stays');
+        self::assertNotNull($this->repo->enqueue(self::TENANT_A, 'x', [], ['idempotency_key' => 'k1']));
+        self::assertNotNull($this->repo->findByIdempotencyKey(self::TENANT_B, 'k1'), 'the other workspace\'s is untouched');
+    }
+
     public function testReserveReturnsNullWhenEmptyOrNotYetDue(): void
     {
         self::assertNull($this->repo->reserve(), 'empty queue');

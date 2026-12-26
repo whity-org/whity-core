@@ -16,7 +16,9 @@ use PDO;
  * The record keeps its own typed details as a snapshot of what was given then.
  *
  * Nothing to match on (no email, phone or account) finds nothing: a name alone
- * would merge different people.
+ * would merge different people. Nor does a phone number alone when it might be
+ * somebody else's (WHIT-2009): whoever proves the contact's email address reads
+ * its invoices, and anybody can type any number into a public form.
  */
 final class CustomerContacts
 {
@@ -35,7 +37,7 @@ final class CustomerContacts
 
         $repo = new ContactRepository($this->db);
         $found = ($email !== '' ? $repo->findBy($tenantId, 'email', $email) : null)
-            ?? ($mobile !== '' ? $repo->findBy($tenantId, 'mobile', $mobile) : null)
+            ?? ($mobile !== '' ? $this->byMobile($tenantId, $mobile, $email) : null)
             ?? ($profileId !== null && $profileId > 0 ? $this->byProfile($tenantId, $profileId) : null);
         if ($found !== null) {
             return (int) $found['id'];
@@ -52,6 +54,27 @@ final class CustomerContacts
             'mobile' => mb_substr($mobile, 0, 40),
             'is_customer' => true,
         ] + ($profileId !== null && $profileId > 0 ? ['profile_id' => $profileId] : []), null);
+    }
+
+    /**
+     * The contact with this number, unless it may be another person's: one with
+     * a different email address, or, when no address was given now, one whose
+     * address and number no colleague entered.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function byMobile(int $tenantId, string $mobile, string $email): ?array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT id FROM contacts
+              WHERE tenant_id = :tenant_id AND mobile = :mobile AND archived_at IS NULL
+                AND (COALESCE(email, '') = '' OR (:email = '' AND created_by_profile_id IS NOT NULL))
+              ORDER BY id LIMIT 1"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':mobile' => $mobile, ':email' => $email]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? $row : null;
     }
 
     /** @return array<string, mixed>|null */

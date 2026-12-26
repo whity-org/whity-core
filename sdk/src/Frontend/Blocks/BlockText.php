@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Sdk\Frontend\Blocks;
 
+use Whity\Sdk\I18n\FieldLabel;
 use Whity\Sdk\I18n\LocalizedText;
 
 /**
@@ -16,7 +17,7 @@ use Whity\Sdk\I18n\LocalizedText;
  *
  * That covers the descriptor's own `label`, and `label`, `title`,
  * `placeholder`, `emptyText`, `description`, `confirm`, `trigger` and
- * `itemLabel`, `addLabel` anywhere in the tree (block props, columns, options, row
+ * `itemLabel`, `addLabel`, `help` anywhere in the tree (block props, columns, options, row
  * actions), plus `value` on a `text` block, `text` on a `heading` and
  * `body` on an `alert`.
  *
@@ -48,6 +49,7 @@ final class BlockText
         'trigger',
         'itemLabel',
         'addLabel',
+        'help',
     ];
 
     /**
@@ -89,7 +91,8 @@ final class BlockText
     }
 
     /**
-     * Localized values with no text in either language, as validator errors.
+     * Localized values with no text in either language, and a field's `help`
+     * that is too long in one of them, as validator errors.
      *
      * @param array<array-key, mixed> $node
      * @return list<string>
@@ -99,6 +102,9 @@ final class BlockText
         $problems = [];
         $fields = self::fieldsOf($node);
         foreach ($node as $key => $value) {
+            if ($key === 'help' && self::isTooLongForHelp($value)) {
+                $problems[] = "{$path}.help: at most " . FieldLabel::HELP_MAX_LENGTH . ' characters in each language';
+            }
             if (!is_array($value)) {
                 continue;
             }
@@ -113,6 +119,17 @@ final class BlockText
         }
 
         return $problems;
+    }
+
+    private static function isTooLongForHelp(mixed $value): bool
+    {
+        foreach (is_array($value) ? $value : [$value] as $text) {
+            if (is_string($text) && mb_strlen($text) > FieldLabel::HELP_MAX_LENGTH) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

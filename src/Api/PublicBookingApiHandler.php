@@ -101,7 +101,7 @@ final class PublicBookingApiHandler
             $workspace = $this->workspace($request, $params) ?? throw CalendarRejectedException::notFound('Booking page');
             $tenantId = $workspace['id'];
             $settings = $this->booking->settingsFor($tenantId);
-            $staff = array_values(array_filter($this->calendar->listStaff($tenantId), static fn (array $s): bool => $s['bookable']));
+            $staff = $this->calendar->listBookable($tenantId);
             $bookable = array_map(static fn (array $s): int => $s['profile_id'], $staff);
             $services = [];
             // WHIT-1445 (AP.26): a deposit needs a payment provider; without one the booking is a request.
@@ -183,7 +183,7 @@ final class PublicBookingApiHandler
             $profileId = $many[0]['profile_id'] ?? self::intOrNull($q['profile_id'] ?? null);
             [$from, $to] = self::range($q);
             $slots = $this->booking->availability($workspace['id'], $serviceId, $profileId, $from, $to, true);
-            $bookable = array_map(static fn (array $s): int => $s['profile_id'], array_filter($this->calendar->listStaff($workspace['id']), static fn (array $s): bool => $s['bookable']));
+            $bookable = array_map(static fn (array $s): int => $s['profile_id'], $this->calendar->listBookable($workspace['id']));
 
             return Response::json(['data' => array_values(array_filter(array_map(static function (array $slot) use ($bookable): ?array {
                 $who = array_values(array_intersect($slot['profile_ids'], $bookable));
@@ -402,8 +402,8 @@ final class PublicBookingApiHandler
      */
     public function acceptSuggestion(Request $request, array $params): Response
     {
-        return $this->withLink($request, $params, function (int $tenantId, int $bookingId): Response {
-            $booking = $this->booking->acceptSuggestion($tenantId, $bookingId);
+        return $this->withLink($request, $params, function (int $tenantId, int $bookingId) use ($request): Response {
+            $booking = $this->booking->acceptSuggestion($tenantId, $bookingId, Interval::shown(JsonBody::parsed($request)['starts_at'] ?? null));
 
             return Response::json(['data' => self::forCustomer($booking, $this->prices?->fresh(), $tenantId) + ['manage_token' => $booking['manage_token'] ?? null]]);
         });

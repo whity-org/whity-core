@@ -13,7 +13,8 @@
  *   only, and the save keeps it exactly as it was.
  */
 
-import { useTranslation } from '@whity/features/i18n';
+import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
+import { isLocalizedText, localizedText } from '@whity/ui/localized-text';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { AudiencePeoplePicker, type AudiencePersonOption } from '@whity/ui/audience-people-picker';
 import { api } from '@/lib/api/client';
@@ -126,9 +127,10 @@ export function ExplicitPeopleInspector({
   );
 }
 
-/** One saved setting, written for reading: lists joined, objects as JSON. */
-function settingText(value: unknown): string {
+/** One saved setting, written for reading: lists joined, a two-language text in the reader's language, other objects as JSON. */
+function settingText(value: unknown, language: string | undefined): string {
   if (value === null || value === undefined) return '';
+  if (isLocalizedText(value)) return localizedText(value, language);
   if (typeof value === 'string') return value;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   if (Array.isArray(value) && value.every((v) => typeof v === 'string' || typeof v === 'number')) {
@@ -149,6 +151,7 @@ export function PluginRuleSummary({
   ruleConfig: Record<string, unknown>;
 }) {
   const t = useTranslation('admin');
+  const language = useFormattingLocale();
   const entries = Object.entries(ruleConfig);
 
   return (
@@ -183,7 +186,7 @@ export function PluginRuleSummary({
             <div key={key} className="flex gap-2">
               <dt className="shrink-0 text-muted-foreground">{key}</dt>
               <dd className="min-w-0 break-words" dir="auto">
-                {settingText(value)}
+                {settingText(value, language)}
               </dd>
             </div>
           ))}

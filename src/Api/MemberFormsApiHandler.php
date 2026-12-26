@@ -253,6 +253,8 @@ final class MemberFormsApiHandler
             'title' => $form['title'] ?? null,
             'banner' => $form['banner'] ?? null,
             'status' => (string) ($form['status'] ?? ''),
+            // WHIT-1970: said once it is sent.
+            'usual_answer_days' => $form['usual_answer_days'] ?? null,
         ];
     }
 
