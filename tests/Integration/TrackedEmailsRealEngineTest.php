@@ -253,8 +253,17 @@ final class TrackedEmailsRealEngineTest extends TestCase
 
         self::assertFalse($this->tracked->send($sales, 0, 'customer@example.test', 'Hi', $email, 'x'));
         self::assertTrue($this->tracked->send($sales, self::A, 'customer@example.test', 'Hi', $email, str_repeat('x', 64)));
-        $this->report((string) $this->mail[0]->messageId);
+        $this->report($this->lastId());
         self::assertSame(str_repeat('x', 64), $sales->heard()[0][0]->reference, 'the longest reference comes back whole');
+    }
+
+    /** The Message-ID of the newest email. */
+    private function lastId(): string
+    {
+        $last = array_key_last($this->mail);
+        self::assertNotNull($last);
+
+        return (string) $this->mail[$last]->messageId;
     }
 
     private function plugin(string $name): PluginThatHears
@@ -338,7 +347,7 @@ final class TrackedEmailsRealEngineTest extends TestCase
 }
 
 /** A plugin that wants to hear when its email comes back, and keeps what it heard. */
-final class PluginThatHears implements PluginInterface, PluginReturnedEmailsInterface
+class PluginThatHears implements PluginInterface, PluginReturnedEmailsInterface
 {
     /** @var list<array{0: ReturnedEmail, 1: ?int}> */
     private array $heard = [];
