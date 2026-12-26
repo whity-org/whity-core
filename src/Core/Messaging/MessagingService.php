@@ -32,6 +32,7 @@ use Whity\Sdk\Messaging\OutboundMessage;
 final class MessagingService implements HostWiredService
 {
     public const DELIVER_JOB = 'core.messages.deliver';
+    public const NOTICE_JOB = 'core.messages.notice';
     public const AGENT_HOLD_SECONDS = 300;
     public const MAX_DELIVERY_ATTEMPTS = 3;
     /** `status_detail` of a message whose sending was cut off: it may have arrived (WHIT-2033). */
@@ -189,6 +190,9 @@ final class MessagingService implements HostWiredService
         if ($address === null) {
             throw new MessagingException('This customer has not written on that channel, so there is no address to send to.');
         }
+        if (WebsiteRequests::is($address)) {
+            throw new MessagingException('This person wrote from the website form, so an answer here can\'t reach them. Write to the address they gave, shown with the request.');
+        }
         $channel = $this->channel($tenantId, $key);
 
         $lastOnChannel = $this->messages->lastInboundAt($tenantId, $conversationId, $key)
@@ -243,10 +247,11 @@ final class MessagingService implements HostWiredService
      *
      * @param int|null $conversationId Put it here (web chat knows its conversation).
      * @param int|null $customerProfileId The signed-in customer who wrote it.
+     * @param array<string, mixed> $meta What the team's side keeps with it (the website form's fields).
      *
      * @return array<string, mixed>|null the message
      */
-    public function ingest(int $tenantId, string $channelKey, InboundMessage $in, ?int $conversationId = null, ?int $customerProfileId = null): ?array
+    public function ingest(int $tenantId, string $channelKey, InboundMessage $in, ?int $conversationId = null, ?int $customerProfileId = null, array $meta = []): ?array
     {
         if (!$this->channels->has($channelKey)) {
             throw new MessagingException('Unknown channel.');
@@ -256,7 +261,7 @@ final class MessagingService implements HostWiredService
             return null;
         }
 
-        $recordInbound = function () use ($tenantId, $channelKey, $in, $customerProfileId, $conversationId): ?array {
+        $recordInbound = function () use ($tenantId, $channelKey, $in, $customerProfileId, $conversationId, $meta): ?array {
             if ($in->externalId !== null && $this->messages->hasExternalIdInTenant($tenantId, $in->externalId)) {
                 return null;
             }
@@ -309,6 +314,7 @@ final class MessagingService implements HostWiredService
                 'in_reply_to' => $in->inReplyTo,
                 'attachments_not_shown' => max(0, $in->attachmentsNotShown),
                 'source' => $copied ? MessageRepository::SOURCE_COPIED : 'customer',
+                'chat_meta' => $meta,
             ]);
             $this->conversations->touch($tenantId, $conversationId, true);
 
@@ -329,6 +335,21 @@ final class MessagingService implements HostWiredService
             } catch (\Throwable) {
                 // The customer's message is filed whatever a bot does.
             }
+        }
+        // WHIT-2072: the team is told in the background, after a bot gave the
+        // conversation to somebody. The message is filed whatever happens to it.
+        // Not of an answer from somebody it was copied to: that may not be the customer.
+        if (($filed['source'] ?? null) === MessageRepository::SOURCE_COPIED) {
+            return $filed;
+        }
+        try {
+            ($this->enqueue)(
+                self::NOTICE_JOB,
+                ['tenant_id' => $tenantId, 'message_id' => (int) ($filed['id'] ?? 0)],
+                ['tenant_id' => $tenantId, 'idempotency_key' => 'message-notice:' . (int) ($filed['id'] ?? 0)],
+            );
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[messages] the notice about a new message could not be queued', $e);
         }
 
         return $filed;

@@ -9131,6 +9131,8 @@ final class CoreApiSchemas
                     self::object([
                         'messages' => ['type' => 'array', 'items' => SchemaBuilder::ref('MessagingMessage')],
                         'send_by' => ['type' => 'array', 'items' => self::object(['channel' => self::str(), 'address' => self::str()], ['channel', 'address']), 'description' => 'The channels a reply can go on (UC.3): those the customer wrote on, the last first.'],
+                        'website_request' => self::object(['contact' => self::str(true), 'is_email' => self::bool(), 'language' => self::str(true)], ['contact', 'is_email'])
+                            + ['nullable' => true, 'description' => 'Set when the person wrote from the website form: a reply here is refused, because it can\'t reach them. `contact` is the email or phone they typed, not checked; write to them there.'],
                     ], ['messages']),
                 ],
             ]),
@@ -9244,6 +9246,8 @@ final class CoreApiSchemas
                 'website' => self::str(),
                 // The label of the link followed, such as post-05; ignored unless ^[a-z0-9-]{1,24}$.
                 'came_from' => self::str(),
+                // Random, 16 to 64 letters, digits or dashes: the same request sent again is stored once.
+                'request_id' => self::str(),
             ], ['name', 'contact', 'message']),
             'PublicContactResponse' => self::dataEnvelope(self::object([
                 'received' => self::bool(),

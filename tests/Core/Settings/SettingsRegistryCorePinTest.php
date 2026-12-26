@@ -255,6 +255,9 @@ final class SettingsRegistryCorePinTest extends TestCase
             // WS.5, WS.19: the operator's website (global-only).
             'website.plans',
             'website.contact_workspace',
+            // WHIT-2115: who hears about each request.
+            'website.contact_email',
+            'website.contact_confirm',
             // WHIT-1035: customer sign-up, moved from workspace_signup_settings.
             'signup.mode',
             'signup.role_id',
@@ -590,6 +593,8 @@ final class SettingsRegistryCorePinTest extends TestCase
             'branding.credit_url' => '',
             'website.plans' => '',
             'website.contact_workspace' => '',
+            'website.contact_email' => '',
+            'website.contact_confirm' => 'false',
             'signup.mode' => 'off',
             'signup.role_id' => '0',
             'signup.allowed_domains' => '[]',
@@ -865,6 +870,11 @@ lines", false],
             ['website.plans', 'not json', false],
             ['website.contact_workspace', 'whity-team', true],
             ['website.contact_workspace', 'Whity Team', false],
+            ['website.contact_email', 'owner@example.test', true],
+            ['website.contact_email', '', true],
+            ['website.contact_email', 'owner', false],
+            ['website.contact_confirm', 'true', true],
+            ['website.contact_confirm', 'yes', false],
             ['branding_favicon', 'anything', false],
             ['not_a_setting_at_all', 'x', false],
         ];

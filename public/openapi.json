@@ -226367,6 +226367,28 @@
                                             ]
                                         },
                                         "description": "The channels a reply can go on (UC.3): those the customer wrote on, the last first."
+                                    },
+                                    "website_request": {
+                                        "type": "object",
+                                        "properties": {
+                                            "contact": {
+                                                "type": "string",
+                                                "nullable": true
+                                            },
+                                            "is_email": {
+                                                "type": "boolean"
+                                            },
+                                            "language": {
+                                                "type": "string",
+                                                "nullable": true
+                                            }
+                                        },
+                                        "required": [
+                                            "contact",
+                                            "is_email"
+                                        ],
+                                        "nullable": true,
+                                        "description": "Set when the person wrote from the website form: a reply here is refused, because it can't reach them. `contact` is the email or phone they typed, not checked; write to them there."
                                     }
                                 },
                                 "required": [
@@ -242253,6 +242275,9 @@
                         "type": "string"
                     },
                     "came_from": {
+                        "type": "string"
+                    },
+                    "request_id": {
                         "type": "string"
                     }
                 },
