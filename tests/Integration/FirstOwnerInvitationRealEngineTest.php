@@ -86,7 +86,7 @@ final class FirstOwnerInvitationRealEngineTest extends TestCase
         self::assertStringContainsString('Waiting: sara@example.com', $said);
         $token = $this->tokenInMail();
         self::assertStringNotContainsString($token, $said);
-        self::assertSame('sara@example.com', $this->sent[0]['to']);
+        self::assertSame('sara@example.com', $this->sent[0]['to'] ?? null);
 
         $preview = $this->service->preview($token);
         self::assertNotNull($preview);
@@ -413,10 +413,11 @@ final class FirstOwnerInvitationRealEngineTest extends TestCase
 
     private function tokenInMail(): string
     {
-        $last = $this->sent[count($this->sent) - 1];
+        $last = $this->sent[count($this->sent) - 1] ?? null;
+        self::assertNotNull($last);
         self::assertSame(1, preg_match('/token=([A-Za-z0-9_-]+)/', $last['text'], $m));
 
-        return $m[1];
+        return $m[1] ?? '';
     }
 
     /** @return array{int, string} */
@@ -487,7 +488,10 @@ final class FirstOwnerInvitationRealEngineTest extends TestCase
         $stmt = $this->pdo->prepare('SELECT r.name, m.kind, m.status FROM memberships m JOIN roles r ON r.id = m.role_id WHERE m.profile_id = ? AND m.tenant_id = ?');
         $stmt->execute([$profileId, $tenantId]);
 
-        return array_map(array_values(...), $stmt->fetchAll(PDO::FETCH_ASSOC));
+        return array_values(array_map(
+            static fn (array $row): array => [(string) $row['name'], (string) $row['kind'], (string) $row['status']],
+            $stmt->fetchAll(PDO::FETCH_ASSOC),
+        ));
     }
 
     private function one(string $sql): string
