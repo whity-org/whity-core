@@ -411,7 +411,8 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame(200, $this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin])->getStatusCode(), 'off and on is no new version');
         self::assertFalse($this->loader->holdsReplacedCode());
 
-        $this->update('1.1.0', []);
+        // Another length: both versions are written within one second here.
+        $this->update('1.10.0', []);
 
         self::assertTrue($this->loader->holdsReplacedCode(), 'the worker loop starts a fresh one');
         foreach ([$this->plugins->enable(new Request('POST', '/x'), ['name' => $this->plugin]), $this->plugins->reEnable(new Request('POST', '/x'), ['id' => $this->plugin . '\\' . $this->plugin . 'Plugin'])] as $response) {
