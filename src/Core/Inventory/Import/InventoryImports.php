@@ -8,6 +8,7 @@ use Whity\Core\Contacts\Import\ColumnMatcher;
 use Whity\Core\Contacts\Import\SpreadsheetReader;
 use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Import\ImportJobRepository;
+use Whity\Core\Import\ImportUndo;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryNames;
 use Whity\Core\Inventory\InventoryRejectedException;
@@ -31,10 +32,11 @@ use Whity\Core\Money\MoneyException;
  * 2. **Check**: every row is worked out as create, update or skip with a
  *    reason. Nothing changes.
  * 3. **Import**: worked out again against the data as it is now and applied
- *    in one transaction, each change recorded with the values before.
+ *    in one transaction, each change recorded with the values before and after.
  * 4. **Undo**, for 24 hours: items it made are archived, items it changed get
- *    their values back; opening stock is reversed, unless that stock has moved
- *    since.
+ *    their values back except where somebody changed them since
+ *    ({@see ImportUndo}); opening stock is reversed, unless that stock has
+ *    moved since.
  *
  * Items are matched by SKU. A new item has one variant (its SKU); its unit
  * and barcode are set only when it is made. A row never empties a field: a
@@ -210,18 +212,20 @@ final class InventoryImports
             if (!$this->undoable($job['imported_at'], $jobs->now())) {
                 throw new InventoryRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409);
             }
+            $undo = new ImportUndo($this->db->pdo, $tenantId, $job['imported_at']);
             foreach ($jobs->changes($tenantId, $id) as $change) {
                 if ($change['entity_type'] === 'inventory.supplier_item') {
-                    $this->supplierPrices()->undo($tenantId, $change);
+                    $this->supplierPrices()->undo($tenantId, $change, $undo);
                 } elseif ($change['entity_type'] === 'inventory.stock') {
                     $this->undoStock($tenantId, (string) ($change['extra']['batch_key'] ?? ''), $actor);
                 } elseif ($change['action'] === 'created') {
                     $this->items->archive($tenantId, $change['entity_id'], true, $actor);
-                } elseif ($this->items->row($tenantId, $change['entity_id']) !== null) {
-                    $this->items->update($tenantId, $change['entity_id'], $change['before'] ?? [], $actor);
+                } else {
+                    $this->undoItem($tenantId, $change, $undo, $actor);
                 }
             }
-            $jobs->markUndone($tenantId, $id);
+            $kept = $undo->kept();
+            $jobs->markUndone($tenantId, $id, $kept === null ? null : ['kept' => $kept] + $job['summary']);
         });
 
         return $this->show($tenantId, $kind, $id);
@@ -905,7 +909,7 @@ final class InventoryImports
                     $jobs->recordChange($tenantId, $jobId, 'inventory.item', (int) $item['id'], 'created', null);
                 } elseif (is_array($op) && $op[0] === 'update') {
                     $this->items->update($tenantId, (int) $op[1], $op[2], $actor);
-                    $jobs->recordChange($tenantId, $jobId, 'inventory.item', (int) $op[1], 'updated', $op[3]);
+                    $jobs->recordChange($tenantId, $jobId, 'inventory.item', (int) $op[1], 'updated', $op[3], [ImportUndo::WRITTEN => $this->itemValues($tenantId, (int) $op[1], array_map('strval', array_keys($op[3])))]);
                 }
                 continue;
             }
@@ -914,7 +918,7 @@ final class InventoryImports
                 $jobs->recordChange($tenantId, $jobId, 'inventory.item', (int) $item['id'], 'created', null);
             } elseif ($row['action'] === 'update') {
                 $this->items->update($tenantId, (int) $row['item_id'], $row['fields'], $actor);
-                $jobs->recordChange($tenantId, $jobId, 'inventory.item', (int) $row['item_id'], 'updated', $row['before']);
+                $jobs->recordChange($tenantId, $jobId, 'inventory.item', (int) $row['item_id'], 'updated', $row['before'], [ImportUndo::WRITTEN => $this->itemValues($tenantId, (int) $row['item_id'], array_map('strval', array_keys($row['before'])))]);
             }
         }
     }
@@ -927,7 +931,7 @@ final class InventoryImports
                 $saved = $this->supplierPrices()->apply($tenantId, $row);
                 $jobs->recordChange(
                     $tenantId, $jobId, 'inventory.supplier_item', $saved['id'], $row['action'] === 'create' ? 'created' : 'updated',
-                    $row['action'] === 'update' ? $row['before'] : null, ['unpreferred' => $saved['unpreferred']]
+                    $row['action'] === 'update' ? $row['before'] : null, ['unpreferred' => $saved['unpreferred'], ImportUndo::WRITTEN => $saved['written']]
                 );
             }
         }
@@ -952,6 +956,66 @@ final class InventoryImports
             ]);
             $first = (int) ($posted['moves'][0]['id'] ?? 0);
             $jobs->recordChange($tenantId, $jobId, 'inventory.stock', $first, 'posted', null, ['batch_key' => $posted['batch_key']]);
+        }
+    }
+
+    /**
+     * An item's fields as an import records them.
+     *
+     * @param list<string> $fields
+     * @return array<string, mixed>
+     */
+    private function itemValues(int $tenantId, int $itemId, array $fields): array
+    {
+        $row = $this->items->row($tenantId, $itemId) ?? [];
+        $out = [];
+        foreach ($fields as $field) {
+            $out[$field] = match ($field) {
+                'name' => InventoryNames::decode($row['names'] ?? null, (string) ($row['name'] ?? '')),
+                'variants' => $this->liveVariants($this->items->show($tenantId, $itemId)),
+                'sale_price_minor', 'purchase_price_minor' => InventoryDb::int($row[$field] ?? null),
+                default => $row[$field] ?? null,
+            };
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $item as `ItemService::show` gives it
+     * @return list<array<string, mixed>> its variants as `ItemService::update` takes them
+     */
+    private function liveVariants(array $item): array
+    {
+        return array_map(
+            static fn (array $x): array => self::variantFromShown($x),
+            array_values(array_filter($item['variants'], static fn (array $x): bool => !$x['archived'])),
+        );
+    }
+
+    /** @param array{entity_type: string, entity_id: int, action: string, before: ?array<string, mixed>, extra: array<string, mixed>} $change */
+    private function undoItem(int $tenantId, array $change, ImportUndo $undo, ?int $actor): void
+    {
+        $itemId = $change['entity_id'];
+        $row = $this->items->row($tenantId, $itemId);
+        $before = $change['before'] ?? [];
+        if ($row === null || $before === []) {
+            return;
+        }
+        $variant = $this->db->one(
+            'SELECT MAX(updated_at) AS saved FROM inv_variants WHERE tenant_id = :tenant_id AND item_id = :item_id',
+            [':tenant_id' => $tenantId, ':item_id' => $itemId]
+        )['saved'] ?? null;
+        $written = $change['extra'][ImportUndo::WRITTEN] ?? null;
+        $back = $undo->restorable(
+            (string) $row['name'],
+            $before,
+            is_array($written) ? $written : null,
+            $this->itemValues($tenantId, $itemId, array_keys($before)),
+            $undo->since((string) $row['updated_at']) || $undo->since($variant === null ? null : (string) $variant),
+        );
+        if ($back !== []) {
+            $this->items->update($tenantId, $itemId, $back, $actor);
         }
     }
 

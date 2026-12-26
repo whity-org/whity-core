@@ -7,6 +7,7 @@ namespace Whity\Core\Import\Sources\Writers;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Import\ImportUndo;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceImportRejectedException;
 use Whity\Core\Import\Sources\SourceValues;
@@ -22,7 +23,7 @@ use Whity\Core\Money\Currency;
  * The customer must be in Whity already, by name: bring the contacts in
  * first. Each invoice carries `{source}:{file}:{id}` as its external
  * reference, the books' own guard against making it twice. Undo removes the
- * drafts it made while they are still drafts.
+ * drafts it made while they are still drafts; one somebody worked on stays.
  */
 final class InvoiceWriter implements SourceWriter
 {
@@ -159,7 +160,7 @@ final class InvoiceWriter implements SourceWriter
         return ['entity_id' => (int) $made['invoice']['id'], 'before' => null];
     }
 
-    public function undo(int $tenantId, string $action, int $entityId, ?array $before): void
+    public function undo(int $tenantId, string $action, int $entityId, ?array $before, ?array $written, ImportUndo $undo): void
     {
         if ($action !== 'created') {
             return;
@@ -174,6 +175,12 @@ final class InvoiceWriter implements SourceWriter
                 409,
                 ['code' => 'invoice_issued', 'invoice_id' => $entityId],
             );
+        }
+        if ($undo->since((string) $invoice['updated_at'])) {
+            $contact = $this->db->one('SELECT name FROM contacts WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => (int) $invoice['contact_id']]);
+            $undo->staysChanged(($invoice['kind'] === 'purchase' ? 'Draft bill, ' : 'Draft invoice, ') . (string) ($contact['name'] ?? ''), 'Changed after the import, so the draft stays');
+
+            return;
         }
         $this->db->run("DELETE FROM acc_invoices WHERE tenant_id = :tenant_id AND id = :id AND status = 'draft'", [':tenant_id' => $tenantId, ':id' => $entityId]);
     }

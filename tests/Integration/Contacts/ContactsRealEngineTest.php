@@ -269,6 +269,71 @@ final class ContactsRealEngineTest extends TestCase
         $cafe = $this->contacts->show(1, $existing['id']);
         self::assertSame('', $cafe['email']);
         self::assertSame([], $cafe['tags']);
+        self::assertArrayNotHasKey('kept', $undone['summary'], 'everything went back');
+    }
+
+    public function testUndoLeavesWhatSomebodyChangedAfterTheImport(): void
+    {
+        $id = $this->contacts->create(1, ['name' => 'Example Bakery', 'mobile' => '+962791234567', 'email' => 'old@example.com', 'address' => 'Amman'], 11)['id'];
+        $import = $this->imports->upload(1, 11, 'one.csv', "Name,Mobile,Email,Address\nExample Bakery,+962791234567,file@example.com,Irbid\n");
+        $this->imports->check(1, $import['id'], ['mapping' => ['0' => 'name', '1' => 'mobile', '2' => 'email', '3' => 'address'], 'match_by' => 'mobile']);
+        $this->imports->run(1, $import['id'], 11);
+        $this->contacts->update(1, $id, ['email' => 'corrected@example.com'], null, 31);
+
+        $undone = $this->imports->undo(1, $import['id']);
+
+        $contact = $this->contacts->show(1, $id);
+        self::assertSame('corrected@example.com', $contact['email'], 'the correction stays');
+        self::assertSame('Amman', $contact['address'], 'what nobody touched goes back');
+        self::assertSame([1, 0], [$undone['summary']['kept']['changed'], $undone['summary']['kept']['archived']]);
+        self::assertSame(['Example Bakery', 'changed'], [$undone['summary']['kept']['rows'][0]['name'], $undone['summary']['kept']['rows'][0]['result']]);
+        self::assertSame(1, $undone['summary']['update'], 'the counts of the import are still there');
+        self::assertSame($undone['summary'], $this->imports->show(1, $import['id'])['summary'], 'read again, it still says so');
+    }
+
+    public function testUndoArchivesAMadeContactThatSomethingWasAddedTo(): void
+    {
+        $import = $this->imports->upload(1, 11, 'five.csv', "Name\nExample Bakery\nNorthwind\nOrbit\nSunrise\nLearnco\n");
+        $this->imports->check(1, $import['id'], ['mapping' => ['0' => 'name']]);
+        $this->imports->run(1, $import['id'], 11);
+        $ids = array_column($this->contacts->list(1, [], 50, 0)['data'], 'id', 'name');
+        // A note, a person who works there, a contact somebody corrected, and a tag; Learnco has nothing.
+        $this->pdo->exec("INSERT INTO crm_activities (tenant_id, kind, contact_id, body, created_by_profile_id) VALUES (1, 'note', {$ids['Example Bakery']}, 'Call after the holiday', 31)");
+        $this->pdo->exec("INSERT INTO contacts (tenant_id, name, company_id) VALUES (1, 'Awss Haddad', {$ids['Northwind']})");
+        $this->pdo->exec("UPDATE contacts SET mobile = '+962790000000', updated_at = '2099-01-01 00:00:00' WHERE id = {$ids['Orbit']}");
+        $this->contacts->update(1, $ids['Sunrise'], ['tags' => ['VIP']], null, 31);
+        $this->pdo->exec("UPDATE entity_tags SET created_at = '2099-01-01 00:00:00' WHERE entity_type = 'contact' AND entity_id = {$ids['Sunrise']}");
+
+        $undone = $this->imports->undo(1, $import['id']);
+
+        $archived = array_column($this->contacts->list(1, ['archived' => true], 50, 0)['data'], 'name');
+        self::assertSame(['Example Bakery', 'Northwind', 'Orbit', 'Sunrise'], $archived);
+        self::assertSame(['Awss Haddad'], array_column($this->contacts->list(1, [], 50, 0)['data'], 'name'), 'the one nothing was added to is gone');
+        $notes = $this->pdo->query("SELECT COUNT(*) FROM crm_activities WHERE contact_id = {$ids['Example Bakery']}");
+        self::assertNotFalse($notes);
+        self::assertSame(1, (int) $notes->fetchColumn(), 'the note stays');
+        self::assertSame(4, $undone['summary']['kept']['archived']);
+        $named = array_column($undone['summary']['kept']['rows'], 'result', 'name');
+        ksort($named);
+        self::assertSame(['Example Bakery' => 'archived', 'Northwind' => 'archived', 'Orbit' => 'archived', 'Sunrise' => 'archived'], $named);
+    }
+
+    /** An import that ran before the written values were kept goes by when the contact was last saved. */
+    public function testUndoOfAnOlderImportGoesByWhenTheContactWasSaved(): void
+    {
+        foreach (['Example Bakery' => '+962791111111', 'Northwind' => '+962792222222'] as $name => $mobile) {
+            $this->contacts->create(1, ['name' => $name, 'mobile' => $mobile, 'address' => 'Amman'], 11);
+        }
+        $import = $this->imports->upload(1, 11, 'two.csv', "Name,Mobile,Address\nExample Bakery,+962791111111,Irbid\nNorthwind,+962792222222,Irbid\n");
+        $this->imports->check(1, $import['id'], ['mapping' => ['0' => 'name', '1' => 'mobile', '2' => 'address'], 'match_by' => 'mobile']);
+        $this->imports->run(1, $import['id'], 11);
+        $this->pdo->exec("UPDATE import_job_changes SET extra_json = '{\"tags_added\":[]}' WHERE job_id = " . (int) $import['id']);
+        $this->pdo->exec("UPDATE contacts SET address = 'Aqaba', updated_at = '2099-01-01 00:00:00' WHERE tenant_id = 1 AND name = 'Northwind'");
+
+        $undone = $this->imports->undo(1, $import['id']);
+
+        self::assertSame(['Example Bakery' => 'Amman', 'Northwind' => 'Aqaba'], array_column($this->contacts->list(1, [], 50, 0)['data'], 'address', 'name'));
+        self::assertSame(['Northwind'], array_column($undone['summary']['kept']['rows'], 'name'));
     }
 
     public function testAnImportCanOnlyBeUndoneFor24Hours(): void

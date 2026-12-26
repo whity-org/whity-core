@@ -125,13 +125,15 @@ final class ImportJobRepository
         $stmt->execute([':tenant_id' => $tenantId, ':id' => $id, ':kind' => $this->kind, ':summary' => json_encode($summary, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
     }
 
-    public function markUndone(int $tenantId, int $id): void
+    /** @param array<string, mixed>|null $summary the summary with what stayed ({@see ImportUndo::kept()}), when something did */
+    public function markUndone(int $tenantId, int $id, ?array $summary = null): void
     {
         $stmt = $this->db->prepare(
-            "UPDATE import_jobs SET status = 'undone', undone_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-              WHERE tenant_id = :tenant_id AND id = :id AND kind = :kind"
+            "UPDATE import_jobs SET status = 'undone', undone_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP" . ($summary === null ? '' : ', summary_json = :summary') . '
+              WHERE tenant_id = :tenant_id AND id = :id AND kind = :kind'
         );
-        $stmt->execute([':tenant_id' => $tenantId, ':id' => $id, ':kind' => $this->kind]);
+        $stmt->execute([':tenant_id' => $tenantId, ':id' => $id, ':kind' => $this->kind]
+            + ($summary === null ? [] : [':summary' => json_encode($summary, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]));
     }
 
     /**

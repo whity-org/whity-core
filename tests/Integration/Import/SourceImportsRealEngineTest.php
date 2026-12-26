@@ -196,6 +196,56 @@ final class SourceImportsRealEngineTest extends TestCase
         self::assertSame([2, 1, 0], $this->counts($this->checked('odoo', 'contacts', 'odoo-contacts.csv')), 'after undo the file comes in again');
     }
 
+    public function testUndoLeavesWhatWasDoneAfterwards(): void
+    {
+        $id = $this->contacts->insert(1, ['name' => 'Awss Haddad', 'email' => 'awss@examplebakerysupplies.com', 'is_customer' => true, 'kind' => 'person'], self::AMRO);
+        $import = $this->bringIn('odoo', 'contacts', 'odoo-contacts.csv');
+        $this->contacts->update(1, $id, ['mobile' => '+962790000000']);
+        $cafe = (int) $this->contact('name', 'Example Cafe')['id'];
+        $this->pdo->exec("INSERT INTO crm_activities (tenant_id, kind, contact_id, body) VALUES (1, 'call', {$cafe}, 'Wants a price for wedding cakes')");
+
+        $undone = $this->imports->undo(1, SourceImports::file('odoo', 'contacts'), $import['id']);
+
+        $awss = $this->contact('email', 'awss@examplebakerysupplies.com');
+        self::assertSame('+962790000000', (string) $awss['mobile'], 'the corrected number stays');
+        self::assertFalse((bool) $awss['is_supplier'], 'the role nobody touched goes back');
+        self::assertNotNull($this->contacts->find(1, $cafe)['archived_at'] ?? null, 'archived, with its call');
+        self::assertSame(1, (int) $this->value("SELECT COUNT(*) FROM crm_activities WHERE contact_id = {$cafe}"));
+        self::assertSame(0, (int) $this->value("SELECT COUNT(*) FROM contacts WHERE name = 'Example Bakery Supplies'"));
+        self::assertSame([1, 1], [$undone['summary']['kept']['changed'], $undone['summary']['kept']['archived']]);
+        self::assertSame(['Awss Haddad' => 'changed', 'Example Cafe' => 'archived'], $this->kept($undone));
+    }
+
+    public function testUndoArchivesACompanyThatHasADeal(): void
+    {
+        $companies = $this->bringIn('hubspot', 'companies', 'hubspot-companies.csv');
+        $this->bringIn('hubspot', 'deals', 'hubspot-deals.csv');
+        $cafe = (int) $this->contact('name', 'Example Cafe')['id'];
+        self::assertSame('archived', $this->kept($this->imports->undo(1, SourceImports::file('hubspot', 'companies'), $companies['id']))['Example Cafe'] ?? null);
+        self::assertNotNull($this->contacts->find(1, $cafe)['archived_at'] ?? null);
+    }
+
+    public function testUndoLeavesADraftInvoiceSomebodyWorkedOn(): void
+    {
+        $this->bringIn('quickbooks', 'customers', 'quickbooks-customers.csv');
+        $invoices = $this->bringIn('quickbooks', 'open_invoices', 'quickbooks-open-invoices.csv');
+        $this->pdo->exec("UPDATE acc_invoices SET notes = 'Agreed by phone', updated_at = '2099-01-01 00:00:00' WHERE external_ref = 'quickbooks:open_invoices:1043'");
+        $undone = $this->imports->undo(1, SourceImports::file('quickbooks', 'open_invoices'), $invoices['id']);
+        self::assertSame(['1043'], array_map(static fn (array $r): string => substr((string) $r['external_ref'], -4), $this->rows("SELECT external_ref FROM acc_invoices WHERE external_ref LIKE 'quickbooks:%'")));
+        self::assertSame(['Draft invoice, Example Cafe' => 'changed'], $this->kept($undone));
+    }
+
+    public function testUndoLeavesAnAccountSomebodyChangedAfterwards(): void
+    {
+        $import = $this->bringIn('quickbooks', 'accounts', 'quickbooks-accounts.csv');
+        $this->pdo->exec("UPDATE acc_accounts SET name = 'Current account', updated_at = '2099-01-01 00:00:00' WHERE tenant_id = 1 AND code = '7010'");
+
+        $undone = $this->imports->undo(1, SourceImports::file('quickbooks', 'accounts'), $import['id']);
+
+        self::assertSame(['7010 Current account' => 'changed'], $this->kept($undone));
+        self::assertSame(1, (int) $this->value("SELECT COUNT(*) FROM acc_accounts WHERE tenant_id = 1 AND code = '7010'"));
+    }
+
     public function testHubSpotDealsComeInOpenAtTheirStage(): void
     {
         $this->bringIn('hubspot', 'companies', 'hubspot-companies.csv');
@@ -367,6 +417,18 @@ final class SourceImportsRealEngineTest extends TestCase
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
+
+    /**
+     * @param array<string, mixed> $import
+     * @return array<string, string> what stayed after the undo, by name
+     */
+    private function kept(array $import): array
+    {
+        $kept = array_column($import['summary']['kept']['rows'], 'result', 'name');
+        ksort($kept);
+
+        return $kept;
+    }
 
     /** @param list<string> $holds */
     private function api(array $holds): SourceImportApiHandler

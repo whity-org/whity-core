@@ -286,6 +286,17 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
   });
   const toImport = (summary?.create ?? 0) + (summary?.update ?? 0);
   const skipped = (summary?.rows ?? []).filter((r) => r.action === 'skip');
+  const kept = checked?.summary?.kept;
+  const keptGroups = [
+    { result: 'changed', count: kept?.changed ?? 0, label: t('import.kept.changed', 'Changed after the import, so the newer values stay: {count}', { count: kept?.changed ?? 0 }) },
+    {
+      result: 'archived',
+      count: kept?.archived ?? 0,
+      label: t('import.kept.archived', 'Archived, not deleted, because something was added after the import: {count}', { count: kept?.archived ?? 0 }),
+    },
+  ]
+    .filter((group) => group.count > 0)
+    .map((group) => ({ ...group, names: (kept?.rows ?? []).filter((r) => r.result === group.result).map((r) => r.name) }));
   const offered = kinds ?? [];
   const showPicker = offered.length > 1;
   const stepNames: [Step, string][] = [
@@ -566,7 +577,26 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
       {kind && step === 'done' && checked && (
         <section className="max-w-xl space-y-4 rounded-lg border border-border p-5">
           {checked.status === 'undone' ? (
-            <p data-testid="import-undone">{t('import.undone', 'The import is undone. Everything is as it was before it.')}</p>
+            <>
+              <p data-testid="import-undone">
+                {checked.summary?.kept
+                  ? t('import.undoneExcept', 'The import is undone, except where something was done after it.')
+                  : t('import.undone', 'The import is undone. Everything is as it was before it.')}
+              </p>
+              {keptGroups.map((group) => (
+                <div key={group.result} data-testid={`import-kept-${group.result}`}>
+                  <p>{group.label}</p>
+                  <ul className="mt-1 max-h-40 list-inside list-disc space-y-1 overflow-y-auto text-sm text-muted-foreground">
+                    {group.names.map((name, i) => (
+                      <li key={i}>{name}</li>
+                    ))}
+                    {group.count > group.names.length && (
+                      <li className="list-none">{t('import.kept.more', 'And {count} more', { count: group.count - group.names.length })}</li>
+                    )}
+                  </ul>
+                </div>
+              ))}
+            </>
           ) : (
             <>
               <p>

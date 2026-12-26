@@ -83,7 +83,7 @@ final class ImportApiSchemas
             ]),
             self::route('POST', $base . '/{id:\d+}/undo', [
                 'summary' => 'Undo an import, within 24 hours',
-                'description' => 'Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; '
+                'description' => 'Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; what somebody changed since stays, and `summary.kept` names it; '
                     . 'opening stock is reversed, unless that stock has moved since (409).',
                 'tags' => $tags,
                 'parameters' => [$kind],
@@ -150,7 +150,7 @@ final class ImportApiSchemas
             ]),
             $route('POST', $base . '/{id:\d+}/undo', [
                 'summary' => 'Undo an import from another tool, within 24 hours',
-                'description' => 'What it made is removed (items and deals archived), what it filled in is put back, and its links are forgotten; '
+                'description' => 'What it made is removed (items and deals archived, and contacts that something was added to), what it filled in is put back, and its links are forgotten; what somebody changed since stays, and `summary.kept` names it; '
                     . 'refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.',
                 'responses' => [200 => self::json('The import', $import)] + $refused + $notFound + self::auth(),
             ]),
@@ -232,7 +232,7 @@ final class ImportApiSchemas
                 ], ['index', 'header'])],
                 'targets' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'label' => self::str()], ['key', 'label'])],
                 'options' => ['type' => 'object', 'nullable' => true],
-                'summary' => ['type' => 'object', 'nullable' => true, 'description' => 'What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why.'],
+                'summary' => ['type' => 'object', 'nullable' => true, 'description' => 'What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to.'],
                 'imported_at' => self::str(true),
                 'undone_at' => self::str(true),
                 'undo_until' => self::str(true),
@@ -251,7 +251,7 @@ final class ImportApiSchemas
                 ], ['index', 'header'])],
                 'targets' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'label' => self::str()], ['key', 'label'])],
                 'options' => ['type' => 'object', 'nullable' => true],
-                'summary' => ['type' => 'object', 'nullable' => true, 'description' => 'Counts, and up to 200 rows with what each does and why.'],
+                'summary' => ['type' => 'object', 'nullable' => true, 'description' => 'Counts, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to.'],
                 'imported_at' => self::str(true),
                 'undone_at' => self::str(true),
                 'undo_until' => self::str(true),

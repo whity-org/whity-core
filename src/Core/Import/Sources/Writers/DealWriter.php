@@ -8,6 +8,7 @@ use PDO;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\DealViewer;
 use Whity\Core\Crm\Pipelines;
+use Whity\Core\Import\ImportUndo;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceValues;
 use Whity\Core\Import\Sources\SourceWriter;
@@ -118,7 +119,7 @@ final class DealWriter implements SourceWriter
         return ['entity_id' => (int) $deal['deal']['id'], 'before' => null];
     }
 
-    public function undo(int $tenantId, string $action, int $entityId, ?array $before): void
+    public function undo(int $tenantId, string $action, int $entityId, ?array $before, ?array $written, ImportUndo $undo): void
     {
         if ($action === 'created' && $this->deals->row($tenantId, $entityId) !== null) {
             $this->deals->archive($tenantId, DealViewer::everyone(), $entityId, true);

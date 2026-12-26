@@ -46604,7 +46604,7 @@
                 "tags": [
                     "contacts"
                 ],
-                "description": "Contacts it added are removed, contacts it changed get their earlier values back, and the tags it added come off.",
+                "description": "Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. `summary.kept` names what stayed.",
                 "parameters": [
                     {
                         "name": "id",
@@ -82319,7 +82319,7 @@
                 "tags": [
                     "settings"
                 ],
-                "description": "What it made is removed (items and deals archived), what it filled in is put back, and its links are forgotten; refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.",
+                "description": "What it made is removed (items and deals archived, and contacts that something was added to), what it filled in is put back, and its links are forgotten; what somebody changed since stays, and `summary.kept` names it; refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.",
                 "parameters": [
                     {
                         "name": "source",
@@ -84573,7 +84573,7 @@
                 "tags": [
                     "inventory"
                 ],
-                "description": "Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; opening stock is reversed, unless that stock has moved since (409).",
+                "description": "Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; what somebody changed since stays, and `summary.kept` names it; opening stock is reversed, unless that stock has moved since (409).",
                 "parameters": [
                     {
                         "name": "kind",
@@ -196669,6 +196669,49 @@
                                 "items": {
                                     "type": "string"
                                 }
+                            },
+                            "kept": {
+                                "type": "object",
+                                "properties": {
+                                    "changed": {
+                                        "type": "integer"
+                                    },
+                                    "archived": {
+                                        "type": "integer"
+                                    },
+                                    "rows": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "name": {
+                                                    "type": "string"
+                                                },
+                                                "result": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "changed",
+                                                        "archived"
+                                                    ]
+                                                },
+                                                "reason": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "name",
+                                                "result",
+                                                "reason"
+                                            ]
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "changed",
+                                    "archived",
+                                    "rows"
+                                ],
+                                "description": "What stayed after an undo, up to 200 of them by name; left out when everything went back."
                             }
                         }
                     },
@@ -215938,7 +215981,7 @@
                     "summary": {
                         "type": "object",
                         "nullable": true,
-                        "description": "Counts, and up to 200 rows with what each does and why."
+                        "description": "Counts, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to."
                     },
                     "imported_at": {
                         "type": "string",
@@ -250187,7 +250230,7 @@
                     "summary": {
                         "type": "object",
                         "nullable": true,
-                        "description": "What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why."
+                        "description": "What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to."
                     },
                     "imported_at": {
                         "type": "string",

@@ -155,7 +155,7 @@ final class ContactsApiSchemas
             ]),
             self::route('POST', '/api/contacts/imports/{id:\d+}/undo', 'contacts:import', [
                 'summary' => 'Undo an import, within 24 hours of it running',
-                'description' => 'Contacts it added are removed, contacts it changed get their earlier values back, and the tags it added come off.',
+                'description' => 'Contacts it added are removed, or archived when something was added to them since. Contacts it changed get their earlier values back, except values changed since, and the tags it added come off. `summary.kept` names what stayed.',
                 'tags' => $tags,
                 'responses' => [200 => self::json('The import', $import), 409 => self::error('Not run, already undone, or more than 24 hours ago')] + $notFound + self::auth(),
             ]),
@@ -384,6 +384,15 @@ final class ContactsApiSchemas
                         'row' => self::int(), 'column' => self::str(), 'from' => self::str(), 'to' => self::str(),
                     ], ['row', 'column', 'from', 'to'])],
                     'tags' => ['type' => 'array', 'items' => self::str()],
+                    'kept' => self::object([
+                        'changed' => self::int(),
+                        'archived' => self::int(),
+                        'rows' => ['type' => 'array', 'items' => self::object([
+                            'name' => self::str(),
+                            'result' => self::str() + ['enum' => ['changed', 'archived']],
+                            'reason' => self::str(),
+                        ], ['name', 'result', 'reason'])],
+                    ], ['changed', 'archived', 'rows']) + ['description' => 'What stayed after an undo, up to 200 of them by name; left out when everything went back.'],
                 ]],
                 'imported_at' => self::str(true),
                 'undone_at' => self::str(true),
