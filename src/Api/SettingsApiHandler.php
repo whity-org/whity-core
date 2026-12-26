@@ -83,6 +83,8 @@ final class SettingsApiHandler
         private readonly ?\Whity\Core\Audit\AuditLoggerInterface $audit = null,
         /** @var array<string, \Closure(int): bool> what a tab's `visibleIf` asks about the workspace; one nobody answers stays hidden */
         private readonly array $tabConditions = [],
+        // WHIT-2114: a plugin answers before its own setting changes.
+        private readonly ?\Whity\Core\Settings\SettingsGuards $guards = null,
     ) {
         $this->settings = $settings;
         $this->roleChecker = $roleChecker;
@@ -678,6 +680,11 @@ final class SettingsApiHandler
             return Response::error('Validation failed', 422, $details);
         }
 
+        $asked = $this->askPlugins($body, $normalised, $tenantId);
+        if ($asked !== null) {
+            return $asked;
+        }
+
         try {
             foreach ($normalised as $key => $value) {
                 $writer($key, $value);
@@ -692,6 +699,76 @@ final class SettingsApiHandler
             error_log('[SettingsApiHandler] write failed: ' . $e->getMessage());
             return Response::error('Failed to update settings', 500);
         }
+    }
+
+    /**
+     * Ask each changed plugin key's own plugin before anything is written
+     * (WHIT-2114): the settings screen, API scripts and AI apps all come here.
+     *
+     * - Any refusal stops the whole request (409, the plugin's words by key).
+     * - A plugin that throws or is too slow counts as no answer and stops it too,
+     *   unless the platform operator sends `override_unanswered: true`.
+     * - A warning needs the key in the body's `confirm` list; until then the
+     *   answer is 409 with `confirm_needed`, and the caller asks the person.
+     *
+     * Core only asks: it never changes a plugin's stored data.
+     *
+     * @param array<string, mixed>        $body       The parsed request body.
+     * @param array<string, string|null>  $normalised Validated writes, null clears.
+     * @param int                         $tenantId   The workspace, or 0 for the deployment's own values.
+     */
+    private function askPlugins(array $body, array $normalised, int $tenantId): ?Response
+    {
+        if ($this->guards === null) {
+            return null;
+        }
+        $catalog = $this->settings->catalog();
+        $current = $tenantId === 0 ? $this->settings->getGlobal() : $this->settings->effective($tenantId);
+        $changes = [];
+        foreach ($normalised as $key => $value) {
+            if ($catalog->isCoreKey($key)) {
+                continue;
+            }
+            $after = $value === null ? null : $catalog->normalize($key, $value);
+            $before = $current[$key] ?? null;
+            if (($after ?? $catalog->defaultFor($key)) === $before) {
+                continue;
+            }
+            $changes[$key] = [$before, $after];
+        }
+        if ($changes === []) {
+            return null;
+        }
+
+        $answers = $this->guards->ask(
+            $catalog,
+            $tenantId === 0 ? null : $tenantId,
+            $changes,
+            \Whity\Core\Audit\AuditContext::getActorUserId(),
+            $this->labels->languageCode(),
+        );
+        if ($answers['refused'] !== []) {
+            return Response::error('This change was not saved.', 409, $answers['refused']);
+        }
+        if ($answers['unanswered'] !== []
+            && !(($body['override_unanswered'] ?? false) === true && \Whity\Core\Plugin\PluginOperatorGate::isOperator())) {
+            return Response::error('This change could not be checked, so it was not saved.', 409, $answers['unanswered']);
+        }
+        $confirmed = is_array($body['confirm'] ?? null) ? array_filter($body['confirm'], 'is_string') : [];
+        $needed = [];
+        foreach ($answers['warnings'] as $key => $message) {
+            if (!in_array($key, $confirmed, true)) {
+                $needed[] = ['key' => $key, 'message' => $message];
+            }
+        }
+        if ($needed !== []) {
+            return Response::json([
+                'error' => 'Confirm this change first.',
+                'confirm_needed' => $needed,
+            ], 409);
+        }
+
+        return null;
     }
 
     /**

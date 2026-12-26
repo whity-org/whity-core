@@ -45860,6 +45860,10 @@ export interface components {
             settings: {
                 [key: string]: string | null;
             };
+            /** @description Keys whose warning (409 confirm_needed) the person read and confirmed. */
+            confirm?: string[];
+            /** @description Platform operator only: save although the plugin could not check the change. Never overrides a refusal. */
+            override_unanswered?: boolean;
         };
         SettingsValueMap: {
             site_name: string;
@@ -167151,6 +167155,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Validation failed (unknown key or invalid value) */
             422: {
                 headers: {
@@ -167705,6 +167718,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed) */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

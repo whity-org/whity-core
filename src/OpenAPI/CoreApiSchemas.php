@@ -4562,6 +4562,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('The recomputed effective settings', 'SettingsValueMapResponse'),
                     422 => self::errorResponse('Validation failed (unknown key or invalid value)'),
+                    409 => self::errorResponse('A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed)'),
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/settings/global', 'settings:manage', [
@@ -4578,6 +4579,7 @@ final class CoreApiSchemas
                 'responses' => [
                     200 => self::jsonResponse('The recomputed global defaults', 'GlobalSettingsUpdateResponse'),
                     422 => self::errorResponse('Validation failed (unknown key or invalid value)'),
+                    409 => self::errorResponse('A plugin refused the change, could not check it, or asks the person to confirm it (confirm_needed)'),
                 ] + self::authErrors(),
             ]),
             // No single required permission — each tab is individually RBAC-
@@ -15153,6 +15155,17 @@ final class CoreApiSchemas
                 'settings' => [
                     'type' => 'object',
                     'additionalProperties' => ['type' => 'string', 'nullable' => true],
+                ],
+                // WHIT-2114: the keys whose plugin warning the person has read and confirmed.
+                'confirm' => [
+                    'type' => 'array',
+                    'items' => ['type' => 'string'],
+                    'description' => 'Keys whose warning (409 confirm_needed) the person read and confirmed.',
+                ],
+                // WHIT-2114: the platform operator saves although the plugin could not answer.
+                'override_unanswered' => [
+                    'type' => 'boolean',
+                    'description' => 'Platform operator only: save although the plugin could not check the change. Never overrides a refusal.',
                 ],
             ], ['settings']),
 

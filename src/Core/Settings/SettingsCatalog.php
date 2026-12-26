@@ -290,6 +290,12 @@ final class SettingsCatalog implements HostWiredService
      * with their own screen ({@see SettingsRegistry::isOwnScreen()}), and, for a plugin
      * key, only when the declaration opted in with `admin => true`.
      */
+    /** A plugin key's declaration, or null for a core key or an unknown one. */
+    public function pluginDefinition(string $key): ?SettingDefinition
+    {
+        return $this->plugins?->get($key);
+    }
+
     public function isAdminVisible(string $key): bool
     {
         if (SettingsRegistry::isKnown($key)) {

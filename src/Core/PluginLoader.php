@@ -174,6 +174,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private ?PluginBillingPortals $billingPortals = null;
     private ?InboxSourceRegistry $inboxSources = null;
     private ?CalendarPlugins $calendarPlugins = null;
+    private ?\Whity\Core\Settings\SettingsGuards $settingsGuards = null;
 
     private ?\Whity\Core\Payments\Gateways $paymentGateways = null;
     private ?\Whity\Core\Connectors\Connectors $connectors = null;
@@ -558,6 +559,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     }
 
     /** Accept a booking payment step and calendar busy times (SDK 1.98, ADR 0017). */
+    /** WHIT-2114: the plugins that answer before their own settings change. */
+    public function setSettingsGuards(\Whity\Core\Settings\SettingsGuards $settingsGuards): void
+    {
+        $this->settingsGuards = $settingsGuards;
+    }
+
     public function setCalendarPlugins(CalendarPlugins $calendarPlugins): void
     {
         $this->calendarPlugins = $calendarPlugins;
@@ -6007,6 +6014,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
         if ($this->calendarPlugins !== null && $plugin instanceof PluginCalendarBusyInterface) {
             $this->calendarPlugins->addBusyPlugin($plugin->getName(), $plugin);
+        }
+        // WHIT-2114: a plugin that answers before its own settings change, kept
+        // under its own name so it is asked about its own keys only.
+        if ($this->settingsGuards !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginSettingsGuardInterface) {
+            $this->settingsGuards->add($plugin->getName(), $plugin);
         }
         // 2a-ter-ter. Accept a plugin's PAYMENT GATEWAYS (SDK 1.193, WHIT-1518).
         //     A key someone else has is refused: payments are kept under it.

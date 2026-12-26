@@ -3180,6 +3180,9 @@ $router->register('GET', '/api/me/audit-logs', [$auditLogHandler, 'listOwn'], nu
 // SettingsService and its repositories; the tenant always comes from
 // TenantContext, so a caller can only edit its own tenant's overrides.
 // ($settingsService is constructed once, earlier, near the register handler.)
+// WHIT-2114: a plugin answers before its own setting changes. Filled as the
+// plugins load, further down.
+$settingsGuards = new \Whity\Core\Settings\SettingsGuards($logger);
 $settingsHandler = new \Whity\Api\SettingsApiHandler(
     $settingsService,
     $roleChecker,
@@ -3195,6 +3198,7 @@ $settingsHandler = new \Whity\Api\SettingsApiHandler(
     }, 'two-looks' => static function () use (&$skinLibrary): bool {
         return $skinLibrary instanceof \Whity\Core\Skin\SkinLibrary && count($skinLibrary->available()) >= 2;
     }],
+    $settingsGuards,
 );
 $router->register('GET',   '/api/settings',        [$settingsHandler, 'get'],         null, null, CorePermissions::SETTINGS_READ);
 $router->register('PATCH', '/api/settings',        [$settingsHandler, 'patch'],       null, null, CorePermissions::SETTINGS_WRITE);
@@ -10525,6 +10529,7 @@ $router->register('POST',   '/api/me/private-chats/reports/{id:\d+}/decide',    
 $router->register('POST',   '/api/me/private-chats/reports/{id:\d+}/open-again',                       [$privateChatSafetyHandler, 'openAfterReport'], null);
 // A plugin's booking payment step and calendar busy times (SDK 1.98, ADR 0017).
 $pluginLoader->setCalendarPlugins($calendarPlugins);
+$pluginLoader->setSettingsGuards($settingsGuards);
 // Plugins' ways for a workspace to take its customers' money (SDK 1.193, WHIT-1518).
 $pluginLoader->setPaymentGateways($paymentGateways);
 // Plugins' connectors to outside products (SDK 1.214, WHIT-1583).
