@@ -11,6 +11,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\AgentProposalsApiHandler;
+use Whity\Api\DataTypesApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Accounting\AccountingDb;
@@ -24,6 +25,9 @@ use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Agent\AgentRepository;
 use Whity\Core\Agent\DraftVersions;
 use Whity\Core\Audit\SecretFields;
+use Whity\Core\DataType\DataTypeLifecycleService;
+use Whity\Core\DataType\DataTypeRegistry;
+use Whity\Core\DataType\GatedDataTypeLifecycle;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
@@ -33,6 +37,10 @@ use Whity\Core\Request;
 use Whity\Core\Router;
 use Whity\Core\Sales\QuoteConversions;
 use Whity\Core\Sales\Quotes;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Tenant\TableOwnershipRegistry;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\SequenceCounters;
 use Whity\Http\JsonBody;
@@ -501,6 +509,46 @@ final class AgentProposalsRealEngineTest extends TestCase
         self::assertSame(['quote'], $this->handedOver, 'asked again as it is now, it goes out');
     }
 
+    /** WHIT-2055 and WHIT-1986 through one handler, wired as public/index.php does: neither check hides the other. */
+    public function testAChangedDraftAndAChangedRecordAreBothRefused(): void
+    {
+        $wiring = (string) file_get_contents(dirname(__DIR__, 3) . '/public/index.php');
+        foreach ([
+            '$draftVersion = (new \Whity\Core\Agent\DraftVersions($accountingInvoices->get(...), $salesQuotes->get(...)))->for(...);',
+            '$recordVersion = $dataTypesHandler->versionForCall(...);',
+            '$mcpToolsCallHandler->setRecordVersion(static fn (string $path, array $arguments, int $tenantId): ?string => $draftVersion($path, $arguments, $tenantId) ?? $recordVersion($path, $arguments, $tenantId));',
+        ] as $line) {
+            self::assertStringContainsString($line, $wiring, 'useDrafts() wires the handler the same way');
+        }
+
+        $this->useDrafts();
+        $this->pdo->exec("INSERT INTO acme_notes (id, tenant_id, title, status) VALUES (5, 1, 'Closed on Friday', 'active'), (6, 1, 'Open on Sunday', 'active')");
+        $status = fn (): array => $this->pdo->query('SELECT status FROM acme_notes ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
+        $send   = '/api/accounting/invoices/{id:\d+}/send';
+        $trash  = '/api/data-types/{type}/{id}/trash';
+        [$invoice, $sameInvoice] = [$this->invoiceDraft(), $this->invoiceDraft()];
+        $changed = [$this->askFor($send, $invoice), $this->askFor($trash, 5, ['type' => 'acme:note', 'id' => '5'])];
+        $same    = [$this->askFor($send, $sameInvoice), $this->askFor($trash, 6, ['type' => 'acme:note', 'id' => '6'])];
+
+        $this->invoices->update(self::TENANT, $invoice, ['notes' => 'Deliver on Sunday']);
+        $this->pdo->exec("UPDATE acme_notes SET title = 'Open on Friday after all' WHERE id = 5");
+
+        foreach ($changed as $id) {
+            $this->inbox->approve($this->as(self::RANA), ['id' => (string) $id]);
+            $result = $this->stored($id, self::TENANT)['result'];
+            self::assertTrue($result['isError']);
+            self::assertStringContainsString('changed after this was asked for', $result['content'][0]['text']);
+        }
+        self::assertSame([], $this->handedOver);
+        self::assertSame(['active', 'active'], $status());
+
+        foreach ($same as $id) {
+            $this->inbox->approve($this->as(self::RANA), ['id' => (string) $id]);
+        }
+        self::assertSame(["send {$sameInvoice}"], $this->handedOver, 'what nobody touched goes on as before');
+        self::assertSame(['active', 'trashed'], $status());
+    }
+
     /** WHIT-2055: the address is in the call that was approved; the customer's own may change meanwhile. */
     public function testAnInvoiceGoesToTheAddressThatWasApproved(): void
     {
@@ -713,6 +761,9 @@ final class AgentProposalsRealEngineTest extends TestCase
             }, null, null, 'invoices:write');
             $declarations[] = ['method' => 'POST', 'path' => $path, 'requiredPermission' => 'invoices:write', 'schema' => ['summary' => 'Hand over a draft', 'tags' => ['invoices']]];
         }
+        $dataTypes = $this->noteType();
+        $router->registerUnversioned('POST', '/api/data-types/{type}/{id}/trash', [$dataTypes, 'trash']);
+        $declarations[] = ['method' => 'POST', 'path' => '/api/data-types/{type}/{id}/trash', 'requiredPermission' => 'invoices:write', 'schema' => ['summary' => 'Move a record to the trash', 'tags' => ['data-types']]];
         ToolDeriver::clearCache();
         $this->deriver = new ToolDeriver($declarations, [], $router, static fn (string $m): null => null);
         $roles = $this->createStub(RoleChecker::class);
@@ -720,8 +771,37 @@ final class AgentProposalsRealEngineTest extends TestCase
         $tokens = $this->createStub(TokenValidator::class);
         $tokens->method('validateBearerForMcp')->willReturn($this->agent());
         $this->toolsCall = new ToolsCallHandler($this->deriver, $router, $roles, $tokens, proposals: $this->proposals);
-        $this->toolsCall->setRecordVersion((new DraftVersions($this->invoices->get(...), $this->quotes->get(...)))->for(...));
+        $draftVersion  = (new DraftVersions($this->invoices->get(...), $this->quotes->get(...)))->for(...);
+        $recordVersion = $dataTypes->versionForCall(...);
+        $this->toolsCall->setRecordVersion(static fn (string $path, array $arguments, int $tenantId): ?string => $draftVersion($path, $arguments, $tenantId) ?? $recordVersion($path, $arguments, $tenantId));
         $this->inbox = new AgentProposalsApiHandler($this->proposals, $this->toolsCall);
+    }
+
+    /** A kind of record that core's own addresses change. */
+    private function noteType(): DataTypesApiHandler
+    {
+        $this->pdo->exec('CREATE TABLE acme_notes (id INTEGER PRIMARY KEY, tenant_id INTEGER, title TEXT, status TEXT)');
+        $tables = new TableOwnershipRegistry();
+        $tables->register('Acme', ['acme_notes' => TableOwnershipRegistry::SCOPE_TENANT]);
+        $types = new DataTypeRegistry($tables);
+        $types->register('Acme', ['note' => [
+            'table'         => 'acme_notes',
+            'key'           => 'id',
+            'tenant_column' => 'tenant_id',
+            'label'         => ['en' => 'Note'],
+            'lifecycle'     => ['column' => 'status', 'states' => ['active', 'trashed'], 'default_state' => 'active', 'trashable' => true],
+            'permissions'   => ['read' => 'acme:read', 'trash' => 'acme:edit'],
+        ]]);
+        $roles = $this->createStub(RoleChecker::class);
+        $roles->method('hasPermissionForProfile')->willReturn(true);
+        $lifecycle = new DataTypeLifecycleService($this->pdo, $types);
+
+        return new DataTypesApiHandler(
+            $types,
+            $lifecycle,
+            new GatedDataTypeLifecycle($types, $lifecycle, $roles),
+            new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+        );
     }
 
     private function agent(): McpPrincipal
@@ -740,7 +820,7 @@ final class AgentProposalsRealEngineTest extends TestCase
     /** @param array<string, mixed> $more */
     private function askFor(string $path, int $id, array $more = []): int
     {
-        $result = ($this->toolsCall)(['name' => $this->toolFor($path), 'arguments' => ['id' => $id] + $more], 'bearer');
+        $result = ($this->toolsCall)(['name' => $this->toolFor($path), 'arguments' => $more + ['id' => $id]], 'bearer');
 
         return (int) json_decode($result['content'][0]['text'], true)['proposal']['id'];
     }
