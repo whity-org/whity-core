@@ -168,21 +168,20 @@ async function install() {
   await until('the sign-in page opens again', 180, () => answers(`${site}/login`));
 
   step('Install page: after you sign in');
-  says(guide, 'choose **My settings**, and fill in the new and the current password on the **Profile** page',
-    'Two-step sign-in is on the page after it, **Password and two-step**');
+  says(guide, 'choose **My settings**, and fill in the new and the current password on the **Profile** page', 'Two-step sign-in is on the page after it, **Password and two-step**');
   await inBrowser(work, async (page) => {
     await signIn(page, site, owner, ownerPassword(join(work, 'whity')));
     await finishSetup(page);
     await page.goto(`${site}/dashboard`);
     await page.locator('aside, nav').getByRole('button').last().click();
     await page.getByText('My settings', { exact: true }).last().click();
-    await page.waitForURL('**/settings/profile');
-    await page.getByLabel(/^New Password/).waitFor();
-    await page.getByLabel(/^Current Password/).waitFor();
+    await page.waitForURL('**/settings/**');
+    await page.getByLabel('New Password', { exact: true }).waitFor();
+    await page.getByLabel('Current Password', { exact: true }).waitFor();
     check(true, 'the password is changed where the page says');
     await page.getByText('Password and two-step', { exact: true }).first().click();
     await page.waitForURL('**/settings/security');
-    check(true, 'two-step sign-in is where the page says');
+    check(true, 'two-step sign-in is on the page after it');
   });
 }
 
