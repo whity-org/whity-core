@@ -86,7 +86,7 @@ final class CsrfGuard
      *
      * @var list<string>
      */
-    private const AUTH_COOKIES = ['access_token', 'refresh_token', 'temp_auth_token'];
+    private const AUTH_COOKIES = ['access_token', 'refresh_token', 'temp_auth_token', 'two_factor_enrollment_token'];
 
     /** The custom header cross-site forms cannot set. */
     private const HEADER_NAME = 'X-Requested-With';

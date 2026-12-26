@@ -187,6 +187,18 @@ class CsrfGuardTest extends TestCase
         }
     }
 
+    /** WHIT-2136: the cookie that sets up a code app is a credential of its own. */
+    public function testTheCodeAppSetUpCookieNeedsTheHeaderToo(): void
+    {
+        $answer = static fn (array $headers): int => (new CsrfGuard())->handle(
+            new Request('POST', '/api/v1/auth/2fa/confirm', ['Cookie' => 'two_factor_enrollment_token=some.jwt'] + $headers, ''),
+            static fn (): Response => new Response(200, 'ok'),
+        )->getStatusCode();
+
+        self::assertSame(403, $answer([]));
+        self::assertSame(200, $answer(['X-Requested-With' => 'XMLHttpRequest']));
+    }
+
     /**
      * The same cookie-authenticated mutations WITH the header pass through.
      */
