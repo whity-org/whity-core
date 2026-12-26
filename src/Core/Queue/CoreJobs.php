@@ -35,7 +35,8 @@ final class CoreJobs
         JobRegistry $registry,
         ?PDO $pdo = null,
         ?TransportRegistry $transports = null,
-        ?LoggerInterface $logger = null
+        ?LoggerInterface $logger = null,
+        ?\Whity\Core\Document\Routing\RouteSubjectRegistry $routeSubjects = null
     ): void {
         // The diagnostic echo job is currently the only API-submittable core job
         // (it opts in via the third arg). Internal core jobs register WITHOUT that
@@ -214,31 +215,35 @@ final class CoreJobs
                 new \Whity\Core\Store\DatabaseSharedStore($pdo),
                 $summarySender,
                 \Whity\Core\Http\FrontendUrls::fromEnv()->base(),
+                subjects: $routeSubjects,
             ), false);
             // WHIT-1373: administrators hear of what waits at a step nobody is at any more.
             // Internal: the scheduler queues it hourly.
             $routePermissions = new \Whity\Core\RBAC\PermissionRegistry();
             $routePermissions->registerCorePermissions();
+            $stuckNotifications = new NotificationDispatcher(
+                new NotificationRepository($pdo),
+                $transports,
+                $calendarQueue,
+                null,
+                $calendarLogger,
+                new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                null,
+                new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
+            );
             $registry->register(\Whity\Core\Document\Routing\Jobs\WaitingForNobodyJob::NAME, new \Whity\Core\Document\Routing\Jobs\WaitingForNobodyJob(
                 $pdo,
                 new \Whity\Core\Document\Routing\NobodyAtStepNotice(
                     $pdo,
-                    new NotificationDispatcher(
-                        new NotificationRepository($pdo),
-                        $transports,
-                        $calendarQueue,
-                        null,
-                        $calendarLogger,
-                        new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
-                        null,
-                        new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo),
-                    ),
+                    $stuckNotifications,
                     new \Whity\Core\Mail\WorkspaceRecipients(
                         $pdo,
                         new \Whity\Auth\RoleChecker(\Whity\Database\Database::withFactory(static fn (): PDO => $pdo), $routePermissions, $calendarLogger),
                     ),
                 ),
                 new \Whity\Core\Store\DatabaseSharedStore($pdo),
+                router: static fn (): \Whity\Core\Document\Routing\DocumentRouter => \Whity\Core\Document\Routing\WorkerRouter::make($pdo, $calendarSettings, $stuckNotifications),
+                routes: new \Whity\Core\Document\Routing\RouteRepository($pdo),
             ), false);
             // WHIT-1762: reminders to people who started a form and did not send it.
             // Internal: the scheduler queues it hourly.

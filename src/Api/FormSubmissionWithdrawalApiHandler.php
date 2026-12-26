@@ -144,6 +144,10 @@ final class FormSubmissionWithdrawalApiHandler
         if ($submission === null) {
             return Response::error('Submission not found', 404);
         }
+        // WHIT-2132: somebody who changes it instead of them reads it, and no more.
+        if ($submission['submitted_by_profile_id'] !== $profileId) {
+            return Response::error('Only whoever sent it can withdraw it.', 403, ['reason' => 'not_yours']);
+        }
 
         // #2204: also when the document it produced was withdrawn on its own.
         return $submission['withdrawn_at'] !== null || ($submission['state'] ?? null) === 'withdrawn'

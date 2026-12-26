@@ -36,6 +36,7 @@ import { ContentDirection } from '@whity/ui/content-direction';
 import { contentLanguage, localizedText } from '@whity/ui/localized-text';
 import { useToast } from '@/lib/toast-context';
 import { MAX_NOTE_LENGTH, RouteActPanel } from '@/components/documents/route-act-panel';
+import { handedOnText } from '@/components/documents/route-stuck';
 import { RecordedContentCard, RecordedValue, type RecordedContent, type RecordedKind } from '@/components/documents/recorded-content';
 import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
 import { MyOpinions, opinionsBeforeSending, RouteOpinionsPanel, useRouteOpinions, type MyOpinion } from '@/components/documents/route-opinions';
@@ -64,6 +65,8 @@ interface TrailEntry {
   verdict: 'approved' | 'rejected' | null;
   to_author: boolean;
   occurred_at: string;
+  /** WHIT-2118: who a `handed_on` entry gave the step to. */
+  asked_profile_ids?: number[];
 }
 
 /** WHIT-921: what the route's final document stage did — the engine's act, not a person's. */
@@ -379,7 +382,9 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                     key={entry.id}
                     title={
                       <span className="font-sans">
-                        {trailWord(t, entry, view.routes.some((other) => other.superseded_by_route_id === route.id))}
+                        {entry.action === 'handed_on'
+                          ? handedOnText(t, preferArabic, (entry.asked_profile_ids ?? []).map(nameOf), entry.note !== null, entry.to_author)
+                          : trailWord(t, entry, view.routes.some((other) => other.superseded_by_route_id === route.id))}
                         {entry.verdict !== null && (
                           <Badge variant={entry.verdict === 'approved' ? 'success' : 'secondary'} className="ms-2">
                             {entry.verdict === 'approved' ? t('subject.approved', 'Approved') : t('subject.rejected', 'Not approved')}
@@ -389,7 +394,7 @@ export default function RouteSubjectPage({ params }: { params: Promise<{ type: s
                     }
                     meta={
                       <>
-                        <bdi>{nameOf(entry.actor_profile_id)}</bdi> · {dateTime(entry.occurred_at) ?? ''}
+                        <bdi>{entry.action === 'handed_on' && entry.note === null ? 'Whity' : nameOf(entry.actor_profile_id)}</bdi> · {dateTime(entry.occurred_at) ?? ''}
                       </>
                     }
                     detail={entry.note ?? undefined}

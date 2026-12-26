@@ -259,6 +259,27 @@ final class GuidedDecisionRealEngineTest extends TestCase
         self::assertSame([[], []], [$this->list(Flow::MEMBER), $this->list(Flow::HEAD)]);
     }
 
+    /** WHIT-2139: whoever decides for the head does not hand out the certificate of their own request. */
+    public function testAStandInNeitherSeesNorHandsOutTheirOwnCertificate(): void
+    {
+        $this->flow->pdo->prepare(
+            "INSERT INTO away_periods (tenant_id, profile_id, delegate_profile_id, starts_on, back_on, covers) VALUES (1, ?, ?, ?, ?, '[\"flows\"]')"
+        )->execute([Flow::HEAD, Flow::APPLICANT, gmdate('Y-m-d', time() - 86400), gmdate('Y-m-d', time() + 172800)]);
+        [, $route] = $this->passedOn();
+        self::assertSame(404, $this->decide($route, Flow::APPLICANT)->getStatusCode());
+        $this->approve($route);
+
+        self::assertSame(404, $this->certificate($route, Flow::APPLICANT)->getStatusCode());
+        self::assertSame(404, $this->ready($route, Flow::APPLICANT, self::PLACE)->getStatusCode());
+        self::assertSame([], $this->list(Flow::APPLICANT));
+        self::assertSame(200, $this->certificate($route, Flow::HEAD)->getStatusCode());
+
+        // Somebody else's, sent by them, they do hand out for the head.
+        $this->flow->pdo->exec('UPDATE document_routes SET created_by = ' . Flow::MEMBER . ' WHERE id = ' . (int) $route['id']);
+        $this->flow->pdo->exec('UPDATE form_submissions SET submitted_by_profile_id = ' . Flow::MEMBER . ' WHERE id = ' . (int) $route['subject_id']);
+        self::assertSame(200, $this->certificate($route, Flow::APPLICANT)->getStatusCode());
+    }
+
     public function testARefusalGoesAtOnceWithItsReason(): void
     {
         [$submission, $route] = $this->passedOn();

@@ -332,6 +332,8 @@ final class RoutingPresenter
             'occurred_at' => (string) $event['occurred_at'],
             // Merge map A2: whom the actor decided for while they were away.
             'on_behalf_of_profile_id' => $event['on_behalf_of_profile_id'] ?? null,
+            // WHIT-2118: who a `handed_on` entry gave the step to.
+            'asked_profile_ids' => $event['asked'] ?? [],
         ];
     }
 

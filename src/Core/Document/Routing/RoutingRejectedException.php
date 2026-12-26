@@ -95,7 +95,7 @@ final class RoutingRejectedException extends \RuntimeException
     {
         return new self(
             ($step === '' ? 'Nobody can do the next step now.' : "Nobody can do “{$step}” now.")
-                . ' Ask an administrator to give somebody this role, then try again. Somebody who was invited has to accept first.',
+                . ' Ask an administrator to give somebody this role, or to choose somebody else for it on the route, then try again. Somebody who was invited has to accept first.',
             nobodyAt: $step,
         );
     }

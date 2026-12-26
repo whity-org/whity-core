@@ -487,7 +487,7 @@ class AuthHandler
             // try does, and ends here: no second step, no session.
             $this->recordLoginFailure($profileId, $ip, $email);
 
-            return $this->pausedAccess($profileId, $email, $request) ?? CredentialRefusal::error('Invalid credentials');
+            return $this->pausedAccess($profileId, $request) ?? CredentialRefusal::error('Invalid credentials');
         }
         // The password is right and there is a way in: earlier wrong tries at
         // this address stop counting.
@@ -817,7 +817,7 @@ class AuthHandler
             // rides the signed tokens, so a refresh keeps it, switch-tenant
             // refuses it, and the person's global account stays out of reach.
             if (!$this->hasActiveMembershipInTenant($profileId, $restrictToTenantId)) {
-                return $this->pausedAccess($profileId, $email, $request, $restrictToTenantId, 'sso')
+                return $this->pausedAccess($profileId, $request, $restrictToTenantId, 'sso')
                     ?? Response::error('No active membership', 403);
             }
             return $this->issueSessionForProfile(
@@ -838,7 +838,7 @@ class AuthHandler
             // No active membership (none, or all suspended/invited) → cannot mint
             // a session. Generic message (no enumeration of link/membership state),
             // but for whose access was suspended: the provider proved who they are.
-            return $this->pausedAccess($profileId, $email, $request, null, 'sso')
+            return $this->pausedAccess($profileId, $request, null, 'sso')
                 ?? Response::error('No active membership', 403);
         }
 
@@ -876,7 +876,7 @@ class AuthHandler
             $memberships = array_values(array_filter($memberships, static fn (array $m): bool => $m['tenant_id'] === $tenantId));
         }
         if ($memberships === []) {
-            if ($refusal === null && ($paused = $this->pausedAccess($profileId, $email, $request, $tenantId, 'email_code')) !== null) {
+            if ($refusal === null && ($paused = $this->pausedAccess($profileId, $request, $tenantId, 'email_code')) !== null) {
                 return $paused;
             }
             $this->audit('auth.login.failure', $request, null, $profileId, [
@@ -930,13 +930,12 @@ class AuthHandler
      * @param int|null $tenantId the one workspace they are signing in to, when there is one
      * @param string|null $via   as in the other failures; a password when null
      */
-    public function pausedAccess(int $profileId, string $email, Request $request, ?int $tenantId = null, ?string $via = null): ?Response
+    public function pausedAccess(int $profileId, Request $request, ?int $tenantId = null, ?string $via = null): ?Response
     {
         if (!$this->accessIsPaused($profileId, $tenantId)) {
             return null;
         }
         $this->audit('auth.login.failure', $request, null, $profileId, [
-            'email'  => $email,
             'reason' => 'access_paused',
         ] + ($via === null ? [] : ['via' => $via]));
 
@@ -999,7 +998,7 @@ class AuthHandler
             ?? (self::isTokenMode($request) ? 'token_client' : null)
             ?? ($this->hasActiveMembershipInTenant($profileId, $tenantId) ? null : 'no_active_membership');
         if ($reason !== null) {
-            $this->audit('auth.login.failure', $request, $tenantId, $profileId, ['email' => $email, 'reason' => $reason, 'via' => 'invitation']);
+            $this->audit('auth.login.failure', $request, $tenantId, $profileId, ['reason' => $reason, 'via' => 'invitation']);
 
             return CredentialRefusal::error('Invalid credentials');
         }

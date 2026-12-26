@@ -49,7 +49,8 @@
 import { IconArrowRight } from '@tabler/icons-react';
 import { RecordTimeline, RecordTimelineItem } from '@whity/features/record';
 import { useDateDisplay } from '@whity/features/datetime';
-import { useTranslation } from '@whity/features/i18n';
+import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
+import { handedOnText } from '@/components/documents/route-stuck';
 import { Badge } from '@whity/ui/badge';
 import { Pagination } from '@/components/ui/pagination';
 
@@ -167,6 +168,7 @@ export interface DocumentTrailProps {
  */
 export function DocumentTrail({ events, pagination, directory, onPageChange }: DocumentTrailProps) {
   const t = useTranslation('documents');
+  const arabic = useFormattingLocale() === 'ar';
   const dates = useDateDisplay();
 
   return (
@@ -175,14 +177,17 @@ export function DocumentTrail({ events, pagination, directory, onPageChange }: D
         {events.map((event) => {
           const moved = event.from_ou_id !== null || event.to_ou_id !== null;
 
-          const who = personName(t, directory, event.actor_profile_id);
+          // Nobody did it: the step's rule was asked again.
+          const who = event.action === 'handed_on' && event.note === null ? 'Whity' : personName(t, directory, event.actor_profile_id);
           const when = dates.dateTime(event.occurred_at);
 
           return (
             <RecordTimelineItem
               key={event.id}
               title={
-                event.withdrawal === true
+                event.action === 'handed_on'
+                  ? handedOnText(t, arabic, (event.asked_profile_ids ?? []).map((id) => personName(t, directory, id)), event.note !== null)
+                  : event.withdrawal === true && event.action !== 'taken_back'
                   ? t('record.trail.action.withdrawal', 'Withdrew the document, closing what was waiting on this route')
                   : actionLabel(t, event.action)
               }
