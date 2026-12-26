@@ -2941,6 +2941,7 @@ $installFromStoreHandler = new \Whity\Api\InstallFromStoreApiHandler(
     $hostStoreLicence,
     null,
     $frontendUrls->base() !== '' ? $frontendUrls->base() . '/admin/plugins/store' : '',
+    new \Whity\Core\Plugin\PluginTopologyEpoch($db->getPdo()),
 );
 $router->register('POST', '/api/plugins/install-from-store', [$installFromStoreHandler, 'install'], null, null, CorePermissions::PLUGINS_INSTALL);
 // Decision 2: a workspace installs declarative plugins into itself. Data, not code.
