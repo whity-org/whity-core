@@ -13,7 +13,8 @@ use Whity\Database\Database;
  * `request_key` is the caller's own, so pressing twice makes one job. `state`
  * has no "printed": the print system never says so. `document` is the base64
  * of what Whity made to be printed, and is emptied in the same statement that
- * ends the job. A finished job's row is deleted after 30 days; the activity
+ * ends the job. `document_id` says which stored document that was; it is a note
+ * and no foreign key, so deleting a document changes nothing here. A finished job's row is deleted after 30 days; the activity
  * log keeps who printed what kind on which printer.
  *
  * Idempotent and reversible.
@@ -33,6 +34,7 @@ final class CreatePrintJobs
                 request_key     VARCHAR(100)  NOT NULL,
                 kind            VARCHAR(10)   NOT NULL,
                 copies          INTEGER       NOT NULL DEFAULT 1,
+                document_id     BIGINT,
                 document_type   VARCHAR(80),
                 document_sha256 VARCHAR(64),
                 document        TEXT,
