@@ -666,7 +666,7 @@ Key points (all enforced by the real
 > **Other lifecycle events.** `user.created` (sync, after insert),
 > `user.created.async` (queued), and the equivalent `role.*`, `tenant.*`, and
 > `ou.*` events are all dispatched by the core API handlers. The full list is in
-> [HOOK_SYSTEM.md](./HOOK_SYSTEM.md#lifecycle-when-hooks-fire). If you need a
+> [HOOK_SYSTEM.md](./HOOK_SYSTEM.md#events-fired-by-the-core). If you need a
 > hook point that the core does not yet dispatch, that dispatch call must be
 > added in core first — do not subscribe to an event name that is never fired.
 

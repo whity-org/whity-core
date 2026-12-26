@@ -16,7 +16,7 @@ on the host before `docker compose up`. See [Installation, step 2](Installation.
 **On Windows, every `Whity\Sdk\*` class fails to autoload inside the container.**
 Composer symlinks the SDK path repository, and a Windows symlink does not survive the bind mount.
 Install with `COMPOSER_MIRROR_PATH_REPOS=1 composer install`, or reinstall `vendor/` with the
-`composer:2` image. See [Installation](Installation.md#on-windows-mirror-the-sdk-path-repository-instead-of-symlinking-it).
+`composer:2` image. See [Installation](Installation.md#composer-on-windows-itself-mirror-the-sdk-path-repository-instead-of-symlinking-it).
 
 **In Git Bash on Windows, `docker exec … /app/...` says the file doesn't exist.**
 Git Bash rewrites `/app/...` into a Windows path. Prefix the command with `MSYS_NO_PATHCONV=1`,
