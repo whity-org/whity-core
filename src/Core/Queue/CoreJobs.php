@@ -465,6 +465,46 @@ final class CoreJobs
                 ),
                 $calendarLogger,
             ), false);
+            // WHIT-2115: the emails about a website request. Internal: the contact form queues them.
+            $registry->register(\Whity\Core\Messaging\Jobs\WebsiteRequestEmailJob::NAME, new \Whity\Core\Messaging\Jobs\WebsiteRequestEmailJob(
+                static fn (): \Whity\Core\Messaging\WebsiteRequestEmails => new \Whity\Core\Messaging\WebsiteRequestEmails(
+                    $coreSender,
+                    new \Whity\Core\Messaging\MessageRepository($pdo),
+                    new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
+                    static fn (string $name, array $payload, array $opts): ?int => $calendarQueue->dispatch($name, $payload, $opts),
+                    rtrim(\Whity\Core\Http\FrontendUrls::fromEnv()->base(), '/'),
+                )
+            ), false);
+            // WHIT-2072: tells the team a customer wrote. Internal: filing the message queues it.
+            $registry->register(\Whity\Core\Messaging\Jobs\NewMessageNoticeJob::NAME, new \Whity\Core\Messaging\Jobs\NewMessageNoticeJob(
+                static function () use ($pdo, $transports, $calendarQueue, $calendarLogger, $coreSender): \Whity\Core\Messaging\NewMessageNotice {
+                    $permissions = new \Whity\Core\RBAC\PermissionRegistry();
+                    $permissions->registerCorePermissions();
+                    $recipients = new \Whity\Core\Mail\WorkspaceRecipients(
+                        $pdo,
+                        new \Whity\Auth\RoleChecker(\Whity\Database\Database::withFactory(static fn (): PDO => $pdo), $permissions, $calendarLogger),
+                    );
+
+                    $auditLogger = new \Whity\Core\Audit\AuditLogger($pdo, $calendarLogger);
+
+                    return new \Whity\Core\Messaging\NewMessageNotice(
+                        $pdo,
+                        new NotificationDispatcher(
+                            new NotificationRepository($pdo),
+                            $transports,
+                            $calendarQueue,
+                            new \Whity\Core\Notification\DatabaseNotificationRenderer(new \Whity\Core\Notification\NotificationTemplateRepository($pdo)),
+                            $calendarLogger,
+                            new \Whity\Core\Notification\NotificationPreferenceResolver(new \Whity\Core\Notification\NotificationPreferenceRepository($pdo)),
+                            $auditLogger,
+                            $coreSender->gate(),
+                        ),
+                        static fn (int $tenantId): array => $recipients->profilesHolding($tenantId, \Whity\Core\RBAC\CorePermissions::MESSAGES_READ),
+                        new \Whity\Core\Store\DatabaseSharedStore($pdo),
+                        static fn (string $name, array $payload, array $opts): ?int => $calendarQueue->dispatch($name, $payload, $opts),
+                    );
+                }
+            ), false);
             // WHIT-1500: chat reminders and messages to send later. Internal: the scheduler queues it in a minute that has some.
             $registry->register(\Whity\Core\Chat\ChatLaterJob::NAME, new \Whity\Core\Chat\ChatLaterJob(
                 static function () use ($pdo, $transports, $calendarQueue, $calendarLogger, $calendarSettings, $chatLinks): \Whity\Core\Chat\ChatLater {

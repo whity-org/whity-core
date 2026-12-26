@@ -29,7 +29,7 @@ final class McpToolBudgetTest extends TestCase
     private const MAX_DESCRIPTION_CHARS = 500;
     private const MAX_INPUT_SCHEMA_BYTES = 8192;
 
-    /** The five always-on tools together; one of them is a list with filters. */
+    /** The four always-on tools together; one of them is a list with filters. */
     private const MAX_ALWAYS_ON_BYTES = 4096;
 
     /** The discovery tools' own definitions. */
@@ -106,8 +106,8 @@ final class McpToolBudgetTest extends TestCase
             $alwaysOn[] = $byName[$name];
         }
 
-        // Four derived operations plus init_session (WHIT-794): five always-on.
-        self::assertCount(4, $alwaysOn);
+        // Three derived operations plus init_session (WHIT-794): four always-on.
+        self::assertCount(3, $alwaysOn);
         $alwaysOn[] = DiscoveryTools::initDefinition();
         $bytes = strlen((string) json_encode($alwaysOn));
         self::assertLessThanOrEqual(self::MAX_ALWAYS_ON_BYTES, $bytes, "The always-on tools are {$bytes} bytes");

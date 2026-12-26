@@ -49,6 +49,9 @@ export function useInviteRefusal(): (error: unknown, response?: Response) => Inv
     if (details?.code === "suspended") {
       return said(t("invitations.refused.suspended", "This person’s access to this workspace is suspended, so an invitation would not let them in. Give it back first, under Users with the Suspended filter."));
     }
+    if (details?.code === "turned_down") {
+      return said(t("invitations.refused.turnedDown", "This person’s registration was turned down, so an invitation would not let them in. Whoever reviews registrations can still approve it, under Approvals."));
+    }
     if (details?.field === "email") {
       return said(t("invitations.refused.email", "This is not a complete email address. Check it and try again."));
     }

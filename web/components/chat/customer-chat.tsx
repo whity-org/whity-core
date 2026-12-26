@@ -152,7 +152,7 @@ export function CustomerChat({
   const { user } = useAuth();
   const { addToast } = useToast();
   const { date: dateOnly } = useDateDisplay();
-  const [mode, setMode] = useState<'reply' | 'note'>('reply');
+  const [chosenMode, setMode] = useState<'reply' | 'note'>('reply');
   const [draft, setDraft] = useState('');
   // UC.5: booking times, a form or a payment link, from the + beside the reply box.
   const currency = useWorkspaceCurrency();
@@ -186,6 +186,9 @@ export function CustomerChat({
   useLivePoll(refetch, { every: POLL_MS, everyLive: POLL_LIVE_MS, gap: 500, wants: (n) => n.chat === id });
 
   const conversation = detail.data;
+  // WHIT-2115: from the website form. An answer here can't reach them, so only a note can be written.
+  const request = conversation?.website_request ?? null;
+  const mode = request ? 'note' : chosenMode;
   const messages = useMemo(() => conversation?.messages ?? [], [conversation]);
   // UC.3: what a reply goes by. A chosen channel the customer no longer has falls back to their last.
   const sendBy = conversation?.send_by ?? [];
@@ -318,8 +321,8 @@ export function CustomerChat({
   }
 
   const name = contactLabel(conversation) || t('messages.visitor', 'Website visitor');
-  const address = displayAddress(conversation.contact.address);
-  const channel = channelName(sendByKey ?? conversation.channel, t);
+  const address = request?.contact ?? displayAddress(conversation.contact.address);
+  const channel = request ? tc('website.channel', 'Website form') : channelName(sendByKey ?? conversation.channel, t);
   const firstName = name.split(' ')[0];
   const mine = myId !== null && conversation.assignee?.id === myId;
   const unreadCount = newFrom ? messages.filter((m) => m.id >= newFrom && m.kind === 'inbound').length : 0;
@@ -464,6 +467,7 @@ export function CustomerChat({
             )}
           </div>
         )}
+        {request && <WebsiteRequestBar request={request} name={firstName} />}
         {canReply ? (
           <form
             className="grid gap-2 border-t border-border bg-card px-4 py-3"
@@ -474,7 +478,7 @@ export function CustomerChat({
           >
             <div className="flex flex-wrap items-center gap-2">
               <div role="radiogroup" aria-label={t('messages.mode.label', 'What you are writing')} className="inline-flex rounded-control border border-border p-0.5">
-                {(['reply', 'note'] as const).map((m) => (
+                {(request ? (['note'] as const) : (['reply', 'note'] as const)).map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -638,7 +642,6 @@ export function CustomerChat({
   );
 }
 
-/** Two ticks for a reply that left: in the main colour once the customer has read it (UC.11). */
 /** Why an email came back, in the reader's language; null when the server gave no code we know. */
 function returnedWhy(reason: string | null | undefined, t: TranslateFn): string | null {
   switch (reason) {
@@ -657,6 +660,45 @@ function returnedWhy(reason: string | null | undefined, t: TranslateFn): string 
   }
 }
 
+/** How to answer somebody who wrote from the website form: with the address they typed. */
+function WebsiteRequestBar({ request, name }: { request: NonNullable<ConversationDetail['website_request']>; name: string }) {
+  const tc = useTranslation('chat');
+  const { addToast } = useToast();
+  const contact = request.contact;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(contact ?? '');
+      addToast(tc('website.copied', 'Copied'), 'success');
+    } catch {
+      addToast(tc('website.copyFailed', 'That could not be copied. Select the address instead.'), 'error');
+    }
+  };
+  return (
+    <div role="note" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border bg-warning-tint px-4 py-3 text-sm">
+      <Icon name="alert" size={16} />
+      <p className="min-w-52 flex-1">
+        {contact
+          ? tc('website.noReply', 'An answer here doesn’t reach {name}. They wrote from your website and left this address. It was not checked.', { name })
+          : tc('website.noReplyNoAddress', 'An answer here doesn’t reach {name}. They wrote from your website; their address is in the message.', { name })}
+      </p>
+      {contact && (
+        <div className="flex flex-wrap items-center gap-2">
+          <bdi dir="ltr" className="font-semibold break-all select-all">{contact}</bdi>
+          <Button type="button" variant="outline" size="sm" icon="copy" onClick={() => void copy()}>
+            {tc('website.copy', 'Copy')}
+          </Button>
+          <Button asChild variant="outline" size="sm">
+            <a href={request.is_email ? `mailto:${contact.split('@').map(encodeURIComponent).join('@')}` : `tel:${contact.replace(/[^+\d]/g, '')}`}>
+              {request.is_email ? tc('website.email', 'Write an email') : tc('website.call', 'Call')}
+            </a>
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Two ticks for a reply that left: in the main colour once the customer has read it (UC.11). */
 function Ticks({ status, t }: { status: Message['status']; t: TranslateFn }) {
   if (status !== 'sent' && status !== 'delivered' && status !== 'read') return null;
   const read = status === 'read';
@@ -843,7 +885,7 @@ function CustomerDetails({
   const tc = useTranslation('chat');
   const { date } = useDateDisplay();
   const name = contactLabel(conversation) || t('messages.visitor', 'Website visitor');
-  const address = displayAddress(conversation.contact.address);
+  const address = conversation.website_request?.contact ?? displayAddress(conversation.contact.address);
 
   return (
     <ChatSidePane title={name} subtitle={tc('customer.kind', 'Customer')} onClose={onClose} closeLabel={tc('details.close', 'Close details')}>
@@ -889,7 +931,7 @@ function CustomerDetails({
       <ConfirmAction
         open={confirmBlock}
         onOpenChange={setConfirmBlock}
-        title={tc('block.title', 'Block {who}?', { who: displayAddress(conversation.contact.address) || name })}
+        title={tc('block.title', 'Block {who}?', { who: address || name })}
         description={
           <span className="grid gap-3">
             <span>

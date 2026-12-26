@@ -146,7 +146,7 @@ Call `ToolDeriver::clearCache()` after registering plugin routes to ensure the n
 
 ## Search and call (the default since WHIT-750)
 
-Core alone derives over 300 operations, about 150 KB of definitions every agent would load before doing anything, and every plugin adds more. Several clients handle far fewer, and agents pick tools less reliably past about 50 (WHIT-707). So a client connecting to **`/mcp`** gets `init_session` (WHIT-794: call it first; it briefs the model on who it acts as, which areas it can reach, what needs a person's approval, how to work here and its limits, built from the same filter as `tools/list`), a handful of everyday read-only tools (my inbox, get a document, list templates, search records), and two tools that reach everything else:
+Core alone derives over 300 operations, about 150 KB of definitions every agent would load before doing anything, and every plugin adds more. Several clients handle far fewer, and agents pick tools less reliably past about 50 (WHIT-707). So a client connecting to **`/mcp`** gets `init_session` (WHIT-794: call it first; it briefs the model on who it acts as, which areas it can reach, what needs a person's approval, how to work here and its limits, built from the same filter as `tools/list`), a handful of everyday read-only tools (get a document, list templates, search records), and two tools that reach everything else:
 
 | Tool | Does |
 |---|---|
@@ -238,6 +238,7 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 - A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). Core does the same when an invoice or a quote is issued or sent, or a bill posted: the draft must still say what it said when the app asked. The same goes for a record of a record type that is changed (trash, restore, retire, delete, bulk). See [Plugin development](Plugin-Development.md).
 - The whole list stands on the page, with Approve under it.
 - `get_proposal` then gives each item's outcome and the number of its record, not what it answered, and names in `leftOut` the ones the person left out.
+- `get_proposal` without an `id` lists what this app asked for, for this person, that still waits: its state, summary, dates and a link to Approvals, not its arguments or preview. Other apps' and other people's requests are never in it.
 - It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 
 The approval and undo routes are never on the MCP surface: an agent can't approve its own proposal or undo what it did. See `docs/design/MCP-TOOL-SURFACE.md` §5.11.

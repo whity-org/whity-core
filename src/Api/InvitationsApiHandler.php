@@ -320,6 +320,10 @@ final class InvitationsApiHandler
                     $this->db->rollBack();
                 }
 
+                if ($this->service->wasTurnedDown($ctx['tenantId'], $email)) {
+                    return [Response::error('This person\'s registration was turned down, so an invitation would not let them in', 409, ['code' => 'turned_down']), null];
+                }
+
                 return [Response::error('This person\'s access to this workspace is suspended, so an invitation would not let them in', 409, ['code' => 'suspended']), null];
             }
             $seat = $this->seats?->decide($ctx['tenantId'], null, $email);

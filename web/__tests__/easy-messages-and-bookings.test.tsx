@@ -114,6 +114,17 @@ describe('messages', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 
+  it('sends somebody who wrote from the website to their own address (WHIT-2115)', async () => {
+    mockSearch = 'c=52&k=customer';
+    mockConversation = {
+      id: 52, contact: { name: 'Emad Nasser', address: 'website:0123456789abcdef01234567' }, customer: null, send_by: [], messages: [],
+      website_request: { contact: 'emad@example.com', is_email: true },
+    };
+    render(<EasyMessages />);
+    expect(await screen.findByRole('link', { name: 'emad@example.com' })).toHaveAttribute('href', 'mailto:emad@example.com');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
   it('offers no box to somebody who may only read customers’ messages', async () => {
     mockSearch = 'c=52&k=customer';
     mockCan = [];
