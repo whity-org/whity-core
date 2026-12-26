@@ -1121,22 +1121,14 @@ class PluginsApiHandler
      */
     private static function installFacts(array $install): array
     {
-        $permissions = PluginRecords::decodeList($install['permissions'] ?? null);
-        $domains = PluginRecords::decodeList($install['outside_domains'] ?? null);
-        $waiting = $install['pending_version'] ?? null;
-
         return [
             'source' => (string) $install['source'],
             'store_host' => $install['store_host'] ?? null,
             'installed_by' => $install['installed_by_name'] ?? null,
             'installed_at' => (string) $install['installed_at'],
-            'permissions' => $permissions,
-            'outside_domains' => $domains,
-            'update_waiting' => $waiting === null ? null : [
-                'version' => (string) $waiting,
-                'new_permissions' => array_values(array_diff(PluginRecords::decodeList($install['pending_permissions'] ?? null), $permissions)),
-                'new_domains' => array_values(array_diff(PluginRecords::decodeList($install['pending_domains'] ?? null), $domains)),
-            ],
+            'permissions' => PluginRecords::decodeList($install['permissions'] ?? null),
+            'outside_domains' => PluginRecords::decodeList($install['outside_domains'] ?? null),
+            'update_waiting' => PluginRecords::waiting($install),
         ];
     }
 
