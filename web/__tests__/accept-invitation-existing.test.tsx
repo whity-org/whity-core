@@ -75,7 +75,7 @@ describe('an invited person who already has an account', () => {
     await accept();
 
     expect(await screen.findByText('You’ve joined Nour Clinic.')).toBeInTheDocument();
-    expect(screen.getByText('Your role: viewer.')).toBeInTheDocument();
+    expect(screen.getByText('Your role: Viewer.')).toBeInTheDocument();
     expect(screen.queryByText(/Sign in to continue/)).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Open Nour Clinic' }));
     await waitFor(() => expect(mockOpen).toHaveBeenCalledWith('/dashboard'));
@@ -126,14 +126,14 @@ describe('an invited person who already has an account', () => {
 
   it('shows the real role to the person themselves only', async () => {
     const { unmount } = render(<AcceptInvitationPage />);
-    expect(await screen.findByText('The role in this invitation: editor.')).toBeInTheDocument();
+    expect(await screen.findByText('The role in this invitation: Editor.')).toBeInTheDocument();
     expect(screen.queryByText(/Your role/)).toBeNull();
     unmount();
 
     signedIn('Sara', [{ tenant_id: 7, tenant_name: 'Nour Clinic', role: 'viewer' }]);
     GET.mockResolvedValue(ok({ ...preview, reader: 'invitee', tenant_id: 7 }));
     render(<AcceptInvitationPage />);
-    expect(await screen.findByText('You are in this workspace already. Your role: viewer. Accepting changes nothing.')).toBeInTheDocument();
+    expect(await screen.findByText('You are in this workspace already. Your role: Viewer. Accepting changes nothing.')).toBeInTheDocument();
     expect(screen.queryByText(/editor/)).toBeNull();
   });
 
@@ -158,7 +158,7 @@ describe('an invited person who already has an account', () => {
     GET.mockResolvedValue(ok({ ...preview, requires_password: true, existing_account: false, suggested_name: 'Sara' }));
     POST.mockResolvedValue(ok({ status: 'joined', message: '', signed_in: false, password_kept: true }));
     render(<AcceptInvitationPage />);
-    expect(await screen.findByText('Your role: editor.')).toBeInTheDocument();
+    expect(await screen.findByText('Your role: Editor.')).toBeInTheDocument();
     expect(screen.queryByText(/replaces the one it has/)).toBeNull();
     await userEvent.type(screen.getByLabelText('Choose a password'), 'a long and unusual passphrase');
     await userEvent.type(screen.getByLabelText('Confirm password'), 'a long and unusual passphrase');

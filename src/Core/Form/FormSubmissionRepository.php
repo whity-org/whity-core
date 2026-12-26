@@ -179,6 +179,7 @@ final class FormSubmissionRepository
                             WHERE wd.id = s.document_id AND wd.tenant_id = s.tenant_id
                               AND wd.withdrawn_at IS NOT NULL
                          ) THEN 'withdrawn'
+                         WHEN s.route_waits_since IS NOT NULL THEN 'waiting to start'
                          WHEN NOT EXISTS (
                            SELECT 1 FROM document_routes dr
                             WHERE dr.tenant_id = s.tenant_id
@@ -599,5 +600,12 @@ final class FormSubmissionRepository
         }
 
         return $normalized;
+    }
+
+    /** Nobody could do the first step of its route when it was sent (WHIT-1373). */
+    public function waitsForRoute(int $tenantId, int $id): void
+    {
+        $this->db->prepare('UPDATE form_submissions SET route_waits_since = NOW() WHERE tenant_id = :tenant_id AND id = :id')
+            ->execute([':tenant_id' => $tenantId, ':id' => $id]);
     }
 }

@@ -202,6 +202,7 @@ final class FirstOwnerInvitationRealEngineTest extends TestCase
         $row = $this->service->listForTenant(self::T)[0];
         self::assertTrue($row['makes_owner']);
         self::assertNull($this->service->resend($row['id'], self::T), 'a resend may show the link to whoever asked for it');
+        self::assertNull($this->service->openStaffInvitation($row['id'], self::T), 'nor may its address be changed there');
         self::assertSame([], $this->service->waitingFor($this->person('Sara Example', 'sara@example.com')), 'only the emailed link makes an owner');
         self::assertTrue($this->service->revoke($row['id'], self::T));
         self::assertSame(InvitationService::ACCEPT_INVALID, $this->service->accept($this->tokenInMail(), 'hash')['result']);

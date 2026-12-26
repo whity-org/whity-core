@@ -96,4 +96,5 @@ test("offers no Resend for the first owner's, which only the server sends", asyn
   await user.click(await screen.findByRole("button", { name: "Invitation actions" }));
   expect(await screen.findByRole("menuitem", { name: "Revoke" })).toBeInTheDocument();
   expect(screen.queryByRole("menuitem", { name: "Resend" })).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: "Wrong address?" })).toBeNull();
 });

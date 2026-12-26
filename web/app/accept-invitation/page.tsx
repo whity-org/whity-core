@@ -13,6 +13,7 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useOptionalAuth } from '@/lib/auth-context';
+import { useRoleWords } from '@/hooks/useRoleWords';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
 import { isCustomerAreaPath, rememberCustomerAreaReturn } from '@/lib/customer-area-return';
 import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
@@ -104,6 +105,7 @@ function AcceptInvitationInner() {
   const token = searchParams.get('token');
   const t = useTranslation('auth');
   const auth = useOptionalAuth();
+  const roleWords = useRoleWords();
   const readerLanguage = useLanguageCode();
   useLinkLanguage(searchParams.get('lang'), auth?.isLoading ? null : Boolean(auth?.user));
 
@@ -281,7 +283,8 @@ function AcceptInvitationInner() {
   const signInPath = areaPath !== null ? `/login?next=${encodeURIComponent(areaPath)}` : '/login';
   // Their own session goes on, unless they have just chosen a new password.
   const joinedHere = invitation?.reader === 'invitee' && !invitation.requiresPassword && Boolean(auth?.user) ? invitation.tenantId : null;
-  const ownRole = invitation?.reader === 'invitee' ? (auth?.memberships.find((m) => m.tenant_id === invitation.tenantId)?.role ?? null) : null;
+  const heldRole = invitation?.reader === 'invitee' ? (auth?.memberships.find((m) => m.tenant_id === invitation.tenantId)?.role ?? null) : null;
+  const ownRole = heldRole === null ? null : roleWords(heldRole);
   const somebodyElse = invitation?.reader === 'other' && Boolean(auth?.user);
   // Never their address: whoever opened this page may be somebody else.
   const ownName = auth?.user?.display_name?.trim() ?? '';
@@ -365,8 +368,8 @@ function AcceptInvitationInner() {
                   {ownRole !== null
                     ? t('acceptInvitation.alreadyIn', 'You are in this workspace already. Your role: {role}. Accepting changes nothing.', { role: ownRole })
                     : invitation.existingAccount
-                      ? t('acceptInvitation.role.offered', 'The role in this invitation: {role}.', { role: invitation.roleName ?? '' })
-                      : t('acceptInvitation.role', 'Your role: {role}.', { role: invitation.roleName ?? '' })}
+                      ? t('acceptInvitation.role.offered', 'The role in this invitation: {role}.', { role: roleWords(invitation.roleName ?? '') })
+                      : t('acceptInvitation.role', 'Your role: {role}.', { role: roleWords(invitation.roleName ?? '') })}
                 </span>
               )}
             </AlertDescription>
