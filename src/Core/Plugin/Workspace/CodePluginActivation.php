@@ -108,6 +108,19 @@ final class CodePluginActivation
         $this->clock = $clock ?? static fn (): int => time();
     }
 
+    /**
+     * What {@see \Whity\Core\PluginLoader::setKillSwitch()} takes, for a command
+     * that loads the plugins and has no workspace switches. It reads the list
+     * each time, so a command that runs for days hears of a new one.
+     *
+     * @param \Closure(): ?PDO $db null while the database is away
+     * @return \Closure(string): bool
+     */
+    public static function killSwitch(\Closure $db): \Closure
+    {
+        return static fn (string $plugin): bool => ($pdo = $db()) !== null && (new self($pdo))->isKilled($plugin);
+    }
+
     /** Forget what this request read. */
     public function resetRequest(): void
     {

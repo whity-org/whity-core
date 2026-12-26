@@ -664,13 +664,26 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             return false;
         }
         $this->killCheckedAt = $now;
+
+        return $this->killedPluginsHeld() !== [];
+    }
+
+    /**
+     * The killed plugins whose code this process has loaded.
+     *
+     * @return list<string>
+     */
+    public function killedPluginsHeld(): array
+    {
+        $held = [];
         foreach ($this->registeredPlugins as $entry) {
-            if ($this->isKilledName($entry['plugin']->getName())) {
-                return true;
+            $name = $entry['plugin']->getName();
+            if ($this->isKilledName($name)) {
+                $held[] = $name;
             }
         }
 
-        return false;
+        return $held;
     }
 
     /** The kill switch's answer for a plugin name; false when none is set or it fails. */

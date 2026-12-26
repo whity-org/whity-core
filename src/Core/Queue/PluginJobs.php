@@ -146,7 +146,8 @@ final class PluginJobs
      * on disk: one was switched on or off for everybody, added, removed or
      * updated (WHIT-2042). The process then starts again: PHP can't load a class
      * twice, so an updated plugin would go on with its old code, and one that
-     * was switched off with its listeners.
+     * was switched off with its listeners. The same for one a signed list has
+     * blocked since: that changes no file and moves no counter.
      *
      * The files are looked at only when the counter the web processes use moved
      * past `$loadedAt`. A plugin that writes `.php` files of its own while it
@@ -160,8 +161,16 @@ final class PluginJobs
     public static function outdated(\Closure $epoch, PluginLoader $loader, int $loadedAt, ?LoggerInterface $logger = null): \Closure
     {
         $seen = $loadedAt;
+        // Blocked and loaded all the same: the next process would load it too.
+        $blocked = $loader->killedPluginsHeld();
 
-        return static function () use ($epoch, $loader, $logger, &$seen): bool {
+        return static function () use ($epoch, $loader, $logger, $blocked, &$seen): bool {
+            $new = array_values(array_diff($loader->killedPluginsHeld(), $blocked));
+            if ($new !== []) {
+                $logger?->warning('[plugins] blocked since they were loaded', ['plugins' => $new]);
+
+                return true;
+            }
             $now = $epoch();
             if ($now <= $seen) {
                 return false;
