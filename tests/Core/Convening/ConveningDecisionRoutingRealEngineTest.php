@@ -604,6 +604,44 @@ final class ConveningDecisionRoutingRealEngineTest extends TestCase
         self::assertSame(self::CHAIR, (int) $event['on_behalf_of_profile_id'], 'and whom they acted for');
     }
 
+    /** WHIT-2139: whoever sent the document decides nothing on it for the chair, in a meeting either. */
+    public function testADelegateWhoSentTheDocumentDoesNotCarryTheDecisionForTheChair(): void
+    {
+        self::assertIsArray((new \Whity\Core\Delegation\AwayService($this->pdo))->start(
+            self::TENANT,
+            self::CHAIR,
+            self::ISSUER,
+            gmdate('Y-m-d'),
+            gmdate('Y-m-d', time() + 3 * 86400),
+            [\Whity\Core\Delegation\AwayService::FLOWS],
+            null,
+        ));
+        $decide = function (int $documentId): array {
+            return $this->recorder->record(
+                self::TENANT,
+                $this->heldMeetingWithItem($this->boardId, $documentId),
+                DecisionVerdict::APPROVED,
+                null,
+                '2026-03-04 10:00:00',
+                self::ISSUER
+            )['routing'];
+        };
+        $own = $this->seedDocument();
+        $ownRoute = $this->issueGateReaching($own, self::CHAIR);
+        $result = $decide($own);
+        self::assertFalse($result['applied']);
+        self::assertSame(DecisionRouteBridge::NO_OPEN_ITEM, $result['reason']);
+        self::assertSame([], $this->rowsAtPosition($own, $ownRoute, 2), 'it still waits for the chair');
+
+        // What somebody else sent, they decide for the chair as before.
+        $other = $this->seedDocument();
+        $otherRoute = $this->issueGateReaching($other, self::CHAIR);
+        $this->pdo->exec('UPDATE documents SET created_by = ' . self::MEMBER . " WHERE id = {$other}");
+        $this->pdo->exec('UPDATE document_routes SET created_by = ' . self::MEMBER . ' WHERE id = ' . (int) $otherRoute['id']);
+        self::assertTrue($decide($other)['applied']);
+        self::assertNotSame([], $this->rowsAtPosition($other, $otherRoute, 2));
+    }
+
     public function testABodyMemberHoldingTheItemIsNotActedForByTheRecorder(): void
     {
         $documentId = $this->seedDocument();

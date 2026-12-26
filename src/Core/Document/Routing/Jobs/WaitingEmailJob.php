@@ -12,6 +12,7 @@ use Whity\Core\Calendar\CalendarSettings;
 use Whity\Core\Delegation\AwayService;
 use Whity\Core\Document\Routing\DocumentRouteSubject;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
+use Whity\Core\Document\Routing\RouteSubjectRegistry;
 use Whity\Core\Document\Routing\RoutingNotifications;
 use Whity\Core\Form\FormSubmissionRouteSubject;
 use Whity\Core\Identity\ProfileEmailRepository;
@@ -56,6 +57,8 @@ final class WaitingEmailJob implements JobInterface
         private readonly string $appUrl,
         /** @var (\Closure(): DateTimeImmutable)|null */
         private readonly ?\Closure $clock = null,
+        /** Every kind of request the workspace can send, so its author is known. */
+        private readonly ?RouteSubjectRegistry $subjects = null,
     ) {
     }
 
@@ -146,7 +149,7 @@ final class WaitingEmailJob implements JobInterface
         ]);
 
         $away = new AwayService($this->db);
-        $recipients = new RouteRecipientRepository($this->db);
+        $recipients = new RouteRecipientRepository($this->db, $this->subjects);
         $day = $local->format('Y-m-d');
         $tells = [];
         $people = [];
