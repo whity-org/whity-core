@@ -85,8 +85,9 @@ final class Printers
      *
      * @param list<int> $roleIds
      * @param array<string, mixed> $settings
+     * @param list<string> $plugins the slugs of the plugins that may use it
      */
-    public function save(int $tenantId, int $id, int $profileId, ?string $name, string $kind, bool $allowed, array $roleIds, array $settings): void
+    public function save(int $tenantId, int $id, int $profileId, ?string $name, string $kind, bool $allowed, array $roleIds, array $settings, array $plugins): void
     {
         $this->db->beginTransaction();
         try {
@@ -103,6 +104,11 @@ final class Printers
             $insert = $this->db->prepare('INSERT INTO print_printer_roles (printer_id, role_id, tenant_id) VALUES (:id, :role, :t)');
             foreach (array_unique($roleIds) as $roleId) {
                 $insert->execute([':id' => $id, ':role' => $roleId, ':t' => $tenantId]);
+            }
+            $this->db->prepare('DELETE FROM print_printer_plugins WHERE printer_id = :id AND tenant_id = :t')->execute([':id' => $id, ':t' => $tenantId]);
+            $insert = $this->db->prepare('INSERT INTO print_printer_plugins (printer_id, plugin, tenant_id) VALUES (:id, :plugin, :t)');
+            foreach (array_unique($plugins) as $plugin) {
+                $insert->execute([':id' => $id, ':plugin' => $plugin, ':t' => $tenantId]);
             }
             $this->db->commit();
         } catch (\Throwable $e) {

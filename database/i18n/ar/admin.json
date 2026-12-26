@@ -5444,6 +5444,8 @@
         "printers.edit.new": "إعداد طابعة",
         "printers.edit.offHint": "يُلغى ما ينتظر هذه الطابعة.",
         "printers.edit.on": "يمكن الطباعة عليها",
+        "printers.edit.plugins": "الإضافات التي يمكنها استخدامها",
+        "printers.edit.pluginsHint": "تطبع الإضافة لمن يستطيع استخدام هذه الطابعة بنفسه. أما في عملها الخاص فتحتاج إلى دورها ضمن الأدوار أعلاه.",
         "printers.edit.roleCantPrint": "لا يستطيع هذا الدور الطباعة بعد. اسمح له من صفحة الأدوار، بصلاحية «Print on the workspace’s printers».",
         "printers.edit.roles": "من يستطيع استخدامها",
         "printers.edit.rolesHint": "اختر دورًا واحدًا على الأقل.",

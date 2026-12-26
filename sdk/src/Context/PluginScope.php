@@ -21,6 +21,7 @@ use Whity\Sdk\Live\LiveUpdates;
 use Whity\Sdk\Log\ErrorReporter;
 use Whity\Sdk\Log\PluginLog;
 use Whity\Sdk\Notification\Notifier;
+use Whity\Sdk\Printing\Printing;
 use Whity\Sdk\Secrets\WorkspaceSecrets;
 use Whity\Sdk\Settings\PluginSettingsStore;
 use Whity\Sdk\Storage\PluginFileStore;
@@ -154,6 +155,12 @@ interface PluginScope
      * (SDK 1.285).
      */
     public function documentFiles(): DocumentFiles;
+
+    /**
+     * Receipts and labels on the printers an admin allowed this plugin, with
+     * the rights of the person who asks (SDK 1.291).
+     */
+    public function printing(): Printing;
 
     /**
      * Tell open screens in this workspace that this plugin's data changed

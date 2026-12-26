@@ -6,6 +6,14 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.291
+
+RECEIPTS AND LABELS ON THE WORKSPACE'S OWN PRINTERS (WHIT-2155): `$ctx->printing()->receipt($request, $receipt, 'sale-1042')` prints on a printer in the shop, without the browser's print window. You say what it is for, a receipt or a label, and what is on it: `Printing\Receipt` is lines (a title, text, a name with its amount, a total, a rule, a QR code, a barcode), `Printing\Label` is parts with a place in millimetres. You never name a computer or an address, and a printer's own commands can't be sent. An admin chooses in Settings › Printers which printers your plugin may use; until then there is none.
+
+It prints with the rights of the person whose request you pass: `printers:print` and a role the printer was given to, asked again when the computer takes the print. An AI app and an API key are refused. In a job pass null inside `PluginActor::act()`, and it is your plugin's own role that must hold them. The same key never prints twice in a workspace, whoever asks: you get the print it made, its state only when somebody else asked for it. A key is remembered until 30 days after its print ended, and always while it can still print; with anything else on it, it is refused. When more than one printer fits, `PrintRefused::CHOOSE` says so: show `printers()` and pass the id the person chose. `status($request, $key)` says how it went, never "printed": printers rarely say. Every refusal is a `Printing\PrintRefused` with a stable `reason`. Declare `printing` in `getServices()`: without it `$ctx->printing()` refuses, also for a plugin that declares nothing. Guide: "Print a receipt" in docs/wiki/Plugin-Development.md.
+
+Additive: one method on `Context\PluginScope`, which only the host implements, and new classes. Require `^1.291`.
+
 ## 1.285
 
 DATA THAT GOES FOR GOOD (WHIT-2087): a migration's `down()` runs when an operator goes back a version, and when an uninstalled plugin's 30 days are over. `$ctx->removingData()` tells them apart: true only during that clean-up. A `down()` that refuses to lose records asks it first, or it also stops the clean-up and the data stays. In a migration, name your plugin: `\Whity\app(PluginContext::class)->for(new AcmePlugin())->removingData()`. Example: "Step 5" of docs/wiki/Plugin-Development.md.

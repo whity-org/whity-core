@@ -11,6 +11,7 @@ use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Identity\AssignableRole;
 use Whity\Core\Printing\LabelDocument;
 use Whity\Core\Printing\LabelSettings;
+use Whity\Core\Printing\LabelsForPrinter;
 use Whity\Core\Printing\PagesForPrinter;
 use Whity\Core\Printing\PrintAccess;
 use Whity\Core\Printing\PrintComputers;
@@ -79,6 +80,7 @@ final class PrintingApiHandler
      * @param \Closure(int): ?string             $handleOf a workspace's handle
      * @param (\Closure(int, int): void)|null    $nudge  tells a computer (workspace, computer) to look
      * @param (\Closure(Request, array<string, string>): (string|Response))|null $pdfOf the finished PDF of a document this person may read
+     * @param (\Closure(int): list<array{key: string, name: array{en: string, ar: string}}>)|null $pluginsOf the plugins on in a workspace that print
      */
     public function __construct(
         private readonly PrintComputers $computers,
@@ -95,6 +97,7 @@ final class PrintingApiHandler
         private readonly ?\Closure $nudge = null,
         private readonly ?PagesForPrinter $pages = null,
         private readonly ?\Closure $pdfOf = null,
+        private readonly ?\Closure $pluginsOf = null,
     ) {
     }
 
@@ -121,6 +124,7 @@ final class PrintingApiHandler
             ),
             'jobs' => array_map(self::job(...), $this->jobs->recent($tenantId)),
             'roles' => $this->rolesHere($tenantId),
+            'plugins' => $this->pluginsHere($tenantId),
         ]]);
     }
 
@@ -257,6 +261,12 @@ final class PrintingApiHandler
             }
         }
         /** @var list<int> $roleIds */
+        $plugins = $body['plugins'] ?? $printer['plugins'];
+        $known = [...array_column($this->pluginsHere($tenantId), 'key'), ...$printer['plugins']];
+        if (!is_array($plugins) || !array_is_list($plugins) || array_filter($plugins, static fn (mixed $key): bool => !in_array($key, $known, true)) !== []) {
+            return Response::error('Choose the plugins that may use this printer.', 422, ['field' => 'plugins']);
+        }
+        /** @var list<string> $plugins */
         $settings = $printer['settings'];
         if (array_key_exists('max_copies', $body)) {
             $most = $body['max_copies'];
@@ -286,7 +296,7 @@ final class PrintingApiHandler
             return Response::error('Choose at least one role that may use this printer.', 422, ['field' => 'role_ids']);
         }
 
-        $this->printers->save($tenantId, $printer['id'], $profileId, $name, $kind, $on, $roleIds, $settings);
+        $this->printers->save($tenantId, $printer['id'], $profileId, $name, $kind, $on, $roleIds, $settings, $plugins);
         $wasOn = $printer['allowed_at'] !== null;
         if (!$on) {
             $this->jobs->cancelForPrinter($tenantId, $printer['id']);
@@ -297,7 +307,7 @@ final class PrintingApiHandler
             $profileId,
             'printer',
             $printer['id'],
-            ['name' => $name ?? $printer['system_name'], 'kind' => $kind, 'role_ids' => $roleIds]
+            ['name' => $name ?? $printer['system_name'], 'kind' => $kind, 'role_ids' => $roleIds, 'plugins' => array_values(array_unique($plugins))]
         );
         $this->tell($tenantId, $printer['computer_id']);
 
@@ -389,22 +399,7 @@ final class PrintingApiHandler
             return $limited;
         }
 
-        $document = $label->document();
-
-        return $this->answer($this->jobs->create($tenantId, $profileId, $printer, Printers::LABEL, $key, $copies, static function () use ($label, $document, $printer, $copies): array|string {
-            // The limit is on what comes out, however it is asked for.
-            if ($label->count() * $copies > Printers::maxCopies($printer)) {
-                return 'too_many_copies';
-            }
-            // Never scaled: a price that shrank is worse than one that wasn't printed.
-            $set = LabelSettings::of($printer['settings']);
-
-            if (abs($set['width_mm'] - $label->widthMm) >= 0.15 || abs($set['height_mm'] - $label->heightMm) >= 0.15) {
-                return 'wrong_label_size';
-            }
-
-            return $label->reaches($set) ? $document : 'outside_print_area';
-        }, sha256: hash('sha256', $document['bytes'])));
+        return $this->answer($this->jobs->create($tenantId, $profileId, $printer, Printers::LABEL, $key, $copies, static fn (): array|string => LabelsForPrinter::make($label, $printer, $copies), sha256: hash('sha256', $label->document()['bytes'])));
     }
 
     /**
@@ -489,6 +484,12 @@ final class PrintingApiHandler
         }
 
         return $out;
+    }
+
+    /** @return list<array{key: string, name: array{en: string, ar: string}}> the plugins a printer can be given to */
+    private function pluginsHere(int $tenantId): array
+    {
+        return $this->pluginsOf === null ? [] : ($this->pluginsOf)($tenantId);
     }
 
     // ── Parts ────────────────────────────────────────────────────────────
@@ -582,6 +583,7 @@ final class PrintingApiHandler
             'on' => $printer['allowed_at'] !== null,
             'missing' => $printer['missing_since'] !== null,
             'role_ids' => $printer['role_ids'],
+            'plugins' => $printer['plugins'],
             'max_copies' => Printers::maxCopies($printer),
             'label' => $printer['kind'] === Printers::LABEL ? LabelSettings::of($printer['settings']) : null,
         ];

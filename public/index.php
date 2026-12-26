@@ -8849,6 +8849,23 @@ $printAccess = new \Whity\Core\Printing\PrintAccess(
 );
 $printJobs = new \Whity\Core\Printing\PrintJobs($db->getPdo(), $workspacePrinters, $printAccess, $auditLogger, $realtimeHub->toRunner(...));
 \Whity\register_service(\Whity\Core\Printing\PrintJobs::class, $printJobs);
+$printRenderer = new \Whity\Core\Document\Render\RenderServiceClient(
+    (string) ($_ENV['RENDER_SERVICE_URL'] ?? 'http://render:8130'),
+    (string) ($_ENV['RENDER_SHARED_SECRET'] ?? ''),
+    (int) ($_ENV['RENDER_TIMEOUT_SECONDS'] ?? 30)
+);
+$pagesForPrinter = new \Whity\Core\Printing\PagesForPrinter($printRenderer);
+// What plugins print (SDK 1.291).
+\Whity\register_service(\Whity\Core\Printing\PluginPrints::class, new \Whity\Core\Printing\PluginPrints(
+    $printJobs,
+    $workspacePrinters,
+    $printAccess,
+    $printComputers,
+    $roleChecker,
+    $pagesForPrinter,
+    $printRenderer->renderFlow(...),
+    new DatabaseSharedStore($db->getPdo()),
+));
 $printingHandler = new \Whity\Api\PrintingApiHandler(
     $printComputers,
     $workspacePrinters,
@@ -8862,12 +8879,9 @@ $printingHandler = new \Whity\Api\PrintingApiHandler(
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
     $realtimeHub->toRunner(...),
-    new \Whity\Core\Printing\PagesForPrinter(new \Whity\Core\Document\Render\RenderServiceClient(
-        (string) ($_ENV['RENDER_SERVICE_URL'] ?? 'http://render:8130'),
-        (string) ($_ENV['RENDER_SHARED_SECRET'] ?? ''),
-        (int) ($_ENV['RENDER_TIMEOUT_SECONDS'] ?? 30)
-    )),
+    $pagesForPrinter,
     $documentsHandler->currentPdf(...),
+    static fn (int $tenantId): array => \Whity\Core\Plugin\PrintingPlugins::on($pluginLoader, $tenantId),
 );
 $router->register('GET',    '/api/printing',                             [$printingHandler, 'overview'],    null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
 $router->register('PATCH',  '/api/printing',                             [$printingHandler, 'change'],      null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);

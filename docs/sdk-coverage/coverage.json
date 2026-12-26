@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.285.0",
+    "sdk_version": "1.291.0",
     "core_version": "0.2.43",
     "updated": "2026-12-26",
     "ratings": {
@@ -797,6 +797,10 @@
                 {
                     "what": "$ctx->documentFiles() (Documents\\DocumentFiles): once the person switched it on themself, list and read the issued documents they may see, with their PDF, under the host's visibility policy",
                     "since": "1.285"
+                },
+                {
+                    "what": "$ctx->printing() (Printing\\Printing): receipts and labels on the workspace's own printers an admin allowed the plugin, as structured lines and parts, with the rights of the person who asks and a key that never prints twice",
+                    "since": "1.291"
                 }
             ],
             "missing": [

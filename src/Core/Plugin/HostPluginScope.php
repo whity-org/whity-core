@@ -19,6 +19,7 @@ use Whity\Sdk\Delegation\WorkspaceAway;
 use Whity\Core\Accounting\Host\HostAccountingScope;
 use Whity\Core\Calendar\PersonCalendars;
 use Whity\Core\Document\PersonDocuments;
+use Whity\Core\Printing\PluginPrints;
 use Whity\Sdk\Documents\DocumentFiles;
 use Whity\Core\Inventory\Host\HostInventoryScope;
 use Whity\Sdk\Context\AccountingScope;
@@ -42,6 +43,7 @@ use Whity\Sdk\Live\LiveUpdates;
 use Whity\Sdk\Notification\Notifier;
 use Whity\Sdk\Notification\PluginNotifier;
 use Whity\Sdk\PluginInterface;
+use Whity\Sdk\Printing\Printing;
 use Whity\Sdk\Secrets\PluginSecrets;
 use Whity\Sdk\Secrets\WorkspaceSecrets;
 use Whity\Sdk\Settings\PluginSettings;
@@ -279,6 +281,14 @@ final class HostPluginScope implements PluginScope
         return $this->pinned(WorkspaceCalendar::class, fn (): WorkspaceCalendar => new HostWorkspaceCalendar($this->factory(PersonCalendars::class), PluginIdentity::slugOf($this->plugin), $this->workspaceId(...)));
     }
 
+    /** Receipts and labels on the printers an admin allowed this plugin (SDK 1.291). */
+    public function printing(): Printing
+    {
+        $this->allow(Service::PRINTING);
+        // The loader's name for the plugin, never the one its code answers: an admin allowed that one.
+        return $this->pinned(Printing::class, fn (): Printing => new HostPrinting($this->factory(PluginPrints::class), PluginIdentity::slugOf($this->plugin), $this->workspaceId(...)));
+    }
+
     /** Tell open screens this plugin's data changed (SDK 1.223, #2862). */
     public function liveUpdates(): LiveUpdates
     {
@@ -352,9 +362,10 @@ final class HostPluginScope implements PluginScope
 
     /**
      * People's calendars and documents are named on the page that turns the
-     * plugin on, so a plugin that declares nothing can't have them either.
+     * plugin on, and printing where an admin chooses its printers, so a plugin
+     * that declares nothing can't have them either.
      */
-    private const MUST_DECLARE = [Service::CALENDAR, Service::DOCUMENT_FILES];
+    private const MUST_DECLARE = [Service::CALENDAR, Service::DOCUMENT_FILES, Service::PRINTING];
 
     /** Refuse a service a declaring plugin left out. */
     private function allow(string $service): void

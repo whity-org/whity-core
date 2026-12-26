@@ -39,6 +39,8 @@ export interface ManagedPrinter {
   on: boolean;
   missing: boolean;
   role_ids: number[];
+  /** The plugins that may use it, by key. An older core leaves it out. */
+  plugins?: string[];
   max_copies: number;
   label?: LabelSettings | null;
 }
@@ -74,11 +76,18 @@ export interface PrintRole {
   can_print: boolean;
 }
 
+/** A plugin that prints receipts or labels. */
+export interface PrintPlugin {
+  key: string;
+  name: { en: string; ar: string };
+}
+
 export interface PrintingOverview {
   on: boolean;
   computers: PrintComputer[];
   jobs: PrintJob[];
   roles: PrintRole[];
+  plugins?: PrintPlugin[];
 }
 
 export const KINDS: PrinterKind[] = ['document', 'receipt', 'label'];

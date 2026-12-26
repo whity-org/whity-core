@@ -23,7 +23,7 @@ use Whity\Core\Document\Render\PageImages;
  * Every way out goes through {@see self::end()}, which empties the document in
  * the same statement and writes one line to the activity log, without content.
  *
- * @phpstan-type Job array{id: int, tenant_id: int, computer_id: int, printer_id: int, profile_id: int, plugin: string|null, kind: string, copies: int, document_id: int|null, document_type: string|null, document_sha256: string|null, state: string, reason: string|null, expires_at: string, collected_at: string|null, ended_at: string|null, created_at: string, request_key: string, printer_name: string, computer_name: string}
+ * @phpstan-type Job array{id: int, tenant_id: int, computer_id: int, printer_id: int, profile_id: int, plugin: string|null, kind: string, copies: int, document_id: int|null, document_type: string|null, document_sha256: string|null, state: string, reason: string|null, expires_at: string, collected_at: string|null, ended_at: string|null, created_at: string, request_key: string, asked_sha256: string|null, printer_name: string, computer_name: string}
  * @phpstan-import-type Printer from Printers
  */
 final class PrintJobs
@@ -52,7 +52,7 @@ final class PrintJobs
     private const KEEP_DAYS = 30;
 
     private const COLUMNS = 'j.id, j.tenant_id, j.computer_id, j.printer_id, j.profile_id, j.plugin, j.kind, j.copies, j.document_id, j.document_type, j.document_sha256,
-        j.state, j.reason, j.expires_at, j.collected_at, j.ended_at, j.created_at, j.request_key, COALESCE(p.name, p.system_name) AS printer_name, c.name AS computer_name';
+        j.state, j.reason, j.expires_at, j.collected_at, j.ended_at, j.created_at, j.request_key, j.asked_sha256, COALESCE(p.name, p.system_name) AS printer_name, c.name AS computer_name';
     private const JOINS = 'FROM print_jobs j
         JOIN print_printers p ON p.id = j.printer_id AND p.tenant_id = j.tenant_id
         JOIN print_computers c ON c.id = j.computer_id AND c.tenant_id = j.tenant_id';
@@ -80,7 +80,8 @@ final class PrintJobs
     /**
      * Puts a job in the printer's line. The same key from the same person finds
      * the job it already made, whatever became of it, for as long as ended jobs are
-     * kept (30 days). For anything but the same print it is `key_reused`.
+     * kept (30 days). For anything but the same print it is `key_reused`. A
+     * plugin's key is the plugin's own: it finds its job whoever asks.
      *
      * @param Printer $printer
      * @param array{type: string, bytes: string}|(Closure(): (array{type: string, bytes: string}|string))|null $document
@@ -88,14 +89,16 @@ final class PrintJobs
      *        null for a test page, which the computer draws
      * @param int|null    $documentId which stored document this is, for the activity log and the key
      * @param string|null $sha256     of what $document will make, when that is known before
+     * @param string|null $asked      SHA-256 of what a plugin asked for, before it is drawn
      * @return array{job: Job, new: bool}|string the job, or why not
      */
-    public function create(int $tenantId, int $profileId, array $printer, string $kind, string $key, int $copies = 1, array|Closure|null $document = null, ?string $plugin = null, ?int $documentId = null, ?string $sha256 = null): array|string
+    public function create(int $tenantId, int $profileId, array $printer, string $kind, string $key, int $copies = 1, array|Closure|null $document = null, ?string $plugin = null, ?int $documentId = null, ?string $sha256 = null, ?string $asked = null): array|string
     {
         $sha256 ??= is_array($document) ? hash('sha256', $document['bytes']) : null;
         $same = static fn (array $job): bool => $job['printer_id'] === $printer['id'] && $job['kind'] === $kind && $job['copies'] === $copies
-            && $job['document_id'] === $documentId && ($sha256 === null || $job['document_sha256'] === $sha256);
-        $before = $this->byKey($tenantId, $profileId, $key);
+            && $job['document_id'] === $documentId && $job['plugin'] === $plugin && $job['asked_sha256'] === $asked && ($sha256 === null || $job['document_sha256'] === $sha256);
+        $find = fn (): ?array => $plugin === null ? $this->byKey($tenantId, $profileId, $key) : $this->ofPlugin($tenantId, $plugin, $key);
+        $before = $find();
         if ($before !== null) {
             return $same($before) ? ['job' => $before, 'new' => false] : 'key_reused';
         }
@@ -130,19 +133,19 @@ final class PrintJobs
         }
 
         $insert = $this->db->prepare(
-            "INSERT INTO print_jobs (tenant_id, computer_id, printer_id, profile_id, plugin, request_key, kind, copies, document_id, document_type, document_sha256, document, state, expires_at, created_at)
-             VALUES (:t, :c, :p, :who, :plugin, :key, :kind, :copies, :document_id, :type, :sha, :document, 'waiting', :expires, :now)
-             ON CONFLICT (tenant_id, profile_id, request_key) DO NOTHING"
+            "INSERT INTO print_jobs (tenant_id, computer_id, printer_id, profile_id, plugin, request_key, asked_sha256, kind, copies, document_id, document_type, document_sha256, document, state, expires_at, created_at)
+             VALUES (:t, :c, :p, :who, :plugin, :key, :asked, :kind, :copies, :document_id, :type, :sha, :document, 'waiting', :expires, :now)
+             ON CONFLICT DO NOTHING"
         );
         $insert->execute([
             ':t' => $tenantId, ':c' => $printer['computer_id'], ':p' => $printer['id'], ':who' => $profileId, ':plugin' => $plugin,
-            ':key' => $key, ':kind' => $kind, ':copies' => $copies, ':document_id' => $documentId,
+            ':key' => $plugin === null ? $key : self::pluginKey($plugin, $key), ':asked' => $asked, ':kind' => $kind, ':copies' => $copies, ':document_id' => $documentId,
             ':type' => $document['type'] ?? null,
             ':sha' => $document === null ? null : hash('sha256', $document['bytes']),
             ':document' => $document === null ? null : base64_encode($document['bytes']),
             ':expires' => $this->at(self::EXPIRES_SECONDS), ':now' => $this->at(0),
         ]);
-        $job = $this->byKey($tenantId, $profileId, $key);
+        $job = $find();
         if ($job === null) {
             throw new \RuntimeException('A print job was gone right after it was made.');
         }
@@ -363,6 +366,22 @@ final class PrintJobs
         return $row === false ? null : self::row($row);
     }
 
+    /** @return Job|null what this plugin printed with this key, whoever asked */
+    public function ofPlugin(int $tenantId, string $plugin, string $key): ?array
+    {
+        $stmt = $this->db->prepare('SELECT ' . self::COLUMNS . ' ' . self::JOINS . ' WHERE j.tenant_id = :t AND j.plugin = :plugin AND j.request_key = :key');
+        $stmt->execute([':t' => $tenantId, ':plugin' => $plugin, ':key' => self::pluginKey($plugin, $key)]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : self::row($row);
+    }
+
+    /** As it is stored. The space keeps it apart from people's own keys, which have none, and the name from other plugins'. */
+    private static function pluginKey(string $plugin, string $key): string
+    {
+        return 'plugin ' . hash('sha256', $plugin . "\0" . $key);
+    }
+
     /** @return list<Job> what waits or is being sent */
     private function open(int $tenantId, string $where, int $value): array
     {
@@ -468,6 +487,7 @@ final class PrintJobs
             'ended_at' => $row['ended_at'] === null ? null : substr((string) $row['ended_at'], 0, 19),
             'created_at' => substr((string) $row['created_at'], 0, 19),
             'request_key' => (string) $row['request_key'],
+            'asked_sha256' => $row['asked_sha256'] === null ? null : (string) $row['asked_sha256'],
             'printer_name' => (string) $row['printer_name'],
             'computer_name' => (string) $row['computer_name'],
         ];

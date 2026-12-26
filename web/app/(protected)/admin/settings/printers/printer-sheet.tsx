@@ -8,22 +8,24 @@ import { Button } from '@whity/ui/button';
 import { Checkbox } from '@whity/ui/checkbox';
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from '@whity/ui/sheet';
 import { Switch } from '@whity/ui/switch';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { usePhoneWidth } from '../data-feed/feed-shared';
 import { LabelFields, labelFrom, labelWrong, typedLabel } from './label-fields';
-import { KINDS, USUAL_LABEL, kindText, type ManagedPrinter, type PrinterKind, type PrintRole } from './printers-shared';
+import { KINDS, USUAL_LABEL, kindText, type ManagedPrinter, type PrinterKind, type PrintPlugin, type PrintRole } from './printers-shared';
 
 /**
  * One printer (WHIT-2155): its name, what it prints, who may use it, and
  * whether it is on. It can't be on without a name and a role. Mount it to open
  * it, so it always starts from the printer as it is.
  */
-export function PrinterSheet({ printer, roles, onClose, onSaved }: { printer: ManagedPrinter; roles: PrintRole[]; onClose: () => void; onSaved: () => void }) {
+export function PrinterSheet({ printer, roles, plugins, onClose, onSaved }: { printer: ManagedPrinter; roles: PrintRole[]; plugins: PrintPlugin[]; onClose: () => void; onSaved: () => void }) {
   const t = useTranslation('admin');
+  const language = useLanguageCode();
   const phone = usePhoneWidth();
   const [name, setName] = useState(printer.name ?? printer.system_name.slice(0, 80));
   const [kind, setKind] = useState<PrinterKind>(printer.kind);
   const [chosen, setChosen] = useState<number[]>(printer.role_ids);
+  const [allowed, setAllowed] = useState<string[]>(printer.plugins ?? []);
   // Opening a printer that was never set up means setting it up.
   const [on, setOn] = useState(printer.name === null ? true : printer.on);
   const [copies, setCopies] = useState(String(printer.max_copies));
@@ -48,6 +50,7 @@ export function PrinterSheet({ printer, roles, onClose, onSaved }: { printer: Ma
           kind,
           on,
           role_ids: chosen,
+          ...(plugins.length > 0 ? { plugins: allowed } : {}),
           ...(kind === 'label' ? { label: labelFrom(label) } : {}),
           // The usual number for another kind of printer, unless it was typed for it.
           ...(kind === 'document' || (kindChanged && copies === String(printer.max_copies)) ? { max_copies: null } : { max_copies: most }),
@@ -120,6 +123,21 @@ export function PrinterSheet({ printer, roles, onClose, onSaved }: { printer: Ma
               </label>
             ))}
           </fieldset>
+
+          {kind !== 'document' && plugins.length > 0 && (
+            <fieldset data-testid="printer-plugins">
+              <legend className="text-sm font-medium">{t('printers.edit.plugins', 'Plugins that may use it')}</legend>
+              <p className="mb-1 text-sm text-muted-foreground">
+                {t('printers.edit.pluginsHint', 'A plugin prints for people who may use this printer themselves. In its own work it needs its own role above.')}
+              </p>
+              {plugins.map((plugin) => (
+                <label key={plugin.key} className="flex min-h-10 items-center gap-2.5 text-sm max-sm:min-h-12">
+                  <Checkbox checked={allowed.includes(plugin.key)} onCheckedChange={(v) => setAllowed((now) => (v === true ? [...now, plugin.key] : now.filter((key) => key !== plugin.key)))} />
+                  <span>{language === 'ar' ? plugin.name.ar : plugin.name.en}</span>
+                </label>
+              ))}
+            </fieldset>
+          )}
 
           {kind === 'label' && <LabelFields value={label} saved={printer.kind === 'label' && printer.name !== null ? (printer.label ?? null) : null} onChange={setLabel} />}
 
