@@ -2553,6 +2553,7 @@ try {
 // the handler took null and served English while every check stayed green.
 $serverLabels = new \Whity\Core\i18n\ServerLabels($languageRegistry);
 
+$unpaidPluginNotice = new \Whity\Core\Plugin\Workspace\UnpaidPluginNotice($pluginLoader, $codePluginActivation, $roleChecker, $db->getPdo());
 $frontendFeaturesHandler = new FrontendFeaturesApiHandler(
     $pluginLoader,
     $roleChecker,
@@ -2567,12 +2568,12 @@ $frontendFeaturesHandler = new FrontendFeaturesApiHandler(
         // WHIT-1334: the Commission screen (design section 35 §4).
         \Whity\Core\Calendar\CommissionFeatures::all($router),
     ),
-    $tenantManifestHost
+    $tenantManifestHost,
+    $unpaidPluginNotice->worksHere(...)
 );
 $router->register('GET', '/api/frontend/features', [$frontendFeaturesHandler, 'list'], null);
 // WHIT-1960: why a direct link to a screen opens nothing, when it belongs to a
 // paid plugin this workspace could have. For the people who work here; null otherwise.
-$unpaidPluginNotice = new \Whity\Core\Plugin\Workspace\UnpaidPluginNotice($pluginLoader, $codePluginActivation, $roleChecker, $db->getPdo());
 $router->register('GET', '/api/frontend/features/{id}/unpaid', [new \Whity\Api\UnpaidFeatureApiHandler($unpaidPluginNotice, $serverLabels), 'show'], null, null, null, ['mcp' => ['expose' => false]]);
 // WHIT-1608: the business modules the phone and desktop apps show the caller,
 // assembled from the screens the frontend-features gate serves them plus each
@@ -4460,6 +4461,7 @@ $documentIssuing = new \Whity\Core\Document\Issuing\DocumentIssuing(
         new \Whity\Core\Document\SavedBlock\SavedBlockRepository($db->getPdo()),
         // E.17-E.18: and its plugin blocks as printed from their print views.
         new \Whity\Core\Document\Blocks\PluginBlockPrinter($documentBlockRegistry),
+        new \Whity\Core\Document\DocumentContentFiles($db->getPdo()),
     ),
 );
 $documentPublishingHandler = new \Whity\Api\DocumentPublishingApiHandler(
@@ -6248,6 +6250,7 @@ $router->register('PATCH',  '/api/saved-blocks/{id:\d+}',                       
 $router->register('DELETE', '/api/saved-blocks/{id:\d+}',                           [$savedBlocksHandler, 'delete'],  null, null, CorePermissions::DOCUMENTS_WRITE);
 $router->register('GET',    '/api/saved-blocks/{id:\d+}/versions/{version:\d+}',    [$savedBlocksHandler, 'version'], null, null, CorePermissions::DOCUMENTS_READ);
 $router->register('GET',    '/api/saved-blocks/{id:\d+}/usage',                     [$savedBlocksHandler, 'usage'],   null, null, CorePermissions::DOCUMENTS_READ);
+$router->register('GET',    '/api/saved-blocks/{id:\d+}/files/{fileId:\d+}/content', [$savedBlocksHandler, 'fileContent'], null, null, CorePermissions::DOCUMENTS_READ);
 
 // Agents in the editor (editor M6; E.30, E.31; owner's answers Q3, Q4, Q9).
 // Whity hosts no model: a person's request waits until their own agent picks

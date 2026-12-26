@@ -14,6 +14,7 @@ use Whity\Core\Report\Feed\FeedFilter;
 use Whity\Core\Report\Feed\FeedQuery;
 use Whity\Core\Report\FeedDataset;
 use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Storage\StoredFiles;
 use Whity\Core\Tenant\WorkspaceData;
 use Whity\Core\Tenant\WorkspaceExportColumns;
 use Whity\Http\CsvCell;
@@ -397,7 +398,10 @@ final class WorkspaceExporter
 
         // Logos and form banners are files without a record.
         $prefix = StorageKey::pluginPrefix($tenantId, 'branding');
-        foreach ($this->brandingKeys($prefix) as $key) {
+        // The picture of a deleted form waits there to be deleted, and is counted with the rows left out.
+        $leaving = $this->db->prepare('SELECT storage_key FROM stored_files WHERE tenant_id = :t AND kind = :kind AND unused_since IS NOT NULL');
+        $leaving->execute([':t' => $tenantId, ':kind' => StoredFiles::FORM_BANNER]);
+        foreach (array_diff($this->brandingKeys($prefix), $leaving->fetchAll(PDO::FETCH_COLUMN)) as $key) {
             $path = 'files/branding/' . ExportPackage::safeName(basename($key));
             $written = $this->copy($tenantId, $key, $path, $package, null);
             $written ? $found++ : $missing[] = $path;

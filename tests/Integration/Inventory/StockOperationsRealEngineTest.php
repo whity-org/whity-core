@@ -423,6 +423,54 @@ final class StockOperationsRealEngineTest extends TestCase
         self::assertSame('20.000', $this->onHand($butter, $shop));
     }
 
+    /** What was weighed against the workspace's value is what posts. */
+    public function testACountChangedWhileItIsBeingFinishedIsNotPosted(): void
+    {
+        [$butter, $shop] = $this->butterInAbdoun('30');
+        $count = $this->operations->startCount($this->tenant, self::IBRAHIM, ['location_id' => $shop])['operation'];
+        $this->operations->recordCount($this->tenant, $count['id'], self::IBRAHIM, [['variant_id' => $butter, 'counted' => '29.9']]);
+        $this->hooks->listen(Events::INVENTORY_COUNT_DIFFERENCES, function (array $data) use ($butter, $count): array {
+            $this->operations->recordCount($this->tenant, $count['id'], self::IBRAHIM, [['variant_id' => $butter, 'counted' => '1']]);
+
+            return $data;
+        });
+
+        try {
+            $this->operations->finishCount($this->tenant, $count['id'], self::IBRAHIM);
+            self::fail('posted a count nobody weighed');
+        } catch (InventoryRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+        self::assertSame('30.000', $this->onHand($butter, $shop));
+        self::assertSame('draft', $this->operations->get($this->tenant, $count['id'])['status']);
+    }
+
+    /** On PostgreSQL a second connection waits for the count instead of changing it. */
+    public function testACountBeingFinishedIsHeldAgainstOthers(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('row locks need PostgreSQL');
+        }
+        [$butter, $shop] = $this->butterInAbdoun('30');
+        $count = $this->operations->startCount($this->tenant, self::IBRAHIM, ['location_id' => $shop])['operation'];
+        $locks = 0;
+        $this->hooks->listen(Events::INVENTORY_COUNT_DIFFERENCES, function (array $data) use (&$locks): array {
+            // The row lock names the table with the RowShareLock that FOR UPDATE takes.
+            $found = $this->pdo->query(
+                "SELECT COUNT(*) FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+                  WHERE l.pid = pg_backend_pid() AND c.relname = 'inv_operations' AND l.mode = 'RowShareLock'"
+            );
+            self::assertNotFalse($found);
+            $locks = (int) $found->fetchColumn();
+
+            return $data;
+        });
+        $this->operations->recordCount($this->tenant, $count['id'], self::IBRAHIM, [['variant_id' => $butter, 'counted' => '29.9']]);
+        $this->operations->finishCount($this->tenant, $count['id'], self::IBRAHIM);
+
+        self::assertSame(1, $locks);
+    }
+
     /**
      * WHIT-2039: what the stock is worth is for whoever is asked to decide,
      * also afterwards. Somebody asked only for an opinion needs the right that

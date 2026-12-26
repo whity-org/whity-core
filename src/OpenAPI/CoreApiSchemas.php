@@ -23887,6 +23887,26 @@ final class CoreApiSchemas
                     404 => self::errorResponse('Saved block or version not found, or not visible to the caller'),
                 ] + self::authErrors(),
             ]),
+            self::permissionRoute('GET', '/api/saved-blocks/{id:\d+}/files/{fileId:\d+}/content', 'documents:read', [
+                'summary' => 'Download a file placed in a saved block',
+                'description' =>
+                    'Readable exactly when the saved block is. Images are served inline, anything else as an '
+                    . 'attachment, with nosniff. The browser asks again before each use; an unchanged file is a 304.',
+                'tags' => ['documents'],
+                'responses' => [
+                    200 => [
+                        'description' => 'The stored bytes, with the content type they were stored under',
+                        'content' => [
+                            'image/png' => ['schema' => ['type' => 'string', 'format' => 'binary']],
+                            'image/jpeg' => ['schema' => ['type' => 'string', 'format' => 'binary']],
+                            'application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']],
+                        ],
+                    ],
+                    304 => ['description' => 'The file has not changed since the ETag in If-None-Match'],
+                    404 => self::errorResponse('Saved block or file not found, or not visible to the caller'),
+                    503 => self::errorResponse('The stored file could not be read from storage'),
+                ] + self::authErrors(),
+            ]),
             self::permissionRoute('GET', '/api/saved-blocks/{id:\d+}/usage', 'documents:read', [
                 'summary' => 'List the documents that use a saved block',
                 'description' =>
