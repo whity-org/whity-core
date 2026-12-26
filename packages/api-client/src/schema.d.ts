@@ -39111,6 +39111,12 @@ export interface components {
                     channel: string;
                     address: string;
                 }[];
+                /** @description Set when the person wrote from the website form: a reply here is refused, because it can't reach them. `contact` is the email or phone they typed, not checked; write to them there. */
+                website_request?: {
+                    contact: string | null;
+                    is_email: boolean;
+                    language?: string | null;
+                } | null;
             };
         };
         MessagingConversationListResponse: {
@@ -43720,6 +43726,7 @@ export interface components {
             lang?: "en" | "ar";
             website?: string;
             came_from?: string;
+            request_id?: string;
         };
         PublicContactResponse: {
             data: {
@@ -117079,7 +117086,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Already an active member (`already_member`), already invited with `only_new` (`already_invited`), suspended here (`suspended`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
+            /** @description Already an active member (`already_member`), already invited with `only_new` (`already_invited`), suspended here (`suspended`), turned down as a registration (`turned_down`), no staff place left (`seat_limit`), or `replaces` is no longer open (`invitation_gone`) */
             409: {
                 headers: {
                     [name: string]: unknown;

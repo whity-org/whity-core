@@ -293,6 +293,7 @@
         "easy.messages.send": "إرسال",
         "easy.messages.sent": "أُرسلت إلى {name}.",
         "easy.messages.takenBack": "سُحبت رسالتك.",
+        "easy.messages.website": "وصلت رسالة {name} من موقعك، والرد هنا لا يصل. اكتب إلى هذا العنوان:",
         "easy.messages.whole": "عرض صفحة الدردشة كاملة",
         "easy.messages.wholeOne": "عرض المحادثة كاملة",
         "easy.messages.with": "أنت و{name}",

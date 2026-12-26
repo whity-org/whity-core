@@ -283,6 +283,20 @@ final class InvitationHardCasesRealEngineTest extends TestCase
         self::assertSame([409, 'seat_limit'], $this->answer($this->accept($this->link())));
     }
 
+    /** Somebody added by an administrator holds a place, and nothing asks again when they come in. */
+    public function testSomebodyAddedWhoHasNotComeInYetHoldsTheLastPlace(): void
+    {
+        $this->invited('sara@example.test');
+        $omar = $this->person('omar@example.test');
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES ({$omar}, 1, 200, 'invited', NOW())");
+        $places = $this->places(3);
+
+        self::assertSame([409, 'seat_limit'], $this->answer($this->accept($this->link())));
+        $this->settings->setGlobal(SettingsRegistry::SEATS_COUNT_INVITED, 'false');
+        $places(3);
+        self::assertSame(200, $this->accept($this->link())->getStatusCode(), 'where they hold none, it is free');
+    }
+
     /** The email went out, and the person was refused at the door. */
     public function testNobodyWhoseAccessWasStoppedIsInvited(): void
     {
@@ -292,6 +306,15 @@ final class InvitationHardCasesRealEngineTest extends TestCase
         self::assertSame([409, 'suspended'], $this->answer($this->invite('Sara@example.test')));
         self::assertSame([], $this->mailer->sent);
         self::assertSame(0, $this->number('SELECT COUNT(*) FROM invitations'));
+    }
+
+    public function testARegistrationThatWasTurnedDownIsNotCalledSuspended(): void
+    {
+        $sara = $this->person('sara@example.test');
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, rejected_at, created_at) VALUES ({$sara}, 1, 200, 'suspended', NOW(), NOW())");
+
+        self::assertSame([409, 'turned_down'], $this->answer($this->invite('sara@example.test')));
+        self::assertSame([], $this->mailer->sent);
     }
 
     public function testAccessStoppedAfterTheInvitationIsSaidAndTheLinkIsKept(): void

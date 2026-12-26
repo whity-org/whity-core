@@ -517,6 +517,45 @@ final class InvitationsApiRealEngineTest extends TestCase
         self::assertStringContainsString('You need no new password', $this->mailer->sent[0]['body']);
     }
 
+    /** WHIT-2102: said before they start, and only where everybody here needs it. */
+    public function testTheMailNamesTheCodeAppWhereTheWorkspaceAsksForOne(): void
+    {
+        $this->pdo->exec("INSERT INTO two_factor_policies (tenant_id, scope_type, scope_id, grace_period_days) VALUES
+            (" . self::TENANT_A . ", 'ou', 10, 0), (" . self::TENANT_B . ", 'tenant', NULL, 0)");
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'first@example.test']);
+        self::assertStringNotContainsString('code app', $this->mailer->sent[0]['body'], "One unit's rule, or another workspace's, is not theirs.");
+
+        $this->pdo->exec("INSERT INTO two_factor_policies (tenant_id, scope_type, scope_id, grace_period_days) VALUES (" . self::TENANT_A . ", 'tenant', NULL, 7)");
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'second@example.test']);
+        self::assertStringContainsString('you also need a code app on your phone', $this->mailer->sent[1]['body']);
+
+        $this->settings->setTenant(self::TENANT_A, SettingsRegistry::LOCALE, 'ar');
+        $this->create(self::TENANT_A, self::ADMIN_A, ['email' => 'third@example.test']);
+        self::assertStringContainsString('تطبيق مصادقة على هاتفك', $this->mailer->sent[2]['body']);
+    }
+
+    /** WHIT-2102: the rule passes over customers where they sign in with emailed codes, so their email doesn't ask for an app; nor does any while none can be set up. */
+    public function testWhoeverIsNotAskedForACodeAppIsNotToldToInstallOne(): void
+    {
+        $this->pdo->exec("INSERT INTO two_factor_policies (tenant_id, scope_type, scope_id, grace_period_days) VALUES (" . self::TENANT_A . ", 'tenant', NULL, 0)");
+        $mailer = new InvitationMailer(new \Whity\Core\Mail\BrandedEmailSender($this->mailer, new EmailLayout(), $this->settings), 'https://app.test/accept-invitation', $this->pdo, $this->settings);
+        $sent = [];
+        foreach ([
+            [InvitationService::KIND_CUSTOMER, 'true', 'true'],
+            [InvitationService::KIND_CUSTOMER, 'false', 'true'],
+            [InvitationService::KIND_MEMBER, 'true', 'true'],
+            [InvitationService::KIND_MEMBER, 'true', 'false'],
+        ] as $i => [$kind, $codes, $passwords]) {
+            $this->settings->setGlobal(SettingsRegistry::PASSWORD_SIGN_IN, $passwords);
+            $this->settings->setGlobal(SettingsRegistry::EMAIL_CODE_SIGN_IN, $codes);
+            $token = $this->service->invite(self::TENANT_A, "person{$i}@example.test", 1)['token'];
+            $this->pdo->prepare('UPDATE invitations SET kind = ? WHERE token_hash = ?')->execute([$kind, hash('sha256', $token)]);
+            $mailer->sendInvitation("person{$i}@example.test", self::TENANT_A, $token, 7);
+            $sent[] = str_contains($this->mailer->sent[$i]['body'], 'code app');
+        }
+        self::assertSame([false, true, true, false], $sent);
+    }
+
     /** WHIT-2025: sent, then opened when the page says so (the first time counts), and a new link starts over. */
     public function testTheListSaysWhatBecameOfTheEmail(): void
     {

@@ -735,6 +735,20 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'The workspace whose Messages inbox receives the contact form on your website. Leave empty to turn the form off.'
       ),
     },
+    'website.contact_email': {
+      label: t('settings.meta.website.contact_email.label', 'Email each request to'),
+      help: t(
+        'settings.meta.website.contact_email.help',
+        'Every request from that form is emailed here at once. Reply to the email to write to the person. Leave empty to send none.'
+      ),
+    },
+    'website.contact_confirm': {
+      label: t('settings.meta.website.contact_confirm.label', 'Confirm to the person'),
+      help: t(
+        'settings.meta.website.contact_confirm.help',
+        'Someone who leaves an email gets a short email in their language: we got it, and one of us will write to you. At most one a day.'
+      ),
+    },
     'plugins.store_allowed_hosts': {
       label: t('settings.meta.plugins.store_allowed_hosts.label', 'Trusted plugin stores'),
       help: t(
@@ -890,6 +904,13 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         'A line beside Built on Whity on the public pages that names who runs this installation for its users.'
       ),
       keys: ['branding.credit_label', 'branding.credit_url'],
+    },
+    {
+      // The operator's own website: its contact form and its plans.
+      id: 'website',
+      title: t('settings.section.website.title', 'Your website'),
+      description: t('settings.section.website.description', 'The contact form on your website, and the plans it shows.'),
+      keys: ['website.contact_workspace', 'website.contact_email', 'website.contact_confirm', 'website.plans'],
     },
     {
       id: 'plugin-store',

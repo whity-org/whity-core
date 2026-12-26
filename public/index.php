@@ -9185,6 +9185,7 @@ $publicContactHandler = new \Whity\Api\PublicContactApiHandler(
     $brandingHostRepo,
     $globalSettingsRepository,
     new DatabaseSharedStore($db->getPdo()),
+    static fn (string $name, array $payload, array $opts): ?int => $queueService->dispatch($name, $payload, $opts),
 );
 $router->register('POST', '/api/public/contact', [$publicContactHandler, 'send'], null);
 

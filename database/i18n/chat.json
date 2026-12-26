@@ -973,6 +973,14 @@
         "voice.play": "Play voice message",
         "voice.record": "Record a voice message",
         "voice.recording": "Recording a voice message",
-        "voice.send": "Send voice message"
+        "voice.send": "Send voice message",
+        "website.call": "Call",
+        "website.channel": "Website form",
+        "website.copied": "Copied",
+        "website.copy": "Copy",
+        "website.copyFailed": "That could not be copied. Select the address instead.",
+        "website.email": "Write an email",
+        "website.noReply": "An answer here doesn’t reach {name}. They wrote from your website and left this address. It was not checked.",
+        "website.noReplyNoAddress": "An answer here doesn’t reach {name}. They wrote from your website; their address is in the message."
     }
 }

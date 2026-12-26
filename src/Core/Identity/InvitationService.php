@@ -715,6 +715,25 @@ final class InvitationService
     }
 
     /**
+     * Whether what stops them is a registration that was turned down. It is stored as
+     * suspended too, but nobody paused their access: it is answered under Approvals.
+     */
+    public function wasTurnedDown(int $tenantId, string $email): bool
+    {
+        $profileId = $this->profileIdForEmail($email);
+        if ($profileId === null) {
+            return false;
+        }
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM memberships
+              WHERE profile_id = :profile_id AND tenant_id = :tenant_id AND status = :suspended AND rejected_at IS NOT NULL LIMIT 1'
+        );
+        $stmt->execute([':profile_id' => $profileId, ':tenant_id' => $tenantId, ':suspended' => MembershipRepository::STATUS_SUSPENDED]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
      * Whether a waiting invitation would let nobody in, because whoever sent it
      * may no longer give that role: sending it again would mail a dead link.
      */

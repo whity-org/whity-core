@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Identity;
 
 use PDO;
+use Whity\Auth\EmailSignInCodes;
 use Whity\Core\Document\Print\WorkspaceName;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Mail\BrandedEmailSender;
@@ -12,6 +13,7 @@ use Whity\Core\Mail\EmailBranding;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Mail\EmailOptions;
 use Whity\Core\Mail\ReaderLanguage;
+use Whity\Core\Security\PublicToken;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\i18n\WorkspaceTimeZone;
@@ -135,6 +137,14 @@ final class InvitationMailer
                 ? 'في الصفحة التي تفتح تقبل الدعوة بتسجيل الدخول، ولا تحتاج إلى كلمة مرور جديدة.'
                 : 'On the page that opens you accept by signing in. You need no new password.');
 
+        $paragraphs = [$how];
+        if ($this->needsCodeApp($tenantId, $rawToken)) {
+            // Before they sit down to it: the app asks for this right after they accept.
+            $paragraphs[] = $ar
+                ? 'لتسجيل الدخول هنا تحتاج أيضًا إلى تطبيق مصادقة على هاتفك، مثل Google Authenticator أو Microsoft Authenticator. ثبّته قبل أن تبدأ، وبعد قبول الدعوة نوضّح لك كيف تربطه.'
+                : 'To sign in here you also need a code app on your phone, such as Google Authenticator or Microsoft Authenticator. Install it before you start; after you accept, we show you how to connect it.';
+        }
+
         // EM.1 `invitation`: sent by the workspace, so its name heads the email.
         $this->sender->deliver(
             0,
@@ -142,7 +152,7 @@ final class InvitationMailer
             $title,
             new EmailContent(
                 heading: $title,
-                paragraphs: [$how],
+                paragraphs: $paragraphs,
                 ctaLabel: $ar ? 'افتح الدعوة' : 'Open the invitation',
                 ctaUrl: $link . '&lang=' . $language,
                 footnote: $ar
@@ -165,6 +175,31 @@ final class InvitationMailer
             ),
             new EmailOptions(branding: new EmailBranding($workspace, $branding->brandColor, $branding->supportEmail, $branding->footerText, $branding->whiteLabel)),
         );
+    }
+
+    /**
+     * Whether everybody in this workspace signs in with a code app. A rule for one
+     * unit or one person is left out: the email would tell others something untrue.
+     *
+     * It holds whichever way they sign in: the rule is asked of somebody who comes through
+     * the workspace's own provider too. Only a customer is passed over, where customers sign
+     * in with emailed codes ({@see \Whity\Auth\AuthHandler}, WHIT-1617). And while password
+     * sign-in is off nobody can set an app up, so the email doesn't say it will be shown.
+     */
+    private function needsCodeApp(int $tenantId, string $rawToken): bool
+    {
+        if (!PasswordSignIn::allowed($this->settings)) {
+            return false;
+        }
+        $stmt = $this->db->prepare(
+            "SELECT i.kind FROM two_factor_policies t
+               JOIN invitations i ON i.tenant_id = t.tenant_id AND i.token_hash = :hash
+              WHERE t.tenant_id = :tenant_id AND t.scope_type = 'tenant' LIMIT 1"
+        );
+        $stmt->execute([':hash' => PublicToken::hash($rawToken), ':tenant_id' => $tenantId]);
+        $kind = $stmt->fetchColumn();
+
+        return $kind !== false && !($kind === InvitationService::KIND_CUSTOMER && EmailSignInCodes::allowed($this->settings));
     }
 
     /** The two roles every workspace starts with have code names; any other is the workspace's own word. */
