@@ -175,7 +175,6 @@ final class PrintingRealEngineTest extends TestCase
 
         $taken = $this->ok($this->computer($credential, 'next'));
         self::assertSame(['id' => $job['id'], 'printer_id' => $printer['id'], 'kind' => 'test', 'copies' => 1, 'document' => null], $taken);
-        self::assertNull($this->ok($this->computer($credential, 'next')), 'a job is given out once');
         self::assertSame(204, $this->answered($credential, $job['id'], 'sent')->getStatusCode());
         self::assertSame(204, $this->answered($credential, $job['id'], 'sent')->getStatusCode(), 'saying it again changes nothing');
         self::assertSame('sent', $this->ok($this->as(self::AMRO, 'show', [], ['id' => (string) $job['id']]))['state']);
@@ -454,6 +453,36 @@ final class PrintingRealEngineTest extends TestCase
         self::assertSame(404, $this->computer($credential, 'document', [], $params)->getStatusCode());
         self::assertSame(0, $this->documents());
         self::assertStringNotContainsString('PDF', json_encode($this->log, JSON_THROW_ON_ERROR));
+    }
+
+    public function testAJobWhoseHandingOverWasLostIsOfferedAgain(): void
+    {
+        [$credential, $printer] = $this->ready();
+        $first = $this->made($this->receipt(self::AWSS, $printer, 'receipt-1'));
+        $this->made($this->receipt(self::AWSS, $printer, 'receipt-2'));
+        self::assertSame($first, $this->ok($this->computer($credential, 'next'))['id']);
+        self::assertSame($first, $this->ok($this->computer($credential, 'next'))['id'], 'it asks again without an answer: the first one got lost');
+        self::assertSame(200, $this->computer($credential, 'document', [], ['id' => (string) $first])->getStatusCode());
+        $this->answered($credential, $first, 'sent');
+        self::assertNotSame($first, $this->ok($this->computer($credential, 'next'))['id']);
+        // Not after it is too old to print, and not to someone who lost the right.
+        $this->now += PrintJobs::EXPIRES_SECONDS;
+        self::assertNull($this->ok($this->computer($credential, 'next')));
+        $third = $this->made($this->receipt(self::AWSS, $printer, 'receipt-3'));
+        $this->ok($this->computer($credential, 'next'));
+        $this->pdo->exec('DELETE FROM role_permissions WHERE role_id = ' . self::COUNTER);
+        RoleChecker::clearCache();
+        self::assertNull($this->ok($this->computer($credential, 'next')));
+        self::assertSame(['unknown', 'no_permission'], $this->state($third));
+    }
+
+    public function testAPrintersOwnNameComesBackAsItWasSent(): void
+    {
+        [$credential] = $this->ready();
+        $key = "\u{200F}طابعة  الاستقبال ";
+        self::assertSame(204, $this->computer($credential, 'report', ['printers' => [['key' => $key, 'name' => $key, 'kind' => 'document']]])->getStatusCode());
+        $row = array_values(array_filter($this->printers->all(self::BAKERY), static fn (array $p): bool => $p['missing_since'] === null))[0];
+        self::assertSame([$key, 'طابعة  الاستقبال'], [$row['system_key'], $row['system_name']]);
     }
 
     public function testAPersonTakesBackTheirOwnWaitingJob(): void

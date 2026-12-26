@@ -158,7 +158,8 @@ final class RunnerApiHandler
             }
             $seen = [];
             foreach ($given as $printer) {
-                $key = is_array($printer) ? self::text($printer['key'] ?? null, 200) : null;
+                // As it is: the computer finds its printer by it again.
+                $key = is_array($printer) ? self::exact($printer['key'] ?? null, 200) : null;
                 $name = is_array($printer) ? self::text($printer['name'] ?? null, 200) : null;
                 $language = is_array($printer) ? ($printer['language'] ?? null) : null;
                 $kind = is_array($printer) ? ($printer['kind'] ?? Printers::DOCUMENT) : null;
@@ -280,6 +281,14 @@ final class RunnerApiHandler
     private static function httpsOnly(): Response
     {
         return Response::error('Use the https:// address of Whity.', 403, ['code' => 'https_required']);
+    }
+
+    /** A name of the computer's own, unchanged; null when a database can't keep it. */
+    private static function exact(mixed $value, int $most): ?string
+    {
+        return is_string($value) && trim($value) !== '' && mb_check_encoding($value, 'UTF-8') && mb_strlen($value) <= $most && !str_contains($value, "\0")
+            ? $value
+            : null;
     }
 
     /** A line of text of at most this many characters, or null. */

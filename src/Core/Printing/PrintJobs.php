@@ -156,6 +156,11 @@ final class PrintJobs
      * The computer takes its oldest waiting job. Each is given out once, and
      * only while the person who asked may still print there.
      *
+     * A computer asks for the next job after it answered for the one before. So
+     * one it took and still owes an answer for never reached it, or its answer
+     * was lost: it hears of that job again. It keeps the numbers of the jobs it
+     * had, and answers for one it printed instead of printing it twice.
+     *
      * @return Job|null
      */
     public function take(int $tenantId, int $computerId): ?array
@@ -164,9 +169,10 @@ final class PrintJobs
         while (true) {
             $stmt = $this->db->prepare(
                 'SELECT ' . self::COLUMNS . ' ' . self::JOINS . "
-                  WHERE j.tenant_id = :t AND j.computer_id = :c AND j.state = 'waiting' ORDER BY j.id LIMIT 1"
+                  WHERE j.tenant_id = :t AND j.computer_id = :c AND (j.state = 'waiting' OR (j.state = 'sending' AND j.expires_at > :now))
+                  ORDER BY CASE WHEN j.state = 'sending' THEN 0 ELSE 1 END, j.id LIMIT 1"
             );
-            $stmt->execute([':t' => $tenantId, ':c' => $computerId]);
+            $stmt->execute([':t' => $tenantId, ':c' => $computerId, ':now' => $this->at(0)]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             if ($row === false) {
                 return null;
@@ -174,8 +180,14 @@ final class PrintJobs
             $job = self::row($row);
             $refused = $this->refusal($job);
             if ($refused !== null) {
-                $this->end($job, self::CANCELLED, $refused);
+                // One it took may be on paper already.
+                if (!$this->end($job, $job['state'] === self::SENDING ? self::UNKNOWN : self::CANCELLED, $refused)) {
+                    return null;
+                }
                 continue;
+            }
+            if ($job['state'] === self::SENDING) {
+                return $job;
             }
             $take = $this->db->prepare(
                 "UPDATE print_jobs SET state = 'sending', collected_at = :now WHERE id = :id AND tenant_id = :t AND state = 'waiting'"
