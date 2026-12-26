@@ -219,6 +219,7 @@ PHP);
 
     public function testTheListSaysWhatOfPeoplesOwnAPluginCanRead(): void
     {
+        /** @var \Whity\Sdk\PluginInterface&\Whity\Sdk\Contribute\PluginCapabilitiesInterface&\PHPUnit\Framework\MockObject\Stub $declares */
         $declares = $this->createStubForIntersectionOfInterfaces([\Whity\Sdk\PluginInterface::class, \Whity\Sdk\Contribute\PluginCapabilitiesInterface::class]);
         $declares->method('getName')->willReturn('WsCakes');
         $declares->method('getServices')->willReturn(['calendar', 'documentFiles', 'jobs']);
