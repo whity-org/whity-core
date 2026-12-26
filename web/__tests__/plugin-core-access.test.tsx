@@ -86,3 +86,33 @@ it('offers to take back an approval, and shows no buttons to someone who may not
   expect(await screen.findByText('Approved')).toBeInTheDocument();
   expect(screen.queryByRole('button')).toBeNull();
 });
+
+it('lets the operator take back what a plugin that is off still holds', async () => {
+  mockGet.mockImplementation((path: string) =>
+    Promise.resolve(
+      path === '/api/v1/permissions'
+        ? { data: undefined }
+        : {
+            data: {
+              data: {
+                plugin: 'AcmeLeave',
+                requests: [],
+                grants: [{ tenant_id: 1, workspace: 'Example Bakery', role: 'hr', requested: [], granted: ['calendar:write'] }],
+              },
+            },
+          }
+    )
+  );
+  mockPost.mockResolvedValue({ data: { data: {} } });
+  render(<PluginCoreAccess pluginName="AcmeLeave" canChange />);
+
+  expect(await screen.findByText('Example Bakery')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Take back' }));
+  await waitFor(() =>
+    expect(mockPost).toHaveBeenCalledWith('/api/v1/plugins/{name}/core-grants/{role}/revoke', {
+      params: { path: { name: 'AcmeLeave', role: 'hr' } },
+      body: { tenant_id: 1 },
+    })
+  );
+});
