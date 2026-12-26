@@ -38,6 +38,7 @@ final class SessionService
      *
      * @param string   $expiresAt  'Y-m-d H:i:s' of the refresh token's expiry.
      * @param int|null $tokenEpoch The epoch the tokens carry (WHIT-1521).
+     * @param bool     $app        Started in token mode, for an app (WHIT-1981).
      */
     public function start(
         int $profileId,
@@ -49,11 +50,14 @@ final class SessionService
         ?string $ip,
         ?string $family = null,
         ?int $tokenEpoch = null,
+        bool $app = false,
     ): void {
         $stmt = $this->db->prepare(
             'INSERT INTO sessions
-                 (profile_id, tenant_id, refresh_jti, access_jti, user_agent, ip_address, expires_at, family, token_epoch)
-             VALUES (:profile_id, :tenant_id, :refresh_jti, :access_jti, :user_agent, :ip, :expires_at, :family, :token_epoch)'
+                 (profile_id, tenant_id, refresh_jti, access_jti, user_agent, ip_address, expires_at, family, token_epoch,
+                  issued_to_app)
+             VALUES (:profile_id, :tenant_id, :refresh_jti, :access_jti, :user_agent, :ip, :expires_at, :family, :token_epoch, '
+                . ($app ? 'TRUE' : 'FALSE') . ')'
         );
         $stmt->execute([
             ':profile_id'  => $profileId,
@@ -70,6 +74,177 @@ final class SessionService
 
     /** How long a just-replaced refresh token may race its successor (#2264). */
     public const REUSE_GRACE_SECONDS = 30;
+
+    /** Lost refresh answers in a row a session survives (WHIT-1981). */
+    public const LOST_ANSWERS_IN_A_ROW = 3;
+
+    /**
+     * A rotation younger than this is two requests racing, not a lost answer:
+     * a phone tries again only after its own request timed out.
+     */
+    public const LOST_ANSWER_SETTLE_SECONDS = 2;
+
+    /**
+     * Whether $jti is the refresh token a live session's last rotation
+     * replaced, and that rotation's successor was never used to refresh: an
+     * answer that got lost on its way to a phone (WHIT-1981). Only for an
+     * app's session in the token's own workspace; not after the session ended
+     * (revoked, expired) or LOST_ANSWERS_IN_A_ROW times in a row.
+     */
+    public function isLostAnswer(string $jti, int $tenantId): bool
+    {
+        return $this->lostAnswerEnds($jti, $tenantId) !== null;
+    }
+
+    /**
+     * When the session a lost answer belongs to ends ('Y-m-d H:i:s'), or null
+     * when $jti is not one ({@see isLostAnswer()}). A recovered pair never
+     * outlives it.
+     */
+    public function lostAnswerEnds(string $jti, int $tenantId): ?string
+    {
+        $stmt = $this->db->prepare(
+            'SELECT expires_at FROM sessions
+              WHERE tenant_id = :tenant AND previous_refresh_jti = :jti AND issued_to_app = TRUE
+                AND revoked_at IS NULL AND expires_at > NOW()
+                AND lost_answers < :most AND rotated_at <= :settled
+              LIMIT 1'
+        );
+        $stmt->execute([
+            ':tenant'  => $tenantId,
+            ':jti'     => $jti,
+            ':most'    => self::LOST_ANSWERS_IN_A_ROW,
+            ':settled' => self::settled(),
+        ]);
+        $ends = $stmt->fetchColumn();
+
+        return is_string($ends) && $ends !== '' ? $ends : null;
+    }
+
+    /**
+     * The answer to the refresh that presented $oldJti was lost (WHIT-1981):
+     * the session takes the new pair, its never-used successor pair is
+     * revoked, and the count of lost answers goes up. Its end stays where it
+     * was: a recovery never makes a session live longer. One UPDATE matched on
+     * the successor's jti is the claim, as in {@see rotate()}: of two requests
+     * with one old token, only the first gets a live pair. The claim and the
+     * revocations are one transaction (joining one already open): if any
+     * part fails, nothing changed and the phone can try again. False when the
+     * session no longer qualifies.
+     */
+    public function recoverLostAnswer(
+        string $oldJti,
+        string $newAccessJti,
+        string $newRefreshJti,
+        int $tenantId,
+        ?int $tokenEpoch = null,
+    ): bool {
+        $own = !$this->db->inTransaction();
+        if ($own) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $won = $this->claimLostAnswer($oldJti, $newAccessJti, $newRefreshJti, $tenantId, $tokenEpoch);
+            if ($own) {
+                $won ? $this->db->commit() : $this->db->rollBack();
+            }
+
+            return $won;
+        } catch (\Throwable $e) {
+            if ($own && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    private function claimLostAnswer(
+        string $oldJti,
+        string $newAccessJti,
+        string $newRefreshJti,
+        int $tenantId,
+        ?int $tokenEpoch,
+    ): bool {
+        $read = $this->db->prepare(
+            'SELECT id, access_jti, refresh_jti, expires_at FROM sessions
+              WHERE tenant_id = :tenant AND previous_refresh_jti = :jti AND issued_to_app = TRUE
+                AND revoked_at IS NULL AND expires_at > NOW()
+                AND lost_answers < :most AND rotated_at <= :settled'
+        );
+        $read->execute([
+            ':tenant'  => $tenantId,
+            ':jti'     => $oldJti,
+            ':most'    => self::LOST_ANSWERS_IN_A_ROW,
+            ':settled' => self::settled(),
+        ]);
+        $row = $read->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return false;
+        }
+        $unusedRefresh = (string) $row['refresh_jti'];
+        $ends = (string) $row['expires_at'];
+        $unusedAccess = $row['access_jti'] !== null ? (string) $row['access_jti'] : null;
+
+        // Matched by the session's own id and the successor just read: a racing
+        // request finds refresh_jti already changed and updates nothing.
+        $claim = $this->db->prepare(
+            'UPDATE sessions
+                SET refresh_jti = :new_refresh, access_jti = :new_access,
+                    last_seen_at = NOW(),
+                    rotated_at = :rotated_at, token_epoch = :token_epoch,
+                    lost_answers = lost_answers + 1
+              WHERE tenant_id = :tenant AND id = :id AND refresh_jti = :unused AND previous_refresh_jti = :old
+                AND issued_to_app = TRUE AND revoked_at IS NULL AND lost_answers < :most AND rotated_at <= :settled'
+        );
+        $claim->execute([
+            ':tenant'      => $tenantId,
+            ':new_refresh' => $newRefreshJti,
+            ':new_access'  => $newAccessJti,
+            ':rotated_at'  => date('Y-m-d H:i:s'),
+            ':token_epoch' => $tokenEpoch,
+            ':id'          => (int) $row['id'],
+            ':unused'      => $unusedRefresh,
+            ':old'         => $oldJti,
+            ':most'        => self::LOST_ANSWERS_IN_A_ROW,
+            ':settled'     => self::settled(),
+        ]);
+        if ($claim->rowCount() === 0) {
+            return false;
+        }
+
+        // The successor nobody received dies now, both halves: whoever does
+        // hold it shows themselves at its next use, which ends the session.
+        $revoke = $this->db->prepare(
+            'INSERT INTO revoked_tokens (jti, expires_at) VALUES (?, ?) ON CONFLICT (jti) DO NOTHING'
+        );
+        $revoke->execute([$unusedRefresh, $ends]);
+        if ($unusedAccess !== null && $unusedAccess !== '') {
+            $revoke->execute([$unusedAccess, date('Y-m-d H:i:s', time() + 3600)]);
+        }
+
+        return true;
+    }
+
+    private static function settled(): string
+    {
+        return date('Y-m-d H:i:s', time() - self::LOST_ANSWER_SETTLE_SECONDS);
+    }
+
+    /**
+     * The session whose refresh jti is $refreshJti, and how many answers in a
+     * row it has lost.
+     *
+     * @return array{session: int, in_a_row: int}|null
+     */
+    public function lostAnswerState(string $refreshJti): ?array
+    {
+        // @tenant-guard-ignore: matched by the caller's own current refresh jti, unique platform-wide.
+        $stmt = $this->db->prepare('SELECT id, lost_answers FROM sessions WHERE refresh_jti = ? LIMIT 1');
+        $stmt->execute([$refreshJti]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return is_array($row) ? ['session' => (int) $row['id'], 'in_a_row' => (int) $row['lost_answers']] : null;
+    }
 
     /**
      * The family id of the live session whose current access or refresh jti is
@@ -172,6 +347,9 @@ final class SessionService
      * @param string $matchJti  The caller's CURRENT access or refresh jti.
      * @param string $expiresAt 'Y-m-d H:i:s' of the new refresh token's expiry.
      * @param int|null $tokenEpoch The epoch the new tokens carry (WHIT-1521).
+     * @param bool     $app        The live token came from the header or body in
+     *                             token mode: the session belongs to an app
+     *                             from now on (WHIT-1981). Never set back.
      */
     public function rotate(
         string $matchJti,
@@ -181,6 +359,7 @@ final class SessionService
         ?int $tenantId = null,
         ?string $family = null,
         ?int $tokenEpoch = null,
+        bool $app = false,
     ): bool {
         // @tenant-guard-ignore: matched by the caller's own current jti (access OR refresh), unique platform-wide.
         $previous = $this->db->prepare(
@@ -201,7 +380,8 @@ final class SessionService
                 SET refresh_jti = :new_refresh, access_jti = :new_access,
                     last_seen_at = NOW(), expires_at = :expires_at,
                     previous_refresh_jti = :replaced_refresh, rotated_at = :rotated_at,
-                    token_epoch = :token_epoch'
+                    token_epoch = :token_epoch, lost_answers = 0'
+                . ($app ? ', issued_to_app = TRUE' : '')
                 . ($tenantId !== null ? ', tenant_id = :tenant_id' : '')
                 . ($family !== null ? ', family = :family' : '') . '
               WHERE refresh_jti = :replaced_refresh AND revoked_at IS NULL'
@@ -249,6 +429,20 @@ final class SessionService
               LIMIT 1'
         );
         $stmt->execute([$refreshJti]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** The same for an access jti: switching workspace moves only a listed session on. */
+    public function isLiveAccess(string $accessJti): bool
+    {
+        // @tenant-guard-ignore: access_jti is a 128-bit random handle unique platform-wide, carried by the caller's own validated access token.
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM sessions
+              WHERE access_jti = ? AND revoked_at IS NULL AND expires_at > NOW()
+              LIMIT 1'
+        );
+        $stmt->execute([$accessJti]);
 
         return $stmt->fetchColumn() !== false;
     }

@@ -4,7 +4,7 @@
  * A Whity Builder publish or roll back on its approval card (TplImpactPlan;
  * register SC.6; WHIT-1042). Each change is a row with its kind in words and an
  * icon, never colour alone: Safe, Changes data (with the records it touches),
- * Deletes data (solid red). The version's tests sit under the changes; failed
+ * Changes access (who may do something, WHIT-2042), Deletes data (solid red). The version's tests sit under the changes; failed
  * tests turn Approve off and offer to ask the agent to fix them. A destructive
  * plan needs a tick naming what is lost before Approve turns on. The server
  * holds the same two rules (`tests_failed`, `acknowledge_destructive`).
@@ -17,6 +17,8 @@ import { Icon, type IconName } from '@whity/ui/icon';
 import { cn } from '@whity/ui/utils';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
+import { OtherLanguages } from './other-languages';
+import { otherTexts } from './proposal-changes';
 import { impactPlanBlocks, recordsLost, type ImpactChange, type ImpactPlan } from './proposals';
 
 export interface ImpactPlanCardState {
@@ -39,6 +41,13 @@ const KIND: Record<ImpactChange['effect'], { icon: IconName; text: string; row: 
 };
 
 /** What the approvals card shows for a proposal with an impact plan, merged over its usual props. */
+/** Changes to who may do something: "Changes data" would not say it. */
+const ACCESS_CHANGES = ['record_access', 'move_access', 'move_added', 'role_added', 'role_access', 'screen_access', 'permission_removed', 'other_access'];
+
+function changesAccess(change: ImpactChange): boolean {
+  return change.effect === 'data' && ACCESS_CHANGES.includes(change.change);
+}
+
 export function useImpactPlanCard() {
   const t = useTranslation('admin');
   const arabic = useFormattingLocale() === 'ar';
@@ -71,8 +80,10 @@ export function useImpactPlanCard() {
       tests && tests.failed > tests.failures.length ? ` and ${tests.failed - tests.failures.length} more` : ''
     }.`;
 
+    const nameOthers = plan.label && plan.label.ar !== plan.label.en ? otherTexts({ after: plan.label }, arabic ? 'ar' : 'en') : undefined;
     const body = (
       <div className="grid gap-2.5">
+        <OtherLanguages others={nameOthers} />
         {plan.changes.map((change, index) => (
           <div
             key={`${change.path}-${index}`}
@@ -82,8 +93,8 @@ export function useImpactPlanCard() {
             )}
           >
             <span className={cn('inline-flex items-center gap-1.5 text-sm font-semibold', KIND[change.effect].text)}>
-              <Icon name={KIND[change.effect].icon} size={14} />
-              {kindWords[change.effect]}
+              <Icon name={changesAccess(change) ? 'permission' : KIND[change.effect].icon} size={14} />
+              {changesAccess(change) ? t('impactPlan.kind.access', 'Changes access') : kindWords[change.effect]}
             </span>
             <span className="font-medium">{arabic ? change.messageAr : change.message}</span>
             <span className="text-sm text-muted-foreground tabular-nums">

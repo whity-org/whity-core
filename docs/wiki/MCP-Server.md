@@ -236,7 +236,7 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 - The kept items run one by one with today's permissions, each with its own audit entry and its own undo. Five that fail in a row stop the rest.
 - Each item is saved as started just before it runs. If the run is cut short, that item reads `unsure`, never `not_run`: it may have been done, so the app is told not to repeat it. While a run is going, items read `running`.
 - A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). See [Plugin development](Plugin-Development.md).
-- Approve works once the person has looked through the whole list, unless every item can be undone.
+- The whole list stands on the page, with Approve under it.
 - `get_proposal` then gives each item's outcome and the number of its record, not what it answered, and names in `leftOut` the ones the person left out.
 - It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 
@@ -423,12 +423,12 @@ Fixed-window semantics: the TTL is set once on the first call in the window and 
   "target_type":   "tool",
   "metadata": {
     "tool": "post_api_users",
-    "args": { "email": "alice@example.com" }
+    "fields": ["email"]
   }
 }
 ```
 
-Arguments are redacted before storage: any key whose name contains `password`, `secret`, `token`, `code`, `hash`, `backup_code`, or `two_factor_secret` is stripped. This matches the redaction logic in `AuditLogger` (defense-in-depth).
+The log keeps which of the operation's own fields were sent (a field inside another reads `lines.quantity`), how many others came with them (`other_fields`; their names are the caller's text, so they stay out), and `record`, the number of the record when the call names one with `id`. It never keeps a value (WHIT-2052). A decided request keeps its other fields: `core.agents.decided_secrets`, queued hourly by `schedule:run`, empties the secret ones once nobody can undo what was done (WHIT-2092). Log entries from before this hold `args`. The log is sealed, so they stay as they are, and secret fields in them are covered wherever they are shown or exported (`SecretFields`).
 
 ### Argument errors
 

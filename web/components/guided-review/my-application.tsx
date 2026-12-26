@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { contentLanguage, localizedText } from '@whity/ui/localized-text';
 import { useDateDisplay } from '@whity/features/datetime';
+import { useUsualAnswer } from '@whity/features/forms';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { EasyButton, EasyButtons, EasyCard, EasyFailed, EasyLink, EasyLoading, EasyPage } from '@/components/easy/easy-parts';
@@ -108,6 +109,7 @@ export function MyApplication({ id, otherwise }: { id: number; otherwise: ReactN
 function WhatNow({ detail, progress, reading }: { detail: Detail; progress: Progress; reading: string }) {
   const t = useTranslation('documents');
   const { date } = useDateDisplay();
+  const usual = useUsualAnswer();
   const last = (kind: Progress['notes'][number]['kind']) => progress.notes.findLast((note) => note.kind === kind)?.note ?? null;
   const see = <EasyButton label={t('myApplication.see', 'See what you sent')} href={reading} />;
   const words = (title: string, text: string | null) =>
@@ -178,6 +180,7 @@ function WhatNow({ detail, progress, reading }: { detail: Detail; progress: Prog
   // line above names the stages; with several open at once, it is at the first.
   const here = progress.stages.find((stage) => stage.status === 'current' && stage.kind !== 'finalise');
   const since = here?.since ? date(here.since) : null;
+  const expect = progress.longer_than_usual === true ? t('myApplication.reading.longer', 'This is taking longer than usual.') : usual(progress.usual_answer_days);
   return (
     <EasyPage wide title={t('myApplication.reading', 'Your application is being read')}>
       {since !== null && (
@@ -187,6 +190,7 @@ function WhatNow({ detail, progress, reading }: { detail: Detail; progress: Prog
             : t('myApplication.reading.sinceHere', 'It has been at this step since {date}.', { date: since })}
         </p>
       )}
+      {expect !== null && <p>{expect}</p>}
       <p>{t('myApplication.reading.line', 'Nothing is needed from you now. Whity tells you when there is news.')}</p>
       {notes}
       <EasyButtons>{see}</EasyButtons>

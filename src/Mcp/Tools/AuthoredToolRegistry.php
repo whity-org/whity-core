@@ -624,6 +624,7 @@ final class AuthoredToolRegistry implements HostWiredService
      *     requiredRole: ?string,
      *     requiredPermission: ?string,
      *     plugin: string,
+     *     annotations: ?array<string, bool|string>,
      *     toolset: string,
      *     visibility: string,
      *     agentPolicy: string,

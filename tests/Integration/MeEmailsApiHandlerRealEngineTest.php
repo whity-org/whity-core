@@ -7,11 +7,18 @@ namespace Tests\Integration;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Tests\Unit\Core\Mail\CapturingMailer;
 use Whity\Api\MeEmailsApiHandler;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Identity\EmailVerificationProvider;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Mail\AccountSecurityMailer;
+use Whity\Core\Mail\BrandedEmailSender;
+use Whity\Core\Mail\EmailLayout;
+use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Request;
 use Whity\Core\Store\SharedStoreInterface;
 
@@ -122,7 +129,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
         };
     }
 
-    private function handlerFor(?int $profileId, ?EmailVerificationProvider $provider = null): MeEmailsApiHandler
+    private function handlerFor(?int $profileId, ?EmailVerificationProvider $provider = null, ?AccountSecurityMailer $mailer = null): MeEmailsApiHandler
     {
         $tv = $this->createMock(TokenValidator::class);
         $tv->method('validateAccessToken')->willReturn($profileId === null ? null : ['profile_id' => $profileId]);
@@ -134,6 +141,8 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
             $provider ?? $this->fakeProvider($unused),
             $this->fakeStore(),
             new AuditLogger($this->pdo),
+            $this->pdo,
+            mailer: $mailer,
         );
     }
 
@@ -183,7 +192,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
     {
         $calls = [];
         $res = $this->handlerFor($this->profileId, $this->fakeProvider($calls))->add(
-            $this->jsonRequest('POST', '/api/me/emails', ['email' => 'New@Example.com'])
+            $this->jsonRequest('POST', '/api/me/emails', ['email' => 'New@Example.com', 'current_password' => 'x'])
         );
 
         self::assertSame(201, $res->getStatusCode(), $res->getBody());
@@ -200,7 +209,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
     public function testAddRejectsInvalidEmail(): void
     {
         $res = $this->handlerFor($this->profileId)->add(
-            $this->jsonRequest('POST', '/api/me/emails', ['email' => 'not-an-email'])
+            $this->jsonRequest('POST', '/api/me/emails', ['email' => 'not-an-email', 'current_password' => 'x'])
         );
         self::assertSame(422, $res->getStatusCode());
     }
@@ -210,7 +219,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
         $this->emails->insert($this->otherProfileId, 'taken@example.com', verified: true, isPrimary: true);
 
         $res = $this->handlerFor($this->profileId)->add(
-            $this->jsonRequest('POST', '/api/me/emails', ['email' => 'taken@example.com'])
+            $this->jsonRequest('POST', '/api/me/emails', ['email' => 'taken@example.com', 'current_password' => 'x'])
         );
         self::assertSame(409, $res->getStatusCode());
     }
@@ -222,7 +231,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
         }
 
         $res = $this->handlerFor($this->profileId)->add(
-            $this->jsonRequest('POST', '/api/me/emails', ['email' => 'overflow@example.com'])
+            $this->jsonRequest('POST', '/api/me/emails', ['email' => 'overflow@example.com', 'current_password' => 'x'])
         );
         self::assertSame(422, $res->getStatusCode());
     }
@@ -264,6 +273,69 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
         self::assertSame(404, $res->getStatusCode());
     }
 
+    public function testAddingAnAddressAsksForTheCurrentPassword(): void
+    {
+        $add = fn (array $more) => $this->handlerFor($this->profileId)->add(
+            $this->jsonRequest('POST', '/api/me/emails', ['email' => 'new@example.com'] + $more)
+        );
+
+        $none = $add([]);
+        self::assertSame([401, 'password_needed'], [$none->getStatusCode(), $this->decode($none)['details']['reason'] ?? null]);
+        self::assertSame(\Whity\Http\CredentialRefusal::VALUE, $none->getHeaders()[strtolower(\Whity\Http\CredentialRefusal::HEADER)] ?? null, 'the page stays signed in');
+        $wrong = $add(['current_password' => 'not it']);
+        self::assertSame([401, 'password_wrong'], [$wrong->getStatusCode(), $this->decode($wrong)['details']['reason'] ?? null]);
+        self::assertSame(0, $this->emails->countForProfile($this->profileId));
+
+        self::assertSame(201, $add(['current_password' => 'x'])->getStatusCode());
+    }
+
+    public function testAnAccountWithoutAPasswordIsNotAskedForOne(): void
+    {
+        $this->pdo->exec("UPDATE profiles SET password_hash = '' WHERE id = {$this->profileId}");
+
+        self::assertSame(201, $this->handlerFor($this->profileId)->add(
+            new Request('POST', '/api/me/emails', ['Content-Type' => 'application/json'], '{"email":"new@example.com"}')
+        )->getStatusCode());
+    }
+
+    public function testRemovingAnAddressEndsTheResetThatWentToIt(): void
+    {
+        $this->emails->insert($this->profileId, 'main@example.com', verified: true, isPrimary: true);
+        $old = $this->emails->insert($this->profileId, 'old@example.com', verified: true);
+        $this->waitingReset('OLD@example.com', 'a');
+        $this->waitingReset('main@example.com', 'b');
+
+        $res = $this->handlerFor($this->profileId)->remove(new Request('DELETE', "/api/me/emails/{$old}", [], ''), ['id' => (string) $old]);
+        self::assertSame(204, $res->getStatusCode());
+        self::assertSame(['main@example.com'], $this->resets('email'));
+    }
+
+    public function testChoosingAPasswordEndsTheResetsStillWaiting(): void
+    {
+        $this->waitingReset('main@example.com', 'a');
+        $this->waitingReset('main@example.com', 'b', 'awaiting_approval', true);
+        $this->waitingReset('main@example.com', 'c', 'applied', true);
+
+        (new \Whity\Core\Identity\AuthMethod($this->pdo))->setPasswordHash($this->profileId, password_hash('y', PASSWORD_BCRYPT, ['cost' => 4]));
+        self::assertSame(['applied'], $this->resets('status'));
+    }
+
+    /** @return list<mixed> */
+    private function resets(string $column): array
+    {
+        $stmt = $this->pdo->prepare("SELECT {$column} FROM password_resets ORDER BY id");
+        $stmt->execute();
+
+        return array_values($stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    private function waitingReset(string $email, string $token, string $status = 'pending', bool $used = false): void
+    {
+        $this->pdo->prepare('INSERT INTO password_resets (profile_id, email, token_hash, status, expires_at, consumed_at, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())')
+            ->execute([$this->profileId, $email, hash('sha256', $token), $status, '2099-01-01 00:00:00', $used ? '2026-01-01 00:00:00' : null]);
+    }
+
     // ==================== set-primary ====================
 
     public function testSetPrimaryPromotesAVerifiedEmail(): void
@@ -281,6 +353,28 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
         $primary = $this->emails->findPrimaryForProfile($this->profileId);
         self::assertNotNull($primary);
         self::assertSame('b@example.com', $primary['email']);
+    }
+
+    /** The address it was before is the one place the owner still reads, so taking it away right after changes nothing. */
+    public function testTheOldMainAddressIsToldEvenWhenItIsRemovedRightAfter(): void
+    {
+        $old = $this->emails->insert($this->profileId, 'before@example.com', verified: true, isPrimary: true);
+        $new = $this->emails->insert($this->profileId, 'after@example.com', verified: true);
+        $mail = new CapturingMailer();
+        $settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
+        $handler = $this->handlerFor($this->profileId, mailer: new AccountSecurityMailer(
+            new BrandedEmailSender($mail, new EmailLayout(), $settings),
+            $this->emails,
+            $this->pdo,
+            'https://app.example.test/settings',
+        ));
+
+        self::assertSame(200, $handler->setPrimary(new Request('POST', "/api/me/emails/{$new}/set-primary", [], ''), ['id' => (string) $new])->getStatusCode());
+        self::assertSame(204, $handler->remove(new Request('DELETE', "/api/me/emails/{$old}", [], ''), ['id' => (string) $old])->getStatusCode());
+
+        self::assertSame(['before@example.com'], array_column($mail->sent, 0));
+        self::assertStringContainsString('after@example.com', (string) $mail->sent[0][2]);
+        self::assertNull($this->emails->findById($old));
     }
 
     public function testSetPrimaryRejectsUnverifiedEmail(): void

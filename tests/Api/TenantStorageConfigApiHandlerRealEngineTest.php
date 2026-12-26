@@ -169,7 +169,7 @@ final class TenantStorageConfigApiHandlerRealEngineTest extends TestCase
     public static function endpoints(): \Whity\Sdk\Http\Outbound\AddressPolicy
     {
         return \Whity\Sdk\Http\Outbound\AddressPolicy::publicOnly(static fn (string $host): array => match ($host) {
-            's3.example.com' => ['93.184.215.14'],
+            's3.example.com', 's3.orbit.example' => ['93.184.215.14'],
             'minio.internal' => ['10.0.0.7'],
             'kubernetes.default.svc' => ['10.96.0.1'],
             default => [],
@@ -213,6 +213,24 @@ final class TenantStorageConfigApiHandlerRealEngineTest extends TestCase
         $stmt = $this->pdo->query('SELECT secret_encrypted FROM tenant_storage_config LIMIT 1');
         self::assertNotFalse($stmt);
         self::assertSame('super-secret-value', $this->secrets->decrypt((string) $stmt->fetchColumn()));
+    }
+
+    public function testANewEndpointAsksForTheSecretAgain(): void
+    {
+        $this->entitle();
+        self::assertSame(200, $this->put($this->validBody())->getStatusCode());
+
+        foreach (['https://s3.example.com:8443', 'https://s3.orbit.example'] as $endpoint) {
+            foreach ([null, '', ' '] as $empty) {
+                $res = $this->put($this->validBody(['endpoint' => $endpoint, 'secret' => $empty]));
+                self::assertSame(422, $res->getStatusCode(), $endpoint);
+                self::assertSame('secret', $this->decode($res)['details']['field']);
+            }
+        }
+        self::assertSame('https://s3.example.com', $this->decode($this->get())['data']['config']['endpoint']);
+
+        $res = $this->put($this->validBody(['endpoint' => 'https://s3.orbit.example', 'secret' => 'the-new-one']));
+        self::assertSame(200, $res->getStatusCode(), $res->getBody());
     }
 
     public function testDeleteRemovesConfigThen404(): void

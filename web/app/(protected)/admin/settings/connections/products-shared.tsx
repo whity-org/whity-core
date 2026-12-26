@@ -63,6 +63,17 @@ export interface SyncLogLine {
   created_at: string | null;
 }
 
+/** A record a stopped sync was sending: it may be on the other side already. */
+export interface UnsureRecord {
+  id: number;
+  record_type: string;
+  whity_id: number;
+  name: string | null;
+  /** The other side has it more than once: a person keeps one there. */
+  twice: boolean;
+  since: string | null;
+}
+
 export interface ConnectionDetail extends ProductConnection {
   jobs: {
     key: string;
@@ -75,6 +86,7 @@ export interface ConnectionDetail extends ProductConnection {
     last_error: string | null;
   }[];
   links: number;
+  unsure: UnsureRecord[];
   log: SyncLogLine[];
 }
 
