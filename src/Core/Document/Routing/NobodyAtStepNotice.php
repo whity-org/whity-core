@@ -65,7 +65,7 @@ final class NobodyAtStepNotice
         if ($formId > 0 && $this->alreadyToldToday($tenantId, $formId, $subjectId)) {
             return 0;
         }
-        $people = $this->recipients->profilesHolding($tenantId, $form ? CorePermissions::FORMS_MANAGE : CorePermissions::DOCUMENTS_ROUTE);
+        $people = $this->recipients->profilesHolding($tenantId, $form ? CorePermissions::FORMS_MANAGE : CorePermissions::SETTINGS_WRITE);
         $owners = $this->db->prepare(
             "SELECT o.profile_id FROM workspace_owners o
               WHERE o.tenant_id = :tenant_id

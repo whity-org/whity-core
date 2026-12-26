@@ -326,7 +326,7 @@ final class StuckStepRealEngineTest extends TestCase
 
         $step = $this->stepOf($route, 2);
         $where = $this->get($route, 'where', Flow::COORDINATOR)['data']['stuck'];
-        self::assertSame(['step_id' => $step, 'stage' => 'Head', 'can_move' => true, 'can_take_back' => false], $where);
+        self::assertSame(['step_id' => $step, 'stage' => 'Head', 'sent_back' => false, 'can_move' => true, 'can_take_back' => false, 'can_end' => false], $where);
         $people = array_column($this->get($route, 'move-to', Flow::COORDINATOR)['data']['people'], 'id');
         self::assertContains(Flow::MEMBER, $people);
         foreach ([Flow::APPLICANT, Flow::HEAD, Flow::STRANGER] as $never) {
@@ -339,6 +339,10 @@ final class StuckStepRealEngineTest extends TestCase
         foreach ([Flow::APPLICANT, Flow::HEAD, Flow::STRANGER, 999] as $never) {
             self::assertSame(422, $this->move($route, $never, 'On leave')->getStatusCode());
         }
+        // Nor to whoever moves it, nor to somebody who dealt with an earlier step: one person would decide alone.
+        self::assertNotContains(Flow::COORDINATOR, $people);
+        self::assertSame(422, $this->move($route, Flow::COORDINATOR, 'I do it')->getStatusCode());
+        self::assertSame(422, $this->move($route, Flow::COORDINATOR, 'Rana does it', null, Flow::HEAD)->getStatusCode());
         $this->flow->pdo->exec("UPDATE memberships SET kind = 'customer' WHERE profile_id = " . Flow::REVIEWER);
         self::assertSame(422, $this->move($route, Flow::REVIEWER, 'On leave')->getStatusCode());
         self::assertSame([], $this->entries($route, RouteAction::HANDED_ON));

@@ -1745,6 +1745,8 @@ final class DocumentRouter
         ]);
         $this->recipients->closeOpenOnRoute($tenantId, $routeId, $eventId);
         $this->opinions->closeOvertaken($tenantId, $routeId, $eventId);
+        // Another branch may have reached the final document: it is not made any more.
+        $this->finalisations->abandon($tenantId, $routeId, RouteFinaliser::REASON_WITHDRAWN);
 
         return $this->events->findById($eventId, $tenantId)
             ?? throw new \RuntimeException('Routing event was appended but could not be read back.');
@@ -1906,7 +1908,7 @@ final class DocumentRouter
         if ($asked === []) {
             throw RoutingRejectedException::because($stuck[0]['sent_back']
                 ? 'This can’t go to them. Choose somebody else in this workspace, who is not asked to decide on it.'
-                : 'This can’t go to them. Choose somebody else in this workspace, who did not send it and has not answered it.');
+                : 'This can’t go to them. Choose somebody else in this workspace, who did not send it and has not dealt with it before. You can’t give it to yourself.');
         }
     }
 
@@ -2007,15 +2009,25 @@ final class DocumentRouter
         }
 
         // For somebody who was away: they have no item of their own.
-        $stmt = $this->db->prepare(
-            'SELECT 1 FROM document_route_events
-              WHERE tenant_id = :tenant_id AND route_id = :route_id AND actor_profile_id = :profile_id AND on_behalf_of_profile_id IS NOT NULL LIMIT 1'
-        );
-        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => (int) $route['id'], ':profile_id' => $profileId]);
-        $answered = $stmt->fetchColumn() !== false;
-        $stmt->closeCursor();
+        return !$this->recipients->hasActedOnRoute($tenantId, (int) $route['id'], $profileId);
+    }
 
-        return !$answered;
+    /**
+     * Whether an administrator can give a step to this person: as {@see mayTakeOver()},
+     * and never to themselves or to somebody who already dealt with this route at
+     * any step. One person would decide alone otherwise. A step's own rule may
+     * still name the same person twice, as it always could.
+     *
+     * @param array<string, mixed> $route
+     */
+    public function mayBeGiven(int $tenantId, array $route, int $stepId, int $cohortEventId, int $profileId, int $by): bool
+    {
+        // To change it instead of whoever sent it is no decision, so they may do that themselves (WHIT-2132).
+        $toChange = ($this->recipients->listCohort($tenantId, (int) $route['id'], $stepId, $cohortEventId)[0]['role'] ?? null) === RouteRecipientRepository::ROLE_AUTHOR;
+
+        return ($profileId !== $by || $toChange)
+            && !$this->recipients->hasActedOnRoute($tenantId, (int) $route['id'], $profileId)
+            && $this->mayTakeOver($tenantId, $route, $stepId, $cohortEventId, $profileId);
     }
 
     /**
@@ -2049,7 +2061,9 @@ final class DocumentRouter
             }
             $new = [];
             foreach (ActiveMemberFilter::apply($this->db, $tenantId, $choose($step)) as $one) {
-                if ($this->mayTakeOver($tenantId, $route, $stepId, $cohortEventId, $one->profileId)) {
+                if ($actorId === null
+                    ? $this->mayTakeOver($tenantId, $route, $stepId, $cohortEventId, $one->profileId)
+                    : $this->mayBeGiven($tenantId, $route, $stepId, $cohortEventId, $one->profileId, $actorId)) {
                     $new[] = $one;
                 }
             }

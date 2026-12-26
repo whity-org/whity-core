@@ -447,7 +447,8 @@ final class RoutesApiHandler
 
     /**
      * Whoever hears that nobody can do a step: the workspace's owners, and whoever
-     * may manage forms (a form) or route documents (anything else). A person
+     * may manage forms (a form) or the workspace's settings (anything else: staff who
+     * only send documents on don't choose who approves). A person
      * signed in to Whity, never an AI app or an API key.
      *
      * @param array<string, mixed> $route
@@ -457,7 +458,7 @@ final class RoutesApiHandler
         return GivenPermissionsApiHandler::isSignedInPerson($request)
             && ($this->roleChecker->hasPermissionForProfile(
                 $callerId,
-                $route['subject_type'] === FormSubmissionRouteSubject::TYPE ? CorePermissions::FORMS_MANAGE : CorePermissions::DOCUMENTS_ROUTE,
+                $route['subject_type'] === FormSubmissionRouteSubject::TYPE ? CorePermissions::FORMS_MANAGE : CorePermissions::SETTINGS_WRITE,
                 $tenantId,
             ) || (new WorkspaceOwners($this->db))->isOwner($tenantId, $callerId));
     }
@@ -497,7 +498,7 @@ final class RoutesApiHandler
         if ($resolved instanceof Response) {
             return $resolved;
         }
-        [$tenantId, , $route] = $resolved;
+        [$tenantId, $callerId, $route] = $resolved;
         $step = $this->recipients->stuckSteps($tenantId, (int) $route['id'])[0] ?? null;
         $people = [];
         $more = false;
@@ -514,7 +515,7 @@ final class RoutesApiHandler
             asort($names, SORT_NATURAL | SORT_FLAG_CASE);
             $deciders = $step['sent_back'] ? $this->router->askedToDecide($tenantId, $route) : [];
             foreach ($names as $id => $name) {
-                if (in_array($id, $deciders, true) || ($q !== '' && !str_contains(mb_strtolower($name), $q)) || !$this->router->mayTakeOver($tenantId, $route, $step['step_id'], $step['cohort_event_id'], $id)
+                if (in_array($id, $deciders, true) || ($q !== '' && !str_contains(mb_strtolower($name), $q)) || !$this->router->mayBeGiven($tenantId, $route, $step['step_id'], $step['cohort_event_id'], $id, $callerId)
                     || ($step['sent_back'] && !$this->mayOpenForm($tenantId, $route, $id))) {
                     continue;
                 }

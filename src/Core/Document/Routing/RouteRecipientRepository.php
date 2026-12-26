@@ -1058,6 +1058,24 @@ final class RouteRecipientRepository
     }
 
     /**
+     * Whether this person dealt with a step of this route, for themselves or for
+     * somebody they stand in for.
+     */
+    public function hasActedOnRoute(int $tenantId, int $routeId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM document_route_recipients r
+               JOIN document_route_events e ON e.id = r.closed_by_event_id AND e.tenant_id = r.tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.role = :role AND e.actor_profile_id = :profile_id LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':role' => self::ROLE_STEP, ':profile_id' => $profileId]);
+        $acted = $stmt->fetchColumn() !== false;
+        $stmt->closeCursor();
+
+        return $acted;
+    }
+
+    /**
      * The steps this route waits at with nobody left who can answer (WHIT-2118),
      * each with the send that opened it.
      *

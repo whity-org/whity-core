@@ -239,6 +239,17 @@ final class RouteFinalisationRepository
         return $stmt->rowCount() === 1;
     }
 
+    /** The route ended before its final document was made (WHIT-2118): it no longer waits, and nobody makes it. */
+    public function abandon(int $tenantId, int $routeId, string $reason): void
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE route_finalisations
+                SET status = :failed, reason = :reason, attempt_started_at = NULL, claim_token = NULL
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND status = :waiting'
+        );
+        $stmt->execute([':failed' => self::FAILED, ':reason' => $reason, ':tenant_id' => $tenantId, ':route_id' => $routeId, ':waiting' => self::WAITING]);
+    }
+
     /**
      * Somebody asked for another try: a failed or waiting row goes back to
      * waiting with its attempts counted from zero. A finished one is left as it
