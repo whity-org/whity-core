@@ -2157,10 +2157,13 @@ export interface paths {
         put?: never;
         /**
          * Keep the licence file of an air-gapped installation
-         * @description A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud.
+         * @description A yearly licence file Whity gives an installation that cannot reach Whity ID. Served instead of fetching while its `exp` is ahead. Refused on Whity Cloud. For the platform operator only.
          */
         post: operations["post_api_v1_apps_licence_file"];
-        /** Remove the licence file, so the licence is fetched from Whity ID again */
+        /**
+         * Remove the licence file, so the licence is fetched from Whity ID again
+         * @description For the platform operator only.
+         */
         delete: operations["delete_api_v1_apps_licence_file"];
         options?: never;
         head?: never;
@@ -18472,7 +18475,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Grant a plugin role the core permissions the plugin asks for it in one workspace, all of them or the listed part */
+        /** Grant a plugin role the core permissions the plugin asks for it in one workspace: the listed ones */
         post: operations["post_api_v1_plugins_name_core_grants_role_approve"];
         delete?: never;
         options?: never;
@@ -40673,7 +40676,7 @@ export interface components {
         PluginCoreGrantChangeRequest: {
             /** @description The workspace the approval holds in, also for a plugin's global role; 0 for every workspace. Required (WHIT-1592). */
             tenant_id: number;
-            /** @description Only these; absent or null for everything the plugin asks for this role. */
+            /** @description Only these. Approving needs the list that was shown; taking back without one takes back everything approved for this role. */
             permissions?: string[] | null;
         };
         PluginCoreGrantChangeResponse: {
@@ -40797,6 +40800,14 @@ export interface components {
                 /** @description Something that needs a look, in a plain sentence. Absent when all went well. */
                 warning?: string;
             };
+        };
+        PluginUpdateApproveRequest: {
+            /** @description The version that was shown. When another one waits now, nothing is applied. */
+            version: string;
+            /** @description The new permissions that were shown. */
+            new_permissions: string[];
+            /** @description The new outside addresses that were shown. */
+            new_domains: string[];
         };
         PluginUpdateRequest: {
             /** @description The store access token, when the store requires one to download. */
@@ -45235,6 +45246,27 @@ export interface components {
                     form?: {
                         [key: string]: unknown;
                     } | null;
+                    /** @description On an invoice, a bill, a quote, a purchase order, a stock change, a won deal and a join request: what `version` recorded, with labels in the caller's language. Null when there is nothing to show. */
+                    content?: {
+                        rows: {
+                            label: string;
+                            value: string;
+                            /** @enum {string} */
+                            kind: "text" | "number" | "money" | "date" | "time";
+                        }[];
+                        table: {
+                            columns: {
+                                label: string;
+                                /** @enum {string} */
+                                kind: "text" | "number" | "money" | "date" | "time";
+                            }[];
+                            rows: (string | null)[][];
+                        } | null;
+                        /** @description What was recorded but cannot be written here, by its label */
+                        unshown: string[];
+                        /** @description The caller has not the right to see the amounts of this record, so they are left out */
+                        value_withheld: boolean;
+                    } | null;
                 };
                 routes: (components["schemas"]["DocumentRoute"] & {
                     /** @description Whether this route is read on the easy review pages first. */
@@ -45261,6 +45293,10 @@ export interface components {
                         current_version: number | null;
                         changes: {
                             key: string;
+                            /** @description On anything but a form: what the value is called, in the caller's language */
+                            label?: string;
+                            /** @enum {string} */
+                            kind?: "text" | "number" | "money" | "date" | "time";
                             before?: unknown;
                             after?: unknown;
                         }[];
@@ -148693,7 +148729,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PluginUpdateApproveRequest"];
+            };
+        };
         responses: {
             /** @description Updated */
             200: {
@@ -148702,6 +148742,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PluginUpdateResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
                 };
             };
             /** @description Unauthorized */
@@ -148733,6 +148782,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Another update waits now than the one shown; the answer carries it, with `code` update_changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

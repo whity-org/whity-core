@@ -6,6 +6,7 @@ namespace Tests\Integration\Accounting;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingRejectedException;
@@ -24,6 +25,7 @@ use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\RoleBelowActorRuleResolver;
 use Whity\Core\Document\Routing\RoleRuleResolver;
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RouteEventRepository;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
@@ -67,6 +69,8 @@ use Whity\Sdk\Sales\QuoteSnapshotLine;
  */
 final class InvoicesRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 11;
 
     private PDO $pdo;
@@ -618,6 +622,31 @@ final class InvoicesRealEngineTest extends TestCase
         $held = $statement->fetchAll(PDO::FETCH_COLUMN);
         self::assertContains(CorePermissions::INVOICES_READ, $held);
         self::assertContains(CorePermissions::INVOICES_WRITE, $held);
+    }
+
+    /** WHIT-2039: whoever approves an invoice reads who it is for, its lines and its amounts, in its own currency. */
+    public function testWhoeverApprovesAnInvoiceReadsWhatItSays(): void
+    {
+        $subject = new InvoiceRouteSubject(new AccountingDb($this->pdo), $this->invoices);
+        $invoice = $this->draft();
+        $id = is_int($invoice['id']) ? $invoice['id'] : 0;
+        $sheet = new RouteContentSheet();
+        $subject->describe(1, $subject->snapshot(1, $id) ?? [], $sheet);
+        $content = $sheet->present();
+
+        self::assertNotNull($content);
+        $read = array_column($content['rows'], 'value', 'label');
+        self::assertSame('Example Cafe', $read['Customer'] ?? null);
+        self::assertMatchesRegularExpression('/^JOD \d+\.\d{3}$/', $read['Total'] ?? '');
+        self::assertSame(['Description', 'Quantity', 'Price', 'Amount'], array_column($content['table']['columns'] ?? [], 'label'), 'nothing is discounted, so there is no discount column');
+        $decorating = $content['table']['rows'][1] ?? [];
+        self::assertSame(['Decorating', 'JOD 4.000', 'JOD 10.000'], [$decorating[0] ?? null, $decorating[2] ?? null, $decorating[3] ?? null]);
+
+        self::assertSame(['lines.variant_id', 'lines.tax_code'], self::leftOutOf($subject, 1, $id));
+
+        $bill = new RouteContentSheet();
+        (new InvoiceRouteSubject(new AccountingDb($this->pdo), $this->invoices, InvoiceRouteSubject::BILL))->describe(1, ['customer' => 'Jordan Flour Mills'], $bill);
+        self::assertSame(['Supplier' => 'Jordan Flour Mills'], array_column($bill->present()['rows'] ?? [], 'value', 'label'));
     }
 
     /** @return array<string, mixed> */

@@ -859,8 +859,8 @@ export function ReviewAnswer({
   const nothing = <span className="text-muted-foreground">{t('review.noAnswer', 'No answer')}</span>;
 
   /** A stored choice as the person picked it, never the value kept for it. */
-  function choiceLabel(options: FillableField['options'], one: string): string {
-    const chosen = options.find((option) => typeof option !== 'string' && option.value === one);
+  function choiceLabel(options: FillableField['options'] | null | undefined, one: string): string {
+    const chosen = options?.find((option) => typeof option !== 'string' && option.value === one);
 
     return (chosen !== undefined && typeof chosen !== 'string' ? localizedText(chosen.label, preferArabic ? 'ar' : 'en') : '') || one;
   }

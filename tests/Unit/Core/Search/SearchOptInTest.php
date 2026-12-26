@@ -58,6 +58,15 @@ final class SearchOptInTest extends TestCase
         self::assertSame([], $service->search($denied, 'example bakery'));
     }
 
+    public function testATypeOfAPluginThatIsOffInTheWorkspaceIsNotSearched(): void
+    {
+        $registry = $this->registry(['table' => 'acme_records', 'permissions' => ['read' => 'acme:read'], 'search' => ['title' => 'name']]);
+        $pdo = new PDO('sqlite::memory:');
+
+        self::assertSame([], DataTypeSearchSource::fromRegistry($pdo, $registry, static fn (string $plugin): bool => $plugin !== 'Acme'));
+        self::assertCount(1, DataTypeSearchSource::fromRegistry($pdo, $registry, static fn (string $plugin): bool => $plugin === 'Acme'));
+    }
+
     public function testATypeWithoutTheOptInIsNotSearched(): void
     {
         $registry = $this->registry(['table' => 'acme_records', 'permissions' => ['read' => 'acme:read']]);

@@ -122,6 +122,15 @@ final class AreaWriteApprovalRealEngineTest extends TestCase
         self::assertTrue($second['alreadyWaiting'] ?? false);
     }
 
+    public function testAPersonsOwnUndoRunsAndDoesNotWait(): void
+    {
+        $person = new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'session', ['tools:call'], 'undo:1');
+        $this->toolsCall->undo($person, ['inverse' => ['operation' => 'exams_grade', 'arguments' => ['exam' => 7]]]);
+
+        self::assertSame(['exams_grade'], $this->ran);
+        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM agent_proposals')->fetchColumn());
+    }
+
     public function testReadsAndOtherAreasRunAtOnce(): void
     {
         ($this->toolsCall)(['name' => 'exams_grades', 'arguments' => ['exam' => 7]], 'bearer');
