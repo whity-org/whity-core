@@ -84,6 +84,7 @@ final class StoppedJobWords
      * that before it tells.
      */
     public const AGAIN = [
+        'core.agents.decided_secrets',
         'core.billing.reconcile_access',
         'core.calendar.attendance_auto_mark',
         'core.calendar.booking_hold_expiry',
@@ -119,6 +120,7 @@ final class StoppedJobWords
         'core.account.fresh_start_email' => ['Email about a new start for an account', 'رسالة البداية الجديدة لحساب', self::SENT],
         'core.affiliate.accrue_commissions' => ['Commissions for referrals', 'عمولات الإحالات', self::WHOLE],
         'core.agents.daily_summary' => ['Daily summary of the agents', 'الملخص اليومي للمساعدين', self::SENT],
+        'core.agents.decided_secrets' => ['Clean-up of secrets in finished AI app requests', 'تنظيف الأسرار من طلبات تطبيقات الذكاء الاصطناعي المنتهية', self::NOTHING],
         'core.audit.seal' => ['Seal of the activity log', 'ختم سجل النشاط', self::WHOLE],
         'core.billing.cash_reminders' => ['Reminders of cash payments', 'التذكير بالدفعات النقدية', self::SENT],
         'core.billing.dunning' => ['Locking of workspaces that haven’t paid', 'إيقاف مساحات العمل غير المدفوعة', self::WHOLE],
@@ -148,6 +150,7 @@ final class StoppedJobWords
         'core.crm.deals_quiet' => ['Notices about quiet deals', 'إشعارات الصفقات الساكنة', self::SENT],
         'core.device_events.prune' => ['Clean-up of device events', 'تنظيف أحداث الأجهزة', self::NOTHING],
         'core.diagnostics.echo' => ['Test of the queue', 'اختبار قائمة الانتظار', self::NOTHING],
+        'core.documents.waiting_for_nobody' => ['Notices about steps nobody can do', 'إشعارات الخطوات التي لا أحد لها', self::SENT],
         'core.documents.issue_batch' => ['Making many documents', 'إصدار عدة مستندات', self::WHOLE],
         'core.documents.opinions_sweep' => ['Reminders to give an opinion', 'التذكير بإبداء الرأي', self::SENT],
         'core.documents.waiting_email' => ['Email about documents that wait', 'رسالة عن المستندات المنتظرة', self::SENT],
