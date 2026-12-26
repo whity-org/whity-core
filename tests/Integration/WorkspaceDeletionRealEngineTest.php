@@ -29,7 +29,6 @@ use Whity\Core\Plan\PlanRepository;
 use Whity\Core\Plan\PlanService;
 use Whity\Core\Queue\JobRepository;
 use Whity\Core\Queue\QueueService;
-use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Request;
 use Whity\Core\Security\GatedApproval;
@@ -449,7 +448,7 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         $this->join($this->lina, 0, 'admin');
         $db = Database::withFactory(fn (): PDO => $this->pdo, 86400, 86400);
         $permissions = new PermissionRegistry();
-        $permissions->register('core', CorePermissions::all());
+        $permissions->registerCorePermissions();
         $handler = new SubscriptionApiHandler(
             new SubscriptionService(new SubscriptionRepository($this->pdo), $this->settings),
             new PlanService(new PlanRepository($this->pdo), new EntitlementService(new TenantEntitlementRepository($this->pdo)), $this->pdo),

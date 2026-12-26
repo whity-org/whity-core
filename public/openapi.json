@@ -112524,7 +112524,7 @@
                         }
                     },
                     "409": {
-                        "description": "It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`)",
+                        "description": "It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`), or its subscription can not be stopped while payments are off here (`billing_off`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -112684,7 +112684,7 @@
                         }
                     },
                     "409": {
-                        "description": "It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`)",
+                        "description": "It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`), or its subscription can not be stopped while payments are off here (`billing_off`)",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -166179,6 +166179,102 @@
                     },
                     "422": {
                         "description": "Validation failed (bad status/mode/plan)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/tenants/{id}/subscription/ended": {
+            "post": {
+                "operationId": "post_api_v1_tenants_id_subscription_ended",
+                "summary": "Note that a tenant's subscription was ended at the payment provider, while no payment plugin is on (operator)",
+                "tags": [
+                    "subscription"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The updated subscription",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SubscriptionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Tenant not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It has no subscription, or a payment plugin is on and tells about it itself",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -251687,13 +251783,18 @@
                     "external_ref": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "out_of_reach": {
+                        "type": "boolean",
+                        "description": "It has a subscription, and no payment plugin is on that could tell about it or stop it."
                     }
                 },
                 "required": [
                     "tenant_id",
                     "status",
                     "plan",
-                    "effective_enforcement_mode"
+                    "effective_enforcement_mode",
+                    "out_of_reach"
                 ]
             },
             "SubscriptionPutRequest": {
@@ -257232,6 +257333,7 @@
                                         "kept",
                                         "late",
                                         "payment_service",
+                                        "subscription",
                                         "storage",
                                         "plugin",
                                         "files",
@@ -258313,13 +258415,18 @@
                             "is_late": {
                                 "type": "boolean",
                                 "description": "Its time has come, and something still stands in the way. It can still be kept."
+                            },
+                            "waits_for_subscription": {
+                                "type": "boolean",
+                                "description": "What stands in the way is its subscription, which nobody here can stop while payments are off."
                             }
                         },
                         "required": [
                             "requested_by",
                             "requested_at",
                             "purge_at",
-                            "is_late"
+                            "is_late",
+                            "waits_for_subscription"
                         ]
                     },
                     "days": {

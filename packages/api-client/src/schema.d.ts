@@ -23133,6 +23133,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tenants/{id}/subscription/ended": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Note that a tenant's subscription was ended at the payment provider, while no payment plugin is on (operator) */
+        post: operations["post_api_v1_tenants_id_subscription_ended"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/theme": {
         parameters: {
             query?: never;
@@ -46771,6 +46788,8 @@ export interface components {
             enforcement_mode?: string | null;
             grace_until?: string | null;
             external_ref?: string | null;
+            /** @description It has a subscription, and no payment plugin is on that could tell about it or stop it. */
+            out_of_reach: boolean;
         };
         SubscriptionPutRequest: {
             plan_id?: number | null;
@@ -48353,7 +48372,7 @@ export interface components {
             ahead: boolean;
             reasons: {
                 /** @enum {string} */
-                code: "platform" | "payment" | "refund" | "tax_invoice" | "renewal" | "plugin_table" | "linked_rows" | "kept" | "late" | "payment_service" | "storage" | "plugin" | "files" | "rows" | "error";
+                code: "platform" | "payment" | "refund" | "tax_invoice" | "renewal" | "plugin_table" | "linked_rows" | "kept" | "late" | "payment_service" | "subscription" | "storage" | "plugin" | "files" | "rows" | "error";
                 /** @description Which tables or files, or what a plugin said. File names are left out for a connected AI app. */
                 details: string[];
                 /** @description How many more there are than the details name. */
@@ -48695,6 +48714,8 @@ export interface components {
                 purge_at: string;
                 /** @description Its time has come, and something still stands in the way. It can still be kept. */
                 is_late: boolean;
+                /** @description What stands in the way is its subscription, which nobody here can stop while payments are off. */
+                waits_for_subscription: boolean;
             } | null;
             /** @description How long it stays closed before it is deleted. */
             days: number;
@@ -133629,7 +133650,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`) */
+            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`), or its subscription can not be stopped while payments are off here (`billing_off`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -133841,7 +133862,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`) */
+            /** @description It is closing already (`already_closing`), or something has to end first (`deletion_blocked`, with `blocks`), or its subscription can not be stopped while payments are off here (`billing_off`) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -174505,6 +174526,82 @@ export interface operations {
             };
             /** @description Validation failed (bad status/mode/plan) */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_tenants_id_subscription_ended: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The updated subscription */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Tenant not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It has no subscription, or a payment plugin is on and tells about it itself */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
