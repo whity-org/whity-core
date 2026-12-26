@@ -598,6 +598,47 @@ final class SessionService
     }
 
     /**
+     * Revoke every active session of a profile that began at or before $moment
+     * (Unix seconds), in every workspace; later ones stay (WHIT-2128). The rows
+     * are locked first, so a refresh at the same moment either ends with its
+     * session or finds it ended. Call it in a transaction.
+     */
+    public function revokeStartedBy(int $profileId, int $moment): int
+    {
+        $lock = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' ORDER BY id FOR UPDATE' : '';
+        // @tenant-guard-ignore: the person's GLOBAL sign-in changed (ADR 0005 §1); every earlier session of this one profile ends, whatever workspace it is in.
+        $stmt = $this->db->prepare(
+            'SELECT id, access_jti, refresh_jti, expires_at FROM sessions
+             WHERE profile_id = ? AND revoked_at IS NULL AND ' . $this->createdBy($moment) . $lock
+        );
+        $stmt->execute([$profileId]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        foreach ($rows as $row) {
+            $this->blacklistAndStamp(
+                (int) $row['id'],
+                $row['access_jti'] !== null ? (string) $row['access_jti'] : null,
+                (string) $row['refresh_jti'],
+                (string) $row['expires_at']
+            );
+        }
+
+        return count($rows);
+    }
+
+    /**
+     * SQL: a row's `created_at`, as the database's NOW() wrote it, is in or
+     * before the second $moment. The database converts it, in its own time
+     * zone: a date made in PHP is right only while both happen to be on UTC.
+     */
+    public function createdBy(int $moment): string
+    {
+        return $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql'
+            ? sprintf('created_at < CAST(to_timestamp(%d) AS TIMESTAMP)', $moment + 1)
+            : sprintf("created_at < datetime(%d, 'unixepoch')", $moment + 1);
+    }
+
+    /**
      * Revoke the session whose CURRENT access or refresh jti is $jti: both of
      * its jtis are listed in revoked_tokens and the row is stamped. Used on
      * sign-out (#2264), so signing out with only the access token also ends the

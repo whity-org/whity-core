@@ -243,6 +243,7 @@ final class SsoWorkspaceSetupHandler
             || !is_int($claims['profile_id'] ?? null) || $claims['profile_id'] <= 0
             || !is_int($claims['provider_id'] ?? null) || $claims['provider_id'] <= 0
             || !is_string($claims['email'] ?? null)
+            || $this->auth->signedOutSince($claims['profile_id'], $claims['iat'] ?? null)
         ) {
             return null;
         }

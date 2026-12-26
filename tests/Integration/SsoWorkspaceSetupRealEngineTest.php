@@ -248,6 +248,16 @@ final class SsoWorkspaceSetupRealEngineTest extends TestCase
         self::assertSame($before, $this->tenantCount());
     }
 
+    public function testBeingSignedOutEverywhereEndsThePendingSignIn(): void
+    {
+        $id = $this->profile('Rania Odeh', 'rania@example.test');
+        $this->signedInWithoutWorkspace($id, 'rania@example.test');
+        self::assertSame(200, $this->show()['status']);
+
+        $this->pdo->prepare('UPDATE profiles SET signed_out_before = ? WHERE id = ?')->execute([time(), $id]);
+        self::assertSame(401, $this->show()['status']);
+    }
+
     public function testNoCookieAWrongTokenTypeOrAForgedTokenIsRefused(): void
     {
         $pid = $this->profile('Ibrahim Mansour', 'ibrahim@example.test');

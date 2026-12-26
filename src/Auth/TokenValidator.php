@@ -719,7 +719,7 @@ class TokenValidator
             return false;
         }
 
-        return $this->isProfileEpochCurrent($profileId, $tokenEpoch);
+        return $this->isProfileEpochCurrent($profileId, $tokenEpoch, is_int($claims['iat'] ?? null) ? $claims['iat'] : 0);
     }
 
     /**
@@ -727,15 +727,18 @@ class TokenValidator
      *
      * @param int $profileId  The token's profile_id claim.
      * @param int $tokenEpoch The token's embedded epoch (missing claim => 0).
+     * @param int $issuedAt   The token's iat (missing claim => 0): one made at or before
+     *                        the moment the person was signed out everywhere is refused (WHIT-2128).
      * @return bool True when the epoch is current, false to reject.
      */
-    private function isProfileEpochCurrent(int $profileId, int $tokenEpoch): bool
+    private function isProfileEpochCurrent(int $profileId, int $tokenEpoch, int $issuedAt): bool
     {
         try {
             $stmt = $this->db->prepare(
-                'SELECT token_epoch FROM profiles WHERE id = ? LIMIT 1'
+                'SELECT token_epoch FROM profiles
+                  WHERE id = ? AND (signed_out_before IS NULL OR signed_out_before < ?) LIMIT 1'
             );
-            $stmt->execute([$profileId]);
+            $stmt->execute([$profileId, $issuedAt]);
             $stored = $stmt->fetchColumn();
 
             if ($stored === false) {
