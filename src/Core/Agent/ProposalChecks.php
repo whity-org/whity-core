@@ -5,6 +5,10 @@ declare(strict_types=1);
 namespace Whity\Core\Agent;
 
 use Closure;
+use Throwable;
+use Whity\Core\Audit\SecretFields;
+use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
+use Whity\Core\Log\ScrubbedErrorLog;
 
 /**
  * What the server says about a proposal beside the call itself (WHIT-2154): its
@@ -18,6 +22,8 @@ final class ProposalChecks
         private readonly ProposalAmounts $amounts,
         /** Whether something runs what waited. Without it nothing may wait, and no client may offer it. */
         private readonly bool $canHold = true,
+        /** @var (Closure(int, int, string): bool)|null whether a person has a permission now: workspace, person, permission. Without it nothing is compared with earlier records */
+        private readonly ?Closure $may = null,
     ) {
     }
 
@@ -25,18 +31,55 @@ final class ProposalChecks
      * The keys an approval card gets.
      *
      * @param array<string, mixed> $proposal as {@see AgentProposalRepository} answers it
-     * @return array{kind: ?string, holdSeconds: ?int, amount: ?array<string, mixed>}
+     * @return array{kind: ?string, holdSeconds: ?int, amount: ?array<string, mixed>, fingerprint: ?string}
      */
     public function of(array $proposal): array
     {
+        $waiting = $proposal['status'] === AgentProposalRepository::WAITING;
+
         return [
             'kind'        => $this->kind($proposal),
             'holdSeconds' => $this->mayWait($proposal) ? ProposalKind::HOLD_SECONDS : null,
             // Only while somebody still decides: afterwards it would compare with itself.
-            'amount'      => $proposal['item_list'] === null && $proposal['status'] === AgentProposalRepository::WAITING
-                ? $this->amounts->of((int) $proposal['tenant_id'], ($this->routeOf)((string) $proposal['tool']), (array) $proposal['arguments'])
-                : null,
+            'amount'      => $proposal['item_list'] === null && $waiting ? $this->amountOf($proposal) : null,
+            'fingerprint' => $waiting ? $this->fingerprint($proposal) : null,
         ];
+    }
+
+    /**
+     * One value for what the person reads before they decide: the operation, what
+     * it is given, what the card shows it changes, and the record it acts on as it
+     * is now. An app sends back the one it showed; another now means the person
+     * read something else. Null when that can't be read just now.
+     *
+     * Secrets are in it as the card shows them, covered: a value an app gets must
+     * not be something to try guesses against.
+     *
+     * @param array<string, mixed> $proposal
+     */
+    public function fingerprint(array $proposal): ?string
+    {
+        $path   = ($this->routeOf)((string) $proposal['tool']);
+        $tenant = (int) $proposal['tenant_id'];
+        $marked = $proposal['secret_fields'] ?? [];
+        $calls  = $proposal['item_list'] === null
+            ? [['arguments' => $proposal['arguments'], 'diff' => $proposal['diff'], 'version' => $proposal['item_version']]]
+            : $proposal['item_list']['items'];
+        try {
+            return RouteSubjectVersionRepository::hash([
+                'tool'  => (string) $proposal['tool'],
+                'calls' => array_map(fn (array $call): array => [
+                    'arguments' => SecretFields::cover((array) $call['arguments'], $marked),
+                    'diff'      => SecretFields::coverRows($call['diff'] ?? null, $marked),
+                    'asked_for' => $call['version'] ?? null,
+                    'record'    => $this->amounts->state($tenant, $path, (array) $call['arguments']),
+                ], array_values($calls)),
+            ]);
+        } catch (Throwable $e) {
+            ScrubbedErrorLog::failure("[ProposalChecks] proposal {$proposal['id']}", $e);
+
+            return null;
+        }
     }
 
     /** @param array<string, mixed> $proposal */
@@ -67,7 +110,24 @@ final class ProposalChecks
     /** @param array<string, mixed> $proposal */
     public function unusual(array $proposal): bool
     {
-        return ($this->amounts->of((int) $proposal['tenant_id'], ($this->routeOf)((string) $proposal['tool']), (array) $proposal['arguments'])['unusual'] ?? []) !== [];
+        return ($this->amountOf($proposal)['unusual'] ?? []) !== [];
+    }
+
+    /**
+     * @param array<string, mixed> $proposal
+     * @return array<string, mixed>|null
+     */
+    private function amountOf(array $proposal): ?array
+    {
+        $tenantId = (int) $proposal['tenant_id'];
+        $may      = $this->may;
+
+        return $this->amounts->of(
+            $tenantId,
+            ($this->routeOf)((string) $proposal['tool']),
+            (array) $proposal['arguments'],
+            $may === null ? null : static fn (string $permission): bool => $may($tenantId, (int) $proposal['on_behalf_of_profile_id'], $permission),
+        );
     }
 
     /** @param array<string, mixed> $proposal */

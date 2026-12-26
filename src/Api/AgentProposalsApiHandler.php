@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Core\Agent\AgentProposalEvents;
 use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Agent\HeldBack;
 use Whity\Core\Agent\HeldRun;
 use Whity\Core\Agent\ProposalChecks;
 use Whity\Core\Agent\ProposalKind;
@@ -73,6 +75,12 @@ final class AgentProposalsApiHandler
     /** WHIT-2154: something that waited and could not go for this long is not sent any more. */
     public const HELD_TOO_LATE_SECONDS = 43200;
 
+    /** WHIT-2154: the most a person's edits may be while they wait, in bytes. */
+    private const HELD_EDITS_MAX = 65536;
+
+    /** WHIT-2154: what a person reads when nobody can tell whether it went. */
+    public const UNKNOWN_WORDS = "We don't know if it went out. Check before you send it again.";
+
     public function __construct(
         private readonly AgentProposalRepository $proposals,
         private readonly ToolsCallHandler $toolsCall,
@@ -93,8 +101,10 @@ final class AgentProposalsApiHandler
         private readonly ?ProposalChecks $checks = null,
         /** @var (\Closure(int, int, string): void)|null queues the run of an approval that waits: workspace, proposal, until when (UTC) */
         private readonly ?\Closure $queueHeld = null,
-        /** @var (\Closure(int, int, array<string, mixed>): void)|null tells the person that what waited did not go: workspace, person, proposal */
+        /** @var (\Closure(int, int, array<string, mixed>, string): void)|null tells the person, or the administrators, that what waited did not go: workspace, person, proposal, why ({@see HeldBack}) */
         private readonly ?\Closure $tellNotSent = null,
+        /** @var (\Closure(int, int): ?string)|null why nothing may run for a person in a workspace now, or null: workspace, person */
+        private readonly ?\Closure $standing = null,
     ) {
     }
 
@@ -134,7 +144,7 @@ final class AgentProposalsApiHandler
     /** @param array<string, string> $params */
     public function approve(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->decider($request);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -158,7 +168,8 @@ final class AgentProposalsApiHandler
             return Response::error('Proposal not found', 404);
         }
         // Before the person is asked to prove who they are for nothing.
-        $blocked = self::previewRefusal($proposal);
+        $read    = is_array($body) ? ($body['fingerprint'] ?? null) : null;
+        $blocked = self::previewRefusal($proposal) ?? $this->changedRefusal($proposal, $read);
         if ($blocked !== null) {
             return $blocked;
         }
@@ -184,12 +195,47 @@ final class AgentProposalsApiHandler
         // it back. Only for an app that shows that, so only when it asks.
         $wait = is_array($body) && ($body['hold'] ?? false) === true && $this->queueHeld !== null && $this->checks?->mayWait($proposal) === true;
 
-        $outcome = $this->approveOne($tenantId, $profileId, $id, $arguments, $acknowledged, $method, $kept, $wait);
+        $outcome = $this->approveOne($tenantId, $profileId, $id, $arguments, $acknowledged, $method, $kept, $wait, $read);
         if ($outcome instanceof Response) {
             return $outcome;
         }
 
-        return Response::json(['data' => $outcome], 200);
+        return Response::json(['data' => $outcome + ['outcome' => self::outcomeOf($outcome)]], 200);
+    }
+
+    /**
+     * What became of an approval, said once and plainly (WHIT-2154): `held` and
+     * until when, or it `ran`, or it `failed` and the result says why.
+     *
+     * @param array<string, mixed> $card
+     * @return array{state: 'held'|'ran'|'failed', until: ?string}
+     */
+    private static function outcomeOf(array $card): array
+    {
+        if ($card['goesAt'] !== null) {
+            return ['state' => 'held', 'until' => $card['goesAt']];
+        }
+
+        return ['state' => is_array($card['result']) && ($card['result']['isError'] ?? false) === true ? 'failed' : 'ran', 'until' => null];
+    }
+
+    /**
+     * The person read something else than what would run now (WHIT-2154), or null.
+     * An app that doesn't say what it showed is asked nothing.
+     *
+     * @param array<string, mixed> $proposal
+     * @param mixed                $read the fingerprint of the card the person read
+     */
+    private function changedRefusal(array $proposal, mixed $read): ?Response
+    {
+        if ($read === null || $proposal['status'] !== AgentProposalRepository::WAITING || $proposal['emptied']) {
+            return null;
+        }
+        $now = $this->checks?->fingerprint($proposal);
+
+        return is_string($read) && $now !== null && hash_equals($now, $read)
+            ? null
+            : Response::error('This changed. Read it again.', 409, ['code' => 'changed']);
     }
 
     /**
@@ -201,7 +247,7 @@ final class AgentProposalsApiHandler
      */
     public function identityCheck(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->decider($request);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -237,7 +283,7 @@ final class AgentProposalsApiHandler
      */
     public function bulkApprove(Request $request): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->decider($request);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -296,9 +342,10 @@ final class AgentProposalsApiHandler
      * @param string|null $identityCheck how the person confirmed it's them, for a Needs verifying one
      * @param list<int>|null $kept for a list, the items to run, counted from 1
      * @param bool $wait it goes in half an hour, unless it is taken back (WHIT-2154)
+     * @param mixed $read the fingerprint of the card the person read, when the app says it
      * @return array<string, mixed>|Response the presented proposal, or the refusal
      */
-    private function approveOne(int $tenantId, int $profileId, int $id, ?array $arguments, bool $acknowledgedDestructive = false, ?string $identityCheck = null, ?array $kept = null, bool $wait = false): array|Response
+    private function approveOne(int $tenantId, int $profileId, int $id, ?array $arguments, bool $acknowledgedDestructive = false, ?string $identityCheck = null, ?array $kept = null, bool $wait = false, mixed $read = null): array|Response
     {
         $proposal = $this->proposals->find($id, $tenantId);
         if ($proposal === null || $proposal['on_behalf_of_profile_id'] !== $profileId) {
@@ -313,7 +360,7 @@ final class AgentProposalsApiHandler
         if ($identityCheck === null && self::isGated($proposal)) {
             return Response::error('Confirm it is you first, then approve this on its own.', 403, ['reason' => GatedApprovalHttp::REASON_FAILED]);
         }
-        $blocked = self::previewRefusal($proposal) ?? self::impactPlanRefusal($proposal, $acknowledgedDestructive);
+        $blocked = self::previewRefusal($proposal) ?? $this->changedRefusal($proposal, $read) ?? self::impactPlanRefusal($proposal, $acknowledgedDestructive);
         if ($blocked !== null) {
             return $blocked;
         }
@@ -337,10 +384,29 @@ final class AgentProposalsApiHandler
             return $blocked;
         }
 
-        $held = $wait ? [
-            'until' => gmdate('Y-m-d H:i:s', time() + ProposalKind::HOLD_SECONDS),
-            'with'  => array_filter(['arguments' => $arguments, 'kept' => $kept, 'identity_check' => $identityCheck], static fn (mixed $v): bool => $v !== null),
-        ] : null;
+        $held = null;
+        if ($wait) {
+            // What changed since the agent asked would only come back in half an hour.
+            $blocked = $this->changedSinceAsked($tenantId, $profileId, $proposal, $scope, $kept);
+            if ($blocked !== null) {
+                return $blocked;
+            }
+            $edits = $arguments === null ? null : self::keepable($arguments, $proposal);
+            if ($arguments !== null && $edits === null) {
+                return Response::error('Nothing was approved. This can\'t wait with a new hidden value or a file in it. Undo that change, or decline it and ask again with what you want.', 422, ['code' => 'can_not_wait']);
+            }
+            $fingerprint = $this->checks?->fingerprint($proposal);
+            if ($fingerprint === null) {
+                return Response::error('Nothing was approved. What it acts on could not be read just now. Try again.', 503);
+            }
+            $held = [
+                'until' => gmdate('Y-m-d H:i:s', time() + ProposalKind::HOLD_SECONDS),
+                'with'  => array_filter(
+                    ['arguments' => $edits, 'kept' => $kept, 'identity_check' => $identityCheck, 'fingerprint' => $fingerprint],
+                    static fn (mixed $v): bool => $v !== null,
+                ),
+            ];
+        }
 
         // Atomic: only the caller that moves it from waiting runs it.
         if (!$this->proposals->decide($id, $tenantId, $profileId, AgentProposalRepository::APPROVED, $held === null ? $arguments : null, held: $held)) {
@@ -378,9 +444,11 @@ final class AgentProposalsApiHandler
      * The agent, its grant and the person's permissions are read as they are NOW,
      * exactly as for one that runs at once. It is claimed first, so it goes out once
      * at most; one that was cut off is never tried again, because it may have gone.
+     * One that may not run any more, or is no longer what the person approved, waits
+     * for them again, and they or the administrators are told why.
      *
      * @param string $until when it was to go, as it was queued: one taken back and approved again waits for its own time
-     * @return string what became of it: `ran`, `not_sent`, `unknown`, `running` (somebody else has it) or `skipped`
+     * @return string what became of it: `ran`, `not_sent`, `back` (it waits for the person again), `unknown`, `running` (somebody else has it) or `skipped`
      */
     public function runHeld(int $tenantId, int $id, string $until): string
     {
@@ -394,9 +462,10 @@ final class AgentProposalsApiHandler
             if (strtotime($proposal['run_started_at'] . ' UTC') > time() - self::HELD_CUT_OFF_SECONDS) {
                 return 'running';
             }
-            $unknown = self::failed('It was cut off while it was being sent, so it may or may not have gone. Look before you send it again.');
+            $unknown = self::failed(self::UNKNOWN_WORDS);
             if ($this->proposals->endHeld($id, $tenantId, $unknown)) {
-                $this->afterHeld($tenantId, $profileId, $proposal, $unknown);
+                $this->record($tenantId, $profileId, $proposal, $unknown, false, null, []);
+                $this->tell($tenantId, $profileId, $proposal, HeldBack::UNKNOWN);
             }
 
             return 'unknown';
@@ -406,37 +475,159 @@ final class AgentProposalsApiHandler
             return 'skipped';
         }
 
-        $arguments = is_array($held['arguments'] ?? null) ? $held['arguments'] : null;
-        $kept      = is_array($held['kept'] ?? null) ? array_values(array_filter($held['kept'], 'is_int')) : null;
-        // Nothing sent for so long, because the server was down: it may no longer be
-        // wanted, and its hidden values may be gone. Never with dots in their place.
-        $late      = $proposal['emptied'] || strtotime($until . ' UTC') < time() - self::HELD_TOO_LATE_SECONDS;
-        $scope     = $late
-            ? Response::error('Nothing was sent. It could not go at its time, and that was too long ago. Ask for it again.', 409)
-            : $this->scopeNow($tenantId, $profileId, $proposal);
-        $refusal   = $scope instanceof Response ? $scope : $this->mismatchRefusal($proposal, $arguments, $kept);
-        if ($refusal !== null) {
-            $said   = json_decode($refusal->getBody(), true);
-            $result = self::failed(is_array($said) && is_string($said['error'] ?? null) ? $said['error'] : 'It was refused when it was about to go.');
+        $kept = is_array($held['kept'] ?? null) ? array_values(array_filter($held['kept'], 'is_int')) : null;
+        // The edits were kept with their hidden values covered.
+        $edits     = is_array($held['arguments'] ?? null) ? $held['arguments'] : null;
+        $arguments = $edits === null ? null : SecretFields::restore($edits, (array) $proposal['arguments'], $proposal['secret_fields'] ?? []);
+
+        $back  = null;
+        $scope = [];
+        if ($proposal['emptied']) {
+            // Its hidden values are gone, so it can't run nor wait again. Never with dots in their place.
+            $back = HeldBack::TOO_LATE;
         } else {
-            /** @var list<string> $scope */
-            $result = HeldRun::during(fn (): array|string|null => $this->runDecided(
-                $tenantId,
-                $profileId,
-                $proposal,
-                $scope,
-                $arguments,
-                is_string($held['identity_check'] ?? null) ? $held['identity_check'] : null,
-                $kept,
-            ));
+            [$scope, $back] = $this->mayGo($tenantId, $profileId, $proposal, $held, $until, $edits !== null && $arguments === null, $arguments, $kept);
+        }
+        $result = null;
+        if ($back === null) {
+            try {
+                $result = HeldRun::during(fn (): mixed => $this->runDecided(
+                    $tenantId,
+                    $profileId,
+                    $proposal,
+                    $scope,
+                    $arguments,
+                    is_string($held['identity_check'] ?? null) ? $held['identity_check'] : null,
+                    $kept,
+                    true,
+                ));
+            } catch (McpException) {
+                // Refused before anything ran: the grant or a permission went meanwhile.
+                $back = HeldBack::NOT_ALLOWED;
+            }
+        }
+        if ($back !== null) {
+            if ($this->proposals->sendBackHeld($id, $tenantId, $back)) {
+                $this->audit?->record('agent.proposal.came_back', [
+                    'tenant_id'   => $tenantId,
+                    'target_type' => 'agent_proposal',
+                    'target_id'   => $id,
+                    'metadata'    => ['tool' => $proposal['tool'], 'reason' => $back],
+                ]);
+                $this->tell($tenantId, $profileId, $proposal, $back);
+
+                return 'back';
+            }
+            $result = self::failed('Nothing was sent. It could not go at its time, and that was too long ago. Ask for it again.');
+            if ($this->proposals->endHeld($id, $tenantId, $result)) {
+                $this->record($tenantId, $profileId, $proposal, $result, false, null, []);
+                $this->tell($tenantId, $profileId, $proposal, $back);
+            }
+
+            return 'not_sent';
         }
         $this->proposals->endHeld($id, $tenantId, $result, $arguments);
-        $failed = is_array($result) && ($result['isError'] ?? false) === true;
-        if ($failed) {
-            $this->afterHeld($tenantId, $profileId, $proposal, $result, $refusal !== null);
+        if (is_array($result) && ($result['isError'] ?? false) === true) {
+            $this->tell($tenantId, $profileId, $proposal, HeldBack::REFUSED);
+
+            return 'not_sent';
         }
 
-        return $failed ? 'not_sent' : 'ran';
+        return 'ran';
+    }
+
+    /**
+     * Everything an approval is checked for, once more now that its wait is over
+     * (WHIT-2154): the workspace, the person, the agent, the permissions, that it
+     * still is what the person read, and its total.
+     *
+     * @param array<string, mixed>      $proposal
+     * @param array<string, mixed>      $held
+     * @param bool                      $lostEdits the person's edits can't be put together again
+     * @param array<string, mixed>|null $arguments
+     * @param list<int>|null            $kept
+     * @return array{0: list<string>, 1: ?string} what the agent may do now, and why it may not go ({@see HeldBack})
+     */
+    private function mayGo(int $tenantId, int $profileId, array $proposal, array $held, string $until, bool $lostEdits, ?array $arguments, ?array $kept): array
+    {
+        $back = $this->standing !== null ? ($this->standing)($tenantId, $profileId) : null;
+        if ($back !== null) {
+            return [[], $back];
+        }
+        if (strtotime($until . ' UTC') < time() - self::HELD_TOO_LATE_SECONDS) {
+            // The server was down so long that it may no longer be wanted.
+            return [[], HeldBack::TOO_LATE];
+        }
+        $scope = $this->scopeNow($tenantId, $profileId, $proposal);
+        if ($scope instanceof Response) {
+            return [[], HeldBack::AGENT_OFF];
+        }
+        if (!$this->toolsCall->personMay($profileId, $tenantId, $proposal['permissions'])) {
+            return [[], HeldBack::NOT_ALLOWED];
+        }
+        $read = $held['fingerprint'] ?? null;
+        if ($lostEdits || !is_string($read) || $this->checks?->fingerprint($proposal) !== $read
+            || $this->changedSinceAsked($tenantId, $profileId, $proposal, $scope, $kept) !== null) {
+            return [[], HeldBack::CHANGED];
+        }
+        if ($this->mismatchRefusal($proposal, $arguments, $kept) !== null) {
+            return [[], HeldBack::TOTAL];
+        }
+
+        return [$scope, null];
+    }
+
+    /**
+     * Why something can't wait before it goes: what it acts on is no longer as it
+     * was when the agent asked, so it would be refused when it goes. Or null.
+     *
+     * @param array<string, mixed> $proposal
+     * @param list<string>         $scope
+     * @param list<int>|null       $kept
+     */
+    private function changedSinceAsked(int $tenantId, int $profileId, array $proposal, array $scope, ?array $kept): ?Response
+    {
+        $agent = new McpPrincipal($profileId, $profileId, $tenantId, AgentScopeGrant::AGENT_KIND, $scope, $proposal['agent_principal_id']);
+        $calls = [[$proposal['arguments'], $proposal['item_version']]];
+        if ($proposal['item_list'] !== null) {
+            $calls = [];
+            foreach ($proposal['item_list']['items'] as $i => $item) {
+                if (in_array($i + 1, $kept ?? [], true)) {
+                    $calls[] = [$item['arguments'], $item['version'] ?? null];
+                }
+            }
+        }
+        try {
+            foreach ($calls as [$arguments, $version]) {
+                $this->toolsCall->assertUnchanged($agent, $proposal['tool'], (array) $arguments, $version);
+            }
+        } catch (McpException $e) {
+            return Response::error($e->getMessage(), 409, ['code' => 'changed_since_asked']);
+        }
+
+        return null;
+    }
+
+    /**
+     * A person's edits as they may be kept while an approval waits: hidden values
+     * covered, to be put back from the proposal when it goes. Null when they can't
+     * be: a new hidden value, a file, or far more than any order or letter needs.
+     *
+     * @param array<string, mixed> $arguments
+     * @param array<string, mixed> $proposal
+     * @return array<string, mixed>|null
+     */
+    private static function keepable(array $arguments, array $proposal): ?array
+    {
+        $marked  = $proposal['secret_fields'] ?? [];
+        $covered = SecretFields::cover($arguments, $marked);
+        // Loosely: the order of an object's keys is no difference.
+        if (SecretFields::restore($covered, (array) $proposal['arguments'], $marked) != $arguments) {
+            return null;
+        }
+        $text = (string) json_encode($covered, JSON_UNESCAPED_SLASHES);
+
+        return strlen($text) > self::HELD_EDITS_MAX || str_contains($text, ';base64,') ? null : $covered;
     }
 
     /**
@@ -447,7 +638,7 @@ final class AgentProposalsApiHandler
      */
     public function takeBackHeld(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->decider($request);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -472,19 +663,14 @@ final class AgentProposalsApiHandler
     }
 
     /**
-     * What is left to do when something that waited did not go: say so, and
-     * where nothing ran, announce and record the decision that never got to.
+     * Say that something that waited did not go, or that nobody knows.
      *
      * @param array<string, mixed> $proposal
-     * @param array<string, mixed> $result
      */
-    private function afterHeld(int $tenantId, int $profileId, array $proposal, array $result, bool $record = true): void
+    private function tell(int $tenantId, int $profileId, array $proposal, string $why): void
     {
-        if ($record) {
-            $this->record($tenantId, $profileId, $proposal, $result, false, null, []);
-        }
         try {
-            $this->tellNotSent !== null && ($this->tellNotSent)($tenantId, $profileId, $proposal);
+            $this->tellNotSent !== null && ($this->tellNotSent)($tenantId, $profileId, $proposal, $why);
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure("[AgentProposals] telling a person about proposal {$proposal['id']} failed", $e);
         }
@@ -549,8 +735,10 @@ final class AgentProposalsApiHandler
      * @param list<string>              $scope
      * @param array<string, mixed>|null $arguments edited arguments, or null to run as proposed
      * @param list<int>|null            $kept      for a list, the items to run, counted from 1
+     * @param bool                      $held      it waited before it goes: a refusal before anything ran is thrown, not recorded
+     * @throws McpException
      */
-    private function runDecided(int $tenantId, int $profileId, array $proposal, array $scope, ?array $arguments, ?string $identityCheck, ?array $kept): mixed
+    private function runDecided(int $tenantId, int $profileId, array $proposal, array $scope, ?array $arguments, ?string $identityCheck, ?array $kept, bool $held = false): mixed
     {
         $id = (int) $proposal['id'];
         $agent = new McpPrincipal(
@@ -569,6 +757,10 @@ final class AgentProposalsApiHandler
                 $this->toolsCall->assertUnchanged($agent, $proposal['tool'], $proposal['arguments'], $proposal['item_version']);
                 $result = $this->toolsCall->runApproved($agent, $proposal['tool'], $arguments ?? $proposal['arguments'], $id);
             } catch (McpException $e) {
+                if ($held && in_array($e->errorCode, [ErrorCode::FORBIDDEN, ErrorCode::METHOD_NOT_FOUND], true)) {
+                    // WHIT-2154: it waits for the person again instead.
+                    throw $e;
+                }
                 // A check that passed when the agent asked and fails now (the grant
                 // was turned Off, a permission was removed): recorded as the run's
                 // outcome, so the card can say what happened.
@@ -764,7 +956,7 @@ final class AgentProposalsApiHandler
     /** @param array<string, string> $params */
     public function decline(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->decider($request);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -858,7 +1050,7 @@ final class AgentProposalsApiHandler
      */
     public function takeBack(Request $request, array $params = []): Response
     {
-        $caller = $this->caller($request);
+        $caller = $this->decider($request);
         if ($caller instanceof Response) {
             return $caller;
         }
@@ -925,6 +1117,19 @@ final class AgentProposalsApiHandler
         return WorkspacePluginProposalDiffs::planOf($tool, $diff) !== null;
     }
 
+    /**
+     * The signed-in person who decides. An API key is refused whatever its scopes
+     * (WHIT-2154): it is an app's, and only a person approves, waits or takes back.
+     *
+     * @return array{0: int, 1: int}|Response
+     */
+    private function decider(Request $request): array|Response
+    {
+        return ActiveApiKey::current() !== null
+            ? Response::error('Only a signed-in person can decide this.', 403, ['code' => 'person_only'])
+            : $this->caller($request);
+    }
+
     /** @return array{0: int, 1: int}|Response */
     private function caller(Request $request): array|Response
     {
@@ -982,6 +1187,8 @@ final class AgentProposalsApiHandler
             'expiresAt'         => $proposal['expires_at'],
             // WHIT-2154: approved, and goes then (UTC) unless it is taken back; null once it has begun, or when it ran at once.
             'goesAt'            => ($proposal['run_after'] ?? null) !== null && ($proposal['run_started_at'] ?? null) === null ? $proposal['run_after'] : null,
+            // WHIT-2154: approved before, but it could not go and waits again; why ({@see HeldBack}).
+            'cameBack'          => $proposal['came_back'] ?? null,
             'createdAt'         => $proposal['created_at'],
             // WHIT-1042: why the person declined, when they said.
             'declineReason'     => $proposal['decline_reason'] ?? null,

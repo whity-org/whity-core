@@ -14,7 +14,8 @@ use Whity\Database\Database;
  * approved. `run_started_at` is when its run was claimed, so it goes once at
  * most, also when a worker stops halfway. `held` is what the person decided (the
  * edited arguments, the items kept, how they proved it is them), kept only until
- * the run begins.
+ * the run begins. `came_back` says why one that waited didn't run and waits for the
+ * person again; it is cleared when they decide.
  *
  * Idempotent and reversible.
  */
@@ -25,10 +26,12 @@ final class AddAgentProposalWait
         $db->exec('ALTER TABLE agent_proposals ADD COLUMN IF NOT EXISTS run_after TIMESTAMP');
         $db->exec('ALTER TABLE agent_proposals ADD COLUMN IF NOT EXISTS run_started_at TIMESTAMP');
         $db->exec('ALTER TABLE agent_proposals ADD COLUMN IF NOT EXISTS held JSONB');
+        $db->exec('ALTER TABLE agent_proposals ADD COLUMN IF NOT EXISTS came_back VARCHAR(40)');
     }
 
     public static function down(Database $db): void
     {
+        $db->exec('ALTER TABLE agent_proposals DROP COLUMN IF EXISTS came_back');
         $db->exec('ALTER TABLE agent_proposals DROP COLUMN IF EXISTS held');
         $db->exec('ALTER TABLE agent_proposals DROP COLUMN IF EXISTS run_started_at');
         $db->exec('ALTER TABLE agent_proposals DROP COLUMN IF EXISTS run_after');

@@ -9941,7 +9941,7 @@ $agentProposalSubjects = new \Whity\Core\Agent\ProposalSubjects($db->getPdo(), $
 // WHIT-2154: what kind of thing each asks for and what is known about its amount,
 // and an approved order, letter or message that goes after half an hour, when the
 // app asks for that. The worker runs it through this same handler.
-$agentProposalChecks = new \Whity\Core\Agent\ProposalChecks($agentProposalRoute, new \Whity\Core\Agent\ProposalAmounts($db->getPdo()));
+$agentProposalChecks = new \Whity\Core\Agent\ProposalChecks($agentProposalRoute, new \Whity\Core\Agent\ProposalAmounts($db->getPdo()), may: static fn (int $tenantId, int $profileId, string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId));
 $agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler(
     $agentProposals,
     $mcpToolsCallHandler,
@@ -9954,7 +9954,8 @@ $agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler(
     $agentProposalSubjects,
     $agentProposalChecks,
     static fn (int $tenantId, int $proposalId, string $until) => \Whity\Core\Agent\HeldProposalJob::schedule($queueService, $tenantId, $proposalId, $until),
-    (new \Whity\Core\Agent\NotSentNotice($notificationDispatcher, $agentProposalSubjects))->tell(...),
+    (new \Whity\Core\Agent\NotSentNotice($notificationDispatcher, $agentProposalSubjects, $db->getPdo()))->tell(...),
+    (new \Whity\Core\Agent\HeldStanding($db->getPdo()))->of(...),
 );
 \Whity\register_service(\Whity\Api\AgentProposalsApiHandler::class, $agentProposalsHandler); // @phpstan-ignore-line
 $router->register('GET',  '/api/me/agent-proposals',                    [$agentProposalsHandler, 'list'],    null);

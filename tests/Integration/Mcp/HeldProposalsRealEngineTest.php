@@ -49,8 +49,11 @@ final class HeldProposalsRealEngineTest extends TestCase
     private array $queued = [];
     /** @var list<string> */
     private array $audited = [];
-    /** @var list<int> */
+    /** @var list<array{int, string}> */
     private array $told = [];
+    private ?string $out = null;
+    /** @var list<string> */
+    private array $mayNot = [];
 
     protected function setUp(): void
     {
@@ -105,16 +108,17 @@ final class HeldProposalsRealEngineTest extends TestCase
             $this->proposals,
             new ToolsCallHandler($deriver, $router, $roles, $tokens, proposals: $this->proposals),
             $audit,
-            checks: new ProposalChecks(static fn (string $tool): ?string => $deriver->findDeclarationByName($tool)['path'] ?? null, new ProposalAmounts($this->pdo)),
+            checks: new ProposalChecks(static fn (string $tool): ?string => $deriver->findDeclarationByName($tool)['path'] ?? null, new ProposalAmounts($this->pdo), may: fn (int $tenantId, int $profileId, string $permission): bool => !in_array($permission, $this->mayNot, true)),
             queueHeld: function (int $tenantId, int $id, string $until): void {
                 if (!$this->queueWorks) {
                     throw new \RuntimeException('no queue');
                 }
                 $this->queued[] = [$tenantId, $id, $until];
             },
-            tellNotSent: function (int $tenantId, int $profileId, array $proposal): void {
-                $this->told[] = (int) $proposal['id'];
+            tellNotSent: function (int $tenantId, int $profileId, array $proposal, string $why): void {
+                $this->told[] = [(int) $proposal['id'], $why];
             },
+            standing: fn (): ?string => $this->out,
         );
     }
 
@@ -210,28 +214,155 @@ final class HeldProposalsRealEngineTest extends TestCase
         self::assertNull($this->proposals->find($id, self::TENANT)['held']);
     }
 
-    public function testAPermissionLostMeanwhileStopsItAndThePersonIsTold(): void
+    /** @return array<string, array{\Closure(self): void, string}> */
+    public static function whatStopsIt(): array
+    {
+        return [
+            'the person lost the right' => [static fn (self $t) => $t->mayRun = false, 'not_allowed'],
+            'the person left or is suspended' => [static fn (self $t) => $t->out = 'person_out', 'person_out'],
+            'the workspace is closing' => [static fn (self $t) => $t->out = 'workspace_closed', 'workspace_closed'],
+            'the total changed' => [static fn (self $t) => $t->pdo->exec('UPDATE acc_invoices SET total_minor = 5220 WHERE id = 12'), 'changed'],
+            'a line changed' => [static fn (self $t) => $t->pdo->exec("UPDATE acc_invoice_lines SET description = 'Other flour' WHERE invoice_id = 12"), 'changed'],
+            'it would go to another address' => [static fn (self $t) => $t->pdo->exec("UPDATE contacts SET email = 'else@example.com' WHERE id = 5"), 'changed'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('whatStopsIt')]
+    public function testWhatMayNotRunAnyMoreWaitsForThePersonAgain(\Closure $meanwhile, string $why): void
+    {
+        $id = $this->propose();
+        $this->approve($id, ['hold' => true]);
+        $until = $this->timePasses($id);
+        $meanwhile($this);
+
+        self::assertSame('back', $this->inbox->runHeld(self::TENANT, $id, $until));
+        self::assertSame([], $this->sent);
+        self::assertSame([[$id, $why]], $this->told);
+        self::assertSame(['agent.proposal.held', 'agent.proposal.came_back'], $this->audited);
+        $card = $this->listed($id);
+        self::assertSame(['waiting', $why, null, null, null], [$card['status'], $card['cameBack'], $card['goesAt'], $card['result'], $card['decidedAt']]);
+        self::assertGreaterThan(time() + 86000, strtotime($card['expiresAt'] . ' UTC'), 'with a day at least to decide');
+        self::assertNull($this->proposals->find($id, self::TENANT)['held']);
+        self::assertSame('skipped', $this->inbox->runHeld(self::TENANT, $id, $until), 'the same job again sends nothing');
+    }
+
+    public function testApprovedAgainItGoesAndNoLongerSaysItCameBack(): void
     {
         $id = $this->propose();
         $this->approve($id, ['hold' => true]);
         $this->mayRun = false;
+        $this->inbox->runHeld(self::TENANT, $id, $this->timePasses($id));
+        $this->mayRun = true;
 
-        self::assertSame('not_sent', $this->inbox->runHeld(self::TENANT, $id, $this->timePasses($id)));
-        self::assertSame([], $this->sent);
-        self::assertTrue($this->listed($id)['result']['isError']);
-        self::assertSame([$id], $this->told);
+        $card = $this->approve($id, ['hold' => true]);
+        self::assertNull($card['cameBack']);
+        self::assertSame('ran', $this->inbox->runHeld(self::TENANT, $id, $this->timePasses($id)));
+        self::assertCount(1, $this->sent);
     }
 
-    public function testATotalThatStoppedMatchingMeanwhileIsNotSent(): void
+    public function testComingBackBesideTheSameQuestionAskedAgain(): void
+    {
+        $ask = fn (): int => $this->proposals->create(self::TENANT, 'jti-assistant', self::AMRO, 'post_api_accounting_invoices_id_send', ['id' => 12], ['tools:call'], ['invoices:write'], 'Send an invoice', argumentsHash: 'the-same');
+        $id = $ask();
+        $this->approve($id, ['hold' => true]);
+        $again = $ask();
+        self::assertNotSame($id, $again);
+
+        self::assertSame(200, $this->inbox->takeBackHeld($this->as(self::AMRO), ['id' => (string) $id])->getStatusCode());
+        self::assertSame(['waiting', 'waiting'], [$this->listed($id)['status'], $this->listed($again)['status']]);
+    }
+
+    public function testApprovingWhatWasNotReadIsRefused(): void
+    {
+        $id   = $this->propose();
+        $read = $this->listed($id)['fingerprint'];
+        self::assertIsString($read);
+        self::assertSame($read, $this->listed($id)['fingerprint'], 'the same as long as nothing changes');
+        // Issued or numbered meanwhile: what the person approves is the same.
+        $this->pdo->exec("UPDATE acc_invoices SET status = 'paid', updated_at = '2026-01-01 00:00:00' WHERE id = 12");
+        self::assertSame($read, $this->listed($id)['fingerprint']);
+
+        $this->pdo->exec('UPDATE acc_invoices SET total_minor = 60000 WHERE id = 12');
+        $this->pdo->exec('UPDATE acc_invoice_lines SET unit_price_minor = 60000, total_minor = 60000 WHERE invoice_id = 12');
+        foreach ([['fingerprint' => $read], ['fingerprint' => $read, 'hold' => true], ['fingerprint' => ''], ['fingerprint' => 7]] as $body) {
+            $refused = $this->inbox->approve($this->as(self::AMRO, $body), ['id' => (string) $id]);
+            self::assertSame(409, $refused->getStatusCode());
+            self::assertSame(['error' => 'This changed. Read it again.', 'details' => ['code' => 'changed']], json_decode($refused->getBody(), true));
+        }
+        self::assertSame([], $this->sent);
+        self::assertSame('waiting', $this->listed($id)['status']);
+
+        $card = $this->approve($id, ['fingerprint' => $this->listed($id)['fingerprint']]);
+        self::assertSame(['state' => 'ran', 'until' => null], $card['outcome']);
+        self::assertNull($card['fingerprint']);
+        self::assertCount(1, $this->sent);
+    }
+
+    public function testTheAnswerSaysWhetherItRanOrIsHeld(): void
+    {
+        $id   = $this->propose();
+        $card = $this->approve($id, ['hold' => true]);
+        self::assertSame(['state' => 'held', 'until' => $card['goesAt']], $card['outcome']);
+        self::assertArrayNotHasKey('outcome', $this->listed($id));
+
+        $this->mayRun = false;
+        $card = $this->approve($this->propose());
+        self::assertSame(['state' => 'failed', 'until' => null], $card['outcome']);
+    }
+
+    public function testNothingThatMustNotLieAroundIsKept(): void
+    {
+        $id = $this->proposals->create(self::TENANT, 'jti-assistant', self::AMRO, 'post_api_accounting_invoices_id_send', ['id' => 12, 'to' => 'a@example.com', 'password' => 'first-hidden-value'], ['tools:call'], ['invoices:write'], 'Send an invoice');
+
+        foreach ([['password' => 'a-new-hidden-value'], ['to' => 'data:application/pdf;base64,JVBERi0x'], ['to' => str_repeat('x', 70000)]] as $edit) {
+            $refused = $this->inbox->approve($this->as(self::AMRO, ['hold' => true, 'arguments' => $edit + $this->listed($id)['arguments']]), ['id' => (string) $id]);
+            self::assertSame(422, $refused->getStatusCode());
+            self::assertStringContainsString('can_not_wait', $refused->getBody());
+        }
+
+        $this->approve($id, ['hold' => true, 'arguments' => ['to' => 'b@example.com'] + $this->listed($id)['arguments']]);
+        $kept = (string) $this->pdo->query("SELECT held FROM agent_proposals WHERE id = {$id}")->fetchColumn();
+        self::assertStringContainsString('b@example.com', $kept);
+        self::assertStringNotContainsString('hidden-value', $kept);
+        self::assertSame('ran', $this->inbox->runHeld(self::TENANT, $id, $this->timePasses($id)));
+        $row = $this->proposals->find($id, self::TENANT);
+        self::assertSame(['first-hidden-value', 'b@example.com', null], [$row['arguments']['password'], $row['arguments']['to'], $row['held']], 'it ran with the real one');
+    }
+
+    public function testAnApiKeyNeverDecides(): void
     {
         $id = $this->propose();
-        $this->approve($id, ['hold' => true]);
-        $this->pdo->exec('UPDATE acc_invoice_lines SET total_minor = 5220 WHERE invoice_id = 12');
-
-        self::assertSame('not_sent', $this->inbox->runHeld(self::TENANT, $id, $this->timePasses($id)));
+        foreach (['', '/bulk-approve', '/1/approve', '/1/take-back', '/1/decline'] as $path) {
+            self::assertNull(\Whity\Core\ApiKeys\ApiKeyScopes::areaOf('/api/me/agent-proposals' . $path), 'no scope opens it');
+        }
+        \Whity\Core\ApiKeys\ActiveApiKey::set(new \Whity\Core\ApiKeys\ActiveApiKey(1, self::TENANT, self::AMRO, 'personal', 'A key', [], null));
+        try {
+            $as = fn (): Request => $this->as(self::AMRO, ['ids' => [$id], 'hold' => false]);
+            foreach ([
+                $this->inbox->approve($as(), ['id' => (string) $id]), $this->inbox->bulkApprove($as()), $this->inbox->decline($as(), ['id' => (string) $id]),
+                $this->inbox->takeBackHeld($as(), ['id' => (string) $id]), $this->inbox->takeBack($as(), ['id' => (string) $id]),
+            ] as $answer) {
+                self::assertSame(403, $answer->getStatusCode());
+                self::assertStringContainsString('person_only', $answer->getBody());
+            }
+        } finally {
+            \Whity\Core\ApiKeys\ActiveApiKey::reset();
+        }
+        self::assertSame('waiting', $this->listed($id)['status']);
         self::assertSame([], $this->sent);
-        self::assertSame([$id], $this->told);
-        self::assertSame(['agent.proposal.held', 'agent.proposal.approved'], $this->audited);
+    }
+
+    public function testDecidingIsNeverAToolOfAnAiApp(): void
+    {
+        $router = new Router('');
+        $routes = [];
+        foreach (['/api/me/agent-proposals/{id:\d+}/approve', '/api/me/agent-proposals/{id:\d+}/take-back', '/api/me/agent-proposals/bulk-approve'] as $path) {
+            $routes[] = ['method' => 'POST', 'path' => $path, 'requiredPermission' => null, 'schema' => ['summary' => 'Decide', 'tags' => ['me']]];
+        }
+        $deriver = new ToolDeriver($routes, [], $router, static fn (string $m): null => null);
+        foreach (['post_api_me_agent_proposals_id_approve', 'post_api_me_agent_proposals_id_take_back', 'post_api_me_agent_proposals_bulk_approve'] as $tool) {
+            self::assertFalse($deriver->isExposed($tool));
+        }
     }
 
     public function testOneThatWasCutOffIsNeverSentAgainAndSaysSo(): void
@@ -245,8 +376,9 @@ final class HeldProposalsRealEngineTest extends TestCase
         $this->pdo->exec("UPDATE agent_proposals SET run_started_at = '2026-01-02 00:00:00' WHERE id = {$id}");
         self::assertSame('unknown', $this->inbox->runHeld(self::TENANT, $id, $until));
         self::assertSame([], $this->sent);
-        self::assertStringContainsString('may or may not have gone', $this->listed($id)['result']['content'][0]['text']);
-        self::assertSame([$id], $this->told);
+        self::assertSame("We don't know if it went out. Check before you send it again.", $this->listed($id)['result']['content'][0]['text']);
+        self::assertSame([[$id, 'unknown']], $this->told);
+        self::assertSame('skipped', $this->inbox->runHeld(self::TENANT, $id, $until), 'never retried');
     }
 
     public function testAfterADayWithoutAServerItIsNotSentAnyMore(): void
@@ -262,7 +394,7 @@ final class HeldProposalsRealEngineTest extends TestCase
 
         self::assertSame('not_sent', $this->inbox->runHeld(self::TENANT, $id, $until));
         self::assertSame([], $this->sent);
-        self::assertSame([$id], $this->told);
+        self::assertSame([[$id, 'too_late']], $this->told);
     }
 
     public function testWhenItCanNotBeQueuedNothingIsApproved(): void
@@ -277,7 +409,7 @@ final class HeldProposalsRealEngineTest extends TestCase
 
     public function testATotalThatIsNotItsLinesIsNeverApproved(): void
     {
-        $this->pdo->exec('UPDATE acc_invoice_lines SET total_minor = 5220 WHERE invoice_id = 12');
+        $this->pdo->exec('UPDATE acc_invoice_lines SET unit_price_minor = 5220 WHERE invoice_id = 12');
         $id = $this->propose();
 
         self::assertSame(['total' => '$522.00', 'lines' => '$52.20'], $this->listed($id)['amount']['mismatch']);
@@ -292,23 +424,44 @@ final class HeldProposalsRealEngineTest extends TestCase
 
     public function testWhatIsUnusualIsSaidInNumbers(): void
     {
-        self::assertSame([['code' => 'first_time']], $this->unusualOf(12), 'nothing earlier to compare with, and nobody we know');
+        $this->invoice(20, 6, 10000, '-2 months');
+        $this->invoice(21, 6, 9000, '-3 months');
+        self::assertSame([], $this->unusualOf(12), 'two earlier ones are too few to be unlike');
 
-        $this->invoice(20, 5, 10000, '-2 months');
-        self::assertSame([['code' => 'much_larger', 'times' => 5, 'largest' => '$100.00']], $this->unusualOf(12));
+        $this->invoice(22, 6, 8000, '-4 months');
+        self::assertSame([['code' => 'first_time'], ['code' => 'much_larger', 'times' => 5, 'largest' => '$100.00']], $this->unusualOf(12));
 
-        $this->invoice(21, 6, 26100, '-3 months');
-        self::assertSame([], $this->unusualOf(12), 'exactly twice the largest is not more than twice');
+        $this->invoice(23, 5, 26100, '-3 months');
+        self::assertSame([], $this->unusualOf(12), 'exactly twice the largest is not more than twice, and the contact is known');
 
-        $this->invoice(22, 6, 60000, '-3 months', 'draft');
-        $this->invoice(23, 5, 10000, '-2 months', 'issued', 'JOD');
-        $this->invoice(24, 5, 200000, '-2 months');
-        self::assertSame([['code' => 'much_larger', 'times' => 20, 'largest' => 'JOD 10.000']], $this->unusualOf($this->invoice(25, 5, 200000, 'now', 'issued', 'JOD')), 'each currency by itself');
+        $this->invoice(24, 6, 60000, '-3 months', 'draft');
+        foreach ([25, 26] as $id) {
+            $this->invoice($id, 5, 10000, '-2 months', 'issued', 'JOD');
+        }
+        $dinars = $this->invoice(27, 5, 200000, 'now', 'issued', 'JOD');
+        self::assertSame([], $this->unusualOf($dinars), 'enough in dollars is not enough in dinars');
+        $this->invoice(28, 5, 10000, '-2 months', 'issued', 'JOD');
+        self::assertSame([['code' => 'much_larger', 'times' => 20, 'largest' => 'JOD 10.000']], $this->unusualOf($dinars), 'each currency by itself');
+    }
+
+    public function testHowItComparesIsOnlyForSomebodyWhoMayReadTheOthers(): void
+    {
+        foreach ([20, 21, 22] as $id) {
+            $this->invoice($id, 6, 10000, '-2 months');
+        }
+        $id = $this->propose();
+        self::assertCount(2, $this->listed($id)['amount']['unusual']);
+
+        $this->mayNot = ['invoices:read'];
+        self::assertSame(['text' => '$522.00', 'contact' => 'Example Mills', 'unusual' => [], 'mismatch' => null], $this->listed($id)['amount']);
+        self::assertSame([], (new ProposalAmounts($this->pdo))->of(self::TENANT, '/api/accounting/invoices/{id}/send', ['id' => 12])['unusual'], 'nothing when nobody says who reads it');
     }
 
     public function testAYearAgoIsNoLongerCompared(): void
     {
-        $this->invoice(20, 5, 10000, '-13 months');
+        foreach ([20, 21, 22] as $id) {
+            $this->invoice($id, 5, 10000, '-13 months');
+        }
 
         self::assertSame([], $this->unusualOf(12));
     }
@@ -322,6 +475,9 @@ final class HeldProposalsRealEngineTest extends TestCase
 
     public function testAnUnusualAmountIsNeverApprovedInAGroup(): void
     {
+        foreach ([20, 21, 22] as $earlier) {
+            $this->invoice($earlier, 6, 10000, '-2 months');
+        }
         $id = $this->proposals->create(self::TENANT, 'jti-assistant', self::AMRO, 'post_api_accounting_invoices_id_send', ['id' => 12], ['tools:call'], ['invoices:write'], 'Send it', 300);
 
         $data = json_decode($this->inbox->bulkApprove($this->as(self::AMRO, ['ids' => [$id]]))->getBody(), true)['data'];
@@ -345,14 +501,14 @@ final class HeldProposalsRealEngineTest extends TestCase
     /** @return list<array<string, mixed>> */
     private function unusualOf(int $invoice): array
     {
-        return (new ProposalAmounts($this->pdo))->of(self::TENANT, '/api/accounting/invoices/{id:\d+}/send', ['id' => $invoice])['unusual'];
+        return (new ProposalAmounts($this->pdo))->of(self::TENANT, '/api/accounting/invoices/{id:\d+}/send', ['id' => $invoice], static fn (): bool => true)['unusual'];
     }
 
     private function invoice(int $id, int $contact, int $total, string $when = 'now', string $status = 'issued', string $currency = 'USD'): int
     {
         $this->pdo->prepare("INSERT INTO acc_invoices (id, tenant_id, kind, number, contact_id, issue_date, status, currency, total_minor, subtotal_minor) VALUES (?, 1, 'sale', ?, ?, ?, ?, ?, ?, ?)")
             ->execute([$id, 'INV-' . $id, $contact, gmdate('Y-m-d', strtotime($when)), $status, $currency, $total, $total]);
-        $this->pdo->prepare('INSERT INTO acc_invoice_lines (tenant_id, invoice_id, line_no, quantity, tax_code_id, total_minor, account_id) VALUES (1, ?, 1, 1, 1, ?, 1)')->execute([$id, $total]);
+        $this->pdo->prepare('INSERT INTO acc_invoice_lines (tenant_id, invoice_id, line_no, quantity, unit_price_minor, tax_code_id, total_minor, account_id) VALUES (1, ?, 1, 1, ?, 1, ?, 1)')->execute([$id, $total, $total]);
 
         return $id;
     }

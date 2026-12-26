@@ -48,7 +48,7 @@ final class WorkspaceExportColumns
         'agent_actions' => 'id agent_principal_id on_behalf_of_profile_id proposal_id tool summary permissions undo_window_seconds undoable_until status '
             . 'undone_by_profile_id undone_at created_at emptied_at covered_fields',
         'agent_assignments' => 'id agent_id profile_id grant_modes revoked_at updated_by_profile_id created_at updated_at last_active_at',
-        'agent_proposals' => 'id agent_principal_id on_behalf_of_profile_id tool scope permissions summary undo_window_seconds status decided_by_profile_id decided_at run_after run_started_at '
+        'agent_proposals' => 'id agent_principal_id on_behalf_of_profile_id tool scope permissions summary undo_window_seconds status decided_by_profile_id decided_at run_after run_started_at came_back '
             . 'expires_at created_at decline_reason emptied_at covered_fields',
         'agents' => 'id slug name name_ar role role_ar instructions instructions_ar tone language toolsets grant_template preset_key preset_version status '
             . 'created_by_profile_id updated_by_profile_id created_at updated_at paused_at paused_by_profile_id may_read features notify_by_email',

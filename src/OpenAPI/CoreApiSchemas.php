@@ -9753,11 +9753,17 @@ final class CoreApiSchemas
                 'kind' => ['type' => 'string', 'nullable' => true, 'enum' => ['order', 'letter', 'message', 'money', 'change', null], 'description' => 'What kind of thing it is, decided by the server. `change` stays inside and can be undone. Null: not known, so show all of it before it is approved'],
                 'holdSeconds' => self::int(true) + ['description' => 'How long it waits before it goes when it is approved with `hold`; null when it can\'t wait'],
                 'goesAt' => self::str(true) + ['description' => 'Approved, and goes then (UTC) unless it is taken back. Null once it has begun, or when it ran at once'],
+                'cameBack' => ['type' => 'string', 'nullable' => true, 'enum' => ['workspace_closed', 'person_out', 'agent_off', 'not_allowed', 'changed', 'total_mismatch', 'too_late', null], 'description' => 'It was approved and waited, could not go, and waits for you again. Nothing was sent'],
+                'fingerprint' => self::str(true) + ['description' => 'One value for what this card shows and the record it acts on. Send it back when you approve, so what runs is what was read. Null once it is decided'],
+                'outcome' => self::object([
+                    'state' => ['type' => 'string', 'enum' => ['held', 'ran', 'failed']],
+                    'until' => self::str(true) + ['description' => 'For `held`: when it goes (UTC)'],
+                ], ['state', 'until']) + ['description' => 'Only in the answer to an approval: whether it ran, or waits and until when'],
                 'amount' => self::object([
                     'text' => self::str() + ['description' => 'In the record\'s own currency, such as "$522.00"'],
                     'contact' => self::str(true),
                     'unusual' => ['type' => 'array', 'items' => self::object([
-                        'code' => ['type' => 'string', 'enum' => ['first_time', 'much_larger'], 'description' => 'first_time: nothing of this kind with this contact before. much_larger: more than twice the largest of this kind in the last 12 months'],
+                        'code' => ['type' => 'string', 'enum' => ['first_time', 'much_larger'], 'description' => 'first_time: nothing of this kind with this contact before. much_larger: more than twice the largest of this kind in the last 12 months. Only with at least 3 earlier ones in the same currency, and only for somebody who may read them'],
                         'times' => self::int(),
                         'largest' => self::str(),
                     ], ['code'])],
@@ -22739,6 +22745,7 @@ final class CoreApiSchemas
                     // WHIT-1042: the tick on a destructive impact plan.
                     'acknowledgedDestructive' => ['type' => 'boolean', 'description' => 'Needed for a Whity Builder publish or roll back that stops showing data people entered: the person ticked that they understand what is lost.'],
                     // WHIT-2154
+                    'fingerprint' => ['type' => 'string', 'description' => 'The `fingerprint` of the card the person read. When it is something else by now nothing is approved (409, code changed).'],
                     'hold' => ['type' => 'boolean', 'description' => 'Let it wait `holdSeconds` before it goes, so it can be taken back at `/take-back`. Only where the proposal has `holdSeconds`; ignored otherwise. Send it only when you show `goesAt` and a way to take it back.'],
                 ], [])
                 // WHIT-1042: the agent reads this back from get_proposal.
@@ -22746,8 +22753,8 @@ final class CoreApiSchemas
             'responses' => [
                 200 => self::jsonResponse('The proposal after the decision', 'AgentProposalResponse'),
                 404 => self::errorResponse('No such proposal made on your behalf'),
-                409 => self::errorResponse('The proposal is no longer waiting (decided or expired)'),
-            ] + ($editable ? [422 => self::errorResponse('An impact plan whose tests failed (code tests_failed), a destructive one without acknowledgedDestructive (code acknowledge_destructive), or a total that is not what its lines add up to (code total_mismatch)'), 503 => self::errorResponse('With `hold`: it could not be put in line to go, so nothing was approved')] : [])
+                409 => self::errorResponse('The proposal is no longer waiting (decided or expired)' . ($editable ? ', it is not what the person read (code changed), or what it acts on changed since the agent asked (code changed_since_asked)' : '')),
+            ] + ($editable ? [422 => self::errorResponse('An impact plan whose tests failed (code tests_failed), a destructive one without acknowledgedDestructive (code acknowledge_destructive), a total that is not what its lines add up to (code total_mismatch), or with `hold` an edit that can not be kept while it waits (code can_not_wait)'), 503 => self::errorResponse('With `hold`: it could not be put in line to go, so nothing was approved')] : [])
               + self::authErrors(),
         ];
 
