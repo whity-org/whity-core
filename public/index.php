@@ -5669,6 +5669,18 @@ $router->register('GET', '/api/me/form-submissions/{id:\d+}/final-document', [$f
 // sends it again. No permission, like the reads above: the route decides whose,
 // and the handler refuses unless the route is waiting for this person's changes.
 $router->register('PUT', '/api/me/form-submissions/{id:\d+}', [$formSubmissionsHandler, 'resubmitMine'], null);
+// WHIT-2110: what they have changed in it and not sent yet. Only theirs, never an app's.
+$formSubmissionChangesHandler = new \Whity\Api\FormSubmissionChangesApiHandler(
+    $db->getPdo(),
+    $formSubmissionRepository,
+    $formFieldRepository,
+    new \Whity\Core\Form\SubmissionChanges($db->getPdo()),
+    $submissionIssuer,
+    new \Whity\Core\Form\UnsentFiles($formUploadRepository)
+);
+$router->register('GET', '/api/me/form-submissions/{id:\d+}/changes', [$formSubmissionChangesHandler, 'show'], null);
+$router->register('PUT', '/api/me/form-submissions/{id:\d+}/changes', [$formSubmissionChangesHandler, 'save'], null);
+$router->register('DELETE', '/api/me/form-submissions/{id:\d+}/changes', [$formSubmissionChangesHandler, 'delete'], null);
 
 // WHIT-1858: what waits for the caller on the easy review pages; empty until a template has them on.
 $guidedReviewEmail = new \Whity\Core\Document\RouteTemplate\GuidedReviewEmail(

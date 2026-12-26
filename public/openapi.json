@@ -102133,6 +102133,309 @@
                 }
             }
         },
+        "/api/v1/me/form-submissions/{id}/changes": {
+            "delete": {
+                "operationId": "delete_api_v1_me_form_submissions_id_changes",
+                "summary": "Throw away the caller's unsent changes",
+                "tags": [
+                    "forms"
+                ],
+                "description": "Back to what was sent. Refused as a save is, with `page` and `seen` in the query.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": true,
+                        "description": "The open page, as for a save.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "seen",
+                        "in": "query",
+                        "required": false,
+                        "description": "The version that page last read or saved.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Deleted"
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "An app or a key: only the person themselves",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not one of the caller's submissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Changed on another open page, or not waiting for the caller's changes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "get": {
+                "operationId": "get_api_v1_me_form_submissions_id_changes",
+                "summary": "What the caller has changed in a returned submission and not sent yet, or null",
+                "tags": [
+                    "forms"
+                ],
+                "description": "Only the caller sees it: not the reviewers, not whoever manages the form.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The unsent changes, or null",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormSubmissionChangesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "An app or a key: only the person themselves",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not one of the caller's submissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Not waiting for the caller's changes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "put_api_v1_me_form_submissions_id_changes",
+                "summary": "Keep the caller's unsent changes to a returned submission",
+                "tags": [
+                    "forms"
+                ],
+                "description": "Not validated, like a draft. `true` for a file question keeps the file already attached. Refused with `details.reason` `changed_elsewhere` when another open page saved since: nothing is written then. Sending or withdrawing the submission deletes them.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/FormSubmissionChangesSaveRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What is kept now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/FormSubmissionChangesSavedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "An app or a key: only the person themselves",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not one of the caller's submissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Changed on another open page, or not waiting for the caller's changes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/form-submissions/{id}/files/{fileId}": {
             "get": {
                 "operationId": "get_api_v1_me_form_submissions_id_files_fileid",
@@ -212362,6 +212665,111 @@
                     "submitted_at"
                 ]
             },
+            "FormSubmissionChangesResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "data": {
+                                "type": "object",
+                                "additionalProperties": true
+                            },
+                            "files": {
+                                "type": "object",
+                                "description": "Each newly attached file still held, by its upload reference.",
+                                "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                        "filename": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "byte_size": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "filename",
+                                        "byte_size"
+                                    ]
+                                }
+                            },
+                            "step": {
+                                "type": "integer",
+                                "nullable": true
+                            },
+                            "version": {
+                                "type": "string"
+                            },
+                            "updated_at": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "data",
+                            "files",
+                            "version",
+                            "updated_at"
+                        ],
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "FormSubmissionChangesSaveRequest": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "additionalProperties": true,
+                        "description": "All the answers as they stand on the page, keyed by field key."
+                    },
+                    "step": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Which step the person is on."
+                    },
+                    "page": {
+                        "type": "string",
+                        "description": "A random word this open page chose, 8 to 64 letters, digits or dashes."
+                    },
+                    "seen": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The version this page last read or saved; null when there was none."
+                    }
+                },
+                "required": [
+                    "data",
+                    "page"
+                ]
+            },
+            "FormSubmissionChangesSavedResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "version": {
+                                "type": "string"
+                            },
+                            "updated_at": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "version",
+                            "updated_at"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "FormSubmissionCreateRequest": {
                 "type": "object",
                 "properties": {
@@ -212721,6 +213129,15 @@
                         "type": "string",
                         "nullable": true,
                         "description": "An optional note for the reviewers."
+                    },
+                    "page": {
+                        "type": "string",
+                        "description": "The open page this comes from, when it keeps unsent changes. Refused with `changed_elsewhere` if another page saved since."
+                    },
+                    "seen": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The version of the unsent changes that page last read or saved."
                     }
                 },
                 "required": [

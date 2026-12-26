@@ -47,11 +47,25 @@ const rendered = {
 const json = (status: number, body: unknown) => ({ ok: status < 400, status, json: async () => body });
 const client = jest.fn();
 
+/** What the server keeps of the changes, and what it refuses. */
+let kept: { data: object; step?: number; version: string; page: string } | null = null;
+
 async function open(search: string) {
   query = search;
   client.mockReset();
   client.mockImplementation(async (url: string, init?: { method?: string }) => {
     if (url.endsWith('/render')) return json(200, { data: rendered });
+    if (url.includes('/changes')) {
+      const method = init?.method ?? 'GET';
+      if (method === 'GET') return json(200, { data: kept === null ? null : { ...kept, files: {}, updated_at: '2026-12-20 08:00:00' } });
+      const from = method === 'PUT' ? JSON.parse(String((init as { body?: string }).body)) : Object.fromEntries(new URL(url, 'http://x').searchParams);
+      if (kept === null ? from.seen !== undefined : kept.page !== from.page && kept.version !== from.seen) {
+        return json(409, { error: 'no', details: { reason: 'changed_elsewhere' } });
+      }
+      kept = method === 'DELETE' ? null : { data: from.data, step: from.step, page: from.page, version: `v${++saves}` };
+
+      return json(200, { data: kept === null ? { deleted: true } : { version: kept.version, updated_at: '2026-12-20 08:00:00' } });
+    }
     if (url.includes('/form-submissions/') && (init?.method ?? 'GET') === 'GET') {
       return json(200, {
         data: {
@@ -74,6 +88,13 @@ async function open(search: string) {
   await screen.findByLabelText(/Question supplier/);
 }
 
+let saves = 0;
+beforeEach(() => {
+  kept = null;
+  saves = 0;
+});
+
+const isSend = ([url, init]: [string, { method?: string }?]) => init?.method === 'PUT' && String(url).endsWith('/form-submissions/9');
 const box = (id: string) => document.getElementById(`field-${id}`) as HTMLInputElement;
 
 it('brings back rows and the attached file, and asks for the signature again', async () => {
@@ -84,8 +105,8 @@ it('brings back rows and the attached file, and asks for the signature again', a
 
   await userEvent.type(box('sign'), 'Sam Rivera');
   await userEvent.click(screen.getByRole('button', { name: 'Send' }));
-  await waitFor(() => expect(client.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(true));
-  const sent = JSON.parse(client.mock.calls.find(([, init]) => init?.method === 'PUT')?.[1].body);
+  await waitFor(() => expect(client.mock.calls.some((call) => isSend(call as never))).toBe(true));
+  const sent = JSON.parse(client.mock.calls.find((call) => isSend(call as never))?.[1].body);
   // `true` is what the server reads as the file already attached.
   expect(sent.data).toEqual({ supplier: 'Northwind', crew: [{ person: 'Sam', lead: true }], paper: true, sign: { name: 'Sam Rivera' } });
 });
@@ -104,5 +125,66 @@ it('shows what is asked now line by line, and what was asked the time before', a
   expect(now.getAttribute('dir')).toBe('auto');
   expect(screen.getByText('What was asked before').closest('details')?.textContent).toContain('Add the crates.');
   expect(screen.queryByText('Thank you.')).toBeNull();
-  expect(screen.getByText(/not saved until you send it/)).toBeTruthy();
+  expect(screen.getByText(/Your changes are saved as you go/)).toBeTruthy();
+});
+
+const theirs = { data: { supplier: 'From the phone', crew: [], paper: true }, step: 0, version: 'phone-1', page: 'phone' };
+const saved = { timeout: 5000 };
+
+it('keeps the changes as they work, says when, and brings them back', async () => {
+  await open('edit=9');
+  await userEvent.clear(box('supplier'));
+  await userEvent.type(box('supplier'), 'Northwind Two');
+  expect(await screen.findByText(/^Saved at /, undefined, saved)).toBeTruthy();
+  expect(kept?.data).toMatchObject({ supplier: 'Northwind Two', paper: true });
+  // Nothing of it is in the browser, and nothing was sent.
+  expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('Northwind Two');
+  expect(client.mock.calls.some((call) => isSend(call as never))).toBe(false);
+});
+
+it('opens with the kept changes, an emptied answer included, and can go back to what was sent', async () => {
+  kept = { ...theirs, data: { supplier: '', paper: true } };
+  await open('edit=9');
+  expect(screen.getByText(/Your changes from before are back/)).toBeTruthy();
+  expect(box('supplier').value).toBe('');
+  expect(screen.getByText('Attached earlier. It stays as it is.')).toBeTruthy();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Go back to what I sent' }));
+  await waitFor(() => expect(kept).toBeNull());
+  expect(box('supplier').value).toBe('Northwind');
+});
+
+it('says so when another page changed it, overwrites nothing, and shows the other changes', async () => {
+  await open('edit=9');
+  kept = theirs;
+  await userEvent.type(box('supplier'), ' here');
+  await screen.findByText(/You also changed this on another page or device/, undefined, saved);
+  expect(kept).toBe(theirs);
+  expect(screen.queryByText(/^Saved at /)).toBeNull();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Show the other changes' }));
+  await waitFor(() => expect(box('supplier').value).toBe('From the phone'));
+  expect(screen.queryByRole('button', { name: 'Show the other changes' })).toBeNull();
+  await userEvent.type(box('supplier'), ' too');
+  await screen.findByText(/^Saved at /, undefined, saved);
+  expect(kept?.data).toMatchObject({ supplier: 'From the phone too' });
+});
+
+it('keeps what is on this page when they say so', async () => {
+  await open('edit=9');
+  kept = theirs;
+  await userEvent.type(box('supplier'), ' here');
+  await userEvent.click(await screen.findByRole('button', { name: 'Keep what is on this page' }, saved));
+  await screen.findByText(/^Saved at /, undefined, saved);
+  expect(kept?.data).toMatchObject({ supplier: 'Northwind here' });
+});
+
+it('says plainly when the changes could not be saved', async () => {
+  await open('edit=9');
+  const before = client.getMockImplementation();
+  client.mockImplementation(async (url: string, init?: { method?: string }) =>
+    url.includes('/changes') && init?.method === 'PUT' ? json(422, { error: 'no', details: { reason: 'draft_too_large' } }) : before?.(url, init)
+  );
+  await userEvent.type(box('supplier'), '!');
+  expect(await screen.findByText(/Your changes could not be saved/, undefined, saved)).toBeTruthy();
 });

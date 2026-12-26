@@ -2574,6 +2574,62 @@ final class CoreApiSchemas
             ],
             [
                 'method' => 'GET',
+                'path' => '/api/me/form-submissions/{id:\d+}/changes',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'What the caller has changed in a returned submission and not sent yet, or null',
+                    'description' => 'Only the caller sees it: not the reviewers, not whoever manages the form.',
+                    'tags' => ['forms'],
+                    'responses' => [
+                        200 => self::jsonResponse('The unsent changes, or null', 'FormSubmissionChangesResponse'),
+                        403 => self::errorResponse('An app or a key: only the person themselves'),
+                        404 => self::errorResponse('Not one of the caller\'s submissions'),
+                        409 => self::errorResponse('Not waiting for the caller\'s changes'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PUT',
+                'path' => '/api/me/form-submissions/{id:\d+}/changes',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Keep the caller\'s unsent changes to a returned submission',
+                    'description' => 'Not validated, like a draft. `true` for a file question keeps the file already attached. Refused with `details.reason` `changed_elsewhere` when another open page saved since: nothing is written then. Sending or withdrawing the submission deletes them.',
+                    'tags' => ['forms'],
+                    'request' => 'FormSubmissionChangesSaveRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('What is kept now', 'FormSubmissionChangesSavedResponse'),
+                        403 => self::errorResponse('An app or a key: only the person themselves'),
+                        404 => self::errorResponse('Not one of the caller\'s submissions'),
+                        409 => self::errorResponse('Changed on another open page, or not waiting for the caller\'s changes'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'DELETE',
+                'path' => '/api/me/form-submissions/{id:\d+}/changes',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Throw away the caller\'s unsent changes',
+                    'description' => 'Back to what was sent. Refused as a save is, with `page` and `seen` in the query.',
+                    'tags' => ['forms'],
+                    'parameters' => [
+                        self::queryParam('page', 'string', 'The open page, as for a save.', true),
+                        self::queryParam('seen', 'string', 'The version that page last read or saved.'),
+                    ],
+                    'responses' => [
+                        200 => ['description' => 'Deleted'],
+                        403 => self::errorResponse('An app or a key: only the person themselves'),
+                        404 => self::errorResponse('Not one of the caller\'s submissions'),
+                        409 => self::errorResponse('Changed on another open page, or not waiting for the caller\'s changes'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
                 'path' => '/api/me/form-submissions/{id:\d+}/files/{fileId:\d+}',
                 'requiredRole' => null,
                 'requiredPermission' => null,
@@ -12381,7 +12437,33 @@ final class CoreApiSchemas
             'FormSubmissionResubmitRequest' => self::object([
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The changed answers, keyed by field key. A file question left unanswered keeps the file already attached.'],
                 'note' => self::str(true) + ['description' => 'An optional note for the reviewers.'],
+                'page' => self::str() + ['description' => 'The open page this comes from, when it keeps unsent changes. Refused with `changed_elsewhere` if another page saved since.'],
+                'seen' => self::str(true) + ['description' => 'The version of the unsent changes that page last read or saved.'],
             ], ['data']),
+            'FormSubmissionChangesSaveRequest' => self::object([
+                'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'All the answers as they stand on the page, keyed by field key.'],
+                'step' => self::int(true) + ['description' => 'Which step the person is on.'],
+                'page' => self::str() + ['description' => 'A random word this open page chose, 8 to 64 letters, digits or dashes.'],
+                'seen' => self::str(true) + ['description' => 'The version this page last read or saved; null when there was none.'],
+            ], ['data', 'page']),
+            'FormSubmissionChangesSavedResponse' => self::dataEnvelope(self::object([
+                'version' => self::str(),
+                'updated_at' => self::str(),
+            ], ['version', 'updated_at'])),
+            'FormSubmissionChangesResponse' => self::dataEnvelope(self::object([
+                'data' => ['type' => 'object', 'additionalProperties' => true],
+                'files' => [
+                    'type' => 'object',
+                    'description' => 'Each newly attached file still held, by its upload reference.',
+                    'additionalProperties' => self::object([
+                        'filename' => self::str(true),
+                        'byte_size' => self::int(),
+                    ], ['filename', 'byte_size']),
+                ],
+                'step' => self::int(true),
+                'version' => self::str(),
+                'updated_at' => self::str(),
+            ], ['data', 'files', 'version', 'updated_at']) + ['nullable' => true]),
             'FormSubmissionResubmitResponse' => self::object([
                 'data' => SchemaBuilder::ref('FormSubmission'),
                 'meta' => self::object([
