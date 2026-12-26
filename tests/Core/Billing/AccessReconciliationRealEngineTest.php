@@ -256,7 +256,12 @@ final class AccessReconciliationRealEngineTest extends TestCase
     {
         $this->workspaces(3);
         $this->portal->access = $this->snapshot(true, 'active');
-        $this->pdo->exec("CREATE TRIGGER broken BEFORE UPDATE ON tenant_plan WHEN NEW.tenant_id = 2 BEGIN SELECT RAISE(ABORT, 'broken'); END");
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            $this->pdo->exec("CREATE FUNCTION broken() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''broken''; END'");
+            $this->pdo->exec('CREATE TRIGGER broken BEFORE UPDATE ON tenant_plan FOR EACH ROW WHEN (NEW.tenant_id = 2) EXECUTE FUNCTION broken()');
+        } else {
+            $this->pdo->exec("CREATE TRIGGER broken BEFORE UPDATE ON tenant_plan WHEN NEW.tenant_id = 2 BEGIN SELECT RAISE(ABORT, 'broken'); END");
+        }
 
         try {
             $this->sweeper()->run();
