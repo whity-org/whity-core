@@ -253,7 +253,7 @@ final class EmailCodeSignInHandler
                 return Response::json(['data' => ['status' => 'pending_approval']], 200);
             }
             if (in_array($joined['result'], [CustomerSignupService::CONFIRM_REFUSED, CustomerSignupService::CONFIRM_DOMAIN], true)) {
-                $paused = $this->auth->pausedAccess($profileId, $email, $request, $tenantId, 'email_code');
+                $paused = $this->auth->pausedAccess($profileId, $request, $tenantId, 'email_code');
                 if ($paused !== null) {
                     return $paused;
                 }

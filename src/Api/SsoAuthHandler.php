@@ -830,7 +830,7 @@ final class SsoAuthHandler
                 return $this->fail('no_account');
             case 'refused_suspended':
                 // Asked again there, as for a linked one: a switched-off account is not told apart.
-                $paused = $this->auth->pausedAccess((int) ($resolution['profile_id'] ?? 0), $identity->email ?? '', $request, $tenantId, 'sso');
+                $paused = $this->auth->pausedAccess((int) ($resolution['profile_id'] ?? 0), $request, $tenantId, 'sso');
 
                 return $this->fail($paused !== null ? 'access_paused' : 'no_membership');
         }
