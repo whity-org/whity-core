@@ -93,10 +93,9 @@ If something is missing, the installer says what to do and changes nothing. Fix 
    sent. In the setup or in Settings, enter the SMTP details: the address, name and password your
    email company gives for sending mail. See [Email setup](Email-SMTP-Setup.md).
 3. **Make the first workspace.** In Settings, under Sign-up, turn on "People create their own
-   workspaces" and choose "Save sign-up settings". **Reload the page**, or the next choice doesn't
-   show. Then open the workspace switcher (it says "System", at the top of the menu) and choose
-   "Create workspace". Give it your company's name; you become its owner. When it asks "How will you
-   use Whity?", choose "Start blank".
+   workspaces" and choose "Save sign-up settings". Then open the workspace switcher (it says "System",
+   at the top of the menu) and choose "Create workspace". Give it your company's name; you become
+   its owner. When it asks "How will you use Whity?", choose "Start blank".
    From then on sign-in asks which one to open: your workspace is for daily work, System is for
    running Whity itself.
    Turn the setting off again if other people shouldn't make workspaces.
