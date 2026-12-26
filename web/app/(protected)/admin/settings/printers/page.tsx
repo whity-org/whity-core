@@ -51,7 +51,11 @@ export default function PrintersPage() {
   }, [allowed]);
   const { data, refetchSilent } = printing;
 
-  const watching = adding || (data?.jobs ?? []).some(isOpen) || (data?.computers ?? []).some((c) => c.status === 'waiting');
+  // A computer that was just let in sends its printers a moment later.
+  const watching =
+    adding ||
+    (data?.jobs ?? []).some(isOpen) ||
+    (data?.computers ?? []).some((c) => c.status === 'waiting' || (c.status === 'online' && c.printers.length === 0));
   useEffect(() => {
     if (!watching) return;
     const timer = setInterval(() => void refetchSilent(), LOOK_AGAIN_MS);
@@ -291,7 +295,7 @@ function PrinterRow({
       <div className="flex gap-2">
         {canTest && (
           <Button variant="outline" loading={testing} disabled={last !== undefined && isOpen(last)} onClick={onTest} data-testid={`test-${printer.id}`}>
-            {t('printers.test', 'Print a test page')}
+            {printer.kind === 'label' ? t('printers.testLabel', 'Print a test label') : t('printers.test', 'Print a test page')}
           </Button>
         )}
         <Button variant="outline" onClick={onEdit} data-testid={`edit-${printer.id}`}>

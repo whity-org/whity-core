@@ -17,6 +17,7 @@ use Whity\Core\Document\Render\PageImages;
 use Whity\Core\Document\Render\DocumentRenderRejectedException;
 use Whity\Core\Document\Render\PageImagesInterface;
 use Whity\Core\Document\Render\RenderServiceUnavailableException;
+use Whity\Core\Printing\LabelDocument;
 use Whity\Core\Printing\PagesForPrinter;
 use Whity\Core\Printing\PrintAccess;
 use Whity\Core\Printing\PrintComputers;
@@ -556,6 +557,49 @@ final class PrintingRealEngineTest extends TestCase
         self::assertSame('too_long', (new PagesForPrinter($images))->make('%PDF', $printer));
         self::assertSame([[300, false], [300, false], [200, false]], array_map(static fn (array $d): array => [$d[1], $d[2]], $this->drawings));
         self::assertSame('wrong_kind', (new PagesForPrinter($images))->make('%PDF', ['kind' => 'label'] + $printer));
+    }
+
+    public function testLabelsGoToAPrinterSetUpForTheirSize(): void
+    {
+        [$credential, $printer] = $this->ready();
+        $id = ['id' => (string) $printer];
+        $part = ['type' => 'text', 'x' => 2, 'y' => 2, 'width' => 36, 'height' => 5, 'value' => 'خبز Bread'];
+        $print = fn (string $key, array $more = [], array $label = []): Response => $this->as(self::AWSS, 'labels', $more + [
+            'key' => $key, 'printer_id' => $printer, 'label' => $label + ['width' => 40, 'height' => 20, 'labels' => [[$part]]],
+        ]);
+        self::assertSame('wrong_kind', $this->code($print('for-the-till')));
+
+        $set = $this->ok($this->as(self::AMRO, 'savePrinter', ['kind' => 'label'], $id));
+        self::assertSame([50, 30, 'gap', 203], [$set['label']['width_mm'], $set['label']['height_mm'], $set['label']['between'], $set['label']['dpi']]);
+        self::assertSame('wrong_label_size', $this->code($print('too-small-1')));
+        foreach ([['width_mm' => 9], ['between' => 'x'], ['dpi' => 600], ['speed' => '3'], ['turned' => 1], ['move_down_mm' => -11], ['print_width_mm' => 19], ['command' => 'SELFTEST'], 'small'] as $bad) {
+            self::assertSame(422, $this->as(self::AMRO, 'savePrinter', ['label' => $bad], $id)->getStatusCode());
+        }
+        $set = $this->ok($this->as(self::AMRO, 'savePrinter', ['label' => ['width_mm' => 40, 'height_mm' => 20, 'darkness' => 10]], $id));
+        self::assertSame([40, 20, 10, 3], [$set['label']['width_mm'], $set['label']['height_mm'], $set['label']['darkness'], $set['label']['speed']]);
+        self::assertSame($set['label'], $this->ok($this->computer($credential, 'me'))['printers'][0]['label']);
+
+        $job = $this->ok($print('price-of-bread', ['copies' => 100]), 201);
+        self::assertSame(['label', 100], [$job['kind'], $job['copies']]);
+        self::assertSame($job['id'], $this->ok($print('price-of-bread', ['copies' => 100]))['id']);
+        self::assertSame('key_reused', $this->code($print('price-of-bread', ['copies' => 99])));
+        self::assertSame('key_reused', $this->code($print('price-of-bread', ['copies' => 100], ['labels' => [[['value' => 'Cake'] + $part]]])), 'another text is another label');
+        $taken = $this->ok($this->computer($credential, 'next'));
+        self::assertSame(LabelDocument::TYPE, $taken['document']['type']);
+        self::assertStringContainsString('خبز Bread', $this->computer($credential, 'document', [], ['id' => (string) $job['id']])->getBody());
+        // Two different labels, 51 of each, are 102.
+        self::assertSame('too_many_copies', $this->code($print('too-many-1', ['copies' => 51], ['labels' => [[$part], [$part]]])));
+        self::assertSame('bad_label', $this->code($print('not-a-part', [], ['labels' => [[['type' => 'raw'] + $part]]])));
+        // Nothing is cut off quietly: 40 mm paper under 38 mm of print, and moved.
+        $edges = static fn (array $set): array => ['label' => $set + ['print_width_mm' => 38, 'move_right_mm' => 0]];
+        $this->ok($this->as(self::AMRO, 'savePrinter', $edges([]), $id));
+        $this->ok($print('right-inside'), 201);
+        self::assertSame('outside_print_area', $this->code($print('over-the-edge', [], ['labels' => [[['x' => 0.5] + $part]]])));
+        $this->ok($this->as(self::AMRO, 'savePrinter', $edges(['move_right_mm' => 1.5]), $id));
+        self::assertSame('outside_print_area', $this->code($print('moved-out-1')));
+        // Pages are not for a label printer, whoever sends them.
+        $found = $this->printers->find(self::BAKERY, $printer) ?? self::fail();
+        self::assertSame('bad_document', $this->jobs->create(self::BAKERY, self::AWSS, $found, 'label', 'pages-as-label', 1, ['type' => PageImages::TYPE, 'bytes' => 'WPG1']));
     }
 
     public function testAPersonTakesBackTheirOwnWaitingJob(): void

@@ -48,7 +48,7 @@ final class PrintJobs
     public const ANSWER_SECONDS = 600;
     public const MAX_WAITING_PER_PRINTER = 50;
     public const MAX_DOCUMENT_BYTES = 10485760;
-    public const DOCUMENT_TYPES = [PageImages::TYPE];
+    public const DOCUMENT_TYPES = [PageImages::TYPE, LabelDocument::TYPE];
     private const KEEP_DAYS = 30;
 
     private const COLUMNS = 'j.id, j.tenant_id, j.computer_id, j.printer_id, j.profile_id, j.plugin, j.kind, j.copies, j.document_id, j.document_type, j.document_sha256,
@@ -124,7 +124,8 @@ final class PrintJobs
                 return $document;
             }
         }
-        if ($document !== null && (!in_array($document['type'], self::DOCUMENT_TYPES, true) || $document['bytes'] === '' || strlen($document['bytes']) > self::MAX_DOCUMENT_BYTES)) {
+        if ($document !== null && (!in_array($document['type'], self::DOCUMENT_TYPES, true)
+            || ($document['type'] === LabelDocument::TYPE) !== ($kind === Printers::LABEL) || $document['bytes'] === '' || strlen($document['bytes']) > self::MAX_DOCUMENT_BYTES)) {
             return 'bad_document';
         }
 
