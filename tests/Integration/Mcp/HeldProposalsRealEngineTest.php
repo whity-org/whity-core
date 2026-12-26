@@ -211,19 +211,19 @@ final class HeldProposalsRealEngineTest extends TestCase
         $this->inbox->runHeld(self::TENANT, $id, $this->timePasses($id));
 
         self::assertSame('other@example.com', $this->listed($id)['arguments']['to']);
-        self::assertNull($this->proposals->find($id, self::TENANT)['held']);
+        self::assertNull($this->row($id)['held']);
     }
 
     /** @return array<string, array{\Closure(self): void, string}> */
     public static function whatStopsIt(): array
     {
         return [
-            'the person lost the right' => [static fn (self $t) => $t->mayRun = false, 'not_allowed'],
-            'the person left or is suspended' => [static fn (self $t) => $t->out = 'person_out', 'person_out'],
-            'the workspace is closing' => [static fn (self $t) => $t->out = 'workspace_closed', 'workspace_closed'],
-            'the total changed' => [static fn (self $t) => $t->pdo->exec('UPDATE acc_invoices SET total_minor = 5220 WHERE id = 12'), 'changed'],
-            'a line changed' => [static fn (self $t) => $t->pdo->exec("UPDATE acc_invoice_lines SET description = 'Other flour' WHERE invoice_id = 12"), 'changed'],
-            'it would go to another address' => [static fn (self $t) => $t->pdo->exec("UPDATE contacts SET email = 'else@example.com' WHERE id = 5"), 'changed'],
+            'the person lost the right' => [static function (self $t): void { $t->mayRun = false; }, 'not_allowed'],
+            'the person left or is suspended' => [static function (self $t): void { $t->out = 'person_out'; }, 'person_out'],
+            'the workspace is closing' => [static function (self $t): void { $t->out = 'workspace_closed'; }, 'workspace_closed'],
+            'the total changed' => [static function (self $t): void { $t->pdo->exec('UPDATE acc_invoices SET total_minor = 5220 WHERE id = 12'); }, 'changed'],
+            'a line changed' => [static function (self $t): void { $t->pdo->exec("UPDATE acc_invoice_lines SET description = 'Other flour' WHERE invoice_id = 12"); }, 'changed'],
+            'it would go to another address' => [static function (self $t): void { $t->pdo->exec("UPDATE contacts SET email = 'else@example.com' WHERE id = 5"); }, 'changed'],
         ];
     }
 
@@ -242,7 +242,7 @@ final class HeldProposalsRealEngineTest extends TestCase
         $card = $this->listed($id);
         self::assertSame(['waiting', $why, null, null, null], [$card['status'], $card['cameBack'], $card['goesAt'], $card['result'], $card['decidedAt']]);
         self::assertGreaterThan(time() + 86000, strtotime($card['expiresAt'] . ' UTC'), 'with a day at least to decide');
-        self::assertNull($this->proposals->find($id, self::TENANT)['held']);
+        self::assertNull($this->row($id)['held']);
         self::assertSame('skipped', $this->inbox->runHeld(self::TENANT, $id, $until), 'the same job again sends nothing');
     }
 
@@ -321,11 +321,11 @@ final class HeldProposalsRealEngineTest extends TestCase
         }
 
         $this->approve($id, ['hold' => true, 'arguments' => ['to' => 'b@example.com'] + $this->listed($id)['arguments']]);
-        $kept = (string) $this->pdo->query("SELECT held FROM agent_proposals WHERE id = {$id}")->fetchColumn();
+        $kept = (string) json_encode($this->row($id)['held']);
         self::assertStringContainsString('b@example.com', $kept);
         self::assertStringNotContainsString('hidden-value', $kept);
         self::assertSame('ran', $this->inbox->runHeld(self::TENANT, $id, $this->timePasses($id)));
-        $row = $this->proposals->find($id, self::TENANT);
+        $row = $this->row($id);
         self::assertSame(['first-hidden-value', 'b@example.com', null], [$row['arguments']['password'], $row['arguments']['to'], $row['held']], 'it ran with the real one');
     }
 
@@ -388,7 +388,7 @@ final class HeldProposalsRealEngineTest extends TestCase
         $until = gmdate('Y-m-d H:i:s', time() - 2 * 86400);
         $this->pdo->prepare('UPDATE agent_proposals SET run_after = ?, decided_at = ? WHERE id = ?')->execute([$until, $until, $id]);
         (new \Whity\Core\Agent\DecidedSecrets($this->pdo))->clear();
-        $row = $this->proposals->find($id, self::TENANT);
+        $row = $this->row($id);
         self::assertTrue($row['emptied']);
         self::assertNull($row['held']);
 
@@ -454,7 +454,7 @@ final class HeldProposalsRealEngineTest extends TestCase
 
         $this->mayNot = ['invoices:read'];
         self::assertSame(['text' => '$522.00', 'contact' => 'Example Mills', 'unusual' => [], 'mismatch' => null], $this->listed($id)['amount']);
-        self::assertSame([], (new ProposalAmounts($this->pdo))->of(self::TENANT, '/api/accounting/invoices/{id}/send', ['id' => 12])['unusual'], 'nothing when nobody says who reads it');
+        self::assertSame([], (new ProposalAmounts($this->pdo))->of(self::TENANT, '/api/accounting/invoices/{id}/send', ['id' => 12])['unusual'] ?? null, 'nothing when nobody says who reads it');
     }
 
     public function testAYearAgoIsNoLongerCompared(): void
@@ -501,13 +501,13 @@ final class HeldProposalsRealEngineTest extends TestCase
     /** @return list<array<string, mixed>> */
     private function unusualOf(int $invoice): array
     {
-        return (new ProposalAmounts($this->pdo))->of(self::TENANT, '/api/accounting/invoices/{id:\d+}/send', ['id' => $invoice], static fn (): bool => true)['unusual'];
+        return (new ProposalAmounts($this->pdo))->of(self::TENANT, '/api/accounting/invoices/{id:\d+}/send', ['id' => $invoice], static fn (): bool => true)['unusual'] ?? [];
     }
 
     private function invoice(int $id, int $contact, int $total, string $when = 'now', string $status = 'issued', string $currency = 'USD'): int
     {
         $this->pdo->prepare("INSERT INTO acc_invoices (id, tenant_id, kind, number, contact_id, issue_date, status, currency, total_minor, subtotal_minor) VALUES (?, 1, 'sale', ?, ?, ?, ?, ?, ?, ?)")
-            ->execute([$id, 'INV-' . $id, $contact, gmdate('Y-m-d', strtotime($when)), $status, $currency, $total, $total]);
+            ->execute([$id, 'INV-' . $id, $contact, gmdate('Y-m-d', (int) strtotime($when)), $status, $currency, $total, $total]);
         $this->pdo->prepare('INSERT INTO acc_invoice_lines (tenant_id, invoice_id, line_no, quantity, unit_price_minor, tax_code_id, total_minor, account_id) VALUES (1, ?, 1, 1, ?, 1, ?, 1)')->execute([$id, $total, $total]);
 
         return $id;
@@ -537,6 +537,12 @@ final class HeldProposalsRealEngineTest extends TestCase
         $this->pdo->prepare('UPDATE agent_proposals SET run_after = ? WHERE id = ?')->execute([$until, $id]);
 
         return $until;
+    }
+
+    /** @return array<string, mixed> as it is stored */
+    private function row(int $id): array
+    {
+        return $this->proposals->find($id, self::TENANT) ?? self::fail('No such proposal');
     }
 
     /** @return array<string, mixed> */

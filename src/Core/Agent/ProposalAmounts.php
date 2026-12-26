@@ -259,7 +259,8 @@ final class ProposalAmounts
     /**
      * The total beside what the lines come to, when they differ. Each kind is worked
      * out by the same functions that wrote its total ({@see \Whity\Core\Accounting\Invoices},
-     * {@see Quotes}, {@see PurchaseOrders}), so discount, tax and rounding agree.
+     * {@see Quotes}, {@see PurchaseOrders}), so discount, tax and rounding agree. A record
+     * without any line has nothing to compare with.
      *
      * @param array<string, mixed> $row
      * @return array{total: string, lines: string}|null
@@ -269,6 +270,10 @@ final class ProposalAmounts
         $params    = [':tenant_id' => $tenantId, ':id' => (int) $row['id']];
         $inclusive = DbBool::of($row['prices_include_tax'] ?? false);
         $added     = 0;
+        $lines     = self::RECORDS[$kind]['lines'];
+        if ($lines === null || (int) ($this->one("SELECT COUNT(*) AS n FROM {$lines[0]} WHERE tenant_id = :tenant_id AND {$lines[1]} = :id", $params)['n'] ?? 0) === 0) {
+            return null;
+        }
         if ($kind === 'invoice') {
             foreach ($this->all(
                 'SELECT l.quantity, l.quantity_decimals, l.unit_price_minor, l.discount_bp, t.rate_bp

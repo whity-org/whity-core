@@ -27101,6 +27101,20 @@ export interface components {
             holdSeconds?: number | null;
             /** @description Approved, and goes then (UTC) unless it is taken back. Null once it has begun, or when it ran at once */
             goesAt?: string | null;
+            /**
+             * @description It was approved and waited, could not go, and waits for you again. Nothing was sent
+             * @enum {string|null}
+             */
+            cameBack?: "workspace_closed" | "person_out" | "agent_off" | "not_allowed" | "changed" | "total_mismatch" | "too_late" | null;
+            /** @description One value for what this card shows and the record it acts on. Send it back when you approve, so what runs is what was read. Null once it is decided */
+            fingerprint?: string | null;
+            /** @description Only in the answer to an approval: whether it ran, or waits and until when */
+            outcome?: {
+                /** @enum {string} */
+                state: "held" | "ran" | "failed";
+                /** @description For `held`: when it goes (UTC) */
+                until: string | null;
+            };
             /** @description What core checked about the amount of a waiting proposal. Null: nothing was checked, so do not say it was */
             amount?: {
                 /** @description In the record's own currency, such as "$522.00" */
@@ -27108,7 +27122,7 @@ export interface components {
                 contact: string | null;
                 unusual: {
                     /**
-                     * @description first_time: nothing of this kind with this contact before. much_larger: more than twice the largest of this kind in the last 12 months
+                     * @description first_time: nothing of this kind with this contact before. much_larger: more than twice the largest of this kind in the last 12 months. Only with at least 3 earlier ones in the same currency, and only for somebody who may read them
                      * @enum {string}
                      */
                     code: "first_time" | "much_larger";
@@ -122988,6 +123002,8 @@ export interface operations {
                     items?: number[];
                     /** @description Needed for a Whity Builder publish or roll back that stops showing data people entered: the person ticked that they understand what is lost. */
                     acknowledgedDestructive?: boolean;
+                    /** @description The `fingerprint` of the card the person read. When it is something else by now nothing is approved (409, code changed). */
+                    fingerprint?: string;
                     /** @description Let it wait `holdSeconds` before it goes, so it can be taken back at `/take-back`. Only where the proposal has `holdSeconds`; ignored otherwise. Send it only when you show `goesAt` and a way to take it back. */
                     hold?: boolean;
                 };
@@ -123048,7 +123064,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The proposal is no longer waiting (decided or expired) */
+            /** @description The proposal is no longer waiting (decided or expired), it is not what the person read (code changed), or what it acts on changed since the agent asked (code changed_since_asked) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -123057,7 +123073,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description An impact plan whose tests failed (code tests_failed), a destructive one without acknowledgedDestructive (code acknowledge_destructive), or a total that is not what its lines add up to (code total_mismatch) */
+            /** @description An impact plan whose tests failed (code tests_failed), a destructive one without acknowledgedDestructive (code acknowledge_destructive), a total that is not what its lines add up to (code total_mismatch), or with `hold` an edit that can not be kept while it waits (code can_not_wait) */
             422: {
                 headers: {
                     [name: string]: unknown;

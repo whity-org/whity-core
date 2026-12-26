@@ -28,14 +28,14 @@ final class HeldProposalClaimConcurrencyTest extends TestCase
     protected function setUp(): void
     {
         $dsn = $_ENV['PHPUNIT_PG_DSN'] ?? getenv('PHPUNIT_PG_DSN') ?: null;
-        if (!is_string($dsn) || $dsn === '') {
+        if (!is_string($dsn)) {
             self::markTestSkipped('Two connections to one PostgreSQL are needed.');
         }
         TenantContext::reset();
         TenantContext::setTenantId(1);
         $this->a  = SchemaFromMigrations::make();
-        $database = (string) $this->a->query('SELECT current_database()')->fetchColumn();
-        $schema   = (string) $this->a->query('SELECT current_schema()')->fetchColumn();
+        $database = $this->scalar('SELECT current_database()');
+        $schema   = $this->scalar('SELECT current_schema()');
         $this->b  = new PDO(
             preg_match('/\bdbname=/i', $dsn) === 1 ? (string) preg_replace('/\bdbname=[^;]*/i', 'dbname=' . $database, $dsn) : rtrim($dsn, ';') . ';dbname=' . $database,
             (string) ($_ENV['PHPUNIT_PG_USER'] ?? getenv('PHPUNIT_PG_USER') ?: 'whity'),
@@ -113,6 +113,14 @@ final class HeldProposalClaimConcurrencyTest extends TestCase
         $this->a->commit();
         $this->b->exec('SET lock_timeout = 0');
         self::assertFalse($second($this->b), 'nothing is left for the second one');
+    }
+
+    private function scalar(string $sql): string
+    {
+        $stmt = $this->a->query($sql);
+        self::assertNotFalse($stmt);
+
+        return (string) $stmt->fetchColumn();
     }
 
     /** One that was approved, and whose half hour is just over. */
