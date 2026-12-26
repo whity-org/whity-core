@@ -139,7 +139,9 @@ final class ChatLiveRealEngineTest extends TestCase
         $live = $this->ok($this->handler->liveToken($this->as(self::AWSS)));
         $claims = json_decode((string) json_encode(JWT::decode($live['token'], new Key(self::SECRET, 'HS256'))), true);
         self::assertSame(['subscribe'], $claims['authorization_details'][0]['actions']);
-        self::assertSame([['match' => $live['topics'][0]]], $claims['authorization_details'][0]['topics']);
+        // Their own topic, and the one under it that says their access ended.
+        self::assertSame([$live['topics'][0], $live['topics'][0] . '/access'], $live['topics']);
+        self::assertSame(array_map(static fn (string $t): array => ['match' => $t], $live['topics']), $claims['authorization_details'][0]['topics']);
         self::assertLessThanOrEqual(time() + RealtimeHub::TOKEN_SECONDS, $claims['exp']);
 
         // It is the topic this person is nudged on, and nobody else's.

@@ -516,6 +516,8 @@ final class MembershipRepository
             'status'     => (string) $row['status'],
             'kind'       => isset($row['kind']) ? (string) $row['kind'] : self::KIND_MEMBER,
             'created_at' => (string) $row['created_at'],
+            // Set when a registration was turned down, which is stored as suspended.
+            'rejected_at' => isset($row['rejected_at']) ? (string) $row['rejected_at'] : null,
         ];
     }
 }

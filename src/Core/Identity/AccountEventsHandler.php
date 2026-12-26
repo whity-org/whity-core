@@ -240,14 +240,15 @@ final class AccountEventsHandler
 
     /**
      * "Deleted person": the row stays so what they did keeps an author, and
-     * nothing that names or reaches them does. Signed out and switched off.
+     * nothing that names or reaches them does. Signed out and switched off, and
+     * no workspace can switch it on again.
      */
     private function anonymise(int $profileId): void
     {
         // profiles is a sanctioned GLOBAL table (ADR 0005 §1); a deleted Whity ID is deleted for every workspace.
         $this->db->prepare(
             "UPDATE profiles
-                SET display_name = ?, phone = NULL, phone_source = NULL, status = 'inactive',
+                SET display_name = ?, phone = NULL, phone_source = NULL, status = 'inactive', switched_off_at = NOW(),
                     two_factor_enabled = FALSE, two_factor_secret = NULL,
                     token_epoch = token_epoch + 1, updated_at = NOW()
               WHERE id = ?"

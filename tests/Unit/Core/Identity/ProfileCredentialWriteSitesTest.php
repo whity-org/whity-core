@@ -179,6 +179,27 @@ final class ProfileCredentialWriteSitesTest extends TestCase
         }
     }
 
+    /**
+     * Whether an account is on (`profiles.status`) is written in two places:
+     * the users API, whose statement refuses a workspace what whoever runs the
+     * installation switched off, and the event for a deleted Whity ID, which
+     * only switches off (WHIT-2093). Anything else that writes it could switch
+     * such an account on again.
+     */
+    public function testTheSwitchOfAWholeAccountIsWrittenInTwoPlaces(): void
+    {
+        $writers = [];
+        foreach (self::sourceFiles() as $relative => $literals) {
+            if (preg_match('/UPDATE\s+profiles\b(?:(?!\bWHERE\b).)*?(?<![a-z_])status\s*=/is', $literals) === 1) {
+                $writers[] = $relative;
+            }
+        }
+        sort($writers);
+
+        self::assertSame(['src/Api/UsersApiHandler.php', 'src/Core/Identity/AccountEventsHandler.php'], $writers);
+        self::assertDoesNotMatchRegularExpression("/status\s*=\s*'active'/i", self::sourceFiles()['src/Core/Identity/AccountEventsHandler.php']);
+    }
+
     public function testTheSetOfProfileCreatorsIsUnchanged(): void
     {
         $creators = [];
