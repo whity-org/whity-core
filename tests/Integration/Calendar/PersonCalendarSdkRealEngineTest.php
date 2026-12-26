@@ -22,9 +22,11 @@ use Whity\Core\Calendar\PersonCalendars;
 use Whity\Core\Calendar\ServiceRepository;
 use Whity\Core\Plugin\HostWorkspaceCalendar;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Database\Database;
 use Whity\Sdk\Calendar\CalendarRefused;
 use Whity\Sdk\Calendar\OutsideEvent;
 use Whity\Sdk\Calendar\WorkspaceCalendar;
@@ -90,7 +92,7 @@ final class PersonCalendarSdkRealEngineTest extends TestCase
                 default => false,
             }
         );
-        $roles->method('isActiveStaff')->willReturnCallback(
+        $roles->method('isWorkingHere')->willReturnCallback(
             function (int $profileId, int $tenantId): bool {
                 if ($this->meanwhile !== null && $this->pdo->inTransaction()) {
                     [$do, $this->meanwhile] = [$this->meanwhile, null];
@@ -368,6 +370,32 @@ final class PersonCalendarSdkRealEngineTest extends TestCase
             $this->{$lost} = [];
         }
         self::assertSame('Plan the week', $calendar->find(self::AMRO, $read->id)?->title);
+    }
+
+    public function testARealAccountThatIsRemovedSuspendedOrSwitchedOffStops(): void
+    {
+        $this->pdo->exec("INSERT INTO permissions (name, description, created_at) VALUES ('calendar:read', 'x', CURRENT_TIMESTAMP) ON CONFLICT (name) DO NOTHING");
+        $this->pdo->exec("INSERT INTO role_permissions (role_id, permission_id, created_at) SELECT 901, id, CURRENT_TIMESTAMP FROM permissions WHERE name = 'calendar:read' ON CONFLICT (role_id, permission_id) DO NOTHING");
+        $this->event('Plan the week', '09:00', '10:00');
+        $roles = new RoleChecker(Database::withFactory(fn (): PDO => $this->pdo), new PermissionRegistry());
+        $people = new PersonCalendars($this->pdo, $this->service, new BookingRepository($this->pdo), $this->calendar, $roles, $this->syncs);
+        $calendar = new HostWorkspaceCalendar($people, 'sync', static fn (): int => self::HERE);
+        $this->for(self::HERE); // Amro switched it on
+        $read = function () use ($calendar): int {
+            RoleChecker::clearCache(); // as the worker does before each job
+
+            return count($calendar->between(self::AMRO, self::at('00:00'), self::at('23:00')));
+        };
+        self::assertSame(1, $read());
+        foreach (["UPDATE memberships SET status = %s WHERE profile_id = 11" => ["'suspended'", "'active'"], 'UPDATE profiles SET status = %s WHERE id = 11' => ["'inactive'", "'active'"]] as $sql => [$off, $on]) {
+            $this->pdo->exec(sprintf($sql, $off));
+            self::assertSame(0, $read(), $sql . $off);
+            self::assertFalse($calendar->has(self::AMRO));
+            $this->pdo->exec(sprintf($sql, $on));
+            self::assertSame(1, $read());
+        }
+        $this->pdo->exec('DELETE FROM memberships WHERE profile_id = 11');
+        self::assertSame(0, $read());
     }
 
     public function testColleaguesPrivateThingsAndSharedCalendarsNeverComeOut(): void
