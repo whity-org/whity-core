@@ -38,7 +38,6 @@ final class ExportPackage
         $this->directory = $directory;
     }
 
-    /** Free bytes where the export is being made. */
     /**
      * What earlier copies left here when their worker was stopped in the middle,
      * for its memory or by a restart: {@see self::discard()} never ran (WHIT-2076).
@@ -52,6 +51,7 @@ final class ExportPackage
         }
     }
 
+    /** Free bytes where the export is being made. */
     public function freeSpace(): int
     {
         return (int) disk_free_space($this->directory);
