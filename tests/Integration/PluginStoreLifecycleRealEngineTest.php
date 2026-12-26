@@ -198,7 +198,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame(['calendar:manage'], $this->givenToTheRole(), 'and the grant behind the one for every workspace');
 
         self::assertSame('waiting_approval', $this->update('2.0.0', ['acme:read', 'acme:delete'])['status']);
-        self::assertSame('updated', $this->data($this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]))['status']);
+        self::assertSame('updated', $this->data($this->yesToTheUpdateShown())['status']);
         self::assertSame(2, $this->approvals(), 'an update that asked for more');
 
         try {
@@ -571,7 +571,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $this->update('2.0.0', ['acme:read', 'acme:delete']);
 
         $this->stageOneThatStopsPartway('3.0.0', ['acme:read', 'acme:delete', 'acme:export']);
-        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $response = $this->yesToTheUpdateShown();
 
         self::assertStringNotContainsString("'3.0.0'", $this->liveSource(), 'nobody said yes to 3.0.0');
         self::assertFileExists($this->pluginDir . '/' . $this->plugin . '/' . PluginLoader::DIR_DISABLED_SENTINEL, 'an update lands turned off');
@@ -587,14 +587,14 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $this->update('2.0.0', ['acme:delete']);
         $this->removeRecursive($this->pluginDir . '/' . PluginInstaller::PENDING_DIR);
 
-        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $response = $this->yesToTheUpdateShown();
 
         self::assertSame(409, $response->getStatusCode());
         self::assertSame('active', $this->mustBeListed()['status'], 'nothing was replaced, so nothing is turned off');
         self::assertNull($this->mustBeListed()['install']['update_waiting'], 'the page offers it again instead of a yes that leads nowhere');
         self::assertSame('2.0.0', $this->data($this->store()->availableUpdates(new Request('GET', '/x')))[0]['latest_version']);
         self::assertSame('waiting_approval', $this->update('2.0.0', ['acme:delete'])['status']);
-        self::assertSame(200, $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin])->getStatusCode());
+        self::assertSame(200, $this->yesToTheUpdateShown()->getStatusCode());
     }
 
     /** An update that waited where Whity put it before each had its own place (WHIT-2116). */
@@ -605,7 +605,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $waiting = $this->pluginDir . '/' . PluginInstaller::PENDING_DIR . '/';
         self::assertTrue(rename($waiting . $this->plugin . '@' . $this->install()['pending_sha256'], $waiting . $this->plugin));
 
-        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $response = $this->yesToTheUpdateShown();
 
         self::assertSame(409, $response->getStatusCode());
         self::assertStringContainsString('update_gone', $response->getBody());
@@ -644,7 +644,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         $this->package = $this->zip('0.9.0', []);
         self::assertSame(422, $this->store()->update(new Request('POST', '/x', [], '{}'), ['name' => $this->plugin])->getStatusCode());
 
-        $response = $this->store()->approveUpdate(new Request('POST', '/x'), ['name' => $this->plugin]);
+        $response = $this->yesToTheUpdateShown();
 
         self::assertSame(200, $response->getStatusCode(), $response->getBody());
         self::assertStringContainsString("'2.0.0'", $this->liveSource());
@@ -865,6 +865,14 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
 
         /** @var list<string> */
         return $stmt->fetchAll(PDO::FETCH_COLUMN);
+    }
+
+    /** A yes from the page that showed 2.0.0, which asks for one permission more. */
+    private function yesToTheUpdateShown(): Response
+    {
+        $shown = ['version' => '2.0.0', 'new_permissions' => ['acme:delete'], 'new_domains' => []];
+
+        return $this->store()->approveUpdate(new Request('POST', '/x', [], (string) json_encode($shown)), ['name' => $this->plugin]);
     }
 
     /** @return array<string, mixed> */
