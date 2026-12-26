@@ -61,7 +61,7 @@ final class CoreJobs
                     new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
                     \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV),
                     $logger ?? new \Psr\Log\NullLogger()
-                )),
+                ), new \Whity\Core\Mail\MailFailures(new \Whity\Core\Settings\GlobalSettingsRepository($pdo))),
                 new \Whity\Core\Mail\EmailLayout(),
                 $mailSettings,
                 $logger
@@ -180,7 +180,7 @@ final class CoreJobs
                     new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
                     \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV),
                     $calendarLogger
-                )),
+                ), new \Whity\Core\Mail\MailFailures(new \Whity\Core\Settings\GlobalSettingsRepository($pdo))),
                 new \Whity\Core\Mail\EmailLayout(),
                 $calendarSettings,
                 $calendarLogger

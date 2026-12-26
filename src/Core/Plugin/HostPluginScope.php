@@ -126,6 +126,9 @@ final class HostPluginScope implements PluginScope
     public function http(?AddressPolicy $policy = null): HttpClient
     {
         $this->allow(Service::HTTP);
+        // What a plugin asks another server for can't be taken back.
+        \Whity\Core\Http\Outcome::done();
+
         return new StreamHttpClient(addressPolicy: $policy);
     }
 

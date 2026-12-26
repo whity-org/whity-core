@@ -58464,6 +58464,10 @@
                                                 "can_start": {
                                                     "type": "boolean"
                                                 },
+                                                "takes_request_id": {
+                                                    "type": "boolean",
+                                                    "description": "The message POSTs take request_id (WHIT-2082)."
+                                                },
                                                 "private_chats": {
                                                     "type": "boolean"
                                                 },
@@ -200718,6 +200722,13 @@
                     "message": {
                         "type": "string",
                         "maxLength": 4000
+                    },
+                    "request_id": {
+                        "type": "string",
+                        "minLength": 16,
+                        "maxLength": 64,
+                        "pattern": "^[A-Za-z0-9-]{16,64}$",
+                        "description": "The app's own random id for this message (WHIT-2082): sent again with the same words, it answers with the first message and nothing new is filed or told; with other words, 409."
                     }
                 },
                 "required": [
@@ -224485,6 +224496,11 @@
                     "status_detail": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "status_reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Why an email came back, as a code: returned.no_address, returned.mailbox_full, returned.mailbox_closed, returned.too_large or returned.not_delivered. status_detail says the same in English."
                     },
                     "attachments_not_shown": {
                         "type": "integer"

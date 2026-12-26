@@ -8998,6 +8998,7 @@ final class CoreApiSchemas
                 'source' => self::str(true),
                 'status' => ['type' => 'string', 'enum' => ['received', 'queued', 'sent', 'delivered', 'read', 'failed', 'cancelled', 'noted']],
                 'status_detail' => self::str(true),
+                'status_reason' => self::str(true) + ['description' => 'Why an email came back, as a code: returned.no_address, returned.mailbox_full, returned.mailbox_closed, returned.too_large or returned.not_delivered. status_detail says the same in English.'],
                 'attachments_not_shown' => self::int(),
                 'block' => ['oneOf' => [SchemaBuilder::ref('ChatCustomerBlock'), ['type' => 'null']], 'description' => 'Booking times, a form or a payment link the team sent (UC.5). Only the team sees it; the customer got words and the link.'],
                 // Set while an agent's reply is held; it can be cancelled until then.

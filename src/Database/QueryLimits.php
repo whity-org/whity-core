@@ -111,6 +111,12 @@ final class QueryLimits
         }
     }
 
+    /** The same without forgetting it, for a call inside a request (an AI app's tool). */
+    public static function stopped(): ?QueryStopped
+    {
+        return self::$stopped;
+    }
+
     /** What was stopped since the last call; the kernel asks before and after each request. */
     public static function takeStopped(): ?QueryStopped
     {
