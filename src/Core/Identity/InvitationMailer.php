@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Identity;
 
 use PDO;
+use Whity\Auth\EmailSignInCodes;
 use Whity\Core\Document\Print\WorkspaceName;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Mail\BrandedEmailSender;
@@ -12,6 +13,7 @@ use Whity\Core\Mail\EmailBranding;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Mail\EmailOptions;
 use Whity\Core\Mail\ReaderLanguage;
+use Whity\Core\Security\PublicToken;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\i18n\WorkspaceTimeZone;
@@ -136,7 +138,7 @@ final class InvitationMailer
                 : 'On the page that opens you accept by signing in. You need no new password.');
 
         $paragraphs = [$how];
-        if ($this->needsCodeApp($tenantId)) {
+        if ($this->needsCodeApp($tenantId, $rawToken)) {
             // Before they sit down to it: the app asks for this right after they accept.
             $paragraphs[] = $ar
                 ? 'لتسجيل الدخول هنا تحتاج أيضًا إلى تطبيق مصادقة على هاتفك، مثل Google Authenticator أو Microsoft Authenticator. ثبّته قبل أن تبدأ، وبعد قبول الدعوة نوضّح لك كيف تربطه.'
@@ -178,13 +180,26 @@ final class InvitationMailer
     /**
      * Whether everybody in this workspace signs in with a code app. A rule for one
      * unit or one person is left out: the email would tell others something untrue.
+     *
+     * It holds whichever way they sign in: the rule is asked of somebody who comes through
+     * the workspace's own provider too. Only a customer is passed over, where customers sign
+     * in with emailed codes ({@see \Whity\Auth\AuthHandler}, WHIT-1617). And while password
+     * sign-in is off nobody can set an app up, so the email doesn't say it will be shown.
      */
-    private function needsCodeApp(int $tenantId): bool
+    private function needsCodeApp(int $tenantId, string $rawToken): bool
     {
-        $stmt = $this->db->prepare("SELECT 1 FROM two_factor_policies WHERE tenant_id = :tenant_id AND scope_type = 'tenant' LIMIT 1");
-        $stmt->execute([':tenant_id' => $tenantId]);
+        if (!PasswordSignIn::allowed($this->settings)) {
+            return false;
+        }
+        $stmt = $this->db->prepare(
+            "SELECT i.kind FROM two_factor_policies t
+               JOIN invitations i ON i.tenant_id = t.tenant_id AND i.token_hash = :hash
+              WHERE t.tenant_id = :tenant_id AND t.scope_type = 'tenant' LIMIT 1"
+        );
+        $stmt->execute([':hash' => PublicToken::hash($rawToken), ':tenant_id' => $tenantId]);
+        $kind = $stmt->fetchColumn();
 
-        return $stmt->fetchColumn() !== false;
+        return $kind !== false && !($kind === InvitationService::KIND_CUSTOMER && EmailSignInCodes::allowed($this->settings));
     }
 
     /** The two roles every workspace starts with have code names; any other is the workspace's own word. */
