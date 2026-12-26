@@ -523,7 +523,12 @@ final class AgentProposalsRealEngineTest extends TestCase
 
         $this->useDrafts();
         $this->pdo->exec("INSERT INTO acme_notes (id, tenant_id, title, status) VALUES (5, 1, 'Closed on Friday', 'active'), (6, 1, 'Open on Sunday', 'active')");
-        $status = fn (): array => $this->pdo->query('SELECT status FROM acme_notes ORDER BY id')->fetchAll(PDO::FETCH_COLUMN);
+        $status = function (): array {
+            $read = $this->pdo->prepare('SELECT status FROM acme_notes ORDER BY id');
+            $read->execute();
+
+            return $read->fetchAll(PDO::FETCH_COLUMN);
+        };
         $send   = '/api/accounting/invoices/{id:\d+}/send';
         $trash  = '/api/data-types/{type}/{id}/trash';
         [$invoice, $sameInvoice] = [$this->invoiceDraft(), $this->invoiceDraft()];
