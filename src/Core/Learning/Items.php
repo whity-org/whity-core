@@ -169,7 +169,7 @@ final class Items
     public function forStaff(int $tenantId, int $courseId, ?string $status = null, int $limit = 100000, int $offset = 0): array
     {
         $sql = 'SELECT i.id, i.uid, i.type_key, i.status, i.source, i.current_version_id,
-                       v.id AS version_id, v.version_no, v.stem, v.origin, v.created_by_profile_id, v.approved_by_profile_id
+                       v.id AS version_id, v.version_no, v.stem, v.options, v.explanation, v.origin, v.created_by_profile_id, v.approved_by_profile_id
                   FROM learn_items i
                   JOIN learn_item_versions v ON v.tenant_id = i.tenant_id AND v.item_id = i.id
                  WHERE i.tenant_id = :t AND i.course_id = :c
@@ -201,8 +201,62 @@ final class Items
                 'origin' => (string) $r['origin'],
                 'written_by' => $r['created_by_profile_id'] === null ? null : (int) $r['created_by_profile_id'],
                 'approved_by' => $r['approved_by_profile_id'] === null ? null : (int) $r['approved_by_profile_id'],
-            ],
+            ] + self::explained($r),
         ], $stmt->fetchAll(PDO::FETCH_ASSOC)));
+    }
+
+    /**
+     * How much the questions {@see self::forStaff()} lists explain, counted
+     * on each one's newest version, so whoever approves a set sees "4 of 20
+     * questions explain nothing" before approving. Reasons are optional; a
+     * learner who answers wrong still sees the right answer.
+     *
+     * @return array{questions: int, explain_nothing: int, choices: int, choices_without_reason: int}
+     */
+    public function explainedForStaff(int $tenantId, int $courseId, ?string $status = null): array
+    {
+        $sql = 'SELECT v.options, v.explanation
+                  FROM learn_items i
+                  JOIN learn_item_versions v ON v.tenant_id = i.tenant_id AND v.item_id = i.id
+                 WHERE i.tenant_id = :t AND i.course_id = :c
+                   AND v.version_no = (SELECT MAX(v2.version_no) FROM learn_item_versions v2 WHERE v2.tenant_id = i.tenant_id AND v2.item_id = i.id)';
+        $p = [':t' => $tenantId, ':c' => $courseId];
+        if ($status !== null) {
+            $sql .= ' AND i.status = :s';
+            $p[':s'] = $status;
+        }
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($p);
+        $out = ['questions' => 0, 'explain_nothing' => 0, 'choices' => 0, 'choices_without_reason' => 0];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $e = self::explained($r);
+            $out['questions']++;
+            $out['explain_nothing'] += $e['explains_nothing'] ? 1 : 0;
+            $out['choices'] += $e['choices'];
+            $out['choices_without_reason'] += $e['choices_without_reason'];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $r a version's options and explanation
+     *
+     * @return array{choices: int, choices_without_reason: int, explains_nothing: bool}
+     */
+    private static function explained(array $r): array
+    {
+        $said = static fn (mixed $t): bool => is_array($t) && array_filter($t, static fn (mixed $s): bool => is_string($s) && trim($s) !== '') !== [];
+        $options = json_decode((string) ($r['options'] ?? '[]'), true);
+        $options = is_array($options) ? $options : [];
+        $without = count(array_filter($options, static fn (mixed $o): bool => !is_array($o) || !$said($o['reason'] ?? null)));
+        $explanation = json_decode((string) ($r['explanation'] ?? 'null'), true);
+
+        return [
+            'choices' => count($options),
+            'choices_without_reason' => $without,
+            'explains_nothing' => !$said($explanation) && $without === count($options),
+        ];
     }
 
     /** @return array<string, mixed>|null */

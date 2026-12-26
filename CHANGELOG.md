@@ -6,6 +6,17 @@ uses tag-based releases (see the `v*` tags in the repository).
 
 ## [Unreleased]
 
+## [0.2.42] - 2026-12-25
+
+### Changed
+
+- **A document's file stays the same while it is in review and once it is approved.** What a reviewer opened is what gets approved and signed. Take the document back, or issue a new one, to change the file.
+- **An address an administrator typed is enough to sign in, and no more.** Another workspace's invitations and customer records wait until the person has shown they hold the address: with an emailed link or code, a password reset, or Whity ID. At that moment every earlier way into the account stops working, and a notice tells them to choose a new password if they want one. If the address was already shown before an administrator changed the sign-in, only what was added since that change ends, besides the password, the sessions and the phones. A workspace can no longer change how somebody signs in who is a customer of another workspace or already had an account.
+
+### Fixed
+
+- **A workspace's own sign-in provider covers that workspace's work.** Who owns, exports or deletes a workspace, and a phone's notifications, need a sign-in to Whity itself. A phone from before a password change stops getting notifications until the person signs in on it again.
+
 ## [0.2.41] - 2026-12-24
 
 ### Added

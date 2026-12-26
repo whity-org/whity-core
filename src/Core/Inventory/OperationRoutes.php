@@ -8,6 +8,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Document\RouteTemplate\RouteTemplateInstantiation;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\Routing\RouteQuorum;
 use Whity\Core\Document\Routing\RoutingRuleRegistry;
 use Whity\Core\Notification\NotificationDispatcher;
@@ -128,17 +129,22 @@ final class OperationRoutes implements OperationApprovals
             ]];
         }
 
-        $issued = $this->router->issueOnSubject(
-            $tenantId,
-            $actor,
-            $kind === 'purchase' ? OrderRouteSubject::PURCHASE_ORDER : OperationRouteSubject::typeFor($kind),
-            (int) $operation['id'],
-            null,
-            $title,
-            $steps,
-            $template !== null ? (int) $template['id'] : null,
-            $template !== null ? (string) $template['name'] : null,
-        );
+        try {
+            $issued = $this->router->issueOnSubject(
+                $tenantId,
+                $actor,
+                $kind === 'purchase' ? OrderRouteSubject::PURCHASE_ORDER : OperationRouteSubject::typeFor($kind),
+                (int) $operation['id'],
+                null,
+                $title,
+                $steps,
+                $template !== null ? (int) $template['id'] : null,
+                $template !== null ? (string) $template['name'] : null,
+            );
+        } catch (RoutingRejectedException $e) {
+            // Said to whoever sends it, who can then ask for somebody to be put there (WHIT-1373).
+            throw new InventoryRejectedException($e->clientMessage, 422, $e->nobodyAt === null ? [] : ['code' => 'nobody_at_step', 'step' => $e->nobodyAt]);
+        }
 
         return (int) $issued['route']['id'];
     }

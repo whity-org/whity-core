@@ -196,6 +196,8 @@ final class SettingsRegistryTest extends TestCase
              // WHIT-1535: how customers see prices.
              'accounting.customer_prices',
              'accounting.bill_route_template_id',
+             // WHIT-1988: asking for the name before a loyalty reward.
+             'loyalty.redeem_check',
              'feed.enabled',
              // WHIT-1416: the customer area.
              'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar', 'splash.show_new', 'splash.show_tips', 'splash.show_offers', 'private_chats.outside_contact', 'private_chats.invitations_per_day', 'private_chats.emails_per_day',
@@ -600,8 +602,8 @@ final class SettingsRegistryTest extends TestCase
         // 211 since WHIT-1812: easy_mode.start and easy_mode.ask.
         // 214 since WHIT-1804: the three splash.show_* switches.
         // 215 since WHIT-1874: documents.waiting_email.
-        // 219 since WHIT-1662: the four learning.* settings.
-        self::assertCount(219, $describe);
+        // 220 since WHIT-1662: the four learning.* settings, after loyalty.redeem_check (WHIT-1988).
+        self::assertCount(220, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

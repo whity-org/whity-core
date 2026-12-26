@@ -817,6 +817,39 @@ final class CustomerAreaApiHandler
         });
     }
 
+    /**
+     * New codes for all the customer's own cards here (WHIT-1988): the old ones
+     * stop at once, and what they have stays. Then the page with the new ones.
+     *
+     * @param array<string, string> $params
+     */
+    public function newLoyaltyCode(Request $request, array $params): Response
+    {
+        return $this->write($request, $params, function (array $ws, array $me): Response {
+            $contacts = $this->records->contactIds($ws['id'], $me['profile_id']);
+            $collects = array_filter($contacts, fn (int $id): bool => $this->loyalty !== null && $this->loyalty->idsForContact($ws['id'], $id) !== []);
+            if ($this->loyalty === null || $collects === []) {
+                return Response::error('You have no loyalty card here yet.', 409, ['code' => 'no_card']);
+            }
+            $limited = RateLimits::loyaltyNewCodePerPerson()->hit($this->store, 'loyalty-new-code:' . $ws['id'] . ':p' . $me['profile_id']);
+            if ($limited !== null) {
+                return $limited;
+            }
+            foreach ($this->loyalty->newCodes($ws['id'], $contacts) as $accountId) {
+                // Never the code itself: whoever reads the log could show it at the counter.
+                $this->audit?->record('loyalty.code.renewed', [
+                    'tenant_id' => $ws['id'],
+                    'actor_user_id' => $me['profile_id'],
+                    'target_type' => 'loyalty_account',
+                    'target_id' => $accountId,
+                    'metadata' => ['name' => self::nameOf($me)],
+                ]);
+            }
+
+            return $this->loyaltyPage($ws['id'], $me['profile_id']);
+        });
+    }
+
     private function loyaltyPage(int $tenantId, int $profileId): Response
     {
         return Response::json(['data' => ['wallets' => $this->wallets?->wallets($tenantId) ?? [], 'programs' => array_map(function (array $card) use ($tenantId): array {

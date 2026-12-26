@@ -38,9 +38,23 @@ final class CustomerContactsRealEngineTest extends TestCase
         self::assertNotNull($first);
         self::assertSame($first, $this->contacts->forCustomer(1, 'I. Mansour', 'ibrahim@example.com', ''), 'email, any case');
 
-        $this->pdo->exec("UPDATE contacts SET mobile = '+962790000013' WHERE id = {$first}");
+        $this->pdo->exec("UPDATE contacts SET mobile = '+962790000013', created_by_profile_id = 13 WHERE id = {$first}");
         self::assertSame($first, $this->contacts->forCustomer(1, 'Ibrahim', '', '+962 79 000 0013'), 'mobile, however it is written');
         self::assertSame(1, (int) $this->q('SELECT COUNT(*) FROM contacts')->fetchColumn());
+    }
+
+    /** WHIT-2009: a stranger books with their own email and Ibrahim's number, before he is a customer. */
+    public function testANumberTypedByAStrangerDoesNotBringThemTheOwnersInvoices(): void
+    {
+        $stranger = $this->contacts->forCustomer(1, 'Somebody', 'somebody@example.com', '+962 79 000 0013');
+        $ibrahim  = $this->contacts->forCustomer(1, 'Ibrahim Mansour', 'ibrahim@example.com', '+962 79 000 0013');
+        self::assertNotNull($ibrahim);
+        self::assertNotSame($stranger, $ibrahim, 'another email address is another person');
+
+        $byPhone = $this->contacts->forCustomer(1, 'Ibrahim Mansour', '', '+962 79 000 0013');
+        self::assertNotNull($byPhone);
+        self::assertNotContains($byPhone, [$stranger, $ibrahim], 'nobody on the team entered that number');
+        self::assertSame($byPhone, $this->contacts->forCustomer(1, 'Ibrahim', '', '+962 79 000 0013'), 'and by phone alone he stays one contact');
     }
 
     public function testANameAloneMatchesNobodyAndAnotherWorkspaceHasItsOwn(): void
