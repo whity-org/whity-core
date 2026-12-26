@@ -1389,7 +1389,7 @@ final class PluginStoreLifecycleRealEngineTest extends TestCase
         self::assertSame(1, $this->tableRows());
     }
 
-    /** @return array{purged: list<string>, failed: list<string>} */
+    /** @return array{purged: list<string>, failed: list<string>, reasons: array<string, string>, removed: array<string, mixed>} */
     private function purge(?\Psr\Log\LoggerInterface $log = null): array
     {
         return (new PurgeRemovedPluginsJob($this->pdo, fn (): PluginLoader => $this->loader, new AuditLogger($this->pdo), $log ?? new \Psr\Log\NullLogger()))
