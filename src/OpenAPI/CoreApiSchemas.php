@@ -26587,6 +26587,7 @@ final class CoreApiSchemas
                 'mayTurnOn' => self::bool() + ['description' => 'Free, included in the plan or an add-on, free for every workspace, or in a trial'],
                 'onboarding' => self::bool() + ['description' => 'It has a guided setup at /admin/setup/{plugin}'],
                 'dependsOn' => ['type' => 'array', 'items' => self::str(), 'description' => 'Plugins turned on with it in this workspace'],
+                'reads' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['calendars', 'documents']], 'description' => 'What of people\'s own it can read: calendars of people who switch it on, finished documents of people who switch it on, only those each may see'],
                 'seats' => [
                     'type' => 'object',
                     'nullable' => true,

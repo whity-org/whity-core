@@ -249,7 +249,7 @@ final class SdkPackageContractTest extends TestCase
         $this->assertSame(
             '1.281.0',
             \Whity\Sdk\Sdk::VERSION,
-            'SDK 1.258: a role\'s name per language (WHIT-1758). What each minor added is in sdk/CHANGELOG.md; add a new minor\'s entry there.'
+            'What each minor added is in sdk/CHANGELOG.md; add a new minor\'s entry there.'
         );
 
         $changelog = (string) file_get_contents(self::SDK_DIR . '/CHANGELOG.md');

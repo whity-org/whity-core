@@ -510,7 +510,7 @@ Conditions are equals, `null` (IS NULL) or a list (IN). For joins, ranges and
 aggregates write your own SQL as before, with its own `tenant_id` predicate.
 
 A plugin that doesn't implement the interface keeps every service until 2.0,
-which makes the declaration required. It is least privilege inside the host,
+which makes the declaration required. People's calendars (1.284) and documents (1.285) need it today. It is least privilege inside the host,
 not a sandbox: plugin PHP runs in the host's process, and store review is what
 checks a plugin keeps to its declaration.
 
@@ -2220,10 +2220,30 @@ to take payments in general, write a gateway ([Payments](Payments.md), SDK 1.193
 and return `BusyInterval`s in UTC. Core asks when it lists free times and again
 inside the person's lock before saving a booking, so answer from a cache. A
 throw is read as "not busy" and logged; an answer slower than 1.5 seconds is
-logged. Keep outside events on a person's calendar with
-`\Whity\app(\Whity\Sdk\Calendar\CalendarEvents::class)->upsertExternal(...)`
-keyed by your own reference, and write outwards from `Events::BOOKING_*` and
-`Events::CALENDAR_EVENT_*` (ids only).
+logged.
+
+**Keep a calendar in step with an outside one (SDK 1.284).** Use
+`$ctx->calendar()`; every call names the person and acts for that person alone.
+Call `switchOn($request)` when they connect: only the person themself can, and
+until then their calendar reads as empty. Declare `calendar` in `getServices()`,
+also when you declare nothing else yet: the page that turns the plugin on says it. Call `switchOff()` when they leave.
+Bookings come as a service and a time, without the customer.
+`keepOutside($profileId, new OutsideEvent(...))` keeps an outside event keyed by
+your own reference and answers whether anything changed. `Events::BOOKING_*` and
+`Events::CALENDAR_EVENT_*` (ids only) say when something changed here: read it
+with `find()` or `between()` and write it out. Keep each item's `version`, so
+your own writes don't come back as changes. When the person changed their own
+event outside, `changeOwn()` and `cancelOwn()` do it here as that person; they
+throw `CalendarRefused` with `CHANGED` if it changed here too, and
+`NOT_CHANGEABLE` for a booking or a meeting.
+
+`$ctx->documentFiles()` (SDK 1.285) works the same way for finished documents:
+declare `documentFiles`, call `switchOn($request)` when the person connects and
+`switchOff()` when they leave. Until they switch it on themselves, `list()` is
+empty and `find()` and `pdf()` give null, whoever you name, an administrator
+too. After that you get only the documents that person may see, asked again at
+every call. The activity log names your plugin as the one who read, for that
+person.
 
 ## Step 12h — Keep your customers or suppliers as core contacts (SDK 1.119)
 

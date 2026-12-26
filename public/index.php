@@ -6491,6 +6491,15 @@ $calendarPlugins->setDeposits($bookingDeposits);
 \Whity\register_service(\Whity\Core\Payments\PaymentIntents::class, $paymentIntents); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Payments\GatewayNotifications::class, new \Whity\Core\Payments\HostGatewayNotifications($paymentIntents));
 \Whity\register_service(\Whity\Sdk\Calendar\CalendarEvents::class, new \Whity\Core\Calendar\HostCalendarEvents($calendarBookingService, $calendarRepository));
+$outsideSyncs = new \Whity\Core\Calendar\OutsideSyncs($db->getPdo(), $auditLogger);
+// A plugin turned off in a workspace takes its outside events off the calendar there, until it is on again.
+$pluginLoader->onWorkspaceSwitch(static function (string $plugin, int $tenantId) use ($outsideSyncs, $pluginLoader): void {
+    $outsideSyncs->settle($pluginLoader->pluginIsOn(...), $tenantId);
+});
+// SDK 1.284: a sync plugin keeps one person's calendar in step with an outside one ($ctx->calendar()).
+\Whity\register_service(\Whity\Core\Calendar\PersonCalendars::class, new \Whity\Core\Calendar\PersonCalendars($db->getPdo(), $calendarBookingService, $calendarBookingRepository, $calendarRepository, $roleChecker, $outsideSyncs)); // @phpstan-ignore-line
+// SDK 1.285: a plugin reads the documents a person may see ($ctx->documentFiles()).
+\Whity\register_service(\Whity\Core\Document\PersonDocuments::class, new \Whity\Core\Document\PersonDocuments($documentRepository, $documentArtifactRepository, $documentArtifactStore, $documentVisibilityPolicy, $roleChecker, new \Whity\Core\Document\DocumentReaders($db->getPdo(), $auditLogger), $auditLogger, static fn (string $pluginName): string => $pluginLoader->getDisplayNames()[$pluginName]['en'] ?? $pluginName)); // @phpstan-ignore-line
 // SDK 1.120 (WHIT-1210): a leave plugin puts time off on core's calendar and
 // reads who is away and who stands in for them.
 \Whity\register_service(\Whity\Sdk\Calendar\TimeOff::class, new \Whity\Core\Calendar\HostTimeOff($calendarBookingService, $calendarRepository, $roleChecker));

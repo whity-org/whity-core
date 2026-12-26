@@ -102,7 +102,7 @@ final class ScheduleRunCommand implements CliCommand
             $this->chatInvitesWaiting ??= static fn (): bool => \Whity\Core\Chat\Invites\ChatListInviteSending::anyWaiting($pdo);
             $this->pluginRecords ??= new \Whity\Core\Plugin\PluginRecords($pdo);
             $schedules ??= new ScheduledJobRepository($pdo);
-            $syncPluginSchedules ??= $this->pluginScheduleSync($schedules, new \Whity\Core\Plugin\PluginTopologyEpoch($pdo));
+            $syncPluginSchedules ??= $this->pluginScheduleSync($schedules, new \Whity\Core\Plugin\PluginTopologyEpoch($pdo), $pdo);
             $queue ??= new QueueService(new JobRepository($pdo));
             $store ??= new DatabaseSharedStore($pdo);
             $jobs ??= new JobRepository($pdo);
@@ -623,11 +623,13 @@ final class ScheduleRunCommand implements CliCommand
     /**
      * @return \Closure(): void
      */
-    private function pluginScheduleSync(ScheduledJobRepository $schedules, \Whity\Core\Plugin\PluginTopologyEpoch $epoch): \Closure
+    private function pluginScheduleSync(ScheduledJobRepository $schedules, \Whity\Core\Plugin\PluginTopologyEpoch $epoch, \PDO $pdo): \Closure
     {
         $loader = null;
+        $activation = new \Whity\Core\Plugin\Workspace\CodePluginActivation($pdo);
+        $outsideSyncs = new \Whity\Core\Calendar\OutsideSyncs($pdo);
 
-        return function () use (&$loader, $schedules, $epoch): void {
+        return function () use (&$loader, $schedules, $epoch, $activation, $outsideSyncs): void {
             if ($loader === null) {
                 $loadedAt = $epoch->current();
                 $loader = \Whity\Core\Queue\PluginJobs::register(new \Whity\Core\Queue\JobRegistry(), null, $this->logger);
@@ -639,6 +641,11 @@ final class ScheduleRunCommand implements CliCommand
             }
             if ($loader !== null) {
                 (new \Whity\Core\Scheduler\PluginSchedules($schedules, $this->logger))->sync($loader->collectSchedules());
+                // WHIT-2075: a plugin that was disabled, removed or turned off takes its
+                // outside events off people's calendars, and brings them back with it.
+                $activation->resetRequest();
+                $loader->setWorkspaceActivation($activation);
+                $outsideSyncs->settle($loader->pluginIsOn(...));
             }
         };
     }

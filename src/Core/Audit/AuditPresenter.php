@@ -261,13 +261,18 @@ final class AuditPresenter
         // WHIT-1592: a plugin acting as itself. Its service account carries the
         // plugin's name, so the row reads "Foodics", never as a person.
         if (($row['actor_kind'] ?? null) === Actor::PLUGIN) {
-            $name = isset($row['actor_user_id']) ? ($names[(int) $row['actor_user_id']] ?? '') : '';
+            $name = isset($row['actor_user_id'])
+                ? ($names[(int) $row['actor_user_id']] ?? '')
+                : (string) ($metadata[AuditOrigin::PLUGIN_NAME_METADATA_KEY] ?? '');
+            $name = $name !== '' ? $name : $this->label('audit.actor.plugin', 'A plugin');
+            // SDK 1.285: what it did for a person reads "Google Drive for Sami", never as Sami.
+            $person = $names[(int) ($row['on_behalf_of_profile_id'] ?? 0)] ?? '';
 
             return [
                 'kind' => Actor::PLUGIN,
-                'name' => $name !== '' ? $name : $this->label('audit.actor.plugin', 'A plugin'),
+                'name' => $person === '' ? $name : strtr($this->label('audit.actor.agentFor', '{agent} for {person}'), ['{agent}' => $name, '{person}' => $person]),
                 'agent' => null,
-                'forPerson' => null,
+                'forPerson' => $person === '' ? null : $person,
             ];
         }
 

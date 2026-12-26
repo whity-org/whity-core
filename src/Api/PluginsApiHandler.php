@@ -785,6 +785,7 @@ class PluginsApiHandler
                 ], 409);
             }
 
+            \Whity\Core\Plugin\PersonalSwitches::forget($this->pdo, $identifier);
             // Remove exactly the target the gate matched.
             $this->removePath($target);
             $warning = $this->endCoreAccess($identifier);

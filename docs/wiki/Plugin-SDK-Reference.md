@@ -25,6 +25,8 @@ $ctx->settings()->get('sync_interval');
 $ctx->secrets()->set('api_key', $key);       // Secrets\WorkspaceSecrets: no workspace argument
 $ctx->files()->put('exports/march.csv', $csv, 'text/csv');
 $ctx->documents()->issue($request);
+$ctx->documentFiles()->switchOn($request);                          // 1.285: only the person themself, signed in; switchOff($profileId) ends it
+$ctx->documentFiles()->pdf($profileId, $documentId);                // 1.285: Documents\DocumentFiles, read what that person may see
 $ctx->notify()->toRole('order.shipped', $roleId, $notice);
 $ctx->jobs()->enqueue('catalog.sync');
 $ctx->audit()->record('order.refunded', 'order', $orderId);
@@ -40,6 +42,8 @@ $ctx->contacts()->findByField('northwind.supplier_code', 'DK-0042');   // 1.161:
 $ctx->timeOff()->byExternalRef('northwind.leave:123');                 // 1.161: Calendar\WorkspaceTimeOff
 $ctx->away()->at($profileId, $nowUtc);                              // 1.161: Delegation\WorkspaceAway
 $ctx->bookings()->confirmPaid($bookingId, $paymentRef);             // 1.161: Calendar\WorkspaceBookings
+$ctx->calendar()->switchOn($request);                               // 1.284: only the person themself, signed in; switchOff($profileId) ends it
+$ctx->calendar()->between($profileId, $from, $to);                  // 1.284: Calendar\WorkspaceCalendar, one person's calendar for a sync plugin
 $ctx->liveUpdates()->changed('results', $examId);                   // 1.223: Live\LiveUpdates, open screens refetch
 $ctx->workspaceId();                          // null outside a workspace
 ```

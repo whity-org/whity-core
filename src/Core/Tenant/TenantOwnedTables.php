@@ -158,6 +158,7 @@ final class TenantOwnedTables
         'calendar_plan_steps' => '372_create_calendar_plans.php',
         'calendar_plan_templates' => '372_create_calendar_plans.php',
         // Design 3.5: each person's own calendar view choices (CV.2, CV.4).
+        'calendar_outside_syncs' => '504_create_calendar_outside_syncs.php',
         'calendar_view_preferences' => '278_create_calendar_view_preferences.php',
         'calendar_event_people' => '284_extend_calendar_events.php',
         // Shared calendars (WHIT-1565, design section 49). Every query binds tenant_id.
@@ -365,6 +366,7 @@ final class TenantOwnedTables
         'plugin_core_grants' => '325_create_plugin_core_grants.php',
         // WHIT-1592: who a plugin's jobs act as, per workspace and plugin role.
         'plugin_actors' => '433_create_plugin_actors.php',
+        'plugin_document_readers' => '513_create_plugin_document_readers.php',
         // WHIT-838: a plugin's secrets, per workspace (migration 187).
         'plugin_secrets' => '187_create_plugin_secrets.php',
 
