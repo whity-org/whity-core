@@ -30,7 +30,7 @@ jest.mock('@/lib/calendar/api', () => ({ ...jest.requireActual('@/lib/calendar/a
 const mockPost = jest.fn();
 let mockConversation: unknown;
 jest.mock('@/lib/api/client', () => ({
-  api: { GET: async (path: string) => ({ response: { ok: true }, data: path === '/api/v1/me/waiting' ? { data: [], counts: { total: 0 }, unavailable: [] } : { data: mockConversation } }), POST: (...args: unknown[]) => mockPost(...args) },
+  api: { GET: async (path: string) => ({ response: { ok: true }, data: path === '/api/v1/me/waiting' ? { data: [], counts: { total: 0 }, unavailable: [] } : { data: path === '/api/v1/me/reviews' ? [] : mockConversation } }), POST: (...args: unknown[]) => mockPost(...args) },
   apiFetch: jest.fn(),
 }));
 

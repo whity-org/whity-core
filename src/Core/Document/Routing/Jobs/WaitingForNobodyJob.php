@@ -8,6 +8,7 @@ use PDO;
 use Throwable;
 use Whity\Core\Document\Routing\NobodyAtStepNotice;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
+use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Store\SharedStoreInterface;
 use Whity\Sdk\JobInterface;
@@ -62,7 +63,52 @@ final class WaitingForNobodyJob implements JobInterface
             $rows = array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
             $told += $this->tell($rows);
             if (count($rows) < $this->page) {
-                return ['told' => $told];
+                return ['told' => $told + $this->certificates()];
+            }
+        }
+    }
+
+    /**
+     * An approved form whose certificate nobody has said is signed, when whoever approved it
+     * has left: no list has it any more, and the applicant hears nothing until somebody
+     * finishes it (WHIT-2103).
+     */
+    private function certificates(): int
+    {
+        // A platform job over every workspace, like the one above
+        $stmt = $this->db->prepare(
+            "SELECT c.tenant_id, c.route_id, e.id AS created_by_event_id, dr.subject_id, dr.title
+               FROM route_certificates c
+               JOIN document_routes dr ON dr.id = c.route_id AND dr.tenant_id = c.tenant_id
+               JOIN document_route_events e ON e.route_id = c.route_id AND e.tenant_id = c.tenant_id
+                AND e.id = (SELECT MAX(v.id) FROM document_route_events v WHERE v.route_id = c.route_id AND v.tenant_id = c.tenant_id AND v.verdict IS NOT NULL)
+               JOIN form_submissions fs ON fs.id = dr.subject_id AND fs.tenant_id = c.tenant_id
+              WHERE c.told_at IS NULL AND e.verdict = :approved AND dr.subject_type = 'form_submission'
+                AND dr.superseded_by_route_id IS NULL AND fs.withdrawn_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM document_route_recipients r
+                                 WHERE r.route_id = c.route_id AND r.tenant_id = c.tenant_id AND r.closed_by_event_id IS NULL)
+                AND NOT EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
+                                 WHERE m.tenant_id = c.tenant_id AND m.profile_id = e.actor_profile_id AND m.status = 'active')
+              ORDER BY c.route_id LIMIT :page OFFSET :skip"
+        );
+        $told = 0;
+        for ($skip = 0; ; $skip += $this->page) {
+            $stmt->bindValue(':approved', RouteVerdict::APPROVED);
+            $stmt->bindValue(':page', $this->page, PDO::PARAM_INT);
+            $stmt->bindValue(':skip', $skip, PDO::PARAM_INT);
+            $stmt->execute();
+            $rows = array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+            foreach ($rows as $row) {
+                try {
+                    if ($this->store->increment("certificate-for-nobody:{$row['tenant_id']}:{$row['route_id']}:{$row['created_by_event_id']}", self::WEEK) === 1) {
+                        $told += $this->notice->certificate((int) $row['tenant_id'], (int) $row['subject_id'], (string) $row['title']);
+                    }
+                } catch (Throwable $e) {
+                    ScrubbedErrorLog::failure('[routing] telling administrators that a certificate has nobody failed', $e);
+                }
+            }
+            if (count($rows) < $this->page) {
+                return $told;
             }
         }
     }

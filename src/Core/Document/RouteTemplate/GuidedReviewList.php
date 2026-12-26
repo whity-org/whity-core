@@ -60,12 +60,11 @@ final class GuidedReviewList
     public function forPerson(int $tenantId, int $profileId): array
     {
         // Somebody away's items wait here too, but not at a step that leaves this person out.
-        $rows = array_values(array_filter(
-            $this->held($tenantId, [$profileId, ...$this->recipients->coveredBy($tenantId, $profileId)]),
-            fn (array $row): bool => (int) $row['profile_id'] === $profileId || !$this->recipients->leavesOut($tenantId, (int) $row['step_id'], $profileId),
-        ));
+        $people = [$profileId, ...$this->recipients->coveredBy($tenantId, $profileId)];
+        $theirs = fn (array $row): bool => (int) $row['profile_id'] === $profileId || !$this->recipients->leavesOut($tenantId, (int) $row['step_id'], $profileId);
+        $rows = array_values(array_filter($this->held($tenantId, $people), $theirs));
         $requests = $this->requests($tenantId, $profileId);
-        $certificates = $this->certificates($tenantId, $profileId);
+        $certificates = array_values(array_filter($this->certificates($tenantId, $people), $theirs));
         if ($rows === [] && $requests === [] && $certificates === []) {
             return [];
         }
@@ -202,13 +201,15 @@ final class GuidedReviewList
     }
 
     /**
-     * What this person approved and has not said is signed. Whether the easy
+     * What these people approved and nobody has said is signed. Whether the easy
      * pages are still on or not: nobody else would tell the applicant.
      *
+     * @param non-empty-list<int> $profileIds the reader, and whoever they stand in for
      * @return list<array<string, mixed>>
      */
-    private function certificates(int $tenantId, int $profileId): array
+    private function certificates(int $tenantId, array $profileIds): array
     {
+        $marks = implode(', ', array_fill(0, count($profileIds), '?'));
         $stmt = $this->db->prepare(
             "SELECT c.route_id, e.step_id, e.actor_profile_id AS profile_id, e.occurred_at AS created_at, e.occurred_at AS approved_at, NULL AS actor_profile_id,
                     dr.subject_id, fs.data, fs.submitted_by_profile_id, fs.submitted_at, fs.reference, f.id AS form_id, f.name AS form_name
@@ -218,12 +219,12 @@ final class GuidedReviewList
                 AND e.id = (SELECT MAX(v.id) FROM document_route_events v WHERE v.route_id = c.route_id AND v.tenant_id = c.tenant_id AND v.verdict IS NOT NULL)
                JOIN form_submissions fs ON fs.id = dr.subject_id AND fs.tenant_id = c.tenant_id
                JOIN forms f ON f.id = fs.form_id AND f.tenant_id = c.tenant_id
-              WHERE c.tenant_id = ? AND c.told_at IS NULL AND e.verdict = ? AND e.actor_profile_id = ?
+              WHERE c.tenant_id = ? AND c.told_at IS NULL AND e.verdict = ? AND e.actor_profile_id IN ({$marks})
                 AND dr.subject_type = ? AND dr.superseded_by_route_id IS NULL AND fs.withdrawn_at IS NULL
                 AND NOT EXISTS (SELECT 1 FROM document_route_recipients r WHERE r.route_id = c.route_id AND r.tenant_id = c.tenant_id AND r.closed_by_event_id IS NULL)
               ORDER BY c.route_id ASC LIMIT " . self::MOST
         );
-        $stmt->execute([$tenantId, RouteVerdict::APPROVED, $profileId, FormSubmissionRouteSubject::TYPE]);
+        $stmt->execute([$tenantId, RouteVerdict::APPROVED, ...$profileIds, FormSubmissionRouteSubject::TYPE]);
 
         return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
     }
