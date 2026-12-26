@@ -529,7 +529,7 @@ class Database
 
     private function loseTransaction(): void
     {
-        error_log('[Database] Connection lost inside a transaction: nothing more runs until the request or job ends');
+        \Whity\Core\Log\ScrubbedErrorLog::write('[Database] Connection lost inside a transaction: nothing more runs until the request or job ends');
         $this->disconnect();
         $this->transactionLost = true;
     }

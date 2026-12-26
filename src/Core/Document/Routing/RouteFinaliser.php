@@ -196,7 +196,7 @@ final class RouteFinaliser implements RouteFinaliseService
             } catch (Throwable $e) {
                 // The connection is gone, and the lock with it; or a caller's transaction
                 // failed, and the lock ends with this request.
-                error_log('[RouteFinaliser] letting go of route ' . $routeId . ' failed: ' . $e->getMessage());
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[RouteFinaliser] letting go of route ' . $routeId . ' failed', $e);
             }
         }
     }

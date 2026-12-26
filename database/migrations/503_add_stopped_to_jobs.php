@@ -47,7 +47,8 @@ final class AddStoppedToJobs
         $pdo = $db->getPdo();
         if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
             $db->exec('ALTER TABLE jobs DROP CONSTRAINT IF EXISTS jobs_status_check');
-            $db->exec("ALTER TABLE jobs ADD CONSTRAINT jobs_status_check CHECK (status IN ({$to}))");
+            $db->exec("ALTER TABLE jobs ADD CONSTRAINT jobs_status_check CHECK (status IN ({$to})) NOT VALID");
+            $db->exec('ALTER TABLE jobs VALIDATE CONSTRAINT jobs_status_check');
 
             return;
         }
@@ -62,7 +63,7 @@ final class AddStoppedToJobs
         $pdo->exec('ALTER TABLE jobs RENAME TO jobs_before503');
         $pdo->exec($table);
         $pdo->exec('INSERT INTO jobs SELECT * FROM jobs_before503');
-        $pdo->exec('DROP TABLE jobs_before503');
+        $pdo->exec('DROP TABLE IF EXISTS jobs_before503');
         foreach ($all as $index) {
             $pdo->exec((string) $index);
         }
