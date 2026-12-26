@@ -72246,6 +72246,169 @@
                 }
             }
         },
+        "/api/v1/documents/{id}/print": {
+            "post": {
+                "operationId": "post_api_v1_documents_id_print",
+                "summary": "Print a finished document",
+                "tags": [
+                    "printing"
+                ],
+                "description": "Its current PDF goes to the computer as pictures of its pages. Needs `documents:read` too.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PrintDocumentRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The job this key already made",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PrintJob"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The job",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PrintJob"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Printing or the printer is off, its line is full, or there is no PDF yet",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "This printer can't print it, or too many copies",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The print service isn't answering, or needs an update",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/documents/{id}/qr": {
             "delete": {
                 "operationId": "delete_api_v1_documents_id_qr",
@@ -155800,7 +155963,7 @@
                     "200": {
                         "description": "The document",
                         "content": {
-                            "application/pdf": {
+                            "application/vnd.whity.pages": {
                                 "schema": {
                                     "type": "string",
                                     "format": "binary"
@@ -236298,6 +236461,29 @@
                     "last_seen_at",
                     "created_at",
                     "printers"
+                ]
+            },
+            "PrintDocumentRequest": {
+                "type": "object",
+                "properties": {
+                    "printer_id": {
+                        "type": "integer"
+                    },
+                    "copies": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 1
+                    },
+                    "key": {
+                        "type": "string",
+                        "minLength": 8,
+                        "maxLength": 100,
+                        "description": "A new one for each print, such as a UUID. The same one again finds the same job."
+                    }
+                },
+                "required": [
+                    "printer_id",
+                    "key"
                 ]
             },
             "PrintJob": {

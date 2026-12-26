@@ -19,6 +19,8 @@
  *   POST /render/flow   — a flowing document (a content tree) -> raw PDF
  *                         bytes, paginated in the browser (src/flow/).
  *   POST /render/labels — a label sheet (records or CSV rows) -> raw PDF bytes.
+ *   POST /render/images — a finished PDF -> pictures of its pages (WHIT-2155),
+ *                         for printers that can't read a PDF.
  *   GET  /auth-check    — 204 when the `X-Render-Secret` header is accepted,
  *                         401 when not (WHIT-1001). Renders nothing, so core
  *                         can check its secret without spending a render
@@ -47,6 +49,7 @@ const { readCallers } = require('./callers');
 const { RenderSlots } = require('./slots');
 const { renderFlowToPdf, renderHtmlToPdf } = require('./flow/render');
 const { validateLabelsPayload, buildLabelsHtml } = require('./flow/labels');
+const { renderPdfToImages, readOptions, ImagesRefused, CONTENT_TYPE: IMAGES_TYPE } = require('./images');
 const { validateFlowPayload } = require('./flow/document');
 const { readRecordedBrowser, versionFromUserAgent, versionsAgree } = require('./browser-info');
 const {
@@ -283,6 +286,9 @@ app.get('/health', (_req, res) => {
   res.status(200).json({
     status: 'ok',
     ...BUILD_INFO,
+    // Which additions this image has, so an app can ask before it counts on
+    // one (WHIT-2155). Not part of the render contract: no PDF depends on it.
+    features: ['images'],
     browser: browserReport(),
     capabilities: capabilityReport,
   });
@@ -320,6 +326,8 @@ function authenticate(req, res, next) {
 
 /** What every POST route goes through before its own handler. */
 const renderRoute = [authenticate, renderRateLimiter, express.json({ limit: '25mb' })];
+/** The same for the one that takes a PDF. */
+const pdfRoute = [authenticate, renderRateLimiter, express.raw({ type: 'application/pdf', limit: '25mb' })];
 
 /**
  * Run a render handler in one of the caller's slots, and give the slot back
@@ -452,6 +460,37 @@ app.post('/render/flow', renderRoute, inSlot(async (req, res, signal) => {
       return;
     }
     failRender(req, res, 'flow', err, signal);
+  }
+}));
+
+/**
+ * POST /render/images?dpi=203&trim=1: a finished PDF in, pictures of its pages
+ * out (src/images.js, WHIT-2155). Same auth, rate limiter and slots as the
+ * other routes. X-Render-Page-Count and X-Render-Width-Mm say what it was.
+ */
+app.post('/render/images', pdfRoute, inSlot(async (req, res, signal) => {
+  const options = readOptions(req.query);
+  if (options === null) {
+    res.status(422).json({ error: '"dpi" must be a whole number from 72 to 300, and "trim" 0 or 1' });
+    return;
+  }
+  if (!Buffer.isBuffer(req.body) || req.body.subarray(0, 5).toString('latin1') !== '%PDF-') {
+    res.status(422).json({ error: 'Send a PDF' });
+    return;
+  }
+  try {
+    const { file, pages, widthMm } = await renderPdfToImages(req.body, { ...options, signal });
+    res.status(200);
+    res.set('Content-Type', IMAGES_TYPE);
+    res.set('X-Render-Page-Count', String(pages));
+    res.set('X-Render-Width-Mm', String(Math.round(widthMm)));
+    res.send(file);
+  } catch (err) {
+    if (err instanceof ImagesRefused) {
+      res.status(422).json({ error: err.message });
+      return;
+    }
+    failRender(req, res, 'images', err, signal);
   }
 }));
 

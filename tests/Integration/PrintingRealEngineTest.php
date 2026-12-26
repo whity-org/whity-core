@@ -12,6 +12,11 @@ use Whity\Api\RunnerApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Identity\AssignableRole;
+use Whity\Core\Document\Render\PageImages;
+use Whity\Core\Document\Render\DocumentRenderRejectedException;
+use Whity\Core\Document\Render\PageImagesInterface;
+use Whity\Core\Document\Render\RenderServiceUnavailableException;
+use Whity\Core\Printing\PagesForPrinter;
 use Whity\Core\Printing\PrintAccess;
 use Whity\Core\Printing\PrintComputers;
 use Whity\Core\Printing\Printers;
@@ -57,6 +62,10 @@ final class PrintingRealEngineTest extends TestCase
     private PrintingApiHandler $people;
     private RunnerApiHandler $runner;
     private ?Response $paymentRefusal = null;
+    /** What the render service answers with: pictures, null (too old), or a failure. */
+    private PageImages|\Throwable|null $drawn = null;
+    /** @var list<array{0: string, 1: int, 2: bool}> */
+    private array $drawings = [];
     /** @var list<array{action: string, options: array<string, mixed>}> */
     private array $log = [];
     /** @var list<array{topics: list<string>, data: string}> */
@@ -102,6 +111,8 @@ final class PrintingRealEngineTest extends TestCase
             $store,
             $audit,
             $hub->toRunner(...),
+            new PagesForPrinter($this->images()),
+            fn (Request $r, array $params): string|Response => $params['id'] === '7' ? '%PDF of document 7' : Response::error('Document not found', 404),
         );
         $this->runner = new RunnerApiHandler(
             $this->computers,
@@ -194,7 +205,7 @@ final class PrintingRealEngineTest extends TestCase
         self::assertSame(1, $this->rows('print_jobs'));
         self::assertSame(422, $this->press($printer, 'short')->getStatusCode());
         // The same key for something else is a mistake, not a second print.
-        $made = $this->jobs->create(self::BAKERY, self::AMRO, $this->printers->find(self::BAKERY, $printer) ?? self::fail(), 'receipt', 'the-same-press', 1, ['type' => 'application/pdf', 'bytes' => '%PDF']);
+        $made = $this->jobs->create(self::BAKERY, self::AMRO, $this->printers->find(self::BAKERY, $printer) ?? self::fail(), 'receipt', 'the-same-press', 1, ['type' => PageImages::TYPE, 'bytes' => '%PDF']);
         self::assertSame('key_reused', $made);
     }
 
@@ -213,10 +224,10 @@ final class PrintingRealEngineTest extends TestCase
         self::assertSame(PrintAccess::NO_PERMISSION, $this->receipt(self::AHMAD, $printer, 'by-ahmad'));
         self::assertIsArray($this->receipt(self::AWSS, $printer, 'by-awss-1'));
         $row = $this->printers->find(self::BAKERY, $printer) ?? self::fail();
-        self::assertSame(PrintAccess::PLUGIN, $this->jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'by-plugin', 1, ['type' => 'application/pdf', 'bytes' => '%PDF'], 'acme-till'));
-        self::assertSame('too_many_copies', $this->jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'by-awss-2', 11, ['type' => 'application/pdf', 'bytes' => '%PDF']));
+        self::assertSame(PrintAccess::PLUGIN, $this->jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'by-plugin', 1, ['type' => PageImages::TYPE, 'bytes' => '%PDF'], 'acme-till'));
+        self::assertSame('too_many_copies', $this->jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'by-awss-2', 11, ['type' => PageImages::TYPE, 'bytes' => '%PDF']));
         self::assertSame('bad_document', $this->jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'by-awss-3', 1, ['type' => 'application/vnd.cups-raw', 'bytes' => 'x']));
-        self::assertSame('wrong_kind', $this->jobs->create(self::BAKERY, self::AWSS, $row, 'label', 'by-awss-4', 1, ['type' => 'application/pdf', 'bytes' => '%PDF']));
+        self::assertSame('wrong_kind', $this->jobs->create(self::BAKERY, self::AWSS, $row, 'label', 'by-awss-4', 1, ['type' => PageImages::TYPE, 'bytes' => '%PDF']));
     }
 
     public function testAnotherWorkspaceSeesAndReachesNothing(): void
@@ -363,7 +374,7 @@ final class PrintingRealEngineTest extends TestCase
         $jobs = new PrintJobs($this->pdo, $this->printers, new PrintAccess($this->roles, static function () use (&$looks): bool {
             return ++$looks % 2 === 1;
         }), clock: fn (): int => $this->now);
-        self::assertSame('printing_off', $jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'receipt-1', 1, ['type' => 'application/pdf', 'bytes' => '%PDF']));
+        self::assertSame('printing_off', $jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'receipt-1', 1, ['type' => PageImages::TYPE, 'bytes' => '%PDF']));
         self::assertSame(0, $this->documents());
 
         $job = $this->made($this->receipt(self::AWSS, $printer, 'receipt-2'));
@@ -385,7 +396,7 @@ final class PrintingRealEngineTest extends TestCase
 
         $this->ok($this->as(self::AMRO, 'savePrinter', ['kind' => 'receipt'], $id));
         $row = $this->printers->find(self::BAKERY, $printer) ?? self::fail('no such printer');
-        $many = $this->made($this->jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'receipt-2', 10, ['type' => 'application/pdf', 'bytes' => '%PDF']));
+        $many = $this->made($this->jobs->create(self::BAKERY, self::AWSS, $row, 'receipt', 'receipt-2', 10, ['type' => PageImages::TYPE, 'bytes' => '%PDF']));
         $this->ok($this->as(self::AMRO, 'savePrinter', ['max_copies' => 2], $id));
         self::assertNull($this->ok($this->computer($credential, 'next')));
         self::assertSame(['cancelled', 'printer_changed'], $this->state($many));
@@ -448,7 +459,7 @@ final class PrintingRealEngineTest extends TestCase
         $taken = $this->ok($this->computer($credential, 'next'));
         $document = $this->computer($credential, 'document', [], $params);
         self::assertSame("%PDF \x00\xFF", $document->getBody());
-        self::assertSame(['type' => 'application/pdf', 'sha256' => hash('sha256', $document->getBody())], $taken['document']);
+        self::assertSame(['type' => PageImages::TYPE, 'sha256' => hash('sha256', $document->getBody())], $taken['document']);
         $this->answered($credential, $job, 'sent');
         self::assertSame(404, $this->computer($credential, 'document', [], $params)->getStatusCode());
         self::assertSame(0, $this->documents());
@@ -483,6 +494,58 @@ final class PrintingRealEngineTest extends TestCase
         self::assertSame(204, $this->computer($credential, 'report', ['printers' => [['key' => $key, 'name' => $key, 'kind' => 'document']]])->getStatusCode());
         $row = array_values(array_filter($this->printers->all(self::BAKERY), static fn (array $p): bool => $p['missing_since'] === null))[0];
         self::assertSame([$key, 'طابعة  الاستقبال'], [$row['system_key'], $row['system_name']]);
+    }
+
+    public function testADocumentIsPrintedAsPicturesOfItsPages(): void
+    {
+        [$credential, $printer] = $this->ready();
+        $this->drawn = new PageImages('WPG1 receipt', 1, 80);
+        $print = fn (string $key, int $who = self::AWSS, array $more = [], string $document = '7'): Response
+            => $this->as($who, 'document', ['key' => $key, 'printer_id' => $printer] + $more, ['id' => $document]);
+        self::assertSame(403, $print('no-reading')->getStatusCode(), 'printing is not reading: documents:read is asked for too');
+        $this->pdo->exec("INSERT INTO role_permissions (role_id, permission_id) SELECT " . self::COUNTER . ", id FROM permissions WHERE name = 'documents:read'");
+        RoleChecker::clearCache();
+
+        $job = $this->ok($print('receipt-of-a-sale', more: ['copies' => 2]), 201);
+        self::assertSame(['receipt', 2, 'waiting'], [$job['kind'], $job['copies'], $job['state']]);
+        self::assertSame([['%PDF of document 7', 203, true]], $this->drawings);
+        self::assertSame($job['id'], $this->ok($print('receipt-of-a-sale', more: ['copies' => 2]))['id']);
+        self::assertCount(1, $this->drawings, 'a second press draws nothing');
+        $taken = $this->ok($this->computer($credential, 'next'));
+        self::assertSame(['type' => 'application/vnd.whity.pages', 'sha256' => hash('sha256', 'WPG1 receipt')], $taken['document']);
+        $this->answered($credential, $job['id'], 'sent');
+
+        self::assertSame(404, $print('not-theirs', document: '8')->getStatusCode());
+        self::assertSame(404, $this->as(self::AWSS, 'document', ['key' => 'no-printer', 'printer_id' => 999], ['id' => '7'])->getStatusCode());
+        self::assertSame(422, $print('short', more: ['copies' => 'two'])->getStatusCode());
+        self::assertSame('too_many_copies', $this->code($print('eleven-times', more: ['copies' => 11])));
+        self::assertSame(403, $print('by-ahmad', self::AHMAD)->getStatusCode());
+        self::assertCount(1, $this->drawings, 'nothing is drawn for a print that is refused');
+
+        foreach ([
+            [new PageImages('WPG1', 1, 210), 422, 'not_a_receipt'],
+            [new PageImages(str_repeat('x', PrintJobs::MAX_DOCUMENT_BYTES + 1), 1, 80), 422, 'too_long'],
+            [null, 503, 'renderer_outdated'],
+            [DocumentRenderRejectedException::because('x'), 422, 'bad_document'],
+            [new RenderServiceUnavailableException('x'), 503, 'renderer_away'],
+        ] as $i => [$drawn, $status, $code]) {
+            $this->drawn = $drawn;
+            $answer = $print('refused-' . $i);
+            self::assertSame([$status, $code], [$answer->getStatusCode(), $this->code($answer)]);
+        }
+        self::assertSame(1, $this->rows('print_jobs'));
+    }
+
+    public function testAnOfficePrinterGetsSharpPagesAndALongDocumentSmallerOnes(): void
+    {
+        $images = $this->images();
+        $printer = ['kind' => 'document'] + ($this->printers->find(self::BAKERY, $this->ready()[1]) ?? self::fail());
+        $this->drawn = new PageImages('WPG1', 1, 210);
+        self::assertSame(['type' => PageImages::TYPE, 'bytes' => 'WPG1'], (new PagesForPrinter($images))->make('%PDF', $printer));
+        $this->drawn = new PageImages(str_repeat('x', PrintJobs::MAX_DOCUMENT_BYTES + 1), 50, 210);
+        self::assertSame('too_long', (new PagesForPrinter($images))->make('%PDF', $printer));
+        self::assertSame([[300, false], [300, false], [200, false]], array_map(static fn (array $d): array => [$d[1], $d[2]], $this->drawings));
+        self::assertSame('wrong_kind', (new PagesForPrinter($images))->make('%PDF', ['kind' => 'label'] + $printer));
     }
 
     public function testAPersonTakesBackTheirOwnWaitingJob(): void
@@ -538,6 +601,18 @@ final class PrintingRealEngineTest extends TestCase
         self::assertFalse($this->ok($this->as(self::AWSS, 'mine'))[0]['online']);
     }
 
+    private function images(): PageImagesInterface
+    {
+        $images = $this->createStub(PageImagesInterface::class);
+        $images->method('pageImages')->willReturnCallback(function (string $pdf, int $dpi, bool $roll): ?PageImages {
+            $this->drawings[] = [$pdf, $dpi, $roll];
+
+            return $this->drawn instanceof \Throwable ? throw $this->drawn : $this->drawn;
+        });
+
+        return $images;
+    }
+
     // ── Steps ────────────────────────────────────────────────────────────
 
     /** @return array{0: string, 1: int, 2: int} the computer's credential, its printer (on for the counter), its id */
@@ -589,7 +664,7 @@ final class PrintingRealEngineTest extends TestCase
     {
         $row = $this->printers->find(self::BAKERY, $printer) ?? self::fail('no such printer');
 
-        return $this->jobs->create(self::BAKERY, $who, $row, 'receipt', $key, 1, ['type' => 'application/pdf', 'bytes' => "%PDF \x00\xFF"]);
+        return $this->jobs->create(self::BAKERY, $who, $row, 'receipt', $key, 1, ['type' => PageImages::TYPE, 'bytes' => "%PDF \x00\xFF"]);
     }
 
     /** @param array<string, mixed>|string $made */

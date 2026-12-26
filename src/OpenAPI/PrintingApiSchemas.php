@@ -69,6 +69,16 @@ final class PrintingApiSchemas
                 'summary' => 'List the printers you may use',
                 'responses' => [200 => self::json('The printers', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('Printer')]], ['data']))],
             ]),
+            self::person('POST', '/api/documents/{id:\d+}/print', self::PRINT, [
+                'summary' => 'Print a finished document',
+                'description' => 'Its current PDF goes to the computer as pictures of its pages. Needs `documents:read` too.',
+                'request' => 'PrintDocumentRequest',
+                'responses' => $made + $notFound + [
+                    409 => self::error('Printing or the printer is off, its line is full, or there is no PDF yet'),
+                    422 => self::error('This printer can\'t print it, or too many copies'),
+                    503 => self::error('The print service isn\'t answering, or needs an update'),
+                ],
+            ]),
             self::person('GET', '/api/printing/jobs/{id:\d+}', self::PRINT, [
                 'summary' => 'Show how one of your prints is going',
                 'description' => '`sent` means the computer passed it to the printer. Whity never says that the paper came out.',
@@ -113,7 +123,7 @@ final class PrintingApiSchemas
             ]),
             self::computer('GET', '/api/runner/jobs/{id:\d+}/document', [
                 'summary' => 'Fetch the document of a job this computer took',
-                'responses' => [200 => ['description' => 'The document', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]]] + $notFound,
+                'responses' => [200 => ['description' => 'The document', 'content' => ['application/vnd.whity.pages' => ['schema' => ['type' => 'string', 'format' => 'binary']]]]] + $notFound,
             ]),
             self::computer('POST', '/api/runner/jobs/{id:\d+}/result', [
                 'summary' => 'Say how a job went',
@@ -172,6 +182,10 @@ final class PrintingApiSchemas
             'PrintTestRequest' => self::object([
                 'key' => self::str() + ['minLength' => 8, 'maxLength' => 100, 'description' => 'A new one for each print, such as a UUID. The same one again finds the same job.'],
             ], ['key']),
+            'PrintDocumentRequest' => self::object([
+                'printer_id' => self::int(), 'copies' => self::int() + ['minimum' => 1, 'default' => 1],
+                'key' => self::str() + ['minLength' => 8, 'maxLength' => 100, 'description' => 'A new one for each print, such as a UUID. The same one again finds the same job.'],
+            ], ['printer_id', 'key']),
             'RunnerPairRequest' => self::object([
                 'workspace' => self::str(), 'code' => self::str(), 'name' => self::str(),
                 'platform' => ['type' => 'string', 'enum' => ['windows', 'linux']], 'version' => self::str(),

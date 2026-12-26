@@ -14,6 +14,14 @@ Settings › Printers. It needs `printers:manage`, which roles that hold `settin
 4. **Set up each printer:** its name, what it prints, and the roles that may use it. A printer is off until it has a name and a role.
 5. **Print a test page.**
 
+## Print a document
+
+**Print** on a document lists the printers you may use and how many copies you want. It stays open to say how it went. **Use another printer…** opens your browser's own print window, and that is what Print does straight away for someone with no printer here.
+
+- An office printer prints any document. A receipt printer prints 80 mm receipts and refuses anything wider.
+- The computer gets pictures of the pages, never the PDF: a PDF can come from outside, and nothing on a shop's computer should have to open it.
+- It prints the PDF as it is stored. Nothing is made again.
+
 ## Who may print
 
 A person prints on a printer when all of these are true, and Whity checks them again when the computer asks for the job:
@@ -21,6 +29,8 @@ A person prints on a printer when all of these are true, and Whity checks them a
 - printing is on in the workspace;
 - the person's role holds `printers:print`;
 - the printer is on, and one of the person's roles is chosen for it.
+
+A document also needs `documents:read`, and must be one the person can open.
 
 ## What happens to a print
 
@@ -38,7 +48,7 @@ Every print, and every change to a computer or a printer, is in the audit log wi
 
 ## For a program that prints
 
-`GET /api/v1/printing/printers` lists the printers the signed-in person may use. The paths under `/api/v1/runner/` are for Whity Runner only: each computer has a credential of its own, which only it holds and which works nowhere else.
+`GET /api/v1/printing/printers` lists the printers the signed-in person may use, and `POST /api/v1/documents/{id}/print` prints a finished document on one. The paths under `/api/v1/runner/` are for Whity Runner only: each computer has a credential of its own, which only it holds and which works nowhere else.
 
 ## Limits
 
@@ -46,6 +56,6 @@ Every print, and every change to a computer or a printer, is in the audit log wi
 | --- | --- |
 | Computers in a workspace | 50 |
 | Prints waiting for one printer | 50 |
-| One document | 10 MB |
+| One document | 50 pages, 10 MB of pictures |
 | Copies in one go | 5 documents, 10 receipts, 100 labels; receipts and labels can be raised to 1,000 |
 | Wrong codes in 10 minutes | 10 from one address, 20 for one workspace |

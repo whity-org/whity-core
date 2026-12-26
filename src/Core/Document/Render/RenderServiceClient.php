@@ -27,7 +27,7 @@ use Whity\Core\CoreVersion;
  * the real reason is logged here (server-side only) via error_log, never
  * leaked to the client (WC-186).
  */
-final class RenderServiceClient implements RenderServiceClientInterface
+final class RenderServiceClient implements RenderServiceClientInterface, PageImagesInterface
 {
     /** Largest error body {@see clientErrorFrom()} will even parse. */
     private const MAX_ERROR_BODY_BYTES = 8192;
@@ -240,6 +240,50 @@ final class RenderServiceClient implements RenderServiceClientInterface
             0,
             self::headerInt($lines, 'x-render-labels-clipped'),
         );
+    }
+
+    /**
+     * Pictures of a PDF's pages (WHIT-2155): POST to `/render/images`. The service
+     * is asked first whether it can: one from before this has no such route,
+     * and goes on making PDFs as always.
+     */
+    public function pageImages(string $pdf, int $dpi, bool $roll): ?PageImages
+    {
+        if (!$this->isConfigured()) {
+            throw new RenderServiceUnavailableException('RenderServiceClient is not configured');
+        }
+        $base = rtrim($this->baseUrl, '/');
+        $health = ($this->httpGet)($base . '/health', [], self::PROBE_TIMEOUT_SECONDS);
+        if ($health === null || $health[0] !== 200) {
+            throw new RenderServiceUnavailableException('GET ' . $base . '/health did not answer 200');
+        }
+        $says = json_decode($health[1], true);
+        if (!is_array($says) || !is_array($says['features'] ?? null) || !in_array('images', $says['features'], true)) {
+            return null;
+        }
+
+        $http_response_header = [];
+        $raw = @file_get_contents($base . '/render/images?dpi=' . $dpi . '&trim=' . ($roll ? '1' : '0'), false, stream_context_create(['http' => [
+            'method'          => 'POST',
+            'header'          => "Content-Type: application/pdf\r\nX-Render-Secret: " . $this->sharedSecret . "\r\n",
+            'content'         => $pdf,
+            'timeout'         => $this->timeoutSeconds,
+            'ignore_errors'   => true,
+            'max_redirects'   => 0,
+            'follow_location' => 0,
+        ]]), 0, max(0, $this->maxBytes));
+        /** @var list<string> $lines */
+        $lines = $http_response_header;
+        $status = self::parseStatus($lines);
+        if ($status === 422) {
+            throw DocumentRenderRejectedException::because(self::clientErrorFrom((string) $raw) ?? 'The render service refused this PDF');
+        }
+        if ($status !== 200 || !is_string($raw) || !str_starts_with($raw, 'WPG1')) {
+            error_log('[RenderServiceClient] POST /render/images failed with HTTP ' . $status);
+            throw new RenderServiceUnavailableException('Render service returned HTTP ' . $status . ' for page images');
+        }
+
+        return new PageImages($raw, self::headerInt($lines, 'x-render-page-count'), self::headerInt($lines, 'x-render-width-mm'));
     }
 
     /**

@@ -7,6 +7,7 @@ namespace Whity\Core\Printing;
 use Closure;
 use PDO;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Document\Render\PageImages;
 
 /**
  * What waits to be printed and how it ended (WHIT-2155, whity-desktop ADR
@@ -47,7 +48,7 @@ final class PrintJobs
     public const ANSWER_SECONDS = 600;
     public const MAX_WAITING_PER_PRINTER = 50;
     public const MAX_DOCUMENT_BYTES = 10485760;
-    public const DOCUMENT_TYPES = ['application/pdf'];
+    public const DOCUMENT_TYPES = [PageImages::TYPE];
     private const KEEP_DAYS = 30;
 
     private const COLUMNS = 'j.id, j.tenant_id, j.computer_id, j.printer_id, j.profile_id, j.plugin, j.kind, j.copies, j.document_type, j.document_sha256,
@@ -82,10 +83,12 @@ final class PrintJobs
      * kept (30 days).
      *
      * @param Printer $printer
-     * @param array{type: string, bytes: string}|null $document what Whity made; null for a test page, which the computer draws
+     * @param array{type: string, bytes: string}|(Closure(): (array{type: string, bytes: string}|string))|null $document
+     *        what Whity made, or how to make it once nothing else is in the way (its refusal is this one's);
+     *        null for a test page, which the computer draws
      * @return array{job: Job, new: bool}|string the job, or why not
      */
-    public function create(int $tenantId, int $profileId, array $printer, string $kind, string $key, int $copies = 1, ?array $document = null, ?string $plugin = null): array|string
+    public function create(int $tenantId, int $profileId, array $printer, string $kind, string $key, int $copies = 1, array|Closure|null $document = null, ?string $plugin = null): array|string
     {
         $before = $this->byKey($tenantId, $profileId, $key);
         if ($before !== null) {
@@ -104,14 +107,20 @@ final class PrintJobs
         if (($document === null) !== ($kind === self::TEST)) {
             return 'bad_document';
         }
-        if ($document !== null && (!in_array($document['type'], self::DOCUMENT_TYPES, true) || $document['bytes'] === '' || strlen($document['bytes']) > self::MAX_DOCUMENT_BYTES)) {
-            return 'bad_document';
-        }
         $this->settle($tenantId);
         $waiting = $this->db->prepare("SELECT COUNT(*) FROM print_jobs WHERE tenant_id = :t AND printer_id = :p AND state = 'waiting'");
         $waiting->execute([':t' => $tenantId, ':p' => $printer['id']]);
         if ((int) $waiting->fetchColumn() >= self::MAX_WAITING_PER_PRINTER) {
             return 'line_full';
+        }
+        if ($document instanceof Closure) {
+            $document = $document();
+            if (is_string($document)) {
+                return $document;
+            }
+        }
+        if ($document !== null && (!in_array($document['type'], self::DOCUMENT_TYPES, true) || $document['bytes'] === '' || strlen($document['bytes']) > self::MAX_DOCUMENT_BYTES)) {
+            return 'bad_document';
         }
 
         $insert = $this->db->prepare(
