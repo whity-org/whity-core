@@ -10,6 +10,7 @@ use Throwable;
 use Whity\Core\Audience\ActiveMemberFilter;
 use Whity\Core\Document\Opinion\RouteOpinionRepository;
 use Whity\Core\Document\Numbering\DocumentNumbering;
+use Whity\Core\Document\Signing\CompanyStampRepository;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Ou\PrimaryMembershipOu;
 use Whity\Core\Settings\SettingsRegistry;
@@ -734,6 +735,9 @@ final class DocumentRouter
                 // `first answer decides` (and any quorum met before you): your
                 // item closed when someone else's answer settled the step.
                 throw RoutingRejectedException::alreadyDecided($decidedBy);
+            }
+            if ($this->recipients->wasMovedFrom($tenantId, $routeId, $actorId)) {
+                throw RoutingRejectedException::because('This was moved to somebody else, so nothing is needed from you.');
             }
             if ($this->recipients->wasTakenBackFrom($tenantId, $routeId, $actorId)) {
                 throw RoutingRejectedException::because(
@@ -1896,8 +1900,54 @@ final class DocumentRouter
         if ($asked === []) {
             throw RoutingRejectedException::because($stuck[0]['sent_back']
                 ? 'This can’t go to them. Choose somebody else in this workspace, who is not asked to decide on it.'
-                : 'This can’t go to them. Choose somebody else in this workspace, who did not send it and has not dealt with it before. You can’t give it to yourself.');
+                : self::NOT_THEM);
         }
+    }
+
+    private const NOT_THEM = 'This can’t go to them. Choose somebody else in this workspace, who did not send it, does not stand in for whoever sent it, and has not dealt with it before.';
+
+    /**
+     * An administrator moves what one person still has to somebody else
+     * (WHIT-2133). Only that person's place moves: what others answered stays,
+     * and as many answers are needed as before. The caller checks that they may.
+     *
+     * @param array<string, mixed> $route
+     *
+     * @throws RoutingRejectedException
+     */
+    public function handOver(int $tenantId, int $actorId, array $route, int $recipientId, int $profileId, string $reason): void
+    {
+        $reason = trim($reason);
+        if ($reason === '') {
+            throw RoutingRejectedException::because('Say why you are moving it. The reason stays on record.');
+        }
+        if (!$this->isMember($tenantId, $profileId)) {
+            throw RoutingRejectedException::because('Choose somebody who works in this workspace.');
+        }
+        $routeId = (int) $route['id'];
+        $done = $this->holdingRoute($tenantId, $route, function () use ($tenantId, $route, $routeId, $recipientId, $profileId, $actorId, $reason): array {
+            // Read with the route held: an answer given just now wins.
+            $current = $this->routes->findById($routeId, $tenantId);
+            $item = $this->recipients->findById($recipientId, $tenantId);
+            if ($current === null || ($current['superseded_by_route_id'] ?? null) !== null || $item === null
+                || (int) $item['route_id'] !== $routeId || $item['role'] !== RouteRecipientRepository::ROLE_STEP
+                || $item['closed_by_event_id'] !== null) {
+                throw RoutingRejectedException::because('This was answered or moved just now, so nothing was changed.');
+            }
+            $stepId = (int) $item['step_id'];
+            if (!$this->mayBeGiven($tenantId, $route, $stepId, (int) $item['created_by_event_id'], $profileId)) {
+                throw RoutingRejectedException::because(self::NOT_THEM);
+            }
+            $eventId = $this->recordHandedOn($tenantId, $route, $stepId, $actorId, $reason, false);
+            $this->recipients->close($tenantId, $recipientId, $eventId);
+
+            return [
+                'event_id' => $eventId,
+                'from' => (int) $item['profile_id'],
+                'recipients' => [$this->giveItem($tenantId, $route, $item, $eventId, $profileId, null)],
+            ];
+        });
+        $this->broadcastHandedOn($tenantId, $route, $actorId, $done);
     }
 
     /** Works here: a customer or a guest never takes over somebody else's step. */
@@ -1920,15 +1970,19 @@ final class DocumentRouter
      * they stand in for.
      *
      * @param array<string, mixed> $route
+     * @param list<array<string, mixed>>|null $asked the places that count as having had it; null for all of them
      */
-    public function mayTakeOver(int $tenantId, array $route, int $stepId, int $cohortEventId, int $profileId): bool
+    public function mayTakeOver(int $tenantId, array $route, int $stepId, int $cohortEventId, int $profileId, ?array $asked = null): bool
     {
         $rows = $this->recipients->listCohort($tenantId, (int) $route['id'], $stepId, $cohortEventId);
         if (($rows[0]['role'] ?? null) === RouteRecipientRepository::ROLE_AUTHOR) {
             return $this->mayChangeInstead($tenantId, $route, $profileId);
         }
 
-        return !in_array($profileId, [...array_column($rows, 'profile_id'), ...array_column($rows, 'closing_actor')], true)
+        // Moving it away is no answer, so whoever did that may still be asked (WHIT-2133).
+        $answered = array_filter($rows, static fn (array $row): bool => $row['closing_action'] !== RouteAction::HANDED_ON);
+
+        return !in_array($profileId, [...array_column($asked ?? $rows, 'profile_id'), ...array_column($answered, 'closing_actor')], true)
             && !in_array($profileId, $this->recipients->senders($tenantId, $route), true)
             && !$this->recipients->hasOpen($tenantId, (int) $route['id'], $stepId, $profileId)
             && !$this->recipients->leavesOut($tenantId, $stepId, $profileId)
@@ -2002,20 +2056,55 @@ final class DocumentRouter
 
     /**
      * Whether an administrator can give a step to this person: as {@see mayTakeOver()},
-     * and never to themselves or to somebody who already dealt with this route at
-     * any step. One person would decide alone otherwise. A step's own rule may
-     * still name the same person twice, as it always could.
+     * and never to somebody who already dealt with this route at any step. One
+     * person would decide alone otherwise. A step's own rule may still name the
+     * same person twice, as it always could.
+     *
+     * Themselves is allowed with a reason: the sender, the other administrators
+     * and the record say so (WHIT-2133). Whoever it was moved away from may get
+     * it back. Never somebody who stands in for whoever sent it, or whom the
+     * sender stands in for: the sender would answer their own request, or their
+     * stand-in would for them.
      *
      * @param array<string, mixed> $route
      */
-    public function mayBeGiven(int $tenantId, array $route, int $stepId, int $cohortEventId, int $profileId, int $by): bool
+    public function mayBeGiven(int $tenantId, array $route, int $stepId, int $cohortEventId, int $profileId): bool
     {
-        // To change it instead of whoever sent it is no decision, so they may do that themselves (WHIT-2132).
-        $toChange = ($this->recipients->listCohort($tenantId, (int) $route['id'], $stepId, $cohortEventId)[0]['role'] ?? null) === RouteRecipientRepository::ROLE_AUTHOR;
+        $rows = $this->recipients->listCohort($tenantId, (int) $route['id'], $stepId, $cohortEventId);
+        $hadIt = array_values(array_filter($rows, static fn (array $row): bool => $row['closing_action'] !== RouteAction::HANDED_ON));
 
-        return ($profileId !== $by || $toChange)
-            && !$this->recipients->hasActedOnRoute($tenantId, (int) $route['id'], $profileId)
-            && $this->mayTakeOver($tenantId, $route, $stepId, $cohortEventId, $profileId);
+        return !$this->recipients->hasActedOnRoute($tenantId, (int) $route['id'], $profileId)
+            && $this->mayTakeOver($tenantId, $route, $stepId, $cohortEventId, $profileId, $hadIt)
+            && (($rows[0]['role'] ?? null) === RouteRecipientRepository::ROLE_AUTHOR
+                || (!$this->standsBesideASender($tenantId, $route, $profileId) && $this->mayStampAt($tenantId, $stepId, $profileId)));
+    }
+
+    /** @param array<string, mixed> $route */
+    private function standsBesideASender(int $tenantId, array $route, int $profileId): bool
+    {
+        $senders = $this->recipients->senders($tenantId, $route);
+        if (array_intersect($this->recipients->coveredBy($tenantId, $profileId), $senders) !== []) {
+            return true;
+        }
+        foreach ($senders as $sender) {
+            if (in_array($profileId, $this->recipients->coveredBy($tenantId, $sender), true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** A stamp step goes only to somebody who holds that stamp. */
+    private function mayStampAt(int $tenantId, int $stepId, int $profileId): bool
+    {
+        $step = $this->steps->findById($stepId, $tenantId);
+        if (($step['kind'] ?? null) !== RouteStepKind::STAMP) {
+            return true;
+        }
+
+        return is_int($step['stamp_id'] ?? null)
+            && (new CompanyStampRepository($this->db))->isHolder($tenantId, $step['stamp_id'], $profileId);
     }
 
     /**
@@ -2035,7 +2124,7 @@ final class DocumentRouter
         $routeId = (int) $route['id'];
         [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
 
-        $done = $this->holdingRoute($tenantId, $route, function () use ($tenantId, $route, $routeId, $stepId, $cohortEventId, $actorId, $note, $choose, $documentId, $subjectType, $subjectId): ?array {
+        $done = $this->holdingRoute($tenantId, $route, function () use ($tenantId, $route, $routeId, $stepId, $cohortEventId, $actorId, $note, $choose): ?array {
             $current = $this->routes->findById($routeId, $tenantId);
             $step = $this->steps->findById($stepId, $tenantId);
             if ($current === null || ($current['superseded_by_route_id'] ?? null) !== null || $step === null || (int) $step['route_id'] !== $routeId) {
@@ -2051,60 +2140,86 @@ final class DocumentRouter
             foreach (ActiveMemberFilter::apply($this->db, $tenantId, $choose($step)) as $one) {
                 if ($actorId === null
                     ? $this->mayTakeOver($tenantId, $route, $stepId, $cohortEventId, $one->profileId)
-                    : $this->mayBeGiven($tenantId, $route, $stepId, $cohortEventId, $one->profileId, $actorId)) {
+                    : $this->mayBeGiven($tenantId, $route, $stepId, $cohortEventId, $one->profileId)) {
                     $new[] = $one;
                 }
             }
             if ($new === []) {
                 return null;
             }
-            $version = $this->subjectVersion($tenantId, $subjectType, $subjectId, $actorId, false);
-            $eventId = $this->events->append($tenantId, $documentId, [
-                'route_id' => $routeId,
-                'step_id' => $stepId,
-                'actor_profile_id' => $actorId,
-                'action' => RouteAction::HANDED_ON,
-                'note' => $note,
-                // WHIT-2132: to change it, rather than to decide on it.
-                'to_author' => $open[0]['role'] === RouteRecipientRepository::ROLE_AUTHOR,
-                'subject_version' => $version['version'],
-                'content_hash' => $version['content_hash'],
-            ]);
-            $reached = [];
-            foreach ($new as $one) {
-                $id = $this->recipients->create($tenantId, [
-                    'document_id' => $documentId,
-                    'route_id' => $routeId,
-                    'step_id' => $stepId,
-                    'profile_id' => $one->profileId,
-                    'ou_id' => $one->ouId ?? $open[0]['ou_id'],
-                    // So that returning it still goes to whoever sent it here.
-                    'parent_recipient_id' => $open[0]['parent_recipient_id'],
-                    'created_by_event_id' => $cohortEventId,
-                    'asked_by_event_id' => $eventId,
-                    'role' => $open[0]['role'],
-                ]);
-                if ($id === null) {
-                    throw new \RuntimeException('Somebody given a step already had it.');
-                }
-                $reached[] = [
-                    'recipient_id' => $id,
-                    'profile_id' => $one->profileId,
-                    'step_id' => $stepId,
-                    'satisfied_by' => RouteSatisfaction::ACT,
-                ];
-            }
+            $eventId = $this->recordHandedOn($tenantId, $route, $stepId, $actorId, $note, $open[0]['role'] === RouteRecipientRepository::ROLE_AUTHOR);
 
-            return ['event_id' => $eventId, 'recipients' => $reached];
+            return ['event_id' => $eventId, 'from' => null, 'recipients' => array_map(
+                fn (ResolvedRecipient $one): array => $this->giveItem($tenantId, $route, $open[0], $eventId, $one->profileId, $one->ouId),
+                $new,
+            )];
         });
         if ($done === null) {
             return [];
         }
+        $this->broadcastHandedOn($tenantId, $route, $actorId, $done);
 
+        return array_column($done['recipients'], 'profile_id');
+    }
+
+    /** @param array<string, mixed> $route */
+    private function recordHandedOn(int $tenantId, array $route, int $stepId, ?int $actorId, ?string $note, bool $toChange): int
+    {
+        [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
+        $version = $this->subjectVersion($tenantId, $subjectType, $subjectId, $actorId, false);
+
+        return $this->events->append($tenantId, $documentId, [
+            'route_id' => (int) $route['id'],
+            'step_id' => $stepId,
+            'actor_profile_id' => $actorId,
+            'action' => RouteAction::HANDED_ON,
+            'note' => $note,
+            // WHIT-2132: to change it, rather than to decide on it.
+            'to_author' => $toChange,
+            'subject_version' => $version['version'],
+            'content_hash' => $version['content_hash'],
+        ]);
+    }
+
+    /**
+     * One person's new item beside, or instead of, an open one.
+     *
+     * @param array<string, mixed> $route
+     * @param array<string, mixed> $like
+     * @return array{recipient_id: int, profile_id: int, step_id: int, satisfied_by: string}
+     */
+    private function giveItem(int $tenantId, array $route, array $like, int $eventId, int $profileId, ?int $ouId): array
+    {
+        $id = $this->recipients->create($tenantId, [
+            'document_id' => self::routeSubject($route)[0],
+            'route_id' => (int) $route['id'],
+            'step_id' => (int) $like['step_id'],
+            'profile_id' => $profileId,
+            'ou_id' => $ouId ?? $like['ou_id'],
+            // So that returning it still goes to whoever sent it here.
+            'parent_recipient_id' => $like['parent_recipient_id'],
+            'created_by_event_id' => (int) $like['created_by_event_id'],
+            'asked_by_event_id' => $eventId,
+            'role' => $like['role'],
+        ]);
+        if ($id === null) {
+            throw new \RuntimeException('Somebody given a step already had it.');
+        }
+
+        return ['recipient_id' => $id, 'profile_id' => $profileId, 'step_id' => (int) $like['step_id'], 'satisfied_by' => RouteSatisfaction::ACT];
+    }
+
+    /**
+     * @param array<string, mixed> $route
+     * @param array{event_id: int, from: ?int, recipients: list<array{recipient_id: int, profile_id: int, step_id: int, satisfied_by: string}>} $done
+     */
+    private function broadcastHandedOn(int $tenantId, array $route, ?int $actorId, array $done): void
+    {
+        [$documentId, $subjectType, $subjectId] = self::routeSubject($route);
         $this->broadcast(Events::DOCUMENT_ROUTE_ACTED, $tenantId, $documentId, [
             'subject_type' => $subjectType,
             'subject_id' => $subjectId,
-            'route_id' => $routeId,
+            'route_id' => (int) $route['id'],
             'title' => (string) $route['title'],
             'action' => RouteAction::HANDED_ON,
             'actor_profile_id' => $actorId,
@@ -2115,9 +2230,10 @@ final class DocumentRouter
             'verdict' => null,
             'decided' => null,
             'recipients' => $done['recipients'],
+            // WHIT-2133: who had it, and who hears that it moved ({@see HandedOverNotice}).
+            'handed_from' => $done['from'],
+            'sent_by' => $actorId === null ? [] : $this->recipients->senders($tenantId, $route),
         ]);
-
-        return array_column($done['recipients'], 'profile_id');
     }
 
     /** @param list<array<string, mixed>> $rows */
@@ -2131,19 +2247,31 @@ final class DocumentRouter
 
     /**
      * Which entry asked the holder of this item: 0 for whoever the step reached
-     * in the ordinary way (WHIT-2118).
+     * in the ordinary way (WHIT-2118), and for whoever took the place of one of
+     * those (WHIT-2133): they count together with the others, as that one did.
      *
      * @param list<array<string, mixed>> $rows
      */
     private static function askedBy(array $rows, int $recipientId): int
     {
-        foreach ($rows as $row) {
-            if ((int) $row['id'] === $recipientId) {
-                return (int) $row['asked_by_event_id'];
+        $asked = array_column($rows, 'asked_by_event_id', 'id')[$recipientId] ?? 0;
+        foreach ($asked === 0 ? [] : $rows as $row) {
+            if ($row['closed_by_event_id'] === $asked && $row['closing_action'] === RouteAction::HANDED_ON) {
+                return self::askedBy($rows, (int) $row['id']);
             }
         }
 
-        return 0;
+        return (int) $asked;
+    }
+
+    /**
+     * Whether a step was given to more people because its first ones couldn't answer.
+     *
+     * @param list<array<string, mixed>> $rows
+     */
+    private static function wasGivenOn(array $rows): bool
+    {
+        return array_filter($rows, static fn (array $row): bool => self::askedBy($rows, (int) $row['id']) !== 0) !== [];
     }
 
     /**
@@ -2157,7 +2285,7 @@ final class DocumentRouter
     {
         $rows = $this->recipients->listCohort($tenantId, (int) $recipient['route_id'], (int) $recipient['step_id'], (int) $recipient['created_by_event_id']);
 
-        return max([0, ...array_column($rows, 'asked_by_event_id')]) !== 0
+        return self::wasGivenOn($rows)
             && in_array($actorId, array_column($rows, 'closing_actor'), true);
     }
 
@@ -2171,14 +2299,14 @@ final class DocumentRouter
     private function doneForTheOthers(int $tenantId, array $recipient): bool
     {
         $rows = $this->recipients->listCohort($tenantId, (int) $recipient['route_id'], (int) $recipient['step_id'], (int) $recipient['created_by_event_id']);
-        if (max([0, ...array_column($rows, 'asked_by_event_id')]) === 0) {
+        if (!self::wasGivenOn($rows)) {
             return false;
         }
         $askedBy = self::askedBy($rows, (int) $recipient['id']);
 
         return !$this->anybodyActive($tenantId, array_values(array_filter(
             $rows,
-            static fn (array $row): bool => $row['closed_by_event_id'] === null && $row['asked_by_event_id'] === $askedBy,
+            static fn (array $row): bool => $row['closed_by_event_id'] === null && self::askedBy($rows, (int) $row['id']) === $askedBy,
         )));
     }
 
@@ -3036,7 +3164,7 @@ final class DocumentRouter
             }
 
             if ($row['closed_by_event_id'] === null) {
-                if ($row['asked_by_event_id'] !== $askedBy) {
+                if (self::askedBy($rows, (int) $row['id']) !== $askedBy) {
                     continue;
                 }
                 $stillOpen[] = new ResolvedRecipient((int) $row['profile_id'], $row['ou_id']);
@@ -3771,7 +3899,7 @@ final class DocumentRouter
      *                    sign_capacity: ?string, sign_on_behalf_of: ?string,
      *                    final_template_id: ?int, inputs: list<array<string, mixed>>,
      *                    exclude_named_in: list<string>, opinion_role_id: ?int, opinion_days: int,
-     *                    first_act_closes: bool, stamp_id?: ?int}>
+     *                    first_act_closes: bool, answer_days: ?int, stamp_id?: ?int}>
      */
     private function validateSteps(int $tenantId, array $steps): array
     {
@@ -4139,7 +4267,7 @@ final class DocumentRouter
      *               allow_send_back: bool, edges: array<string, int>, kind: ?string,
      *               sign_capacity: ?string, sign_on_behalf_of: ?string, final_template_id: ?int,
      *               inputs: list<array<string, mixed>>, exclude_named_in: list<string>,
-     *               opinion_role_id: ?int, opinion_days: int, first_act_closes: bool}
+     *               opinion_role_id: ?int, opinion_days: int, first_act_closes: bool, answer_days: ?int}
      *
      * @throws RoutingRejectedException
      */

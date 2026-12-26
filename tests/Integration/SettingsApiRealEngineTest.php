@@ -171,7 +171,8 @@ final class SettingsApiRealEngineTest extends TestCase
         // 77 since WHIT-1812: easy_mode.start and easy_mode.ask.
         // 78 since WHIT-1874: documents.waiting_email.
         // 79 since WHIT-2151: lists.start_order.
-        self::assertCount(79, $data['registry']);
+        // 80 since WHIT-2133: documents.answer_days.
+        self::assertCount(80, $data['registry']);
         self::assertArrayNotHasKey('auth.self_registration_enabled', $data['effective']);
         self::assertSame([], $data['overridden']);
     }

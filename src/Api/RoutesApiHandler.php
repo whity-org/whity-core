@@ -18,6 +18,7 @@ use Whity\Core\Document\RouteTemplate\RouteCertificates;
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\DocumentRouteSubject;
 use Whity\Core\Document\Routing\RouteAction;
+use Whity\Core\Document\Routing\RouteAdministrators;
 use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Document\Routing\RouteEventRepository;
@@ -48,7 +49,6 @@ use Whity\Core\RBAC\ScopedPermissionSet;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
-use Whity\Core\Tenant\WorkspaceOwners;
 use Whity\Core\Text\SearchText;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Routing\ResolvedRecipient;
@@ -146,7 +146,7 @@ final class RoutesApiHandler
 
         // WHIT-1871: a reviewer whose request ended opens a page that says so.
         $ended = $this->opinions?->endedFor($tenantId, $type, $subjectId, $callerId);
-        if (!$this->canView($tenantId, $callerId, $type, $subjectId, null, true)) {
+        if (!$this->mayRead($tenantId, $callerId, $type, $subjectId, null, true)) {
             return $ended === null
                 ? Response::error('Not found', 404)
                 : Response::json(['error' => 'Your opinion is no longer needed.', 'opinion_ended' => $ended], 410);
@@ -549,32 +549,34 @@ final class RoutesApiHandler
     }
 
     /**
-     * Whoever hears that nobody can do a step: the workspace's owners, and whoever
-     * may manage forms (a form) or the workspace's settings (anything else: staff who
-     * only send documents on don't choose who approves). A person
-     * signed in to Whity, never an AI app or an API key.
+     * Whoever hears that nobody can do a step ({@see RouteAdministrators}): a
+     * person signed in to Whity, never an AI app or an API key.
      *
      * @param array<string, mixed> $route
      */
     private function mayMove(Request $request, int $tenantId, int $callerId, array $route): bool
     {
         return GivenPermissionsApiHandler::isSignedInPerson($request)
-            && ($this->roleChecker->hasPermissionForProfile(
-                $callerId,
-                $route['subject_type'] === FormSubmissionRouteSubject::TYPE ? CorePermissions::FORMS_MANAGE : CorePermissions::SETTINGS_WRITE,
-                $tenantId,
-            ) || (new WorkspaceOwners($this->db))->isOwner($tenantId, $callerId));
+            && RouteAdministrators::isOne($this->db, $this->roleChecker, $tenantId, $callerId, RouteAdministrators::isForm((string) $route['subject_type']));
     }
 
     /**
-     * The route, for somebody who may move its step.
+     * The route, for somebody who may move its step. They need not be allowed to
+     * read what is on it (WHIT-2133): nothing here says what that is.
      *
      * @param array<string, string> $params
      * @return array{0: int, 1: int, 2: array<string, mixed>}|Response
      */
-    private function movable(Request $request, array $params): array|Response
+    public function lookedAfter(Request $request, array $params): array|Response
     {
-        $resolved = $this->visibleRoute($request, $params);
+        $ctx = $this->context($request);
+        if ($ctx instanceof Response) {
+            return $ctx;
+        }
+        $route = $this->routes->findById((int) ($params['routeId'] ?? 0), $ctx[0]);
+        $resolved = $route !== null && $this->mayMove($request, $ctx[0], $ctx[1], $route)
+            ? [...$ctx, $route]
+            : $this->visibleRoute($request, $params);
         if ($resolved instanceof Response) {
             return $resolved;
         }
@@ -594,22 +596,26 @@ final class RoutesApiHandler
     private const LOOKED_AT = 100;
 
     /**
-     * GET /api/v1/routes/{routeId}/move-to?q=… — who a step nobody can answer may go to.
+     * GET /api/v1/routes/{routeId}/move-to?q=…&item_id=… — who a step nobody can
+     * answer may go to; with `item_id`, who one person's item may go to (WHIT-2133).
      *
      * @param array<string, string> $params
      */
     public function moveChoices(Request $request, array $params): Response
     {
-        $resolved = $this->movable($request, $params);
+        $resolved = $this->lookedAfter($request, $params);
         if ($resolved instanceof Response) {
             return $resolved;
         }
         [$tenantId, $callerId, $route] = $resolved;
-        $step = $this->recipients->stuckSteps($tenantId, (int) $route['id'])[0] ?? null;
+        parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
+        $itemId = $query['item_id'] ?? $_GET['item_id'] ?? null;
+        $step = $itemId === null
+            ? ($this->recipients->stuckSteps($tenantId, (int) $route['id'])[0] ?? null)
+            : $this->stepOfItem($tenantId, (int) $route['id'], is_numeric($itemId) ? (int) $itemId : 0);
         $people = [];
         $more = false;
         if ($step !== null) {
-            parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
             // From the path or from the server, as bySubject() reads it.
             $words = $query['q'] ?? $_GET['q'] ?? null;
             $q = SearchText::fold(is_string($words) ? $words : '');
@@ -621,7 +627,7 @@ final class RoutesApiHandler
             foreach ($ids as $id) {
                 $name = $names[$id] ?? null;
                 // Matched once more on the name that is shown: a private person's own name finds nobody.
-                if ($name === null || in_array($id, $deciders, true) || ($q !== '' && !str_contains(SearchText::fold($name), $q)) || !$this->router->mayBeGiven($tenantId, $route, $step['step_id'], $step['cohort_event_id'], $id, $callerId)
+                if ($name === null || in_array($id, $deciders, true) || ($q !== '' && !str_contains(SearchText::fold($name), $q)) || !$this->router->mayBeGiven($tenantId, $route, $step['step_id'], $step['cohort_event_id'], $id)
                     || ($step['sent_back'] && !$this->mayOpenForm($tenantId, $route, $id))) {
                     continue;
                 }
@@ -634,6 +640,21 @@ final class RoutesApiHandler
         }
 
         return Response::json(['data' => ['step_id' => $step['step_id'] ?? null, 'people' => $people, 'more' => $more]]);
+    }
+
+    /**
+     * What an open item waits at, as {@see RouteRecipientRepository::stuckSteps()} gives it.
+     *
+     * @return array{step_id: int, cohort_event_id: int, sent_back: bool}|null
+     */
+    private function stepOfItem(int $tenantId, int $routeId, int $itemId): ?array
+    {
+        $item = $this->recipients->findById($itemId, $tenantId);
+
+        return $item === null || (int) $item['route_id'] !== $routeId || $item['closed_by_event_id'] !== null
+            || $item['role'] !== RouteRecipientRepository::ROLE_STEP
+            ? null
+            : ['step_id' => (int) $item['step_id'], 'cohort_event_id' => (int) $item['created_by_event_id'], 'sent_back' => false];
     }
 
     /**
@@ -661,13 +682,15 @@ final class RoutesApiHandler
     }
 
     /**
-     * POST /api/v1/routes/{routeId}/move-to {step_id, profile_id, reason}
+     * POST /api/v1/routes/{routeId}/move-to {step_id, profile_id, reason, item_id?}
+     *
+     * With `item_id`, it moves from one person who may still answer (WHIT-2133).
      *
      * @param array<string, string> $params
      */
     public function moveTo(Request $request, array $params): Response
     {
-        $resolved = $this->movable($request, $params);
+        $resolved = $this->lookedAfter($request, $params);
         if ($resolved instanceof Response) {
             return $resolved;
         }
@@ -682,15 +705,35 @@ final class RoutesApiHandler
         if (mb_strlen($reason) > DocumentRoutingApiHandler::MAX_NOTE_LENGTH) {
             return Response::error('The reason is too long.', 422, ['field' => 'reason']);
         }
-        $step = $this->recipients->stuckSteps($tenantId, (int) $route['id'])[0] ?? null;
+        $itemId = $body['item_id'] ?? null;
+        if ($itemId !== null && !is_int($itemId)) {
+            return Response::error("'item_id' must be a number.", 422, ['field' => 'item_id']);
+        }
+        $item = $itemId === null ? null : $this->recipients->findById($itemId, $tenantId);
+        $from = $item['profile_id'] ?? null;
+        // What goes on record is the step the item is at, never a number that was sent along.
+        if ($item !== null && (int) $item['step_id'] !== $stepId) {
+            return Response::error('This is not at that step. Look at it again.', 422, ['field' => 'step_id']);
+        }
+        $step = $itemId === null ? ($this->recipients->stuckSteps($tenantId, (int) $route['id'])[0] ?? null) : null;
         if (($step['sent_back'] ?? false) && !$this->mayOpenForm($tenantId, $route, $profileId)) {
             return Response::error('They may not fill in this form, so they can’t change it. Choose somebody else.', 422, ['field' => 'profile_id']);
         }
         try {
-            $this->router->moveTo($tenantId, $callerId, $route, $stepId, $profileId, $reason);
+            $itemId === null
+                ? $this->router->moveTo($tenantId, $callerId, $route, $stepId, $profileId, $reason)
+                : $this->router->handOver($tenantId, $callerId, $route, $itemId, $profileId, $reason);
         } catch (RoutingRejectedException $e) {
             return RoutingPresenter::refused($e);
         }
+        // Who moved it, from whom and to whom. The reason is on the item's own record, for those who may read it.
+        $this->audit?->record('document.route.handed_over', [
+            'tenant_id' => $tenantId,
+            'actor_user_id' => $callerId,
+            'target_type' => 'document_route',
+            'target_id' => (int) $route['id'],
+            'metadata' => ['profile_id' => $callerId, 'from_profile_id' => $from, 'to_profile_id' => $profileId, 'step_id' => $stepId, 'to_themselves' => $profileId === $callerId],
+        ]);
 
         return Response::json(['data' => ['step_id' => $stepId, 'profile_id' => $profileId]]);
     }
@@ -725,7 +768,7 @@ final class RoutesApiHandler
      */
     public function end(Request $request, array $params): Response
     {
-        $resolved = $this->movable($request, $params);
+        $resolved = $this->lookedAfter($request, $params);
         if ($resolved instanceof Response) {
             return $resolved;
         }
@@ -975,14 +1018,14 @@ final class RoutesApiHandler
         $routeId = (int) ($params['routeId'] ?? 0);
         $route = $routeId > 0 ? $this->routes->findById($routeId, $tenantId) : null;
         if ($route === null
-            || !$this->canView($tenantId, $callerId, (string) $route['subject_type'], (int) $route['subject_id'], $request->user, $asReviewer)) {
+            || !$this->mayRead($tenantId, $callerId, (string) $route['subject_type'], (int) $route['subject_id'], $request->user, $asReviewer)) {
             return Response::error('Route not found', 404);
         }
 
         return [$tenantId, $callerId, $route];
     }
 
-    private function canView(int $tenantId, int $callerId, string $type, int $subjectId, mixed $mcpUser = null, bool $asReviewer = false): bool
+    public function mayRead(int $tenantId, int $callerId, string $type, int $subjectId, mixed $mcpUser = null, bool $asReviewer = false): bool
     {
         $effectiveUser = $mcpUser ?? \Whity\Mcp\Auth\McpCallerScope::active();
 

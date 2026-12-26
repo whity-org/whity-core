@@ -149,6 +149,8 @@ export interface RouteFlowStep {
   opinionRoleId?: number | null;
   opinionDays?: number;
   firstActCloses?: boolean;
+  /** WHIT-2133: working days to answer; null follows the workspace's setting. */
+  answerDays?: number | null;
   canvasX: number;
   canvasY: number;
 }

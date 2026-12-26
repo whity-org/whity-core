@@ -263,10 +263,10 @@ final class StuckStepRealEngineTest extends TestCase
         $pdo = $this->flow->pdo;
         $pdo->beginTransaction();
         $person = $pdo->prepare("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at) VALUES (?, ?, 'x', FALSE, 0, 0, NOW(), NOW())");
-        $member = $pdo->prepare("INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES (?, 1, ?, 'active', NOW())");
+        $member = $pdo->prepare("INSERT INTO memberships (id, profile_id, tenant_id, role_id, status, created_at) VALUES (?, ?, 1, ?, 'active', NOW())");
         for ($i = 0; $i < 5000; $i++) {
             $person->execute([10000 + $i, sprintf('Aaron %04d', $i)]);
-            $member->execute([10000 + $i, Flow::ROLE_MEMBER]);
+            $member->execute([10000 + $i, 10000 + $i, Flow::ROLE_MEMBER]);
         }
         $pdo->commit();
         // Nobody of them fits: they all dealt with this route before.
@@ -395,7 +395,7 @@ final class StuckStepRealEngineTest extends TestCase
         foreach ([Flow::APPLICANT, Flow::HEAD, Flow::STRANGER, 999] as $never) {
             self::assertSame(422, $this->move($route, $never, 'On leave')->getStatusCode());
         }
-        // Nor to whoever moves it, nor to somebody who dealt with an earlier step: one person would decide alone.
+        // Nor to somebody who dealt with an earlier step, also when they move it themselves: one person would decide alone.
         self::assertNotContains(Flow::COORDINATOR, $people);
         self::assertSame(422, $this->move($route, Flow::COORDINATOR, 'I do it')->getStatusCode());
         self::assertSame(422, $this->move($route, Flow::COORDINATOR, 'Rana does it', null, Flow::HEAD)->getStatusCode());

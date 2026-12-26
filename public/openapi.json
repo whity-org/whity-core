@@ -152704,6 +152704,116 @@
                 }
             }
         },
+        "/api/v1/routes/waiting": {
+            "get": {
+                "operationId": "get_api_v1_routes_waiting",
+                "summary": "What waits for an approval in this workspace, with whom and since when",
+                "tags": [
+                    "documents"
+                ],
+                "description": "Worst first: what nobody can answer, then the latest, then the oldest; 50 at a time. For a workspace owner, or somebody who may manage forms (forms) or change the workspace's settings (anything else). The title only where the caller may read the item.",
+                "parameters": [
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "description": "Part of a title or of a name.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "late",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only what is late.",
+                        "schema": {
+                            "type": "boolean"
+                        }
+                    },
+                    {
+                        "name": "person",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only what waits for this person.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "1-indexed page (default 1)",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "What waits",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WaitingApprovalsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not somebody who looks after approvals",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/routes/{routeId}/actions": {
             "post": {
                 "operationId": "post_api_v1_routes_routeid_actions",
@@ -153718,7 +153828,7 @@
                 "tags": [
                     "documents"
                 ],
-                "description": "For an administrator signed in to Whity, never an AI app or an API key: a workspace owner, or somebody who may manage forms (a form) or route documents (anything else). Leaves out whoever sent it and whoever the step leaves out.",
+                "description": "For an administrator signed in to Whity, never an AI app or an API key: a workspace owner, or somebody who may manage forms (a form) or change the workspace's settings (anything else). Leaves out whoever sent it, whoever stands in for them, and whoever the step leaves out.",
                 "parameters": [
                     {
                         "name": "routeId",
@@ -153736,6 +153846,15 @@
                             "type": "string"
                         },
                         "description": "Part of a name."
+                    },
+                    {
+                        "name": "item_id",
+                        "in": "query",
+                        "required": false,
+                        "description": "Who one person's item may go to, from somebody who may still answer it.",
+                        "schema": {
+                            "type": "integer"
+                        }
                     }
                 ],
                 "responses": {
@@ -153807,7 +153926,7 @@
                 "tags": [
                     "documents"
                 ],
-                "description": "Only while everybody the step waits for has lost their access. What was already decided at the step stays, and the reason stays on the trail. Same callers as reading who it may go to.",
+                "description": "While everybody the step waits for has lost their access; with `item_id`, from one person who may still answer. The person it was with, the new one and whoever sent it are told, without the reason. What was already decided at the step stays, and the reason stays on the trail. Same callers as reading who it may go to.",
                 "parameters": [
                     {
                         "name": "routeId",
@@ -154376,6 +154495,138 @@
                     },
                     "500": {
                         "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/routes/{routeId}/remind": {
+            "post": {
+                "operationId": "post_api_v1_routes_routeid_remind",
+                "summary": "Remind somebody of what waits for them",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For an administrator signed in to Whity, never an AI app or an API key. Once a day for one item, whoever sends it. While they are away, whoever stands in for them hears.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RouteRemindRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Reminded",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteRemindResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not visible to the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Answered just now, or reminded in the last day",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "It waits for the caller, or for somebody without access",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "It could not be sent",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -207581,6 +207832,12 @@
                                 "first_act_closes": {
                                     "type": "boolean"
                                 },
+                                "answer_days": {
+                                    "type": "integer",
+                                    "minimum": 1,
+                                    "maximum": 90,
+                                    "nullable": true
+                                },
                                 "kind": {
                                     "type": "string",
                                     "enum": [
@@ -207871,6 +208128,12 @@
                     },
                     "first_act_closes": {
                         "type": "boolean"
+                    },
+                    "answer_days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 90,
+                        "nullable": true
                     },
                     "rejection_count": {
                         "type": "integer"
@@ -210753,6 +211016,15 @@
                         "items": {
                             "type": "integer"
                         }
+                    },
+                    "moved_from_profile_ids": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        }
+                    },
+                    "took_over": {
+                        "type": "boolean"
                     },
                     "prev_hash": {
                         "type": "string",
@@ -247996,6 +248268,11 @@
                     "reason": {
                         "type": "string",
                         "description": "Why. It stays on the trail."
+                    },
+                    "item_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Moves one person's item, who may still answer it. Without it, a step nobody can answer moves."
                     }
                 },
                 "required": [
@@ -248566,6 +248843,47 @@
                     "data"
                 ]
             },
+            "RouteRemindRequest": {
+                "type": "object",
+                "properties": {
+                    "item_id": {
+                        "type": "integer",
+                        "description": "The item of the person to remind, from the list of what waits."
+                    }
+                },
+                "required": [
+                    "item_id"
+                ]
+            },
+            "RouteRemindResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "item_id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string",
+                                "description": "Who was reminded."
+                            },
+                            "stands_in": {
+                                "type": "boolean",
+                                "description": "They stand in for the person who has it, who is away."
+                            }
+                        },
+                        "required": [
+                            "item_id",
+                            "name",
+                            "stands_in"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "RouteStepInput": {
                 "type": "object",
                 "properties": {
@@ -249010,6 +249328,12 @@
                     },
                     "first_act_closes": {
                         "type": "boolean"
+                    },
+                    "answer_days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 90,
+                        "nullable": true
                     },
                     "canvas_x": {
                         "type": "integer"
@@ -260419,6 +260743,194 @@
                 },
                 "required": [
                     "targets"
+                ]
+            },
+            "WaitingApproval": {
+                "type": "object",
+                "properties": {
+                    "route_id": {
+                        "type": "integer"
+                    },
+                    "step_id": {
+                        "type": "integer"
+                    },
+                    "subject_type": {
+                        "type": "string"
+                    },
+                    "subject_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "Null when the caller may not read the item."
+                    },
+                    "title": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Null when the caller may not read the item."
+                    },
+                    "stage": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "since": {
+                        "type": "string"
+                    },
+                    "late_by": {
+                        "type": "integer",
+                        "description": "Working days over the time to answer. 0 when it is not late."
+                    },
+                    "stuck": {
+                        "type": "boolean",
+                        "description": "Nobody it waits for has access any more."
+                    },
+                    "sent_back": {
+                        "type": "boolean",
+                        "description": "It waits for whoever sent it, to change it, and they have no access any more."
+                    },
+                    "can_move": {
+                        "type": "boolean",
+                        "description": "Whether the caller may give the whole step to somebody (`move-to` without `item_id`)."
+                    },
+                    "can_end": {
+                        "type": "boolean"
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "item_id": {
+                                    "type": "integer"
+                                },
+                                "profile_id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                },
+                                "since": {
+                                    "type": "string"
+                                },
+                                "late_by": {
+                                    "type": "integer"
+                                },
+                                "can_answer": {
+                                    "type": "boolean",
+                                    "description": "False when they have no access any more."
+                                },
+                                "stand_in": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "Who answers for them while they are away."
+                                },
+                                "can_remind": {
+                                    "type": "boolean"
+                                },
+                                "can_hand_over": {
+                                    "type": "boolean"
+                                }
+                            },
+                            "required": [
+                                "item_id",
+                                "profile_id",
+                                "name",
+                                "since",
+                                "late_by",
+                                "can_answer",
+                                "stand_in",
+                                "can_remind",
+                                "can_hand_over"
+                            ]
+                        },
+                        "description": "At most 20 of the people it waits for."
+                    },
+                    "people_total": {
+                        "type": "integer"
+                    }
+                },
+                "required": [
+                    "route_id",
+                    "step_id",
+                    "subject_type",
+                    "subject_id",
+                    "title",
+                    "stage",
+                    "since",
+                    "late_by",
+                    "stuck",
+                    "sent_back",
+                    "can_move",
+                    "can_end",
+                    "people",
+                    "people_total"
+                ]
+            },
+            "WaitingApprovalsResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WaitingApproval"
+                        }
+                    },
+                    "pagination": {
+                        "type": "object",
+                        "properties": {
+                            "page": {
+                                "type": "integer"
+                            },
+                            "per_page": {
+                                "type": "integer"
+                            },
+                            "total": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "page",
+                            "per_page",
+                            "total"
+                        ]
+                    },
+                    "late": {
+                        "type": "integer",
+                        "description": "How many are late, whatever is filtered."
+                    },
+                    "stuck": {
+                        "type": "integer",
+                        "description": "How many nobody can answer."
+                    },
+                    "too_many": {
+                        "type": "boolean",
+                        "description": "The search matched more titles than were looked at: type more of it."
+                    },
+                    "holders": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        },
+                        "description": "Everybody something waits for, to filter by."
+                    }
+                },
+                "required": [
+                    "data",
+                    "pagination",
+                    "late",
+                    "stuck",
+                    "too_many",
+                    "holders"
                 ]
             },
             "WaitingDeletion": {

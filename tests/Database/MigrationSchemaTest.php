@@ -237,6 +237,8 @@ final class MigrationSchemaTest extends TestCase
             462 => 'reserved 19-20 Dec 2026 and never used',
             // Confirmed by the orchestrator, 2026-12-26.
             493 => 'reserved Dec 2026 and never used',
+            // Confirmed by the orchestrator, 2026-12-26.
+            505 => 'became 513 before it merged; never released',
         ];
 
         // Numbers an open pull request still holds after newer ones have landed past the

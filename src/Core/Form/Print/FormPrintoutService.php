@@ -238,7 +238,7 @@ final class FormPrintoutService
         $approvals = [];
         $last = null;
         foreach ((new RouteApprovals($this->db))->forRoute($tenantId, $routeId) as $a) {
-            $approvals[] = ['name' => $a['name'] !== '' ? $a['name'] : '—', 'role' => $a['step'], 'at' => $a['at']]
+            $approvals[] = ['name' => $a['name'] !== '' ? RouteApprovals::printedName($a, $lang === 'ar') : '—', 'role' => $a['step'], 'at' => $a['at']]
                 + (isset($outcomes[$a['position']]) ? ['outcome' => $outcomes[$a['position']]] : []);
             $last = $a['at'];
         }

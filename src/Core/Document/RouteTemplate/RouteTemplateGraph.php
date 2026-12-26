@@ -110,7 +110,7 @@ final class RouteTemplateGraph
      * @param mixed $edges    The raw `edges` value from the request body.
      * @param int   $maxSteps The tenant's effective `documents.routing_max_steps`.
      * @param int   $tenantId Whose design it is, for whether it may end with a final document.
-     * @return array{steps: list<array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back?: bool, kind?: ?string, final_template_id?: ?int, inputs: list<array<string, mixed>>, exclude_named_in: list<string>, opinion_role_id: ?int, opinion_days: int, first_act_closes: bool, canvas_x: int, canvas_y: int}>, edges: list<array{from: int, to: int, verdict: string}>}
+     * @return array{steps: list<array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back?: bool, kind?: ?string, final_template_id?: ?int, inputs: list<array<string, mixed>>, exclude_named_in: list<string>, opinion_role_id: ?int, opinion_days: int, first_act_closes: bool, answer_days: ?int, canvas_x: int, canvas_y: int}>, edges: list<array{from: int, to: int, verdict: string}>}
      */
     public function validate(mixed $steps, mixed $edges, int $maxSteps, int $tenantId = 0): array
     {
@@ -134,7 +134,7 @@ final class RouteTemplateGraph
     }
 
     /**
-     * @return list<array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back?: bool, kind?: ?string, final_template_id?: ?int, inputs: list<array<string, mixed>>, exclude_named_in: list<string>, opinion_role_id: ?int, opinion_days: int, first_act_closes: bool, canvas_x: int, canvas_y: int}>
+     * @return list<array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back?: bool, kind?: ?string, final_template_id?: ?int, inputs: list<array<string, mixed>>, exclude_named_in: list<string>, opinion_role_id: ?int, opinion_days: int, first_act_closes: bool, answer_days: ?int, canvas_x: int, canvas_y: int}>
      */
     private function validateSteps(mixed $steps, int $maxSteps, int $tenantId): array
     {
@@ -375,7 +375,7 @@ final class RouteTemplateGraph
      * template to render with.
      *
      * @param array<string, mixed> $step
-     * @return array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back: bool, kind: string, final_template_id: ?int, inputs: list<array<string, mixed>>, exclude_named_in: list<string>, opinion_role_id: ?int, opinion_days: int, first_act_closes: bool, canvas_x: int, canvas_y: int}
+     * @return array{position: int, rule_kind: string, rule_config: array<string, mixed>, label: ?string, decision: bool, decision_quorum: ?string, satisfied_by: string, allow_send_back: bool, kind: string, final_template_id: ?int, inputs: list<array<string, mixed>>, exclude_named_in: list<string>, opinion_role_id: ?int, opinion_days: int, first_act_closes: bool, answer_days: ?int, canvas_x: int, canvas_y: int}
      */
     private function finaliseStage(array $step, int $position, int $tenantId): array
     {

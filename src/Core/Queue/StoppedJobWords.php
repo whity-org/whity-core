@@ -153,6 +153,7 @@ final class StoppedJobWords
         'core.device_events.prune' => ['Clean-up of device events', 'تنظيف أحداث الأجهزة', self::NOTHING],
         'core.diagnostics.echo' => ['Test of the queue', 'اختبار قائمة الانتظار', self::NOTHING],
         'core.documents.waiting_for_nobody' => ['Notices about steps nobody can do', 'إشعارات الخطوات التي لا أحد لها', self::SENT],
+        'core.documents.late_answers' => ['Notices about late answers', 'إشعارات الردود المتأخرة', self::SENT],
         'core.documents.issue_batch' => ['Making many documents', 'إصدار عدة مستندات', self::WHOLE],
         'core.documents.opinions_sweep' => ['Reminders to give an opinion', 'التذكير بإبداء الرأي', self::SENT],
         'core.documents.waiting_email' => ['Email about documents that wait', 'رسالة عن المستندات المنتظرة', self::SENT],

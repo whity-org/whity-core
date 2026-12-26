@@ -51,6 +51,8 @@ final class DatedJobs
         \Whity\Core\Document\Routing\Jobs\WaitingEmailJob::NAME => ['documents-waiting-email-', 'YmdHi', 0, null, null],
         // What waits at a step whose people have all left; told at most once a week for each (WHIT-1373).
         \Whity\Core\Document\Routing\Jobs\WaitingForNobodyJob::NAME => ['documents-waiting-for-nobody-', 'YmdHi', 0, null, null],
+        // What became late: in the workspace's daytime, on its work days, once about each item (WHIT-2133).
+        \Whity\Core\Document\Routing\Jobs\LateAnswersJob::NAME => ['documents-late-answers-', 'YmdHi', 0, null, null],
         // People away whose stand-in can't act any more; told once (WHIT-2134).
         \Whity\Core\Delegation\Jobs\StandInGoneJob::NAME => ['delegation-stand-in-gone-', 'YmdHi', 0, null, null],
         // End-of-day marking; each workspace that turned it on marks only its own ended days (WHIT-1427, AP.4).
