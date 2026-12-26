@@ -9,6 +9,7 @@ use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\ApiKeys\ApiKeyGate;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Identity\AssignableRole;
+use Whity\Core\Printing\PagesForPrinter;
 use Whity\Core\Printing\PrintAccess;
 use Whity\Core\Printing\PrintComputers;
 use Whity\Core\Printing\Printers;
@@ -38,6 +39,7 @@ use Whity\Http\JsonBody;
  *
  * With `printers:print`:
  *   GET    /api/printing/printers                 the ones this person may use
+ *   POST   /api/documents/{id}/print              print a finished document they may read
  *   GET    /api/printing/jobs/{id}                one of their own jobs
  *   DELETE /api/printing/jobs/{id}                take it back while it waits
  *
@@ -60,6 +62,10 @@ final class PrintingApiHandler
         'wrong_kind' => [422, 'This printer is for something else.'],
         'too_many_copies' => [422, 'That is more copies than this printer allows in one go.'],
         'bad_document' => [422, 'This document can\'t be printed.'],
+        'not_a_receipt' => [422, 'This document is wider than a receipt. Choose an office printer.'],
+        'too_long' => [422, 'This document is too long to print here. Download it and print it from your computer.'],
+        'renderer_outdated' => [503, 'The print service needs an update. Ask an admin.'],
+        'renderer_away' => [503, 'The print service isn\'t answering. Try again in a minute.'],
         'line_full' => [409, 'Too many prints are waiting for this printer. Check the computer it is connected to.'],
     ];
 
@@ -67,6 +73,7 @@ final class PrintingApiHandler
      * @param \Closure(): string                 $origin the address of this Whity, without a slash at the end
      * @param \Closure(int): ?string             $handleOf a workspace's handle
      * @param (\Closure(int, int): void)|null    $nudge  tells a computer (workspace, computer) to look
+     * @param (\Closure(Request, array<string, string>): (string|Response))|null $pdfOf the finished PDF of a document this person may read
      */
     public function __construct(
         private readonly PrintComputers $computers,
@@ -81,6 +88,8 @@ final class PrintingApiHandler
         private readonly ?SharedStoreInterface $limits = null,
         private readonly ?AuditLoggerInterface $audit = null,
         private readonly ?\Closure $nudge = null,
+        private readonly ?PagesForPrinter $pages = null,
+        private readonly ?\Closure $pdfOf = null,
     ) {
     }
 
@@ -334,6 +343,49 @@ final class PrintingApiHandler
         }
 
         return Response::json(['data' => $out]);
+    }
+
+    /**
+     * Prints a finished document, as it is stored: nothing is made anew.
+     *
+     * @param array<string, string> $params
+     */
+    public function document(Request $request, array $params): Response
+    {
+        $who = $this->who($request, CorePermissions::PRINTERS_PRINT);
+        if ($who instanceof Response) {
+            return $who;
+        }
+        [$tenantId, $profileId] = $who;
+        if ($this->pages === null || $this->pdfOf === null || !$this->roles->hasPermissionForProfile($profileId, CorePermissions::DOCUMENTS_READ, $tenantId)) {
+            return Response::error('Forbidden', 403);
+        }
+        $body = JsonBody::parsed($request);
+        $key = self::key($request);
+        if ($key === null) {
+            return self::badKey();
+        }
+        $copies = $body['copies'] ?? 1;
+        $printerId = $body['printer_id'] ?? null;
+        if (!is_int($copies) || !is_int($printerId)) {
+            return Response::error('Send the printer and how many copies.', 422, ['field' => is_int($copies) ? 'printer_id' : 'copies']);
+        }
+        $printer = $this->printers->find($tenantId, $printerId);
+        if ($printer === null) {
+            return self::gone();
+        }
+        $limited = $this->limited($tenantId, $profileId);
+        if ($limited !== null) {
+            return $limited;
+        }
+        // Read before anything is said about a job: a document they may not
+        // see has none.
+        $pdf = ($this->pdfOf)($request, $params);
+        if ($pdf instanceof Response) {
+            return $pdf;
+        }
+
+        return $this->answer($this->jobs->create($tenantId, $profileId, $printer, $printer['kind'], $key, $copies, fn (): array|string => $this->pages->make($pdf, $printer), documentId: (int) ($params['id'] ?? 0)));
     }
 
     /** @param array<string, string> $params */

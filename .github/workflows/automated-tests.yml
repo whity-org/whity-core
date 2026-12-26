@@ -2041,6 +2041,11 @@ jobs:
           docker cp render-service/scripts/. whity_render_ci:/app/scripts
           docker exec whity_render_ci node scripts/check-flow-rtl-geometry.js
 
+      # Printing from the browser (WHIT-2155): a PDF this image makes, and the
+      # pictures it makes of its pages.
+      - name: Pictures of a PDF's pages
+        run: docker exec whity_render_ci node scripts/check-images.js
+
       - name: Container logs (always, for debugging)
         if: always()
         run: docker logs whity_render_ci || true

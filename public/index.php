@@ -8862,6 +8862,12 @@ $printingHandler = new \Whity\Api\PrintingApiHandler(
     new DatabaseSharedStore($db->getPdo()),
     $auditLogger,
     $realtimeHub->toRunner(...),
+    new \Whity\Core\Printing\PagesForPrinter(new \Whity\Core\Document\Render\RenderServiceClient(
+        (string) ($_ENV['RENDER_SERVICE_URL'] ?? 'http://render:8130'),
+        (string) ($_ENV['RENDER_SHARED_SECRET'] ?? ''),
+        (int) ($_ENV['RENDER_TIMEOUT_SECONDS'] ?? 30)
+    )),
+    $documentsHandler->currentPdf(...),
 );
 $router->register('GET',    '/api/printing',                             [$printingHandler, 'overview'],    null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
 $router->register('PATCH',  '/api/printing',                             [$printingHandler, 'change'],      null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
@@ -8871,6 +8877,7 @@ $router->register('DELETE', '/api/printing/computers/{id:\d+}',          [$print
 $router->register('PATCH',  '/api/printing/printers/{id:\d+}',           [$printingHandler, 'savePrinter'], null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
 $router->register('POST',   '/api/printing/printers/{id:\d+}/test',      [$printingHandler, 'test'],        null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
 $router->register('GET',    '/api/printing/printers',                    [$printingHandler, 'mine'],        null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
+$router->register('POST',   '/api/documents/{id:\d+}/print',               [$printingHandler, 'document'],    null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
 $router->register('GET',    '/api/printing/jobs/{id:\d+}',               [$printingHandler, 'show'],        null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
 $router->register('DELETE', '/api/printing/jobs/{id:\d+}',               [$printingHandler, 'cancel'],      null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
 // Whoever only manages printers follows the test page they sent.
