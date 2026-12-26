@@ -204,6 +204,7 @@ final class CustomerLearning
             is_array($ids) && array_is_list($ids) ? $ids : [],
             is_array($b['filters'] ?? null) ? $b['filters'] : [],
             is_int($b['time_limit_s'] ?? null) ? $b['time_limit_s'] : null,
+            is_int($b['elapsed_s'] ?? null) ? $b['elapsed_s'] : null,
         );
 
         return Response::json(['data' => $session], 201)->withHeaders(['ETag' => '"' . $session['version'] . '"']);
@@ -274,6 +275,7 @@ final class CustomerLearning
             is_int($b['seconds'] ?? null) ? $b['seconds'] : 0,
             ($b['changed'] ?? false) === true,
             $at,
+            is_int($b['waited_s'] ?? null) ? $b['waited_s'] : null,
         );
 
         return Response::json(['data' => $out['response']], $out['stored'] ? 201 : 200);

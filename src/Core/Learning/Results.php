@@ -86,6 +86,28 @@ final class Results
         foreach ($tally('', 'r.contact_id') as $r) {
             $rows[(int) $r['id']] = ['total' => $r['total'], 'correct' => $r['correct']];
         }
+        // Who kept the time of each learner's handed-in timed tests, and how
+        // many answers came late: teachers see "timed by the school" and
+        // "timed on the phone" (started offline) apart.
+        $timing = [];
+        $stmt = $this->db->prepare(
+            "SELECT s.contact_id AS k,
+                    SUM(CASE WHEN s.timed_by = 'core' THEN 1 ELSE 0 END) AS by_school,
+                    SUM(CASE WHEN s.timed_by = 'phone' THEN 1 ELSE 0 END) AS on_phone,
+                    (SELECT COUNT(*) FROM learn_responses r WHERE r.tenant_id = s.tenant_id AND r.course_id = s.course_id AND r.contact_id = s.contact_id AND r.late) AS late
+               FROM learn_sessions s
+              WHERE s.tenant_id = :t AND s.course_id = :c AND s.mode = 'timed' AND s.state = 'submitted' AND s.contact_id IN ({$in})
+              GROUP BY s.contact_id, s.tenant_id, s.course_id"
+        );
+        $stmt->execute($p);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $t) {
+            $timing[(int) $t['k']] = ['by_school' => (int) $t['by_school'], 'on_phone' => (int) $t['on_phone'], 'late_answers' => (int) $t['late']];
+        }
+        $noTiming = ['by_school' => 0, 'on_phone' => 0, 'late_answers' => 0];
+        foreach ($people as $person) {
+            $id = (int) $person['contact_id'];
+            $rows[$id] = ($rows[$id] ?? $empty) + ['timed_tests' => $timing[$id] ?? $noTiming];
+        }
         $hidden = $byMachine && !$namesForMachines;
         $codes = $this->codes($tenantId, $courseId, array_values(array_map(static fn (array $person): int => (int) $person['contact_id'], $people)));
         $overall = ['total' => array_sum(array_column($rows, 'total')), 'correct' => array_sum(array_column($rows, 'correct'))];

@@ -34,6 +34,8 @@ final class CreateLearnSessions
                 item_version_ids TEXT NOT NULL DEFAULT '[]',
                 time_limit_s INTEGER,
                 time_used_s INTEGER NOT NULL DEFAULT 0,
+                started_at TIMESTAMP,
+                timed_by VARCHAR(5) CHECK (timed_by IS NULL OR timed_by IN ('core', 'phone')),
                 state VARCHAR(9) NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'paused', 'submitted')),
                 version INTEGER NOT NULL DEFAULT 1,
                 submitted_at TIMESTAMP,

@@ -7,11 +7,13 @@ namespace Tests\Unit\Learning;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Learning\Clock;
 use Whity\Core\Learning\Enrolments;
 use Whity\Core\Learning\Items;
 use Whity\Core\Learning\LearnerData;
 use Whity\Core\Learning\LearningRefused;
 use Whity\Core\Learning\Practice;
+use Whity\Core\Learning\Results;
 
 /**
  * Design 57 on a real engine: review and versions, who reaches a course,
@@ -263,6 +265,54 @@ final class LearningServicesRealEngineTest extends TestCase
         $late = $this->practice->answer(1, 1, self::AHMAD, self::uuid(335), $s['id'], $this->q1, $this->v1, ['choices' => ['b']], null, 5, false, $now);
         self::assertTrue($late['response']['late'], 'after the review was opened');
         self::assertSame(1, (int) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_responses WHERE late'));
+    }
+
+    public function testCoreTimesATimedTestByItsOwnClock(): void
+    {
+        $s = $this->practice->startSession(1, 1, self::AHMAD, self::uuid(341), 'timed', [$this->v1], [], 600, 5);
+        self::assertSame('core', $s['timed_by'], 'the start arrived 5 seconds after the test began');
+        // Fifteen minutes have passed on core's clock since the test began.
+        $this->pdo->exec("UPDATE learn_sessions SET started_at = '" . Clock::at((new \DateTimeImmutable('now'))->modify('-900 seconds')) . "' WHERE id = " . $s['id']);
+        $now = new \DateTimeImmutable();
+
+        $inTime = $this->practice->answer(1, 1, self::AHMAD, self::uuid(342), $s['id'], $this->q1, $this->v1, ['choices' => ['b']], null, 5, false, $now, 400);
+        self::assertFalse($inTime['response']['late'], 'given 500 seconds in, it waited on the phone: in time');
+        $after = $this->practice->answer(1, 1, self::AHMAD, self::uuid(343), $s['id'], $this->q1, $this->v1, ['choices' => ['b']], null, 5, false, $now, 0);
+        self::assertTrue($after['response']['late'], 'given 900 seconds in: past the limit and the grace');
+        $phoneClock = $this->practice->answer(1, 1, self::AHMAD, self::uuid(344), $s['id'], $this->q1, $this->v1, ['choices' => ['b']], null, 5, false, $now->modify('-3 hours'));
+        self::assertTrue($phoneClock['response']['late'], "a phone clock hours behind doesn't make an answer early: core's arrival time counts");
+
+        $done = $this->practice->updateSession(1, self::AHMAD, $s['id'], 1, 5000, 'submitted');
+        self::assertGreaterThanOrEqual(900, $done['time_used_s']);
+        self::assertLessThan(960, $done['time_used_s'], 'no more time used than really passed');
+        self::assertSame(2, (int) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_responses WHERE late'), 'kept, marked late, never refused');
+        self::assertSame(1, (int) self::one($this->pdo, 'SELECT COUNT(*) FROM learn_responses WHERE NOT late'));
+    }
+
+    public function testATimedTestStartedOfflineIsTimedOnThePhone(): void
+    {
+        $s = $this->practice->startSession(1, 1, self::AHMAD, self::uuid(351), 'timed', [$this->v1], [], 600, 3600);
+        self::assertSame('phone', $s['timed_by'], 'the start reached core an hour after the test began');
+        $r = $this->practice->answer(1, 1, self::AHMAD, self::uuid(352), $s['id'], $this->q1, $this->v1, ['choices' => ['b']], null, 5, false, new \DateTimeImmutable(), 0);
+        self::assertFalse($r['response']['late'], "core can't know: nothing is late for time");
+        $done = $this->practice->updateSession(1, self::AHMAD, $s['id'], 1, 590, 'submitted');
+        self::assertSame(590, $done['time_used_s'], "the phone's count stands");
+        $tutor = $this->practice->startSession(1, 1, self::AHMAD, self::uuid(353), 'tutor', [$this->v1]);
+        self::assertNull($tutor['timed_by'], 'a tutor test has no clock');
+        $this->refused(422, fn () => $this->practice->startSession(1, 1, self::AHMAD, self::uuid(354), 'timed', [$this->v1], [], 600, -1), 'a start before the test began');
+    }
+
+    public function testTeachersSeeWhoTimedEachLearnersTests(): void
+    {
+        $byCore = $this->practice->startSession(1, 1, self::AHMAD, self::uuid(361), 'timed', [$this->v1], [], 600, 0);
+        $this->practice->updateSession(1, self::AHMAD, $byCore['id'], 1, 30, 'submitted');
+        $onPhone = $this->practice->startSession(1, 1, self::AHMAD, self::uuid(362), 'timed', [$this->v1], [], 600, 7200);
+        $this->practice->updateSession(1, self::AHMAD, $onPhone['id'], 1, 500, 'submitted');
+        $this->practice->review(1, self::AHMAD, $byCore['id']);
+        $this->practice->answer(1, 1, self::AHMAD, self::uuid(363), $byCore['id'], $this->q1, $this->v1, ['choices' => ['b']], null, 5, false, new \DateTimeImmutable(), 0);
+
+        $rows = (new Results($this->pdo, 'test-secret'))->forCourse(1, 1, null, false, false)['rows'];
+        self::assertSame(['by_school' => 1, 'on_phone' => 1, 'late_answers' => 1], $rows[0]['timed_tests'], 'the answer after the review was opened is late');
     }
 
     public function testRetiredQuestionsStayRetiredAndApprovalIsForTheVersionRead(): void

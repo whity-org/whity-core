@@ -28,6 +28,19 @@ final class Practice
     public const MAX_TIME_LIMIT = 21600;
 
     /**
+     * A timed test whose start reached core within this many seconds of the
+     * test starting on the phone is timed by core; later (started offline),
+     * core can't know when it really began, so it is "timed on the phone".
+     */
+    public const START_SLACK = 120;
+
+    /** Seconds past a timed test's limit before an answer counts as late. */
+    public const GRACE = 60;
+
+    /** The longest a phone may say an answer or a start waited before it was sent. */
+    private const MAX_WAITED = 90 * 86400;
+
+    /**
      * Answers that count in results and question states: not late, and not
      * in a timed test that is still open. For a query with `learn_responses r`.
      */
@@ -42,12 +55,16 @@ final class Practice
      * `client_uuid`. Every question it names must be a published one of
      * this course; the filters are the phone's own and kept small.
      *
+     * `$elapsed`: seconds the test had run on the phone when its start was
+     * sent (the phone's own clock difference, so a wrong date doesn't
+     * matter). Within START_SLACK, core times the test from its own clock.
+     *
      * @param array<mixed>         $versionIds as sent: checked here
      * @param array<string, mixed> $filters
      *
      * @return array<string, mixed> the stored test
      */
-    public function startSession(int $tenantId, int $courseId, int $contactId, string $clientUuid, string $mode, array $versionIds, array $filters = [], ?int $timeLimit = null): array
+    public function startSession(int $tenantId, int $courseId, int $contactId, string $clientUuid, string $mode, array $versionIds, array $filters = [], ?int $timeLimit = null, ?int $elapsed = null): array
     {
         $this->uuid($clientUuid);
         if (!in_array($mode, ['tutor', 'timed'], true)) {
@@ -65,15 +82,20 @@ final class Practice
         if ($timeLimit !== null && ($timeLimit < 1 || $timeLimit > self::MAX_TIME_LIMIT)) {
             throw LearningRefused::field('time_limit_s', 'A time limit is 1 to ' . self::MAX_TIME_LIMIT . ' seconds');
         }
+        if ($elapsed !== null && ($elapsed < 0 || $elapsed > self::MAX_WAITED)) {
+            throw LearningRefused::field('elapsed_s', 'Seconds since the test started are 0 to ' . self::MAX_WAITED);
+        }
         $existing = $this->sessionByUuid($tenantId, $clientUuid);
         if ($existing === null) {
             $this->items->checkHeld($tenantId, $courseId, $versionIds);
             $this->db->prepare(
-                'INSERT INTO learn_sessions (tenant_id, client_uuid, contact_id, course_id, mode, filters, item_version_ids, time_limit_s)
-                 VALUES (:t, :u, :p, :c, :m, :f, :v, :l) ON CONFLICT DO NOTHING'
+                'INSERT INTO learn_sessions (tenant_id, client_uuid, contact_id, course_id, mode, filters, item_version_ids, time_limit_s, started_at, timed_by)
+                 VALUES (:t, :u, :p, :c, :m, :f, :v, :l, :st, :by) ON CONFLICT DO NOTHING'
             )->execute([
                 ':t' => $tenantId, ':u' => $clientUuid, ':p' => $contactId, ':c' => $courseId, ':m' => $mode, ':f' => $filtersJson,
                 ':v' => json_encode(array_values(array_unique($versionIds)), JSON_THROW_ON_ERROR), ':l' => $mode === 'timed' ? $timeLimit : null,
+                ':st' => Clock::at((new \DateTimeImmutable('now'))->modify('-' . ($elapsed ?? 0) . ' seconds')),
+                ':by' => $mode !== 'timed' ? null : (($elapsed ?? 0) <= self::START_SLACK ? 'core' : 'phone'),
             ]);
             // Another device may have made it a moment ago: read what is stored.
             $existing = $this->sessionByUuid($tenantId, $clientUuid);
@@ -109,6 +131,11 @@ final class Practice
         }
         $now = Clock::at();
         $newState = $state ?? (string) $s['state'];
+        if ($newState === 'submitted' && self::timedByCore($s)) {
+            // Core's clock counts: no more time used than really passed.
+            $passed = max(0, (new \DateTimeImmutable($now . ' UTC'))->getTimestamp() - (new \DateTimeImmutable($s['started_at'] . ' UTC'))->getTimestamp());
+            $timeUsed = min($timeUsed ?? (int) $s['time_used_s'], $passed);
+        }
         $changed = $this->inTransaction(function () use ($tenantId, $contactId, $sessionId, $ifMatch, $timeUsed, $s, $newState, $now): bool {
             $update = $this->db->prepare(
                 'UPDATE learn_sessions SET time_used_s = :used, state = :state, version = version + 1, updated_at = :at,
@@ -145,13 +172,20 @@ final class Practice
      * answer doesn't count yet; it counts once the test is submitted. An
      * answer that arrives after submitting (a phone's queue) counts if it was
      * given before submitting and the review wasn't opened yet; otherwise it
-     * is kept, marked late, and never counts.
+     * is kept, marked late, and never counts. In a timed test core times
+     * ([timedByCore]), an answer given after the limit and GRACE is kept and
+     * marked late too, never refused.
+     *
+     * `$waited`: seconds the answer waited on the phone before it was sent
+     * (the phone's own clock difference). Core then knows when it was given
+     * on its own clock: the time it arrived, less that wait. Without it, the
+     * time it arrived.
      *
      * @param array<string, mixed> $answer
      *
      * @return array{stored: bool, response: array<string, mixed>}
      */
-    public function answer(int $tenantId, int $courseId, int $contactId, string $clientUuid, ?int $sessionId, int $itemId, int $versionId, array $answer, ?bool $clientCorrect, int $seconds, bool $changed, \DateTimeImmutable $answeredAt): array
+    public function answer(int $tenantId, int $courseId, int $contactId, string $clientUuid, ?int $sessionId, int $itemId, int $versionId, array $answer, ?bool $clientCorrect, int $seconds, bool $changed, \DateTimeImmutable $answeredAt, ?int $waited = null): array
     {
         $this->uuid($clientUuid);
         $session = $sessionId === null ? null : $this->session($tenantId, $contactId, $sessionId);
@@ -169,8 +203,13 @@ final class Practice
                 throw LearningRefused::field('item_version_id', "This test doesn't hold that question");
             }
             $at = Clock::at($answeredAt);
+            $given = Clock::at((new \DateTimeImmutable('now'))->modify('-' . max(0, min($waited ?? 0, self::MAX_WAITED)) . ' seconds'));
             $late = $session !== null && $session['state'] === 'submitted'
-                && ($session['review_opened_at'] !== null || $at > (string) $session['submitted_at']);
+                && ($session['review_opened_at'] !== null || ($waited === null ? $at : $given) > (string) $session['submitted_at']);
+            if ($session !== null && self::timedByCore($session) && $session['time_limit_s'] !== null) {
+                $deadline = Clock::at((new \DateTimeImmutable($session['started_at'] . ' UTC'))->modify('+' . ((int) $session['time_limit_s'] + self::GRACE) . ' seconds'));
+                $late = $late || $given > $deadline;
+            }
             $countsNow = !$late && !($session !== null && $session['mode'] === 'timed' && $session['state'] !== 'submitted');
             $correct = Marking::isCorrect($version['type_key'], $version['answer_key'], $answer);
             $stored = $this->inTransaction(function () use ($tenantId, $clientUuid, $sessionId, $contactId, $courseId, $itemId, $versionId, $body, $correct, $clientCorrect, $seconds, $changed, $late, $at, $countsNow): bool {
@@ -538,6 +577,12 @@ final class Practice
         ];
     }
 
+    /** @param array<string, mixed> $s */
+    private static function timedByCore(array $s): bool
+    {
+        return $s['mode'] === 'timed' && ($s['timed_by'] ?? null) === 'core' && $s['started_at'] !== null;
+    }
+
     /**
      * @param array<string, mixed> $r
      *
@@ -554,6 +599,9 @@ final class Practice
             'item_version_ids' => json_decode((string) $r['item_version_ids'], true, 4, JSON_THROW_ON_ERROR),
             'time_limit_s' => $r['time_limit_s'] === null ? null : (int) $r['time_limit_s'],
             'time_used_s' => (int) $r['time_used_s'],
+            // Who kept the time: core ("timed by the school") or, for a test
+            // whose start reached core late, the phone ("timed on the phone").
+            'timed_by' => $r['timed_by'] === null ? null : (string) $r['timed_by'],
             'state' => (string) $r['state'],
             'version' => (int) $r['version'],
         ];

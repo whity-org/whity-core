@@ -234,7 +234,7 @@ final class WorkspaceExportColumns
         'learn_item_versions' => 'id item_id version_no stimulus_id stem options answer_key explanation key_point refs difficulty est_seconds origin created_by_profile_id approved_by_profile_id approved_at created_at',
         'learn_items' => 'id course_id uid type_key status current_version_id source source_ref created_at updated_at',
         'learn_responses' => 'id client_uuid session_id contact_id course_id item_id item_version_id answer correct client_correct seconds changed late answered_at received_at',
-        'learn_sessions' => 'id client_uuid contact_id course_id mode filters item_version_ids time_limit_s time_used_s state version submitted_at review_opened_at created_at updated_at',
+        'learn_sessions' => 'id client_uuid contact_id course_id mode filters item_version_ids time_limit_s time_used_s started_at timed_by state version submitted_at review_opened_at created_at updated_at',
         'learn_skills' => 'id course_id key title description position created_at updated_at',
         'learn_stimuli' => 'id course_id uid body media created_at updated_at',
         'learn_teachers' => 'id course_id profile_id group_ref created_at',
