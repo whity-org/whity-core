@@ -123,6 +123,28 @@ final class QuotesRealEngineTest extends TestCase
         self::assertSame(825, $quote['total_minor'], 'the total is what was typed');
     }
 
+    /** WHIT-2154: what an approval checks the total with never disagrees with the quote itself. */
+    public function testATotalNeverLooksWrongToWhoeverApprovesIt(): void
+    {
+        $amounts = new \Whity\Core\Agent\ProposalAmounts($this->pdo);
+        $wrong   = static fn (int $id): ?array => $amounts->of(1, '/api/sales/quotes/{id}/send', ['id' => $id])['mismatch'] ?? null;
+        foreach ([false, true] as $inclusive) {
+            foreach (['0.333', '1', '2.5', '17.001'] as $quantity) {
+                foreach ([0, 1, 333, 1250, 9999, 10000] as $discount) {
+                    $id = $this->quotes->create(1, self::AMRO, ['contact_id' => 41, 'prices_include_tax' => $inclusive, 'lines' => [
+                        ['description' => 'Coffee', 'quantity' => $quantity, 'price_minor' => 825, 'discount_bp' => $discount, 'tax_bp' => 1600],
+                        ['description' => 'Tea', 'quantity' => $quantity, 'price_minor' => 333, 'discount_bp' => $discount, 'tax_bp' => 1600],
+                        ['description' => 'Bread', 'quantity' => '3', 'price_minor' => 199, 'tax_bp' => 475],
+                        ['variant_id' => $this->cake, 'quantity' => '1'],
+                    ]])['quote']['id'];
+                    self::assertNull($wrong($id), "{$quantity} at {$discount}");
+                }
+            }
+        }
+        $this->pdo->exec("UPDATE sales_quotes SET total_minor = total_minor + 1 WHERE id = {$id}");
+        self::assertNotNull($wrong($id), 'one cent is a difference');
+    }
+
     public function testOnlyACustomerCanBeQuoted(): void
     {
         $this->expectException(SalesRejectedException::class);

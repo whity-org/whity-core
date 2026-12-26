@@ -575,6 +575,17 @@ final class MessagingRealEngineTest extends TestCase
         self::assertFalse($this->messaging->cancel(self::B, (int) $c['id']), 'another workspace cannot cancel it');
     }
 
+    /** WHIT-2154: the person was told when it goes; it doesn't wait five minutes more. */
+    public function testAnAgentsReplyThatWaitedAfterItsApprovalGoesNow(): void
+    {
+        $c = $this->messaging->send(self::A, Recipient::address('x@example.test'), 'Hi', new SendOptions());
+        $sent = \Whity\Core\Agent\HeldRun::during(fn (): array => $this->messaging->reply(self::A, (int) $c['conversation_id'], self::STAFF_A, 'Approved half an hour ago', true));
+
+        self::assertTrue($sent['by_agent']);
+        self::assertNull($sent['send_after']);
+        self::assertSame(0, $this->jobs[count($this->jobs) - 1][2]['delay']);
+    }
+
     /**
      * #2220. A held message picked up before its hold ends is queued again. The
      * job doing the picking up still holds the first key, so the new one must

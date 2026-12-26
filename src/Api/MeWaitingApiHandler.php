@@ -81,6 +81,8 @@ final class MeWaitingApiHandler
         private readonly ?\Closure $toolInfo = null,
         /** WHIT-2151: the order each person chose. Without it, newest first. */
         private readonly ?ListOrders $orders = null,
+        /** WHIT-2154: each proposal's kind and amount, and whether it can wait before it goes. */
+        private readonly ?\Whity\Core\Agent\ProposalChecks $checks = null,
     ) {
         $this->visible = new VisibleInboxSources($sources, $hiddenPages);
     }
@@ -247,7 +249,7 @@ final class MeWaitingApiHandler
         $subjects = $this->subjects?->for($tenantId, $proposals) ?? [];
         $tools = $this->toolInfo !== null ? ($this->toolInfo)() : [];
 
-        return array_map(static fn (array $proposal): array => [
+        return array_map(fn (array $proposal): array => [
             'key'      => 'proposal:' . $proposal['id'],
             'kind'     => 'proposal',
             'at'       => (string) $proposal['created_at'],
@@ -258,7 +260,7 @@ final class MeWaitingApiHandler
                 null,
                 in_array((string) $proposal['agent_principal_id'], $paused, true),
                 $subjects[(int) $proposal['id']] ?? null,
-            ) + ['toolInfo' => $tools[$proposal['tool']] ?? null],
+            ) + ['toolInfo' => $tools[$proposal['tool']] ?? null] + ($this->checks?->of($proposal) ?? []),
         ], $proposals);
     }
 

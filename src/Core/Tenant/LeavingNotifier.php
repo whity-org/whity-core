@@ -54,7 +54,7 @@ final class LeavingNotifier
         $path = $bookings > 0 ? '/calendar' : ($conversations > 0 ? '/messages' : '/admin/users');
         $subject = sprintf($w['subject'], $this->nameOf('SELECT display_name FROM profiles WHERE id = :id', $profileId), $this->nameOf('SELECT name FROM tenants WHERE id = :id', $tenantId));
 
-        foreach ($this->admins($tenantId, $profileId) as $adminId) {
+        foreach (self::adminsOf($this->db, $tenantId, $profileId) as $adminId) {
             try {
                 $this->dispatcher->dispatch($tenantId, $adminId, self::TYPE, [
                     'channels' => ['in_app'],
@@ -74,9 +74,9 @@ final class LeavingNotifier
     }
 
     /** @return list<int> The owners, and the active staff who hold the base `admin` role. */
-    private function admins(int $tenantId, int $exceptProfileId): array
+    public static function adminsOf(PDO $db, int $tenantId, int $exceptProfileId): array
     {
-        $stmt = $this->db->prepare(
+        $stmt = $db->prepare(
             "SELECT DISTINCT m.profile_id
                FROM memberships m
                LEFT JOIN roles r ON r.id = m.role_id

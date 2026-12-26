@@ -318,6 +318,22 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /**
+     * Whether the person has every permission a call needs, now (WHIT-2154).
+     *
+     * @param list<string> $permissions
+     */
+    public function personMay(int $profileId, int $tenantId, array $permissions): bool
+    {
+        foreach ($permissions as $permission) {
+            if (!$this->roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * The preview of a waiting call once more, for the person who has to decide
      * (WHIT-1641), or null when it still can't be shown. Never run for a plugin
      * their workspace switched off, or a permission they no longer have. A
@@ -333,10 +349,8 @@ final class ToolsCallHandler implements MethodHandler
             && $this->workspaceGate?->isToolsetOffForWorkspace($this->authoredTools->toolsetOf($toolName), $principal->tenantId) === true) {
             return null;
         }
-        foreach ($permissions as $permission) {
-            if (!$this->roleChecker->hasPermissionForProfile($principal->userId, $permission, $principal->tenantId)) {
-                return null;
-            }
+        if (!$this->personMay($principal->userId, $principal->tenantId, $permissions)) {
+            return null;
         }
         $diff = $this->proposalDiffs?->diffFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
 
@@ -1137,7 +1151,8 @@ final class ToolsCallHandler implements MethodHandler
                 $toolName,
                 $arguments,
                 $proposalId,
-                $this->toolDeriver->undoFor($toolName),
+                // WHIT-2154: what waited before it went has had its time to be taken back.
+                \Whity\Core\Agent\HeldRun::active() ? null : $this->toolDeriver->undoFor($toolName),
                 ($this->toolDeriver->toolFor($toolName)['description'] ?? $toolName) . $which,
                 $access['requiredPermission'],
                 function () use ($toolName, $arguments, $declaration, $principal, &$status): mixed {
