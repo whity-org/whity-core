@@ -1,5 +1,13 @@
 # @whity/cli
 
+## 0.3.1
+
+### Patch Changes
+
+- ec1ab52: A skin with numbers in circles centres their labels on a phone also when a note follows. A person’s avatar has a thin edge in the dark.
+- a3735da: A skin's check shows the right form of a value. Its preview shows whole pages, draws the highlighter in the dark, and says when its port is in use instead of hanging. `whity skin make` says what to do when a skin is there already.
+- 6cc8bbc: `whity skin check`, `whity skin preview` and `whity dev` say that `skin.json` is out of date only when there is a `skin.ts` it is built from. Editing `skin.json` by hand is fine.
+
 ## 0.3.0
 
 ### Minor Changes
