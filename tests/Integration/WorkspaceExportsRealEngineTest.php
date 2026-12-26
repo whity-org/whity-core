@@ -130,6 +130,9 @@ final class WorkspaceExportsRealEngineTest extends TestCase
     public function testAnOwnerAsksForACopyAndDownloadsTheirWorkspaceOnly(): void
     {
         self::assertSame(['export' => null, 'next_allowed_at' => null], $this->state());
+        // WHIT-2052: an entry from before, with login details in it.
+        $this->pdo->prepare("INSERT INTO audit_log (tenant_id, action, metadata, created_at) VALUES (?, 'mcp.tools.call', ?, CURRENT_TIMESTAMP)")
+            ->execute([$this->northwind, '{"tool":"example","args":{"credentials":"Old-Login","host":"mail.northwind.example"}}']);
 
         $asked = $this->api->request($this->as($this->sara, 'POST', ['code' => self::GOOD_CODE]), $this->in());
         self::assertSame(202, $asked->getStatusCode(), $asked->getBody());
@@ -153,6 +156,8 @@ final class WorkspaceExportsRealEngineTest extends TestCase
         self::assertStringContainsString('northwind-', $response->getHeaders()['content-disposition']);
         $all = $this->unpack($zip);
         self::assertStringContainsString('nour@northwind.example', $all);
+        self::assertStringContainsString('mail.northwind.example', $all);
+        self::assertStringNotContainsString('Old-Login', $all);
         self::assertStringNotContainsString('omar@orbit.example', $all);
         self::assertStringNotContainsString('Orbit', $all);
 

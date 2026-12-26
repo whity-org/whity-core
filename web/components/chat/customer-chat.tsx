@@ -728,6 +728,12 @@ function CustomerMessageItem({
               {note && <span className="text-muted-foreground">{tc('customer.noteOnly', 'Only the team sees this')}</span>}
             </p>
           )}
+          {message.copied_from && (
+            <p className="flex flex-wrap items-center gap-2 text-xs">
+              <bdi className="break-all font-semibold text-foreground">{message.copied_from}</bdi>
+              <span className="text-muted-foreground">{tc('customer.copied', 'Copied on this conversation')}</span>
+            </p>
+          )}
           {shownBody !== '' && <p dir="auto" className="whitespace-pre-wrap break-words text-start text-foreground max-sm:text-lg">{shownBody}</p>}
           {message.block && !inbound && <CustomerBlockCard t={blockText} block={message.block} />}
           {message.attachments_not_shown > 0 && (
@@ -781,7 +787,7 @@ function CustomerMessageItem({
             </Button>
           </div>
         )}
-        {inbound && <span className="sr-only">{customerName}</span>}
+        {inbound && <span className="sr-only">{message.copied_from || customerName}</span>}
       </li>
     </>
   );

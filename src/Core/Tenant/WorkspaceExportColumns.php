@@ -114,7 +114,7 @@ final class WorkspaceExportColumns
         'connections' => 'id profile_id provider plugin name status auth_kind scopes account_id account_label last_error attention_since last_sync_at disconnected_at '
             . 'created_at updated_at',
         'contacts' => 'id is_customer is_supplier name contact_person email mobile phone tax_number payment_terms address notes profile_id created_by_profile_id '
-            . 'archived_at created_at updated_at kind company_id job_title website owner_profile_id',
+            . 'archived_at created_at updated_at kind company_id job_title website owner_profile_id link_waits_since',
         'convening_bodies' => 'id body_key name ou_id description is_active created_at updated_at',
         'convening_body_members' => 'id body_id profile_id member_role joined_at left_at',
         'conversation_contacts' => 'id channel address_key conversation_id contact_id created_at updated_at',
@@ -171,13 +171,13 @@ final class WorkspaceExportColumns
             . 'visible_when suggestions',
         'form_guided_runs' => 'id form_id profile_id assigned shown share excluded switches switched_step furthest_step active_seconds opened_at last_seen_at started_at '
             . 'submitted_at submitted_in suggestions_kept suggestions_changed',
-        'form_submissions' => 'id form_id form_version submitted_by_profile_id document_id data submitted_at created_at reference withdrawn_at withdrawn_by_profile_id '
+        'form_submissions' => 'id form_id form_version submitted_by_profile_id document_id data submitted_at created_at reference withdrawn_at withdrawn_by_profile_id route_waits_since '
             . 'booking_id contact_id',
         'form_uploads' => 'id form_id uploaded_by_profile_id created_at claimed_at submission_id stored_file_id',
         'forms' => 'id form_key name description status version route_template_id created_by_profile_id created_at updated_at public_enabled public_slug '
             . 'public_opens_at public_closes_at public_enabled_at public_enabled_by_profile_id sections submit_label reference_format open_to_members '
             . 'members_opened_at members_opened_by_profile_id title banner public_requires_sign_in final_template_id final_document_to_applicant '
-            . 'document_left_out reference_assign public_alias guided_fill guided_share sent_back_email approved_email draft_reminders_since',
+            . 'document_left_out reference_assign public_alias guided_fill guided_share sent_back_email approved_email draft_reminders_since usual_answer_days',
         'goal_snapshots' => 'id goal_id on_date progress verdict created_at',
         'goal_updates' => 'id goal_id kind author_profile_id person_view body hand_progress counted_verdict field old_value new_value created_at',
         'goals' => 'id title reason level ou_id person_profile_id owner_profile_id parent_id period_from period_to progress_from kpi_id start_amount '

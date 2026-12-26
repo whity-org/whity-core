@@ -157,6 +157,37 @@ final class AccountFreshStartRealEngineTest extends TestCase
         self::assertStringContainsString('since then', $this->notice());
     }
 
+    /** @return array<string, array{string}> */
+    public static function zones(): array
+    {
+        return ['ahead of UTC' => ['Asia/Amman'], 'UTC' => ['UTC'], 'behind UTC' => ['America/New_York']];
+    }
+
+    /** Keys and apps are dated in UTC, the change by the database's clock: the same moment in any time zone. */
+    #[DataProvider('zones')]
+    public function testTheMomentIsTheSameWhateverTheDatabasesTimeZone(string $zone): void
+    {
+        $postgres = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+        if ($postgres) {
+            $this->pdo->exec("SET TIME ZONE '{$zone}'");
+        }
+        try {
+            $this->establish();
+            $this->pdo->exec("DELETE FROM external_identities WHERE profile_id = {$this->person}");
+            $this->add('earlier', "'" . gmdate('Y-m-d H:i:s', time() - 3600) . "'");
+            $this->administratorSets(password: true);
+            $this->add('new', "'" . gmdate('Y-m-d H:i:s', time() + 1) . "'");
+            $this->pdo->exec("DELETE FROM external_identities WHERE profile_id = {$this->person}");
+            $this->showByResetLink();
+
+            self::assertSame(['old-key', 'earlier-key', 'old-feed', 'earlier-feed', 'old-app', 'earlier-app', 'second@example.test'], $this->whatWorks());
+        } finally {
+            if ($postgres) {
+                $this->pdo->exec('RESET TIME ZONE');
+            }
+        }
+    }
+
     /** The second step from after the change may be anybody's. */
     public function testASecondStepTurnedOnSinceEnds(): void
     {

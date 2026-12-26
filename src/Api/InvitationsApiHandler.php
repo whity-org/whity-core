@@ -7,6 +7,7 @@ namespace Whity\Api;
 use PDO;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Identity\ChosenName;
 use Whity\Core\Identity\InvitationMailer;
 use Whity\Core\Identity\InvitationService;
 use Whity\Core\Privacy\PrivatePeople;
@@ -104,12 +105,25 @@ final class InvitationsApiHandler
         }
 
         try {
-            return Response::json(['data' => $this->service->listForTenant($ctx['tenantId'])], 200);
+            return Response::json([
+                'data' => $this->service->listForTenant($ctx['tenantId']),
+                'places' => $this->places($ctx['tenantId']),
+            ], 200);
         } catch (\Throwable $e) {
             error_log('[invitations] list failed: ' . $e->getMessage());
 
             return Response::error('Failed to list invitations', 500);
         }
+    }
+
+    /**
+     * How many people the plan includes and how many places are used; null when nothing is limited.
+     *
+     * @return array{limit: int, used: int}|null
+     */
+    public function places(int $tenantId): ?array
+    {
+        return $this->seats?->places($tenantId);
     }
 
     /**
@@ -120,6 +134,9 @@ final class InvitationsApiHandler
      *
      * Also POST /api/v1/me/workspaces/{workspaceId}/invitations (WHIT-1365):
      * the same rules and limits, in the workspace the path names.
+     *
+     * `replaces` names an open staff invitation sent to a wrong address: it is
+     * taken back and its role, unit and name go to the new one (WHIT-2018).
      *
      * @param array<string, string> $params
      */
@@ -151,7 +168,27 @@ final class InvitationsApiHandler
         $body = JsonBody::parsed($request);
         $email = strtolower(trim((string) ($body['email'] ?? '')));
         if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > 255) {
-            return [Response::error('A valid email address is required', 422), null];
+            return [Response::error('A valid email address is required', 422, ['field' => 'email']), null];
+        }
+
+        $replaces = $body['replaces'] ?? null;
+        $old = null;
+        if ($replaces !== null) {
+            $old = is_int($replaces) ? $this->service->openStaffInvitation($replaces, $ctx['tenantId']) : null;
+            if ($old === null) {
+                return [$this->gone(), null];
+            }
+            // The same checks as for a new one: what they may not give, they may not pass on.
+            $body = ['role_id' => $old['role_id'], 'ou_id' => $old['ou_id'], 'name' => $body['name'] ?? $old['name']];
+        }
+
+        // WHIT-1980: optional, and only a suggestion; the person's own word wins.
+        $name = null;
+        if (is_string($body['name'] ?? null) ? trim($body['name']) !== '' : ($body['name'] ?? null) !== null) {
+            $name = ChosenName::clean($body['name']);
+            if ($name === null) {
+                return [Response::error('Enter a name of up to ' . ChosenName::MAX_LENGTH . ' characters', 422, ['field' => 'name']), null];
+            }
         }
 
         $roleRef = $body['role_id'] ?? $body['role'] ?? null;
@@ -197,23 +234,27 @@ final class InvitationsApiHandler
         }
         try {
             $this->seats?->lockTenant($ctx['tenantId']);
-            $seat = $this->seats?->decide($ctx['tenantId']);
+            // First, so the place it held is free for the right address.
+            if ($old !== null && !$this->service->revoke($replaces, $ctx['tenantId'])) {
+                if ($ownTx && $this->db->inTransaction()) {
+                    $this->db->rollBack();
+                }
+
+                return [$this->gone(), null];
+            }
+            $seat = $this->seats?->decide($ctx['tenantId'], null, $email);
             if ($seat !== null && !$seat->allowed) {
                 if ($ownTx && $this->db->inTransaction()) {
                     $this->db->rollBack();
                 }
 
-                return [Response::error(
-                    "Your workspace's plan includes {$seat->limit} staff, and all of them are taken. "
-                    . 'To invite more people, move the workspace to a larger plan on Billing. Nobody already here is removed.',
-                    409,
-                    ['code' => 'seat_limit', 'limit' => $seat->limit, 'used' => $seat->used],
-                ), null];
+                return [$this->noPlace($seat), null];
             }
 
-            $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays, $confirmed);
+            $result = $this->service->invite($ctx['tenantId'], $email, $roleId, $ouId, $ctx['userId'], $ttlDays, $confirmed, $name);
             if ($ownTx && $this->db->inTransaction()) {
-                $this->db->commit();
+                // Nothing was sent, so a wrong address isn't taken back either.
+                $result['result'] === InvitationService::INVITE_ALREADY_MEMBER ? $this->db->rollBack() : $this->db->commit();
             }
         } catch (\Throwable $e) {
             if ($ownTx && $this->db->inTransaction()) {
@@ -225,7 +266,16 @@ final class InvitationsApiHandler
         }
 
         if ($result['result'] === InvitationService::INVITE_ALREADY_MEMBER) {
-            return [Response::error('That address is already an active member of this tenant', 409), null];
+            return [Response::error('That address is already an active member of this tenant', 409, ['code' => 'already_member']), null];
+        }
+
+        if ($old !== null) {
+            $this->audit->record('tenant.invitation.revoked', [
+                'tenant_id' => $ctx['tenantId'],
+                'actor_user_id' => $ctx['userId'],
+                'target_type' => 'invitation',
+                'target_id' => $replaces,
+            ]);
         }
 
         $this->audit->record('tenant.invitation.created', [
@@ -275,16 +325,38 @@ final class InvitationsApiHandler
 
         $ttlDays = $this->ttlDays($ctx['tenantId']);
 
+        $ownTx = !$this->db->inTransaction();
+        if ($ownTx) {
+            $this->db->beginTransaction();
+        }
         try {
+            // An expired one gave its place up, so it needs one again (WHIT-2018).
+            // A customer's holds none.
+            $this->seats?->lockTenant($ctx['tenantId']);
+            $open = $this->service->openStaffInvitation($id, $ctx['tenantId']);
+            $seat = $open === null ? null : $this->seats?->decide($ctx['tenantId'], null, $open['email']);
+            if ($seat !== null && !$seat->allowed) {
+                if ($ownTx) {
+                    $this->db->rollBack();
+                }
+
+                return $this->noPlace($seat);
+            }
             $result = $this->service->resend($id, $ctx['tenantId'], $ttlDays);
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->commit();
+            }
         } catch (\Throwable $e) {
+            if ($ownTx && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             error_log('[invitations] resend failed: ' . $e->getMessage());
 
             return Response::error('Failed to resend the invitation', 500);
         }
 
         if ($result === null) {
-            return Response::error('No pending invitation found for that id', 404);
+            return Response::error('No pending invitation found for that id', 404, ['code' => 'invitation_gone']);
         }
 
         $this->audit->record('tenant.invitation.resent', [
@@ -361,7 +433,7 @@ final class InvitationsApiHandler
         }
 
         if (!$revoked) {
-            return Response::error('No pending invitation found for that id', 404);
+            return Response::error('No pending invitation found for that id', 404, ['code' => 'invitation_gone']);
         }
 
         $this->audit->record('tenant.invitation.revoked', [
@@ -375,6 +447,21 @@ final class InvitationsApiHandler
     }
 
     // ── internals ────────────────────────────────────────────────────────────
+
+    private function gone(): Response
+    {
+        return Response::error('That invitation is no longer open', 409, ['code' => 'invitation_gone']);
+    }
+
+    private function noPlace(\Whity\Core\Seat\SeatDecision $seat): Response
+    {
+        return Response::error(
+            "Your workspace's plan includes {$seat->limit} staff, and all of them are taken. "
+            . 'To invite more people, move the workspace to a larger plan on Billing. Nobody already here is removed.',
+            409,
+            ['code' => 'seat_limit', 'limit' => $seat->limit, 'used' => $seat->used],
+        );
+    }
 
     /**
      * `users:*` gate, scoped to the caller's own tenant. Mirrors
