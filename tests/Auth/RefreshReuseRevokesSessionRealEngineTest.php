@@ -266,10 +266,22 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
         $token = $this->signIn($family);
         (new \Whity\Auth\SessionService($this->pdo))->revokeAllForProfile(self::PROFILE_ID);
 
-        self::assertSame(401, $this->refreshWithCookie($token));
-        self::assertSame(401, $this->refreshWithCookie($token));
+        self::assertSame([401, 401], [$this->refreshWithCookie($token), $this->refreshWithCookie($token)]);
         self::assertNull($this->lastReuseOutcome());
         self::assertSame(['session_ended', 'session_ended'], $this->failures());
+    }
+
+    /** A password change retires the token first and writes the row next: a second tab in between ends nothing. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('families')]
+    public function testALiveSessionsOwnTokenRetiredAMomentAgoEndsNothing(?string $family): void
+    {
+        $token = $this->signIn($family);
+        $jti = (string) $this->claims($token)['jti'];
+        $this->pdo->prepare('INSERT INTO revoked_tokens (jti, expires_at) VALUES (?, ?)')->execute([$jti, gmdate('Y-m-d H:i:s', time() + 3600)]);
+
+        self::assertSame(401, $this->refreshWithCookie($token));
+        self::assertNull($this->sessionRow()['revoked_at'], 'the session goes on');
+        self::assertSame('unknown', $this->lastReuseOutcome());
     }
 
     /** Its second tab, a moment behind the first, is no thief either. */
@@ -306,7 +318,7 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
         $stmt = $this->pdo->query("SELECT metadata FROM audit_log WHERE action = 'auth.refresh.failure' ORDER BY id");
         self::assertNotFalse($stmt);
 
-        return array_map(static fn (mixed $m): string => (string) (json_decode((string) $m, true)['reason'] ?? ''), $stmt->fetchAll(PDO::FETCH_COLUMN));
+        return array_values(array_map(static fn (mixed $m): string => (string) (json_decode((string) $m, true)['reason'] ?? ''), $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     /** A sign-in; with $family, as one made after this change records it. */

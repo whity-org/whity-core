@@ -513,9 +513,7 @@ class TwoFactorHandler
             }
 
             $this->audit('auth.2fa.enabled', $profileId);
-            if (CookieManager::getTwoFactorEnrollmentToken() !== null) {
-                CookieManager::clearTwoFactorEnrollmentToken();
-            }
+            CookieManager::clearTwoFactorEnrollmentToken();
 
             return Response::json([
                 'backup_codes' => $codes,

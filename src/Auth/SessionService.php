@@ -273,7 +273,8 @@ final class SessionService
      * REUSE_GRACE_SECONDS ago, it is two tabs racing: 'grace', nothing changes.
      * Any other reuse means two holders of one family, so the whole session is
      * revoked (both current jtis blacklisted, the row stamped): 'revoked'.
-     * 'already_revoked' and 'unknown' change nothing.
+     * 'already_revoked' and 'unknown' change nothing. A live session's own current
+     * token is 'unknown' too: it was retired a moment ago and never used twice.
      *
      * 'ended' changes nothing either and is no reuse at all: the session was
      * closed (a suspension, a sign-out, an administrator) and the browser that
@@ -313,6 +314,12 @@ final class SessionService
         }
         if ($racing) {
             return 'grace';
+        }
+        if ($row['refresh_jti'] === $jti) {
+            // Never rotated away, so nobody used it: a password change, a sign-out or a
+            // move to another workspace has retired it and is about to write the row.
+            // A second tab that comes in between ends nothing.
+            return 'unknown';
         }
 
         $this->blacklistAndStamp(

@@ -1448,6 +1448,8 @@ class AuthHandler
             $enrollmentClaims[TenantConfinement::CLAIM] = $confinedTenantId;
         }
         $enrollmentJwt = $this->jwtParser->create($enrollmentClaims, 600, 'two_factor_enrollment');
+        // This set-up replaces one somebody else may have left in this browser (WHIT-2136).
+        CookieManager::clearTwoFactorEnrollmentToken();
 
         return Response::json([
             'requires_2fa_enrollment' => true,

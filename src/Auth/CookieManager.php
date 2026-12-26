@@ -59,6 +59,7 @@ class CookieManager
     public static function setAccessToken(string $token, int $expirySeconds = 900): void
     {
         header('Set-Cookie: ' . self::buildCookieHeader('access_token', $token, $expirySeconds, '/api'), false);
+        self::clearTwoFactorEnrollmentToken();
     }
 
     /**
@@ -87,6 +88,7 @@ class CookieManager
     public static function clearAccessToken(): void
     {
         header('Set-Cookie: ' . self::buildCookieHeader('access_token', '', 0, '/api'), false);
+        self::clearTwoFactorEnrollmentToken();
     }
 
     /**
@@ -254,9 +256,19 @@ class CookieManager
         return is_string($value) && $value !== '' ? $value : null;
     }
 
-    /** Clear the code app set-up cookie (same Path as the setter). */
+    /**
+     * Clear the code app set-up cookie (same Path as the setter), where the browser has one.
+     *
+     * Also on every sign-in and sign-out, and when another set-up begins: on a shared
+     * computer the next person must not go on with the set-up somebody else left (WHIT-2136).
+     */
     public static function clearTwoFactorEnrollmentToken(): void
     {
+        if (self::getTwoFactorEnrollmentToken() === null) {
+            return;
+        }
+        // Gone for the rest of this request too.
+        unset($_COOKIE['two_factor_enrollment_token']);
         header('Set-Cookie: ' . self::buildCookieHeader('two_factor_enrollment_token', '', 0, '/api'), false);
     }
 
