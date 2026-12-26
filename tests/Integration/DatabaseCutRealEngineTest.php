@@ -40,6 +40,24 @@ final class DatabaseCutRealEngineTest extends TestCase
         }
     }
 
+    /** WHIT-2122: what a web worker built at its start fails for good, so it ends once the database is there again. */
+    public function testAWorkerKnowsThatItsFirstConnectionIsGone(): void
+    {
+        self::assertFalse($this->db->firstConnectionIsGone(), 'none opened yet');
+        $builtAtTheStart = $this->db->getPdo();
+        self::assertFalse($this->db->firstConnectionIsGone());
+        $this->db->resetSessionState();
+        self::assertFalse($this->db->firstConnectionIsGone(), 'an ordinary request');
+
+        // Only that handle was used in this request: the reset between requests finds it.
+        $this->cut();
+        self::assertFails(static fn () => $builtAtTheStart->query('SELECT 1'));
+        $this->db->resetSessionState();
+        self::assertTrue($this->db->firstConnectionIsGone());
+        self::assertSame(0, $this->rows(), 'the wrapper works again');
+        self::assertFails(static fn () => $builtAtTheStart->query('SELECT 1'));
+    }
+
     public function testAReadIsSentAgain(): void
     {
         $gone = $this->cut();

@@ -120,6 +120,9 @@ class Database
      */
     private bool $transactionLost = false;
 
+    /** How many connections this object has opened. */
+    private int $opened = 0;
+
     /** Unix timestamp (float) when the current connection was opened. */
     private float $connectedAt = 0.0;
 
@@ -326,6 +329,29 @@ class Database
     }
 
     /**
+     * Whether a long-lived process should end and start again: its first
+     * connection is gone, and what was built at the start may hold that one's
+     * handle for good ({@see getPdo()}). False while no new connection can be
+     * opened, because a new process would not find the database either.
+     * Never with a maximum lifetime of 0, which means a new connection each time.
+     */
+    public function firstConnectionIsGone(): bool
+    {
+        if ($this->opened === 0 || $this->maxLifetimeSeconds <= 0) {
+            return false;
+        }
+        if (!$this->pdo instanceof PDO) {
+            try {
+                $this->openConnection();
+            } catch (ConnectionException) {
+                return false;
+            }
+        }
+
+        return $this->opened > 1;
+    }
+
+    /**
      * Eagerly establish the connection (e.g. for warm-up or tests).
      *
      * @throws ConnectionException If the connection cannot be established.
@@ -516,6 +542,7 @@ class Database
             try {
                 $pdo = ($this->factory)();
                 $this->pdo = $pdo;
+                $this->opened++;
                 $this->connectedAt = microtime(true);
                 $this->lastPingAt = $this->connectedAt;
                 return;

@@ -422,6 +422,8 @@ $errorTracker = \Whity\Core\Observability\ErrorTrackerFactory::fromEnv($_ENV);
 
 // 1. Initialize database connection
 $db = Database::connect();
+// WHIT-2122: the workers start together. Their connections must not all reach their age together.
+$db->setMaxLifetimeSeconds(WorkerRuntime::spread($db->getMaxLifetimeSeconds()));
 // Expose the shared, lazy, self-healing Database service to plugin route
 // handlers (WC-169): plugins resolve it at request time via
 // \Whity\app(Database::class) — the same service container the HookManager
@@ -10879,6 +10881,16 @@ if ($isWorker) {
         if ($pluginLoader->holdsKilledPlugin()) {
             error_log("[FrankenPHP Worker] A loaded plugin was killed by the revocation list. Recycling worker.");
             $db->disconnect();
+            break;
+        }
+
+        // WHIT-2122: the database was restarted, or the connection reached its age. What was
+        // built at the start holds the old connection's handle, so this worker would go on
+        // failing. One after the other, so that they don't all start again at once.
+        if ($keepRunning && $db->firstConnectionIsGone()) {
+            error_log("[FrankenPHP Worker] The database connection was replaced. Recycling worker.");
+            $db->disconnect();
+            WorkerRuntime::waitForTurn(sys_get_temp_dir() . '/whity-worker-turn.lock');
             break;
         }
 

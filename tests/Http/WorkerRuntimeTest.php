@@ -132,4 +132,37 @@ class WorkerRuntimeTest extends TestCase
         yield 'empty string' => [''];
         yield 'bool false' => [false];
     }
+
+    public function testWorkersThatStartTogetherDontReachTheirAgeTogether(): void
+    {
+        $ages = array_map(static fn (): int => WorkerRuntime::spread(1800), range(1, 50));
+        self::assertGreaterThanOrEqual(1440, min($ages));
+        self::assertLessThanOrEqual(1800, max($ages));
+        self::assertGreaterThan(10, count(array_unique($ages)));
+        self::assertSame(0, WorkerRuntime::spread(0), 'a new connection each time stays that');
+    }
+
+    /** Four processes that want to end at the same moment leave one after the other. */
+    public function testWorkersEndOneAfterTheOther(): void
+    {
+        $lock = (string) tempnam(sys_get_temp_dir(), 'turn');
+        $code = 'require $argv[1]; \\Whity\\Http\\WorkerRuntime::waitForTurn($argv[2]); echo microtime(true);';
+        $source = (string) (new \ReflectionClass(WorkerRuntime::class))->getFileName();
+        $outputs = [];
+        $processes = [];
+        for ($i = 0; $i < 4; $i++) {
+            $process = proc_open([PHP_BINARY, '-r', str_replace('\\\\', '\\', $code), $source, $lock], [1 => ['pipe', 'w']], $pipes);
+            self::assertIsResource($process);
+            $processes[] = $process;
+            $outputs[] = $pipes[1];
+        }
+        $left = array_map(static fn ($pipe): float => (float) stream_get_contents($pipe), $outputs);
+        array_map(proc_close(...), $processes);
+        @unlink($lock);
+
+        sort($left);
+        for ($i = 1; $i < 4; $i++) {
+            self::assertGreaterThan(0.2, $left[$i] - $left[$i - 1]);
+        }
+    }
 }
