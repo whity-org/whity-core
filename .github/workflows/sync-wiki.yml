@@ -5,12 +5,26 @@ name: Sync Wiki
 on:
   workflow_dispatch:
     inputs:
+      pages:
+        description: What the wiki holds
+        type: choice
+        options:
+          - one page that points to docs.whity.dev
+          - all pages of docs/wiki
       publish:
         description: Publish the pages (otherwise only list what would change)
         type: boolean
         default: false
 
 permissions: {}
+
+env:
+  ONE_PAGE: ${{ startsWith(inputs.pages, 'one') && '--one-page' || '' }}
+
+defaults:
+  run:
+    # With pipefail: a build that fails stops the job, also in front of `tee`.
+    shell: bash
 
 concurrency:
   group: sync-wiki
@@ -26,7 +40,7 @@ jobs:
       - name: List what would change
         run: |
           git clone --quiet "https://github.com/${GITHUB_REPOSITORY}.wiki.git" "$RUNNER_TEMP/wiki"
-          node scripts/build-wiki.mjs "$RUNNER_TEMP/wiki" | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/build-wiki.mjs "$RUNNER_TEMP/wiki" $ONE_PAGE | tee -a "$GITHUB_STEP_SUMMARY"
 
   publish:
     # Only what is released.
@@ -45,7 +59,7 @@ jobs:
         run: |
           gh auth setup-git
           git clone --quiet "https://github.com/${GITHUB_REPOSITORY}.wiki.git" "$RUNNER_TEMP/wiki"
-          node scripts/build-wiki.mjs "$RUNNER_TEMP/wiki" | tee -a "$GITHUB_STEP_SUMMARY"
+          node scripts/build-wiki.mjs "$RUNNER_TEMP/wiki" $ONE_PAGE | tee -a "$GITHUB_STEP_SUMMARY"
           cd "$RUNNER_TEMP/wiki"
           git add -A
           if git diff --cached --quiet; then
@@ -53,6 +67,6 @@ jobs:
             exit 0
           fi
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit --quiet -m "The pages of docs/wiki at ${GITHUB_SHA}"
+            commit --quiet -m "From docs/wiki at ${GITHUB_SHA}"
           # A push that fails fails the job.
           git push origin HEAD

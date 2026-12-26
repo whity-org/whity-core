@@ -1,12 +1,14 @@
 // Builds GitHub's wiki from docs/wiki, into a clone of the wiki's repository.
 //   node scripts/build-wiki.mjs <wiki clone> [ref for links]
-// Pages that docs/wiki doesn't have (any more) are removed. Prints what changes; publishes nothing.
+//   node scripts/build-wiki.mjs <wiki clone> --one-page     one page that points to docs.whity.dev
+// Pages that docs/wiki doesn't have (any more) are removed, with --one-page all the others. Prints what changes; publishes nothing.
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 
-const [out, ref = 'main'] = process.argv.slice(2);
+const onePage = process.argv.includes('--one-page');
+const [out, ref = 'main'] = process.argv.slice(2).filter((a) => a !== '--one-page');
 if (!out || !existsSync(out)) {
-  console.error('Usage: node scripts/build-wiki.mjs <wiki clone> [ref]');
+  console.error('Usage: node scripts/build-wiki.mjs <wiki clone> [ref] [--one-page]');
   process.exit(2);
 }
 const source = 'docs/wiki';
@@ -47,7 +49,21 @@ function rewrite(text, page) {
 }
 
 const built = new Map(pages.map((page) => [named(page), rewrite(readFileSync(join(source, page), 'utf8').replaceAll('\r\n', '\n'), page)]));
-built.set('_Sidebar.md', `- [[Home]]
+if (onePage) {
+  built.clear();
+  built.set('Home.md', `# Whity
+
+The documentation is at **[docs.whity.dev](https://docs.whity.dev)**, with search.
+
+- [Install Whity](https://docs.whity.dev/wiki/whity-cli/) ([العربية](https://docs.whity.dev/wiki/whity-cli-ar/))
+- [Go live](https://docs.whity.dev/wiki/go-live-checklist/)
+- [Build a plugin](https://docs.whity.dev/wiki/plugin-development/)
+- [REST API](https://docs.whity.dev/wiki/rest-api-reference/)
+
+The pages are written in [docs/wiki](${repo}/tree/${ref}/${source}).
+`);
+} else {
+  built.set('_Sidebar.md', `- [[Home]]
 - [[Install Whity|Whity-CLI]] ([[العربية|Whity-CLI-ar]])
 - [[Setup pitfalls|Setup-Pitfalls]]
 - [[Go live|Go-Live-Checklist]]
@@ -56,7 +72,8 @@ built.set('_Sidebar.md', `- [[Home]]
 
 The same pages with search: [docs.whity.dev](https://docs.whity.dev)
 `);
-built.set('_Footer.md', `These pages come from [docs/wiki](${repo}/tree/${ref}/${source}): a change made here is overwritten. [Licence](${repo}/blob/${ref}/LICENSE)\n`);
+  built.set('_Footer.md', `These pages come from [docs/wiki](${repo}/tree/${ref}/${source}): a change made here is overwritten. [Licence](${repo}/blob/${ref}/LICENSE)\n`);
+}
 
 const say = { added: [], changed: [], removed: [] };
 for (const old of readdirSync(out).filter((f) => f.endsWith('.md') && !built.has(f))) {
