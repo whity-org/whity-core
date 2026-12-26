@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Printing\LabelSettings;
 use Whity\Core\Printing\PrintAccess;
 use Whity\Core\Printing\PrintComputers;
 use Whity\Core\Printing\Printers;
@@ -134,7 +135,8 @@ final class RunnerApiHandler
             $on = $computer['approved_at'] !== null && $this->access->isOn($computer['tenant_id']);
             foreach ($on ? $this->printers->ofComputer($computer['tenant_id'], $computer['id']) : [] as $printer) {
                 if ($printer['allowed_at'] !== null) {
-                    $printers[] = ['id' => $printer['id'], 'key' => $printer['system_key'], 'kind' => $printer['kind']];
+                    $printers[] = ['id' => $printer['id'], 'key' => $printer['system_key'], 'kind' => $printer['kind']]
+                        + ($printer['kind'] === Printers::LABEL ? ['label' => LabelSettings::of($printer['settings'])] : []);
                 }
             }
 

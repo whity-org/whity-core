@@ -26,7 +26,7 @@ const mockApiFetch = jest.fn();
 jest.mock('@/lib/api/client', () => ({ apiFetch: (...args: unknown[]) => mockApiFetch(...args) }));
 
 import PrintersPage from '@/app/(protected)/admin/settings/printers/page';
-import { stateText } from '@/app/(protected)/admin/settings/printers/printers-shared';
+import { stateText, USUAL_LABEL } from '@/app/(protected)/admin/settings/printers/printers-shared';
 
 const printer = (over: Record<string, unknown> = {}) => ({
   id: 4, name: 'Counter', system_name: 'EPSON TM-T20III', kind: 'receipt', on: true, missing: false, role_ids: [2], max_copies: 10, ...over,
@@ -137,7 +137,7 @@ it('does not turn a printer on until it has a role, and warns about a role that 
   await userEvent.click(within(sheet).getByTestId('printer-kind-label'));
   await userEvent.click(within(sheet).getByTestId('printer-save'));
   // The usual number of copies for labels, not the one for receipts.
-  await waitFor(() => expect(sent('PATCH', '/printers/4')).toEqual({ name: 'EPSON TM-T20III', kind: 'label', on: true, role_ids: [3], max_copies: null }));
+  await waitFor(() => expect(sent('PATCH', '/printers/4')).toEqual({ name: 'EPSON TM-T20III', kind: 'label', on: true, role_ids: [3], max_copies: null, label: USUAL_LABEL }));
 });
 
 it('sends a test page with a key of its own, and not while one is under way', async () => {
@@ -168,4 +168,27 @@ it('never says that something was printed for certain', () => {
   expect(stateText({ state: 'sent', reason: null }, t)).toBe('Sent to the printer');
   expect(stateText({ state: 'unknown', reason: 'no_answer' }, t)).toBe('May have printed. Check the printer.');
   expect(stateText({ state: 'failed', reason: 'something_new' }, t)).toBe('Not printed');
+});
+
+it('saves the size of the labels, and only sizes a printer can hold', async () => {
+  answers = { 'GET ': { data: overview() }, 'PATCH /printers/4': { data: {} } };
+  await act(async () => void render(<PrintersPage />));
+  await userEvent.click(screen.getByTestId('edit-4'));
+  expect(screen.queryByTestId('label-width_mm')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('printer-kind-label'));
+  const type = async (field: string, text: string) => {
+    await userEvent.clear(screen.getByTestId(field));
+    await userEvent.type(screen.getByTestId(field), text);
+  };
+  await type('label-width_mm', '300');
+  expect(screen.getByText('From 10 to 120.')).toBeInTheDocument();
+  expect(screen.getByTestId('printer-save')).toBeDisabled();
+  await type('label-width_mm', '57.5');
+  await userEvent.click(screen.getByTestId('label-between-nothing'));
+  expect(screen.queryByTestId('label-between_mm')).not.toBeInTheDocument();
+  await userEvent.click(screen.getByTestId('printer-save'));
+  expect(sent('PATCH', '/printers/4')).toMatchObject({
+    kind: 'label', max_copies: null,
+    label: { width_mm: 57.5, height_mm: 30, between: 'nothing', between_mm: 0, dpi: 203, darkness: 8, speed: 3, turned: false },
+  });
 });

@@ -134372,6 +134372,149 @@
                 ]
             }
         },
+        "/api/v1/printing/labels": {
+            "post": {
+                "operationId": "post_api_v1_printing_labels",
+                "summary": "Print labels",
+                "tags": [
+                    "printing"
+                ],
+                "description": "From a description: a size and parts with a place in millimetres, never a printer's own commands. The size must be the one the printer is set up for.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PrintLabelsRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The job this key already made",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PrintJob"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "201": {
+                        "description": "The job",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "$ref": "#/components/schemas/PrintJob"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not in this workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Printing or the printer is off, or its line is full",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Something on the label can't be printed, or its size or the number of copies isn't right",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/printing/printers": {
             "get": {
                 "operationId": "get_api_v1_printing_printers",
@@ -155968,6 +156111,12 @@
                                     "type": "string",
                                     "format": "binary"
                                 }
+                            },
+                            "application/vnd.whity.label+json": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
                             }
                         }
                     },
@@ -156280,6 +156429,9 @@
                                                                     "receipt",
                                                                     "label"
                                                                 ]
+                                                            },
+                                                            "label": {
+                                                                "$ref": "#/components/schemas/LabelSettings"
                                                             }
                                                         },
                                                         "required": [
@@ -225138,6 +225290,134 @@
                     "value"
                 ]
             },
+            "LabelPart": {
+                "type": "object",
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "text",
+                            "barcode",
+                            "qr",
+                            "picture",
+                            "fill",
+                            "box"
+                        ]
+                    },
+                    "x": {
+                        "type": "number"
+                    },
+                    "y": {
+                        "type": "number"
+                    },
+                    "width": {
+                        "type": "number"
+                    },
+                    "height": {
+                        "type": "number",
+                        "description": "Not for a QR code, which is square."
+                    },
+                    "value": {
+                        "type": "string",
+                        "description": "The text, or what a scanner reads."
+                    },
+                    "align": {
+                        "type": "string",
+                        "enum": [
+                            "start",
+                            "middle",
+                            "end"
+                        ],
+                        "description": "For text. The start of Arabic is on the right."
+                    },
+                    "code": {
+                        "type": "string",
+                        "enum": [
+                            "code128",
+                            "ean13"
+                        ]
+                    },
+                    "text": {
+                        "type": "boolean",
+                        "description": "Whether the value is written under the bars."
+                    },
+                    "png": {
+                        "type": "string",
+                        "description": "A PNG in base64."
+                    },
+                    "line": {
+                        "type": "number",
+                        "description": "How thick the line of a box is, in mm."
+                    }
+                },
+                "required": [
+                    "type",
+                    "x",
+                    "y",
+                    "width"
+                ]
+            },
+            "LabelSettings": {
+                "type": "object",
+                "properties": {
+                    "width_mm": {
+                        "type": "number",
+                        "minimum": 10,
+                        "maximum": 120
+                    },
+                    "height_mm": {
+                        "type": "number",
+                        "minimum": 5,
+                        "maximum": 300
+                    },
+                    "between": {
+                        "type": "string",
+                        "enum": [
+                            "gap",
+                            "mark",
+                            "nothing"
+                        ],
+                        "description": "What is between two labels: a gap, a black mark on the back, or nothing."
+                    },
+                    "between_mm": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 25
+                    },
+                    "dpi": {
+                        "type": "integer",
+                        "enum": [
+                            203,
+                            300
+                        ]
+                    },
+                    "darkness": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 15
+                    },
+                    "speed": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 12,
+                        "description": "Inches a second."
+                    },
+                    "turned": {
+                        "type": "boolean",
+                        "description": "Print it the other way round."
+                    }
+                },
+                "required": [
+                    "width_mm",
+                    "height_mm",
+                    "between",
+                    "between_mm",
+                    "dpi",
+                    "darkness",
+                    "speed",
+                    "turned"
+                ]
+            },
             "Language": {
                 "type": "object",
                 "properties": {
@@ -226889,6 +227169,14 @@
                     },
                     "max_copies": {
                         "type": "integer"
+                    },
+                    "label": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/LabelSettings"
+                            }
+                        ]
                     }
                 },
                 "required": [
@@ -226899,7 +227187,8 @@
                     "on",
                     "missing",
                     "role_ids",
-                    "max_copies"
+                    "max_copies",
+                    "label"
                 ]
             },
             "ManifestImpact": {
@@ -236553,6 +236842,57 @@
                     "ended_at"
                 ]
             },
+            "PrintLabelsRequest": {
+                "type": "object",
+                "properties": {
+                    "printer_id": {
+                        "type": "integer"
+                    },
+                    "copies": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "default": 1
+                    },
+                    "key": {
+                        "type": "string",
+                        "minLength": 8,
+                        "maxLength": 100,
+                        "description": "A new one for each print, such as a UUID. The same one again finds the same job."
+                    },
+                    "label": {
+                        "type": "object",
+                        "properties": {
+                            "width": {
+                                "type": "number"
+                            },
+                            "height": {
+                                "type": "number"
+                            },
+                            "labels": {
+                                "type": "array",
+                                "maxItems": 100,
+                                "items": {
+                                    "type": "array",
+                                    "maxItems": 40,
+                                    "items": {
+                                        "$ref": "#/components/schemas/LabelPart"
+                                    }
+                                }
+                            }
+                        },
+                        "required": [
+                            "width",
+                            "height",
+                            "labels"
+                        ]
+                    }
+                },
+                "required": [
+                    "printer_id",
+                    "key",
+                    "label"
+                ]
+            },
             "PrintTestRequest": {
                 "type": "object",
                 "properties": {
@@ -236589,6 +236929,14 @@
                     },
                     "max_copies": {
                         "type": "integer"
+                    },
+                    "label": {
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/LabelSettings"
+                            }
+                        ]
                     }
                 },
                 "required": [
@@ -236628,6 +236976,58 @@
                         "minimum": 1,
                         "maximum": 1000,
                         "description": "For receipts and labels; null for the usual number."
+                    },
+                    "label": {
+                        "type": "object",
+                        "properties": {
+                            "width_mm": {
+                                "type": "number",
+                                "minimum": 10,
+                                "maximum": 120
+                            },
+                            "height_mm": {
+                                "type": "number",
+                                "minimum": 5,
+                                "maximum": 300
+                            },
+                            "between": {
+                                "type": "string",
+                                "enum": [
+                                    "gap",
+                                    "mark",
+                                    "nothing"
+                                ],
+                                "description": "What is between two labels: a gap, a black mark on the back, or nothing."
+                            },
+                            "between_mm": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 25
+                            },
+                            "dpi": {
+                                "type": "integer",
+                                "enum": [
+                                    203,
+                                    300
+                                ]
+                            },
+                            "darkness": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 15
+                            },
+                            "speed": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 12,
+                                "description": "Inches a second."
+                            },
+                            "turned": {
+                                "type": "boolean",
+                                "description": "Print it the other way round."
+                            }
+                        },
+                        "description": "For a label printer. What you leave out stays as it is."
                     }
                 }
             },

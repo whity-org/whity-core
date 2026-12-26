@@ -18957,6 +18957,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/printing/labels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Print labels
+         * @description From a description: a size and parts with a place in millimetres, never a printer's own commands. The size must be the one the printer is set up for.
+         */
+        post: operations["post_api_v1_printing_labels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/printing/printers": {
         parameters: {
             query?: never;
@@ -38478,6 +38498,47 @@ export interface components {
             /** @description Why the number is what it is; kept in the history. */
             note?: string;
         };
+        LabelPart: {
+            /** @enum {string} */
+            type: "text" | "barcode" | "qr" | "picture" | "fill" | "box";
+            x: number;
+            y: number;
+            width: number;
+            /** @description Not for a QR code, which is square. */
+            height?: number;
+            /** @description The text, or what a scanner reads. */
+            value?: string;
+            /**
+             * @description For text. The start of Arabic is on the right.
+             * @enum {string}
+             */
+            align?: "start" | "middle" | "end";
+            /** @enum {string} */
+            code?: "code128" | "ean13";
+            /** @description Whether the value is written under the bars. */
+            text?: boolean;
+            /** @description A PNG in base64. */
+            png?: string;
+            /** @description How thick the line of a box is, in mm. */
+            line?: number;
+        };
+        LabelSettings: {
+            width_mm: number;
+            height_mm: number;
+            /**
+             * @description What is between two labels: a gap, a black mark on the back, or nothing.
+             * @enum {string}
+             */
+            between: "gap" | "mark" | "nothing";
+            between_mm: number;
+            /** @enum {integer} */
+            dpi: 203 | 300;
+            darkness: number;
+            /** @description Inches a second. */
+            speed: number;
+            /** @description Print it the other way round. */
+            turned: boolean;
+        };
         Language: {
             id: number;
             code: string;
@@ -38979,6 +39040,7 @@ export interface components {
             missing: boolean;
             role_ids: number[];
             max_copies: number;
+            label: components["schemas"]["LabelSettings"] | null;
         };
         ManifestImpact: {
             plugin: string;
@@ -41670,6 +41732,18 @@ export interface components {
             /** Format: date-time */
             ended_at: string | null;
         };
+        PrintLabelsRequest: {
+            printer_id: number;
+            /** @default 1 */
+            copies: number;
+            /** @description A new one for each print, such as a UUID. The same one again finds the same job. */
+            key: string;
+            label: {
+                width: number;
+                height: number;
+                labels: components["schemas"]["LabelPart"][][];
+            };
+        };
         PrintTestRequest: {
             /** @description A new one for each print, such as a UUID. The same one again finds the same job. */
             key: string;
@@ -41681,6 +41755,7 @@ export interface components {
             kind: "document" | "receipt" | "label";
             online: boolean;
             max_copies: number;
+            label?: components["schemas"]["LabelSettings"] | null;
         };
         PrinterRequest: {
             name?: string;
@@ -41690,6 +41765,24 @@ export interface components {
             role_ids?: number[];
             /** @description For receipts and labels; null for the usual number. */
             max_copies?: number | null;
+            /** @description For a label printer. What you leave out stays as it is. */
+            label?: {
+                width_mm?: number;
+                height_mm?: number;
+                /**
+                 * @description What is between two labels: a gap, a black mark on the back, or nothing.
+                 * @enum {string}
+                 */
+                between?: "gap" | "mark" | "nothing";
+                between_mm?: number;
+                /** @enum {integer} */
+                dpi?: 203 | 300;
+                darkness?: number;
+                /** @description Inches a second. */
+                speed?: number;
+                /** @description Print it the other way round. */
+                turned?: boolean;
+            };
         };
         PrintingOverview: {
             on: boolean;
@@ -151627,6 +151720,115 @@ export interface operations {
             };
         };
     };
+    post_api_v1_printing_labels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PrintLabelsRequest"];
+            };
+        };
+        responses: {
+            /** @description The job this key already made */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PrintJob"];
+                    };
+                };
+            };
+            /** @description The job */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["PrintJob"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not allowed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not in this workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Printing or the printer is off, or its line is full */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Something on the label can't be printed, or its size or the number of copies isn't right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_printing_printers: {
         parameters: {
             query?: never;
@@ -167612,6 +167814,7 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.whity.pages": string;
+                    "application/vnd.whity.label+json": string;
                 };
             };
             /** @description This computer was removed */
@@ -167847,6 +168050,7 @@ export interface operations {
                                 key: string;
                                 /** @enum {string} */
                                 kind: "document" | "receipt" | "label";
+                                label?: components["schemas"]["LabelSettings"];
                             }[];
                         };
                     };

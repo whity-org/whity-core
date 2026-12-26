@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Whity\OpenAPI;
 
+use Whity\Core\Printing\LabelSettings;
+use Whity\Core\Printing\PrintJobs;
+
 /**
  * Route and component schemas for printing from the browser (WHIT-2155,
  * whity-desktop ADR 0011): `/api/printing` for people, `/api/runner` for the
@@ -69,6 +72,15 @@ final class PrintingApiSchemas
                 'summary' => 'List the printers you may use',
                 'responses' => [200 => self::json('The printers', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('Printer')]], ['data']))],
             ]),
+            self::person('POST', '/api/printing/labels', self::PRINT, [
+                'summary' => 'Print labels',
+                'description' => 'From a description: a size and parts with a place in millimetres, never a printer\'s own commands. The size must be the one the printer is set up for.',
+                'request' => 'PrintLabelsRequest',
+                'responses' => $made + $notFound + [
+                    409 => self::error('Printing or the printer is off, or its line is full'),
+                    422 => self::error('Something on the label can\'t be printed, or its size or the number of copies isn\'t right'),
+                ],
+            ]),
             self::person('POST', '/api/documents/{id:\d+}/print', self::PRINT, [
                 'summary' => 'Print a finished document',
                 'description' => 'Its current PDF goes to the computer as pictures of its pages. Needs `documents:read` too.',
@@ -105,7 +117,7 @@ final class PrintingApiSchemas
                 'summary' => 'What this computer may do now',
                 'responses' => [200 => self::json('Approved or not, and the printers it may use', self::data(self::object([
                     'computer_id' => self::int(), 'name' => self::str(), 'workspace' => self::str(), 'approved' => self::bool(), 'printing' => self::bool(),
-                    'printers' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'key' => self::str(), 'kind' => self::kind()], ['id', 'key', 'kind'])],
+                    'printers' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'key' => self::str(), 'kind' => self::kind(), 'label' => SchemaBuilder::ref('LabelSettings')], ['id', 'key', 'kind'])],
                 ], ['computer_id', 'name', 'workspace', 'approved', 'printing', 'printers'])))],
             ]),
             self::computer('PUT', '/api/runner/printers', [
@@ -123,7 +135,7 @@ final class PrintingApiSchemas
             ]),
             self::computer('GET', '/api/runner/jobs/{id:\d+}/document', [
                 'summary' => 'Fetch the document of a job this computer took',
-                'responses' => [200 => ['description' => 'The document', 'content' => ['application/vnd.whity.pages' => ['schema' => ['type' => 'string', 'format' => 'binary']]]]] + $notFound,
+                'responses' => [200 => ['description' => 'The document', 'content' => array_fill_keys(PrintJobs::DOCUMENT_TYPES, ['schema' => ['type' => 'string', 'format' => 'binary']])]] + $notFound,
             ]),
             self::computer('POST', '/api/runner/jobs/{id:\d+}/result', [
                 'summary' => 'Say how a job went',
@@ -147,6 +159,14 @@ final class PrintingApiSchemas
             'id' => self::int(), 'name' => self::str() + ['nullable' => true], 'system_name' => self::str(), 'kind' => self::kind(),
             'on' => self::bool(), 'missing' => self::bool() + ['description' => 'The computer no longer sees it.'],
             'role_ids' => ['type' => 'array', 'items' => self::int()], 'max_copies' => self::int(),
+            'label' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('LabelSettings')]],
+        ];
+        $label = [
+            'width_mm' => self::mm(LabelSettings::WIDTH_MM), 'height_mm' => self::mm(LabelSettings::HEIGHT_MM),
+            'between' => ['type' => 'string', 'enum' => LabelSettings::BETWEEN, 'description' => 'What is between two labels: a gap, a black mark on the back, or nothing.'],
+            'between_mm' => self::mm([0, 25]), 'dpi' => ['type' => 'integer', 'enum' => [203, 300]],
+            'darkness' => self::int() + ['minimum' => 0, 'maximum' => 15], 'speed' => self::int() + ['minimum' => 1, 'maximum' => 12, 'description' => 'Inches a second.'],
+            'turned' => self::bool() + ['description' => 'Print it the other way round.'],
         ];
         $computer = [
             'id' => self::int(), 'name' => self::str(), 'status' => ['type' => 'string', 'enum' => ['waiting', 'online', 'offline']],
@@ -173,12 +193,32 @@ final class PrintingApiSchemas
             ], ['on', 'computers', 'jobs', 'roles']),
             'Printer' => self::object([
                 'id' => self::int(), 'name' => self::str(), 'kind' => self::kind(), 'online' => self::bool(), 'max_copies' => self::int(),
+                'label' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('LabelSettings')]],
             ], ['id', 'name', 'kind', 'online', 'max_copies']),
             'PrintingSwitchRequest' => self::object(['on' => self::bool()], ['on']),
             'PrinterRequest' => self::object([
                 'name' => self::str(), 'kind' => self::kind(), 'on' => self::bool(), 'role_ids' => ['type' => 'array', 'items' => self::int()],
                 'max_copies' => self::int() + ['nullable' => true, 'minimum' => 1, 'maximum' => 1000, 'description' => 'For receipts and labels; null for the usual number.'],
+                'label' => self::object($label, []) + ['description' => 'For a label printer. What you leave out stays as it is.'],
             ], []),
+            'LabelSettings' => self::object($label, array_keys($label)),
+            'LabelPart' => self::object([
+                'type' => ['type' => 'string', 'enum' => ['text', 'barcode', 'qr', 'picture', 'fill', 'box']],
+                'x' => ['type' => 'number'], 'y' => ['type' => 'number'], 'width' => ['type' => 'number'],
+                'height' => ['type' => 'number', 'description' => 'Not for a QR code, which is square.'],
+                'value' => self::str() + ['description' => 'The text, or what a scanner reads.'],
+                'align' => ['type' => 'string', 'enum' => ['start', 'middle', 'end'], 'description' => 'For text. The start of Arabic is on the right.'],
+                'code' => ['type' => 'string', 'enum' => ['code128', 'ean13']], 'text' => self::bool() + ['description' => 'Whether the value is written under the bars.'],
+                'png' => self::str() + ['description' => 'A PNG in base64.'], 'line' => ['type' => 'number', 'description' => 'How thick the line of a box is, in mm.'],
+            ], ['type', 'x', 'y', 'width']),
+            'PrintLabelsRequest' => self::object([
+                'printer_id' => self::int(), 'copies' => self::int() + ['minimum' => 1, 'default' => 1],
+                'key' => self::str() + ['minLength' => 8, 'maxLength' => 100, 'description' => 'A new one for each print, such as a UUID. The same one again finds the same job.'],
+                'label' => self::object([
+                    'width' => ['type' => 'number'], 'height' => ['type' => 'number'],
+                    'labels' => ['type' => 'array', 'maxItems' => 100, 'items' => ['type' => 'array', 'maxItems' => 40, 'items' => SchemaBuilder::ref('LabelPart')]],
+                ], ['width', 'height', 'labels']),
+            ], ['printer_id', 'key', 'label']),
             'PrintTestRequest' => self::object([
                 'key' => self::str() + ['minLength' => 8, 'maxLength' => 100, 'description' => 'A new one for each print, such as a UUID. The same one again finds the same job.'],
             ], ['key']),
@@ -198,6 +238,15 @@ final class PrintingApiSchemas
                 'state' => ['type' => 'string', 'enum' => ['sent', 'failed', 'unknown']], 'reason' => self::str(),
             ], ['state']),
         ];
+    }
+
+    /**
+     * @param array{0: int, 1: int} $range
+     * @return array<string, mixed>
+     */
+    private static function mm(array $range): array
+    {
+        return ['type' => 'number', 'minimum' => $range[0], 'maximum' => $range[1]];
     }
 
     /**

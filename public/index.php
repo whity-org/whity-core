@@ -8850,6 +8850,7 @@ $router->register('DELETE', '/api/printing/computers/{id:\d+}',          [$print
 $router->register('PATCH',  '/api/printing/printers/{id:\d+}',           [$printingHandler, 'savePrinter'], null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
 $router->register('POST',   '/api/printing/printers/{id:\d+}/test',      [$printingHandler, 'test'],        null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_MANAGE);
 $router->register('GET',    '/api/printing/printers',                    [$printingHandler, 'mine'],        null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
+$router->register('POST',   '/api/printing/labels',                       [$printingHandler, 'labels'],      null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
 $router->register('POST',   '/api/documents/{id:\d+}/print',               [$printingHandler, 'document'],    null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
 $router->register('GET',    '/api/printing/jobs/{id:\d+}',               [$printingHandler, 'show'],        null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);
 $router->register('DELETE', '/api/printing/jobs/{id:\d+}',               [$printingHandler, 'cancel'],      null, null, \Whity\Core\RBAC\CorePermissions::PRINTERS_PRINT);

@@ -11,6 +11,23 @@ export function usePrintersTranslation(): TranslateFn {
 export type PrinterKind = 'document' | 'receipt' | 'label';
 export type JobState = 'waiting' | 'sending' | 'sent' | 'failed' | 'unknown' | 'expired' | 'cancelled';
 
+/** The labels a label printer holds, and how it prints them. */
+export interface LabelSettings {
+  width_mm: number;
+  height_mm: number;
+  between: 'gap' | 'mark' | 'nothing';
+  between_mm: number;
+  dpi: 203 | 300;
+  darkness: number;
+  speed: number;
+  turned: boolean;
+}
+
+/** What core starts from (`LabelSettings::USUAL`), for a printer that was something else. */
+export const USUAL_LABEL: LabelSettings = {
+  width_mm: 50, height_mm: 30, between: 'gap', between_mm: 2, dpi: 203, darkness: 8, speed: 3, turned: false,
+};
+
 export interface ManagedPrinter {
   id: number;
   name: string | null;
@@ -20,6 +37,7 @@ export interface ManagedPrinter {
   missing: boolean;
   role_ids: number[];
   max_copies: number;
+  label?: LabelSettings | null;
 }
 
 export interface PrintComputer {

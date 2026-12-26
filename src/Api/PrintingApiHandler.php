@@ -9,6 +9,8 @@ use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\ApiKeys\ApiKeyGate;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Identity\AssignableRole;
+use Whity\Core\Printing\LabelDocument;
+use Whity\Core\Printing\LabelSettings;
 use Whity\Core\Printing\PagesForPrinter;
 use Whity\Core\Printing\PrintAccess;
 use Whity\Core\Printing\PrintComputers;
@@ -39,6 +41,7 @@ use Whity\Http\JsonBody;
  *
  * With `printers:print`:
  *   GET    /api/printing/printers                 the ones this person may use
+ *   POST   /api/printing/labels                   print labels from a description
  *   POST   /api/documents/{id}/print              print a finished document they may read
  *   GET    /api/printing/jobs/{id}                one of their own jobs
  *   DELETE /api/printing/jobs/{id}                take it back while it waits
@@ -66,6 +69,7 @@ final class PrintingApiHandler
         'too_long' => [422, 'This document is too long to print here. Download it and print it from your computer.'],
         'renderer_outdated' => [503, 'The print service needs an update. Ask an admin.'],
         'renderer_away' => [503, 'The print service isn\'t answering. Try again in a minute.'],
+        'wrong_label_size' => [422, 'These labels are not the size this printer is set up for.'],
         'line_full' => [409, 'Too many prints are waiting for this printer. Check the computer it is connected to.'],
     ];
 
@@ -263,6 +267,13 @@ final class PrintingApiHandler
                 $settings['max_copies'] = $most;
             }
         }
+        if (array_key_exists('label', $body) && $kind === Printers::LABEL) {
+            $label = LabelSettings::read($body['label'], LabelSettings::of($settings));
+            if ($label === null) {
+                return Response::error('Check the size of the labels and how they are printed.', 422, ['field' => 'label']);
+            }
+            $settings['label'] = $label;
+        }
         $on = $body['on'] ?? $printer['allowed_at'] !== null;
         if (!is_bool($on)) {
             return Response::error('Say whether the printer is on: true or false.', 422, ['field' => 'on']);
@@ -338,11 +349,55 @@ final class PrintingApiHandler
                     'kind' => $printer['kind'],
                     'online' => ($online[$printer['computer_id']] ?? false) && $printer['missing_since'] === null,
                     'max_copies' => Printers::maxCopies($printer),
+            'label' => $printer['kind'] === Printers::LABEL ? LabelSettings::of($printer['settings']) : null,
                 ];
             }
         }
 
         return Response::json(['data' => $out]);
+    }
+
+    /** Prints labels from our own description of them ({@see LabelDocument}). */
+    public function labels(Request $request): Response
+    {
+        $who = $this->who($request, CorePermissions::PRINTERS_PRINT);
+        if ($who instanceof Response) {
+            return $who;
+        }
+        [$tenantId, $profileId] = $who;
+        $body = JsonBody::parsed($request);
+        $key = self::key($request);
+        if ($key === null) {
+            return self::badKey();
+        }
+        $copies = $body['copies'] ?? 1;
+        $printerId = $body['printer_id'] ?? null;
+        if (!is_int($copies) || !is_int($printerId)) {
+            return Response::error('Send the printer and how many copies.', 422, ['field' => is_int($copies) ? 'printer_id' : 'copies']);
+        }
+        $printer = $this->printers->find($tenantId, $printerId);
+        if ($printer === null) {
+            return self::gone();
+        }
+        $label = LabelDocument::read($body['label'] ?? null);
+        if (is_string($label)) {
+            return Response::error($label, 422, ['field' => 'label', 'code' => 'bad_label']);
+        }
+        $limited = $this->limited($tenantId, $profileId);
+        if ($limited !== null) {
+            return $limited;
+        }
+
+        return $this->answer($this->jobs->create($tenantId, $profileId, $printer, Printers::LABEL, $key, $copies, static function () use ($label, $printer, $copies): array|string {
+            // The limit is on what comes out, however it is asked for.
+            if ($label->count() * $copies > Printers::maxCopies($printer)) {
+                return 'too_many_copies';
+            }
+            // Never scaled: a price that shrank is worse than one that wasn't printed.
+            $set = LabelSettings::of($printer['settings']);
+
+            return abs($set['width_mm'] - $label->widthMm) < 0.15 && abs($set['height_mm'] - $label->heightMm) < 0.15 ? $label->document() : 'wrong_label_size';
+        }));
     }
 
     /**
@@ -521,6 +576,7 @@ final class PrintingApiHandler
             'missing' => $printer['missing_since'] !== null,
             'role_ids' => $printer['role_ids'],
             'max_copies' => Printers::maxCopies($printer),
+            'label' => $printer['kind'] === Printers::LABEL ? LabelSettings::of($printer['settings']) : null,
         ];
     }
 
