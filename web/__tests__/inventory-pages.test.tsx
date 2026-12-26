@@ -372,6 +372,20 @@ describe('/inventory/adjustments', () => {
     expect(screen.queryByTestId('nobody-can-approve-41')).not.toBeInTheDocument();
   });
 
+  it('leaves out what stock is worth for somebody who does not see purchases (WHIT-2050)', async () => {
+    permissions = ['inventory:read', 'stock:adjust'];
+    const { unmount } = render(<WasteAndAdjustmentsPage />);
+    await screen.findByTestId('waste-rules');
+    expect(screen.queryByText('This week, at cost')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('waste-chart')).not.toBeInTheDocument();
+    unmount();
+
+    permissions = ['inventory:read', 'stock:adjust', 'purchases:read'];
+    render(<WasteAndAdjustmentsPage />);
+    expect(await screen.findByText('This week, at cost')).toBeInTheDocument();
+    expect(screen.getByTestId('waste-chart')).toBeInTheDocument();
+  });
+
   it('says plainly when nobody can approve a change yet, and sends it again (WHIT-1301)', async () => {
     const stuck = operation({
       id: 42, kind: 'adjustment', number: 'ADJ-0002', status: 'waiting_approval', reason_code: 'spoiled', value_minor: 3200, currency: 'USD',

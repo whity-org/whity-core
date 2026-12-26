@@ -146,6 +146,22 @@ final class TenantRecordFieldProviderRealEngineTest extends TestCase
         self::assertSame([], $this->registry->records(self::TENANT, self::READER, $none, 'CakeOrders.order', '', 10));
     }
 
+    public function testALinkedRecordOfATypeTheyMayNotReadShowsItsNumber(): void
+    {
+        $manifest = RecordTypeValidatorTest::manifest();
+        $manifest['records']['complaint'] = $manifest['records']['order'];
+        $manifest['records']['complaint']['permissions']['read'] = 'cakeorders:manage';
+        $manifest['records']['order']['fields']['about'] = ['type' => 'record', 'record' => 'complaint', 'label' => ['en' => 'Complaint', 'ar' => 'الشكوى']];
+        $registry = new DocumentFieldRegistry();
+        $registry->addTenantSource(fn (int $tenantId): array => TenantRecordFieldProvider::forManifests([PluginManifest::fromArray($manifest)], $this->records, null, static fn (): string => 'en'));
+        $complaint = $this->records->create(self::TENANT, 'CakeOrders', 'complaint', 'draft', ['customer' => 'Example Clinic', 'pickup_on' => '2026-11-05'], self::READER);
+        $id = $this->records->create(self::TENANT, 'CakeOrders', 'order', 'draft', ['customer' => 'Example Bakery', 'pickup_on' => '2026-11-05', 'about' => $complaint], self::READER);
+        $about = static fn (callable $may): mixed => $registry->resolve(self::TENANT, self::READER, $may, 'CakeOrders.order', (string) $id)['values']['record.about'] ?? null;
+
+        self::assertSame('Example Clinic', $about(static fn (): bool => true));
+        self::assertSame('#' . $complaint, $about(static fn (string $p): bool => $p === 'cakeorders:read'));
+    }
+
     public function testAnotherWorkspacesRecordIsNotFound(): void
     {
         $theirs = $this->records->create(self::OTHER_TENANT, 'CakeOrders', 'order', 'draft', ['customer' => 'Theirs', 'pickup_on' => '2026-11-05'], 20);

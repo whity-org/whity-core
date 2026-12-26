@@ -212,7 +212,7 @@ final class InventoryApiHandler
 
     public function moves(Request $request): Response
     {
-        return $this->run($request, 'moves', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'moves', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             $int = static fn (string $key): ?int => isset($q[$key]) ? (int) $q[$key] : null;
             $moves = $this->ledger->history($tenantId, [
@@ -225,7 +225,7 @@ final class InventoryApiHandler
             ], (int) ($q['limit'] ?? 50));
             $last = $moves === [] ? null : $moves[array_key_last($moves)]['id'];
 
-            return Response::json(['data' => $moves, 'next_before_id' => count($moves) >= (int) ($q['limit'] ?? 50) ? $last : null]);
+            return Response::json(['data' => $this->worth($tenantId, $actor, $moves), 'next_before_id' => count($moves) >= (int) ($q['limit'] ?? 50) ? $last : null]);
         });
     }
 
@@ -254,12 +254,12 @@ final class InventoryApiHandler
                 ], $this->meta($request, $body));
                 $op = $result['operation'];
 
-                return Response::json(['data' => [
+                return Response::json(['data' => $this->worth($tenantId, $actor, [
                     'batch_key' => $op['batch_key'],
                     'moves' => is_string($op['batch_key']) ? $this->ledger->batch($tenantId, $op['batch_key']) : [],
                     'repeated' => $result['repeated'],
                     'operation' => $op,
-                ]], $result['repeated'] ? 200 : 201);
+                ])], $result['repeated'] ? 200 : 201);
             }
             $note = is_string($body['note'] ?? null) ? $body['note'] : '';
             $occurredAt = is_string($body['occurred_at'] ?? null) ? $body['occurred_at'] : null;
@@ -268,7 +268,7 @@ final class InventoryApiHandler
                 ? $this->operations->opening($tenantId, $actor, $lines, $note, $occurredAt, $key)
                 : $this->ledger->adjust($tenantId, $actor, $kind, $lines, is_string($body['reason_code'] ?? null) ? $body['reason_code'] : '', $note, $occurredAt, $key);
 
-            return Response::json(['data' => $result], $result['repeated'] ? 200 : 201);
+            return Response::json(['data' => $this->worth($tenantId, $actor, $result)], $result['repeated'] ? 200 : 201);
         });
     }
 
@@ -278,7 +278,7 @@ final class InventoryApiHandler
         return $this->run($request, 'undo', function (int $tenantId, ?int $actor) use ($request, $params): Response {
             $body = JsonBody::parsed($request);
 
-            return Response::json(['data' => $this->ops()->undo($tenantId, $params['key'], $actor, is_string($body['note'] ?? null) ? $body['note'] : '')], 201);
+            return Response::json(['data' => $this->worth($tenantId, $actor, $this->ops()->undo($tenantId, $params['key'], $actor, is_string($body['note'] ?? null) ? $body['note'] : ''))], 201);
         });
     }
 
@@ -286,16 +286,16 @@ final class InventoryApiHandler
 
     public function listOperations(Request $request): Response
     {
-        return $this->run($request, 'operations', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'operations', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             $limit = max(1, min(self::MAX_PER_PAGE, (int) ($q['limit'] ?? 50)));
 
-            return Response::json(['data' => $this->ops()->list($tenantId, [
+            return Response::json(['data' => $this->worth($tenantId, $actor, $this->ops()->list($tenantId, [
                 'kind' => $q['kind'] ?? null,
                 'status' => $q['status'] ?? null,
                 'location_id' => isset($q['location_id']) ? (int) $q['location_id'] : null,
                 'order_id' => isset($q['order_id']) ? (int) $q['order_id'] : null,
-            ], $limit, max(0, (int) ($q['offset'] ?? 0)), ($q['lines'] ?? '') === 'true')]);
+            ], $limit, max(0, (int) ($q['offset'] ?? 0)), ($q['lines'] ?? '') === 'true'))]);
         });
     }
 
@@ -305,7 +305,7 @@ final class InventoryApiHandler
         return $this->run($request, 'operation', function (int $tenantId, ?int $actor) use ($params): Response {
             // A blind count hides expected from the people counting; those
             // who adjust stock see it (IV.15).
-            return Response::json(['data' => $this->ops()->get($tenantId, (int) $params['id'], $this->isCounter($tenantId, $actor))]);
+            return Response::json(['data' => $this->worth($tenantId, $actor, $this->ops()->get($tenantId, (int) $params['id'], $this->isCounter($tenantId, $actor)))]);
         });
     }
 
@@ -315,7 +315,7 @@ final class InventoryApiHandler
             $body = JsonBody::parsed($request);
             $result = $this->ops()->adjust($tenantId, $actor, $body, $this->meta($request, $body));
 
-            return Response::json(['data' => $result['operation']], $result['repeated'] ? 200 : 201);
+            return Response::json(['data' => $this->worth($tenantId, $actor, $result['operation'])], $result['repeated'] ? 200 : 201);
         });
     }
 
@@ -337,7 +337,7 @@ final class InventoryApiHandler
             $body = JsonBody::parsed($request);
             $result = $this->ops()->startCount($tenantId, $actor, $body, $this->meta($request, $body));
 
-            return Response::json(['data' => $this->ops()->get($tenantId, (int) $result['operation']['id'], $this->isCounter($tenantId, $actor))], $result['repeated'] ? 200 : 201);
+            return Response::json(['data' => $this->worth($tenantId, $actor, $this->ops()->get($tenantId, (int) $result['operation']['id'], $this->isCounter($tenantId, $actor)))], $result['repeated'] ? 200 : 201);
         });
     }
 
@@ -373,7 +373,7 @@ final class InventoryApiHandler
             $body = JsonBody::parsed($request);
             $result = $this->ops()->transfer($tenantId, $actor, $body, $this->meta($request, $body));
 
-            return Response::json(['data' => $result['operation']], $result['repeated'] ? 200 : 201);
+            return Response::json(['data' => $this->worth($tenantId, $actor, $result['operation'])], $result['repeated'] ? 200 : 201);
         });
     }
 
@@ -533,7 +533,7 @@ final class InventoryApiHandler
                 throw InventoryRejectedException::notFound(ucfirst($kind));
             }
 
-            return Response::json(['data' => $work($tenantId, $id, $actor)]);
+            return Response::json(['data' => $this->worth($tenantId, $actor, $work($tenantId, $id, $actor))]);
         });
     }
 
@@ -722,6 +722,35 @@ final class InventoryApiHandler
 
             return Response::error('Something went wrong with inventory. Try again.', 500);
         }
+    }
+
+    /**
+     * What stock cost and is worth is the purchase orders' to say: null, at any
+     * depth, for somebody who may not read those (WHIT-2050).
+     *
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
+     */
+    private function worth(int $tenantId, ?int $actor, array $data): array
+    {
+        return ($this->permissions($tenantId, $actor))(CorePermissions::PURCHASES_READ) ? $data : self::withoutWorth($data);
+    }
+
+    /**
+     * @param array<array-key, mixed> $data
+     * @return array<array-key, mixed>
+     */
+    private static function withoutWorth(array $data): array
+    {
+        foreach ($data as $key => $value) {
+            if ($key === 'unit_cost_minor' || $key === 'value_minor') {
+                $data[$key] = null;
+            } elseif (is_array($value)) {
+                $data[$key] = self::withoutWorth($value);
+            }
+        }
+
+        return $data;
     }
 
     /** @return callable(string): bool */

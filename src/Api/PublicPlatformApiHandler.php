@@ -71,7 +71,7 @@ final class PublicPlatformApiHandler
                     $this->categories->list($platform['id'])
                 ),
                 'brand' => $this->branding?->forPublicPage($tenantId, $this->tenants->findNameById($tenantId) ?? $platform['handle']),
-            ])]);
+            ])])->withHeaders(['Cache-Control' => 'public, no-cache']);
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[PublicPlatformApiHandler] failed', $e);
 

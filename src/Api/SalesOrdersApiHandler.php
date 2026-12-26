@@ -155,17 +155,22 @@ final class SalesOrdersApiHandler
      */
     private function seen(int $tenantId, ?int $actor, array $order): array
     {
-        return $this->orders->seenBy($tenantId, $order, $this->viewer($tenantId, $actor));
+        $order = $this->orders->seenBy($tenantId, $order, $this->viewer($tenantId, $actor));
+
+        // The order's invoices are the books': null, not none, for somebody who doesn't read invoices.
+        return $actor === null || $this->may($tenantId, $actor, CorePermissions::INVOICES_READ, true)
+            ? $order
+            : ['invoices' => null, 'invoiced_minor' => null] + $order;
     }
 
-    private function may(int $tenantId, int $profileId, string $permission): bool
+    private function may(int $tenantId, int $profileId, string $permission, bool $readOnly = false): bool
     {
         if ($this->roleChecker === null) {
             return true;
         }
 
         return $this->roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)
-            && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, false);
+            && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, $readOnly);
     }
 
     /** @param array<string, mixed> $body */
