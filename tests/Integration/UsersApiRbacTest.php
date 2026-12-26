@@ -33,6 +33,7 @@ use Whity\Http\RbacMiddleware;
  *  GET    /api/users        → users:read
  *  POST   /api/users        → users:write
  *  PATCH  /api/users/{id}   → users:write
+ *  POST   /api/users/{id}/suspend → users:write
  *  DELETE /api/users/{id}   → users:delete
  */
 final class UsersApiRbacTest extends TestCase
@@ -69,6 +70,7 @@ final class UsersApiRbacTest extends TestCase
         $this->router->register('GET',    '/api/users',       [$usersHandler, 'list'],   null, null, CorePermissions::USERS_READ);
         $this->router->register('POST',   '/api/users',       [$usersHandler, 'create'], null, null, CorePermissions::USERS_WRITE);
         $this->router->register('PATCH',  '/api/users/{id}',  [$usersHandler, 'update'], null, null, CorePermissions::USERS_WRITE);
+        $this->router->register('POST',   '/api/users/{id}/suspend', [$usersHandler, 'suspend'], null, null, CorePermissions::USERS_WRITE);
         $this->router->register('DELETE', '/api/users/{id}',  [$usersHandler, 'delete'], null, null, CorePermissions::USERS_DELETE);
     }
 
@@ -234,6 +236,22 @@ final class UsersApiRbacTest extends TestCase
         $this->assertSame(
             'active',
             (string) $this->pdo->query("SELECT status FROM profiles WHERE id = {$target}")->fetchColumn()
+        );
+    }
+
+    /** What the same administrator does instead: pauses the person's access here, and leaves the account alone. */
+    public function testSuspendWithUsersWritePausesAccessHereOnly(): void
+    {
+        $target = $this->seedUserWithPermissions(1, []);
+        $caller = $this->seedUserWithPermissions(1, [CorePermissions::USERS_WRITE]);
+        TenantContext::setTenantId(1);
+
+        $response = $this->dispatch(new Request('POST', "/api/users/{$target}/suspend", $this->auth($caller, 1)));
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getBody());
+        $this->assertSame(
+            ['suspended', 'active'],
+            $this->pdo->query("SELECT m.status, p.status FROM memberships m JOIN profiles p ON p.id = m.profile_id WHERE m.tenant_id = 1 AND p.id = {$target}")->fetch(PDO::FETCH_NUM)
         );
     }
 
