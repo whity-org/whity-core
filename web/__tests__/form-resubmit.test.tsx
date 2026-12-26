@@ -150,6 +150,8 @@ it('opens with the kept changes, an emptied answer included, and can go back to 
   expect(screen.getByText('Attached earlier. It stays as it is.')).toBeTruthy();
 
   await userEvent.click(screen.getByRole('button', { name: 'Go back to what I sent' }));
+  expect(await screen.findByRole('alertdialog')).toHaveTextContent('Go back to what you sent?');
+  await userEvent.click(screen.getByRole('button', { name: 'Go back' }));
   await waitFor(() => expect(kept).toBeNull());
   expect(box('supplier').value).toBe('Northwind');
 });
