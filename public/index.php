@@ -9755,6 +9755,8 @@ $mcpToolsCallHandler->setPaymentWall($paymentWall);
 $mcpToolsCallHandler->setUnpaidPluginNotice($unpaidPluginNotice);
 $mcpToolsCallHandler->setArgumentPermission($dataTypesHandler->permissionForCall(...));
 $mcpToolsCallHandler->setRecordPlugin($dataTypesHandler->pluginForCall(...));
+// WHIT-2055: an approval to issue or send runs for the draft it was asked for.
+$mcpToolsCallHandler->setRecordVersion((new \Whity\Core\Agent\DraftVersions($accountingInvoices->get(...), $salesQuotes->get(...)))->for(...));
 // The approvals inbox: the person an agent acts for approves, edits or
 // declines what it asked to do. Session-gated and never on the MCP surface:
 // an agent must not be able to approve its own proposal.
@@ -10173,6 +10175,8 @@ $mcpDiscovery = new DiscoveryTools(
     $mcpEnabledPluginAlwaysOn,
     // WHIT-825: get_proposal reads an agent's own proposals.
     $agentProposals,
+    // WHIT-2034: the titles and everyday words plugins declared for their areas.
+    pluginToolsets: $authoredMcpTools->toolsets(...),
 );
 // WHIT-765: /mcp/<split>, one slice of the server at its own URL. Plugins load
 // later, so their toolsets are read when asked for.
@@ -10572,6 +10576,8 @@ $walletIssuers->setWorkspaceGate($pluginLoader);
 $hostLicenceSales = new \Whity\Core\Billing\HostLicenceSales($logger);
 \Whity\register_service(\Whity\Sdk\Billing\LicenceSales::class, $hostLicenceSales);
 $pluginLoader->setLicenceSales($hostLicenceSales);
+// WHIT-2042: read before the plugins load, so a long-running process notices a change made meanwhile.
+$pluginEpochAtLoad = defined('WHITY_HOST_KERNEL_BOOT') ? (new \Whity\Core\Plugin\PluginTopologyEpoch($globalSettingsRepository))->current() : 0;
 // Code plugins' template slots and record types as merge fields (SDK 1.56, WHIT-742).
 $pluginLoader->setDocumentRegistries($templateSlotRegistry, $documentFieldRegistry, $documentBlockRegistry);
 $pluginLoader->load();
@@ -10662,6 +10668,10 @@ if (defined('WHITY_HOST_KERNEL_BOOT')) {
         'db' => $db,
         'hookManager' => $hookManager,
         'pluginLoader' => $pluginLoader,
+        // The one answer to "is this plugin on in this workspace", so a worker
+        // that loads plugins itself follows the same switches as a request.
+        'workspaceActivation' => $codePluginActivation,
+        'pluginEpoch' => $pluginEpochAtLoad,
         // #2205: what a worker resets between jobs, as the request loop does
         // between requests (the job runner resets RoleChecker's caches itself).
         'resetRequest' => static function () use ($tenantManifestHost, $codePluginActivation, $documentFieldRegistry): void {

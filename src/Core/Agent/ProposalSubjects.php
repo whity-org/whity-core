@@ -100,7 +100,7 @@ final class ProposalSubjects
      */
     public static function recordFor(string $path): ?string
     {
-        $plain = (string) preg_replace(['#^/api/v\d+/#', '#\{(\w+):[^}]*\}#'], ['/api/', '{$1}'], $path);
+        $plain = self::plainPath($path);
         foreach (self::ROUTES as $prefix => $record) {
             if ($plain === $prefix || str_starts_with($plain, $prefix . '/')) {
                 return $record;
@@ -108,6 +108,12 @@ final class ProposalSubjects
         }
 
         return null;
+    }
+
+    /** `/api/v1/accounting/invoices/{id:\d+}/send` as `/api/accounting/invoices/{id}/send`. */
+    public static function plainPath(string $path): string
+    {
+        return (string) preg_replace(['#^/api/v\d+/#', '#\{(\w+):[^}]*\}#'], ['/api/', '{$1}'], $path);
     }
 
     /**

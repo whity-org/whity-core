@@ -76,6 +76,7 @@ final class ScheduleRunCommand implements CliCommand
      * @param (\Closure(): bool)|null $chatLaterDue Whether a chat reminder or scheduled message is due (WHIT-1500).
      * @param (\Closure(): bool)|null $chatInvitesWaiting Whether an invitation to a plugin's list waits to be sent (WHIT-1749).
      * @param SchedulerHeartbeat|null $heartbeat Where each completed tick is recorded (WHIT-1013).
+     * @param (\Closure(): bool)|null $outdated Whether the plugins changed since they were loaded: the scheduler then ends (WHIT-2042).
      */
     public function __construct(
         ?ScheduledJobRepository $schedules = null,
@@ -89,7 +90,8 @@ final class ScheduleRunCommand implements CliCommand
         ?SchedulerHeartbeat $heartbeat = null,
         ?GlobalSettingsRepository $globals = null,
         private ?\Closure $chatLaterDue = null,
-        private ?\Closure $chatInvitesWaiting = null
+        private ?\Closure $chatInvitesWaiting = null,
+        private ?\Closure $outdated = null
     ) {
         $this->logger = $logger ?? new NullLogger();
         if ($schedules === null || $queue === null || $store === null || $jobs === null) {
@@ -100,7 +102,7 @@ final class ScheduleRunCommand implements CliCommand
             $this->chatInvitesWaiting ??= static fn (): bool => \Whity\Core\Chat\Invites\ChatListInviteSending::anyWaiting($pdo);
             $this->pluginRecords ??= new \Whity\Core\Plugin\PluginRecords($pdo);
             $schedules ??= new ScheduledJobRepository($pdo);
-            $syncPluginSchedules ??= $this->pluginScheduleSync($schedules);
+            $syncPluginSchedules ??= $this->pluginScheduleSync($schedules, new \Whity\Core\Plugin\PluginTopologyEpoch($pdo));
             $queue ??= new QueueService(new JobRepository($pdo));
             $store ??= new DatabaseSharedStore($pdo);
             $jobs ??= new JobRepository($pdo);
@@ -132,6 +134,11 @@ final class ScheduleRunCommand implements CliCommand
         $this->logger->info('[schedule:run] started', ['once' => $opts['once']]);
 
         while (true) {
+            // Before the tick, which reads the plugins on disk again.
+            if ($this->outdated !== null && ($this->outdated)()) {
+                $this->logger->info('[schedule:run] recycling (plugins changed)');
+                break;
+            }
             $this->tick($opts['lockTtl'], $opts['retention']);
             // #2205: nothing resolved during one tick is trusted in the next.
             \Whity\Auth\RoleChecker::clearCache();
@@ -613,13 +620,17 @@ final class ScheduleRunCommand implements CliCommand
     /**
      * @return \Closure(): void
      */
-    private function pluginScheduleSync(ScheduledJobRepository $schedules): \Closure
+    private function pluginScheduleSync(ScheduledJobRepository $schedules, \Whity\Core\Plugin\PluginTopologyEpoch $epoch): \Closure
     {
         $loader = null;
 
-        return function () use (&$loader, $schedules): void {
+        return function () use (&$loader, $schedules, $epoch): void {
             if ($loader === null) {
+                $loadedAt = $epoch->current();
                 $loader = \Whity\Core\Queue\PluginJobs::register(new \Whity\Core\Queue\JobRegistry(), null, $this->logger);
+                if ($loader !== null) {
+                    $this->outdated = \Whity\Core\Queue\PluginJobs::outdated($epoch->current(...), $loader, $loadedAt, $this->logger);
+                }
             } else {
                 $loader->reload();
             }

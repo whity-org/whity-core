@@ -1079,14 +1079,18 @@ class RolesApiHandler
 
             // Replace permissions when the canonical `permissions` key is present.
             if (array_key_exists('permissions', $body) && is_array($body['permissions'])) {
-                // WC-190: scope the junction DELETE to grants whose OWNING role is
+                // Only what the save changes is written. A grant the role keeps
+                // keeps its row, and with it the note of which plugin's
+                // approval it came from, so it still ends with that approval.
+                $wanted = $this->withCompanionPermissionIds(
+                    $this->resolvePermissionIds($this->normalizePermissionRefs($body['permissions']))
+                );
+                // WC-190: the DELETE is scoped to grants whose OWNING role is
                 // manageable by this tenant (role_permissions has no tenant_id of
                 // its own; the boundary is the parent role's tenant_id).
-                $this->deleteRolePermissionsScoped((int)$id, $tenantId);
-
-                /** @var array<int, string|int> $permissions */
-                $permissions = $this->normalizePermissionRefs($body['permissions']);
-                $this->assignPermissions((int)$id, $permissions);
+                $dropped = array_values(array_diff(array_keys($this->linkedPermissionIds((int)$id)), $wanted));
+                $this->revokeRolePermissionsScoped((int)$id, $dropped, $tenantId);
+                $this->grantRolePermissions((int)$id, $wanted);
             }
 
             // Synchronous post-update hook.

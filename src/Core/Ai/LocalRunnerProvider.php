@@ -22,7 +22,10 @@ use Whity\Sdk\Ai\ModelUsage;
  * it, in the server's environment; no screen or API can. The program runs
  * without a shell and signs in its own way, so it has no key here.
  *
- * It answers text only: a request with tools is refused as
+ * It answers text only, so Claude Code is started with its own tools and
+ * connections off unless the command names them (WHIT-2081), and
+ * {@see ProcLocalProcess} gives the program an empty folder and few of the
+ * server's variables. A request with tools is refused as
  * {@see ModelRefused::NOT_AVAILABLE}, and a stream arrives as one piece. Usage
  * is read from Claude Code's JSON output when it prints one, else zero.
  */
@@ -35,7 +38,7 @@ final class LocalRunnerProvider implements Provider
 
     public function __construct(private readonly LocalProcess $process, string $command, private readonly int $timeoutSeconds = 300)
     {
-        $this->command = self::split($command);
+        $this->command = self::textOnly(self::split($command));
     }
 
     public function configured(): bool
@@ -156,6 +159,26 @@ final class LocalRunnerProvider implements Provider
             };
         }
 
-        return array_values(array_filter($words, static fn (string $word): bool => $word !== ''));
+        return ($words[0] ?? '') === '' ? [] : $words;
+    }
+
+    /**
+     * @param list<string> $command
+     *
+     * @return list<string>
+     */
+    private static function textOnly(array $command): array
+    {
+        if ($command === [] || preg_match('~(^|[/\\\\])claude(\.exe|\.cmd)?$~i', $command[0]) !== 1) {
+            return $command;
+        }
+        $names = array_map(static fn (string $word): string => explode('=', $word, 2)[0], $command);
+        foreach (['--strict-mcp-config' => [], '--tools' => ['']] as $option => $value) {
+            if (!in_array($option, $names, true)) {
+                $command = [...$command, $option, ...$value];
+            }
+        }
+
+        return $command;
     }
 }

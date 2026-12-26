@@ -6,6 +6,7 @@ namespace Whity\Core\Plugin\Trust;
 
 use PDO;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Plugin\PluginCoreGrants;
 
 /**
  * Verified marks and the revocation list: checks signatures, and is the only
@@ -281,6 +282,14 @@ final class PluginTrust
 
         if (!$kill) {
             return;
+        }
+
+        // A code plugin it names is off for everybody too, so the core
+        // permissions approved for its roles end with it.
+        $installed = $this->pdo->prepare('SELECT version FROM plugin_installs WHERE plugin_name = ?');
+        $installed->execute([$plugin]);
+        if ($version === null || $installed->fetchColumn() === $version) {
+            (new PluginCoreGrants($this->pdo))->removeEverywhere($plugin);
         }
 
         if ($version === null) {

@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Tests\Sdk\Manifest\ManifestValidatorTest;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\PluginCoreGrantsApiHandler;
+use Whity\Api\PluginsApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\Catalogue\AddOns;
@@ -157,6 +158,85 @@ final class PluginCoreGrantsPerWorkspaceRealEngineTest extends TestCase
         self::assertTrue($grants->isGranted('MenuSync', 'menu-sync', 'catalogue:write', self::B), 'only that workspace');
     }
 
+    public function testTurningItOffForEverybodyEndsItInEveryWorkspaceAlsoWhenItIsNotLoaded(): void
+    {
+        $this->dir = sys_get_temp_dir() . '/whity_core_grants_off_' . uniqid();
+        mkdir($this->dir, 0755, true);
+        file_put_contents($this->dir . '/MenuSync.php', "<?php\n");
+        $grants = new PluginCoreGrants($this->pdo);
+        foreach ([self::A, self::B, 0] as $tenantId) {
+            $grants->approve($this->plugin, 'menu-sync', $tenantId, null, ['catalogue:write']);
+        }
+
+        TenantContext::setTenantId(0);
+        $off = (new PluginsApiHandler($this->dir, null, $this->pdo))->disable($this->req([]), ['name' => 'MenuSync']);
+
+        self::assertSame(200, $off->getStatusCode(), (string) $off->getBody());
+        self::assertFalse($grants->isGranted('MenuSync', 'menu-sync', 'catalogue:write', self::A));
+        self::assertFalse($grants->isGranted('MenuSync', 'menu-sync', 'catalogue:write', self::B));
+        self::assertSame(0, $this->rowCount("SELECT COUNT(*) FROM role_permissions WHERE granted_by_plugin = 'MenuSync'"));
+    }
+
+    public function testAFailedTakeBackIsFinishedBeforeANewApprovalAndNeverTakesIt(): void
+    {
+        $grants = new PluginCoreGrants($this->pdo);
+        $grants->approve($this->plugin, 'menu-sync', self::A, null, ['catalogue:write']);
+
+        $this->pdo->exec('ALTER TABLE plugin_core_grants RENAME TO plugin_core_grants_away');
+        try {
+            $grants->removeEverywhere('MenuSync');
+            self::fail('it says that it failed');
+        } catch (\PDOException) {
+        } finally {
+            $this->pdo->exec('ALTER TABLE plugin_core_grants_away RENAME TO plugin_core_grants');
+        }
+
+        $grants->approve($this->plugin, 'menu-sync', self::B, null, ['catalogue:write']);
+        $grants->finishRemovals();
+        self::assertFalse($grants->isGranted('MenuSync', 'menu-sync', 'catalogue:write', self::A));
+        self::assertTrue($grants->isGranted('MenuSync', 'menu-sync', 'catalogue:write', self::B));
+    }
+
+    public function testLimitingWhoMayUseItEndsItWhereItIsOffNow(): void
+    {
+        $grants = new PluginCoreGrants($this->pdo);
+        $grants->approve($this->plugin, 'menu-sync', self::A, null, ['catalogue:write']);
+        $grants->approve($this->plugin, 'menu-sync', self::B, null, ['catalogue:write']);
+        $activation = new CodePluginActivation($this->pdo);
+        $activation->setEnabled(self::A, 'MenuSync', true);
+
+        $activation->setAccess('MenuSync', CodePluginActivation::CHOOSE);
+        self::assertTrue($grants->isGranted('MenuSync', 'menu-sync', 'catalogue:write', self::A), 'still on there');
+        self::assertFalse($grants->isGranted('MenuSync', 'menu-sync', 'catalogue:write', self::B));
+
+        $grants->approve($this->plugin, 'menu-sync', 0, null, ['catalogue:write']);
+        $activation->setAccess('MenuSync', CodePluginActivation::OPERATOR);
+        $activation->setAccess('MenuSync', CodePluginActivation::ALL);
+        self::assertFalse($grants->isGranted('MenuSync', 'menu-sync', 'catalogue:write', self::A), 'and it does not come back by itself');
+        self::assertSame([], $grants->workspacesWithApprovals('MenuSync'));
+    }
+
+    public function testTheApiListsAndTakesBackWhileThePluginIsNotLoaded(): void
+    {
+        (new PluginCoreGrants($this->pdo))->approve($this->plugin, 'menu-sync', self::A, null, ['catalogue:write']);
+        TenantContext::setTenantId(0);
+        $handler = $this->api(loaded: false);
+        $params = ['name' => 'MenuSync', 'role' => 'menu-sync'];
+
+        $list = json_decode((string) $handler->list($this->req([], 'GET', '/api/plugins/MenuSync/core-grants'), $params)->getBody(), true)['data'];
+        self::assertSame(
+            [['tenant_id' => 1, 'workspace' => 'Example Bakery', 'role' => 'menu-sync', 'requested' => [], 'granted' => ['catalogue:write']]],
+            $list['grants']
+        );
+        self::assertSame(404, $handler->approve($this->req(['tenant_id' => self::A]), $params)->getStatusCode(), 'approving needs the plugin');
+
+        $revoked = $handler->revoke($this->req(['tenant_id' => self::A]), $params);
+        self::assertSame(200, $revoked->getStatusCode(), (string) $revoked->getBody());
+        self::assertSame(['catalogue:write'], json_decode((string) $revoked->getBody(), true)['data']['revoked']);
+        self::assertSame(0, $this->rowCount('SELECT COUNT(*) FROM plugin_core_grants'));
+        self::assertSame(404, $handler->revoke($this->req(['tenant_id' => self::A]), $params)->getStatusCode(), 'nothing left under that name');
+    }
+
     public function testAnApprovalForEveryWorkspaceStillHoldsEverywhere(): void
     {
         $grants = new PluginCoreGrants($this->pdo);
@@ -286,10 +366,10 @@ final class PluginCoreGrantsPerWorkspaceRealEngineTest extends TestCase
         RoleChecker::clearCache();
     }
 
-    private function api(): PluginCoreGrantsApiHandler
+    private function api(bool $loaded = true): PluginCoreGrantsApiHandler
     {
         $loader = new PluginLoader(sys_get_temp_dir() . '/whity_no_plugins_' . uniqid(), new Router(''), new PermissionRegistry(), new HookManager());
-        (new \ReflectionProperty(PluginLoader::class, 'plugins'))->setValue($loader, [$this->plugin]);
+        (new \ReflectionProperty(PluginLoader::class, 'plugins'))->setValue($loader, $loaded ? [$this->plugin] : []);
         $registry = new PermissionRegistry();
         $registry->registerCorePermissions();
         $pdo = $this->pdo;

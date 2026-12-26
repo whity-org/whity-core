@@ -40621,6 +40621,8 @@ export interface components {
             data: {
                 message: string;
                 state?: string | null;
+                /** @description Something that needs a look, in a plain sentence. Absent when all went well. */
+                warning?: string;
             };
         };
         PluginCoreGrantChangeRequest: {
@@ -40743,6 +40745,13 @@ export interface components {
                 issued_at?: number | null;
                 expires_at?: number | null;
                 stale: boolean;
+            };
+        };
+        PluginUninstallResponse: {
+            data: {
+                plugin: string;
+                /** @description Something that needs a look, in a plain sentence. Absent when all went well. */
+                warning?: string;
             };
         };
         PluginUpdateRequest: {
@@ -147883,7 +147892,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimpleMessageResponse"];
+                    "application/json": components["schemas"]["PluginUninstallResponse"];
                 };
             };
             /** @description Invalid plugin identifier */
@@ -148224,7 +148233,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SimpleMessageResponse"];
+                    "application/json": components["schemas"]["PluginActionResponse"];
                 };
             };
             /** @description Plugin not found or already disabled */

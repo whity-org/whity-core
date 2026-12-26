@@ -2118,6 +2118,10 @@
                     "since": "1.263"
                 },
                 {
+                    "what": "Everyday words, in English and Arabic, that bring a plugin's area up when an AI app searches for what a person said (everydayWords on a toolset in getMcpToolsets())",
+                    "since": "1.281"
+                },
+                {
                     "what": "Plugin-provided previews of a proposal, run read-only",
                     "since": "1.78"
                 }

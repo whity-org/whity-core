@@ -2632,6 +2632,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // plugin.
         PluginEntitlements::reset();
 
+        $this->roleSeeder?->finishCoreGrantRemovals();
+
         $candidates = [];
         foreach ($discovered as $fqcn => $filePath) {
             $candidate = $this->instantiatePlugin($fqcn, $filePath);
@@ -2773,6 +2775,24 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function getFingerprint(): array
     {
         return $this->computeFingerprint();
+    }
+
+    /**
+     * The plugins whose files, or whose being on or off, changed since they were loaded here.
+     *
+     * @return list<string> their folder's name, or the file's for a plugin that is one file
+     */
+    public function changedOnDisk(): array
+    {
+        clearstatcache();
+        $now = $this->computeFingerprint();
+        $root = str_replace('\\', '/', (string) realpath($this->pluginDir)) . '/';
+        $names = [];
+        foreach (array_keys(array_diff_assoc($now, $this->fingerprint) + array_diff_assoc($this->fingerprint, $now)) as $path) {
+            $names[str_starts_with($path, $root) ? explode('/', substr($path, strlen($root)))[0] : $path] = true;
+        }
+
+        return array_map(strval(...), array_keys($names));
     }
 
     /**
@@ -4182,6 +4202,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             return false;
         }
 
+        $this->roleSeeder?->finishCoreGrantRemovals();
+
         // WC-220 M4: a directory plugin discovered disabled was deliberately NOT
         // loaded. Enabling it is the first time its code runs in-host — lazily
         // materialise it (require + instantiate, still disabled) so its
@@ -4356,13 +4378,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $this->registeredPlugins[$pluginKey]['hooks'] = [];
         $this->administrativelyDisabled[$pluginKey] = true;
 
-        // Remove seeded role_permissions grants for the plugin (uninstall path).
-        // Role rows themselves are retained — conservative approach documented on
-        // PluginRoleSeeder::removeGrants(). Errors are swallowed by the seeder.
-        if ($this->roleSeeder !== null && $info['plugin'] instanceof PluginRolesInterface) {
-            $tenantId = TenantContext::getTenantId() ?? PluginRoleSeeder::SYSTEM_TENANT_ID;
-            $this->roleSeeder->removeGrants($info['plugin'], $tenantId);
-        }
+        // What its roles were given stays: this also runs for an update and at a
+        // boot that finds the plugin off, and a permission an administrator took
+        // away must not come back with the next enable. uninstallPlugin() removes
+        // it, and the operator's switch-off ends the approved core permissions
+        // (PluginCoreGrants::removeEverywhere()).
 
         // THE PLUGIN'S DECLARED LIMITS STAY IN THE CATALOGUE, and that is a
         // decision rather than an omission.
@@ -4456,6 +4476,16 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // Step 3: remove directory only when safe (or forced).
         $directoryRemoved = false;
         if ($errors === [] || $force) {
+            // The plugin is going away, so what it gave its roles goes too. Role
+            // rows stay (PluginRoleSeeder::removeGrants()). Errors are swallowed
+            // by the seeder. The queue worker's loader, which ends the 30 days, has
+            // no seeder of its own.
+            $seeder = $this->roleSeeder ?? new PluginRoleSeeder($pdo, $this->logger);
+            if ($info !== null && $info['plugin'] instanceof PluginRolesInterface) {
+                $seeder->removeGrants($info['plugin'], TenantContext::getTenantId() ?? PluginRoleSeeder::SYSTEM_TENANT_ID);
+            }
+            $seeder->removeAllGrantsOf($info !== null ? $pluginName : self::installedName($pluginKey));
+
             $directory = $this->resolvePluginDirectory($pluginKey, $pluginName);
             if ($directory !== null) {
                 $this->removeRecursive($directory);

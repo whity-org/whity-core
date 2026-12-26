@@ -107,6 +107,13 @@ permissions:
 # length, and 15 minutes more, because GitHub once took 10 minutes over a checkout (WHIT-2096).
 # The ones that run test suites stop earlier by themselves, counting only the tests, and name the
 # tests they hung on: scripts/ci-paratest.sh and web/jest.unfinished-reporter.mjs.
+# GitHub sometimes sends the repository at a crawl: 23 minutes instead of seconds.
+# Under 1 MB a second for a whole minute, git gives up and checkout tries again,
+# three times in all (WHIT-2096).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   # Detect which side of the codebase changed so single-sided PRs skip the jobs
   # they can't affect: a backend-only PR skips the ~2-min `web` job, and a
