@@ -2142,6 +2142,7 @@ $twoFactorHandler = new TwoFactorHandler($db->getPdo(), $totpService, $backupCod
 $authHandler->useLifecycle($workspaceLifecycle);
 $authHandler->setProofThrottle($twoFactorProofThrottle);
 $twoFactorHandler->setSecurityMailer($accountSecurityMailer);
+$twoFactorHandler->setSetupKeys(new \Whity\Auth\TwoFactorSetupKeys($totpService, new DatabaseSharedStore($db->getPdo())));
 $router->register('POST', '/api/auth/2fa/setup', $passwordRoute([$twoFactorHandler, 'setup']), null);
 $router->register('POST', '/api/auth/2fa/confirm', $passwordRoute([$twoFactorHandler, 'confirm']), null);
 $router->register('POST', '/api/auth/2fa/disable', [$twoFactorHandler, 'disable'], null);
@@ -5668,6 +5669,18 @@ $router->register('GET', '/api/me/form-submissions/{id:\d+}/final-document', [$f
 // sends it again. No permission, like the reads above: the route decides whose,
 // and the handler refuses unless the route is waiting for this person's changes.
 $router->register('PUT', '/api/me/form-submissions/{id:\d+}', [$formSubmissionsHandler, 'resubmitMine'], null);
+// WHIT-2110: what they have changed in it and not sent yet. Only theirs, never an app's.
+$formSubmissionChangesHandler = new \Whity\Api\FormSubmissionChangesApiHandler(
+    $db->getPdo(),
+    $formSubmissionRepository,
+    $formFieldRepository,
+    new \Whity\Core\Form\SubmissionChanges($db->getPdo()),
+    $submissionIssuer,
+    new \Whity\Core\Form\UnsentFiles($formUploadRepository)
+);
+$router->register('GET', '/api/me/form-submissions/{id:\d+}/changes', [$formSubmissionChangesHandler, 'show'], null);
+$router->register('PUT', '/api/me/form-submissions/{id:\d+}/changes', [$formSubmissionChangesHandler, 'save'], null);
+$router->register('DELETE', '/api/me/form-submissions/{id:\d+}/changes', [$formSubmissionChangesHandler, 'delete'], null);
 
 // WHIT-1858: what waits for the caller on the easy review pages; empty until a template has them on.
 $guidedReviewEmail = new \Whity\Core\Document\RouteTemplate\GuidedReviewEmail(
@@ -6312,6 +6325,8 @@ $routingNotifications = new \Whity\Core\Document\Routing\RoutingNotifications(
     new \Whity\Core\Form\SubmissionNames($db->getPdo()),
     // WHIT-1859: and so does whoever gets an application on the easy review pages.
     $guidedReviewEmail,
+    // WHIT-2104: and whoever stands in for somebody away hears of it too.
+    $routeRecipientRepository,
 );
 $routingNotifications->subscribe($hookManager);
 $routeOpinions->notifyWith(new \Whity\Core\Document\Opinion\OpinionNotifier(
