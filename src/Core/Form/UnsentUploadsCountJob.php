@@ -10,7 +10,7 @@ use Whity\Sdk\JobInterface;
 /**
  * Counts the files attached to forms that were never sent, and writes the number
  * to the log (WHIT-1913). Queued once a day by `schedule:run`. It deletes nothing:
- * that is `form-uploads:sweep`, which an operator runs.
+ * that is {@see FormUploadsSweepJob}, where it was turned on, and `form-uploads:sweep`.
  */
 final class UnsentUploadsCountJob implements JobInterface
 {

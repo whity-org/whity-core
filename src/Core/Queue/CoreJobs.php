@@ -638,6 +638,16 @@ final class CoreJobs
             $registry->register(\Whity\Core\Form\UnsentUploadsCountJob::NAME, new \Whity\Core\Form\UnsentUploadsCountJob(new \Whity\Core\Form\FormUploadRepository($pdo)), false);
             // WHIT-1600: the apps' event feed, kept a week. Internal: the scheduler queues it daily.
             $registry->register(\Whity\Core\Events\DeviceEventsPruneJob::NAME, new \Whity\Core\Events\DeviceEventsPruneJob(new \Whity\Core\Events\DeviceEvents($pdo)), false);
+            // WHIT-1913: files of forms that were never sent. Internal: hourly, and nothing happens until it is turned on.
+            $registry->register(
+                \Whity\Core\Form\FormUploadsSweepJob::NAME,
+                new \Whity\Core\Form\FormUploadsSweepJob(new \Whity\Core\Form\UnsentUploadsSwitch(new \Whity\Core\Settings\GlobalSettingsRepository($pdo)), static fn (): \Whity\Core\Form\FormUploadSweeper => \Whity\Core\Form\FormUploadSweeper::forInstallation(
+                    $pdo,
+                    $_ENV,
+                    getenv('STORAGE_ROOT') ?: dirname(__DIR__, 3) . '/storage'
+                )),
+                false
+            );
             // WHIT-1819: what a comparison of looks showed stays, the people in it don't. Internal: daily.
             $registry->register(\Whity\Core\Look\LookPutAwayJob::NAME, new \Whity\Core\Look\LookPutAwayJob(new \Whity\Core\Look\LookResults($pdo)), false);
             // WHIT-1761: errors and their references past the retention setting. Internal: daily.

@@ -79,7 +79,9 @@ final class DatedJobs
         \Whity\Core\Proposals\ProposalProjectsJob::NAME => ['proposals-projects-', 'YmdHi', 0, null, null],
         // The files of documents and forms deleted 30 days ago (WHIT-2041).
         \Whity\Core\Storage\UnusedFilesJob::NAME => ['unused-files-', 'Ymd', 0, 0, null],
-        // Files attached to forms that were never sent: counted, not deleted (WHIT-1913).
+        // Files attached to forms that were never sent: deleted only where somebody turned that on (WHIT-1913).
+        \Whity\Core\Form\FormUploadsSweepJob::NAME => ['forms-uploads-sweep-', 'YmdHi', 10, null, null],
+        // The same files: counted, not deleted (WHIT-1913).
         \Whity\Core\Form\UnsentUploadsCountJob::NAME => ['forms-unsent-uploads-', 'Ymd', 30, 2, null],
         // Plugins' lists for private chats (WHIT-1741).
         \Whity\Core\Chat\Lists\ChatListsCheckJob::NAME => ['chat-lists-check-', 'Ymd', 40, 2, null],

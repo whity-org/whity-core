@@ -259,43 +259,57 @@ final class FormUploadRepository
         return $found;
     }
 
+    /** How many failures in a row end a pass. */
+    private const SWEEP_GIVES_UP_AFTER = 20;
+
     /**
-     * Delete every upload nobody ever submitted, older than the TTL, and return
-     * the storage keys that were holding bytes.
+     * Delete every upload nobody ever submitted, older than the TTL, row and file
+     * together, and say how many went and how many could not go.
      *
-     * ROWS FIRST, OBJECTS SECOND, and the order is the whole design. The caller
-     * ({@see FormUploadSweeper}) deletes each returned object afterwards, so the
-     * two failure modes are: a row deleted and the object left behind (which a
-     * later sweep will not find — see the sweeper for why that is the accepted
-     * side), or nothing deleted at all. What CANNOT happen is a row surviving an
-     * object it points at, which would leave a claimable upload whose bytes are
-     * gone.
-     *
-     * A KEY IS RETURNED ONLY IF ITS ROW WAS ACTUALLY DELETED. The deletes are
-     * per-row, re-asserting `claimed_at IS NULL`, and a row that lost that race —
-     * a submission claimed it between the SELECT and the DELETE — is skipped and
-     * its key is NOT returned.
+     * THE FILE IS DELETED INSIDE THE ROW'S OWN TRANSACTION (WHIT-1913). The row's
+     * delete, which re-asserts `claimed_at IS NULL`, comes first and locks it, so
+     * a submission claiming it at that moment waits and is then told the file is
+     * not there. `$deleteFile` runs next, and when it throws, the row comes back
+     * and a later pass tries again. So neither can happen: a claimable row whose
+     * bytes were swept, or bytes left behind that no row names.
      *
      * A DRAFT HOLDS ITS FILES (WHIT-1684). An upload its uploader's draft of the
      * same form still names is kept while that draft was saved within
      * `$draftTtlSeconds`. Once the draft is deleted, sent, stops naming the file,
-     * or goes untouched past that, the upload is an ordinary orphan again and the
-     * next pass removes it. The check is made in PHP against the draft's answers,
+     * or goes untouched past that, the upload is an ordinary orphan again and a
+     * later pass removes it. The check is made in PHP against the draft's answers,
      * so it reads the same on every database.
      *
-     * A LIMIT rather than "everything": a sweep that woke up to a million rows
-     * would work through all of them in one pass. It runs on a schedule, so
-     * falling behind means catching up next time rather than blocking. Uploads a
-     * draft holds don't count against it, and the pass reads on past them, so a
-     * run of held files can't stop the orphans behind them from going.
+     * A LIMIT, AND NO FIXED ORDER. A pass deletes at most `$limit` of what
+     * {@see countUnclaimed()} counts. In a fixed order, uploads whose file can't be
+     * deleted would come first every time and could keep the ones behind them for
+     * ever. After many failures in a row the storage is taken
+     * to be down and the pass ends.
      *
-     * @return list<string> Storage keys whose rows this call actually deleted.
+     * @param \Closure(string $storageKey): void $deleteFile Must throw when the file is not deleted.
+     * @return array{swept: int, unreachable: int}
      */
-    public function sweepUnclaimed(int $olderThanSeconds, int $limit = 500, ?int $draftTtlSeconds = null): array
+    public function sweepUnclaimed(\Closure $deleteFile, int $olderThanSeconds, int $limit = 500, ?int $draftTtlSeconds = null): array
     {
-        $cutoff = date('Y-m-d H:i:s', time() - max(0, $olderThanSeconds));
-        $draftCutoff = date('Y-m-d H:i:s', time() - max(0, $draftTtlSeconds ?? FormUploadSweeper::DRAFT_TTL_SECONDS));
+        [$cutoff, $draftCutoff] = $this->cutoffs($olderThanSeconds, $draftTtlSeconds ?? FormUploadSweeper::DRAFT_TTL_SECONDS);
         $limit = max(1, $limit);
+
+        $due = [];
+        foreach ($this->unclaimed($cutoff, $draftCutoff, self::COUNT_PAGE, self::COUNT_PAGES) as $upload) {
+            if (!$upload['held']) {
+                $due[] = $upload;
+            }
+        }
+        if ($due !== []) {
+            // Said before anything goes, on every pass that has work.
+            \Whity\Core\Log\ScrubbedErrorLog::write(sprintf(
+                '[form-uploads] about to delete %d of %d file(s) older than %d hour(s) that no submitted form or current draft uses',
+                min($limit, count($due)),
+                count($due),
+                intdiv(max(0, $olderThanSeconds), 3600),
+            ));
+        }
+        shuffle($due);
 
         // @tenant-guard-ignore: retention sweep — same cross-tenant job as the
         // SELECT in {@see unclaimed()}, one row at a time by primary key.
@@ -303,25 +317,77 @@ final class FormUploadRepository
             'DELETE FROM form_uploads WHERE id = :id AND claimed_at IS NULL'
         );
 
-        $deleted = [];
-        // Bounded: at most ten pages of candidates per pass, held or not.
-        foreach ($this->unclaimed($cutoff, $draftCutoff, $limit, 10) as $upload) {
-            if ($upload['held']) {
-                continue;
+        $swept = 0;
+        $unreachable = 0;
+        $inARow = 0;
+        foreach ($due as $upload) {
+            if ($swept >= $limit || $inARow >= self::SWEEP_GIVES_UP_AFTER) {
+                break;
             }
-            $delete->execute([':id' => $upload['id']]);
-            if ($delete->rowCount() === 1) {
-                $deleted[] = $upload['storage_key'];
+
+            $this->db->beginTransaction();
+            try {
+                $delete->execute([':id' => $upload['id']]);
+                // Submitted since it was read, or a draft names it since: not ours to delete.
+                if ($delete->rowCount() !== 1 || $this->isHeld($upload, $draftCutoff)) {
+                    $this->db->rollBack();
+                    continue;
+                }
                 // WHIT-1159: an unclaimed upload's file goes from the one store
                 // too. Nothing else shares its key: claiming is what would.
                 \Whity\Core\Storage\StoredFiles::forget($this->db, $upload['tenant_id'], $upload['storage_key']);
+            } catch (\Throwable $e) {
+                $this->db->rollBack();
+                throw $e;
             }
-            if (count($deleted) >= $limit) {
-                break;
+
+            try {
+                $deleteFile($upload['storage_key']);
+            } catch (\Throwable $e) {
+                $this->db->rollBack();
+                if ($unreachable === 0) {
+                    // The first one only: a storage that is down says the same for each.
+                    \Whity\Core\Log\ScrubbedErrorLog::failure("[form-uploads] could not delete the file of upload {$upload['id']}", $e);
+                }
+                $unreachable++;
+                $inARow++;
+                continue;
             }
+            $this->db->commit();
+            $swept++;
+            $inARow = 0;
         }
 
-        return $deleted;
+        return ['swept' => $swept, 'unreachable' => $unreachable];
+    }
+
+    /**
+     * How old an upload and a draft must be, on the database's own clock
+     * (WHIT-1913): NOW() wrote both columns, without a time zone. PHP's clock can
+     * be in another zone, and hours apart would delete a file before its day is over.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function cutoffs(int $olderThanSeconds, int $draftTtlSeconds): array
+    {
+        $statement = $this->db->query('SELECT CAST(NOW() AS VARCHAR(19))');
+        $now = $statement === false ? false : $statement->fetchColumn();
+        if (!is_string($now)) {
+            throw new \RuntimeException('The database did not say what time it is.');
+        }
+        $before = static fn (int $seconds): string => (new \DateTimeImmutable(substr($now, 0, 19), new \DateTimeZone('UTC')))
+            ->modify('-' . max(0, $seconds) . ' seconds')->format('Y-m-d H:i:s');
+
+        return [$before($olderThanSeconds), $before($draftTtlSeconds)];
+    }
+
+    /** @param array{tenant_id: int, form_id: int, profile_id: int|null, storage_key: string, ...} $upload */
+    private function isHeld(array $upload, string $draftCutoff): bool
+    {
+        $fresh = [];
+
+        return $upload['profile_id'] !== null
+            && in_array($upload['storage_key'], $this->heldByDraft($fresh, $upload['tenant_id'], $upload['form_id'], $upload['profile_id'], $draftCutoff), true);
     }
 
     /**
@@ -335,9 +401,10 @@ final class FormUploadRepository
     {
         $found = ['files' => 0, 'bytes' => 0, 'held' => 0, 'complete' => true];
         $seen = 0;
+        [$cutoff, $draftCutoff] = $this->cutoffs($olderThanSeconds, FormUploadSweeper::DRAFT_TTL_SECONDS);
         $uploads = $this->unclaimed(
-            date('Y-m-d H:i:s', time() - max(0, $olderThanSeconds)),
-            date('Y-m-d H:i:s', time() - FormUploadSweeper::DRAFT_TTL_SECONDS),
+            $cutoff,
+            $draftCutoff,
             self::COUNT_PAGE,
             self::COUNT_PAGES + 1,
         );
@@ -361,7 +428,7 @@ final class FormUploadRepository
      * Uploads nobody sent, from before the cutoff, oldest first; `held` is one a
      * live draft or saved changes of its uploader still name.
      *
-     * @return \Generator<int, array{id: int, tenant_id: int, storage_key: string, byte_size: int, held: bool}>
+     * @return \Generator<int, array{id: int, tenant_id: int, form_id: int, profile_id: int|null, storage_key: string, byte_size: int, held: bool}>
      */
     private function unclaimed(string $cutoff, string $draftCutoff, int $limit, int $pages): \Generator
     {
@@ -399,6 +466,8 @@ final class FormUploadRepository
                 yield [
                     'id' => $after,
                     'tenant_id' => (int) $row['tenant_id'],
+                    'form_id' => (int) $row['form_id'],
+                    'profile_id' => $row['uploaded_by_profile_id'] !== null ? (int) $row['uploaded_by_profile_id'] : null,
                     'storage_key' => $key,
                     'byte_size' => (int) $row['byte_size'],
                     'held' => $row['uploaded_by_profile_id'] !== null && in_array($key, $this->heldByDraft(

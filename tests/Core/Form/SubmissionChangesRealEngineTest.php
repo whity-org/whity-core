@@ -321,7 +321,10 @@ final class SubmissionChangesRealEngineTest extends TestCase
         $this->flow->pdo->exec("UPDATE form_submission_changes SET updated_at = '2020-01-01 00:00:00'");
         $this->flow->pdo->exec("UPDATE form_uploads SET created_at = '2020-01-01 00:00:00'");
 
-        $swept = $uploads->sweepUnclaimed(3600);
+        $swept = [];
+        $uploads->sweepUnclaimed(static function (string $key) use (&$swept): void {
+            $swept[] = $key;
+        }, 3600);
 
         self::assertContains($loose, $swept);
         self::assertNotContains($kept, $swept);

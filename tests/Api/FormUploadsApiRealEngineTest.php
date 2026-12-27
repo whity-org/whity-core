@@ -874,6 +874,236 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertTrue($this->storage->exists($reference));
     }
 
+    /**
+     * WHIT-1913: the pass the scheduler queues. A submitted form's attachment is
+     * never deleted however old it is, an abandoned one only after a whole day,
+     * and nothing in the job's payload can shorten that.
+     */
+    public function testTheScheduledSweepKeepsSubmittedFilesAndWaitsAWholeDay(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $submitted = $this->upload($formId, self::PAPER);
+        $this->submit($formId, ['title' => 'Kept', 'paper' => $submitted]);
+        $abandoned = $this->upload($formId, self::PAPER . 'second');
+        $this->deleteSwitch()->set(true);
+        $job = new \Whity\Core\Form\FormUploadsSweepJob(
+            $this->deleteSwitch(),
+            fn (): FormUploadSweeper => FormUploadSweeper::forInstallation($this->pdo, ['ENCRYPTION_KEY' => bin2hex(random_bytes(32))], $this->storageRoot)
+        );
+
+        $this->backdateUploads(86400 - 600);
+        self::assertSame(['swept' => 0, 'unreachable' => 0], $job->handle(['ttl' => 0, 'older_than' => 0]));
+        self::assertTrue($this->storage->exists($abandoned), 'a day is not over yet');
+
+        // Ten years: age alone must never reach a submitted file.
+        $this->backdateUploads(10 * 365 * 86400);
+        self::assertSame(['swept' => 1, 'unreachable' => 0], $job->handle([]));
+        self::assertFalse($this->storage->exists($abandoned));
+        self::assertTrue($this->storage->exists($submitted), 'the submitted file must survive');
+        self::assertSame(self::PAPER, $this->storage->get($submitted));
+        self::assertSame(1, $this->claimedUploads());
+    }
+
+    private function deleteSwitch(): \Whity\Core\Form\UnsentUploadsSwitch
+    {
+        return new \Whity\Core\Form\UnsentUploadsSwitch(new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo));
+    }
+
+    /** WHIT-1913: an update must delete nothing. The scheduler's own job, as it is registered, on a server where nobody chose. */
+    public function testNothingIsDeletedByItselfUntilSomebodyTurnsItOn(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $old = $this->upload($formId, self::PAPER);
+        $this->backdateUploads(400 * 86400);
+        self::assertFalse($this->deleteSwitch()->on());
+
+        $built = 0;
+        $job = new \Whity\Core\Form\FormUploadsSweepJob($this->deleteSwitch(), function () use (&$built): FormUploadSweeper {
+            $built++;
+            return new FormUploadSweeper($this->uploadRows, $this->storage);
+        });
+        self::assertSame(['swept' => 0, 'unreachable' => 0], $job->handle(['on' => true, 'delete' => 'on', 'ttl' => 0]));
+        foreach (['true', '1', 'ON', ''] as $value) {
+            (new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo))->set(\Whity\Core\Form\UnsentUploadsSwitch::KEY, $value);
+            self::assertSame(['swept' => 0, 'unreachable' => 0], $job->handle([]), "'{$value}' is not on");
+        }
+        self::assertSame(0, $built);
+        self::assertTrue($this->storage->exists($old));
+
+        $this->deleteSwitch()->set(true);
+        self::assertSame(['swept' => 1, 'unreachable' => 0], $job->handle([]));
+        self::assertFalse($this->storage->exists($old));
+    }
+
+    /**
+     * @param list<string> $arguments
+     * @return array{int, string} its exit code and what it said
+     */
+    private static function say(FormUploadsSweepCommand $command, array $arguments): array
+    {
+        ob_start();
+        $code = $command->execute($arguments);
+
+        return [$code, (string) ob_get_clean()];
+    }
+
+    /** WHIT-1913: only whoever has read today's number turns it on, and turning it on deletes nothing yet. */
+    public function testTurningItOnNeedsTheNumberOfFilesItWouldDelete(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $files = [$this->upload($formId, self::PAPER), $this->upload($formId, self::PAPER . 'second')];
+        $this->backdateUploads(2 * 86400);
+        $command = new FormUploadsSweepCommand(new FormUploadSweeper($this->uploadRows, $this->storage), $this->deleteSwitch());
+
+        self::assertStringContainsString('To turn it on: form-uploads:sweep --hourly=on --files=2', self::say($command, ['--dry-run'])[1]);
+        foreach ([
+            ['--hourly=on'], ['--hourly=on', '--files='], ['--hourly=on', '--files=1'], ['--hourly=on', '--files=3'],
+            ['--files=2'], ['--hourly=yes', '--files=2'], ['--hourly=on', '--files=2', '--ttl=60'],
+            ['--hourly=on', '--files=2', '--dry-run'], ['--hourly=off', '--limit=5'],
+        ] as $arguments) {
+            self::assertSame(1, self::say($command, $arguments)[0], implode(' ', $arguments));
+            self::assertFalse($this->deleteSwitch()->on(), implode(' ', $arguments));
+        }
+
+        self::assertSame(0, self::say($command, ['--hourly=on', '--files=2'])[0]);
+        self::assertTrue($this->deleteSwitch()->on());
+        self::assertStringContainsString('ON', self::say($command, ['--dry-run'])[1]);
+        self::assertSame(0, self::say($command, ['--hourly=off'])[0]);
+        self::assertFalse($this->deleteSwitch()->on());
+        foreach ($files as $file) {
+            self::assertTrue($this->storage->exists($file), 'none of this deletes a file');
+        }
+    }
+
+    /** WHIT-1913: a draft saved while a pass runs still keeps its file. */
+    public function testADraftSavedDuringAPassKeepsItsFile(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $files = [$this->upload($formId, self::PAPER), $this->upload($formId, self::PAPER . 'second')];
+        $this->backdateUploads(2 * 86400);
+
+        $result = $this->uploadRows->sweepUnclaimed(function (string $key) use ($formId, $files): void {
+            // The other one, whichever goes first.
+            $this->keepDraft($formId, ['paper' => $key === $files[0] ? $files[1] : $files[0]]);
+        }, 86400);
+
+        self::assertSame(['swept' => 1, 'unreachable' => 0], $result);
+        self::assertSame(1, $this->countRows('form_uploads', self::TENANT));
+    }
+
+    /** WHIT-1913: a worker without the web service's storage must not forget the rows and leave the files. */
+    public function testAnUploadWhoseFileCannotBeReachedStaysForALaterPass(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $reference = $this->upload($formId, self::PAPER);
+        $this->backdateUploads(2 * 86400);
+
+        $elsewhere = new LocalStorageDriver($this->storageRoot . '/not-mounted');
+        self::assertSame(['swept' => 0, 'unreachable' => 1], (new FormUploadSweeper($this->uploadRows, $elsewhere))->sweep());
+        self::assertSame(1, $this->countRows('form_uploads', self::TENANT));
+        self::assertSame(1, $this->countRows('stored_files', self::TENANT));
+        self::assertTrue($this->storage->exists($reference));
+
+        self::assertSame(['swept' => 1, 'unreachable' => 0], (new FormUploadSweeper($this->uploadRows, $this->storage))->sweep());
+        self::assertSame(0, $this->countRows('form_uploads', self::TENANT));
+        self::assertSame(0, $this->countRows('stored_files', self::TENANT));
+        self::assertFalse($this->storage->exists($reference));
+    }
+
+    /** WHIT-1913: years of leftovers go a batch at a time, and a file that can't be deleted holds up nothing. */
+    public function testABatchHoldsAndAFileThatCannotBeDeletedDoesNotStopTheOthers(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $stuck = $this->upload($formId, self::PAPER);
+        for ($i = 0; $i < 4; $i++) {
+            $this->upload($formId, self::PAPER . $i);
+        }
+        $this->backdateUploads(2 * 86400);
+        $deleteFile = function (string $key) use ($stuck): void {
+            if ($key === $stuck) {
+                throw new \RuntimeException('refused');
+            }
+            $this->storage->delete($key);
+        };
+
+        self::assertSame(2, $this->uploadRows->sweepUnclaimed($deleteFile, 86400, 2)['swept']);
+        self::assertSame(3, $this->countRows('form_uploads', self::TENANT));
+        self::assertSame(2, $this->uploadRows->sweepUnclaimed($deleteFile, 86400, 2)['swept']);
+        self::assertSame(['swept' => 0, 'unreachable' => 1], $this->uploadRows->sweepUnclaimed($deleteFile, 86400, 2));
+        self::assertSame(1, $this->countRows('form_uploads', self::TENANT));
+        self::assertTrue($this->storage->exists($stuck));
+    }
+
+    /** WHIT-1913: an operator can read how many files a pass will delete before the first one goes. */
+    public function testAPassSaysHowManyFilesItWillDeleteBeforeItDeletes(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $log = (string) tempnam(sys_get_temp_dir(), 'sweep');
+        $before = ini_set('error_log', $log);
+        try {
+            for ($i = 0; $i < 3; $i++) {
+                $this->upload($formId, self::PAPER . $i);
+            }
+            $this->uploadRows->sweepUnclaimed(static fn () => null, 86400, 2);
+            self::assertStringNotContainsString('about to delete', (string) file_get_contents($log), 'nothing is due yet');
+
+            $this->backdateUploads(2 * 86400);
+            $seen = null;
+            $this->uploadRows->sweepUnclaimed(static function () use (&$seen, $log): void {
+                $seen ??= (string) file_get_contents($log);
+            }, 86400, 2);
+            self::assertStringContainsString('about to delete 2 of 3 file(s) older than 24 hour(s)', (string) $seen);
+        } finally {
+            ini_set('error_log', (string) $before);
+            unlink($log);
+        }
+    }
+
+    /** WHIT-1913: a storage that is down ends the pass early; everything waits for the next one. */
+    public function testAStorageThatIsDownEndsThePass(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        for ($i = 0; $i < 25; $i++) {
+            $this->upload($formId, self::PAPER . $i);
+        }
+        $this->backdateUploads(2 * 86400);
+
+        $tries = 0;
+        $result = $this->uploadRows->sweepUnclaimed(static function () use (&$tries): void {
+            $tries++;
+            throw new \RuntimeException('down');
+        }, 86400);
+
+        self::assertSame(['swept' => 0, 'unreachable' => 20], $result);
+        self::assertSame(20, $tries);
+        self::assertSame(25, $this->countRows('form_uploads', self::TENANT));
+    }
+
+    /** WHIT-1913: PHP and the database in different time zones must not shorten the day. */
+    public function testTheSweepCountsTheDayOnTheDatabasesClock(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $reference = $this->upload($formId, self::PAPER);
+        $zone = date_default_timezone_get();
+        $sqlite = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite';
+        if ($sqlite) {
+            // The test database's NOW() is PHP's; pin it to UTC, as a server's is.
+            $this->pdo->sqliteCreateFunction('NOW', static fn (): string => gmdate('Y-m-d H:i:s'), 0);
+        }
+        $this->pdo->exec('UPDATE form_uploads SET created_at = NOW()');
+
+        try {
+            // Fourteen hours ahead: PHP's own clock would call a 12-hour-old limit passed.
+            date_default_timezone_set('Pacific/Kiritimati');
+            $result = (new FormUploadSweeper($this->uploadRows, $this->storage))->sweep(12 * 3600);
+        } finally {
+            date_default_timezone_set($zone);
+        }
+
+        self::assertSame(0, $result['swept']);
+        self::assertTrue($this->storage->exists($reference));
+    }
+
     // ── files held by a draft (WHIT-1684) ────────────────────────────────────
 
     /** @param array<string, mixed> $answers */
@@ -918,7 +1148,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
         $expected = ['files' => 1, 'bytes' => strlen(self::PAPER . 'replaced'), 'held' => 1, 'complete' => true];
         self::assertSame($expected, (new UnsentUploadsCountJob($this->uploadRows))->handle([]));
 
-        $command = new FormUploadsSweepCommand($sweeper);
+        $command = new FormUploadsSweepCommand($sweeper, $this->deleteSwitch());
         ob_start();
         $code = $command->execute(['--dry-run']);
         $said = (string) ob_get_clean();
