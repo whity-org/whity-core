@@ -17,6 +17,8 @@ use Whity\Core\Identity\ExternalIdentityRepository;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\WorkspaceOwnership;
+use Whity\Http\Middleware\CsrfGuard;
+use Whity\Http\Middleware\RequestBodyValidator;
 use Whity\Mcp\Auth\OAuth\IssuerJwtVerifier;
 use Whity\Mcp\Auth\OAuth\ProtectedResource;
 use Whity\Sdk\Hooks\Events;
@@ -62,6 +64,28 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
             'kty' => 'RSA', 'use' => 'sig', 'alg' => 'RS256', 'kid' => self::KID,
             'n' => self::b64url($details['rsa']['n']), 'e' => self::b64url($details['rsa']['e']),
         ]]];
+    }
+
+    /** As it arrives in production: through the checks every request passes, not straight to the handler. */
+    public function testTheSignedMessageGetsThroughTheGeneralRequestChecks(): void
+    {
+        $rania = $this->linkedProfile('sub-rania');
+        $this->session($rania, 'r1');
+        $send = function (string $path, string $type, string $body): Response {
+            $request = new Request('POST', $path, ['Content-Type' => $type], $body);
+            $handler = fn (Request $r): Response => $this->handler()->receive($r);
+
+            return (new RequestBodyValidator())->handle($request, static fn (Request $r): Response => (new CsrfGuard())->handle($r, $handler));
+        };
+        $token = $this->event('account.closed', 'sub-rania');
+
+        self::assertSame(400, $send('/api/v1/users', 'application/secevent+jwt', $token)->getStatusCode(), 'only on its own path');
+        self::assertSame(400, $send('/api/v1/identity/account-events', 'text/plain', $token)->getStatusCode(), 'only under its own type');
+        self::assertSame(400, $send('/api/v1/identity/account-events', 'application/secevent+jwt', 'not-a-token')->getStatusCode());
+        self::assertSame(1, $this->liveSessions($rania));
+
+        self::assertSame(202, $send('/api/v1/identity/account-events', 'application/secevent+jwt', $token)->getStatusCode());
+        self::assertSame(0, $this->liveSessions($rania));
     }
 
     public function testClosingEndsEverySessionAndTokenOfThatPersonOnly(): void
@@ -296,9 +320,9 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
         self::assertSame($err, json_decode($response->getBody(), true)['err'] ?? null, $why);
     }
 
-    private function call(string $token): Response
+    private function handler(): AccountEventsHandler
     {
-        $handler = new AccountEventsHandler(
+        return new AccountEventsHandler(
             new IssuerJwtVerifier(self::ISSUER, $this->http(), $this->jwksProvider()),
             self::AUDIENCE,
             $this->pdo,
@@ -307,8 +331,11 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
             new WorkspaceOwnership($this->pdo, null, $this->hooks),
             $this->hooks,
         );
+    }
 
-        return $handler->receive($this->request($token));
+    private function call(string $token): Response
+    {
+        return $this->handler()->receive($this->request($token));
     }
 
     private function request(string $token): Request

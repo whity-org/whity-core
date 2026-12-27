@@ -127,6 +127,22 @@ final class RequestBodyValidator
             && parse_url($request->getPath(), PHP_URL_PATH) === \Whity\Api\AppSignInHandler::PAGE;
     }
 
+    /**
+     * Whity ID's signed account event (RFC 8935): the body is the token itself,
+     * not JSON. Only this path and this media type; the handler checks the
+     * signature ({@see \Whity\Core\Identity\AccountEventsHandler}, WHIT-1635).
+     */
+    private static function isAccountEvent(Request $request): bool
+    {
+        $mediaType = strtolower(trim(explode(';', (string) $request->getHeader('Content-Type'), 2)[0]));
+
+        return $request->getMethod() === 'POST' && $mediaType === 'application/secevent+jwt'
+            && in_array(parse_url($request->getPath(), PHP_URL_PATH), [
+                \Whity\Core\Identity\AccountEventsHandler::PATH,
+                \Whity\Core\Identity\AccountEventsHandler::VERSIONED_PATH,
+            ], true);
+    }
+
     /** @return array<string, string> Only top-level text fields; arrays are dropped. */
     private static function flatForm(string $body): array
     {
@@ -185,6 +201,12 @@ final class RequestBodyValidator
         //    allocates a decoded structure.
         if (strlen($body) > $this->maxBytes) {
             return $this->reject();
+        }
+
+        // Whity ID's account event: a signed token, read raw by its handler.
+        if (self::isAccountEvent($request)) {
+            $request->setAttribute(JsonBody::ATTR_PARSED_BODY, []);
+            return $next($request);
         }
 
         // The website's contact form posted with scripts off (section 29): a
