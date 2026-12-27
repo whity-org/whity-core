@@ -263,7 +263,7 @@ test.describe('Two-Factor Authentication — login challenge (admin)', () => {
     }
   });
 
-  test('the challenge form can return to the login form via "Back to Login"', async ({
+  test('the challenge form can return to the login form via "Start again"', async ({
     browser,
     baseURL,
   }) => {
@@ -274,7 +274,7 @@ test.describe('Two-Factor Authentication — login challenge (admin)', () => {
       const login = new LoginPage(page);
       await login.goto();
       await login.submitExpecting2fa(ADMIN);
-      await page.getByRole('button', { name: 'Back to Login' }).click();
+      await page.getByRole('button', { name: 'Start again' }).click();
       // The credential form returns (email field visible again).
       await expect(login.emailInput).toBeVisible();
     } finally {

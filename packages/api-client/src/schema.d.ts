@@ -35895,6 +35895,8 @@ export interface components {
             } | null;
             /** @description Read on the applicant's easy page; nobody is named there. */
             easy: boolean;
+            /** @description With `easy`: the route whose questions the applicant can answer (GET /api/v1/routes/{routeId}/questions). */
+            route_id: number | null;
             /** @description A certificate signed by hand, once it is ready to be collected. */
             certificate: {
                 told_at: string;
@@ -36731,6 +36733,8 @@ export interface components {
                 profile_id: number;
                 name: string;
             } | null;
+            /** @description Whether a reviewer can be asked for an opinion about it first. */
+            can_ask: boolean;
             /** @description What the one who asked wants looked at, with `give_opinion`. */
             message: string | null;
             /** @description What the reviewers said, with `opinions`. */

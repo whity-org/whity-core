@@ -12474,11 +12474,12 @@ final class CoreApiSchemas
                     'to_applicant' => self::bool() + ['description' => 'Whether the form gives its final document to the person who sent it. False: do not tell them it will appear.'],
                 ], ['status', 'can_open', 'to_applicant']) + ['nullable' => true],
                 'easy' => self::bool() + ['description' => 'Read on the applicant\'s easy page; nobody is named there.'],
+                'route_id' => self::int(true) + ['description' => 'With `easy`: the route whose questions the applicant can answer (GET /api/v1/routes/{routeId}/questions).'],
                 'certificate' => self::object(['told_at' => self::str(), 'place' => self::str()], ['told_at', 'place'])
                     + ['nullable' => true, 'description' => 'A certificate signed by hand, once it is ready to be collected.'],
                 'usual_answer_days' => self::int(true) + ['description' => 'How many working days the office says an answer usually takes; null when it has not said.'],
                 'longer_than_usual' => self::bool() + ['description' => 'Whether the office has had it for longer than that. Time it waited for the sender is not counted.'],
-            ], ['state', 'stages', 'notes', 'can_resubmit', 'resume_from', 'shows_reviewers', 'easy', 'certificate', 'usual_answer_days', 'longer_than_usual']),
+            ], ['state', 'stages', 'notes', 'can_resubmit', 'resume_from', 'shows_reviewers', 'easy', 'route_id', 'certificate', 'usual_answer_days', 'longer_than_usual']),
             'FormSubmissionResubmitRequest' => self::object([
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The changed answers, keyed by field key. A file question left unanswered keeps the file already attached.'],
                 'note' => self::str(true) + ['description' => 'An optional note for the reviewers.'],
@@ -12640,6 +12641,7 @@ final class CoreApiSchemas
                 'due_at' => self::str(true) + ['description' => 'When their opinion is due, with `give_opinion` (UTC).'],
                 'opinions' => self::object(['undecided' => self::int(), 'waiting' => self::int()], ['undecided', 'waiting']),
                 'on_behalf_of' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']) + ['nullable' => true],
+                'can_ask' => self::bool() + ['description' => 'Whether a reviewer can be asked for an opinion about it first.'],
                 'message' => self::str(true) + ['description' => 'What the one who asked wants looked at, with `give_opinion`.'],
                 'answers' => self::object([
                     'people' => ['type' => 'array', 'items' => self::object(['name' => self::str(), 'overall' => ['type' => 'string', 'enum' => ['good', 'changes', 'against'], 'nullable' => true], 'notes' => self::int()], ['name', 'overall', 'notes'])],
@@ -12647,7 +12649,7 @@ final class CoreApiSchemas
                     'notes' => self::int(),
                 ], ['people', 'sections', 'notes']) + ['nullable' => true, 'description' => 'What the reviewers said, with `opinions`.'],
                 'settled' => self::object(['notes' => self::int(), 'settled' => self::int(), 'readers' => self::int()], ['notes', 'settled', 'readers']) + ['nullable' => true, 'description' => 'The notes it had and how many need nothing more, with `decide`.'],
-            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'since', 'state', 'from', 'due_at', 'opinions', 'on_behalf_of', 'message', 'answers', 'settled']),
+            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'since', 'state', 'from', 'due_at', 'opinions', 'on_behalf_of', 'can_ask', 'message', 'answers', 'settled']),
             // WHIT-2156: every application that reached somebody at a review stage.
             'ReviewProgressResponse' => self::dataEnvelope(self::object([
                 'applications' => ['type' => 'array', 'items' => SchemaBuilder::ref('ReviewProgressItem')],

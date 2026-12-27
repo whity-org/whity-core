@@ -77,7 +77,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
   const choices = [...new Set([...DAYS, default_days])].sort((a, b) => a - b);
 
   return (
-    <EasyPage wide title={t('easyReview.whom', 'Whose opinion do you want?')}>
+    <EasyPage wide title={t('easyReview.whom', 'Who should read it first?')}>
       {people.length === 0 ? (
         <EasyNote icon="users">
           {invited.length > 0
@@ -85,7 +85,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
             : t('easyReview.whom.nobody', 'There is nobody to ask. Ask an administrator to add reviewers, or go on without an opinion.')}
         </EasyNote>
       ) : (
-        <p>{t('easyReview.whom.line', 'Each of them answers only you. They don’t see each other’s answers.')}</p>
+        <p>{t('easyReview.whom.line', 'They write notes on the answers. Only you see the notes.')}</p>
       )}
       {(people.length > 0 || invited.length > 0) && (
         <ul aria-label={t('easyReview.reviewers', 'Reviewers')} className="grid gap-3">
@@ -166,7 +166,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
             onClick={() => (picked.length === 0 || picked.length > MOST ? setMissing(true) : router.push(page('askcheck')))}
           />
         )}
-        <EasyButton icon="chevron-left" label={t('easyReview.toChoices', 'Back to the choices')} href={page('choose')} />
+        <EasyButton icon="chevron-left" label={t('easyReview.toApplication', 'Back to the application')} href={page('read.1')} />
       </EasyButtons>
     </EasyPage>
   );

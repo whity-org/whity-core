@@ -80,7 +80,7 @@ final class RouteQuestions
         }
         $applicantId = $this->applicantId($tenantId, $route);
         $rows = $this->rows($tenantId, $routeId);
-        $names = $side === self::HANDLER ? $this->names($tenantId, [$applicantId, ...array_column(array_merge(...array_values(array_column($rows, 'messages'))), 'profile_id')]) : [];
+        $names = $side === self::HANDLER ? $this->names($tenantId, [$applicantId, ...array_column(array_merge(...array_column($rows, 'messages')), 'profile_id')]) : [];
 
         $questions = [];
         foreach ($rows as $row) {

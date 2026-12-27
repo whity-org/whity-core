@@ -14,8 +14,12 @@ import { EasyButton, EasyButtons, EasyChoices, EasyFailed, EasyLoading, EasyPage
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { saidBy } from './asking';
+import type { ContentLanguage } from '@whity/ui/localized-text';
 import type { GuidedRoute } from './model';
 import { EmailCard, Fact, Quoted, Told } from './parts';
+import { inputsHere } from './passing-on';
+import { SettledSummary, type Settled } from './settled';
+import { missingInput, StepValues, valuesBody } from './step-values';
 
 type Decision = components['schemas']['GuidedReviewDecisionResponse']['data'];
 type Email = components['schemas']['GuidedDecisionEmail'];
@@ -50,20 +54,25 @@ interface Props {
   reason: string;
   onQuestion: (text: string) => void;
   onReason: (text: string) => void;
-  /** The last section of the application. */
+  settled: Settled | null;
+  content: ContentLanguage;
+  /** The application, to read it again. */
   last: string;
   onDecided: (what: Decided, coordinator: string | null) => void;
   /** With why, when that is known: the page may be gone once the route is read again. */
   onRefused: (why: string | null) => void;
 }
 
-export function Deciding({ at, route, page, decision, title, applicant, question, reason, onQuestion, onReason, last, onDecided, onRefused }: Props) {
+export function Deciding({ at, route, page, decision, title, applicant, question, reason, onQuestion, onReason, settled, content, last, onDecided, onRefused }: Props) {
   const t = useTranslation('documents');
   const router = useRouter();
   const changedSince = useChangedSince();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const inputs = inputsHere(route);
+  const missing = missingInput(inputs, values);
   if (decision.data === null) return decision.error ? <EasyFailed onRetry={() => void decision.refetch()} /> : <EasyLoading />;
   const { certificate, passed_on_by: coordinator, return_to: returnTo, emailed, approved, refused } = decision.data;
   const both = coordinator === null || coordinator === applicant
@@ -82,6 +91,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
         body: {
           ...(what === 'returned' ? { action: 'returned' as const } : { action: 'acknowledged' as const, verdict: what }),
           ...(note === '' ? {} : { note }),
+          ...(what === 'approved' ? valuesBody(inputs, values) : {}),
           ...(route.state === undefined ? {} : { seen: route.state }),
         },
       });
@@ -104,7 +114,8 @@ export function Deciding({ at, route, page, decision, title, applicant, question
 
   if (at === 'approve') {
     return (
-      <EasyPage wide title={t('easyReview.approve.title', 'Approve “{title}”?', { title })}>
+      <EasyPage wide title={t('easyReview.approve.title', 'Approve this application?')}>
+        <StepValues inputs={inputs} values={values} missing={tried ? missing : null} onChange={(key, value) => setValues((now) => ({ ...now, [key]: value }))} />
         {!certificate && emailed && approved !== null && <DecisionEmail to={applicant} email={approved} />}
         <ul className="grid gap-3">
           {certificate ? (
@@ -119,7 +130,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
         </ul>
         {wrong}
         <EasyButtons>
-          <EasyButton main icon="check" label={t('easyReview.approve.yes', 'Yes, approve')} loading={busy} disabled={busy} onClick={() => void act('approved', '')} />
+          <EasyButton main icon="check" label={t('easyReview.approve.yes', 'Yes, approve')} loading={busy} disabled={busy} onClick={() => (missing !== null ? setTried(true) : void act('approved', ''))} />
           {choices}
         </EasyButtons>
       </EasyPage>
@@ -182,6 +193,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
   const told = (line: string, hears: string): ReactNode => <Told line={line}>{hears}</Told>;
   return (
     <EasyPage wide title={t('easyReview.decide.title', 'What is your decision?')}>
+      <SettledSummary decides short settled={settled} content={content} />
       <EasyChoices
         label={t('easyReview.decide.title', 'What is your decision?')}
         choices={[
@@ -213,7 +225,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
           },
         ]}
       />
-      <p>{t('easyReview.nothingSent', 'Nothing is sent until you check it on the next pages.')}</p>
+      <p>{t('easyReview.decide.nothingSent', 'Nothing is sent until you check it on the next pages.')}</p>
       <EasyButtons>
         <EasyButton icon="chevron-left" label={t('easyReview.toApplication', 'Back to the application')} href={last} />
       </EasyButtons>

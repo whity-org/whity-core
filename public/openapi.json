@@ -217047,6 +217047,11 @@
                         "type": "boolean",
                         "description": "Read on the applicant's easy page; nobody is named there."
                     },
+                    "route_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "With `easy`: the route whose questions the applicant can answer (GET /api/v1/routes/{routeId}/questions)."
+                    },
                     "certificate": {
                         "type": "object",
                         "properties": {
@@ -217082,6 +217087,7 @@
                     "resume_from",
                     "shows_reviewers",
                     "easy",
+                    "route_id",
                     "certificate",
                     "usual_answer_days",
                     "longer_than_usual"
@@ -219921,6 +219927,10 @@
                         ],
                         "nullable": true
                     },
+                    "can_ask": {
+                        "type": "boolean",
+                        "description": "Whether a reviewer can be asked for an opinion about it first."
+                    },
                     "message": {
                         "type": "string",
                         "nullable": true,
@@ -220028,6 +220038,7 @@
                     "due_at",
                     "opinions",
                     "on_behalf_of",
+                    "can_ask",
                     "message",
                     "answers",
                     "settled"

@@ -24,6 +24,7 @@ import { AuthShell } from '@/components/auth-shell';
 import { SignInBrandPanel } from '@/components/auth/sign-in-brand-panel';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { EmailCodeSignIn, type EmailCodeResult } from '@/components/auth/email-code-sign-in';
+import { domainList } from '@/lib/email-domain-hint';
 import { SsoLoginButtons, type SignUpHint, type SsoSignInInfo } from '@/components/sso-login-buttons';
 import { TwoFactorSetupWizard } from '@/components/TwoFactorSettings';
 import { downloadBackupCodes } from '@/lib/backup-codes';
@@ -188,6 +189,7 @@ export default function LoginPage() {
     botCheck: null,
   });
   const [usingCode, setUsingCode] = useState(false);
+  const [codeStep, setCodeStep] = useState<'email' | 'code'>('email');
   // WHIT-1686: nothing to type into until the server says how people sign in
   // here, so the password form never flashes before the code form replaces it.
   const [infoLoaded, setInfoLoaded] = useState(false);
@@ -612,18 +614,38 @@ export default function LoginPage() {
     ? t('login.submit.pending', 'Signing in...')
     : t('login.submit', 'Sign in');
 
+  const siteName = inLanguage(branding.skin?.brand.name, readerLanguage) ?? branding.siteName;
+  // WHIT-2156: only the email is asked for, and the title says what comes next.
+  const codeOnly = codeSignIn.emailCode && usingCode && !requiresEnrollment && !requires2fa && !pendingMemberships;
+  const codeDomains = returnTo.form === null ? (signUp?.domains ?? []) : [];
   const subtitle = requiresEnrollment
     ? t('login.subtitle.enrollment', 'Set up two-factor authentication to continue')
     : requires2fa
-      ? t('login.subtitle.twoFactor', 'Enter your authenticator code')
+      ? backupCodeMode
+        ? t('login.subtitle.recovery', 'Use one of the codes you saved.')
+        : t('login.subtitle.twoFactor', 'This keeps your work safe.')
       : pendingMemberships
         ? t('login.subtitle.workspace', 'Choose a workspace to continue')
-        : t('login.subtitle', 'Sign in to your account to continue');
+        : codeOnly
+          ? codeStep === 'code'
+            ? undefined
+            : codeDomains.length > 0
+              ? t('login.subtitle.codeDomains', 'Use your {domains} email. No password needed.', { domains: domainList(codeDomains) })
+              : t('login.subtitle.code', 'Use your email. No password needed.')
+          : t('login.subtitle', 'Sign in to your account to continue');
+  const title = requires2fa
+    ? t('login.title.twoFactor', 'One more code')
+    : codeOnly && codeStep === 'code'
+      ? t('login.title.codeSent', 'Check your email')
+      : codeOnly
+        ? t('login.title.with', 'Sign in with {site}', { site: siteName })
+        : t('login.welcome', 'Sign in to {site}', { site: siteName });
 
   // WHIT-1687: here an emailed code creates a newcomer's account, so "New
   // here?" leads to the code, not to a sign-up that asks for a password.
   const codeSignsUp = codeSignIn.emailCode && signUp?.emailCode === true && returnTo.form === null;
   const toCode = () => {
+    setCodeStep('email');
     setLoginError(null);
     setNoMatch(false);
     setUsingCode(true);
@@ -673,11 +695,6 @@ export default function LoginPage() {
           taking sign-ups sends newcomers to its join link instead. From a
           form it is the form's own workspace, and the way back goes along
           (WHIT-1616); with a provider button, the note above says it. */}
-      {codeSignsUp && usingCode && (
-        <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
-          {t('login.codeSignUp.note', 'New here? Enter your email address: the code we send creates your account.')}
-        </p>
-      )}
       {codeSignsUp && !usingCode && (
         <p className="text-center text-sm text-muted-foreground" data-testid="login-sign-up">
           {t('login.register.prompt', 'New here?')}{' '}
@@ -699,7 +716,7 @@ export default function LoginPage() {
 
   return (
     <AuthShell
-      title={t('login.welcome', 'Sign in to {site}', { site: inLanguage(branding.skin?.brand.name, readerLanguage) ?? branding.siteName })}
+      title={title}
       subtitle={subtitle}
       aside={<SignInBrandPanel />}
     >
@@ -754,7 +771,7 @@ export default function LoginPage() {
               )}
             </p>
           )}
-          {!passwordSignIn && returnTo.form === null && (
+          {!passwordSignIn && !codeSignIn.emailCode && returnTo.form === null && (
             <p className="text-center text-sm text-muted-foreground" data-testid="provider-only-note">
               {t(
                 'login.providerOnly.note',
@@ -772,18 +789,16 @@ export default function LoginPage() {
               <EmailCodeSignIn
                 form={returnTo.form ?? undefined}
                 botCheck={codeSignIn.botCheck}
-                domains={returnTo.form === null ? signUp?.domains ?? [] : []}
+                domains={codeDomains}
+                label={codeDomains.length > 0 ? t('login.code.email', '{site} email', { site: siteName }) : undefined}
+                onStep={setCodeStep}
+                onPassword={passwordSignIn ? () => setUsingCode(false) : undefined}
                 initialEmail={email}
                 onEmailChange={setEmail}
                 wide
                 onDone={handleEmailCode}
               />
-              {passwordSignIn && (
-                <Button type="button" variant="outline" className="w-full" onClick={() => setUsingCode(false)}>
-                  {t('emailCode.usePassword', 'Use my password instead')}
-                </Button>
-              )}
-              {passwordSignIn && signUpLinks}
+              {passwordSignIn && codeStep === 'email' && signUpLinks}
             </>
           )}
           {passwordSignIn && !usingCode && infoLoaded && (
@@ -972,7 +987,7 @@ export default function LoginPage() {
           {!backupCodeMode && (
             <form onSubmit={handleTwoFactorSubmit} className="flex flex-col gap-4">
               <OtpInput
-                label={t('twoFactor.code.label', 'Authenticator Code')}
+                label={t('twoFactor.code.label', 'Code from the app on your phone')}
                 value={twoFactorCode}
                 onChange={(code) => {
                   setTwoFactorCode(code);
@@ -980,17 +995,14 @@ export default function LoginPage() {
                     setTwoFactorError(null);
                   }
                 }}
-                helperText={t(
-                  'twoFactor.instructions',
-                  'Enter the 6-digit code from your authenticator app or a backup code'
-                )}
+                helperText={t('twoFactor.instructions', 'Open your code app and type the 6 numbers next to “Whity”.')}
                 errorText={twoFactorError ?? undefined}
                 disabled={twoFactorLoading}
                 autoFocus
               />
 
               <Button type="submit" disabled={twoFactorCode.length !== 6 || twoFactorLoading}>
-                {twoFactorLoading ? t('twoFactor.submit.pending', 'Verifying...') : t('twoFactor.submit', 'Verify')}
+                {twoFactorLoading ? t('twoFactor.submit.pending', 'Verifying...') : t('twoFactor.submit', 'Continue')}
               </Button>
 
               <Button
@@ -1005,7 +1017,7 @@ export default function LoginPage() {
                 }}
                 disabled={twoFactorLoading}
               >
-                {t('twoFactor.back', 'Back to Login')}
+                {t('twoFactor.back', 'Start again')}
               </Button>
             </form>
           )}
@@ -1094,7 +1106,7 @@ export default function LoginPage() {
               }}
               className="font-medium text-link underline hover:text-link/80"
             >
-              {t('recovery.switch', "Can't access your authenticator? Use a recovery code instead")}
+              {backupCodeMode ? t('recovery.switchBack', 'I have my phone') : t('recovery.switch', 'I don’t have my phone')}
             </button>
           </p>
         </>

@@ -73,7 +73,7 @@ final class SubmissionProgress
      * @return array{state: string, stages: list<array<string, mixed>>, notes: list<array<string, mixed>>,
      *               can_resubmit: bool, resume_from: ?string, shows_reviewers: bool,
      *               final_document: array{status: string, can_open: bool, to_applicant: bool}|null,
-     *               easy: bool, certificate: array{told_at: string, place: string}|null, usual_answer_days: ?int, longer_than_usual: bool}
+     *               easy: bool, route_id: ?int, certificate: array{told_at: string, place: string}|null, usual_answer_days: ?int, longer_than_usual: bool}
      */
     public function forSubmission(int $tenantId, array $submission, ?int $viewerProfileId): array
     {
@@ -92,6 +92,7 @@ final class SubmissionProgress
                 'shows_reviewers' => $showNames,
                 'final_document' => null,
                 'easy' => false,
+                'route_id' => null,
                 'certificate' => null,
                 'usual_answer_days' => null,
                 'longer_than_usual' => false,
@@ -320,6 +321,8 @@ final class SubmissionProgress
             'shows_reviewers' => $showNames,
             'final_document' => $finalDocument,
             'easy' => $easy,
+            // Where a question about one of their answers is read and answered.
+            'route_id' => $easy ? $routeId : null,
             // Signed by hand: where to collect it, once somebody said it is ready.
             'certificate' => $certificate !== null && $certificate['told_at'] !== null
                 ? ['told_at' => $certificate['told_at'], 'place' => (string) $certificate['place']]

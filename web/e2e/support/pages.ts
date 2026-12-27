@@ -72,12 +72,12 @@ export class LoginPage {
 
   /** The 2FA challenge heading text that appears once /api/login returns 202. */
   get twoFactorHeading(): Locator {
-    return this.page.getByText('Enter your authenticator code');
+    return this.page.getByRole('heading', { name: 'One more code' });
   }
 
   /** The authenticator-code input shown after a 202 challenge. */
   get twoFactorCodeInput(): Locator {
-    return this.page.getByRole('group', { name: /Authenticator Code/ }).locator('input').first();
+    return this.page.getByRole('group', { name: /Code from the app on your phone/ }).locator('input').first();
   }
 
   /** The recovery-code input shown after switching to backup-code mode. */
@@ -99,18 +99,18 @@ export class LoginPage {
     await expect(this.twoFactorHeading).toBeVisible();
   }
 
-  /** Enter a 6-digit authenticator code and click Verify. */
+  /** Enter a 6-digit authenticator code and go on. */
   async submitTwoFactorCode(code: string): Promise<void> {
     await this.twoFactorCodeInput.click();
     // Six boxes: typing moves on to the next one.
     await this.page.keyboard.type(code);
-    await this.page.getByRole('button', { name: 'Verify', exact: true }).click();
+    await this.page.getByRole('button', { name: 'Continue', exact: true }).click();
   }
 
   /** Switch the challenge form to recovery-code mode. */
   async useRecoveryCode(): Promise<void> {
     await this.page
-      .getByRole('button', { name: /Use a recovery code instead/ })
+      .getByRole('button', { name: 'I don’t have my phone' })
       .click();
   }
 

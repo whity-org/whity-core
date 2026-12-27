@@ -20,8 +20,7 @@ jest.mock('@/lib/api/client', () => ({
 
 import { EasyReviewSwitch } from '@/app/(protected)/admin/document-route-templates/[id]/easy-review-switch';
 import { GuidedReview } from '@/components/guided-review/guided-review';
-import { guidedRoute, lineSteps, readingSections, type GuidedForm, type GuidedRoute, type GuidedView } from '@/components/guided-review/model';
-import { ReviewsLine } from '@/components/guided-review/reviews-line';
+import { guidedRoute, numbered, readingSections, type GuidedForm, type GuidedRoute, type GuidedView } from '@/components/guided-review/model';
 import { ReviewsList } from '@/components/guided-review/reviews-list';
 
 const ME = 11;
@@ -73,10 +72,6 @@ const view = (one: GuidedRoute, over: Partial<GuidedView> = {}) =>
     ...over,
   }) as GuidedView & { subject: { form: GuidedForm } };
 
-const opinions = (...status: string[]) => ({ opinions: status.map((one, i) => ({ id: i, status: one, reviewer: { profile_id: 30 + i, name: `Reviewer ${i + 1}` } })) }) as unknown as Parameters<typeof lineSteps>[3];
-const line = (one: GuidedRoute, asked: Parameters<typeof lineSteps>[3] = null, where: unknown = null) =>
-  lineSteps(view(one), one, ME, asked, where as Parameters<typeof lineSteps>[4]).map((step) => [step.kind, step.people.map((p) => p.name).join(', '), step.state]);
-
 describe('whose first page it is', () => {
   it('is for people who hold or held a stage where it is turned on', () => {
     expect(guidedRoute(view(route()), ME)?.id).toBe(5);
@@ -94,68 +89,10 @@ describe('whose first page it is', () => {
   });
 });
 
-describe('the line of steps', () => {
-  const next = { next: { position: 2, people: [{ profile_id: HEAD, name: 'Lina Head' }] } };
-
-  it('starts with the first review, and names who is next only when it is known', () => {
-    expect(line(route(), opinions(), next)).toEqual([
-      ['sent', 'Huda Saleh', 'done'],
-      ['review', 'Rana Coordinator', 'now'],
-      ['opinions', '', 'next'],
-      ['decision', 'Lina Head', 'next'],
-      ['document', '', 'next'],
-      ['told', 'Huda Saleh', 'next'],
-    ]);
-    expect(line(route())[2]).toEqual(['decision', '', 'next']);
-  });
-
-  it('is with the reviewers while they are waited for, and never runs backwards after', () => {
-    expect(line(route(), opinions('waiting', 'answered')).slice(1, 3)).toEqual([
-      ['review', 'Rana Coordinator', 'done'],
-      ['opinions', 'Reviewer 1, Reviewer 2', 'now'],
-    ]);
-    expect(line(route(), opinions('answered')).slice(1, 3)).toEqual([
-      ['opinions', 'Reviewer 1', 'done'],
-      ['review', 'Rana Coordinator', 'now'],
-    ]);
-  });
-
-  const sent = [event({}), event({ id: 2, action: 'forwarded', actor_profile_id: ME })];
-  const done = [item({ open: false })];
-
-  it('says who sent it on, and who decides', () => {
-    const deciding = route({ my_item: null, trail: sent, recipients: [...done, item({ id: 2, step_id: 22, profile_id: HEAD })] });
-    expect(line(deciding, opinions()).slice(1, 3)).toEqual([
-      ['review', 'Rana Coordinator', 'done'],
-      ['decision', 'Lina Head', 'now'],
-    ]);
-    // Nobody is in the next stage: it is there, without a name.
-    expect(line(route({ my_item: null, trail: sent, recipients: done }))[2]).toEqual(['decision', '', 'now']);
-  });
-
-  it('goes on to the document after an approval, and ends at a refusal', () => {
-    const decided = (verdict: 'approved' | 'rejected', finalisation: GuidedRoute['finalisation'] = null) =>
-      route({ my_item: null, recipients: done, finalisation, trail: [...sent, event({ id: 3, step_id: 22, action: 'acknowledged', verdict, actor_profile_id: HEAD })] });
-    expect(line(decided('approved', { status: 'waiting' })).slice(2)).toEqual([
-      ['decision', 'Lina Head', 'done'],
-      ['document', '', 'now'],
-      ['told', 'Huda Saleh', 'next'],
-    ]);
-    expect(line(decided('approved', { status: 'done' })).slice(-1)).toEqual([['told', 'Huda Saleh', 'done']]);
-    // Signed by hand: it is there once the applicant was told, not when the PDF is.
-    const byHand = (told_at: string | null) => ({ ...decided('approved', { status: 'done' }), certificate: { approved: true, told_at, told_by: null, place: null, can_tell: true } });
-    expect(line(byHand(null)).slice(-2).map((step) => step[2])).toEqual(['now', 'next']);
-    expect(line(byHand('2026-12-22 08:00:00')).slice(-2).map((step) => step[2])).toEqual(['done', 'done']);
-    expect(line(decided('rejected')).slice(-2)).toEqual([
-      ['decision', 'Lina Head', 'done'],
-      ['refused', 'Huda Saleh', 'now'],
-    ]);
-  });
-
-  it('is with the applicant while changes are waited for', () => {
-    const back = route({ my_item: null, recipients: [item({ open: false }), item({ id: 2, profile_id: AUTHOR, role: 'author' })], trail: [event({}), event({ id: 2, action: 'sent_back', note: 'x' })] });
-    expect(line(back).map(([kind, , state]) => `${kind} ${state}`)).toEqual(['changes now', 'review next', 'decision next', 'document next', 'told next']);
-  });
+it('takes a question’s own number out of its words, and nothing else', () => {
+  expect(numbered('3.6 Where are they recruited?')).toEqual(['3.6', 'Where are they recruited?']);
+  expect(numbered('1.2a) When does it start?')).toEqual(['1.2a', 'When does it start?']);
+  expect(numbered('2026 budget')).toEqual(['', '2026 budget']);
 });
 
 it('leaves out the questions that weren’t asked, and a section left empty by it', () => {
@@ -183,10 +120,13 @@ describe('reading', () => {
   it('shows one section, with names for people, and the way on', async () => {
     show(route());
     expect(screen.getByRole('heading', { level: 1, name: 'The project' })).toHaveFocus();
-    expect(screen.getByText('Section 1 of 2')).toBeInTheDocument();
+    expect(screen.getByText('Section 1 of 2', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByText('Ibrahim Mansour')).toBeInTheDocument();
     expect(screen.queryByText('77')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Next section' })).toHaveAttribute('href', '/admin/routes/form_submission/14?at=read.2');
+    // The way on is there from the first section.
+    expect(screen.getByRole('link', { name: 'Forward or send back' })).toHaveAttribute('href', '/admin/routes/form_submission/14?at=choose');
+    expect(screen.getByText('Orbit study', { selector: '[data-slot="review-head"] *' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Show everything' })).toHaveAttribute('href', '/admin/routes/form_submission/14?whole=1');
     await waitFor(() => expect(mockFetch).toHaveBeenCalled());
   });
@@ -195,7 +135,7 @@ describe('reading', () => {
     mockSearch = 'at=read.2';
     show(route()).unmount();
     show(route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22 })] }));
-    expect(screen.getByRole('link', { name: 'To the decision' })).toHaveAttribute('href', '/admin/routes/form_submission/14?at=decide');
+    expect(screen.getByRole('link', { name: 'Make the decision' })).toHaveAttribute('href', '/admin/routes/form_submission/14?at=decide');
   });
 
   it('starts with the question when it was returned, and says for whom somebody stands in', () => {
@@ -223,7 +163,7 @@ describe('reading', () => {
     answers['/where'] = () => json({ data: { next: null, now: { state: 'waiting', stage: 'Final decision', position: 2, people: ['Lina Head'], more: 0, since: null, outcome: null }, take_back: null, return_to: null } });
     show(route({ my_item: null, recipients: [item({ open: false })] }));
     expect(await screen.findByText('With Lina Head, Final decision')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'What should happen now?' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Forward or send back' })).not.toBeInTheDocument();
   });
 });
 
@@ -245,15 +185,14 @@ describe('notes beside the answers', () => {
     const user = userEvent.setup();
     const { rerender } = render(reading());
     const title = await screen.findByRole('group', { name: 'Title' });
-    expect(screen.getByText('Write a note beside any answer. Only you see it until you send it.')).toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Who leads it?' })).getByLabelText('Your note')).toHaveValue('Is this the right person?');
+    expect(await within(screen.getByRole('group', { name: 'Who leads it?' })).findByLabelText('Your note')).toHaveValue('Is this the right person?');
 
-    await user.click(within(title).getByRole('button', { name: 'Write a note' }));
+    await user.click(within(title).getByRole('button', { name: 'Add a note' }));
     const box = within(title).getByLabelText('Your note');
     expect(box).toHaveFocus();
     await user.type(box, 'Clear.');
     await user.tab();
-    expect(await within(title).findByText('Saved. Only you see it.')).toBeInTheDocument();
+    expect(await within(title).findByText('Saved. The applicant reads it when you send the application back.')).toBeInTheDocument();
     expect(sent()).toEqual([{ field: 'project_title', text: 'Clear.' }]);
 
     mockSearch = 'at=read.2';
@@ -269,12 +208,12 @@ describe('notes beside the answers', () => {
     const lead = await screen.findByRole('group', { name: 'Who leads it?' });
     const works = answers['/notes'];
     answers['/notes'] = () => json({}, 503);
-    await user.type(within(lead).getByLabelText('Your note'), ' Yes');
+    await user.type(await within(lead).findByLabelText('Your note'), ' Yes');
     await user.tab();
     expect(await within(lead).findByRole('alert')).toHaveTextContent('This note is not saved.');
     answers['/notes'] = works;
     await user.click(within(lead).getByRole('button', { name: 'Try again' }));
-    expect(await within(lead).findByText('Saved. Only you see it.')).toBeInTheDocument();
+    expect(await within(lead).findByText('Saved. The applicant reads it when you send the application back.')).toBeInTheDocument();
     expect(sent().at(-1)).toEqual({ field: 'lead', text: 'Is this the right person? Yes' });
   });
 
@@ -282,8 +221,8 @@ describe('notes beside the answers', () => {
     const { unmount } = render(reading(route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22 })] })));
     unmount();
     render(reading(route({ my_item: null, recipients: [item({ open: false })] })));
-    await screen.findByText('Orbit study', { selector: 'dd *' });
-    expect(screen.queryByRole('button', { name: 'Write a note' })).not.toBeInTheDocument();
+    await screen.findByText('Orbit study', { selector: '[data-slot="answer"] *' });
+    expect(screen.queryByRole('button', { name: 'Add a note' })).not.toBeInTheDocument();
     expect(mockFetch.mock.calls.filter(([url]) => String(url).endsWith('/notes'))).toEqual([]);
   });
 });
@@ -310,14 +249,52 @@ describe('passing it on', () => {
 
   it('names who hears what on every choice, and what is still open', async () => {
     open('choose');
+    answers['/questions'] = () => json({ data: { can_ask: true, applicant: 'Huda Saleh', emailed: true, questions: [] } });
     render(element());
-    expect(await screen.findByRole('link', { name: /Send it to Lina Head for the decision.*Told: Lina Head\. Not the applicant yet/ })).toHaveAttribute('href', `${BASE}?at=final`);
-    expect(screen.getByRole('link', { name: /Ask somebody else for an opinion/ })).toHaveAttribute('href', `${BASE}?at=ask`);
-    expect(screen.getByRole('link', { name: /Send it back to the applicant.*Told: Huda Saleh/ })).toBeInTheDocument();
-    expect(screen.getByText('1 opinion still needs you.')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /Send it to Lina Head for the decision.*You add a short summary\..*Lina Head gets an email/ })).toHaveAttribute('href', `${BASE}?at=final`);
+    expect(screen.getByRole('link', { name: /Ask another reviewer/ })).toHaveAttribute('href', `${BASE}?at=ask`);
+    expect(await screen.findByRole('link', { name: /Send it back to the applicant.*Huda Saleh gets an email/ })).toHaveAttribute('href', `${BASE}?at=back`);
     expect(screen.getByText(/No answer yet from Reviewer 1\./)).toBeInTheDocument();
     expect(screen.queryByText(/The day has passed/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Take a request back' })).toHaveAttribute('href', `${BASE}?at=ask`);
+    expect(screen.getByText('Nothing is sent when you press one of these. You check it first.')).toBeInTheDocument();
+  });
+
+  it('says on top how many notes there are and on what, and which were not sent', async () => {
+    open('choose');
+    answers['/settled'] = () =>
+      json({ data: { notes: 2, questions: 1, settled: 1, readers: 1, items: [
+        { field: 'project_title', title: { en: '1.1 Title' }, notes: 1, state: 'to_send' },
+        { field: 'lead', title: { en: '1.2 Who leads it?' }, notes: 1, state: 'undecided' },
+        { field: 'paper', title: { en: '3.6 The questions' }, notes: 0, state: 'chat' },
+      ] } });
+    render(element());
+    expect(await screen.findByText('1 note for the applicant is not sent yet.')).toBeInTheDocument();
+    const summary = document.querySelector<HTMLElement>('[data-slot="settled"]')!;
+    for (const about of [/1\.1/, /1\.2/, /3\.6/]) expect(summary).toHaveTextContent(about);
+    expect(within(summary).getByRole('link')).toHaveAttribute('href', `${BASE}?at=opinions`);
+    expect(screen.getByRole('link', { name: /Send it back to the applicant.*With the note you chose/ })).toBeInTheDocument();
+  });
+
+  it('asks for what the stage needs, and sends it with the summary', async () => {
+    const user = userEvent.setup();
+    const inputs = [{ key: 'room', label: 'Room', label_ar: null, type: 'text', required: true, max_length: 20 }];
+    const one = route({ can_send_back: true });
+    one.steps[0] = { ...one.steps[0], inputs } as never;
+    open('final');
+    const shown = render(element(jest.fn(), one));
+    await user.type(screen.getByLabelText('Your summary'), 'Checked it.');
+    await user.click(screen.getByRole('button', { name: 'Check before sending' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Fill in “Room” first.');
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    await user.type(screen.getByLabelText('Room'), 'B 4');
+    await user.click(screen.getByRole('button', { name: 'Check before sending' }));
+    open('check');
+    shown.rerender(element(jest.fn(), one));
+    expect(await screen.findByText('B 4')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Send to Lina Head' }));
+    await screen.findByRole('heading', { level: 1, name: 'Sent to Lina Head' });
+    expect(JSON.parse(String((acted()[0][1] as RequestInit).body))).toEqual({ action: 'forwarded', note: 'Checked it.', values: { room: 'B 4' } });
   });
 
   it('says whose answer is late', async () => {
@@ -335,7 +312,7 @@ describe('passing it on', () => {
     const { unmount } = render(element(jest.fn(), one));
     await screen.findByRole('link', { name: /Send it to Lina Head/ });
     expect(screen.queryByRole('link', { name: /Send it back/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Ask reviewers/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Ask a/ })).not.toBeInTheDocument();
     unmount();
     render(element(jest.fn(), route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22 })] })));
     expect(screen.queryByRole('heading', { name: 'What should happen now?' })).not.toBeInTheDocument();
@@ -465,7 +442,7 @@ describe('passing it on', () => {
     render(element(jest.fn(), route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22, created_by_event_id: 2 })], trail: [event({}), event({ id: 2, action: 'forwarded', actor_profile_id: HEAD, note: 'Fine to approve.' })] })));
     expect(screen.getByRole('heading', { level: 1, name: 'Lina Head sent you this application' })).toBeInTheDocument();
     expect(screen.getByText('Fine to approve.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'I’ve read it' })).toHaveAttribute('href', `${BASE}?at=decide`);
+    expect(screen.getByRole('link', { name: 'Make the decision' })).toHaveAttribute('href', `${BASE}?at=decide`);
   });
 });
 
@@ -577,7 +554,7 @@ describe('asking reviewers', () => {
   it('asks whom again after a reload, and says when nobody is left', async () => {
     mockSearch = 'at=askcheck';
     const { unmount } = render(element());
-    expect(await screen.findByRole('heading', { name: 'Whose opinion do you want?' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Who should read it first?' })).toBeInTheDocument();
     unmount();
     mockSearch = 'at=ask';
     const { user } = await toCheck();
@@ -708,13 +685,21 @@ describe('a file', () => {
   });
 });
 
-describe('the list', () => {
+describe('the lists', () => {
   const review = (id: number, over: Record<string, unknown> = {}) => ({
-    route_id: id, subject_type: 'form_submission', subject_id: id, headline: `Study ${id}`, form: { en: 'Research request' }, reference: null, applicant: 'Huda Saleh', sent_at: '2026-12-20 08:00:00', since: '2026-12-20 08:00:00', state: 'new', from: null, opinions: { undecided: 0, waiting: 0 }, on_behalf_of: null, ...over,
+    route_id: id, subject_type: 'form_submission', subject_id: id, headline: `Study ${id}`, form: { en: 'Research request' }, reference: null, applicant: 'Huda Saleh', sent_at: '2026-12-20 08:00:00', since: '2026-12-20 08:00:00', state: 'new', from: null, due_at: null, opinions: { undecided: 0, waiting: 0 }, on_behalf_of: null, can_ask: false, message: null, answers: null, settled: null, ...over,
   });
+  const parts = (...states: string[]) => ['sent', 'review', 'reviewers', 'decision', 'certificate'].map((part, i) => ({ part, state: states[i] }));
+  const application = (id: number, over: Record<string, unknown> = {}) => ({
+    route_id: id, subject_type: 'form_submission', subject_id: id, headline: `Study ${id}`, form: { en: 'Research request' }, applicant: 'Huda Saleh', sent_at: '2026-12-20 08:00:00', since: '2026-12-20 08:00:00', with: 'you', people: [], more: 0, decider: 'the head', due_at: null, late: false, undecided: 0, sent_notes: 0, outcome: null, progress: parts('done', 'now', 'next', 'next', 'next'), ...over,
+  });
+  const serve = (waiting: unknown[], applications: unknown[] = [], answered: unknown[] = []) => {
+    answers['/me/reviews'] = () => json({ data: waiting });
+    answers['/me/reviews/all'] = () => json({ data: { applications, answered } });
+  };
 
   it('puts the next one first and folds the rest', async () => {
-    answers['/me/reviews'] = () => json({ data: [review(1, { state: 'returned', from: 'Lina Head' }), ...[2, 3, 4, 5, 6, 7].map((id) => review(id, id === 7 ? { headline: null } : {}))] });
+    serve([review(1, { state: 'returned', from: 'Lina Head' }), ...[2, 3, 4, 5, 6, 7].map((id) => review(id, id === 7 ? { headline: null } : {}))]);
     const user = userEvent.setup();
     render(<ReviewsList />);
     expect(await screen.findByRole('heading', { level: 1, name: '7 applications wait for you' })).toBeInTheDocument();
@@ -726,24 +711,63 @@ describe('the list', () => {
     expect(others()).toHaveLength(6);
     // A form that asks for no title is named by the form.
     expect(others()[5]).toHaveTextContent('Research request');
+    expect(screen.getByRole('link', { name: 'See everything else in the Inbox' })).toHaveAttribute('href', '/admin/inbox?tab=todo');
+  });
+
+  it('offers a reviewer first, and says what one answered', async () => {
+    serve([review(1, { can_ask: true })]);
+    const { unmount } = render(<ReviewsList />);
+    expect(await screen.findByRole('link', { name: 'Ask a reviewer first' })).toHaveAttribute('href', '/admin/routes/form_submission/1?at=ask');
+    unmount();
+    serve([review(1, { state: 'opinions', opinions: { undecided: 3, waiting: 0 }, answers: { people: [{ name: 'Omar Sami', overall: 'changes', notes: 3 }], sections: [{ title: { en: 'Budget' }, notes: 2 }, { title: null, notes: 1 }] } })]);
+    render(<ReviewsList />);
+    expect(await screen.findByText('A reviewer answered')).toBeInTheDocument();
+    expect(screen.getByText('Omar Sami: It needs changes, 3 notes')).toBeInTheDocument();
+    expect(screen.getByText('Budget: 2 notes')).toBeInTheDocument();
+    expect(screen.getByText('The application as a whole: 1 note')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Read it all' })).toHaveAttribute('href', '/admin/routes/form_submission/1?at=read.1');
+  });
+
+  it('shows every application, how far it is and who has it', async () => {
+    const user = userEvent.setup();
+    // Asked of a reviewer: it does not wait for them, and is among all.
+    serve([review(1), review(2, { state: 'asked' })], [
+      application(1),
+      application(2, { with: 'reviewers', people: ['Omar Sami'], due_at: '2026-12-21 08:00:00', late: true, progress: parts('done', 'done', 'now', 'next', 'next') }),
+      application(3, { with: 'applicant', sent_notes: 2, progress: parts('done', 'now', 'next', 'next', 'next') }),
+      application(4, { with: 'finished', outcome: 'approved', progress: parts('done', 'done', 'done', 'done', 'done') }),
+    ]);
+    render(<ReviewsList />);
+    expect(await screen.findByRole('tab', { name: 'Waiting for you (1)' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('tab', { name: 'All applications (4)' }));
+    const rows = () => within(screen.getByRole('tabpanel')).getAllByRole('listitem');
+    expect(rows()).toHaveLength(4);
+    expect(within(rows()[1]).getByRole('img', { name: 'Part 3 of 5' })).toBeInTheDocument();
+    expect(rows()[1]).toHaveTextContent(/With Omar Sami, .*late/);
+    expect(rows()[1]).toHaveTextContent('Answer was due');
+    expect(rows()[2]).toHaveTextContent('Sent back with 2 notes');
+    expect(rows()[3]).toHaveTextContent(/Finished on .*Approved/);
+    expect(within(rows()[3]).getByRole('link')).toHaveAttribute('href', '/admin/routes/form_submission/4');
+    await user.click(screen.getByRole('button', { name: 'With reviewers 1' }));
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'With reviewers 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('button', { name: /With the head/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps what a reviewer answered, to be read again', async () => {
+    serve([], [], [{ route_id: 8, subject_type: 'form_submission', subject_id: 8, headline: 'Study 8', form: {}, to: 'Rana Coordinator', answered_at: '2026-12-22 08:00:00' }]);
+    render(<ReviewsList />);
+    const list = await screen.findByRole('list', { name: 'You answered' });
+    expect(within(list).getByRole('link', { name: /Study 8.*Sent to Rana Coordinator on / })).toHaveAttribute('href', '/admin/routes/form_submission/8');
   });
 
   it('has a page for nothing, and one for not loading', async () => {
-    answers['/me/reviews'] = () => json({ data: [] });
-    render(<ReviewsList />).unmount();
-    render(<ReviewsList />);
+    serve([]);
+    const { unmount } = render(<ReviewsList />);
     expect(await screen.findByRole('heading', { name: 'No application is waiting for you' })).toBeInTheDocument();
-  });
-
-  it('is offered over the Inbox only while something waits there', async () => {
-    answers['/me/reviews'] = () => json({ data: [] });
-    const { container, unmount } = render(<ReviewsLine />);
-    await waitFor(() => expect(mockFetch).toHaveBeenCalled());
-    expect(container).toBeEmptyDOMElement();
     unmount();
-    // The Inbox itself lists no certificates: this line is all that says one waits.
-    answers['/me/reviews'] = () => json({ data: [review(1, { state: 'certificate' })] });
-    render(<ReviewsLine />);
-    expect(await screen.findByRole('link', { name: 'Read them one by one' })).toHaveAttribute('href', '/admin/reviews');
+    answers['/me/reviews'] = () => json({}, 503);
+    render(<ReviewsList />);
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });

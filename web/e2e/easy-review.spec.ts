@@ -10,8 +10,8 @@ const link = (page: Page, name: string) => main(page).getByRole('link', { name, 
 const title = (page: Page) => main(page).getByRole('heading', { level: 1 });
 
 const WORDS = {
-  en: { question: 'See the question', next: 'Next section', about: 'About the project', files: 'Files', open: 'Open Room.png', all: 'Show everything', easy: 'Back to the easy pages', changed: 'What changed since you sent it back', now: 'What should happen now?', on: /Send it to Awss Haddad for the decision/, summary: 'Your summary', check: 'Check before sending', ask: 'Send it to Awss Haddad?', send: 'Send to Awss Haddad', sent: /^Sent to Awss Haddad/, got: 'Awss Haddad sent you this application', askLink: /Ask reviewers/, person: 'Emad Nasser', look: 'What should they look at?', askSend: 'Send to Emad Nasser', askSent: 'Sent to Emad Nasser', read: 'Read them', nextNote: 'Next note', back: /Send it back to the applicant/, goOn: 'Continue', toMe: 'Send to Ibrahim Mansour', opinionSent: 'Your opinion was sent to Ibrahim Mansour', gotIt: 'I’ve read it', approve: /^Approve/, refuse: /^Refuse/, why: 'The reason', refuseCheck: 'Check before refusing', forGood: 'Refuse for good', yes: 'Yes, approve', signed: 'I signed the printed certificate by hand', ready: 'Tell the applicant it’s ready', tell: 'Tell Sara Haddad', told: 'Sara Haddad is told' },
-  ar: { question: 'اعرض السؤال', next: 'القسم التالي', about: 'عن المشروع', files: 'الملفات', open: 'افتح الغرفة.png', all: 'اعرض كل شيء', easy: 'رجوع إلى الصفحات السهلة', changed: 'ما الذي تغيّر بعد إعادته للتعديل', now: 'ما الذي يحدث الآن؟', on: /أرسله إلى أوس حداد لاتخاذ القرار/, summary: 'ملخصك', check: 'راجع قبل الإرسال', ask: 'هل ترسله إلى أوس حداد؟', send: 'أرسل إلى أوس حداد', sent: /^أُرسل إلى أوس حداد/, got: 'وصلك هذا الطلب من أوس حداد', askLink: /اطلب رأي المراجعين/, person: 'عماد ناصر', look: 'ما الذي تريد النظر فيه؟', askSend: 'أرسل إلى عماد ناصر', askSent: 'أُرسل إلى عماد ناصر', read: 'اقرأها', nextNote: 'الملاحظة التالية', back: /أعده إلى مقدم الطلب للتعديل/, goOn: 'متابعة', toMe: 'أرسل إلى إبراهيم منصور', opinionSent: 'أُرسل رأيك إلى إبراهيم منصور', gotIt: 'قرأته، تابع', approve: /^موافقة/, refuse: /^رفض/, why: 'السبب', refuseCheck: 'راجع قبل الرفض', forGood: 'ارفضه نهائيًا', yes: 'نعم، أوافق', signed: 'وقّعت الشهادة المطبوعة باليد', ready: 'أبلغ مقدم الطلب أنها جاهزة', tell: 'أبلغ سارة حداد', told: 'تم إبلاغ سارة حداد' },
+  en: { question: 'See the question', forward: 'Forward or send back', next: 'Next section', about: 'About the project', files: 'Files', open: 'Open Room.png', all: 'Show everything', easy: 'Back to the easy pages', changed: 'What changed since you sent it back', now: 'What should happen now?', on: /Send it to Awss Haddad for the decision/, summary: 'Your summary', check: 'Check before sending', ask: 'Send it to Awss Haddad?', send: 'Send to Awss Haddad', sent: /^Sent to Awss Haddad/, got: 'Awss Haddad sent you this application', askLink: /Ask a reviewer first/, person: 'Emad Nasser', look: 'What should they look at?', askSend: 'Send to Emad Nasser', askSent: 'Sent to Emad Nasser', nextNote: 'Next note', back: /Send it back to the applicant/, leave: 'Leave it out', toMe: 'Send to Ibrahim Mansour', opinionSent: 'Your opinion was sent to Ibrahim Mansour', gotIt: 'Make the decision', approve: /^Approve/, refuse: /^Refuse/, why: 'The reason', refuseCheck: 'Check before refusing', forGood: 'Refuse for good', yes: 'Yes, approve', signed: '2. I signed the printed certificate by hand', ready: 'Tell Sara Haddad it is ready', told: 'Sara Haddad is told' },
+  ar: { question: 'اعرض السؤال', forward: 'أرسله أو أعده', next: 'القسم التالي', about: 'عن المشروع', files: 'الملفات', open: 'افتح الغرفة.png', all: 'اعرض كل شيء', easy: 'رجوع إلى الصفحات السهلة', changed: 'ما الذي تغيّر بعد إعادته للتعديل', now: 'ما الذي يحدث الآن؟', on: /أرسله إلى أوس حداد لاتخاذ القرار/, summary: 'ملخصك', check: 'راجع قبل الإرسال', ask: 'هل ترسله إلى أوس حداد؟', send: 'أرسل إلى أوس حداد', sent: /^أُرسل إلى أوس حداد/, got: 'وصلك هذا الطلب من أوس حداد', askLink: /اطلب رأي مراجع أولًا/, person: 'عماد ناصر', look: 'ما الذي تريد النظر فيه؟', askSend: 'أرسل إلى عماد ناصر', askSent: 'أُرسل إلى عماد ناصر', nextNote: 'الملاحظة التالية', back: /أعده إلى مقدم الطلب/, leave: 'لا ترسلها', toMe: 'أرسل إلى إبراهيم منصور', opinionSent: 'أُرسل رأيك إلى إبراهيم منصور', gotIt: 'اتخذ القرار', approve: /^موافقة/, refuse: /^رفض/, why: 'السبب', refuseCheck: 'راجع قبل الرفض', forGood: 'ارفضه نهائيًا', yes: 'نعم، أوافق', signed: '2. وقّعت الشهادة المطبوعة باليد', ready: 'أبلغ سارة حداد أنها جاهزة', told: 'تم إبلاغ سارة حداد' },
 } as const;
 
 test.describe('Easy review', () => {
@@ -19,12 +19,12 @@ test.describe('Easy review', () => {
     const words = WORDS.en;
     await showApplication(page, 'en', 'returned');
     await page.goto('/admin/reviews');
-    await expect(title(page)).toHaveText('6 applications wait for you');
+    await expect(title(page)).toHaveText('5 applications wait for you');
     await link(page, words.question).click();
 
     await expect(title(page)).toHaveText(words.about);
     await expect(main(page)).toContainText('Returned by Awss Haddad:');
-    await expect(main(page).locator('[data-slot="review-line"] [aria-current="step"]:visible')).toContainText('Ibrahim Mansour (you)');
+    await expect(main(page).locator('[data-slot="review-head"]')).toContainText('With you now.');
     await link(page, words.next).click();
     await expect(title(page)).toHaveText('The people taking part');
     await link(page, words.next).click();
@@ -48,7 +48,11 @@ test.describe('Easy review', () => {
       if (request.url().endsWith('/routes/5/actions')) sent.push(request.postDataJSON());
     });
     await page.goto('/admin/routes/form_submission/14?at=read.3');
-    await link(page, words.now).click();
+    await link(page, words.forward).click();
+    await expect(title(page)).toHaveText(words.now);
+    // How many notes there are, and that they would not go with it.
+    await expect(main(page).locator('[data-slot="settled"]')).toContainText('This application has 1 note');
+    await expect(main(page)).toContainText('1 note for the applicant is not sent yet.');
     await main(page).getByRole('link', { name: words.on }).click();
     await main(page).getByLabel(words.summary).fill(SUMMARY.en);
     await main(page).getByRole('button', { name: words.check }).click();
@@ -70,7 +74,7 @@ test.describe('Easy review', () => {
     await page.goto('/admin/routes/form_submission/14?at=read.1');
     await expect(main(page).getByRole('group', { name: 'When does it start and end?' }).getByLabel('Your note')).toHaveValue(NOTE.en);
     const about = main(page).getByRole('group', { name: 'What is the project about?' });
-    await about.getByRole('button', { name: 'Write a note' }).click();
+    await about.getByRole('button', { name: 'Add a note' }).click();
     const saved = page.waitForRequest((request) => request.url().endsWith('/routes/5/notes') && request.method() === 'PUT');
     await about.getByLabel('Your note').fill('Clear.');
     await link(page, 'Next section').click();
@@ -83,7 +87,7 @@ test.describe('Easy review', () => {
   test('asks a reviewer, after the email was read, and reminds somebody invited', async ({ page }) => {
     await showApplication(page, 'en', 'new');
     await page.goto('/admin/routes/form_submission/14?at=choose');
-    await main(page).getByRole('link', { name: /Ask reviewers for their opinion/ }).click();
+    await main(page).getByRole('link', { name: /Ask a reviewer first/ }).click();
     await main(page).getByRole('button', { name: 'Remind them' }).click();
     await expect(main(page)).toContainText('Emailed today.');
     await main(page).getByText('Emad Nasser').click();
@@ -102,59 +106,91 @@ test.describe('Easy review', () => {
     await expect(title(page)).toHaveText('What should happen now?');
   });
 
-  test('is read by a reviewer, who sends one opinion', async ({ page }) => {
+  test('is read by a reviewer, who sends one opinion with the notes made on the way', async ({ page }) => {
     await showApplication(page, 'en', 'giving');
     await page.goto('/admin/reviews');
     await expect(title(page)).toHaveText('1 application waits for your opinion');
     await link(page, 'Read it').click();
     await expect(main(page)).toContainText('Ibrahim Mansour asks for your opinion by');
     await expect(main(page)).not.toContainText('Sara Haddad');
-    await link(page, 'Next section').click();
-    await link(page, 'Next section').click();
-    await link(page, 'What do you think?').click();
+    await expect(main(page).getByRole('button', { name: 'Ask the applicant' })).toHaveCount(0);
+    await link(page, 'Give your opinion').click();
+    await expect(title(page)).toHaveText('What do you think?');
     await main(page).getByText('It needs changes').click();
-    await main(page).getByRole('button', { name: 'Continue' }).click();
-    // The note made beside an answer is here already.
-    await expect(main(page).getByLabel('About the project')).toHaveValue(NOTE.en);
-    await main(page).getByLabel('The people taking part').fill(OPINION.en);
-    await main(page).getByRole('button', { name: 'Check before sending' }).click();
-    await expect(title(page)).toHaveText('Send your opinion to Ibrahim Mansour?');
+    // The note made beside an answer goes with it.
+    await expect(main(page)).toContainText(NOTE.en);
+    await main(page).getByLabel('Anything else?').fill(OPINION.en);
     const sent = page.waitForRequest((request) => request.url().endsWith('/route-opinions/7/answer'));
     await main(page).getByRole('button', { name: 'Send to Ibrahim Mansour' }).click();
-    expect((await sent).postDataJSON()).toEqual({ overall: 'changes', parts: [{ part: 'project', text: NOTE.en }, { part: 'people', text: OPINION.en }], seen_version: 1 });
+    expect((await sent).postDataJSON()).toEqual({ overall: 'changes', parts: [{ part: 'field:dates', text: NOTE.en }, { part: '', text: OPINION.en }], seen_version: 1 });
     await expect(title(page)).toHaveText('Your opinion was sent to Ibrahim Mansour');
     await expect(main(page)).toContainText(OPINION.en);
   });
 
-  test('shows each opinion by itself, to keep, edit or remove', async ({ page }) => {
+  test('goes from note to note beside the answers, and sends the chosen ones back', async ({ page }) => {
     await showApplication(page, 'en', 'opinions');
-    await page.goto('/admin/routes/form_submission/14?at=opinions');
-    await expect(title(page)).toHaveText('A note about “The people taking part”');
-    await main(page).getByText('Edit', { exact: true }).click();
-    await main(page).getByLabel('Your words').fill('Please find another way to invite people.');
-    await main(page).getByRole('button', { name: 'Next note' }).click();
-    await expect(title(page)).toHaveText('A note about the application as a whole');
-    await main(page).getByText('Remove', { exact: true }).click();
-    await main(page).getByRole('button', { name: 'What should happen now?' }).click();
-    await expect(title(page)).toHaveText('What should happen now?');
-    await expect(main(page)).toContainText('What the reviewers think');
-    await link(page, 'Read their notes again').click();
-    await expect(main(page).getByRole('radio', { name: 'Edit' })).toBeChecked();
-    await expect(title(page)).toHaveText('A note about “The people taking part”');
+    await page.goto('/admin/routes/form_submission/14?at=read.1');
+    await link(page, 'First note').click();
+    const note = main(page).locator('[data-slot="reviewer-note"][aria-current="true"]');
+    await expect(note).toContainText('Note 1 of 2');
+    await expect(note).toContainText('Well written. The dates fit.');
+    await note.getByRole('button', { name: 'Leave it out' }).click();
+    await expect(note).toContainText('Left out');
+    await link(page, 'Next note').click();
+    await expect(title(page)).toHaveText('The people taking part');
+    // Under the answer it is about.
+    const invite = main(page).getByRole('group', { name: 'How do you invite them?' });
+    await expect(invite.locator('[data-slot="reviewer-note"]')).toContainText(OPINION.en);
+    await invite.getByRole('button', { name: 'Change the words' }).click();
+    await invite.getByLabel('Your words').fill('Please find another way to invite people.');
+    await invite.getByRole('button', { name: 'Save and send to the applicant' }).click();
+    await expect(invite).toContainText('Goes to the applicant');
 
     // Sent back: their own note and the one they changed are in the letter.
-    await main(page).getByRole('button', { name: 'Next note' }).click();
-    await main(page).getByRole('button', { name: 'What should happen now?' }).click();
+    await link(page, 'Forward or send back').click();
     await main(page).getByRole('link', { name: /Send it back to the applicant/ }).click();
-    await expect(main(page).getByLabel('The people taking part')).toHaveValue('Please find another way to invite people.');
+    await expect(title(page)).toHaveText('Send it back to Sara Haddad');
+    await expect(main(page).getByLabel('How do you invite them?')).toHaveValue('Please find another way to invite people.');
     await main(page).getByLabel('Anything else?').fill('Thank you.');
     await main(page).getByRole('button', { name: 'Check before sending' }).click();
     await expect(title(page)).toHaveText('Send it back to Sara Haddad?');
     await expect(main(page).locator('[data-slot="review-email"]')).not.toContainText('Emad Nasser');
     const back = page.waitForRequest((request) => request.url().endsWith('/routes/5/actions'));
     await main(page).getByRole('button', { name: 'Send back to Sara Haddad' }).click();
-    expect((await back).postDataJSON()).toEqual({ action: 'sent_back', note: `When does it start and end?\n${NOTE.en}\n\nThe people taking part\nPlease find another way to invite people.\n\nThank you.` });
+    expect((await back).postDataJSON()).toEqual({ action: 'sent_back', note: `When does it start and end?\n${NOTE.en}\n\nHow do you invite them?\nPlease find another way to invite people.\n\nThank you.` });
     await expect(title(page)).toHaveText('Sent to Sara Haddad');
+  });
+
+  test('asks the applicant about one answer without sending it back', async ({ page }) => {
+    await showApplication(page, 'en', 'new');
+    await page.goto('/admin/routes/form_submission/14?at=read.2');
+    const who = main(page).getByRole('group', { name: 'Who takes part?' });
+    await who.getByRole('button', { name: 'Ask the applicant' }).click();
+    await who.getByLabel('Write to Sara Haddad').fill('Are they all from one faculty?');
+    const asked = page.waitForRequest((request) => request.url().endsWith('/routes/5/questions') && request.method() === 'POST');
+    await who.getByRole('button', { name: 'Send', exact: true }).click();
+    expect((await asked).postDataJSON()).toEqual({ field: 'who', text: 'Are they all from one faculty?' });
+    await expect(who.getByRole('listitem')).toContainText('Are they all from one faculty?');
+    await who.getByRole('button', { name: 'Close the question' }).click();
+    await expect(who.getByRole('button', { name: 'Ask the applicant' })).toBeVisible();
+  });
+
+  test('shows every application, how far it is and who has it, from the Inbox', async ({ page }) => {
+    await showApplication(page, 'en', 'new');
+    await page.goto('/admin/inbox');
+    await main(page).getByRole('tab', { name: 'All applications (6)' }).click();
+    const rows = main(page).getByRole('tabpanel').getByRole('listitem');
+    await expect(rows).toHaveCount(6);
+    await expect(rows.nth(2)).toContainText('Emad Nasser');
+    await expect(rows.nth(2)).toContainText('2 days late');
+    await main(page).getByRole('button', { name: /^With the applicant/ }).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toContainText('Sent back with 2 notes');
+    // The ordinary Inbox is one press away, and stays when it is loaded again.
+    await main(page).getByRole('tab', { name: 'Waiting for you (5)' }).click();
+    await link(page, 'See everything else in the Inbox').click();
+    await expect(page).toHaveURL(/tab=todo/);
+    await expect(main(page).getByRole('tab', { name: /^To do/ })).toBeVisible();
   });
 
   test('is approved, then the certificate is signed and the applicant told', async ({ page }) => {
@@ -168,14 +204,13 @@ test.describe('Easy review', () => {
     await main(page).getByRole('button', { name: words.yes }).click();
     expect((await acted).postDataJSON()).toEqual({ action: 'acknowledged', verdict: 'approved' });
     await expect(title(page)).toHaveText('Print the certificate and sign it');
-    await expect(main(page).locator('[data-slot="review-line"] [aria-current="step"]:visible')).toContainText('Certificate');
+    await expect(main(page).locator('[data-slot="review-head"]')).toContainText('The certificate is ready to print.');
     await main(page).getByRole('button', { name: words.ready }).click();
     await expect(main(page).getByRole('alert')).toHaveText('Print it, sign it, then tick the box.');
     await main(page).getByText(words.signed).click();
-    await main(page).getByRole('button', { name: words.ready }).click();
-    await expect(main(page).locator('[data-slot="review-email"]')).toContainText(PLACE.en);
+    await expect(main(page).getByLabel('3. Where can the applicant collect it?')).toHaveValue(PLACE.en);
     const told = page.waitForRequest((request) => request.url().endsWith('/routes/5/certificate') && request.method() === 'POST');
-    await main(page).getByRole('button', { name: words.tell }).click();
+    await main(page).getByRole('button', { name: words.ready }).click();
     expect((await told).postDataJSON()).toEqual({ place: PLACE.en });
     await expect(title(page)).toHaveText(words.told);
   });
@@ -213,7 +248,7 @@ test.describe('Easy review', () => {
         await page.goto(address);
         await expect(title(page)).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
-        const small = await main(page).locator('[data-easy-sizes]').evaluate((root) =>
+        const small = await main(page).locator('[data-easy-sizes]').first().evaluate((root) =>
           [...root.querySelectorAll('a, button, summary')]
             .filter((one) => one.getBoundingClientRect().height > 0 && one.getBoundingClientRect().height < 48)
             .map((one) => one.textContent),
@@ -253,12 +288,15 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await page.goto('/admin/reviews');
       await expect(link(page, words.question)).toBeVisible();
       await shot('1-list');
+      await main(page).getByRole('tab').nth(1).click();
+      await shot('1b-all');
+      await main(page).getByRole('tab').nth(0).click();
       await link(page, words.question).click();
       await expect(title(page)).toHaveText(words.about);
       await shot('2-returned');
       if (device === 'phone') {
-        await main(page).locator('summary').click();
-        await shot('3-line-open');
+        await main(page).locator('summary').first().click();
+        await shot('3-sections-open');
       }
       await page.goto('/admin/routes/form_submission/14?at=read.3');
       await expect(title(page)).toHaveText(words.files);
@@ -295,25 +333,23 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await page.unrouteAll();
       await showApplication(page, language, 'opinions');
       await page.goto('/admin/routes/form_submission/14?at=opinions');
-      await expect(main(page).getByText(OPINION[language])).toBeVisible();
-      await main(page).locator('label:has(input[type="radio"])').nth(1).click();
-      // Choosing scrolls the page itself at most, never the app around it.
+      await expect(main(page).locator('[data-slot="reviewer-note"][aria-current="true"]')).toBeVisible();
+      // Going to a note scrolls the page itself at most, never the app around it.
       expect(await main(page).evaluate((element) => {
         let moved = 0;
         for (let up = element.parentElement; up !== null; up = up.parentElement) moved += up.scrollTop;
         return moved;
       })).toBe(0);
-      await shot('13-opinion');
-      await page.goto('/admin/routes/form_submission/14?at=choose');
-      await expect(link(page, words.read)).toBeVisible();
-      await shot('14-they-think');
-      await page.goto('/admin/routes/form_submission/14?at=opinions');
-      await main(page).locator('label:has(input[type="radio"])').nth(0).click();
-      await main(page).getByRole('button', { name: words.nextNote }).click();
-      await main(page).locator('label:has(input[type="radio"])').nth(2).click();
-      await main(page).getByRole('button', { name: words.now }).click();
+      await main(page).getByRole('button', { name: words.leave }).click();
+      await link(page, words.nextNote).click();
+      await expect(main(page).getByText(OPINION[language])).toBeVisible();
+      await shot('13-note-in-place');
+      await main(page).locator('[data-slot="reviewer-note"][aria-current="true"]').getByRole('button').first().click();
+      await link(page, words.forward).click();
+      await expect(title(page)).toHaveText(words.now);
+      await shot('14-what-now');
       await main(page).getByRole('link', { name: words.back }).click();
-      await expect(main(page).getByRole('textbox').nth(1)).toHaveValue(OPINION[language]);
+      await expect(main(page).getByRole('textbox').first()).toBeVisible();
       await shot('14b-send-back');
       await main(page).getByRole('button', { name: words.check }).click();
       await expect(main(page).locator('[data-slot="review-email"]')).toBeVisible();
@@ -326,12 +362,7 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await page.goto('/admin/routes/form_submission/14?at=think');
       await main(page).locator('label:has(input[type="radio"])').nth(1).click();
       await shot('16-think');
-      await main(page).getByRole('button', { name: words.goOn }).click();
-      await main(page).getByRole('textbox').nth(1).fill(OPINION[language]);
-      await shot('17-write');
-      await main(page).getByRole('button', { name: words.check }).click();
-      await expect(main(page).getByText(OPINION[language])).toBeVisible();
-      await shot('18-opinion-check');
+      await main(page).getByRole('textbox').first().fill(OPINION[language]);
       await main(page).getByRole('button', { name: words.toMe }).click();
       await expect(title(page)).toHaveText(words.opinionSent);
       await shot('19-opinion-sent');
@@ -355,9 +386,6 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await main(page).getByText(words.signed).click();
       await shot('23-certificate');
       await main(page).getByRole('button', { name: words.ready }).click();
-      await expect(main(page).locator('[data-slot="review-email"]')).toBeVisible();
-      await shot('24-tell');
-      await main(page).getByRole('button', { name: words.tell }).click();
       await expect(title(page)).toHaveText(words.told);
       await shot('25-told');
       for (const kind of ['reading', 'change', 'refused', 'certificate'] as const) {

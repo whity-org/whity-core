@@ -1,12 +1,12 @@
 'use client';
 
 /**
- * Notes beside the answers (WHIT-1862): the reader's own, saved while they
+ * Notes under the answers (WHIT-1862): the reader's own, saved while they
  * write and shown to nobody else until they send them.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
-import { EasyButton, EasyProblem, EasyText } from '@/components/easy/easy-parts';
+import { EasyButton, EasyProblem } from '@/components/easy/easy-parts';
 import { api } from '@/lib/api/client';
 
 /** The server's own limit: `ReviewNotes::MAX`. */
@@ -23,6 +23,8 @@ export interface ReviewNotes {
   change: (field: string, text: string) => void;
   /** Saves what was typed since, without waiting for the pause. */
   flush: () => void;
+  /** The same, and done once all of it is saved. */
+  settled: () => Promise<void>;
 }
 
 export function useReviewNotes(routeId: number, wanted: boolean): ReviewNotes {
@@ -73,6 +75,10 @@ export function useReviewNotes(routeId: number, wanted: boolean): ReviewNotes {
     [routeId],
   );
   const flush = useCallback(() => [...waiting.current.keys()].forEach(save), [save]);
+  const settled = useCallback(async () => {
+    flush();
+    await Promise.all(last.current.values());
+  }, [flush]);
   const change = useCallback(
     (field: string, text: string) => {
       setNotes((now) => ({ ...now, [field]: text }));
@@ -91,45 +97,57 @@ export function useReviewNotes(routeId: number, wanted: boolean): ReviewNotes {
     };
   }, [flush]);
 
-  return { notes: wanted ? notes : null, saving, change, flush };
+  return { notes: wanted ? notes : null, saving, change, flush, settled };
 }
 
-/** The note on one answer: a button until there is one, or somebody wants to write it. */
-export function NoteBeside({ field, question, state }: { field: string; question: string; state: ReviewNotes }) {
+/** Who reads a note, said under it. */
+export interface NoteWords {
+  saved: string;
+  before: string;
+}
+
+/** The yellow card every note stands in. */
+export const NOTE_CARD = 'grid gap-2 rounded-card border border-warning bg-warning-tint p-4 text-base';
+
+/** The reader's own note on one answer. */
+export function OwnNote({ field, state, words, focus }: { field: string; state: ReviewNotes; words: NoteWords; focus: boolean }) {
   const t = useTranslation('documents');
-  // The page's own words, beside an answer in the application's language.
+  // The page's own words, under an answer in the application's language.
   const language = useFormattingLocale() === 'ar' ? 'ar' : 'en';
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
+  const id = useId();
+  const box = useRef<HTMLTextAreaElement>(null);
   const text = state.notes?.[field] ?? '';
   const saving = state.saving[field];
-  const shown = open || text !== '' || saving === 'failed';
 
   useEffect(() => {
-    if (open) box.current?.querySelector('textarea')?.focus();
-  }, [open]);
+    if (focus) box.current?.focus();
+  }, [focus]);
 
-  if (state.notes === null) return null;
   return (
-    <div ref={box} role="group" aria-label={question} lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'} className="grid content-start gap-2" onFocus={() => text !== '' && setOpen(true)} onBlur={state.flush}>
-      {shown ? (
+    <div lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'} data-slot="own-note" className={NOTE_CARD} onBlur={state.flush}>
+      <label htmlFor={id} className="font-semibold">
+        {t('easyReview.note', 'Your note')}
+      </label>
+      <textarea
+        ref={box}
+        id={id}
+        rows={Math.min(8, Math.max(2, Math.ceil(text.length / 70) + (text.match(/\n/g)?.length ?? 0)))}
+        dir="auto"
+        value={text}
+        maxLength={MAX_NOTE}
+        aria-describedby={`${id}-saved`}
+        onChange={(event) => state.change(field, event.target.value)}
+        className="w-full rounded-control border border-input bg-card px-4 py-3 text-base outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring"
+      />
+      {saving === 'failed' ? (
         <>
-          <EasyText label={t('easyReview.note', 'Your note')} value={text} onChange={(value) => state.change(field, value)} maxLength={MAX_NOTE} rows={3} />
-          {saving === 'failed' ? (
-            <>
-              <EasyProblem>{t('easyReview.note.failed', 'This note is not saved. Check the internet connection.')}</EasyProblem>
-              <EasyButton label={t('subject.retry', 'Try again')} onClick={() => (state.change(field, text), state.flush())} />
-            </>
-          ) : (
-            <p role="status" className="text-sm text-muted-foreground">
-              {saving === 'saved' ? t('easyReview.note.saved', 'Saved. Only you see it.') : saving === 'saving' ? t('easyReview.note.saving', 'Saving…') : t('easyReview.note.mine', 'Only you see it.')}
-            </p>
-          )}
+          <EasyProblem>{t('easyReview.note.failed', 'This note is not saved. Check the internet connection.')}</EasyProblem>
+          <EasyButton label={t('subject.retry', 'Try again')} onClick={() => (state.change(field, text), state.flush())} />
         </>
       ) : (
-        <div>
-          <EasyButton icon="edit" label={t('easyReview.note.write', 'Write a note')} onClick={() => setOpen(true)} />
-        </div>
+        <p id={`${id}-saved`} role="status" className="text-sm">
+          {text.trim() === '' ? words.before : saving === 'saving' ? t('easyReview.note.saving', 'Saving…') : words.saved}
+        </p>
       )}
     </div>
   );

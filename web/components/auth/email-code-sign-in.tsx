@@ -46,6 +46,9 @@ export function EmailCodeSignIn({
   onEmailChange,
   wide = false,
   domains = [],
+  label,
+  onStep,
+  onPassword,
 }: {
   /** The public slug of the form they came from; its workspace takes them in. */
   form?: string;
@@ -63,12 +66,22 @@ export function EmailCodeSignIn({
    * for "Did you mean …?". Without `describedBy` it is also named under the box.
    */
   domains?: readonly string[];
+  /** The email box's label. */
+  label?: string;
+  /** Told when the page asks for the code, and when it asks for the email again. */
+  onStep?: (step: 'email' | 'code') => void;
+  /**
+   * WHIT-2156: the way to a password, for somebody the email doesn't reach. It
+   * never stands where the email is asked for, unless no code could be sent.
+   */
+  onPassword?: () => void;
 }) {
   const t = useTranslation('auth');
   const language = useLanguageCode();
   const { resolved: theme } = useThemeMode();
   const [email, setEmail] = useState(initialEmail);
   const [challenge, setChallenge] = useState<string | null>(null);
+  const [notSent, setNotSent] = useState(false);
   const [code, setCode] = useState('');
   const [askName, setAskName] = useState(false);
   const [name, setName] = useState('');
@@ -93,6 +106,11 @@ export function EmailCodeSignIn({
     return () => clearTimeout(timer);
   }, [wait]);
 
+  // Shown again from the start, such as after "Start again" at the next code.
+  useEffect(() => {
+    onStep?.('email');
+  }, [onStep]);
+
   useEffect(() => {
     if (askName) nameRef.current?.focus();
   }, [askName]);
@@ -110,6 +128,7 @@ export function EmailCodeSignIn({
     busyRef.current = true;
     setBusy(true);
     setError(null);
+    setNotSent(false);
     try {
       const { data, error: refused, response } = await api.POST('/api/v1/auth/email-code', {
         body: {
@@ -128,6 +147,7 @@ export function EmailCodeSignIn({
       if (response.ok && typeof sent === 'string') {
         setOutside(answer?.outside_domains === true);
         setChallenge(sent);
+        onStep?.('code');
         setCode('');
         setAskName(false);
         setWait(RESEND_AFTER);
@@ -141,9 +161,11 @@ export function EmailCodeSignIn({
       } else if (details.email === 'invalid') {
         setError(t('emailCode.email.invalid', 'Enter your email address, like name@example.com.'));
       } else {
+        setNotSent(true);
         setError(t('emailCode.sendFailed', 'We could not send the code. Try again in a few minutes.'));
       }
     } catch {
+      setNotSent(true);
       setError(t('emailCode.sendFailed', 'We could not send the code. Try again in a few minutes.'));
     } finally {
       busyRef.current = false;
@@ -238,7 +260,14 @@ export function EmailCodeSignIn({
   );
 
   const suggestion = suggestEmail(email, domains);
-  const showDomains = domains.length > 0 && describedBy === undefined;
+  const showDomains = domains.length > 0 && describedBy === undefined && !wide;
+  const password = onPassword !== undefined && (
+    <p className="text-center text-sm">
+      <button type="button" className="font-medium text-link underline hover:text-link/80" onClick={onPassword}>
+        {t('emailCode.usePassword', 'Use my password instead')}
+      </button>
+    </p>
+  );
 
   if (challenge === null) {
     return (
@@ -254,7 +283,7 @@ export function EmailCodeSignIn({
         {alert}
         <div className="space-y-2">
           <label htmlFor="email-code-email" className="text-sm font-medium">
-            {t('emailCode.email.label', 'Your email address')}
+            {label ?? t('emailCode.email.label', 'Your email address')}
           </label>
           <Input
             id="email-code-email"
@@ -262,6 +291,7 @@ export function EmailCodeSignIn({
             autoComplete="email"
             dir="ltr"
             className="text-start"
+            placeholder={wide && domains.length > 0 ? `name@${domains[0]}` : undefined}
             autoFocus={wide}
             value={email}
             aria-describedby={describedBy ?? (showDomains ? 'email-code-domains' : undefined)}
@@ -295,8 +325,9 @@ export function EmailCodeSignIn({
         </div>
         {bot}
         <Button type="submit" className={wide ? 'w-full' : 'w-full sm:w-auto'} disabled={busy}>
-          {busy ? t('emailCode.sending', 'Sending…') : t('emailCode.send', 'Email me a code')}
+          {busy ? t('emailCode.sending', 'Sending…') : wide ? t('emailCode.continue', 'Continue') : t('emailCode.send', 'Email me a code')}
         </Button>
+        {notSent && password}
       </form>
     );
   }
@@ -368,10 +399,10 @@ export function EmailCodeSignIn({
         />
       )}
       {bot}
+      <Button type="submit" className={wide ? 'w-full' : 'w-full sm:w-auto'} disabled={busy || done || code.length !== 6}>
+        {busy ? t('emailCode.checking', 'Checking…') : t('emailCode.continue', 'Continue')}
+      </Button>
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-        <Button type="submit" disabled={busy || done || code.length !== 6}>
-          {busy ? t('emailCode.checking', 'Checking…') : t('emailCode.continue', 'Continue')}
-        </Button>
         <Button type="button" variant="outline" disabled={busy || done || wait > 0} onClick={() => void send()}>
           {wait > 0
             ? t('emailCode.resendIn', 'Send a new code in {seconds}s', { seconds: wait })
@@ -383,6 +414,7 @@ export function EmailCodeSignIn({
           disabled={busy || done}
           onClick={() => {
             setChallenge(null);
+            onStep?.('email');
             setCode('');
             setAskName(false);
             setError(null);
@@ -392,6 +424,7 @@ export function EmailCodeSignIn({
         </Button>
       </div>
       {!done && <NothingCame />}
+      {!done && password}
     </form>
   );
 }

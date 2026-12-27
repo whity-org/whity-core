@@ -87,7 +87,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
   let place: string | null = null;
 
   // WHIT-1864: one answer that arrived for the coordinator, or the one the reader is asked for.
-  const people = { part: 'people', title: { en: 'The people taking part', ar: 'المشاركون' } };
+  const people = { part: 'field:invite', title: { en: 'How do you invite them?', ar: 'كيف تدعونهم؟' } };
   const answered = { overall: 'changes', state: 40, parts: [
     { ...people, original: OPINION[language], decision: null as string | null, text: OPINION[language] as string | null },
     { part: '', title: null, original: l('Well written. The dates fit.', 'مكتوب جيدًا، والمواعيد مناسبة.'), decision: null as string | null, text: l('Well written. The dates fit.', 'مكتوب جيدًا، والمواعيد مناسبة.') as string | null },
@@ -97,14 +97,47 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
   };
 
   const row = (id: number, headline: string, applicant: string, more: Record<string, unknown> = {}) => ({
-    route_id: id, subject_type: 'form_submission', subject_id: id, headline, form: { en: 'Research application', ar: 'طلب بحث' }, reference: null, applicant, sent_at: ago(4 * DAY), since: ago(2 * DAY), state: 'new', from: null, opinions: { undecided: 0, waiting: 0 }, on_behalf_of: null, ...more,
+    route_id: id, subject_type: 'form_submission', subject_id: id, headline, form: { en: 'Research application', ar: 'طلب بحث' }, reference: null, applicant, sent_at: ago(4 * DAY), since: ago(2 * DAY), state: 'new', from: null, due_at: null, opinions: { undecided: 0, waiting: 0 }, on_behalf_of: null, can_ask: false, message: null, answers: null, settled: null, ...more,
   });
+  // WHIT-2156: everything the reader has a part in, and how far each one is.
+  const emad = l('Emad Nasser', 'عماد ناصر');
+  const progress = (id: number, headline: string, applicant: string, done: number, more: Record<string, unknown>) => ({
+    route_id: id, subject_type: 'form_submission', subject_id: id, headline, form: { en: 'Research application', ar: 'طلب بحث' }, applicant, sent_at: ago(4 * DAY), since: ago(2 * DAY), with: 'you', people: [], more: 0, decider: names.head, due_at: null, late: false, undecided: 0, sent_notes: 0, outcome: null,
+    progress: ['sent', 'review', 'reviewers', 'decision', 'certificate'].map((part, i) => ({ part, state: i < done ? 'done' : i === done ? 'now' : 'next' })),
+    ...more,
+  });
+  const everything = [
+    progress(14, title, names.author, 1, {}),
+    progress(15, l('How people choose food in the canteen', 'كيف يختار الناس طعامهم في المقصف'), l('Yousef Adel', 'يوسف عادل'), 1, { undecided: 3 }),
+    progress(19, l('Gardening and mood', 'العناية بالحديقة والمزاج'), l('Rima Odeh', 'ريما عودة'), 2, { with: 'reviewers', people: [emad], due_at: ago(2 * DAY), late: true }),
+    progress(20, l('Walking to school', 'المشي إلى المدرسة'), l('Hala Zain', 'هالة زين'), 1, { with: 'applicant', sent_notes: 2 }),
+    progress(21, l('Sleep before exams', 'النوم قبل الامتحانات'), l('Majd Taha', 'مجد طه'), 3, { with: 'decision', people: [names.head] }),
+    progress(22, l('Sharing a room', 'السكن المشترك'), l('Nour Salem', 'نور سالم'), 5, { with: 'finished', outcome: 'approved' }),
+  ];
+  const settled = { giving: null, new: { notes: 1, questions: 0, settled: 0, readers: 0, items: [{ field: 'dates', title: { en: 'When does it start and end?', ar: 'متى يبدأ ومتى ينتهي؟' }, notes: 1, state: 'to_send' }] } } as Record<string, unknown>;
+  const questions: Record<string, unknown>[] = [];
 
-  await page.route((url) => /^\/api\/v1\/(me\/reviews|routes(\/5\/.*)?|route-opinions\/7\/\w+)$/.test(url.pathname), (route) => {
+  await page.route((url) => /^\/api\/v1\/(me\/reviews(\/all)?|routes(\/5\/.*)?|route-opinions\/7\/\w+|route-questions\/3\/\w+)$/.test(url.pathname), (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/me/reviews/all')) {
+      return route.fulfill({ json: { data: kind === 'giving' ? { applications: [], answered: mine.status === 'answered' ? [{ route_id: 5, subject_type: 'form_submission', subject_id: 14, headline: title, form: {}, to: names.me, answered_at: ago(0) }] : [] } : { applications: everything, answered: [] } } });
+    }
+    if (path.endsWith('/settled')) return route.fulfill({ json: { data: settled[kind] ?? { notes: 0, questions: 0, settled: 0, readers: 0, items: [] } } });
+    if (path.endsWith('/questions')) {
+      if (route.request().method() === 'POST') {
+        const { field, text: words } = route.request().postDataJSON() as { field: string; text: string };
+        questions.push({ id: 3, field, title: form.fields.find((one) => one.field_key === field)?.label ?? null, open: true, answered: false, waits_for_applicant: true, messages: [{ id: 1, mine: true, from_applicant: false, name: names.me, text: words, at: ago(0) }] });
+        return route.fulfill({ status: 201, json: { data: { id: 3 } } });
+      }
+      return route.fulfill({ json: { data: { can_ask: true, applicant: names.author, emailed: true, questions } } });
+    }
+    if (path.endsWith('/route-questions/3/close')) {
+      questions[0] = { ...questions[0], open: false, waits_for_applicant: false };
+      return route.fulfill({ json: { data: { ok: true } } });
+    }
     if (path.endsWith('/7/answer')) {
       const { overall, parts } = route.request().postDataJSON() as { overall: string; parts: { part: string; text: string }[] };
-      mine = { ...mine, status: 'answered', answered_at: ago(0), overall, parts: parts.map((one) => ({ ...one, title: one.part === '' ? null : form.sections.find((section) => section.key === one.part)?.title })) };
+      mine = { ...mine, status: 'answered', answered_at: ago(0), overall, parts: parts.map((one) => ({ ...one, title: form.fields.find((field) => `field:${field.field_key}` === one.part)?.label ?? null })) };
       return route.fulfill({ json: { data: { ok: true } } });
     }
     if (path.endsWith('/7/note')) {
@@ -115,7 +148,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
     }
     if (kind === 'giving' && path.endsWith('/me/reviews')) {
       return route.fulfill({
-        json: { data: mine.status === 'answered' ? [] : [row(14, title, names.author, { applicant: null, state: 'give_opinion', from: names.me, due_at: mine.due_at })] },
+        json: { data: mine.status === 'answered' ? [] : [row(14, title, names.author, { applicant: null, state: 'give_opinion', from: names.me, due_at: mine.due_at, message: QUESTION[language] })] },
       });
     }
     if (kind === 'opinions' && path.endsWith('/opinions')) {
@@ -134,8 +167,8 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
       return route.fulfill({
         json: {
           data: [
-            row(14, title, names.author, kind === 'new' ? {} : { state: kind, from: names.head }),
-            row(15, l('How people choose food in the canteen', 'كيف يختار الناس طعامهم في المقصف'), l('Yousef Adel', 'يوسف عادل'), { state: 'opinions', opinions: { undecided: 3, waiting: 0 } }),
+            row(14, title, names.author, kind === 'new' ? { can_ask: true } : { state: kind, from: names.head }),
+            row(15, l('How people choose food in the canteen', 'كيف يختار الناس طعامهم في المقصف'), l('Yousef Adel', 'يوسف عادل'), { state: 'opinions', opinions: { undecided: 3, waiting: 0 }, answers: { people: [{ name: emad, overall: 'changes', notes: 3 }], sections: [{ title: { en: 'The people taking part', ar: 'المشاركون' }, notes: 3 }] } }),
             row(16, l('Reading aloud and memory', 'القراءة بصوت مسموع والذاكرة'), l('Dina Karam', 'دينا كرم'), { state: 'changed' }),
             row(17, l('Music while studying', 'الموسيقى أثناء الدراسة'), l('Ziad Hatem', 'زياد حاتم')),
             row(18, l('Light in classrooms', 'الإضاءة في القاعات'), l('Faris Amin', 'فارس أمين')),

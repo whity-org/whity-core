@@ -136,7 +136,7 @@ export function PickPerson({ name, line, checked, onChange }: { name: string; li
 /** After something was sent: what happened, the next application, and what else is possible. */
 export function SentPage({ routeId, title, line, children }: { routeId: number; title: string; line: ReactNode; children?: ReactNode }) {
   const t = useTranslation('documents');
-  const next = useGuidedReviews().data?.find((one) => one.route_id !== routeId);
+  const next = useGuidedReviews().data?.find((one) => one.route_id !== routeId && one.state !== 'asked');
   return (
     <EasyPage
       wide

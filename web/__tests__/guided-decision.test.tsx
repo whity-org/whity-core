@@ -96,6 +96,39 @@ describe('the decision', () => {
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
 
+  it('needs what the stage asks for, and sends it with the approval only', async () => {
+    const inputs = [
+      { key: 'meeting', label: 'Meeting number', label_ar: null, type: 'text', required: true, max_length: 20 },
+      { key: 'conditions', label: 'Conditions', label_ar: null, type: 'text', required: false, max_length: 200 },
+    ];
+    const one = route();
+    one.steps[1] = { ...one.steps[1], inputs } as never;
+    mockSearch = 'at=approve';
+    render(element(one));
+    await screen.findByRole('button', { name: 'Yes, approve' });
+    await press('Yes, approve');
+    expect(screen.getByRole('alert')).toHaveTextContent('Fill in “Meeting number” first.');
+    expect(posted('/actions')).toEqual([]);
+    await userEvent.setup().type(screen.getByLabelText('Meeting number'), ' 12 ');
+    await press('Yes, approve');
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    expect(posted('/actions')).toEqual([{ action: 'acknowledged', verdict: 'approved', values: { meeting: '12', conditions: '' }, seen: 4 }]);
+  });
+
+  it('has on top how many notes there were and what became of them', async () => {
+    answers['/settled'] = () =>
+      json({ data: { notes: 3, questions: 0, settled: 3, readers: 1, items: [
+        { field: 'a', title: { en: '1.2a Start date' }, notes: 1, state: 'changed' },
+        { field: 'b', title: { en: '3.6 Recruitment' }, notes: 1, state: 'changed' },
+        { field: 'c', title: { en: '1.2b End date' }, notes: 1, state: 'left_out' },
+      ] } });
+    mockSearch = 'at=decide';
+    render(element());
+    expect(await screen.findByRole('heading', { name: 'All 3 notes are settled' })).toBeInTheDocument();
+    expect(screen.getByText('1.2a, 3.6')).toBeInTheDocument();
+    expect(screen.getByText('Left out')).toBeInTheDocument();
+  });
+
   it('shows the approval email when no certificate is signed', async () => {
     answers['/decide'] = () => json({ data: { ...decision, certificate: false, approved: email('Approved') } });
     mockSearch = 'at=approve';
@@ -165,34 +198,30 @@ describe('the decision', () => {
 });
 
 describe('the certificate', () => {
-  /** Ticks the box and goes on to the page that tells the applicant. */
+  /** Tries without signing, then ticks the box. */
   async function toTell(onChanged = jest.fn()) {
     mockSearch = 'at=paper';
     const shown = render(element(approved(), onChanged));
     await screen.findByRole('heading', { level: 1, name: 'Print the certificate and sign it' });
-    await press('Tell the applicant it’s ready');
+    await press('Tell Huda Saleh it is ready');
     expect(screen.getByRole('alert')).toHaveTextContent('Print it, sign it, then tick the box.');
-    expect(mockRouter.push).not.toHaveBeenCalled();
-    await userEvent.setup().click(screen.getByRole('checkbox', { name: 'I signed the printed certificate by hand' }));
-    await press('Tell the applicant it’s ready');
-    expect(mockRouter.push).toHaveBeenCalledWith(`${BASE}?at=tell`);
-    mockSearch = 'at=tell';
-    shown.rerender(element(approved(), onChanged));
-    await screen.findByRole('heading', { level: 1, name: 'Tell Huda Saleh the certificate is ready?' });
+    expect(posted('/certificate')).toEqual([]);
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: '2. I signed the printed certificate by hand' }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     return shown;
   }
 
-  it('is signed first, then the applicant reads exactly what is shown', async () => {
+  it('is printed, signed and told about on one page', async () => {
     await toTell();
-    const where = screen.getByLabelText('Where can it be collected?');
+    const where = screen.getByLabelText('3. Where can the applicant collect it?');
     expect(where).toHaveValue(PLACE);
+    expect(screen.getByText(/Huda Saleh gets this in an email\. The certificate itself is not in the email\./)).toBeInTheDocument();
     await userEvent.setup().clear(where);
-    await press('Tell Huda Saleh');
+    await press('Tell Huda Saleh it is ready');
     expect(screen.getByRole('alert')).toHaveTextContent('Write where it can be collected.');
     await userEvent.setup().type(where, 'Room 4.');
-    expect(within(document.querySelector<HTMLElement>('[data-slot="review-email"]')!).getByText('Room 4.')).toBeInTheDocument();
     expect(posted('/certificate')).toEqual([]);
-    await press('Tell Huda Saleh');
+    await press('Tell Huda Saleh it is ready');
     expect(await screen.findByRole('heading', { level: 1, name: 'Huda Saleh is told' })).toBeInTheDocument();
     expect(posted('/certificate')).toEqual([{ place: 'Room 4.', seen: 4 }]);
   });
@@ -201,7 +230,7 @@ describe('the certificate', () => {
     const onChanged = jest.fn();
     const shown = await toTell(onChanged);
     answers['/certificate'] = (init) => (init?.method === 'POST' ? json({ error: 'The applicant was already told by Rana Coordinator.' }, 409) : json({ data: certificate }));
-    await press('Tell Huda Saleh');
+    await press('Tell Huda Saleh it is ready');
     expect(await screen.findByRole('alert')).toHaveTextContent('The applicant was already told by Rana Coordinator.');
     expect(onChanged).toHaveBeenCalledTimes(1);
     shown.rerender(element(approved({ can_tell: false, told_at: '2026-12-22 08:00:00', told_by: 11, place: PLACE })));
@@ -223,7 +252,7 @@ describe('the certificate', () => {
     answers['/certificate'] = () => json({ data: { ...certificate, document: 'failed' } });
     render(element(approved()));
     expect(await screen.findByText(/^Whity could not make the certificate\./)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Print' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Print the certificate' })).not.toBeInTheDocument();
   });
 
   it('is the first page for whoever signs, and nobody else’s', async () => {

@@ -138,6 +138,8 @@ final class GuidedReviewList
                 'message' => $row['message'] ?? null,
                 'answers' => $state === self::OPINIONS ? $this->answers($tenantId, $routeId, (int) $row['step_id'], $fields[$formId], $row['sections'] ?? null) : null,
                 'settled' => $settled === null ? null : ['notes' => $settled['notes'], 'settled' => $settled['settled'], 'readers' => $settled['readers']],
+                // Whether a reviewer can be asked about it first.
+                'can_ask' => in_array($state, [self::FRESH, self::CHANGED, self::RETURNED], true) && ($row['opinion_role_id'] ?? null) !== null && $holder === $profileId,
                 'on_behalf_of' => $holder !== $profileId ? ['profile_id' => $holder, 'name' => $this->recipients->memberName($tenantId, $holder)] : null,
             ];
         }
@@ -184,7 +186,7 @@ final class GuidedReviewList
         $marks = implode(', ', array_fill(0, count($profileIds), '?'));
         $stmt = $this->db->prepare(
             "SELECT r.route_id, r.step_id, r.profile_id, r.created_at, e.action AS arrived_by, e.actor_profile_id,
-                    s.decision, dr.subject_id, fs.data, fs.submitted_by_profile_id, fs.submitted_at, fs.reference,
+                    s.decision, s.opinion_role_id, dr.subject_id, fs.data, fs.submitted_by_profile_id, fs.submitted_at, fs.reference,
                     f.id AS form_id, f.name AS form_name, f.sections
                FROM document_route_recipients r
                JOIN document_routes dr ON dr.id = r.route_id AND dr.tenant_id = r.tenant_id
@@ -481,7 +483,7 @@ final class GuidedReviewList
                 }, 0, 19),
                 'due_at' => $due,
                 'late' => $due !== null && $due < $now,
-                'outcome' => $with === 'finished' && $verdict !== null ? (string) $verdict['verdict'] : null,
+                'outcome' => $with === 'finished' ? (string) $verdict['verdict'] : null,
                 'decider' => $deciding === null ? null : ($deciding['role_name'] ?? $deciding['label']),
                 'undecided' => $with === 'you' || $with === 'reviewers' ? ($undecided[$routeId]['undecided'] ?? 0) : 0,
                 // How many notes the applicant is working on.

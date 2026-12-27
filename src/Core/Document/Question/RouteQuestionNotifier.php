@@ -110,7 +110,7 @@ final class RouteQuestionNotifier
     {
         $ar = $language === 'ar';
         $title = $this->guided->titleOf($tenantId, $about['submission_id']) ?? ($ar ? 'طلبك' : 'your application');
-        $question = trim(($about['title'][$language] ?? '') !== '' ? (string) ($about['title'][$language] ?? '') : LocalizedText::resolve($about['title'] ?? []));
+        $question = LocalizedText::resolve($about['title'] ?? [], $language);
         $workspace = $this->sender->branding($tenantId, $language)->siteName;
         if ($type === self::ASKED) {
             return $ar
