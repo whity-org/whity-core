@@ -71,11 +71,11 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
     {
         $rania = $this->linkedProfile('sub-rania');
         $this->session($rania, 'r1');
-        $send = function (string $path, string $type, string $body): Response {
+        $send = function (string $path, string $type, string $body): \Whity\Sdk\Http\Response {
             $request = new Request('POST', $path, ['Content-Type' => $type], $body);
             $handler = fn (Request $r): Response => $this->handler()->receive($r);
 
-            return (new RequestBodyValidator())->handle($request, static fn (Request $r): Response => (new CsrfGuard())->handle($r, $handler));
+            return (new RequestBodyValidator())->handle($request, static fn (Request $r): \Whity\Sdk\Http\Response => (new CsrfGuard())->handle($r, $handler));
         };
         $token = $this->event('account.closed', 'sub-rania');
 
