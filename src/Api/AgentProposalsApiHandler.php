@@ -78,8 +78,11 @@ final class AgentProposalsApiHandler
     /** WHIT-2154: the most a person's edits may be while they wait, in bytes. */
     private const HELD_EDITS_MAX = 65536;
 
-    /** WHIT-2154: what a person reads when nobody can tell whether it went. */
-    public const UNKNOWN_WORDS = "We don't know if it went out. Check before you send it again.";
+    /** WHIT-2154: beside the words of a result core wrote itself: why, as a code of {@see HeldBack}; a card has it as `outcome.reason`. */
+    private const META_REASON = 'whity/reason';
+
+    /** WHIT-2154: what a person reads when nobody can tell whether it was done. An app reads the code. */
+    public const UNKNOWN_WORDS = "We don't know if it was done. Check before you do it again.";
 
     public function __construct(
         private readonly AgentProposalRepository $proposals,
@@ -462,7 +465,7 @@ final class AgentProposalsApiHandler
             if (strtotime($proposal['run_started_at'] . ' UTC') > time() - self::HELD_CUT_OFF_SECONDS) {
                 return 'running';
             }
-            $unknown = self::failed(self::UNKNOWN_WORDS);
+            $unknown = self::failed(self::UNKNOWN_WORDS, HeldBack::UNKNOWN);
             if ($this->proposals->endHeld($id, $tenantId, $unknown)) {
                 $this->record($tenantId, $profileId, $proposal, $unknown, false, null, []);
                 $this->tell($tenantId, $profileId, $proposal, HeldBack::UNKNOWN);
@@ -524,7 +527,7 @@ final class AgentProposalsApiHandler
 
                 return 'back';
             }
-            $result = self::failed('Nothing was sent. It could not go at its time, and that was too long ago. Ask for it again.');
+            $result = self::failed('Nothing was done. It could not be done at its time, and that was too long ago. Ask for it again.', $back);
             if ($this->proposals->endHeld($id, $tenantId, $result)) {
                 $this->record($tenantId, $profileId, $proposal, $result, false, null, []);
                 $this->tell($tenantId, $profileId, $proposal, $back);
@@ -682,10 +685,13 @@ final class AgentProposalsApiHandler
         }
     }
 
-    /** @return array{content: list<array{type: string, text: string}>, isError: true} */
-    private static function failed(string $words): array
+    /**
+     * @param string $why one of {@see HeldBack}, kept beside the words so nobody has to compare them
+     * @return array{content: list<array{type: string, text: string}>, isError: true, _meta: array<string, string>}
+     */
+    private static function failed(string $words, string $why): array
     {
-        return ['content' => [['type' => 'text', 'text' => $words]], 'isError' => true];
+        return ['content' => [['type' => 'text', 'text' => $words]], 'isError' => true, '_meta' => [self::META_REASON => $why]];
     }
 
     /**
@@ -1168,7 +1174,10 @@ final class AgentProposalsApiHandler
         // An app that signed in has no credential to be named by; its list says which app it was.
         $app = $proposal['item_list']['appName'] ?? null;
 
-        return [
+        // WHIT-2154: it waited and core itself ended it; why, as a code an app words in its own language.
+        $reason = is_array($proposal['result']) ? ($proposal['result']['_meta'][self::META_REASON] ?? null) : null;
+
+        return (is_string($reason) ? ['outcome' => ['state' => 'failed', 'until' => null, 'reason' => $reason]] : []) + [
             'id'                => $proposal['id'],
             'agent'             => $agentNames[(string) $proposal['agent_principal_id']] ?? ['name' => is_string($app) && $app !== '' ? $app : null, 'nameAr' => null],
             // WHIT-867: it can't run until the agent is resumed.
@@ -1191,9 +1200,9 @@ final class AgentProposalsApiHandler
             'result'            => $proposal['result'],
             'decidedAt'         => $proposal['decided_at'],
             'expiresAt'         => $proposal['expires_at'],
-            // WHIT-2154: approved, and goes then (UTC) unless it is taken back; null once it has begun, or when it ran at once.
+            // WHIT-2154: approved, and done then (UTC) unless it is taken back; null once it has begun, or when it ran at once.
             'goesAt'            => ($proposal['run_after'] ?? null) !== null && ($proposal['run_started_at'] ?? null) === null ? $proposal['run_after'] : null,
-            // WHIT-2154: approved before, but it could not go and waits again; why ({@see HeldBack}).
+            // WHIT-2154: approved before, but it could not be done and waits again; why ({@see HeldBack}).
             'cameBack'          => $proposal['came_back'] ?? null,
             'createdAt'         => $proposal['created_at'],
             // WHIT-1042: why the person declined, when they said.

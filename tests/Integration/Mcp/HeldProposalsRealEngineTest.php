@@ -382,7 +382,8 @@ final class HeldProposalsRealEngineTest extends TestCase
         $this->pdo->exec("UPDATE agent_proposals SET run_started_at = '2026-01-02 00:00:00' WHERE id = {$id}");
         self::assertSame('unknown', $this->inbox->runHeld(self::TENANT, $id, $until));
         self::assertSame([], $this->sent);
-        self::assertSame("We don't know if it went out. Check before you send it again.", $this->listed($id)['result']['content'][0]['text']);
+        self::assertSame("We don't know if it was done. Check before you do it again.", $this->listed($id)['result']['content'][0]['text']);
+        self::assertSame(['state' => 'failed', 'until' => null, 'reason' => 'unknown'], $this->listed($id)['outcome'], 'a code, so no app compares the words');
         self::assertSame([[$id, 'unknown']], $this->told);
         self::assertSame('skipped', $this->inbox->runHeld(self::TENANT, $id, $until), 'never retried');
     }
@@ -401,6 +402,7 @@ final class HeldProposalsRealEngineTest extends TestCase
         self::assertSame('not_sent', $this->inbox->runHeld(self::TENANT, $id, $until));
         self::assertSame([], $this->sent);
         self::assertSame([[$id, 'too_late']], $this->told);
+        self::assertSame('too_late', $this->listed($id)['outcome']['reason'] ?? null);
     }
 
     public function testApprovedWithNothingQueuedItIsFoundAndGoesOnce(): void
