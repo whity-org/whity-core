@@ -18,7 +18,7 @@ use Whity\Database\Database;
  *
  * 2. Every existing slug is moved to the handle rules, in id order:
  *      - a valid handle that isn't reserved is kept (sunrise, curapass,
- *        mcp-check, aau-irb …), and so is a `ws-` + 12 hex one Whity made;
+ *        mcp-check, learnco-irb …), and so is a `ws-` + 12 hex one Whity made;
  *      - upper case becomes lower case when that is free;
  *      - an invalid or reserved one is tidied (trimmed, shortened) when the
  *        result is valid and free, otherwise it becomes `ws-` + 12 hex;

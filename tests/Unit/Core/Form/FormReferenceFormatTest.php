@@ -119,25 +119,25 @@ final class FormReferenceFormatTest extends TestCase
 
     public function testTheIrbFormatReadsAsTheCommitteeWritesIt(): void
     {
-        $format = '{ANSWER:subject|human=IRB-AAU|animal=AUB-AAU} {SEQ}/{STEP:meeting_no}/{AY:9}';
+        $format = '{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}';
         self::assertSame($format, FormReferenceFormat::parse($format));
         self::assertTrue(FormReferenceFormat::usesStepValues($format));
         self::assertFalse(FormReferenceFormat::usesStepValues('R-{SEQ}'));
 
         $at = self::at('2026-11-14 10:00:00');
         self::assertSame(
-            'IRB-AAU 12/7/2026-2027',
+            'IRB-LRN 12/7/2026-2027',
             FormReferenceFormat::render($format, 12, $at, ['subject' => 'human'], ['meeting_no' => '7']),
         );
         self::assertSame(
-            'AUB-AAU 3/7/2026-2027',
+            'AUB-LRN 3/7/2026-2027',
             FormReferenceFormat::render($format, 3, $at, ['subject' => 'animal'], ['meeting_no' => '7']),
         );
     }
 
     public function testEachPrefixAndAcademicYearCountsOnItsOwnButAMeetingDoesNot(): void
     {
-        $format = '{ANSWER:subject|human=IRB-AAU|animal=AUB-AAU} {SEQ}/{STEP:meeting_no}/{AY:9}';
+        $format = '{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}';
         $at = self::at('2026-11-14 10:00:00');
         $human = FormReferenceFormat::counterName($format, $at, ['subject' => 'human']);
 

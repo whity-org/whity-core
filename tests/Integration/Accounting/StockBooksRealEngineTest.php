@@ -191,7 +191,7 @@ final class StockBooksRealEngineTest extends TestCase
     }
 
     /**
-     * Live (AAU IRB shape): stock already on hand, most of it with no purchase
+     * Live (Learnco IRB shape): stock already on hand, most of it with no purchase
      * price, and nobody runs the CLI. The first stock change brings in only
      * what has a cost, posts nothing for the rest, and lists it as waiting;
      * giving it a cost then posts it.

@@ -74,7 +74,7 @@ function build({ direction, variant }) {
     {
       type: 'decisionBlock', status: 'conditional', word: w.decision,
       rows: [
-        { label: w.facts[0], value: 'IRB-AAU 1/1/2026-2027', mono: true },
+        { label: w.facts[0], value: 'IRB-LRN 1/1/2026-2027', mono: true },
         { label: w.facts[2], value: '18 Nov 2026' },
         { label: w.facts[3], value: `${fill(w.word, CAPS.conditions)} ${w.inFull}` },
         ...Array.from({ length: CAPS.rows }, (_, i) => ({ label: signed ? fill(`${w.person} ${i + 1}`, CAPS.rowLabel) : `${w.person} ${i + 1}`, value: fill(w.word, CAPS.rowValue) })),

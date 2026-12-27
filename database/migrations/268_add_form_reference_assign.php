@@ -16,7 +16,7 @@ use Whity\Database\Database;
  *    answer and a value a reviewer entered during review, such as a committee
  *    meeting number, and is on the final document.
  *  - `forms.reference_format` widens from 64 to 160 characters, for formats
- *    such as `{ANSWER:subject|human=IRB-AAU|animal=AUB-AAU} {SEQ}/{STEP:meeting_no}/{AY:9}`.
+ *    such as `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`.
  *    PostgreSQL only: SQLite doesn't enforce VARCHAR length.
  *
  * Idempotent and reversible. down() narrows the format again only while no

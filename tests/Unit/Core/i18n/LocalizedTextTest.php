@@ -181,7 +181,7 @@ final class LocalizedTextTest extends TestCase
     public function testGuessLanguageReadsArabicLetters(): void
     {
         $this->assertSame('ar', LocalizedText::guessLanguage('جامعة عمان الأهلية'));
-        $this->assertSame('ar', LocalizedText::guessLanguage('AAU جامعة'));
+        $this->assertSame('ar', LocalizedText::guessLanguage('Learnco جامعة'));
         $this->assertSame('en', LocalizedText::guessLanguage('Example Bakery'));
     }
 

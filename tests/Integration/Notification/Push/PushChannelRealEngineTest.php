@@ -153,7 +153,7 @@ final class PushChannelRealEngineTest extends TestCase
     public function testAWorkspaceWithItsOwnNameAndLogoShowsThem(): void
     {
         $this->pdo->exec("INSERT INTO tenant_settings (tenant_id, setting_key, value) VALUES
-            (1, 'site_name', 'AAU IRB'),
+            (1, 'site_name', 'Learnco IRB'),
             (1, 'branding_logo_square', 'tenants/1/branding/logo-square.png'),
             (1, 'branding_main_color', '#1d6f42')");
         $phone = $this->device(self::AMRO, 'phone');
@@ -161,7 +161,7 @@ final class PushChannelRealEngineTest extends TestCase
         $this->drain();
 
         $push = $phone->received[0];
-        self::assertSame('AAU IRB · Application waiting for pre-check', $push['title']);
+        self::assertSame('Learnco IRB · Application waiting for pre-check', $push['title']);
         self::assertSame('/api/v1/branding/asset/1/logo-square.png', $push['icon']);
         self::assertSame('/push-icon/badge?l=A', $push['badge'], 'a silhouette, never the colour logo');
     }

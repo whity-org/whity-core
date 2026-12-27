@@ -403,7 +403,7 @@ final class RouteFinaliseRealEngineTest extends TestCase
 
     public function testAReferenceGivenOnApprovalPrintsTheAnswerAndTheMeetingAndIsOnTheFinalDocument(): void
     {
-        // WHIT-1017: the AAU IRB shape. The prefix follows an answer, the
+        // WHIT-1017: the Learnco IRB shape. The prefix follows an answer, the
         // middle part is the meeting number the clerk enters while approving,
         // and the year is the academic year starting in September.
         $id = $this->editor->sourceRepo->create(self::TENANT, [
