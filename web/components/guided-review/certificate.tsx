@@ -20,7 +20,7 @@ import { REVIEWS_PATH, usePaperWords } from '@/lib/guided-reviews';
 import { printPdf, readsPdfHere } from '@/lib/print-pdf';
 import { saidBy } from './asking';
 import type { GuidedRoute } from './model';
-import { AskAboutPaper, type PaperState } from './paper-state';
+import { AskAboutPaper, type PaperState, type Stands } from './paper-state';
 import { Buttons } from './parts';
 
 type Certificate = components['schemas']['RouteCertificateResponse']['data'];
@@ -68,12 +68,19 @@ export function Paper({
   const paperWords = usePaperWords();
   const { dateTime } = useDateDisplay();
   const [asking, setAsking] = useState<boolean | null>(null);
+  const [start, setStart] = useState<Stands | null | undefined>(undefined);
   const [answered, setAnswered] = useState<PaperState | null>(null);
   const [busy, setBusy] = useState<'print' | 'tell' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   if (certificate.data === null) return certificate.error ? <EasyFailed onRetry={() => void certificate.refetch()} /> : <EasyLoading />;
   const { document, emailed } = certificate.data;
   const paper = answered ?? certificate.data.paper;
+  // Opens with what the button says, never with an older answer that contradicts it.
+  const printed = () => (paper.printed ? undefined : null);
+  const ask = (from?: Stands | null) => {
+    setStart(from);
+    setAsking(true);
+  };
   const { signed } = paper;
   const asks = asking ?? (!fresh && paper.at === null);
   const state = paper.at === null ? null : paperWords(paper);
@@ -85,7 +92,7 @@ export function Paper({
     // Opened by the press itself, or the browser would stop it as a pop-up.
     if (!readsPdfHere()) {
       window.open(address, '_blank');
-      setAsking(true);
+      ask(printed());
       return;
     }
     setBusy('print');
@@ -94,7 +101,7 @@ export function Paper({
       const response = await apiFetch(address);
       if (!response.ok) throw new Error('certificate');
       printPdf(new Blob([await response.arrayBuffer()], { type: 'application/pdf' }));
-      setAsking(true);
+      ask(printed());
     } catch {
       setProblem(t('easyReview.paper.printFailed', 'The certificate did not open. Try again.'));
     } finally {
@@ -105,7 +112,7 @@ export function Paper({
   async function tell() {
     if (!signed) {
       setProblem(null);
-      setAsking(true);
+      ask('signed');
       return;
     }
     if (where.trim() === '') {
@@ -169,7 +176,7 @@ export function Paper({
         )}
         <div className="sm:justify-self-start">
           <Buttons>
-            <EasyButton icon={signed ? 'edit' : 'check'} label={signed ? t('easyReview.paper.change', 'Change this') : t('easyReview.paper.sign', 'It is printed and signed')} onClick={() => setAsking(true)} />
+            <EasyButton icon={signed ? 'edit' : 'check'} label={signed ? t('easyReview.paper.change', 'Change this') : t('easyReview.paper.sign', 'It is printed and signed')} onClick={() => ask(signed ? undefined : 'signed')} />
           </Buttons>
         </div>
       </EasyCard>
@@ -186,12 +193,13 @@ export function Paper({
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
       <Buttons>
         <EasyButton main={paper.printed || signed || document !== 'ready'} icon="mail" label={t('easyReview.paper.tell', 'Tell {who} it is ready', { who: applicant })} loading={busy === 'tell'} disabled={busy !== null} onClick={() => void tell()} />
-        {signed ? <EasyButton label={t('easyReview.paper.later', 'Do this later')} href={REVIEWS_PATH} /> : <EasyButton label={t('easyReview.paper.later', 'Do this later')} onClick={() => setAsking(true)} />}
+        {signed ? <EasyButton label={t('easyReview.paper.later', 'Do this later')} href={REVIEWS_PATH} /> : <EasyButton label={t('easyReview.paper.later', 'Do this later')} onClick={() => ask()} />}
       </Buttons>
       <AskAboutPaper
         open={asks}
         routeId={route.id}
         paper={paper}
+        start={start}
         print={document === 'ready' ? { busy: busy === 'print', problem, onPrint: () => void print() } : null}
         onAnswered={(now) => {
           setAnswered(now);

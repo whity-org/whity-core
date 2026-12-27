@@ -15,7 +15,7 @@ import { saidBy } from './asking';
 import { Buttons, PickOne } from './parts';
 
 export type PaperState = components['schemas']['CertificatePaper'];
-type Stands = 'signed' | 'printed' | 'neither';
+export type Stands = 'signed' | 'printed' | 'neither';
 type Reason = NonNullable<PaperState['reason']>;
 
 /** The server's own limit. */
@@ -25,6 +25,8 @@ interface Props {
   open: boolean;
   routeId: number;
   paper: PaperState;
+  /** The answer it opens with, from the button that opened it; without it, what was said last. */
+  start?: Stands | null;
   /** Null when there is nothing to print here. */
   print: { busy: boolean; problem: string | null; onPrint: () => void } | null;
   onAnswered: (now: PaperState) => void;
@@ -41,10 +43,11 @@ export function AskAboutPaper({ open, ...props }: Props) {
   );
 }
 
-/** Mounted with the popup, so each time starts from what was said last. */
-function Questions({ routeId, paper, print, onAnswered, onRefused }: Omit<Props, 'open'>) {
+/** Mounted with the popup, so each time starts anew. */
+function Questions({ routeId, paper, start, print, onAnswered, onRefused }: Omit<Props, 'open'>) {
   const t = useTranslation('documents');
-  const [stands, setStands] = useState<Stands | null>(paper.at === null ? null : paper.signed ? 'signed' : paper.printed ? 'printed' : 'neither');
+  const said = paper.at === null ? null : paper.signed ? 'signed' : paper.printed ? 'printed' : 'neither';
+  const [stands, setStands] = useState<Stands | null>(start === undefined ? said : start);
   const [reason, setReason] = useState<Reason | null>(paper.reason ?? null);
   const [note, setNote] = useState(paper.note ?? '');
   const [busy, setBusy] = useState(false);

@@ -137,14 +137,17 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
     : { label: t('easyReview.forward', 'Forward or send back'), href: page('choose') };
   const returned = mine !== null && came?.action === 'returned' ? came : null;
   // Read again on each page that shows it, once the notes typed before it are saved.
-  const settled = useSettled(route.id, mine !== null && ['choose', 'back', 'final', 'summary', 'deciding'].includes(open), notes.settled, [version, open]);
+  const found = useSettled(route.id, mine !== null && ['choose', 'back', 'final', 'summary', 'deciding'].includes(open), notes.settled, [version, open]);
+  const settled = found ?? null;
   const passing = { view, route, page, nameOf, returned, settled, content };
 
   const person = applicant || t('easyReview.theApplicant', 'the applicant');
 
   let body: ReactNode;
   let bar: ReactNode = null;
-  if (open === 'deciding' && isDecisionPage(at)) {
+  if (found === undefined) {
+    body = <EasyLoading />;
+  } else if (open === 'deciding' && isDecisionPage(at)) {
     body = (
       <Deciding
         key={at}

@@ -19,16 +19,24 @@ import { useNotesCounted } from '@/lib/notes-counted';
 export type Settled = components['schemas']['ReviewSettledResponse']['data'];
 type State = Settled['items'][number]['state'];
 
-/** Read again whenever one of these pages opens; what is still being saved is waited for first. */
-export function useSettled(routeId: number, wanted: boolean, saved: () => Promise<void>, deps: React.DependencyList): Settled | null {
-  const found = useFetch<Settled | null>(async () => {
-    if (!wanted) return null;
-    await saved();
-    const { data, response } = await api.GET('/api/v1/routes/{routeId}/settled', { params: { path: { routeId } } });
-    // The pages work without it.
-    return response.ok ? (data?.data ?? null) : null;
+/**
+ * Read again whenever one of these pages opens; what is still being saved is waited for first.
+ * `undefined` until it is known: the page waits, so its buttons don't move under a finger.
+ */
+export function useSettled(routeId: number, wanted: boolean, saved: () => Promise<void>, deps: React.DependencyList): Settled | null | undefined {
+  const found = useFetch<{ wanted: boolean; settled: Settled | null }>(async () => {
+    if (!wanted) return { wanted, settled: null };
+    try {
+      await saved();
+      const { data, response } = await api.GET('/api/v1/routes/{routeId}/settled', { params: { path: { routeId } } });
+      return { wanted, settled: response.ok ? (data?.data ?? null) : null };
+    } catch {
+      // The pages work without it.
+      return { wanted, settled: null };
+    }
   }, [routeId, wanted, ...deps]);
-  return found.data;
+  if (!wanted) return null;
+  return found.data?.wanted === true ? found.data.settled : undefined;
 }
 
 function useStates(): Record<State, { words: string; icon: IconName; tone: string }> {
@@ -85,8 +93,8 @@ export function SettledSummary({ settled, content, decides = false, short = fals
     return { ...item, parts: numbered(title) };
   });
   const status = (state: State) => (
-    <span className={cn('flex shrink-0 items-center gap-2 font-semibold', states[state].tone)}>
-      <Icon name={states[state].icon} size={20} />
+    <span className={cn('flex shrink-0 items-baseline gap-2 font-semibold', states[state].tone)}>
+      <Icon name={states[state].icon} size={20} className="self-center" />
       {states[state].words}
     </span>
   );
