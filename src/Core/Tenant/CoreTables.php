@@ -407,6 +407,7 @@ final class CoreTables
         'sequence_counters' => '092_create_sequence_counters.php',
         'sessions' => '045_create_sessions.php',
         'shared_store' => '032_create_shared_store.php',
+        'sign_in_limits' => '523_create_sign_in_limits.php',
         'signing_challenges' => '232_add_route_signatures.php',
         'tag_groups' => '063_create_taxonomy_tables.php',
         'tags' => '063_create_taxonomy_tables.php',

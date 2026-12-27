@@ -85,6 +85,7 @@ final class SanctionedGlobalTables
         // must be visible to all FrankenPHP workers regardless of which tenant's
         // request they are serving. No tenant_id column.
         'shared_store' => 'Cross-worker atomic counter store (WC-91f2); keys are platform-wide (rate-limit windows, brute-force counters) — no tenant_id column.',
+        'sign_in_limits' => 'Sign-ins refused by a limit, counted until the limit ends (WHIT-2159); nobody is signed in yet, so there is no workspace — no tenant_id column.',
 
         // WC-password-reset-2fa-recovery (migration 076) — single-use, time-boxed
         // password-reset tokens for a global profile. A password credential

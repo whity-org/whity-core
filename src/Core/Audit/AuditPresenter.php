@@ -46,7 +46,14 @@ final class AuditPresenter
         'platform_vendor' => ['audit.target.platform_vendor', 'a vendor'],
         'platform_plan' => ['audit.target.platform_plan', 'a plan'],
         'platform_category' => ['audit.target.platform_category', 'a category'],
+        'plugin' => ['audit.target.plugin', 'a plugin'],
+        'tenant_plugin' => ['audit.target.plugin', 'a plugin'],
+        'code_plugin' => ['audit.target.plugin', 'a plugin'],
+        'code_plugin_access' => ['audit.target.plugin', 'a plugin'],
     ];
+
+    /** Target types whose event says what they are called under a name of its own. */
+    private const NAMED_AS = ['plugin' => 'plugin', 'tenant_plugin' => 'plugin', 'code_plugin' => 'plugin', 'code_plugin_access' => 'plugin'];
 
     /** Core's entries that name the operation an AI app asked for. */
     private const OPERATION_ACTIONS = ['mcp.tools.call', 'agent.action.ran', 'agent.proposal.approved', 'agent.proposal.declined'];
@@ -210,9 +217,10 @@ final class AuditPresenter
         $actor = $this->actorOf($row, $tenantId, $metadata, $names, $agents);
         $target = $this->targetOf($row, $tenantId, $metadata, $names, $targets);
 
-        $known = AuditSentences::template($action);
+        $words = AuditSentences::wordsFor($action, $metadata);
+        $known = AuditSentences::template($words);
         $template = $known !== null
-            ? $this->label(AuditSentences::key($action), $known)
+            ? $this->label(AuditSentences::key($words), $known)
             : $this->label('audit.fallback', '{actor}: {what}');
 
         return [
@@ -330,7 +338,7 @@ final class AuditPresenter
 
         // A deleted row is gone, but the event recorded what it was called.
         if ($name === '') {
-            foreach (['name', 'display_name', 'title'] as $key) {
+            foreach ([self::NAMED_AS[$type] ?? 'name', 'name', 'display_name', 'title'] as $key) {
                 if (isset($metadata[$key]) && is_string($metadata[$key]) && $metadata[$key] !== '') {
                     $name = $metadata[$key];
                     break;

@@ -354,12 +354,35 @@ final class AuditLogApiHandlerRealEngineTest extends TestCase
         $this->assertSame('role', $lines[1]['targetType']);
         $this->assertSame(5, $lines[1]['targetId']);
         $this->assertSame('203.0.113.7', $lines[1]['ipAddress']);
-        $this->assertSame(['name' => 'editor'], $lines[1]['metadata']);
+        $this->assertSame([], $lines[1]['metadata'], 'a name is in the sentence, never among the details');
         $this->assertIsString($lines[1]['sentence']);
 
         // Empty metadata is still an object, never [] and never a string.
         $raw = explode("\n", rtrim($body, "\n"));
         $this->assertStringEndsWith('"metadata":{}}', $raw[0]);
+    }
+
+    public function testBothExportsHoldTheListedDetailsOnly(): void
+    {
+        $this->pdo->prepare(
+            "INSERT INTO audit_log (tenant_id, actor_user_id, action, target_type, target_id, metadata, ip_address, created_at)
+             VALUES (1, 10, 'plugin.upload', 'plugin', NULL, :meta, '203.0.113.7', '2026-06-01 00:00:00')"
+        )->execute([':meta' => json_encode(['plugin' => 'Learnco', 'size_bytes' => 1200, 'sha256' => 'ab12', 'result' => 'rejected', 'note' => 'typed by somebody'])]);
+        $safe = ['plugin' => 'Learnco', 'result' => 'rejected', 'size_bytes' => 1200, 'sha256' => 'ab12'];
+
+        TenantContext::setTenantId(1);
+        [$line] = self::ndjsonLines(self::bodyOf($this->handler()->export($this->authedRequest('/api/audit-logs/export?format=ndjson', 10))));
+        $this->assertSame($safe, $line['metadata']);
+        $this->assertStringContainsString('tried to upload Learnco, and it was refused', $line['sentence']);
+
+        $csv = self::bodyOf($this->handler()->export($this->authedRequest('/api/audit-logs/export?technical=1', 10)));
+        $rows = array_map(static fn (string $row): array => str_getcsv($row, ',', '"', ''), explode("\n", trim($csv)));
+        $this->assertSame('Details', trim((string) end($rows[0])));
+        $this->assertSame($safe, json_decode((string) end($rows[1]), true));
+        $this->assertStringNotContainsString('typed by somebody', $csv);
+
+        $plain = self::bodyOf($this->handler()->export($this->authedRequest('/api/audit-logs/export', 10)));
+        $this->assertStringNotContainsString('ab12', $plain);
     }
 
     public function testNdjsonExportWithoutTechnicalLeavesOutCodesAndIps(): void
