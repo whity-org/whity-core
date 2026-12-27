@@ -10,6 +10,7 @@ import { apiFetch } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
+import { AsksFirst, StopAskingFirst, useAskFirst } from './ask-first';
 
 /** One app of `GET /api/v1/mcp/apps` and `/api/v1/admin/mcp/apps` (ConnectedAppsApiHandler). */
 interface SignedInApp {
@@ -23,6 +24,8 @@ interface SignedInApp {
   isKey: boolean;
   /** Whether the reader may let it in again from this list. */
   canAllow: boolean;
+  /** Whether it asks before it changes anything (WHIT-1892). Null for an agent, which follows its grant. */
+  asksFirst?: boolean | null;
 }
 
 /**
@@ -33,17 +36,26 @@ export function SignedInApps({
   view,
   whoFor,
   onCount,
+  userId,
+  required,
 }: {
   view: 'mine' | 'everyone';
   whoFor: (personId: number) => string;
   /** Told how many there are, so the page doesn't say none are connected. */
   onCount: (count: number) => void;
+  /** The reader, who alone chooses whether their own apps ask first. */
+  userId: number | null;
+  /** Whether the workspace makes every AI app ask first. */
+  required: boolean;
 }) {
   const t = useTranslation('admin');
   const dates = useDateDisplay();
   const { addToast } = useToast();
   const [removing, setRemoving] = useState<SignedInApp | null>(null);
   const [allowing, setAllowing] = useState<number | null>(null);
+  const saveAskFirst = useAskFirst();
+  /** The app about to stop asking first, once the person confirms. */
+  const [loosening, setLoosening] = useState<SignedInApp | null>(null);
   const base = view === 'mine' ? '/api/v1/mcp/apps' : '/api/v1/admin/mcp/apps';
 
   const { data, error, refetch } = useFetch(async () => {
@@ -82,6 +94,9 @@ export function SignedInApps({
       : t('aiPrincipals.signedIn.removedByPerson', 'Removed. Only the person who uses it can allow it again.');
   };
 
+  const isMine = (app: SignedInApp): boolean => userId !== null && app.personId === userId;
+  const askPath = (app: SignedInApp): string => `/api/v1/mcp/apps/${app.id}`;
+
   if (error !== null) return <AreaError message={error} retryLabel={t('agents.retry', 'Try again')} onRetry={refetch} />;
   if (data === null || data.length === 0) return null;
 
@@ -94,6 +109,18 @@ export function SignedInApps({
       id: 'access',
       header: t('aiPrincipals.signedIn.access', 'Access'),
       cell: (app: SignedInApp) => <span className="text-sm">{access(app)}</span>,
+    },
+    {
+      id: 'asksFirst',
+      header: t('aiPrincipals.table.changes', 'Changes'),
+      cell: (app: SignedInApp) =>
+        app.revokedAt === null ? (
+          <AsksFirst
+            asksFirst={app.asksFirst}
+            required={required}
+            onAskFirst={isMine(app) ? async () => void ((await saveAskFirst(app.name, askPath(app), true)) && (await refetch())) : undefined}
+          />
+        ) : null,
     },
     ...dates.dateColumns<SignedInApp>([
       { id: 'lastUsedAt', header: t('aiPrincipals.table.lastUsed', 'Last used'), value: (app) => app.lastUsedAt, withTime: true },
@@ -118,9 +145,16 @@ export function SignedInApps({
         rowActions={(app) => {
           if (app.revokedAt === null) {
             return (
-              <Button variant="outline" size="sm" onClick={() => setRemoving(app)}>
-                {t('aiPrincipals.signedIn.remove', 'Remove access')}
-              </Button>
+              <span className="flex flex-wrap items-center justify-end gap-2">
+                {isMine(app) && app.asksFirst === true && !required && (
+                  <Button variant="ghost" size="sm" onClick={() => setLoosening(app)}>
+                    {t('aiPrincipals.action.dontAsk', 'Stop asking me first')}
+                  </Button>
+                )}
+                <Button variant="outline" size="sm" onClick={() => setRemoving(app)}>
+                  {t('aiPrincipals.signedIn.remove', 'Remove access')}
+                </Button>
+              </span>
             );
           }
           return app.canAllow ? (
@@ -130,6 +164,16 @@ export function SignedInApps({
           ) : null;
         }}
       />
+      {loosening !== null && (
+        <StopAskingFirst
+          name={loosening.name}
+          path={askPath(loosening)}
+          onClose={(saved) => {
+            setLoosening(null);
+            if (saved) void refetch();
+          }}
+        />
+      )}
       {removing !== null && (
         <ConfirmAction
           open

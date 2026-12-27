@@ -5,14 +5,14 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
-use Whity\Core\ApiKeys\ActiveApiKey;
-use Whity\Core\ApiKeys\ApiKeyGate;
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Mcp\Auth\AskFirst;
 use Whity\Mcp\Auth\ConnectedApps;
-use Whity\Mcp\Auth\McpCallerScope;
+use Whity\Mcp\Auth\SignedInPerson;
 
 /**
  * The AI apps people connected over MCP (WHIT-1670): see them and remove one.
@@ -22,12 +22,20 @@ use Whity\Mcp\Auth\McpCallerScope;
  * everyone's, for people who manage AI connections (`mcp:tokens:manage`).
  * Removing access keeps the app out until somebody allows it again with
  * `POST …/{id}/allow` (WHIT-2047): people only, never an app or an API key.
+ *
+ * WHIT-1892: `PATCH /api/mcp/apps/{id}` sets whether the person's own app asks
+ * before it changes anything, and `GET`/`PUT /api/admin/mcp/ask-first` whether
+ * the workspace makes every AI app ask. Only a signed-in person sets either: an
+ * app, an agent or an API key is refused.
  */
 final class ConnectedAppsApiHandler
 {
     public function __construct(
         private readonly ConnectedApps $apps,
         private readonly RoleChecker $roleChecker,
+        // WHIT-1892: whether the workspace makes every AI app ask.
+        private readonly ?AskFirst $askFirst = null,
+        private readonly ?AuditLoggerInterface $audit = null,
     ) {
     }
 
@@ -79,6 +87,78 @@ final class ConnectedAppsApiHandler
     }
 
     /** @param array<string, string> $params */
+    public function updateMine(Request $request, array $params = []): Response
+    {
+        [$tenantId, $profileId] = self::caller($request);
+        if ($tenantId === null || $profileId === null || !SignedInPerson::is($request)) {
+            return Response::error('Sign in to a workspace first', 403);
+        }
+        $asks = self::flag($request, 'asksFirst');
+        if ($asks === null) {
+            return Response::error('asksFirst must be true or false', 422);
+        }
+        if (!$asks && $this->askFirst?->required($tenantId) === true) {
+            return Response::error('This workspace makes every AI app ask first', 409, ['code' => 'ask_first_required']);
+        }
+        $changed = $this->apps->setAsksFirst(self::id($params), $tenantId, $profileId, $asks);
+        if ($changed === null) {
+            return Response::error('No such app, or its access was removed', 404);
+        }
+        $this->audit?->record('mcp.app.ask_first_changed', [
+            'tenant_id'     => $tenantId,
+            'actor_user_id' => $profileId,
+            'target_type'   => 'mcp_app',
+            'target_id'     => self::id($params),
+            'metadata'      => $changed + ['after' => $asks],
+        ]);
+
+        return Response::json(['asksFirst' => $asks]);
+    }
+
+    /** @param array<string, string> $params */
+    public function requirement(Request $request, array $params = []): Response
+    {
+        [$tenantId, $profileId] = self::caller($request);
+        if (!$this->manages($tenantId, $profileId)) {
+            return Response::error('Insufficient permissions', 403, ['required' => CorePermissions::MCP_TOKENS_MANAGE]);
+        }
+
+        return Response::json(['required' => $this->askFirst?->required($tenantId) === true]);
+    }
+
+    /** @param array<string, string> $params */
+    public function updateRequirement(Request $request, array $params = []): Response
+    {
+        [$tenantId, $profileId] = self::caller($request);
+        if (!SignedInPerson::is($request) || !$this->manages($tenantId, $profileId)) {
+            return Response::error('Insufficient permissions', 403, ['required' => CorePermissions::MCP_TOKENS_MANAGE]);
+        }
+        $required = self::flag($request, 'required');
+        if ($required === null || $this->askFirst === null) {
+            return Response::error('required must be true or false', 422);
+        }
+        $before = $this->askFirst->required($tenantId);
+        $this->askFirst->require($tenantId, $required);
+        $this->audit?->record('mcp.ask_first_required_changed', [
+            'tenant_id'     => $tenantId,
+            'actor_user_id' => $profileId,
+            'target_type'   => 'tenant',
+            'target_id'     => $tenantId,
+            'metadata'      => ['before' => $before, 'after' => $required],
+        ]);
+
+        return Response::json(['required' => $required]);
+    }
+
+    private static function flag(Request $request, string $name): ?bool
+    {
+        $body = json_decode($request->getBody(), true);
+        $flag = is_array($body) ? ($body[$name] ?? null) : null;
+
+        return is_bool($flag) ? $flag : null;
+    }
+
+    /** @param array<string, string> $params */
     public function allowMine(Request $request, array $params = []): Response
     {
         [$tenantId, $profileId] = self::caller($request);
@@ -103,9 +183,7 @@ final class ConnectedAppsApiHandler
     /** @param array<string, string> $params */
     private function allow(Request $request, array $params, int $tenantId, int $profileId, bool $asManager): Response
     {
-        $type = is_object($request->user) ? ($request->user->type ?? null) : null;
-        if (ActiveApiKey::current() !== null || $type === ApiKeyGate::CLAIM_TYPE || $type === 'mcp'
-            || McpCallerScope::active() !== null || $request->isAgent()) {
+        if (!SignedInPerson::is($request)) {
             return Response::error('Only a person can allow an app again', 403);
         }
 

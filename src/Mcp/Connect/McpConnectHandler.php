@@ -55,6 +55,8 @@ final class McpConnectHandler
         private readonly ?string $endpoint,
         private readonly ?SignInConnections $signIns = null,
         private readonly ?\Closure $signInOn = null,
+        // WHIT-1892: whether the workspace makes every AI app ask.
+        private readonly ?\Whity\Mcp\Auth\AskFirst $askFirst = null,
     ) {}
 
     private function signInAvailable(): bool
@@ -95,6 +97,7 @@ final class McpConnectHandler
             'serverEnabled' => $this->serverEnabled,
             'tenantEnabled' => ($this->tenantMcpEnabled)($tenantId),
             'signIn'        => $this->signInAvailable(),
+            'askFirstRequired' => $this->askFirst?->required($tenantId) === true,
             'presets'       => [
                 'everything' => McpScope::CAPABILITIES,
                 // Without a single read permission this preset would carry no

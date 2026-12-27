@@ -538,7 +538,7 @@ function Approvals() {
       )}
       <AdminHeader
         title={t('approvals.title', 'Approvals')}
-        description={t('approvals.description.askFirst', 'Agents ask here before they do anything you set to “Ask first”.')}
+        description={t('approvals.description.appsAskFirst', 'AI apps and agents ask here before they do anything you set to “Ask first”.')}
       />
 
       {proposals.error ? (

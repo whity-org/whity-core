@@ -59,6 +59,7 @@ final class LooksApiSchemas
             ]),
             self::route('POST', '/api/look-comparisons/preview', 'settings:manage', [
                 'summary' => 'See who would take part',
+                'mcp_annotations' => ['readOnlyHint' => true],
                 'description' => 'Before the start: how many workspaces and people, and which workspaces are left out and why. Changes nothing.',
                 'request' => 'LookPreviewRequest',
                 'responses' => [200 => self::json('Who would take part', self::data(SchemaBuilder::ref('LookPreview')))] + $refused,

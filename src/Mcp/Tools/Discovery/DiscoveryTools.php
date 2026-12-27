@@ -758,7 +758,8 @@ final class DiscoveryTools
     private static function isTheirs(array $proposal, McpPrincipal $principal): bool
     {
         return $proposal['on_behalf_of_profile_id'] === $principal->userId
-            && AgentProposalRepository::askedBy($proposal, $principal->agentPrincipalId(), ConnectedApps::namedKeyOf($principal));
+            && (AgentProposalRepository::askedBy($proposal, $principal->agentPrincipalId(), ConnectedApps::namedKeyOf($principal))
+                || $proposal['agent_principal_id'] === ConnectedApps::askerOf($principal));
     }
 
     /**

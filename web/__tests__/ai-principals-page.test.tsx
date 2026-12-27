@@ -49,10 +49,12 @@ const OWN = {
 };
 
 function signedInApp(more: object = {}) {
-  return { id: 3, name: 'Claude', kind: 'oauth', personId: 7, lastUsedAt: '2026-12-01T00:00:00Z', revokedAt: null, revokedBy: null, isKey: false, canAllow: false, ...more };
+  return {
+    id: 3, name: 'Claude', kind: 'oauth', personId: 7, lastUsedAt: '2026-12-01T00:00:00Z', revokedAt: null, revokedBy: null, isKey: false, canAllow: false, asksFirst: false, ...more,
+  };
 }
 
-function api(calls: string[], apps: object[] = []) {
+function api(calls: string[], { own = {}, required = false, apps = [] as object[] } = {}) {
   mockGet.mockImplementation(async (path: string) => {
     calls.push(`GET ${path}`);
     if (path === '/api/v1/users') {
@@ -66,8 +68,13 @@ function api(calls: string[], apps: object[] = []) {
   mockApiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? 'GET'} ${path}`);
     if (/^\/api\/v1\/(admin\/)?mcp\/apps$/.test(path)) return json({ apps });
+    if (path === '/api/v1/mcp/tokens') return json({ tokens: [{ ...OWN, ...own }], ask_first_required: required });
+    if (path === '/api/v1/admin/mcp/ask-first') return json({ required: init?.method === 'PUT' ? true : required });
+    if (init?.method === 'PATCH') {
+      calls.push(String(init.body));
+      return json({});
+    }
     if (path.startsWith('/api/v1/mcp/apps/3')) return json({});
-    if (path === '/api/v1/mcp/tokens') return json({ tokens: [OWN] });
     if (path === '/api/v1/mcp/tokens/j-own' && init?.method === 'DELETE') return { ok: true, status: 204, json: async () => ({}) } as Response;
     if (path.startsWith('/api/v1/admin/mcp/tokens')) {
       return json({
@@ -115,14 +122,14 @@ describe('Connected AI apps', () => {
 
   it('lets a removed app in again, and asks before removing one', async () => {
     const calls: string[] = [];
-    api(calls, [signedInApp({ revokedAt: '2026-12-02T00:00:00Z', revokedBy: 'owner', canAllow: true })]);
+    api(calls, { apps: [signedInApp({ revokedAt: '2026-12-02T00:00:00Z', revokedBy: 'owner', canAllow: true })] });
     const user = userEvent.setup();
     const { unmount } = render(<AiPrincipalsPage />);
     await user.click(await screen.findByRole('button', { name: 'Allow again' }));
     await waitFor(() => expect(calls).toContain('POST /api/v1/mcp/apps/3/allow'));
     unmount();
 
-    api(calls, [signedInApp(), signedInApp({ id: 4, name: 'By key', isKey: true })]);
+    api(calls, { apps: [signedInApp(), signedInApp({ id: 4, name: 'By key', isKey: true })] });
     render(<AiPrincipalsPage />);
     await user.click(await screen.findByRole('button', { name: 'Remove access' }));
     expect(calls).not.toContain('DELETE /api/v1/mcp/apps/3');
@@ -132,7 +139,7 @@ describe('Connected AI apps', () => {
   });
 
   it('says who can let in an app an administrator removed', async () => {
-    api([], [signedInApp({ revokedAt: '2026-12-02T00:00:00Z', revokedBy: 'admin' })]);
+    api([], { apps: [signedInApp({ revokedAt: '2026-12-02T00:00:00Z', revokedBy: 'admin' })] });
     render(<AiPrincipalsPage />);
     expect(await screen.findByText('Removed by an administrator. Ask them to allow it again.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Allow again' })).not.toBeInTheDocument();
@@ -150,5 +157,80 @@ describe('Connected AI apps', () => {
 
     expect(await screen.findByText('Their Claude')).toBeInTheDocument();
     expect(await screen.findByText('Rana Haddad')).toBeInTheDocument();
+  });
+
+  it('marks an app that doesn’t ask first, and one button makes it ask', async () => {
+    const calls: string[] = [];
+    api(calls, { own: { principal_kind: 'user', asks_first: true }, apps: [signedInApp(), signedInApp({ id: 5, name: 'Gone', revokedAt: '2026-12-02T00:00:00Z', revokedBy: 'owner' })] });
+    const user = userEvent.setup();
+    render(<AiPrincipalsPage />);
+
+    expect(await screen.findByText('Claude')).toBeInTheDocument();
+    // A removed app has nothing to ask about.
+    expect(screen.getByText('Gone')).toBeInTheDocument();
+    expect(screen.getByText('Asks first')).toBeInTheDocument();
+    expect(screen.getByText('Doesn’t ask first')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Make it ask first' }));
+
+    await waitFor(() => expect(calls).toContain('PATCH /api/v1/mcp/apps/3'));
+    expect(calls).toContain('{"asksFirst":true}');
+  });
+
+  it('stops asking only after the person confirms', async () => {
+    const calls: string[] = [];
+    api(calls, { own: { asks_first: true } });
+    const user = userEvent.setup();
+    render(<AiPrincipalsPage />);
+
+    await screen.findByText('My Cursor');
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Stop asking me first' }));
+    expect(calls.some((call) => call.startsWith('PATCH'))).toBe(false);
+    await user.click(await screen.findByRole('button', { name: 'Stop asking me' }));
+
+    await waitFor(() => expect(calls).toContain('PATCH /api/v1/mcp/tokens/j-own/ask-first'));
+    expect(calls).toContain('{"asksFirst":false}');
+  });
+
+  it('stops an app that signed in from asking only after the person confirms, and only their own', async () => {
+    mockManage = true;
+    const calls: string[] = [];
+    api(calls, { apps: [signedInApp({ asksFirst: true }), signedInApp({ id: 5, name: 'ChatGPT', personId: 9, asksFirst: false })] });
+    const user = userEvent.setup();
+    render(<AiPrincipalsPage />);
+
+    await user.click(await screen.findByRole('tab', { name: /Everyone/ }));
+    expect(await screen.findByText('ChatGPT')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Make it ask first' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Stop asking me first' }));
+    expect(calls.some((call) => call.startsWith('PATCH'))).toBe(false);
+    await user.click(await screen.findByRole('button', { name: 'Stop asking me' }));
+    await waitFor(() => expect(calls).toContain('PATCH /api/v1/mcp/apps/3'));
+    expect(calls).toContain('{"asksFirst":false}');
+  });
+
+  it('offers no way to stop asking where the workspace requires it', async () => {
+    api([], { own: { asks_first: false }, required: true });
+    const user = userEvent.setup();
+    render(<AiPrincipalsPage />);
+
+    expect(await screen.findByText('Asks first')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(screen.queryByRole('menuitem', { name: 'Stop asking me first' })).not.toBeInTheDocument();
+  });
+
+  it('lets someone who manages connections require it of every app', async () => {
+    mockManage = true;
+    const calls: string[] = [];
+    api(calls);
+    const user = userEvent.setup();
+    render(<AiPrincipalsPage />);
+
+    await screen.findByText('My Cursor');
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: /Everyone/ }));
+    await user.click(await screen.findByRole('switch', { name: /Every AI app must ask first/ }));
+
+    await waitFor(() => expect(calls).toContain('PUT /api/v1/admin/mcp/ask-first'));
   });
 });

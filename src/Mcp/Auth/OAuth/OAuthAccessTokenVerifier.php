@@ -258,6 +258,7 @@ final class OAuthAccessTokenVerifier
             // WHIT-1670: which app, and since when, for the connected-apps list.
             clientId: is_string($claims['client_id'] ?? $claims['azp'] ?? null) && ($claims['client_id'] ?? $claims['azp']) !== '' ? (string) ($claims['client_id'] ?? $claims['azp']) : null,
             connectedAt: self::connectedAt($claims),
+            issuedAt: is_int($claims['iat'] ?? null) ? $claims['iat'] : null,
         );
     }
 

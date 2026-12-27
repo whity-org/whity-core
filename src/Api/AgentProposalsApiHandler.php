@@ -4,7 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
-use Whity\Core\ApiKeys\ActiveApiKey;
+use Whity\Auth\ActiveTenantMembershipGuard;
+use Whity\Core\Agent\AnswerLinks;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Core\Agent\AgentProposalEvents;
@@ -26,9 +27,11 @@ use Whity\Core\Response;
 use Whity\Core\Security\GatedApproval;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\AgentScopeGrant;
+use Whity\Mcp\Auth\ConnectedApps;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Auth\McpScope;
 use Whity\Mcp\Auth\McpTokenService;
+use Whity\Mcp\Auth\SignedInPerson;
 use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\Tools\Discovery\ApprovedResult;
@@ -49,7 +52,8 @@ use Whity\Mcp\Tools\ToolsCallHandler;
  *   POST /api/me/agent-proposals/bulk-approve    several Ordinary (tier-1) ones together (AQ.1)
  *
  * ONLY THE GRANTING PERSON DECIDES (owner decision 10), because approving runs
- * the operation as their delegate. Every query is scoped to the caller's
+ * the operation as their delegate, and only signed in: never through an AI app,
+ * an agent or an API key, also not another app of the same person (WHIT-1892). Every query is scoped to the caller's
  * tenant and to proposals made on their behalf; anyone else's id answers 404.
  *
  * These routes are deliberately NOT on the MCP surface: an agent must never be
@@ -108,6 +112,10 @@ final class AgentProposalsApiHandler
         private readonly ?\Closure $tellNotSent = null,
         /** @var (\Closure(int, int): ?string)|null why nothing may run for a person in a workspace now, or null: workspace, person */
         private readonly ?\Closure $standing = null,
+        // WHIT-1892: a connection its person removed runs nothing more.
+        private readonly ?ConnectedApps $connectedApps = null,
+        // WHIT-1892: nor does anything for a person who left the workspace.
+        private readonly ?ActiveTenantMembershipGuard $membership = null,
     ) {
     }
 
@@ -596,7 +604,7 @@ final class AgentProposalsApiHandler
      */
     private function changedSinceAsked(int $tenantId, int $profileId, array $proposal, array $scope, ?array $kept): ?Response
     {
-        $agent = new McpPrincipal($profileId, $profileId, $tenantId, AgentScopeGrant::AGENT_KIND, $scope, $proposal['agent_principal_id']);
+        $agent = new McpPrincipal($profileId, $profileId, $tenantId, $proposal['principal_kind'] ?? AgentScopeGrant::AGENT_KIND, $scope, $proposal['agent_principal_id']);
         $calls = [[$proposal['arguments'], $proposal['item_version']]];
         if ($proposal['item_list'] !== null) {
             $calls = [];
@@ -737,6 +745,23 @@ final class AgentProposalsApiHandler
             $scope = $live['scope'];
         }
 
+        $app = (string) ($proposal['item_list']['app'] ?? $proposal['agent_principal_id']);
+        if ($this->connectedApps?->isRemoved($tenantId, $profileId, $app) === true) {
+            return Response::error('This connection was disconnected, so nothing can run. Decline it, or connect again and ask again.', 409);
+        }
+        // An app that signed in again with less since it asked (WHIT-1892): the smaller of the two counts.
+        // A key's own scope was read above.
+        $now = $assignmentId === null && str_contains((string) $proposal['agent_principal_id'], ':') ? $this->connectedApps?->scopeNow($tenantId, $profileId, $app) : null;
+        if ($now !== null) {
+            $scope = McpScope::narrower($scope, $now);
+        }
+        if (!(new McpScope($scope))->allowsMethod('tools/call')) {
+            return Response::error('This connection may not do anything here any more, so nothing can run. Decline it, or connect again and ask again.', 409);
+        }
+        if ($this->membership?->allows(['profile_id' => $profileId, 'active_tenant_id' => $tenantId]) === false) {
+            return Response::error('You are not in this workspace any more, so nothing can run', 403);
+        }
+
         return $scope;
     }
 
@@ -757,7 +782,7 @@ final class AgentProposalsApiHandler
             $profileId,
             $profileId,
             $tenantId,
-            AgentScopeGrant::AGENT_KIND,
+            $proposal['principal_kind'] ?? AgentScopeGrant::AGENT_KIND,
             $scope,
             $proposal['agent_principal_id'],
         );
@@ -913,9 +938,13 @@ final class AgentProposalsApiHandler
             }
             $failures = $status === ProposalList::DONE ? 0 : $failures + 1;
             $list['items'][$i]['status']  = $status;
-            $list['items'][$i]['message'] = ProposalList::message(SecretFields::without($result, (array) $item['arguments'], $proposal['secret_fields'] ?? []));
+            // Its words and its links may both repeat a secret it was given.
+            $shown = SecretFields::without($result, (array) $item['arguments'], $proposal['secret_fields'] ?? []);
+            $list['items'][$i]['message'] = ProposalList::message($shown);
             // The message is cut to a length, so the record's number is taken from the whole answer.
             $list['items'][$i]['record']  = $status === ProposalList::DONE ? ApprovedResult::recordOf($result) : null;
+            $list['items'][$i]['links']      = $status === ProposalList::DONE ? AnswerLinks::of($shown) : [];
+            $list['items'][$i]['answerLost'] = ToolsCallHandler::answerLost($result);
             unset($list['items'][$i]['startedAt']);
         }
         $save();
@@ -1023,7 +1052,7 @@ final class AgentProposalsApiHandler
             return Response::error('This proposal is no longer waiting', 409);
         }
         if ($proposal['preview_failed']) {
-            $agent = new McpPrincipal($profileId, $profileId, $tenantId, AgentScopeGrant::AGENT_KIND, $proposal['scope'], $proposal['agent_principal_id']);
+            $agent = new McpPrincipal($profileId, $profileId, $tenantId, $proposal['principal_kind'] ?? AgentScopeGrant::AGENT_KIND, $proposal['scope'], $proposal['agent_principal_id']);
             $list  = $proposal['item_list'];
             $diff  = null;
             if ($list === null) {
@@ -1130,16 +1159,16 @@ final class AgentProposalsApiHandler
     }
 
     /**
-     * The signed-in person who decides. An API key is refused whatever its scopes
-     * (WHIT-2154): it is an app's, and only a person approves, waits or takes back.
+     * The signed-in person who decides. An AI app, an agent or an API key is refused
+     * whatever its scopes (WHIT-2154), also another app of the same person (WHIT-1892).
      *
      * @return array{0: int, 1: int}|Response
      */
     private function decider(Request $request): array|Response
     {
-        return ActiveApiKey::current() !== null
-            ? Response::error('Only a signed-in person can decide this.', 403, ['code' => 'person_only'])
-            : $this->caller($request);
+        return SignedInPerson::is($request)
+            ? $this->caller($request)
+            : Response::error('Only a signed-in person can decide this.', 403, ['code' => 'person_only']);
     }
 
     /** @return array{0: int, 1: int}|Response */
@@ -1198,6 +1227,9 @@ final class AgentProposalsApiHandler
             'permissions'       => $proposal['permissions'],
             'undoWindowSeconds' => $proposal['undo_window_seconds'],
             'result'            => $proposal['result'],
+            // WHIT-1892: it ran, and its private answer was given to nobody.
+            'answerLost'        => ToolsCallHandler::answerLost($proposal['result']),
+            'links'             => AnswerLinks::of($proposal['result']),
             'decidedAt'         => $proposal['decided_at'],
             'expiresAt'         => $proposal['expires_at'],
             // WHIT-2154: approved, and done then (UTC) unless it is taken back; null once it has begun, or when it ran at once.

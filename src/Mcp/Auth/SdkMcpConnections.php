@@ -87,8 +87,9 @@ final class SdkMcpConnections implements McpConnections, HostWiredService
         }
         $all = $this->roleChecker->hasPermissionForProfile($profileId, CorePermissions::MCP_TOKENS_MANAGE, $tenantId);
 
+        // What the person chose for each app is theirs, not a plugin's (WHIT-1892).
         return array_map(static function (array $app): array {
-            unset($app['revokedBy'], $app['isKey']);
+            unset($app['revokedBy'], $app['isKey'], $app['asksFirst']);
 
             return $app;
         }, (new ConnectedApps($this->db))->list($tenantId, $all ? null : $profileId));

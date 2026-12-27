@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Agent;
 
 use PDO;
+use Whity\Mcp\Auth\ConnectedApps;
 
 /**
  * Storage for agent proposals (WHIT-784, migration 176): an agent's Ask-first
@@ -35,7 +36,7 @@ final class AgentProposalRepository
     private const COLUMNS = 'id, tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments, diff, scope,
                              permissions, summary, undo_window_seconds, status, result, decided_by_profile_id,
                              decided_at, expires_at, created_at, decline_reason, item_list, item_version, emptied_at,
-                             run_after, run_started_at, held, came_back';
+                             run_after, run_started_at, held, came_back, principal_kind';
 
     /** The agent may have asked for the same again meanwhile, and only one waiting call may hold a hash. */
     private const HASH_AGAIN = "arguments_hash = CASE WHEN EXISTS (
@@ -89,13 +90,15 @@ final class AgentProposalRepository
         ?string $itemVersion = null,
         // WHIT-1641: the tool has a preview and it could not be shown.
         bool $previewFailed = false,
+        // WHIT-1892: the kind of the person's own app that asked, which the approved call runs as; null: an agent.
+        ?string $principalKind = null,
     ): int {
         $stmt = $this->db->prepare(
             'INSERT INTO agent_proposals
                  (tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments, diff, scope, permissions,
-                  summary, undo_window_seconds, status, expires_at, created_at, arguments_hash, item_list, item_version, covered_fields)
+                  summary, undo_window_seconds, status, expires_at, created_at, arguments_hash, item_list, item_version, covered_fields, principal_kind)
              VALUES (:tenant_id, :agent, :profile, :tool, :arguments, :diff, :scope, :permissions,
-                  :summary, :undo, :status, :expires_at, NOW(), :arguments_hash, :item_list, :item_version, :covered_fields)'
+                  :summary, :undo, :status, :expires_at, NOW(), :arguments_hash, :item_list, :item_version, :covered_fields, :principal_kind)'
             . ($argumentsHash !== null
                 ? " ON CONFLICT (tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments_hash)
                     WHERE status = 'waiting' AND arguments_hash IS NOT NULL DO NOTHING"
@@ -104,6 +107,7 @@ final class AgentProposalRepository
         $stmt->execute([
             ':arguments_hash' => $argumentsHash,
             ':item_version' => $itemVersion,
+            ':principal_kind' => $principalKind,
             // WHIT-2092: for the hourly job, which has no list of operations.
             ':covered_fields' => self::encode($this->secretFields !== null ? ($this->secretFields)($tool) : []),
             ':item_list'   => $itemList !== null ? self::encode($itemList) : null,
@@ -349,16 +353,28 @@ final class AgentProposalRepository
 
         $assignments = [];
         $jtis        = [];
+        $apps        = [];
         foreach ($principalIds as $principalId) {
             $assignmentId = AgentAssignmentRepository::idFromPrincipal($principalId);
             if ($assignmentId !== null) {
                 $assignments[] = $assignmentId;
+            } elseif (($key = ConnectedApps::keyOfAsker($principalId)) !== null) {
+                $apps[$key] = $principalId;
             } else {
                 $jtis[] = $principalId;
             }
         }
 
         $names = [];
+        foreach ($apps as $key => $principalId) {
+            // One app is named the same for everyone it asks.
+            $stmt = $this->db->prepare('SELECT name FROM mcp_connected_apps WHERE tenant_id = :tenant_id AND app_key = :key ORDER BY last_used_at DESC, id DESC LIMIT 1');
+            $stmt->execute([':tenant_id' => $tenantId, ':key' => $key]);
+            $name = $stmt->fetchColumn();
+            if (is_string($name) && $name !== '') {
+                $names[$principalId] = ['name' => $name, 'nameAr' => null];
+            }
+        }
         if ($jtis !== []) {
             $placeholders = implode(', ', array_map(static fn (int $i): string => ':jti' . $i, array_keys($jtis)));
             $stmt = $this->db->prepare(
@@ -698,6 +714,8 @@ final class AgentProposalRepository
             // WHIT-2092: its secret fields were emptied, so it can't run again.
             'emptied'                 => isset($row['emptied_at']),
             'item_version'            => isset($row['item_version']) ? (string) $row['item_version'] : null,
+            // WHIT-1892: what the approved call runs as; null: an agent.
+            'principal_kind'          => isset($row['principal_kind']) ? (string) $row['principal_kind'] : null,
             // WHIT-2154: approved, and waiting until then before it runs; null for one that ran at once.
             'run_after'               => isset($row['run_after']) ? (string) $row['run_after'] : null,
             'run_started_at'          => isset($row['run_started_at']) ? (string) $row['run_started_at'] : null,

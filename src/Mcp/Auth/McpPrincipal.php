@@ -62,6 +62,9 @@ final readonly class McpPrincipal
         // not say), for the connected-apps list.
         public ?string $clientId = null,
         public ?int $connectedAt = null,
+        // WHIT-1892: when its token was issued (Unix time), so an older token
+        // never brings back a scope that a newer sign-in made smaller.
+        public ?int $issuedAt = null,
     ) {}
 
     /** The principal kind of an agent credential (ADR-0006 §3, WHIT-753). */

@@ -3650,6 +3650,7 @@ final class CoreApiSchemas
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'Resolve which of a batch of requests the caller is permitted to make',
+                    'mcp_annotations' => ['readOnlyHint' => true],
                     'tags' => ['me'],
                     'request' => 'PermittedActionsRequest',
                     'responses' => [
@@ -5185,6 +5186,7 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/themes/tokens', 'settings:write', [
                 'summary' => 'Export a draft theme as CSS, JSON, Tailwind or Flutter',
+                'mcp_annotations' => ['readOnlyHint' => true],
                 'description' => 'The theme editor\'s export (TH.25): a theme file, saved or not, as resolved tokens in the same formats as GET /api/themes/export/tokens. Nothing is saved.',
                 'tags' => ['theme'],
                 'request' => 'ThemeTokensRequest',
@@ -5209,6 +5211,7 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/themes/convert', 'settings:write', [
                 'summary' => 'Turn a theme from shadcn, Tailwind or Material Theme Builder into a theme file',
+                'mcp_annotations' => ['readOnlyHint' => true],
                 'description' => 'Free (TH.25): shadcn CSS variables (:root and .dark), a Tailwind v4 @theme block, or Material Theme Builder JSON become a Whity theme file. Colours become the main colour and colours set by hand for the roles Whity has, the radius the nearest shape preset, the font its pair; status colours stay Whity\'s. Nothing is saved: import the result with POST /api/themes.',
                 'tags' => ['theme'],
                 'request' => 'ConvertThemeRequest',
@@ -5231,6 +5234,7 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/themes/preview', 'settings:write', [
                 'summary' => 'Preview a draft theme in the live editor',
+                'mcp_annotations' => ['readOnlyHint' => true],
                 'description' => 'Free (TH.25): compiles a draft theme file as it would be used, with every colour for light and dark, the type, shape, density and motion values, what the guard rails change, and the roles a colour may be set by hand for. A draft with problems answers valid=false and lists them all. Nothing is saved; saving is POST /api/themes with {theme, source: "editor"}.',
                 'tags' => ['theme'],
                 'request' => 'ImportThemeRequest',
@@ -5241,6 +5245,7 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/themes/compare', 'settings:read', [
                 'summary' => 'Compare two themes side by side',
+                'mcp_annotations' => ['readOnlyHint' => true],
                 'description' => 'The side-by-side diff (TH.25): what the newer theme changes, field by field as a re-import says it (TH.16), and both themes compiled for a preview, every colour in both modes. Nothing is saved.',
                 'tags' => ['theme'],
                 'request' => 'CompareThemesRequest',
@@ -5252,6 +5257,7 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/themes/package', 'settings:write', [
                 'summary' => 'Package a theme for the store',
+                'mcp_annotations' => ['readOnlyHint' => true],
                 'description' => 'Publishing (TH.25): the theme as a store-ready package, a theme-only plugin zip that ships it through the plugin theme interface (SDK 1.125), with manifest.json listing every file\'s sha256. The publisher downloads it and submits it to the store; a direct upload comes with the Whity ID store\'s publisher API. Whity\'s own themes cannot be packaged. Nothing is saved.',
                 'tags' => ['theme'],
                 'request' => 'PackageThemeRequest',
@@ -9722,6 +9728,8 @@ final class CoreApiSchemas
                 'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
                 'status' => ['type' => 'string', 'enum' => ['waiting', 'done', 'refused', 'failed', 'not_run', 'left_out', 'running', 'unsure']],
                 'message' => self::str(true) + ['description' => 'What the operation answered when it ran'],
+                'links' => ['type' => 'array', 'items' => self::str(), 'description' => 'The web addresses in what it answered. Let a person press only one in the workspace\'s own origin'],
+                'answerLost' => ['type' => 'boolean', 'description' => 'It ran, but its answer is private and could not be passed on to anybody'],
             ], ['item', 'name', 'arguments', 'diff', 'status', 'message']),
             'AgentProposal' => self::object([
                 'id' => self::int(),
@@ -9742,6 +9750,8 @@ final class CoreApiSchemas
                 'permissions' => ['type' => 'array', 'items' => self::str()],
                 'undoWindowSeconds' => self::int(true),
                 'result' => ['nullable' => true, 'description' => 'What the operation answered when it ran'],
+                'links' => ['type' => 'array', 'items' => self::str(), 'description' => 'The web addresses in what it answered. Let a person press only one in the workspace\'s own origin'],
+                'answerLost' => ['type' => 'boolean', 'description' => 'It ran, but its answer is private and could not be passed on to anybody'],
                 'decidedAt' => self::str(true),
                 'expiresAt' => self::str(),
                 'createdAt' => self::str(),
@@ -21039,6 +21049,7 @@ final class CoreApiSchemas
             ], self::formUploadMultipartBody('The PDF, at most 10 MiB.'))),
             self::permissionRoute('POST', '/api/documents/preflight', 'documents:issue', [
                 'summary' => 'Whether a document would issue, and every reason it would not',
+                'mcp_annotations' => ['readOnlyHint' => true],
                 // It writes nothing, so asking is safe where issuing isn't.
                 'mcp' => ['agentPolicy' => 'allow'],
                 'description' =>
@@ -21610,6 +21621,7 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/user-groups/preview', 'groups:write', [
                 'summary' => 'Preview an UNSAVED rule: how many people it resolves to right now, plus a sample',
+                'mcp_annotations' => ['readOnlyHint' => true],
                 'tags' => ['user-groups'],
                 'request' => 'UserGroupPreviewRequest',
                 'responses' => [
@@ -24771,6 +24783,7 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('POST', '/api/document-themes/resolve', 'documents:read', [
                 'summary' => 'Resolve the theme a document would print with',
+                'mcp_annotations' => ['readOnlyHint' => true],
                 'description' =>
                     'For a live preview. Reads only. The ref (else the workspace default for the kind, else the '
                     . 'workspace default, else Whity\'s standard theme) with the overrides on top, and what was '
@@ -26860,6 +26873,7 @@ final class CoreApiSchemas
             // WHIT-1409 (SDK 1.169).
             self::permissionRoute('POST', '/api/workspace/templates/{key:[a-z][a-z0-9-]*}/preview', 'settings:write', [
                 'summary' => 'Preview what applying a workspace template would do',
+                'mcp_annotations' => ['readOnlyHint' => true],
                 'description' => 'Runs the same engine as apply with the same body, as the caller, but changes nothing and audits nothing: reads go to the workspace, writes are only listed. Each item says add, keep (already there), done (an earlier run made it, so it is not made again), left (not ticked) or skip and why.',
                 'tags' => ['platform-ops'],
                 'parameters' => [['name' => 'key', 'in' => 'path', 'required' => true, 'description' => 'The template\'s key (bakery)', 'schema' => ['type' => 'string']]],

@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\AgentProposalsApiHandler;
+use Whity\Auth\ActiveTenantMembershipGuard;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Agent\AgentProposalRepository;
@@ -20,6 +21,8 @@ use Whity\Core\Request;
 use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\AgentScopeGrant;
+use Whity\Mcp\Auth\ConnectedApps;
+use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Tools\ToolDeriver;
 use Whity\Mcp\Tools\ToolsCallHandler;
@@ -45,9 +48,11 @@ final class HeldProposalsRealEngineTest extends TestCase
     private bool $mayRun = true;
     private bool $queueWorks = true;
     private ?\Closure $duringSend = null;
+    private ConnectedApps $apps;
 
     /** @var list<array{id: int, heldRun: bool}> */
     private array $sent = [];
+    private ?bool $byAgent = null;
     /** @var list<array{int, int, string}> */
     private array $queued = [];
     /** @var list<string> */
@@ -71,6 +76,7 @@ final class HeldProposalsRealEngineTest extends TestCase
             $this->pdo->prepare("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
                                  VALUES (?, ?, 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")->execute([$id, $name]);
         }
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, created_at) VALUES (101, 1, 1, 'active', CURRENT_TIMESTAMP), (202, 1, 1, 'active', CURRENT_TIMESTAMP)");
         $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name) VALUES (5, 1, 'Example Mills'), (6, 1, 'Example Cooling'), (9, 2, 'Example Farm')");
         $this->pdo->exec("INSERT INTO acc_accounts (id, tenant_id, code, name, type) VALUES (1, 1, '4000', 'Sales', 'income')");
         $this->pdo->exec("INSERT INTO acc_tax_codes (id, tenant_id, code, name, direction) VALUES (1, 1, 'S0', 'None', 'sale')");
@@ -85,6 +91,7 @@ final class HeldProposalsRealEngineTest extends TestCase
         ] as $permission => $path) {
             $router->registerUnversioned('POST', $path, function (Request $request, array $params): Response {
                 $this->sent[] = ['id' => (int) $params['id'], 'heldRun' => HeldRun::active()];
+                $this->byAgent = $request->isAgent();
                 if ($this->duringSend !== null) {
                     ($this->duringSend)();
                 }
@@ -124,8 +131,11 @@ final class HeldProposalsRealEngineTest extends TestCase
                 $this->told[] = [(int) $proposal['id'], $why];
             },
             standing: fn (): ?string => $this->checksFail ? throw new \RuntimeException('the checks broke') : $this->out,
+            connectedApps: new ConnectedApps($pdo),
+            membership: new ActiveTenantMembershipGuard($pdo),
         );
         $this->inbox = ($this->inboxOn)($this->pdo);
+        $this->apps  = new ConnectedApps($this->pdo);
     }
 
     protected function tearDown(): void
@@ -203,7 +213,9 @@ final class HeldProposalsRealEngineTest extends TestCase
         $this->approve($id, ['hold' => true]);
         $until = $this->timePasses($id);
         $this->duringSend = function () use ($id): void {
-            self::assertSame(409, $this->inbox->takeBackHeld($this->as(self::AMRO), ['id' => (string) $id])->getStatusCode());
+            // The person's own request, beside the app's call.
+            $taken = McpCallerScope::runAs(null, fn (): Response => $this->inbox->takeBackHeld($this->as(self::AMRO), ['id' => (string) $id]));
+            self::assertSame(409, $taken->getStatusCode());
         };
 
         self::assertSame('ran', $this->inbox->runHeld(self::TENANT, $id, $until));
@@ -250,6 +262,41 @@ final class HeldProposalsRealEngineTest extends TestCase
         self::assertGreaterThan(time() + 86000, strtotime($card['expiresAt'] . ' UTC'), 'with a day at least to decide');
         self::assertNull($this->row($id)['held']);
         self::assertSame('skipped', $this->inbox->runHeld(self::TENANT, $id, $until), 'the same job again sends nothing');
+    }
+
+    // WHIT-1892: a person's own app, which asks first and then waits.
+
+    public function testWhatAPersonsOwnAppAskedForGoesAsThatApp(): void
+    {
+        $id = $this->askedByOwnApp();
+        $this->approve($id, ['hold' => true]);
+
+        self::assertSame('ran', $this->inbox->runHeld(self::TENANT, $id, $this->timePasses($id)));
+        self::assertCount(1, $this->sent);
+        self::assertFalse($this->byAgent, 'the person did it, with their app');
+    }
+
+    /** @return array<string, array{\Closure(self): void, string}> */
+    public static function whatStopsTheirApp(): array
+    {
+        return [
+            'they removed the app' => [static function (self $t): void { self::assertTrue($t->apps->revoke($t->apps->list(self::TENANT, self::AMRO)[0]['id'], self::TENANT, self::AMRO, self::AMRO)); }, 'agent_off'],
+            'the app signed in again and may no longer change anything' => [static function (self $t): void { self::assertTrue($t->apps->admit($t->ownApp(['resources:read'], 20), null, null)); }, 'not_allowed'],
+            'they left the workspace' => [static function (self $t): void { $t->pdo->exec('DELETE FROM memberships WHERE profile_id = 101'); }, 'agent_off'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('whatStopsTheirApp')]
+    public function testWhatTheirAppMayNoLongerDoDoesNotGoAfterTheWait(\Closure $meanwhile, string $why): void
+    {
+        $id = $this->askedByOwnApp();
+        $this->approve($id, ['hold' => true]);
+        $until = $this->timePasses($id);
+        $meanwhile($this);
+
+        self::assertSame('back', $this->inbox->runHeld(self::TENANT, $id, $until));
+        self::assertSame([], $this->sent);
+        self::assertSame([[$id, $why]], $this->told);
     }
 
     public function testApprovedAgainItGoesAndNoLongerSaysItCameBack(): void
@@ -651,6 +698,20 @@ final class HeldProposalsRealEngineTest extends TestCase
         $this->pdo->prepare('INSERT INTO acc_invoice_lines (tenant_id, invoice_id, line_no, quantity, unit_price_minor, tax_code_id, total_minor, account_id) VALUES (1, ?, 1, 1, ?, 1, ?, 1)')->execute([$id, $total, $total]);
 
         return $id;
+    }
+
+    /** @param list<string> $scope */
+    private function ownApp(array $scope, int $issued = 0): McpPrincipal
+    {
+        return new McpPrincipal(self::AMRO, self::AMRO, self::TENANT, 'oauth', $scope, 'oauth:token-' . $issued, clientId: 'claude', issuedAt: time() + $issued);
+    }
+
+    private function askedByOwnApp(): int
+    {
+        $app = $this->ownApp(['tools:call']);
+        self::assertTrue($this->apps->admit($app, null, null));
+
+        return $this->proposals->create(self::TENANT, ConnectedApps::askerOf($app), self::AMRO, 'post_api_accounting_invoices_id_send', ['id' => 12, 'to' => 'mills@example.com'], ['tools:call'], ['invoices:write'], 'Send an invoice', principalKind: 'oauth');
     }
 
     private function propose(): int
