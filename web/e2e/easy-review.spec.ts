@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { NOTE, OPINION, PLACE, QUESTION, REASON, SUMMARY, showApplication, showMine, showRoute } from './support/easy-review';
+import { CHAT, NOTE, OPINION, PLACE, QUESTION, REASON, SUMMARY, showApplication, showMine, showRoute } from './support/easy-review';
 import { PICTURES, picture } from './support/pictures';
 
 /** WHIT-1858 to WHIT-1867: an application read section by section on the easy review pages, passed on with a summary, and opinions about it. */
@@ -10,8 +10,8 @@ const link = (page: Page, name: string) => main(page).getByRole('link', { name, 
 const title = (page: Page) => main(page).getByRole('heading', { level: 1 });
 
 const WORDS = {
-  en: { question: 'See the question', forward: 'Forward or send back', next: 'Next section', about: 'About the project', files: 'Files', open: 'Open Room.png', all: 'Show everything', easy: 'Back to the easy pages', changed: 'What changed since you sent it back', now: 'What should happen now?', on: /Send it to Awss Haddad for the decision/, summary: 'Your summary', check: 'Check before sending', ask: 'Send it to Awss Haddad?', send: 'Send to Awss Haddad', sent: /^Sent to Awss Haddad/, got: 'Awss Haddad sent you this application', askLink: /Ask a reviewer first/, person: 'Emad Nasser', look: 'What should they look at?', askSend: 'Send to Emad Nasser', askSent: 'Sent to Emad Nasser', nextNote: 'Next note', back: /Send it back to the applicant/, leave: 'Leave it out', toMe: 'Send to Ibrahim Mansour', opinionSent: 'Your opinion was sent to Ibrahim Mansour', gotIt: 'Make the decision', approve: /^Approve/, refuse: /^Refuse/, why: 'The reason', refuseCheck: 'Check before refusing', forGood: 'Refuse for good', yes: 'Yes, approve', signed: '2. I signed the printed certificate by hand', ready: 'Tell Sara Haddad it is ready', told: 'Sara Haddad is told' },
-  ar: { question: 'اعرض السؤال', forward: 'أرسله أو أعده', next: 'القسم التالي', about: 'عن المشروع', files: 'الملفات', open: 'افتح الغرفة.png', all: 'اعرض كل شيء', easy: 'رجوع إلى الصفحات السهلة', changed: 'ما الذي تغيّر بعد إعادته للتعديل', now: 'ما الذي يحدث الآن؟', on: /أرسله إلى أوس حداد لاتخاذ القرار/, summary: 'ملخصك', check: 'راجع قبل الإرسال', ask: 'هل ترسله إلى أوس حداد؟', send: 'أرسل إلى أوس حداد', sent: /^أُرسل إلى أوس حداد/, got: 'وصلك هذا الطلب من أوس حداد', askLink: /اطلب رأي مراجع أولًا/, person: 'عماد ناصر', look: 'ما الذي تريد النظر فيه؟', askSend: 'أرسل إلى عماد ناصر', askSent: 'أُرسل إلى عماد ناصر', nextNote: 'الملاحظة التالية', back: /أعده إلى مقدم الطلب/, leave: 'لا ترسلها', toMe: 'أرسل إلى إبراهيم منصور', opinionSent: 'أُرسل رأيك إلى إبراهيم منصور', gotIt: 'اتخذ القرار', approve: /^موافقة/, refuse: /^رفض/, why: 'السبب', refuseCheck: 'راجع قبل الرفض', forGood: 'ارفضه نهائيًا', yes: 'نعم، أوافق', signed: '2. وقّعت الشهادة المطبوعة باليد', ready: 'أبلغ سارة حداد أنها جاهزة', told: 'تم إبلاغ سارة حداد' },
+  en: { dates: 'When does it start and end?', askThem: 'Ask the applicant', sendIt: 'Send', question: 'See the question', forward: 'Forward or send back', next: 'Next section', about: 'About the project', files: 'Files', open: 'Open Room.png', all: 'Show everything', easy: 'Back to the easy pages', changed: 'What changed since you sent it back', now: 'What should happen now?', on: /Send it to Awss Haddad for the decision/, summary: 'Your summary', check: 'Check before sending', ask: 'Send it to Awss Haddad?', send: 'Send to Awss Haddad', sent: /^Sent to Awss Haddad/, got: 'Awss Haddad sent you this application', askLink: /Ask a reviewer first/, person: 'Emad Nasser', look: 'What should they look at?', askSend: 'Send to Emad Nasser', askSent: 'Sent to Emad Nasser', nextNote: 'Next note', back: /Send it back to the applicant/, leave: 'Leave it out', toMe: 'Send to Ibrahim Mansour', opinionSent: 'Your opinion was sent to Ibrahim Mansour', gotIt: 'Make the decision', approve: /^Approve/, refuse: /^Refuse/, why: 'The reason', refuseCheck: 'Check before refusing', forGood: 'Refuse for good', yes: 'Yes, approve', signed: '2. I signed the printed certificate by hand', ready: 'Tell Sara Haddad it is ready', told: 'Sara Haddad is told' },
+  ar: { dates: 'متى يبدأ ومتى ينتهي؟', askThem: 'اسأل مقدم الطلب', sendIt: 'أرسل', question: 'اعرض السؤال', forward: 'أرسله أو أعده', next: 'القسم التالي', about: 'عن المشروع', files: 'الملفات', open: 'افتح الغرفة.png', all: 'اعرض كل شيء', easy: 'رجوع إلى الصفحات السهلة', changed: 'ما الذي تغيّر بعد إعادته للتعديل', now: 'ما الذي يحدث الآن؟', on: /أرسله إلى أوس حداد لاتخاذ القرار/, summary: 'ملخصك', check: 'راجع قبل الإرسال', ask: 'هل ترسله إلى أوس حداد؟', send: 'أرسل إلى أوس حداد', sent: /^أُرسل إلى أوس حداد/, got: 'وصلك هذا الطلب من أوس حداد', askLink: /اطلب رأي مراجع أولًا/, person: 'عماد ناصر', look: 'ما الذي تريد النظر فيه؟', askSend: 'أرسل إلى عماد ناصر', askSent: 'أُرسل إلى عماد ناصر', nextNote: 'الملاحظة التالية', back: /أعده إلى مقدم الطلب/, leave: 'لا ترسلها', toMe: 'أرسل إلى إبراهيم منصور', opinionSent: 'أُرسل رأيك إلى إبراهيم منصور', gotIt: 'اتخذ القرار', approve: /^موافقة/, refuse: /^رفض/, why: 'السبب', refuseCheck: 'راجع قبل الرفض', forGood: 'ارفضه نهائيًا', yes: 'نعم، أوافق', signed: '2. وقّعت الشهادة المطبوعة باليد', ready: 'أبلغ سارة حداد أنها جاهزة', told: 'تم إبلاغ سارة حداد' },
 } as const;
 
 test.describe('Easy review', () => {
@@ -333,7 +333,23 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await expect(title(page)).toHaveText(words.sent);
       await shot('9-sent');
       await page.unrouteAll();
+      const answer = await showApplication(page, language, 'new');
+      await page.goto('/admin/routes/form_submission/14?at=read.1');
+      const dates = main(page).getByRole('group', { name: words.dates });
+      await dates.getByRole('button', { name: words.askThem }).click();
+      await dates.getByLabel(/^(Write to|اكتب إلى)/).fill(CHAT[language].asked);
+      await dates.getByRole('button', { name: words.sendIt, exact: true }).click();
+      await expect(dates.getByRole('listitem')).toHaveCount(1);
+      answer(CHAT[language].answer);
+      await page.reload();
+      await expect(dates.getByRole('listitem')).toHaveCount(2);
+      await dates.locator('[data-slot="question-chat"]').scrollIntoViewIfNeeded();
+      await shot('12-chat');
+      await page.unrouteAll();
       await showApplication(page, language, 'opinions');
+      await page.goto('/admin/reviews');
+      await expect(main(page).getByRole('tab').first()).toBeVisible();
+      await shot('13-list-answered');
       await page.goto('/admin/routes/form_submission/14?at=opinions');
       await expect(main(page).locator('[data-slot="reviewer-note"][aria-current="true"]')).toBeVisible();
       // Going to a note scrolls the page itself at most, never the app around it.
@@ -358,6 +374,9 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await shot('14c-letter');
       await page.unrouteAll();
       await showApplication(page, language, 'giving');
+      await page.goto('/admin/reviews');
+      await expect(main(page)).toContainText(QUESTION[language]);
+      await shot('15-list-asked');
       await page.goto('/admin/routes/form_submission/14');
       await expect(main(page)).toContainText(QUESTION[language]);
       await shot('15-asked');
@@ -390,7 +409,7 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await main(page).getByRole('button', { name: words.ready }).click();
       await expect(title(page)).toHaveText(words.told);
       await shot('25-told');
-      for (const kind of ['reading', 'change', 'refused', 'certificate'] as const) {
+      for (const kind of ['reading', 'asked', 'change', 'refused', 'certificate'] as const) {
         await page.unrouteAll();
         await showMine(page, language, kind);
         await page.goto('/admin/x/my-form-submissions?id=14');
@@ -410,5 +429,35 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
         await shot('12-switch-on');
       }
     });
+  });
+});
+
+/** Signing in with the email alone (WHIT-2156). What the server says is made up, so no email is sent. */
+test.describe('Pictures of signing in', { tag: '@pictures' }, () => {
+  test.skip(!PICTURES, 'taken only when the workflow is started with pictures on');
+  for (const language of ['en', 'ar'] as const) for (const [device, use] of [
+    ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }],
+    ['computer', { viewport: { width: 1280, height: 900 } }],
+  ] as const) test(`${device} ${language}`, async ({ browser, baseURL }, testInfo) => {
+    const context = await browser.newContext({ baseURL: baseURL!, storageState: { cookies: [], origins: [] }, deviceScaleFactor: 2, ...use });
+    await context.addInitScript((code) => localStorage.setItem('i18n_language', code), language);
+    const page = await context.newPage();
+    await page.route('**/api/v1/auth/sso/providers*', (route) => route.fulfill({ json: { data: [], password_sign_in: true, email_code: true, bot_check: null, sign_up: { workspace: false, join_slug: null, domains: ['example.com'], email_code: true } } }));
+    await page.route('**/api/v1/auth/email-code', (route) => route.fulfill({ json: { data: { challenge: 'made-up' } } }));
+    await page.route('**/api/v1/auth/email-code/verify', (route) => route.fulfill({ status: 202, json: { requires_2fa: true } }));
+    const shot = (name: string) => picture(page, testInfo, `review-${device}-light-${language}-${name}`);
+    await page.goto('/login');
+    const email = page.locator('#email-code-email');
+    await expect(email).toBeVisible();
+    await expect(page.locator('#password')).toHaveCount(0);
+    await shot('0a-sign-in');
+    await email.fill('sara.haddad@example.com');
+    await email.press('Enter');
+    await expect(page.getByTestId('email-code-verify')).toBeVisible();
+    await shot('0b-email-code');
+    await page.getByTestId('email-code-verify').locator('input').first().pressSequentially('123456');
+    await expect(page.getByTestId('email-code-verify')).toHaveCount(0);
+    await shot('0c-app-code');
+    await context.close();
   });
 });

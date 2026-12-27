@@ -11,7 +11,8 @@ export const L = (language: 'en' | 'ar') => (en: string, ar: string) => (languag
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString().slice(0, 19).replace('T', ' ');
 const DAY = 24 * 60;
 
-export async function showApplication(page: Page, language: 'en' | 'ar', kind: Case): Promise<void> {
+/** What comes back lets the applicant answer in chat; the page reads it when it is loaded again. */
+export async function showApplication(page: Page, language: 'en' | 'ar', kind: Case): Promise<(words: string) => void> {
   const l = L(language);
   const me = ((await (await page.request.get('/api/v1/me')).json()) as { user: { id: number } }).user.id;
   const [author, head] = [901, 902];
@@ -114,8 +115,16 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
     progress(21, l('Sleep before exams', 'النوم قبل الامتحانات'), l('Majd Taha', 'مجد طه'), 3, { with: 'decision', people: [names.head] }),
     progress(22, l('Sharing a room', 'السكن المشترك'), l('Nour Salem', 'نور سالم'), 5, { with: 'finished', outcome: 'approved' }),
   ];
-  const settled = { giving: null, new: { notes: 1, questions: 0, settled: 0, readers: 0, items: [{ field: 'dates', title: { en: 'When does it start and end?', ar: 'متى يبدأ ومتى ينتهي؟' }, notes: 1, state: 'to_send' }] } } as Record<string, unknown>;
-  const questions: Record<string, unknown>[] = [];
+  const about = (state: { dates?: string; invite?: string; who?: string }) =>
+    form.fields.flatMap(({ field_key: field, label }) => (field in state ? [{ field, title: label, notes: field === 'who' ? 0 : 1, state: state[field as keyof typeof state]! }] : []));
+  const all = { dates: 'changed', who: 'chat', invite: 'left_out' };
+  const settled: Record<string, unknown> = {
+    new: { notes: 1, questions: 0, settled: 0, readers: 0, items: about({ dates: 'to_send' }) },
+    opinions: { notes: 2, questions: 1, settled: 1, readers: 1, items: about({ ...all, dates: 'left_out', invite: 'to_send' }) },
+    changed: { notes: 2, questions: 1, settled: 2, readers: 1, items: about(all) },
+    decide: { notes: 2, questions: 1, settled: 2, readers: 1, items: about(all) },
+  };
+  const questions: (Record<string, unknown> & { messages: Record<string, unknown>[] })[] = [];
 
   await page.route((url) => /^\/api\/v1\/(me\/reviews(\/all)?|routes(\/5\/.*)?|route-opinions\/7\/\w+|route-questions\/3\/\w+)$/.test(url.pathname), (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -321,16 +330,21 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
       },
     });
   });
+  return (words) => {
+    questions[0]!.messages.push({ id: 2, mine: false, from_applicant: true, name: names.author, text: words, at: ago(0) });
+    Object.assign(questions[0]!, { answered: true, waits_for_applicant: false });
+  };
 }
 
 /** WHIT-1867: the same application, as the person who sent it reads it. */
-export async function showMine(page: Page, language: 'en' | 'ar', kind: 'reading' | 'change' | 'refused' | 'certificate'): Promise<void> {
+export async function showMine(page: Page, language: 'en' | 'ar', kind: 'reading' | 'asked' | 'change' | 'refused' | 'certificate'): Promise<void> {
   const l = L(language);
   const text = (field_key: string, en: string, ar: string, field_type = 'text') => ({ field_key, field_type, label: { en, ar }, options: [], multi_valued: false, is_required: true, help_text: null, position: 1, visible_when: null });
-  const [first, second, third] = ({ reading: ['done', 'current', 'waiting'], change: ['sent_back', 'waiting', 'waiting'], refused: ['done', 'not_approved', 'waiting'], certificate: ['done', 'done', 'done'] } as const)[kind];
+  const [first, second, third] = ({ reading: ['done', 'current', 'waiting'], asked: ['current', 'waiting', 'waiting'], change: ['sent_back', 'waiting', 'waiting'], refused: ['done', 'not_approved', 'waiting'], certificate: ['done', 'done', 'done'] } as const)[kind];
   const stage = (position: number, label: string, status: string, more = {}) => ({ position, label, status, outcome: null, ...more });
   const note = kind === 'change' ? { kind: 'sent_back', note: `${l('When does it start and end?', 'متى يبدأ ومتى ينتهي؟')}\n${l('Please start after the exams.', 'يرجى البدء بعد الامتحانات.')}` } : kind === 'refused' ? { kind: 'not_approved', note: REASON[language] } : null;
   const title = l('Evenings and concentration in first-year students', 'الأمسيات والتركيز عند طلبة السنة الأولى');
+  await showAsked(page, language, kind === 'asked');
   await page.route((url) => url.pathname === '/api/v1/me/form-submissions/14', (route) =>
     route.fulfill({
       json: {
@@ -345,13 +359,20 @@ export async function showMine(page: Page, language: 'en' | 'ar', kind: 'reading
             state: kind === 'refused' ? 'not approved' : kind === 'certificate' ? 'completed' : kind === 'change' ? 'sent back' : 'in progress',
             stages: [stage(1, l('Coordinator', 'التنسيق'), first), stage(2, l('Final decision', 'القرار النهائي'), second), stage(3, l('Certificate', 'الشهادة'), third, { kind: 'finalise' })],
             notes: note === null ? [] : [{ ...note, stage: null, at: ago(DAY) }],
-            can_resubmit: kind === 'change', resume_from: null, shows_reviewers: false, final_document: null, easy: true,
+            can_resubmit: kind === 'change', resume_from: null, shows_reviewers: false, final_document: null, easy: true, route_id: 5,
             certificate: kind === 'certificate' ? { told_at: ago(DAY), place: PLACE[language] } : null,
           },
         },
       },
     }),
   );
+}
+
+/** What the office asked the applicant about one of their answers. */
+async function showAsked(page: Page, language: 'en' | 'ar', open: boolean): Promise<void> {
+  const messages = [{ id: 1, mine: false, from_applicant: false, name: null, text: CHAT[language].asked, at: ago(40) }];
+  const questions = [{ id: 3, field: 'dates', title: { en: 'When does it start and end?', ar: 'متى يبدأ ومتى ينتهي؟' }, open: true, answered: false, waits_for_applicant: true, messages }];
+  await page.route((url) => url.pathname === '/api/v1/routes/5/questions', (route) => route.fulfill({ json: { data: { can_ask: false, applicant: null, emailed: false, questions: open ? questions : [] } } }));
 }
 
 /** One route template in the editor. What was sent to change it is in the list it returns. */
@@ -381,6 +402,10 @@ export const REASON = { en: 'The lecturer still invites the students. They can�
 export const PLACE = { en: 'The committee’s office, Sunday to Thursday, 9 to 2.', ar: 'مكتب اللجنة، من الأحد إلى الخميس، من 9 إلى 2.' };
 export const QUESTION = { en: 'Is the way they invite people fair?', ar: 'هل طريقة دعوة المشاركين منصفة؟' };
 export const OPINION = { en: 'The lecturer reads out the invitation. Students may feel they have to say yes.', ar: 'يقرأ المحاضر الدعوة، وقد يشعر الطلبة بأن عليهم القبول.' };
+export const CHAT = {
+  en: { asked: 'Can it start after the exams?', answer: 'Yes, in the second week of February.' },
+  ar: { asked: 'هل يمكن البدء بعد الامتحانات؟', answer: 'نعم، في الأسبوع الثاني من شباط.' },
+};
 export const NOTE = { en: 'Ask if it can start after the exams.', ar: 'أسأل إن كان يمكن البدء بعد الامتحانات.' };
 
 /** Two by two pixels, which a browser draws as a picture. */
