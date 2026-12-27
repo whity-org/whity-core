@@ -277,6 +277,18 @@ describe('the certificate', () => {
     expect(screen.getByRole('link', { name: 'Do this later' })).toHaveAttribute('href', '/admin/reviews');
   });
 
+  it('opens with what the button says, not with an older answer', async () => {
+    const said = { printed: false, signed: false, reason: 'away', note: null, at: '2026-12-20 09:00:00', by: 'Amal Najjar' };
+    answers['/certificate'] = () => json({ data: { ...certificate, paper: said } });
+    mockSearch = 'at=paper';
+    render(element(approved()));
+    await screen.findByText('Not printed yet: not at the office');
+    await press('It is printed and signed');
+    expect(await screen.findByRole('radio', { name: 'Yes, printed and signed' })).toBeChecked();
+    await press('Save');
+    await waitFor(() => expect(posted('/certificate/paper')).toEqual([{ printed: true, signed: true }]));
+  });
+
   it('is printed, signed and told about on one page', async () => {
     await toTell();
     const where = screen.getByLabelText('3. Where can the applicant collect it?');
