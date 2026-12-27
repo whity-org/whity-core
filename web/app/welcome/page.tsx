@@ -364,7 +364,7 @@ export default function WelcomePage() {
         { email: setup.email }
       )}
     >
-      <form onSubmit={handleSubmit} className="space-y-5" data-testid="welcome-create-form" noValidate>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-5" data-testid="welcome-create-form" noValidate>
         {formError && (
           <Alert variant="destructive">
             <AlertDescription>{formError}</AlertDescription>
@@ -450,7 +450,7 @@ export default function WelcomePage() {
           </div>
         </fieldset>
 
-        <Button type="submit" size="lg" className="w-full" disabled={submitting} data-testid="welcome-create-submit">
+        <Button type="submit" size="lg" disabled={submitting} data-testid="welcome-create-submit">
           {submitting ? t('welcome.create.pending', 'Creating your workspace…') : t('welcome.create.submit', 'Create workspace')}
         </Button>
 

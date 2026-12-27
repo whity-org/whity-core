@@ -626,7 +626,7 @@ function JoinedHere({ said, role, open, onOpen, signInPath }: { said: string; ro
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
 
   return (
-    <div className="space-y-4 text-center" data-testid="accept-invitation-joined">
+    <div className="flex flex-col gap-4 text-center" data-testid="accept-invitation-joined">
       <Alert>
         <AlertDescription>
           <span className="block">{said}</span>
@@ -639,7 +639,6 @@ function JoinedHere({ said, role, open, onOpen, signInPath }: { said: string; ro
         </p>
       )}
       <Button
-        className="w-full"
         disabled={state === 'busy'}
         onClick={() => {
           setState('busy');

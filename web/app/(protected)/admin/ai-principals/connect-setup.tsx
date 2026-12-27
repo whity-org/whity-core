@@ -51,7 +51,7 @@ export function ConnectSetup({ clientId, connection }: { clientId: McpClientId; 
       </Alert>
 
       {setup.install && (
-        <section className="space-y-2">
+        <section className="flex flex-col items-start gap-2">
           <h3 className="text-sm font-semibold">
             {t('aiPrincipals.connect.oneClick.title', 'Fastest: install with one click')}
           </h3>

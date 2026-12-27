@@ -415,7 +415,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
               </Link>
             </p>
           ) : (
-          <form onSubmit={submit} className="space-y-4" data-testid="join-form" noValidate>
+          <form onSubmit={submit} className="flex flex-col gap-4" data-testid="join-form" noValidate>
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
@@ -471,7 +471,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
               </div>
             )}
 
-            <Button type="submit" size="lg" className="w-full" loading={submitting} data-testid="join-submit">
+            <Button type="submit" size="lg" loading={submitting} data-testid="join-submit">
               {t('join.submit', 'Join')}
             </Button>
 
