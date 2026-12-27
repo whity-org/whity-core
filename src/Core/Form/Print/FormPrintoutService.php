@@ -119,6 +119,10 @@ final class FormPrintoutService
         $certificateStyle = FormPrintStyle::resolve(is_array($tokens['form'] ?? null) ? $tokens['form'] : null, $this->customAllowed($tenantId), 'certificate');
         $draft = $options['draft'] ?? null;
         $review = $options['review'] ?? null;
+        if ($review === null && $style['questions'] === 'paper' && is_array($style['layout'])) {
+            // The paper form is written in one language, whoever prints it.
+            $lang = $style['layout']['lang'] ?? 'en';
+        }
         if ($review !== null && $style['questions'] === 'paper') {
             // Its grid has no room for notes, and its committee's tables are not the reader's.
             $style['questions'] = 'stacked';

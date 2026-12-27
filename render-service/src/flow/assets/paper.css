@@ -73,6 +73,26 @@ html {
 .pf-drawing { align-items: center; min-height: 11mm; }
 .pf-drawing svg { width: 100%; height: 10mm; }
 .pf-drawing p { text-align: center; white-space: pre-line; font-size: 10pt; }
+/* A cell laid out as the paper has it: words in more than one weight, boxes in the line, rows inside a cell. */
+.pf-rich.pf-head { font-size: 11pt; }
+.pf-rich.pf-label { font-size: 10pt; }
+.pf-rich.pf-text { color: inherit; }
+.pf-rich p { margin: 0; }
+.pf-rich .pf-b { font-weight: 600; }
+.pf-rich .pf-s, .pf-rich .pf-fine { font-size: 9pt; }
+.pf-rich.pf-head .pf-fine { text-align: justify; }
+.pf-rich.pf-centre p { text-align: center; }
+.pf-rich .pf-a { color: var(--pf-answer); }
+.flow-answers-italic .pf-rich.pf-answer { font-style: normal; }
+.flow-answers-italic .pf-rich .pf-a { font-style: italic; font-synthesis: weight; }
+.pf-rich.pf-answer { color: inherit; }
+.pf-rich .pf-box { display: inline-block; margin-inline-end: 1.4mm; }
+.pf-rich.pf-centre .pf-box { margin: 0; }
+.pf-rich .pf-li { position: relative; padding-inline-start: 6mm; margin-bottom: .9mm; text-align: justify; }
+.pf-rich .pf-li::before { content: ''; position: absolute; inset-inline-start: 1.4mm; top: .5em; width: 1.1mm; height: 1.1mm; background: currentColor; }
+.pf-c.pf-stack { padding: 0; justify-content: stretch; }
+.pf-in { display: grid; flex: 1 1 auto; }
+.pf-in + .pf-in { border-top: 1px solid var(--pf-line); }
 .ff-q-carry:has(.pf-row) { margin: 0; }
 .pf-cont .pf-t { font-size: 9pt; }
 
