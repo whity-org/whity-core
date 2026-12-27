@@ -12,7 +12,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { useOverallWords, type MyOpinion } from '@/components/documents/route-opinions';
 import { useChangedSince } from '@/components/documents/route-where';
-import { EasyButton, EasyButtons, EasyCard, EasyLink, EasyNote, EasyPage, EasyProblem, EasyText, WHOLE_PAGE } from '@/components/easy/easy-parts';
+import { EasyButton, EasyCard, EasyLink, EasyNote, EasyPage, EasyProblem, EasyText, WHOLE_PAGE } from '@/components/easy/easy-parts';
 import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
 import { REVIEWS_PATH } from '@/lib/guided-reviews';
@@ -20,7 +20,7 @@ import { saidBy } from './asking';
 import { ReviewHead } from './head';
 import { FIELD_PART, numbered, readingSections, type GuidedForm, type GuidedView } from './model';
 import { useReviewNotes } from './notes';
-import { PickOne, SentPage } from './parts';
+import { Buttons, PickOne, SentPage } from './parts';
 import { Section } from './reading';
 import { ReadingBar, SectionNumbers } from './sections';
 import { useNotesCounted } from '@/lib/notes-counted';
@@ -175,9 +175,9 @@ export function OpinionEnded({ how, whole }: { how: 'cancelled' | 'moved_on'; wh
             ? t('easyReview.opinionEnded.takenBackLine', 'Your opinion is no longer needed. There is nothing you need to do.')
             : t('easyReview.opinionEnded.line', 'The application went on without it. There is nothing you need to do.')}
         </p>
-        <EasyButtons>
+        <Buttons>
           <EasyButton main label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
       {whole && (
         <nav aria-label={t('easyReview.more', 'More')} className="border-t border-border pt-2 text-base">
@@ -298,10 +298,10 @@ function Think({ opinion, asker, overall, onOverall, written, more, onMore, save
       <EasyText label={t('easyReview.back.else', 'Anything else?')} hint={t('easyReview.mayBeEmpty', 'You can leave it empty.')} value={more} onChange={onMore} maxLength={MAX_TEXT} />
       <p>{t('easyReview.think.who', 'Only {name} reads this. The applicant does not see your name. You send it once.', { name: asker })}</p>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      <EasyButtons>
+      <Buttons>
         <EasyButton main icon="send" label={t('where.send', 'Send to {who}', { who: asker })} loading={busy} disabled={busy} onClick={() => void send()} />
         <EasyButton icon="chevron-left" label={t('easyReview.toApplication', 'Back to the application')} href={last} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }

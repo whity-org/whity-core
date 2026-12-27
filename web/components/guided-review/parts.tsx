@@ -4,9 +4,14 @@
 import { useCallback, useId, type ReactNode } from 'react';
 import { Icon, type IconName } from '@whity/ui/icon';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
-import { EasyButton, EasyButtons, EasyCard, EasyPage } from '@/components/easy/easy-parts';
+import { EasyButton, EasyCard, EasyPage } from '@/components/easy/easy-parts';
 import { REVIEWS_PATH, reviewHref, useGuidedReviews } from '@/lib/guided-reviews';
 import { cn } from '@/lib/utils';
+
+/** A page's buttons: side by side on a computer, under each other and as wide as the screen on a phone. */
+export function Buttons({ children }: { children: ReactNode }) {
+  return <div data-easy-group="" className="grid auto-rows-fr gap-3.5 sm:flex sm:flex-wrap sm:[&>*]:w-auto sm:[&>[role=alert]]:w-full">{children}</div>;
+}
 
 /** Three names, then how many more. */
 export function useNames() {
@@ -148,10 +153,10 @@ export function SentPage({ routeId, title, line, children }: { routeId: number; 
       }
     >
       <p>{line}</p>
-      <EasyButtons>
+      <Buttons>
         {next ? <EasyButton main label={t('easyReview.sent.next', 'Next application')} href={reviewHref(next)} /> : <EasyButton main label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />}
         {children}
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }

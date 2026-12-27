@@ -14,7 +14,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useUsualAnswer } from '@whity/features/forms';
 import { useFormattingLocale, useLanguageCode, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
-import { EasyButton, EasyButtons, EasyCard, EasyFailed, EasyLink, EasyLoading, EasyPage, EasyProblem } from '@/components/easy/easy-parts';
+import { EasyButton, EasyCard, EasyFailed, EasyLink, EasyLoading, EasyPage, EasyProblem } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { WhereLine } from './line';
@@ -22,6 +22,7 @@ import { numbered, readingSections, type GuidedForm, type LineStep, type Reading
 import { Messages, useQuestions, Write, type QuestionsState, type RouteQuestion } from './questions';
 import { Section } from './reading';
 import { ReadingBar, SectionNumbers } from './sections';
+import { Buttons } from './parts';
 
 type Detail = components['schemas']['FormSubmissionDetailResponse']['data'];
 type Progress = components['schemas']['FormSubmissionProgress'];
@@ -185,10 +186,10 @@ function WhatNow({ detail, progress, reading }: { detail: Detail; progress: Prog
       <EasyPage wide title={t('myApplication.change', 'Something needs to change first')}>
         <p>{t('myApplication.change.line', 'Your answers and files are still there. Change only what is asked, then send it again.')}</p>
         {words(t('myApplication.change.what', 'What to change'), last('sent_back'))}
-        <EasyButtons>
+        <Buttons>
           <EasyButton main label={t('myApplication.change.go', 'Change it and send it again')} href={`/forms/${detail.form_id}?edit=${detail.id}`} />
           {see}
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
     );
   }
@@ -197,10 +198,10 @@ function WhatNow({ detail, progress, reading }: { detail: Detail; progress: Prog
       <EasyPage wide title={t('myApplication.refused', 'It was not approved')}>
         {words(t('myApplication.refused.why', 'Why'), last('not_approved'))}
         {notes}
-        <EasyButtons>
+        <Buttons>
           {see}
           <EasyButton label={t('myApplication.refused.again', 'Start a new one from this')} href={`/forms/${detail.form_id}?from=${detail.id}`} />
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
     );
   }
@@ -208,7 +209,7 @@ function WhatNow({ detail, progress, reading }: { detail: Detail; progress: Prog
     return (
       <EasyPage wide title={t('myApplication.withdrawn', 'This was withdrawn')}>
         <p>{t('myApplication.withdrawn.line', 'Nobody works on it any more.')}</p>
-        <EasyButtons>{see}</EasyButtons>
+        <Buttons>{see}</Buttons>
       </EasyPage>
     );
   }
@@ -220,7 +221,7 @@ function WhatNow({ detail, progress, reading }: { detail: Detail; progress: Prog
         {words(t('easyReview.toldReady.where', 'Where it can be collected'), progress.certificate?.place ?? null)}
         {progress.certificate === null && document?.status === 'waiting' && document.to_applicant && <p>{t('myApplication.making', 'Your document is being made. It appears here when it is ready.')}</p>}
         {notes}
-        <EasyButtons>
+        <Buttons>
           {open !== false && (
             <EasyButton
               main={progress.certificate === null}
@@ -230,7 +231,7 @@ function WhatNow({ detail, progress, reading }: { detail: Detail; progress: Prog
             />
           )}
           {see}
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
     );
   }
@@ -251,7 +252,7 @@ function WhatNow({ detail, progress, reading }: { detail: Detail; progress: Prog
       {expect !== null && <p>{expect}</p>}
       <p>{t('myApplication.reading.line', 'Nothing is needed from you now. Whity tells you when there is news.')}</p>
       {notes}
-      <EasyButtons>{see}</EasyButtons>
+      <Buttons>{see}</Buttons>
     </EasyPage>
   );
 }

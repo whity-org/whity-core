@@ -11,12 +11,12 @@ import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import type { RouteOpinionsState } from '@/components/documents/route-opinions';
 import { useChangedSince } from '@/components/documents/route-where';
-import { EasyButton, EasyButtons, EasyFailed, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
+import { EasyButton, EasyFailed, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
 import type { GuidedRoute } from './model';
-import { EmailCard, Fact, PickOne, PickPerson, Quoted, SentPage, useNames } from './parts';
+import { Buttons, EmailCard, Fact, PickOne, PickPerson, Quoted, SentPage, useNames } from './parts';
 
 type AskPage = components['schemas']['GuidedAskResponse']['data'];
 type Invited = AskPage['invited'][number];
@@ -158,7 +158,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
           {picked.length > MOST && <EasyProblem>{t('easyReview.whom.tooMany', 'Choose at most {n} people at once.', { n: MOST })}</EasyProblem>}
         </>
       )}
-      <EasyButtons>
+      <Buttons>
         {free.length > 0 && (
           <EasyButton
             main
@@ -167,7 +167,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
           />
         )}
         <EasyButton icon="chevron-left" label={t('easyReview.toApplication', 'Back to the application')} href={page('read.1')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }
@@ -194,7 +194,9 @@ function Asked({ name, opinionId, onChanged }: { name: string; opinionId: number
         <span className="text-sm">{t('easyReview.ask.already', 'Already asked. No answer yet.')}</span>
       </span>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      {opinionId !== null && <EasyButton icon="undo" label={t('easyReview.ask.takeBackFrom', 'Take it back from {name}', { name })} loading={busy} disabled={busy} onClick={() => void run(opinionId)} />}
+      <Buttons>
+        {opinionId !== null && <EasyButton icon="undo" label={t('easyReview.ask.takeBackFrom', 'Take it back from {name}', { name })} loading={busy} disabled={busy} onClick={() => void run(opinionId)} />}
+      </Buttons>
     </li>
   );
 }
@@ -243,7 +245,9 @@ function NotJoined({ routeId, invited }: { routeId: number; invited: Invited }) 
         </span>
       </span>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      {!today && <EasyButton icon="mail" label={t('easyReview.remind', 'Remind them')} loading={state === 'busy'} disabled={state === 'busy'} onClick={() => void remind()} />}
+      <Buttons>
+        {!today && <EasyButton icon="mail" label={t('easyReview.remind', 'Remind them')} loading={state === 'busy'} disabled={state === 'busy'} onClick={() => void remind()} />}
+      </Buttons>
     </li>
   );
 }
@@ -335,10 +339,10 @@ export function AskCheck({ route, page, version, asking, onSent, onRefused }: Pr
         </ul>
       )}
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      <EasyButtons>
+      <Buttons>
         {free.length > 0 && <EasyButton main icon="send" label={t('where.send', 'Send to {who}', { who })} loading={busy} disabled={busy} onClick={() => void send()} />}
         <EasyButton icon="chevron-left" label={t('easyReview.ask.others', 'Choose others')} href={page('ask')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }

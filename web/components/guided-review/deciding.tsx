@@ -10,13 +10,13 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { useChangedSince } from '@/components/documents/route-where';
-import { EasyButton, EasyButtons, EasyChoices, EasyFailed, EasyLoading, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
+import { EasyButton, EasyChoices, EasyFailed, EasyLoading, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { saidBy } from './asking';
 import type { ContentLanguage } from '@whity/ui/localized-text';
 import type { GuidedRoute } from './model';
-import { EmailCard, Fact, Quoted, Told } from './parts';
+import { Buttons, EmailCard, Fact, Quoted, Told } from './parts';
 import { inputsHere } from './passing-on';
 import { SettledSummary, type Settled } from './settled';
 import { missingInput, StepValues, valuesBody } from './step-values';
@@ -129,10 +129,10 @@ export function Deciding({ at, route, page, decision, title, applicant, question
           <Fact icon="alert">{t('easyReview.approve.once', 'An approval can’t be taken back.')}</Fact>
         </ul>
         {wrong}
-        <EasyButtons>
+        <Buttons>
           <EasyButton main icon="check" label={t('easyReview.approve.yes', 'Yes, approve')} loading={busy} disabled={busy} onClick={() => (missing !== null ? setTried(true) : void act('approved', ''))} />
           {choices}
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
     );
   }
@@ -144,7 +144,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
         <EasyText label={t('easyReview.return.question', 'Your question or request')} hint={t('easyReview.return.reads', 'The applicant doesn’t see it.')} value={question} onChange={onQuestion} maxLength={MAX_NOTE} />
         {tried && empty && <EasyProblem>{t('easyReview.return.missing', 'Write what you need first.')}</EasyProblem>}
         {wrong}
-        <EasyButtons>
+        <Buttons>
           <EasyButton
             main
             icon="undo"
@@ -154,7 +154,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
             onClick={() => (empty ? setTried(true) : void act('returned', question.trim()))}
           />
           {choices}
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
     );
   }
@@ -164,10 +164,10 @@ export function Deciding({ at, route, page, decision, title, applicant, question
       <EasyPage wide title={t('easyReview.refuse.title', 'Why do you refuse it?')}>
         <EasyText label={t('easyReview.refuse.reason', 'The reason')} hint={t('easyReview.refuse.reads', 'The applicant reads these words.')} value={reason} onChange={onReason} maxLength={MAX_NOTE} />
         {tried && reason.trim() === '' && <EasyProblem>{t('easyReview.refuse.missing', 'Give a reason first.')}</EasyProblem>}
-        <EasyButtons>
+        <Buttons>
           <EasyButton main label={t('easyReview.refuse.check', 'Check before refusing')} onClick={() => (reason.trim() === '' ? setTried(true) : router.push(page('refusecheck')))} />
           {choices}
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
     );
   }
@@ -181,11 +181,11 @@ export function Deciding({ at, route, page, decision, title, applicant, question
           <Fact icon="alert">{t('easyReview.refusecheck.once', 'This ends the application. It can’t be undone.')}</Fact>
         </ul>
         {wrong}
-        <EasyButtons>
+        <Buttons>
           <EasyButton main label={t('easyReview.refusecheck.no', 'Don’t refuse, go back')} href={page('decide')} />
           <EasyButton label={t('easyReview.refusecheck.yes', 'Refuse for good')} loading={busy} disabled={busy} onClick={() => void act('rejected', reason.trim())} />
           <EasyButton icon="chevron-left" label={t('easyReview.refusecheck.change', 'Change the reason')} href={page('refuse')} />
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
     );
   }
@@ -226,9 +226,9 @@ export function Deciding({ at, route, page, decision, title, applicant, question
         ]}
       />
       <p>{t('easyReview.decide.nothingSent', 'Nothing is sent until you check it on the next pages.')}</p>
-      <EasyButtons>
+      <Buttons>
         <EasyButton icon="chevron-left" label={t('easyReview.toApplication', 'Back to the application')} href={last} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }

@@ -73,7 +73,7 @@ export function AllReviews({ applications }: { applications: Application[] }) {
         ))}
       </ul>
       {shown.length < listed.length && (
-        <Button variant="outline" className="h-auto min-h-14 px-6 py-3.5 text-base whitespace-normal" onClick={() => setAll(true)}>
+        <Button variant="outline" className="h-auto min-h-14 px-6 py-3.5 text-base whitespace-normal sm:justify-self-start" onClick={() => setAll(true)}>
           {t('easyReview.all.more', 'Show {n} more', { n: listed.length - shown.length })}
         </Button>
       )}
@@ -95,7 +95,7 @@ function Row({ item }: { item: Application }) {
   return (
     <EasyAnchor
       href={`/admin/routes/${encodeURIComponent(item.subject_type)}/${item.subject_id}`}
-      className="grid items-center gap-x-6 gap-y-2 px-5 py-4 text-base outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:grid-cols-[minmax(0,1fr)_8rem_minmax(0,17rem)]"
+      className="grid items-center gap-x-6 gap-y-2 px-5 py-4 text-base outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:grid-cols-[minmax(0,1fr)_minmax(0,21rem)]"
     >
       <span className="grid min-w-0 gap-0.5">
         <span className="font-semibold break-words">
@@ -103,8 +103,10 @@ function Row({ item }: { item: Application }) {
         </span>
         <span className="text-sm break-words">{[item.applicant, sent !== null && t('easyReview.list.sent', 'sent {date}', { date: sent })].filter(Boolean).join(comma)}</span>
       </span>
-      <Parts item={item} />
-      <Where item={item} />
+      <span className="grid min-w-0 gap-2">
+        <Parts item={item} />
+        <Where item={item} />
+      </span>
     </EasyAnchor>
   );
 }
@@ -128,7 +130,7 @@ function Parts({ item }: { item: Application }) {
             'h-2.5 rounded-full border',
             one.state === 'now' ? 'border-warning bg-warning'
             : one.state === 'done' ? (finished ? 'border-success bg-success' : 'border-primary bg-primary')
-            : 'border-input bg-transparent',
+            : 'border-input bg-input',
           )}
         />
       ))}

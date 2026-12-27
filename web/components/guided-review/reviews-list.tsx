@@ -5,18 +5,20 @@
  * others (WHIT-1858); and beside it every application they have a part in, with
  * how far it is (WHIT-2156).
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { Button } from '@whity/ui/button';
+import { Icon } from '@whity/ui/icon';
 import { localizedText } from '@whity/ui/localized-text';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useOverallWords } from '@/components/documents/route-opinions';
-import { EasyButton, EasyButtons, EasyCard, EasyChoices, EasyFailed, EasyLink, EasyLoading, EasyPage } from '@/components/easy/easy-parts';
+import { EasyAnchor, EasyButton, EasyCard, EasyFailed, EasyLink, EasyLoading, EasyPage } from '@/components/easy/easy-parts';
 import { useHomePath } from '@/lib/branding-context';
 import { reviewHref, reviewPage, useDays, useReviewLists, useReviewsTitle, useReviewWords, type GuidedReviewItem, type ReviewLists } from '@/lib/guided-reviews';
 import { AllReviews } from './all-reviews';
 import { useNotesCounted } from '@/lib/notes-counted';
+import { Buttons } from './parts';
 
 /** Beside the one that is next, before "Show the others". */
 const SHOWN = 4;
@@ -34,7 +36,7 @@ export function ReviewsList() {
 }
 
 /** On a phone both stay in view, on two lines if they must: neither goes into the strip's More menu. */
-const TAB = 'min-h-12 text-base max-sm:shrink max-sm:grow max-sm:px-1 max-sm:text-sm max-sm:whitespace-normal';
+const TAB = 'min-h-12 text-base max-md:min-h-12 max-sm:shrink max-sm:grow max-sm:px-1 max-sm:text-sm max-sm:whitespace-normal';
 
 export function ReviewsHome({ lists }: { lists: ReviewLists }) {
   const t = useTranslation('documents');
@@ -88,22 +90,21 @@ function Waiting({ items, answered }: { items: GuidedReviewItem[]; answered: Rev
   return (
     <EasyPage title={next === undefined ? t('easyReview.list.none', 'No application is waiting for you') : titleOf(items)} wide>
       {next === undefined ? (
-        <EasyButtons>
+        <Buttons>
           <EasyButton main label={t('easyReview.list.home', 'Go to Home')} href={home} />
-        </EasyButtons>
+        </Buttons>
       ) : (
         <Next item={next} />
       )}
       {rest.length > 0 && (
         <section className="grid gap-4">
           <h2 className="text-lg font-semibold">{t('easyReview.list.others', 'Or choose another')}</h2>
-          <EasyChoices
+          <Rows
             label={t('easyReview.list.others', 'Or choose another')}
-            choices={shown.map((item) => {
-              const { title, line, icon } = words(item);
+            rows={shown.map((item) => {
+              const { title, line } = words(item);
               return {
                 key: String(item.route_id),
-                icon,
                 title,
                 line: (
                   <>
@@ -116,7 +117,7 @@ function Waiting({ items, answered }: { items: GuidedReviewItem[]; answered: Rev
             })}
           />
           {shown.length < rest.length && (
-            <Button variant="outline" className="h-auto min-h-14 px-6 py-3.5 text-base whitespace-normal" onClick={() => setAll(true)}>
+            <Button variant="outline" className="h-auto min-h-14 px-6 py-3.5 text-base whitespace-normal sm:justify-self-start" onClick={() => setAll(true)}>
               {t('easyReview.list.more', 'Show the other {n}', { n: rest.length - shown.length })}
             </Button>
           )}
@@ -125,14 +126,13 @@ function Waiting({ items, answered }: { items: GuidedReviewItem[]; answered: Rev
       {answered.length > 0 && (
         <section className="grid gap-4">
           <h2 className="text-lg font-semibold">{t('easyReview.list.answered', 'You answered')}</h2>
-          <EasyChoices
+          <Rows
             label={t('easyReview.list.answered', 'You answered')}
-            choices={answered.map((one) => {
+            rows={answered.map((one) => {
               const on = date(one.answered_at);
               const who = one.to ?? t('where.somebody', 'Somebody');
               return {
                 key: String(one.route_id),
-                icon: 'check',
                 title: one.headline ?? localizedText(one.form, language, 'en', t('subject.untitled', 'Request')),
                 line: on === null ? t('where.sentTo', 'Sent to {who}', { who }) : t('easyReview.list.answeredOn', 'Sent to {who} on {date}', { who, date: on }),
                 href: `/admin/routes/${encodeURIComponent(one.subject_type)}/${one.subject_id}`,
@@ -143,6 +143,27 @@ function Waiting({ items, answered }: { items: GuidedReviewItem[]; answered: Rev
       )}
       <EasyLink label={t('easyReview.list.else', 'See everything else in the Inbox')} href={INBOX} />
     </EasyPage>
+  );
+}
+
+/** One card, a line between each. */
+function Rows({ label, rows }: { label: string; rows: { key: string; title: string; line: ReactNode; href: string }[] }) {
+  return (
+    <ul aria-label={label} className="grid overflow-hidden rounded-card border border-border bg-card">
+      {rows.map((row) => (
+        <li key={row.key} className="border-t border-border first:border-t-0">
+          <EasyAnchor href={row.href} className="flex min-h-22 items-center gap-4 px-5 py-4 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-7">
+            <span className="grid min-w-0 flex-1 gap-0.5">
+              <span className="font-semibold break-words">
+                <bdi>{row.title}</bdi>
+              </span>
+              <span className="text-sm break-words">{row.line}</span>
+            </span>
+            <Icon name="chevron-right" size={24} />
+          </EasyAnchor>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -188,14 +209,14 @@ function Next({ item }: { item: GuidedReviewItem }) {
         {asked && item.due_at !== null && <p className="font-semibold">{days.answerBy(item.due_at)}</p>}
         {item.message && <blockquote dir="auto" className="border-s-4 border-input ps-4 break-words whitespace-pre-line">{item.message}</blockquote>}
       </div>
-      <EasyButtons>
+      <Buttons>
         <EasyButton main label={button} href={reviewHref(item)} />
         {answers !== null ? (
           <EasyButton label={t('easyReview.list.readAll', 'Read it all')} href={reviewPage(item, 'read.1')} />
         ) : (
           item.can_ask && <EasyButton label={t('easyReview.ask', 'Ask a reviewer first')} href={reviewPage(item, 'ask')} />
         )}
-      </EasyButtons>
+      </Buttons>
     </EasyCard>
   );
 }

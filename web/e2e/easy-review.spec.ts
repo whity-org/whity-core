@@ -129,8 +129,9 @@ test.describe('Easy review', () => {
 
   test('goes from note to note beside the answers, and sends the chosen ones back', async ({ page }) => {
     await showApplication(page, 'en', 'opinions');
-    await page.goto('/admin/routes/form_submission/14?at=read.1');
-    await link(page, 'First note').click();
+    // The Inbox leads to the first note that needs them, and stays there once it is decided.
+    await page.goto('/admin/routes/form_submission/14?at=opinions');
+    await expect(page).toHaveURL(/at=opinions\.1$/);
     const note = main(page).locator('[data-slot="reviewer-note"][aria-current="true"]');
     await expect(note).toContainText('Note 1 of 2');
     await expect(note).toContainText('Well written. The dates fit.');
@@ -283,6 +284,8 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
   ] as const) test.describe(`${device} ${theme}`, () => {
     test.use({ ...use, colorScheme: theme, deviceScaleFactor: 2 });
     test(language, async ({ page }, testInfo) => {
+      // Some forty pages in one go.
+      test.setTimeout(240_000);
       const words = WORDS[language];
       const shot = (name: string) => picture(page, testInfo, `review-${device}-${theme}-${language}-${name}`);
       await speak(page, language);

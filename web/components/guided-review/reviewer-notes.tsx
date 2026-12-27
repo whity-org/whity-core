@@ -90,6 +90,8 @@ export function ReviewerNoteCard({ note, n, total, current, about, reload }: { n
     if (!current) return undefined;
     // After the page took its own focus and went to its top.
     const frame = requestAnimationFrame(() => {
+      // Somebody already writing here keeps their place.
+      if (box.current?.contains(document.activeElement)) return;
       box.current?.focus({ preventScroll: true });
       box.current?.scrollIntoView?.({ block: 'center' });
     });

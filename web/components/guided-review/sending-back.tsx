@@ -12,12 +12,12 @@ import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import type { RouteOpinionsState } from '@/components/documents/route-opinions';
 import { useChangedSince } from '@/components/documents/route-where';
-import { EasyButton, EasyButtons, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
+import { EasyButton, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { saidBy } from './asking';
 import { FIELD_PART, readingSections, type GuidedForm, type GuidedRoute } from './model';
-import { EmailCard, Fact, Quoted } from './parts';
+import { Buttons, EmailCard, Fact, Quoted } from './parts';
 import { SettledSummary, type Settled } from './settled';
 
 type Letter = components['schemas']['GuidedReviewSendBackResponse']['data'];
@@ -115,10 +115,10 @@ export function SendBack({ page, parts, text, other, undecided, who, settled, co
       <p>{t('easyReview.back.names', '{who} does not see who wrote a note.', { who })}</p>
       {tried && empty && <EasyProblem>{t('easyReview.back.missing', 'Say what to change in a few words.')}</EasyProblem>}
       {long && <EasyProblem>{t('easyReview.back.long', 'This is too long for one letter. Shorten it by {n} characters.', { n: text.length - MAX_NOTE })}</EasyProblem>}
-      <EasyButtons>
+      <Buttons>
         <EasyButton main label={t('easyReview.final.check', 'Check before sending')} onClick={() => (empty || long ? setTried(true) : router.push(page('backcheck')))} />
         <EasyButton icon="chevron-left" label={t('easyReview.toChoices', 'Back to the choices')} href={page('choose')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }
@@ -195,10 +195,10 @@ export function SendBackCheck({ route, page, version, who, text, onSent, onRefus
         <Fact icon="alert">{t('easyReview.backcheck.once', 'This can’t be taken back: the applicant is told at once.')}</Fact>
       </ul>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      <EasyButtons>
+      <Buttons>
         <EasyButton main icon="undo" label={t('easyReview.backcheck.send', 'Send back to {who}', { who })} loading={busy} disabled={busy} onClick={() => void send()} />
         <EasyButton icon="chevron-left" label={t('easyReview.opcheck.change', 'Change the words')} href={page('back')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }

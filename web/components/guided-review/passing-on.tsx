@@ -12,12 +12,12 @@ import { useTranslation } from '@whity/features/i18n';
 import type { useRouteOpinions } from '@/components/documents/route-opinions';
 import { useChangedSince, useTakeBack, withoutNamed, type RouteWhere } from '@/components/documents/route-where';
 import type { ContentLanguage } from '@whity/ui/localized-text';
-import { EasyButton, EasyButtons, EasyCard, EasyChoices, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
+import { EasyButton, EasyCard, EasyChoices, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
 import type { GuidedRoute, GuidedView, TrailEvent } from './model';
-import { EmailCard, Fact, Quoted, SentPage, Told, useNames } from './parts';
+import { Buttons, EmailCard, Fact, Quoted, SentPage, Told, useNames } from './parts';
 import { SettledSummary, unsentNotes, type Settled } from './settled';
 import { missingInput, SentValues, StepValues, valuesBody, type StepInputs } from './step-values';
 
@@ -168,9 +168,9 @@ export function Choose({ view, route, page, nameOf, returned, settled, content, 
         ]}
       />
       <p>{t('easyReview.nothingSent', 'Nothing is sent when you press one of these. You check it first.')}</p>
-      <EasyButtons>
+      <Buttons>
         <EasyButton icon="chevron-left" label={t('easyReview.toApplication', 'Back to the application')} href={last} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }
@@ -205,14 +205,14 @@ export function Final({ route, page, nameOf, returned, settled, content, where, 
       <EasyText label={t('easyReview.final.summary', 'Your summary')} hint={t('easyReview.final.line', 'Two or three sentences: what you checked, and what you suggest.')} value={summary} onChange={onSummary} maxLength={MAX_SUMMARY} rows={5} />
       {tried && summary.trim() === '' && <EasyProblem>{t('easyReview.final.empty', 'Write at least one sentence.')}</EasyProblem>}
       <StepValues inputs={inputs} values={values} missing={tried ? missing : null} onChange={onValue} />
-      <EasyButtons>
+      <Buttons>
         <EasyButton
           main
           label={t('easyReview.final.check', 'Check before sending')}
           onClick={() => (summary.trim() === '' || missing !== null ? setTried(true) : router.push(page('check')))}
         />
         <EasyButton icon="chevron-left" label={t('easyReview.toChoices', 'Back to the choices')} href={page('choose')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }
@@ -310,10 +310,10 @@ export function Check({ route, page, where, summary, values, version, onSent, on
         <Fact icon="undo">{t('where.canTakeBack', 'You can take it back until somebody there works on it.')}</Fact>
       </ul>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      <EasyButtons>
+      <Buttons>
         {blocked === null && <EasyButton main icon="send" label={t('where.send', 'Send to {who}', { who })} loading={busy} disabled={busy} onClick={() => void send()} />}
         <EasyButton icon="chevron-left" label={t('easyReview.check.change', 'Change the summary')} href={page('final')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }
@@ -349,10 +349,10 @@ export function Summary({ written, page, nameOf, settled, content, next }: Pick<
         <p dir="auto" className="break-words whitespace-pre-line">{written.note}</p>
       </EasyCard>
       <SettledSummary decides settled={settled} content={content} />
-      <EasyButtons>
+      <Buttons>
         <EasyButton main label={next.label} href={next.href} />
         <EasyButton label={t('easyReview.summary.read', 'Read the application')} href={page('read.1')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }

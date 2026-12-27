@@ -14,13 +14,14 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { useChangedSince } from '@/components/documents/route-where';
-import { EasyButton, EasyButtons, EasyCard, EasyFailed, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
+import { EasyButton, EasyCard, EasyFailed, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api, apiFetch } from '@/lib/api/client';
 import { REVIEWS_PATH } from '@/lib/guided-reviews';
 import { printPdf, readsPdfHere } from '@/lib/print-pdf';
 import { saidBy } from './asking';
 import type { GuidedRoute } from './model';
+import { Buttons } from './parts';
 
 type Certificate = components['schemas']['RouteCertificateResponse']['data'];
 
@@ -128,10 +129,10 @@ export function Paper({
     return (
       <EasyPage wide title={t('easyReview.paper.waiting', 'The certificate is being made')}>
         <p>{t('easyReview.paper.waiting.line', 'It is approved. The certificate takes a few minutes. You find it on your list too.')}</p>
-        <EasyButtons>
+        <Buttons>
           <EasyButton main label={t('easyReview.paper.look', 'Look again')} loading={certificate.loading} onClick={() => void certificate.refetch()} />
           <EasyButton label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
     );
   }
@@ -142,7 +143,9 @@ export function Paper({
         <EasyCard>
           <h2 className="font-semibold">{t('easyReview.paper.first', '1. Print it')}</h2>
           <div className="sm:justify-self-start">
-            <EasyButton main={!printed && !signed} icon="print" label={printed ? t('easyReview.paper.again', 'Print it again') : t('easyReview.paper.print', 'Print the certificate')} loading={busy === 'print'} disabled={busy !== null} onClick={() => void print()} />
+            <Buttons>
+              <EasyButton main={!printed && !signed} icon="print" label={printed ? t('easyReview.paper.again', 'Print it again') : t('easyReview.paper.print', 'Print the certificate')} loading={busy === 'print'} disabled={busy !== null} onClick={() => void print()} />
+            </Buttons>
           </div>
         </EasyCard>
       ) : (
@@ -174,10 +177,10 @@ export function Paper({
         />
       </EasyCard>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      <EasyButtons>
+      <Buttons>
         <EasyButton main={printed || signed || document !== 'ready'} icon="mail" label={t('easyReview.paper.tell', 'Tell {who} it is ready', { who: applicant })} loading={busy === 'tell'} disabled={busy !== null} onClick={() => void tell()} />
         <EasyButton label={t('easyReview.paper.later', 'Do this later')} href={REVIEWS_PATH} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }
@@ -193,10 +196,10 @@ export function ToldReady({ route, page, nameOf }: { route: GuidedRoute; page: (
         <h2 className="font-semibold">{t('easyReview.toldReady.where', 'Where it can be collected')}</h2>
         <p dir="auto" className="break-words whitespace-pre-line">{route.certificate?.place}</p>
       </EasyCard>
-      <EasyButtons>
+      <Buttons>
         <EasyButton main label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />
         <EasyButton label={t('easyReview.readAgain', 'Read it again')} href={page('read.1')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }

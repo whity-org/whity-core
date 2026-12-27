@@ -186,6 +186,8 @@ describe('reading the opinions', () => {
     expect(within(asked).getByText('Say more.')).toBeInTheDocument();
     expect(asked).toContainElement(current());
     expect(within(current()).getByText('Note 2 of 2')).toBeInTheDocument();
+    // The address says which, so choosing about it doesn't move them on.
+    expect(mockRouter.replace).toHaveBeenCalledWith(`${BASE}?at=opinions.2`, { scroll: false });
     await waitFor(() => expect(current()).toHaveFocus());
     expect(screen.getByText('Omar Sami answered: It needs changes.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Previous note' })).toHaveAttribute('href', `${BASE}?at=opinions.1`);

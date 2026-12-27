@@ -9,7 +9,7 @@
  *
  * Which page is open is in the address, so the browser's Back works.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useDateDisplay } from '@whity/features/datetime';
 import { ContentDirection } from '@whity/ui/content-direction';
@@ -19,7 +19,7 @@ import { RouteStuck } from '@/components/documents/route-stuck';
 import { RouteNews, RouteWhereLine, useRouteWhere, useWhereText } from '@/components/documents/route-where';
 import { useRouteOpinions } from '@/components/documents/route-opinions';
 import type { Answer } from '@/components/forms/form-fields';
-import { EasyButton, EasyButtons, EasyLink, EasyLoading, EasyNote, EasyPage, WHOLE_PAGE } from '@/components/easy/easy-parts';
+import { EasyButton, EasyLink, EasyLoading, EasyNote, EasyPage, WHOLE_PAGE } from '@/components/easy/easy-parts';
 import { useCounted } from '@/lib/easy-words';
 import { REVIEWS_PATH } from '@/lib/guided-reviews';
 import { Ask, AskCheck, AskSent, NOTHING_ASKED, type AskedOf, type Asking } from './asking';
@@ -28,7 +28,7 @@ import { Deciding, isDecisionPage, useDecision, type Decided } from './deciding'
 import { ReviewHead } from './head';
 import { useReviewNotes } from './notes';
 import { ANYTHING_ELSE, letterText, SendBack, SendBackCheck, useLetter } from './sending-back';
-import { SentPage } from './parts';
+import { Buttons, SentPage } from './parts';
 import { Check, Choose, Final, SentOn, Summary, type Sent } from './passing-on';
 import { useQuestions } from './questions';
 import { AnswerText, Section, type Remarks, type Shared } from './reading';
@@ -103,6 +103,16 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const theirs = choosing ? reviewerNotes(sections, opinions.data) : [];
   const read = /^read\.(\d+)$/.exec(at);
   const noteAt = choosing ? /^opinions(?:\.(\d+))?$/.exec(at) : null;
+  // On a note: the one asked for, else the first that still needs them.
+  const onNote =
+    noteAt === null || theirs.length === 0 ? null
+    : noteAt[1] !== undefined ? Math.min(Math.max(1, Number(noteAt[1])), theirs.length)
+    : Math.max(1, theirs.findIndex(({ part }) => part.decision === null) + 1);
+  // The address says which, so deciding about it doesn't move on by itself: they press "Next note".
+  const unnamed = noteAt !== null && noteAt[1] === undefined ? onNote : null;
+  useEffect(() => {
+    if (unnamed !== null) router.replace(`${pathname}?at=opinions.${unnamed}`, { scroll: false });
+  }, [unnamed, pathname, router]);
   const written = came?.action === 'forwarded' ? lastWritten(route, came) : null;
   const summed = mine !== null && written !== null && (written.note ?? '').trim() !== '';
   const first = mine === null ? (certificate?.can_tell ? 'paper' : certificate?.told_at != null ? 'toldready' : 'where') : changed ? 'changed' : summed ? 'summary' : 'read';
@@ -298,11 +308,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
       />
     );
   } else {
-    // On a note: the one asked for, else the first that still needs them.
-    const current =
-      noteAt === null ? null
-      : noteAt[1] !== undefined ? Math.min(Math.max(1, Number(noteAt[1])), theirs.length)
-      : Math.max(1, theirs.findIndex(({ part }) => part.decision === null) + 1);
+    const current = onNote;
     const n = current !== null ? theirs[current - 1].section : Math.min(Math.max(1, Number(read?.[1] ?? 1)), sections.length);
     const counts = sections.map((section, i) => theirs.filter((one) => one.section === i + 1).length + section.fields.filter((field) => (notes.notes?.[field.field_key] ?? '').trim() !== '').length);
     const remarks: Remarks | null = choosing
@@ -465,10 +471,10 @@ function Changed({ route, form, content, page, next }: Shared & { next: ReactNod
           );
         })}
       </ContentDirection>
-      <EasyButtons>
+      <Buttons>
         {next}
         <EasyButton label={t('easyReview.readAll', 'Read it all again')} href={page('read.1')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }
@@ -504,10 +510,10 @@ function WhereItIs({ route, page, nameOf, viewerId, unsent, where, onChanged }: 
           <p dir="auto" className="break-words whitespace-pre-line">{unsent}</p>
         </section>
       )}
-      <EasyButtons>
+      <Buttons>
         <EasyButton main label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />
         <EasyButton label={t('easyReview.readAgain', 'Read it again')} href={page('read.1')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }
