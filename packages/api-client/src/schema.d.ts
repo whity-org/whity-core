@@ -27424,23 +27424,28 @@ export interface components {
              * @enum {string|null}
              */
             kind?: "order" | "letter" | "message" | "money" | "change" | null;
-            /** @description How long it waits before it goes when it is approved with `hold`; null when it can't wait */
+            /** @description How long it waits before it is done when it is approved with `hold`; null when it can't wait */
             holdSeconds?: number | null;
-            /** @description Approved, and goes then (UTC) unless it is taken back. Null once it has begun, or when it ran at once */
+            /** @description Approved, and done then (UTC) unless it is taken back. Null once it has begun, or when it ran at once */
             goesAt?: string | null;
             /**
-             * @description It was approved and waited, could not go, and waits for you again. Nothing was sent
+             * @description It was approved and waited, could not be done, and waits for you again. Nothing was done
              * @enum {string|null}
              */
             cameBack?: "workspace_closed" | "person_out" | "agent_off" | "not_allowed" | "changed" | "total_mismatch" | "too_late" | "not_checked" | null;
             /** @description One value for what this card shows and the record it acts on. Send it back when you approve, so what runs is what was read. Null once it is decided */
             fingerprint?: string | null;
-            /** @description Only in the answer to an approval: whether it ran, or waits and until when */
+            /** @description In the answer to an approval: whether it ran, or waits and until when. Also on one that waited and that core then ended itself, with the reason */
             outcome?: {
                 /** @enum {string} */
                 state: "held" | "ran" | "failed";
-                /** @description For `held`: when it goes (UTC) */
+                /** @description For `held`: when it is done (UTC) */
                 until: string | null;
+                /**
+                 * @description Only when core ended it itself after its wait. `unknown`: it was cut off, and nobody can tell if it was done. Any other: it was not done, and why. Left out otherwise; the result says why
+                 * @enum {string}
+                 */
+                reason?: "unknown" | "workspace_closed" | "person_out" | "agent_off" | "not_allowed" | "changed" | "total_mismatch" | "too_late" | "not_checked";
             };
             /** @description What core checked about the amount of a waiting proposal. Null: nothing was checked, so do not say it was */
             amount?: {

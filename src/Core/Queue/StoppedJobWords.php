@@ -125,7 +125,7 @@ final class StoppedJobWords
         'core.affiliate.accrue_commissions' => ['Commissions for referrals', 'عمولات الإحالات', self::WHOLE],
         'core.agents.daily_summary' => ['Daily summary of the agents', 'الملخص اليومي للمساعدين', self::SENT],
         'core.agents.held_proposal' => ['Something approved that was to go after its wait', 'ما تمت الموافقة عليه وكان سيُرسل بعد انتظاره', self::WHOLE],
-        'core.agents.held_proposal_sweep' => ['Check for approved items that did not go', 'فحص ما تمت الموافقة عليه ولم يُرسل', self::NOTHING],
+        'core.agents.held_proposal_sweep' => ['Check for approved items that were not done', 'فحص ما تمت الموافقة عليه ولم يُنفَّذ', self::NOTHING],
         'core.agents.decided_secrets' => ['Clean-up of secrets in finished AI app requests', 'تنظيف الأسرار من طلبات تطبيقات الذكاء الاصطناعي المنتهية', self::NOTHING],
         'core.audit.seal' => ['Seal of the activity log', 'ختم سجل النشاط', self::WHOLE],
         'core.billing.cash_reminders' => ['Reminders of cash payments', 'التذكير بالدفعات النقدية', self::SENT],
