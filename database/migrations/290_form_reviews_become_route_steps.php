@@ -23,7 +23,7 @@ use Whity\Database\Database;
  *    act on (a people picker becomes a person value), unless that step already
  *    asks for the key, up to the five values a step may ask for;
  *  - routes already made from that template get the same on the same step.
- * A university's "Human Research Ethics Application" is the one live case: its
+ * AAU IRB's "Human Research Ethics Application" is the one live case: its
  * supervisor and co-supervisor move to "Pre-check by the IRB coordinator", and
  * the committee step's recusal reads them from there.
  *
