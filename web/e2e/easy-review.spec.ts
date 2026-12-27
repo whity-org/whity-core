@@ -179,9 +179,10 @@ test.describe('Easy review', () => {
   test('shows every application, how far it is and who has it, from the Inbox', async ({ page }) => {
     await showApplication(page, 'en', 'new');
     await page.goto('/admin/inbox');
-    await main(page).getByRole('tab', { name: 'All applications (6)' }).click();
+    await main(page).getByRole('tab', { name: 'All applications (7)' }).click();
     const rows = main(page).getByRole('tabpanel').getByRole('listitem');
-    await expect(rows).toHaveCount(6);
+    await expect(rows).toHaveCount(7);
+    await expect(rows.nth(5)).toContainText(WORDS.en.stands);
     await expect(rows.nth(2)).toContainText('Emad Nasser');
     await expect(rows.nth(2)).toContainText('2 days late');
     await main(page).getByRole('button', { name: /^With the applicant/ }).click();
@@ -431,6 +432,7 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await page.goto('/admin/routes/form_submission/14?at=approve');
       await expect(main(page).getByRole('button', { name: words.yes })).toBeVisible();
       await expect(main(page).getByRole('button', { name: words.preview })).toBeVisible();
+      await expect(main(page).getByRole('button', { name: words.onPaper })).toBeVisible();
       await shot('22-approve');
       await main(page).getByRole('button', { name: words.yes }).click();
       await main(page).getByRole('button', { name: words.later }).click();
