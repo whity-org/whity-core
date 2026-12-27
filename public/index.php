@@ -5811,8 +5811,15 @@ $guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler(new \Whity\Core\D
     $routeStepRepository,
     $routeRecipientRepository,
     $formSentBackEmail,
-), $guidedDecision, $routeCertificates);
+), $guidedDecision, $routeCertificates, new \Whity\Core\Document\RouteTemplate\ReviewSettled(
+    $db->getPdo(),
+    $routeOpinionRepository,
+    $routeEventRepository,
+    new \Whity\Core\Document\Routing\RouteSubjectVersionRepository($db->getPdo()),
+), $routeRecipientRepository);
 $router->register('GET',  '/api/me/reviews',                                    [$guidedReviewsHandler, 'mine'], null);
+$router->register('GET',  '/api/me/reviews/all',                                [$guidedReviewsHandler, 'all'], null);
+$router->register('GET',  '/api/routes/{routeId:\d+}/settled',                  [$guidedReviewsHandler, 'settled'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/pass-on',                  [$guidedReviewsHandler, 'passOn'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/send-back',                [$guidedReviewsHandler, 'sendBack'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/decide',                   [$guidedReviewsHandler, 'decide'], null);
@@ -5843,6 +5850,20 @@ $routeOpinions->whenAnswered($reviewNotes->markUsed(...));
 $reviewNotesHandler = new \Whity\Api\ReviewNotesApiHandler($reviewNotes);
 $router->register('GET',  '/api/routes/{routeId:\d+}/notes',                    [$reviewNotesHandler, 'mine'], null);
 $router->register('PUT',  '/api/routes/{routeId:\d+}/notes',                    [$reviewNotesHandler, 'write'], null);
+// WHIT-2156: a question to the applicant about one answer, without sending the application back.
+$routeQuestions = new \Whity\Core\Document\Question\RouteQuestions(
+    $db->getPdo(),
+    new \Whity\Core\Document\RouteTemplate\GuidedReview($routeTemplateRepository),
+    $routeRepository,
+    $routeStepRepository,
+    $routeEdgeRepository,
+    $routeRecipientRepository,
+);
+$routeQuestionsHandler = new \Whity\Api\RouteQuestionsApiHandler($routeQuestions);
+$router->register('GET',  '/api/routes/{routeId:\d+}/questions',                [$routeQuestionsHandler, 'list'],  null);
+$router->register('POST', '/api/routes/{routeId:\d+}/questions',                [$routeQuestionsHandler, 'ask'],   null);
+$router->register('POST', '/api/route-questions/{id:\d+}/messages',             [$routeQuestionsHandler, 'write'], null);
+$router->register('POST', '/api/route-questions/{id:\d+}/close',                [$routeQuestionsHandler, 'close'], null);
 // WHIT-1712: session-gated the same way: holding the step lets a person ask,
 // being asked lets a person answer, and everybody else gets a 404.
 $routeOpinionsHandler = new \Whity\Api\RouteOpinionsApiHandler($routeOpinions, $roleChecker);
@@ -6371,6 +6392,14 @@ $routeOpinions->notifyWith(new \Whity\Core\Document\Opinion\OpinionNotifier(
     $settingsService,
     $brandedEmailSender,
     $profileEmailRepository,
+    $frontendUrls->base(),
+));
+$routeQuestions->notifyWith(new \Whity\Core\Document\Question\RouteQuestionNotifier(
+    $notificationDispatcher,
+    $settingsService,
+    $guidedReviewEmail,
+    $profileEmailRepository,
+    $brandedEmailSender,
     $frontendUrls->base(),
 ));
 // E2 `EmailForms`: "Please sign this" to people a route asks to sign, and

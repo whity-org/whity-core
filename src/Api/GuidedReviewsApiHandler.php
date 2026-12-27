@@ -8,8 +8,10 @@ use Whity\Core\Document\RouteTemplate\GuidedDecision;
 use Whity\Core\Document\RouteTemplate\GuidedReviewEmail;
 use Whity\Core\Document\RouteTemplate\GuidedReviewList;
 use Whity\Core\Document\RouteTemplate\GuidedSendBack;
+use Whity\Core\Document\RouteTemplate\ReviewSettled;
 use Whity\Core\Document\RouteTemplate\RouteCertificates;
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RoutingPresenter;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Request;
@@ -21,6 +23,8 @@ use Whity\Http\JsonBody;
  * The applications waiting for the caller on the easy review pages (WHIT-1858).
  *
  *   GET /api/v1/me/reviews
+ *   GET /api/v1/me/reviews/all              every application that reached them, and who has it now (WHIT-2156)
+ *   GET /api/v1/routes/{routeId}/settled    how many notes it has, and what became of each (WHIT-2156)
  *   GET /api/v1/routes/{routeId}/pass-on    who gets it next, and the email they get (WHIT-1859)
  *   GET /api/v1/routes/{routeId}/send-back  the email the applicant gets (WHIT-1865)
  *   GET /api/v1/routes/{routeId}/decide     what approving and refusing send (WHIT-1866)
@@ -39,6 +43,8 @@ final class GuidedReviewsApiHandler
         private readonly GuidedSendBack $sendBack,
         private readonly GuidedDecision $decision,
         private readonly RouteCertificates $certificates,
+        private readonly ?ReviewSettled $settled = null,
+        private readonly ?RouteRecipientRepository $recipients = null,
     ) {
     }
 
@@ -49,6 +55,38 @@ final class GuidedReviewsApiHandler
         return $caller === null
             ? Response::error('Authentication required', 401)
             : Response::json(['data' => $this->list->forPerson(...$caller)]);
+    }
+
+    public function all(Request $request): Response
+    {
+        $caller = self::caller($request);
+
+        return $caller === null
+            ? Response::error('Authentication required', 401)
+            : Response::json(['data' => $this->list->all(...$caller)]);
+    }
+
+    /**
+     * For whoever holds or held a stage of it, themselves or for somebody away.
+     * A reviewer who was asked for an opinion, and the applicant, get a 404.
+     *
+     * @param array<string, string> $params
+     */
+    public function settled(Request $request, array $params): Response
+    {
+        $caller = self::caller($request);
+        if ($caller === null) {
+            return Response::error('Authentication required', 401);
+        }
+        [$tenantId, $callerId] = $caller;
+        $routeId = (int) ($params['routeId'] ?? 0);
+        $route = $this->email->route($tenantId, $routeId);
+        if ($route === null || $this->settled === null || $this->recipients === null
+            || (!$this->recipients->hasStepItemOnRoute($tenantId, $routeId, $callerId) && $this->recipients->coveredItems($tenantId, $routeId, $callerId) === [])) {
+            return Response::error('Route not found', 404);
+        }
+
+        return Response::json(['data' => $this->settled->of($tenantId, $routeId, (int) $route['subject_id'], $callerId)]);
     }
 
     /**

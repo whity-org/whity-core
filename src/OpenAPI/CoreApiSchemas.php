@@ -10231,7 +10231,7 @@ final class CoreApiSchemas
                 'guided_problems' => ['type' => 'array', 'description' => "Why this design can't use the easy review pages; empty when it can.", 'items' => self::object([
                     'code' => ['type' => 'string', 'enum' => [
                         'no_stages', 'no_review', 'no_decision', 'after_decision', 'several_deciders',
-                        'all_must_act', 'branches', 'tells_only', 'signs', 'asks_values', 'plugin_rule',
+                        'all_must_act', 'branches', 'tells_only', 'signs', 'plugin_rule',
                     ]],
                     'position' => self::int(true) + ['description' => 'The stage it is about, or null for the whole design.'],
                 ], ['code', 'position'])],
@@ -12640,7 +12640,91 @@ final class CoreApiSchemas
                 'due_at' => self::str(true) + ['description' => 'When their opinion is due, with `give_opinion` (UTC).'],
                 'opinions' => self::object(['undecided' => self::int(), 'waiting' => self::int()], ['undecided', 'waiting']),
                 'on_behalf_of' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']) + ['nullable' => true],
-            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'since', 'state', 'from', 'due_at', 'opinions', 'on_behalf_of']),
+                'message' => self::str(true) + ['description' => 'What the one who asked wants looked at, with `give_opinion`.'],
+                'answers' => self::object([
+                    'people' => ['type' => 'array', 'items' => self::object(['name' => self::str(), 'overall' => ['type' => 'string', 'enum' => ['good', 'changes', 'against'], 'nullable' => true], 'notes' => self::int()], ['name', 'overall', 'notes'])],
+                    'sections' => ['type' => 'array', 'items' => self::object(['title' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'nullable' => true], 'notes' => self::int()], ['title', 'notes'])],
+                    'notes' => self::int(),
+                ], ['people', 'sections', 'notes']) + ['nullable' => true, 'description' => 'What the reviewers said, with `opinions`.'],
+                'settled' => self::object(['notes' => self::int(), 'settled' => self::int(), 'readers' => self::int()], ['notes', 'settled', 'readers']) + ['nullable' => true, 'description' => 'The notes it had and how many need nothing more, with `decide`.'],
+            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'since', 'state', 'from', 'due_at', 'opinions', 'on_behalf_of', 'message', 'answers', 'settled']),
+            // WHIT-2156: every application that reached somebody at a review stage.
+            'ReviewProgressResponse' => self::dataEnvelope(self::object([
+                'applications' => ['type' => 'array', 'items' => SchemaBuilder::ref('ReviewProgressItem')],
+                'answered' => ['type' => 'array', 'description' => 'The opinions the caller gave.', 'items' => self::object([
+                    'route_id' => self::int(),
+                    'subject_type' => self::str(),
+                    'subject_id' => self::int(),
+                    'headline' => self::str(true),
+                    'form' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The form\'s name, by language.'],
+                    'to' => self::str(true) + ['description' => 'Who asked for it.'],
+                    'answered_at' => self::str(),
+                ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'to', 'answered_at'])],
+            ], ['applications', 'answered'])),
+            'ReviewProgressItem' => self::object([
+                'route_id' => self::int(),
+                'subject_type' => self::str(),
+                'subject_id' => self::int(),
+                'headline' => self::str(true) + ['description' => 'What it is about, when the form asks for a title.'],
+                'form' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The form\'s name, by language.'],
+                'reference' => self::str(true),
+                'applicant' => self::str(true),
+                'sent_at' => self::str(),
+                'with' => ['type' => 'string', 'enum' => ['you', 'reviewers', 'decision', 'applicant', 'others', 'certificate', 'nobody', 'finished'], 'description' => 'Who has it now.'],
+                'people' => ['type' => 'array', 'items' => self::str(), 'description' => 'Their names, at most two.'],
+                'more' => self::int() + ['description' => 'How many more have it.'],
+                'since' => self::str(),
+                'due_at' => self::str(true) + ['description' => 'When the first opinion is due, with `reviewers` (UTC).'],
+                'late' => self::bool(),
+                'outcome' => ['type' => 'string', 'enum' => ['approved', 'rejected'], 'nullable' => true],
+                'decider' => self::str(true) + ['description' => 'The role that decides.'],
+                'undecided' => self::int() + ['description' => 'Opinions with a note the caller has to choose about.'],
+                'sent_notes' => self::int() + ['description' => 'Notes the applicant is working on, with `applicant`.'],
+                'progress' => ['type' => 'array', 'items' => self::object([
+                    'part' => ['type' => 'string', 'enum' => ['sent', 'review', 'opinions', 'decision', 'certificate']],
+                    'state' => ['type' => 'string', 'enum' => ['done', 'now', 'next', 'skipped']],
+                ], ['part', 'state'])],
+            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'with', 'people', 'more', 'since', 'due_at', 'late', 'outcome', 'decider', 'undecided', 'sent_notes', 'progress']),
+            // WHIT-2156: how many notes an application has, and what became of each.
+            'ReviewSettledResponse' => self::dataEnvelope(self::object([
+                'notes' => self::int(),
+                'questions' => self::int() + ['description' => 'Conversations with the applicant about an answer.'],
+                'settled' => self::int() + ['description' => 'Notes that need nothing more.'],
+                'readers' => self::int() + ['description' => 'Reviewers who gave an opinion.'],
+                'items' => ['type' => 'array', 'items' => self::object([
+                    'field' => self::str(true) + ['description' => 'The question\'s key; null for a section or the whole application.'],
+                    'title' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'nullable' => true, 'description' => 'By language; null for the application as a whole.'],
+                    'notes' => self::int(),
+                    'state' => ['type' => 'string', 'enum' => ['undecided', 'to_send', 'asked', 'sent', 'changed', 'chat', 'left_out']],
+                ], ['field', 'title', 'notes', 'state'])],
+            ], ['notes', 'questions', 'settled', 'readers', 'items'])),
+            // WHIT-2156: a question to the applicant about one answer.
+            'RouteQuestionsResponse' => self::dataEnvelope(self::object([
+                'can_ask' => self::bool(),
+                'applicant' => self::str(true) + ['description' => 'Null for the applicant themselves.'],
+                'emailed' => self::bool() + ['description' => 'Whether a question also emails the applicant.'],
+                'questions' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'field' => self::str() + ['description' => 'The question\'s key.'],
+                    'title' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'nullable' => true],
+                    'open' => self::bool() + ['description' => 'Whether anybody can still write in it.'],
+                    'answered' => self::bool(),
+                    'waits_for_applicant' => self::bool(),
+                    'messages' => ['type' => 'array', 'items' => self::object([
+                        'id' => self::int(),
+                        'mine' => self::bool(),
+                        'from_applicant' => self::bool(),
+                        'name' => self::str(true) + ['description' => 'Null for the applicant, who is not told who handles their application.'],
+                        'text' => self::str(),
+                        'at' => self::str(),
+                    ], ['id', 'mine', 'from_applicant', 'name', 'text', 'at'])],
+                ], ['id', 'field', 'title', 'open', 'answered', 'waits_for_applicant', 'messages'])],
+            ], ['can_ask', 'applicant', 'emailed', 'questions'])),
+            'RouteQuestionAskRequest' => self::object([
+                'field' => self::str() + ['description' => 'The question\'s key.'],
+                'text' => ['type' => 'string', 'maxLength' => 2000],
+            ], ['field', 'text']),
+            'RouteQuestionWriteRequest' => self::object(['text' => ['type' => 'string', 'maxLength' => 2000]], ['text']),
             'RoutesBySubjectResponse' => self::dataEnvelope(self::object([
                 'subject' => self::object([
                     'type' => self::str(),
@@ -21983,6 +22067,99 @@ final class CoreApiSchemas
                     'tags' => ['documents'],
                     'responses' => [
                         200 => self::jsonResponse('What waits for the caller', 'GuidedReviewListResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/reviews/all',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Every application you review, and how far it is',
+                    'description' => 'Applications that reached the caller, or somebody away they decide for, at a stage that reviews: finished ones too, the newest first, with who has each now. Also the opinions the caller gave.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('The applications', 'ReviewProgressResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/settled',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'How many notes an application has, and what became of each',
+                    'description' => 'For whoever holds or held a stage of it. It never says what a note says or who wrote it.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('The notes', 'ReviewSettledResponse'),
+                        404 => self::errorResponse('Not found, or not the caller\'s'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/questions',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'What the applicant is asked about their answers',
+                    'description' => 'Read by whoever holds or held a review stage, and by the applicant. A reviewer asked for an opinion, and whoever decides, get a 404.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('The conversations', 'RouteQuestionsResponse'),
+                        404 => self::errorResponse('Not found, or not the caller\'s'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/routes/{routeId:\d+}/questions',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Ask the applicant about one answer',
+                    'description' => 'For whoever holds a review stage. The application stays where it is. Asked again about the same answer, it goes on in the same conversation.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteQuestionAskRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Asked', 'RouteOpinionDoneResponse'),
+                        404 => self::errorResponse('Not found, or not the caller\'s'),
+                        422 => self::errorResponse('Nothing is written, it is too long, or the question is closed'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/route-questions/{id:\d+}/messages',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Write in a question to the applicant',
+                    'description' => 'From either side, while it is open.',
+                    'tags' => ['documents'],
+                    'request' => 'RouteQuestionWriteRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Sent', 'RouteOpinionDoneResponse'),
+                        404 => self::errorResponse('Not found, or not the caller\'s'),
+                        422 => self::errorResponse('Nothing is written, it is too long, or the question is closed'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/route-questions/{id:\d+}/close',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Close a question to the applicant',
+                    'description' => 'For whoever holds the review stage. Nobody writes in it after that.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('Closed', 'RouteOpinionDoneResponse'),
+                        404 => self::errorResponse('Not found, or not the caller\'s'),
                     ] + self::authErrors(),
                 ],
             ],

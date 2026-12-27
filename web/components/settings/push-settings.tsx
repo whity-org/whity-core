@@ -146,6 +146,7 @@ export function PushSettings() {
         'document.opinion.cancelled',
         'document.opinion.answered',
         'document.opinion.late',
+        'document.question.answered',
       ],
       label: t('settings.push.kind.opinions', 'Opinions you are asked for or waiting for'),
     },

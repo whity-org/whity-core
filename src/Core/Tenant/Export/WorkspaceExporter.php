@@ -68,6 +68,7 @@ final class WorkspaceExporter
         'saved_blocks' => ['Saved blocks only their author sees', 'مقاطع محفوظة لا يراها إلا من حفظها'],
         'calendar_events' => ["Events from people's own calendars", 'مواعيد من التقاويم الشخصية'],
         'route_opinion_notes' => ["Reviewers' private notes", 'ملاحظات خاصة كتبها المراجعون'],
+        'route_question_messages' => ['Messages between applicants and whoever handles their application', 'رسائل بين مقدمي الطلبات ومن يتولاها'],
         'tenant_settings' => ['Settings that hold a secret or belong to a plugin', 'إعدادات سرية أو خاصة بإضافة'],
     ];
 
@@ -116,6 +117,7 @@ final class WorkspaceExporter
             $this->table($tenantId, $table, $package);
         }
         $this->leftOut['route_opinion_notes'] = $this->count('SELECT COUNT(*) FROM route_opinion_notes WHERE tenant_id = :t', $tenantId);
+        $this->leftOut['route_question_messages'] = $this->count('SELECT COUNT(*) FROM route_question_messages WHERE tenant_id = :t', $tenantId);
         $this->people($tenantId, $package);
         foreach (FeedDatasetRegistry::core($this->db)->all() as $dataset) {
             $this->sheet($tenantId, $dataset, $package, $language);

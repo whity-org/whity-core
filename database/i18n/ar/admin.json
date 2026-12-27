@@ -6847,7 +6847,6 @@
         "routeTemplates.duplicate.name": "{name} (نسخة)",
         "routeTemplates.easy.after_decision": "لا يأتي بعد القرار إلا المستند النهائي، ولا يكون في المسار إلا قرار واحد.",
         "routeTemplates.easy.all_must_act": "في إحدى مراحل المراجعة يلزم رد الجميع. اجعل رد أول شخص كافيًا.",
-        "routeTemplates.easy.asks_values": "في هذا المسار مرحلة تطلب تعبئة معلومات. لا تعرضها المراجعة السهلة بعد.",
         "routeTemplates.easy.branches": "يتفرع هذا المسار أو يعود إلى مرحلة سابقة. تحتاج المراجعة السهلة إلى خط واحد مستقيم.",
         "routeTemplates.easy.byHand": "يُوقَّع المستند النهائي باليد",
         "routeTemplates.easy.byHand.line": "من يوافق يطبعه ويوقّعه. لا يعلم مقدم الطلب بالموافقة إلا بعد الإبلاغ بأنه جاهز، وبمكان استلامه.",
