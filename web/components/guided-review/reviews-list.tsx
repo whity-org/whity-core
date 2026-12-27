@@ -36,7 +36,7 @@ export function ReviewsList() {
 }
 
 /** On a phone both stay in view, on two lines if they must: neither goes into the strip's More menu. */
-const TAB = 'min-h-12 text-base max-md:min-h-12 max-sm:shrink max-sm:grow max-sm:px-1 max-sm:text-sm max-sm:whitespace-normal';
+const TAB = 'min-h-12 text-base focus-visible:ring-inset max-md:min-h-12 max-sm:shrink max-sm:grow max-sm:px-1 max-sm:text-sm max-sm:whitespace-normal';
 
 export function ReviewsHome({ lists }: { lists: ReviewLists }) {
   const t = useTranslation('documents');
