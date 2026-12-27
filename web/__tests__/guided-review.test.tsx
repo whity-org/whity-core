@@ -4,7 +4,7 @@
  * on with a summary, the list, and the admin's switch.
  */
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 let mockSearch = '';
@@ -283,7 +283,7 @@ describe('passing it on', () => {
     one.steps[0] = { ...one.steps[0], inputs } as never;
     open('final');
     const shown = render(element(jest.fn(), one));
-    await user.type(screen.getByLabelText('Your summary'), 'Checked it.');
+    await user.type(await screen.findByLabelText('Your summary'), 'Checked it.');
     await user.click(screen.getByRole('button', { name: 'Check before sending' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Fill in “Room” first.');
     expect(mockRouter.push).not.toHaveBeenCalled();
@@ -323,7 +323,7 @@ describe('passing it on', () => {
     const user = userEvent.setup();
     open('final');
     const shown = render(element(onChanged));
-    await user.click(screen.getByRole('button', { name: 'Check before sending' }));
+    await user.click(await screen.findByRole('button', { name: 'Check before sending' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Write at least one sentence.');
     expect(mockRouter.push).not.toHaveBeenCalled();
     await user.type(screen.getByLabelText('Your summary'), 'Checked it.');
@@ -362,7 +362,7 @@ describe('passing it on', () => {
     const page = (state: number) => element(onChanged, route({ state }));
     open('final');
     const shown = render(page(4));
-    await user.type(screen.getByLabelText('Your summary'), 'Checked it.');
+    await user.type(await screen.findByLabelText('Your summary'), 'Checked it.');
     open('check');
     shown.rerender(page(4));
     await user.click(await screen.findByRole('button', { name: 'Send to Lina Head' }));
@@ -424,23 +424,35 @@ describe('passing it on', () => {
     expect(screen.queryByText(email.subject)).not.toBeInTheDocument();
   });
 
-  it('asks for the summary again after a reload', () => {
+  it('asks for the summary again after a reload', async () => {
     open('check');
     render(element());
-    expect(screen.getByLabelText('Your summary')).toHaveValue('');
+    expect(await screen.findByLabelText('Your summary')).toHaveValue('');
   });
 
   it('shows a summary that was changed after it was sent, and a wish to have it back', async () => {
     answers['/where'] = () => json({ data: { next: null, now: null, take_back: null, return_to: null, return_asked: { by: 'Rana Coordinator', at: '2026-12-20 09:00:00', mine: false } } });
     render(element(jest.fn(), route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22, created_by_event_id: 2 })], trail: [event({}), event({ id: 2, action: 'forwarded', actor_profile_id: HEAD, note: 'Fine to approve.' }), event({ id: 3, action: 'changed', actor_profile_id: HEAD, note: 'Wait with this one.' })] })));
-    expect(screen.getByText('Wait with this one.')).toBeInTheDocument();
+    expect(await screen.findByText('Wait with this one.')).toBeInTheDocument();
     expect(screen.queryByText('Fine to approve.')).not.toBeInTheDocument();
     expect(await screen.findByText('Rana Coordinator asks you to return it')).toBeInTheDocument();
   });
 
-  it('starts with the summary for whoever gets it', () => {
+  it('waits for the list of notes, so no button moves after it is shown', async () => {
+    let answer: ((value: unknown) => void) | null = null;
+    answers['/settled'] = () => new Promise((resolve) => (answer = resolve));
+    open('choose');
+    render(element());
+    expect(screen.getByRole('status')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'What should happen now?' })).not.toBeInTheDocument();
+    await waitFor(() => expect(answer).not.toBeNull());
+    await act(async () => answer!(json({}, 500)));
+    expect(await screen.findByRole('heading', { name: 'What should happen now?' })).toBeInTheDocument();
+  });
+
+  it('starts with the summary for whoever gets it', async () => {
     render(element(jest.fn(), route({ my_item: { step_id: 22, on_behalf_of: null }, recipients: [item({ step_id: 22, created_by_event_id: 2 })], trail: [event({}), event({ id: 2, action: 'forwarded', actor_profile_id: HEAD, note: 'Fine to approve.' })] })));
-    expect(screen.getByRole('heading', { level: 1, name: 'Lina Head sent you this application' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Lina Head sent you this application' })).toBeInTheDocument();
     expect(screen.getByText('Fine to approve.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Make the decision' })).toHaveAttribute('href', `${BASE}?at=decide`);
   });

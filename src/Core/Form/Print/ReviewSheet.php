@@ -40,6 +40,8 @@ final class ReviewSheet
 
     private const NOTE_LINES = 3;
     private const CLIP = 300;
+    private const PAGE = 176;
+    private const FEWEST_LINES = 1;
 
     /**
      * @param Sheet $in
@@ -50,18 +52,17 @@ final class ReviewSheet
         $title = $t->get('reviewOnPaper');
         $blocks = [['type' => 'formTitle', 'title' => $title] + (($in['boxed'] ?? false) === true ? ['style' => 'boxed'] : [])];
 
+        // The stage stands over the signature, which leaves a long title its room here.
         $facts = [['label' => $t->get('reviewApplication'), 'value' => self::clip($in['subject'])]];
         $facts[] = ['label' => $t->get('received'), 'value' => $t->date($in['receivedAt'])];
         if ($in['reference'] !== '') {
             $facts[] = ['label' => $t->get('reference'), 'value' => $in['reference']];
         }
-        if (trim((string) $in['stage']) !== '') {
-            $facts[] = ['label' => $t->get('reviewStage'), 'value' => self::clip((string) $in['stage'])];
-        }
         if (($in['dueAt'] ?? null) !== null) {
             $facts[] = ['label' => $t->get('reviewDue'), 'value' => $t->date($in['dueAt'])];
         }
-        $blocks[] = ['type' => 'facts', 'items' => array_values(array_filter($facts, static fn (array $f): bool => $f['value'] !== ''))];
+        $facts = array_values(array_filter($facts, static fn (array $f): bool => $f['value'] !== ''));
+        $blocks[] = ['type' => 'facts', 'items' => $facts];
         $blocks[] = ['type' => 'notice', 'text' => $t->get('reviewEnter')];
         $message = trim((string) ($in['message'] ?? ''));
         if ($message !== '') {
@@ -69,7 +70,9 @@ final class ReviewSheet
             $blocks[] = ['type' => 'notice', 'text' => $message] + ($asker !== '' ? ['label' => $asker] : []);
         }
 
-        foreach ($this->questions($in, $t) as $i => $question) {
+        $above = 7 * (int) ceil(mb_strlen($facts[0]['value'] ?? '') / (count($facts) > 2 ? 24 : 42))
+            + ($message !== '' ? 17 + 7 * (int) ceil(mb_strlen($message) / 90) : 0);
+        foreach (self::onePage($this->questions($in, $t), $above) as $i => $question) {
             $block = ['type' => 'question', 'number' => (string) ($i + 1), 'text' => $question['text'], 'keepTogether' => true];
             if ($question['options'] !== []) {
                 $block['choices'] = ['items' => array_map(static fn (string $text): array => ['text' => $text], $question['options']), 'columns' => 1];
@@ -160,6 +163,38 @@ final class ReviewSheet
             ...$inputs,
             ['text' => $t->get('reviewSummary'), 'options' => [], 'lines' => 3],
         ];
+    }
+
+    /**
+     * Fewer lines to write on, the longest answers first, until the sheet and its
+     * signature fit one page. The sizes are measured, in tenths of a writing line.
+     *
+     * @param list<Question> $questions
+     * @return list<Question>
+     */
+    private static function onePage(array $questions, int $above): array
+    {
+        $height = $above;
+        foreach ($questions as $question) {
+            $height += 18 + 9 * count($question['options']) + 10 * $question['lines'] + (($question['note'] ?? null) !== null ? 6 : 0);
+        }
+        for (; $height > self::PAGE; $height -= 10) {
+            $at = null;
+            foreach ($questions as $i => $question) {
+                // The last of the longest: what is asked first keeps its room.
+                if ($question['lines'] > self::FEWEST_LINES && ($at === null || $question['lines'] >= $questions[$at]['lines'])) {
+                    $at = $i;
+                }
+            }
+            if ($at === null) {
+                break;
+            }
+            $shorter = $questions[$at];
+            $shorter['lines']--;
+            $questions = array_values(array_replace($questions, [$at => $shorter]));
+        }
+
+        return $questions;
     }
 
     private static function clip(string $text): string

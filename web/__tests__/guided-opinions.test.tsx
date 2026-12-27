@@ -383,9 +383,10 @@ describe('sending it back to the applicant', () => {
     unmount();
     mockSearch = 'at=choose';
     const { unmount: gone } = render(element());
-    expect(screen.getByRole('link', { name: /Send it back to the applicant/ })).toHaveAttribute('href', `${BASE}?at=back`);
+    expect(await screen.findByRole('link', { name: /Send it back to the applicant/ })).toHaveAttribute('href', `${BASE}?at=back`);
     gone();
     render(element({ my_item: { step_id: 21, on_behalf_of: 'Sam Away' } }));
+    expect(await screen.findByRole('heading', { name: 'What should happen now?' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Send it back to the applicant/ })).not.toBeInTheDocument();
   });
 });
