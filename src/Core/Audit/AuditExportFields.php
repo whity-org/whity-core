@@ -171,7 +171,7 @@ final class AuditExportFields
         'mcp.token.ask_first_changed' => ['before', 'after'],
         'mcp.tools.call' => self::MCP_CALL,
         'mcp.workspace.chosen' => ['principal_kind'],
-        'mcp.workspace.refused' => ['principal_kind', 'meant_for', 'tool'],
+        'mcp.workspace.refused' => ['principal_kind', 'meant_for'],
         'membership.contact_email.removed' => ['profile_id', 'reason'],
         'notification.delivery.failed' => self::DELIVERY,
         'notification.delivery.queued' => self::DELIVERY,
@@ -274,6 +274,10 @@ final class AuditExportFields
      */
     public static function of(string $action, array $metadata): array
     {
+        if (isset($metadata['list_of']) && ($metadata['outcome'] ?? null) !== 'waiting') {
+            // A list that was refused is recorded under the name the app sent, which may be no operation at all.
+            unset($metadata['tool']);
+        }
         $out = [];
         foreach (self::FIELDS[$action] ?? [] as $field) {
             $value = $metadata[$field] ?? null;

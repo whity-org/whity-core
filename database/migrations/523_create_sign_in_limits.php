@@ -17,8 +17,8 @@ use Whity\Database\Database;
  *
  * - `kind`: address · email · profile.
  * - `seen`: the internet address, or the email address masked as the log keeps it.
- * - `profile_id` has no foreign key: the row is gone within the hour, and a
- *   sign-in being refused must not wait for a lock on the person's row.
+ * - `profile_id`: set to null when the account is deleted, so what was refused
+ *   still gets its entry.
  *
  * Global like `shared_store`: nobody is signed in yet, so there is no workspace.
  * Safe to run twice.
@@ -33,7 +33,7 @@ final class CreateSignInLimits
                 ends_at    TIMESTAMP    NOT NULL,
                 kind       VARCHAR(10)  NOT NULL,
                 seen       VARCHAR(255),
-                profile_id INTEGER,
+                profile_id INTEGER      REFERENCES profiles(id) ON DELETE SET NULL,
                 refused    INTEGER      NOT NULL DEFAULT 1,
                 first_at   TIMESTAMP    NOT NULL,
                 last_at    TIMESTAMP    NOT NULL,

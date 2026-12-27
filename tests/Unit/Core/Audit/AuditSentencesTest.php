@@ -134,6 +134,9 @@ final class AuditSentencesTest extends TestCase
         self::assertSame(['changes' => ['name']], AuditExportFields::of('api_key.changed', ['changes' => ['name' => ['from' => 'Old', 'to' => 'New']]]));
         self::assertSame(['last_refused_at' => '2026-12-28 10:00:00'], AuditExportFields::of('auth.login.email_limited', ['last_refused_at' => '2026-12-28 10:00:00', 'email' => 'a…@example.com']));
         self::assertSame([], AuditExportFields::of('auth.login.failure', ['reason' => 'what somebody typed', 'via' => 'sami@example.com', 'email' => 'a…@example.com']));
+        $list = ['tool' => 'whatever-the-app-sent', 'list_of' => 2];
+        self::assertSame(['outcome' => 'refused', 'list_of' => 2], AuditExportFields::of('mcp.tools.call', $list + ['outcome' => 'refused']));
+        self::assertSame('whatever-the-app-sent', AuditExportFields::of('mcp.tools.call', $list + ['outcome' => 'waiting'])['tool']);
         self::assertSame([], AuditExportFields::of('northwind.order.made', ['total' => 5]));
     }
 
