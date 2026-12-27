@@ -138,6 +138,7 @@ final class GuidedReviewList
                 'message' => $row['message'] ?? null,
                 'answers' => $state === self::OPINIONS ? $this->answers($tenantId, $routeId, (int) $row['step_id'], $fields[$formId], $row['sections'] ?? null) : null,
                 'settled' => $settled === null ? null : ['notes' => $settled['notes'], 'settled' => $settled['settled'], 'readers' => $settled['readers']],
+                'paper' => $state === self::CERTIFICATE ? self::paper($row) : null,
                 // Whether a reviewer can be asked about it first.
                 'can_ask' => in_array($state, [self::FRESH, self::CHANGED, self::RETURNED], true) && ($row['opinion_role_id'] ?? null) !== null && $holder === $profileId,
                 'on_behalf_of' => $holder !== $profileId ? ['profile_id' => $holder, 'name' => $this->recipients->memberName($tenantId, $holder)] : null,
@@ -241,7 +242,8 @@ final class GuidedReviewList
         $marks = implode(', ', array_fill(0, count($profileIds), '?'));
         $stmt = $this->db->prepare(
             "SELECT c.route_id, e.step_id, e.actor_profile_id AS profile_id, e.occurred_at AS created_at, e.occurred_at AS approved_at, NULL AS actor_profile_id,
-                    dr.subject_id, fs.data, fs.submitted_by_profile_id, fs.submitted_at, fs.reference, f.id AS form_id, f.name AS form_name
+                    dr.subject_id, fs.data, fs.submitted_by_profile_id, fs.submitted_at, fs.reference, f.id AS form_id, f.name AS form_name,
+                    c.printed_at, c.signed_at, c.paper_reason, c.paper_note, c.paper_at, c.paper_by
                FROM route_certificates c
                JOIN document_routes dr ON dr.id = c.route_id AND dr.tenant_id = c.tenant_id
                JOIN document_route_events e ON e.route_id = c.route_id AND e.tenant_id = c.tenant_id
@@ -426,7 +428,7 @@ final class GuidedReviewList
                             WHERE tenant_id = ? AND route_id IN ({$marks}) AND verdict IS NOT NULL ORDER BY id ASC");
         $asked = $read("SELECT route_id, step_id, reviewer_profile_id, requested_at, due_at, answered_at, closed_at FROM route_opinions
                          WHERE tenant_id = ? AND route_id IN ({$marks}) ORDER BY due_at ASC, id ASC");
-        $certificates = $read("SELECT route_id, told_at FROM route_certificates WHERE tenant_id = ? AND route_id IN ({$marks})");
+        $certificates = $read("SELECT route_id, told_at, printed_at, signed_at, paper_reason, paper_note, paper_at, paper_by FROM route_certificates WHERE tenant_id = ? AND route_id IN ({$marks})");
         $undecided = $this->opinions($tenantId, array_map(
             static fn (array $row): array => ['step_id' => (int) ($open[(int) $row['route_id']][0]['step_id'] ?? 0)],
             $rows,
@@ -483,6 +485,7 @@ final class GuidedReviewList
                 }, 0, 19),
                 'due_at' => $due,
                 'late' => $due !== null && $due < $now,
+                'paper' => $with === 'certificate' ? self::paper($certificate) : null,
                 'outcome' => $with === 'finished' ? (string) $verdict['verdict'] : null,
                 'decider' => $deciding === null ? null : ($deciding['role_name'] ?? $deciding['label']),
                 'undecided' => $with === 'you' || $with === 'reviewers' ? ($undecided[$routeId]['undecided'] ?? 0) : 0,
@@ -495,6 +498,17 @@ final class GuidedReviewList
         }
 
         return $list;
+    }
+
+    /**
+     * Whether its certificate is printed and signed, and why not yet.
+     *
+     * @param array<string, mixed> $row
+     * @return array{printed: bool, signed: bool, reason: string|null, note: string|null}
+     */
+    private static function paper(array $row): array
+    {
+        return array_intersect_key(RouteCertificateRepository::paperOf($row), ['printed' => 1, 'signed' => 1, 'reason' => 1, 'note' => 1]);
     }
 
     /**

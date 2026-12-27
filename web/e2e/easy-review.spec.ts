@@ -10,8 +10,8 @@ const link = (page: Page, name: string) => main(page).getByRole('link', { name, 
 const title = (page: Page) => main(page).getByRole('heading', { level: 1 });
 
 const WORDS = {
-  en: { dates: 'When does it start and end?', askThem: 'Ask the applicant', sendIt: 'Send', question: 'See the question', forward: 'Forward or send back', next: 'Next section', about: 'About the project', files: 'Files', open: 'Open Room.png', all: 'Show everything', easy: 'Back to the easy pages', changed: 'What changed since you sent it back', now: 'What should happen now?', on: /Send it to Awss Haddad for the decision/, summary: 'Your summary', check: 'Check before sending', ask: 'Send it to Awss Haddad?', send: 'Send to Awss Haddad', sent: /^Sent to Awss Haddad/, got: 'Awss Haddad sent you this application', askLink: /Ask a reviewer first/, person: 'Emad Nasser', look: 'What should they look at?', askSend: 'Send to Emad Nasser', askSent: 'Sent to Emad Nasser', nextNote: 'Next note', back: /Send it back to the applicant/, leave: 'Leave it out', toMe: 'Send to Ibrahim Mansour', opinionSent: 'Your opinion was sent to Ibrahim Mansour', gotIt: 'Make the decision', approve: /^Approve/, refuse: /^Refuse/, why: 'The reason', refuseCheck: 'Check before refusing', forGood: 'Refuse for good', yes: 'Yes, approve', signed: '2. I signed the printed certificate by hand', ready: 'Tell Sara Haddad it is ready', told: 'Sara Haddad is told' },
-  ar: { dates: 'متى يبدأ ومتى ينتهي؟', askThem: 'اسأل مقدم الطلب', sendIt: 'أرسل', question: 'اعرض السؤال', forward: 'أرسله أو أعده', next: 'القسم التالي', about: 'عن المشروع', files: 'الملفات', open: 'افتح الغرفة.png', all: 'اعرض كل شيء', easy: 'رجوع إلى الصفحات السهلة', changed: 'ما الذي تغيّر بعد إعادته للتعديل', now: 'ما الذي يحدث الآن؟', on: /أرسله إلى أوس حداد لاتخاذ القرار/, summary: 'ملخصك', check: 'راجع قبل الإرسال', ask: 'هل ترسله إلى أوس حداد؟', send: 'أرسل إلى أوس حداد', sent: /^أُرسل إلى أوس حداد/, got: 'وصلك هذا الطلب من أوس حداد', askLink: /اطلب رأي مراجع أولًا/, person: 'عماد ناصر', look: 'ما الذي تريد النظر فيه؟', askSend: 'أرسل إلى عماد ناصر', askSent: 'أُرسل إلى عماد ناصر', nextNote: 'الملاحظة التالية', back: /أعده إلى مقدم الطلب/, leave: 'لا ترسلها', toMe: 'أرسل إلى إبراهيم منصور', opinionSent: 'أُرسل رأيك إلى إبراهيم منصور', gotIt: 'اتخذ القرار', approve: /^موافقة/, refuse: /^رفض/, why: 'السبب', refuseCheck: 'راجع قبل الرفض', forGood: 'ارفضه نهائيًا', yes: 'نعم، أوافق', signed: '2. وقّعت الشهادة المطبوعة باليد', ready: 'أبلغ سارة حداد أنها جاهزة', told: 'تم إبلاغ سارة حداد' },
+  en: { dates: 'When does it start and end?', askThem: 'Ask the applicant', sendIt: 'Send', question: 'See the question', forward: 'Forward or send back', next: 'Next section', about: 'About the project', files: 'Files', open: 'Open Room.png', all: 'Show everything', easy: 'Back to the easy pages', changed: 'What changed since you sent it back', now: 'What should happen now?', on: /Send it to Awss Haddad for the decision/, summary: 'Your summary', check: 'Check before sending', ask: 'Send it to Awss Haddad?', send: 'Send to Awss Haddad', sent: /^Sent to Awss Haddad/, got: 'Awss Haddad sent you this application', askLink: /Ask a reviewer first/, person: 'Emad Nasser', look: 'What should they look at?', askSend: 'Send to Emad Nasser', askSent: 'Sent to Emad Nasser', nextNote: 'Next note', back: /Send it back to the applicant/, leave: 'Leave it out', toMe: 'Send to Ibrahim Mansour', opinionSent: 'Your opinion was sent to Ibrahim Mansour', gotIt: 'Make the decision', approve: /^Approve/, refuse: /^Refuse/, why: 'The reason', refuseCheck: 'Check before refusing', forGood: 'Refuse for good', yes: 'Yes, approve', signed: 'Yes, printed and signed', save: 'Save', later: 'Do this later', notYet: 'Not printed yet', printing: 'A printing problem', preview: 'See the certificate first', stands: 'Not printed yet: printing problem', onPaper: 'Review on paper (PDF)', ready: 'Tell Sara Haddad it is ready', told: 'Sara Haddad is told' },
+  ar: { dates: 'متى يبدأ ومتى ينتهي؟', askThem: 'اسأل مقدم الطلب', sendIt: 'أرسل', question: 'اعرض السؤال', forward: 'أرسله أو أعده', next: 'القسم التالي', about: 'عن المشروع', files: 'الملفات', open: 'افتح الغرفة.png', all: 'اعرض كل شيء', easy: 'رجوع إلى الصفحات السهلة', changed: 'ما الذي تغيّر بعد إعادته للتعديل', now: 'ما الذي يحدث الآن؟', on: /أرسله إلى أوس حداد لاتخاذ القرار/, summary: 'ملخصك', check: 'راجع قبل الإرسال', ask: 'هل ترسله إلى أوس حداد؟', send: 'أرسل إلى أوس حداد', sent: /^أُرسل إلى أوس حداد/, got: 'وصلك هذا الطلب من أوس حداد', askLink: /اطلب رأي مراجع أولًا/, person: 'عماد ناصر', look: 'ما الذي تريد النظر فيه؟', askSend: 'أرسل إلى عماد ناصر', askSent: 'أُرسل إلى عماد ناصر', nextNote: 'الملاحظة التالية', back: /أعده إلى مقدم الطلب/, leave: 'لا ترسلها', toMe: 'أرسل إلى إبراهيم منصور', opinionSent: 'أُرسل رأيك إلى إبراهيم منصور', gotIt: 'اتخذ القرار', approve: /^موافقة/, refuse: /^رفض/, why: 'السبب', refuseCheck: 'راجع قبل الرفض', forGood: 'ارفضه نهائيًا', yes: 'نعم، أوافق', signed: 'نعم، طُبعت ووُقّعت', save: 'احفظ', later: 'لاحقًا', notYet: 'لم تُطبع بعد', printing: 'مشكلة في الطباعة', preview: 'اعرض الشهادة أولًا', stands: 'لم تُطبع الشهادة بعد: مشكلة في الطباعة', onPaper: 'راجع على الورق (PDF)', ready: 'أبلغ سارة حداد أنها جاهزة', told: 'تم إبلاغ سارة حداد' },
 } as const;
 
 test.describe('Easy review', () => {
@@ -207,13 +207,38 @@ test.describe('Easy review', () => {
     await expect(title(page)).toHaveText('Print the certificate and sign it');
     await expect(main(page).locator('[data-slot="review-head"]')).toContainText('The certificate is ready to print.');
     await main(page).getByRole('button', { name: words.ready }).click();
-    await expect(main(page).getByRole('alert')).toHaveText('Print it, sign it, then tick the box.');
-    await main(page).getByText(words.signed).click();
+    // Only an answer closes it.
+    const ask = page.getByRole('alertdialog', { name: 'Is the certificate printed and signed?' });
+    await expect(ask).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.mouse.click(5, 5);
+    await expect(ask).toBeVisible();
+    await ask.getByText(words.signed).click();
+    await ask.getByRole('button', { name: words.save }).click();
+    await expect(ask).toBeHidden();
+    await expect(main(page)).toContainText('The certificate is printed and signed.');
     await expect(main(page).getByLabel('3. Where can the applicant collect it?')).toHaveValue(PLACE.en);
     const told = page.waitForRequest((request) => request.url().endsWith('/routes/5/certificate') && request.method() === 'POST');
     await main(page).getByRole('button', { name: words.ready }).click();
     expect((await told).postDataJSON()).toEqual({ place: PLACE.en });
     await expect(title(page)).toHaveText(words.told);
+  });
+
+  test('asks why the certificate waits, and goes back to the list', async ({ page }) => {
+    const words = WORDS.en;
+    await showApplication(page, 'en', 'decide');
+    await page.goto('/admin/routes/form_submission/14?at=approve');
+    await main(page).getByRole('button', { name: words.yes }).click();
+    await main(page).getByRole('button', { name: words.later }).click();
+    const ask = page.getByRole('alertdialog');
+    await ask.getByText(words.notYet).click();
+    await ask.getByRole('button', { name: words.save }).click();
+    await expect(ask.getByRole('alert')).toHaveText('Choose why first.');
+    await ask.getByText(words.printing).click();
+    const said = page.waitForRequest((request) => request.url().endsWith('/routes/5/certificate/paper'));
+    await ask.getByRole('button', { name: words.save }).click();
+    expect((await said).postDataJSON()).toEqual({ printed: false, signed: false, reason: 'printing' });
+    await expect(page).toHaveURL(/\/admin\/reviews$/);
   });
 
   test('tells the applicant what is needed, and nobody’s name', async ({ page }) => {
@@ -405,9 +430,18 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await shot('21-refuse-check');
       await page.goto('/admin/routes/form_submission/14?at=approve');
       await expect(main(page).getByRole('button', { name: words.yes })).toBeVisible();
+      await expect(main(page).getByRole('button', { name: words.preview })).toBeVisible();
       await shot('22-approve');
       await main(page).getByRole('button', { name: words.yes }).click();
-      await main(page).getByText(words.signed).click();
+      await main(page).getByRole('button', { name: words.later }).click();
+      const ask = page.getByRole('alertdialog');
+      await ask.getByText(words.notYet).click();
+      await ask.getByText(words.printing).click();
+      await shot('22b-not-yet');
+      await ask.getByText(words.signed).click();
+      await shot('22c-signed');
+      await ask.getByRole('button', { name: words.save }).click();
+      await expect(ask).toBeHidden();
       await shot('23-certificate');
       await main(page).getByRole('button', { name: words.ready }).click();
       await expect(title(page)).toHaveText(words.told);

@@ -86,6 +86,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
   // WHIT-1866: approved here, then signed by hand and told.
   let approved = false;
   let place: string | null = null;
+  let paper: Record<string, unknown> = { printed: false, signed: false, reason: null, note: null, at: null, by: null };
 
   // WHIT-1864: one answer that arrived for the coordinator, or the one the reader is asked for.
   const people = { part: 'field:invite', title: { en: 'How do you invite them?', ar: 'كيف تدعونهم؟' } };
@@ -98,12 +99,12 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
   };
 
   const row = (id: number, headline: string, applicant: string, more: Record<string, unknown> = {}) => ({
-    route_id: id, subject_type: 'form_submission', subject_id: id, headline, form: { en: 'Research application', ar: 'طلب بحث' }, reference: null, applicant, sent_at: ago(4 * DAY), since: ago(2 * DAY), state: 'new', from: null, due_at: null, opinions: { undecided: 0, waiting: 0 }, on_behalf_of: null, can_ask: false, message: null, answers: null, settled: null, ...more,
+    route_id: id, subject_type: 'form_submission', subject_id: id, headline, form: { en: 'Research application', ar: 'طلب بحث' }, reference: null, applicant, sent_at: ago(4 * DAY), since: ago(2 * DAY), state: 'new', from: null, due_at: null, opinions: { undecided: 0, waiting: 0 }, on_behalf_of: null, can_ask: false, message: null, answers: null, settled: null, paper: null, ...more,
   });
   // WHIT-2156: everything the reader has a part in, and how far each one is.
   const emad = l('Emad Nasser', 'عماد ناصر');
   const progress = (id: number, headline: string, applicant: string, done: number, more: Record<string, unknown>) => ({
-    route_id: id, subject_type: 'form_submission', subject_id: id, headline, form: { en: 'Research application', ar: 'طلب بحث' }, applicant, sent_at: ago(4 * DAY), since: ago(2 * DAY), with: 'you', people: [], more: 0, decider: names.head, due_at: null, late: false, undecided: 0, sent_notes: 0, outcome: null,
+    route_id: id, subject_type: 'form_submission', subject_id: id, headline, form: { en: 'Research application', ar: 'طلب بحث' }, applicant, sent_at: ago(4 * DAY), since: ago(2 * DAY), with: 'you', people: [], more: 0, decider: names.head, due_at: null, late: false, undecided: 0, sent_notes: 0, outcome: null, paper: null,
     progress: ['sent', 'review', 'reviewers', 'decision', 'certificate'].map((part, i) => ({ part, state: i < done ? 'done' : i === done ? 'now' : 'next' })),
     ...more,
   });
@@ -113,6 +114,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
     progress(19, l('Gardening and mood', 'العناية بالحديقة والمزاج'), l('Rima Odeh', 'ريما عودة'), 2, { with: 'reviewers', people: [emad], due_at: ago(2 * DAY), late: true }),
     progress(20, l('Walking to school', 'المشي إلى المدرسة'), l('Hala Zain', 'هالة زين'), 1, { with: 'applicant', sent_notes: 2 }),
     progress(21, l('Sleep before exams', 'النوم قبل الامتحانات'), l('Majd Taha', 'مجد طه'), 3, { with: 'decision', people: [names.head] }),
+    progress(23, l('Drawing and memory', 'الرسم والذاكرة'), l('Lama Adnan', 'لمى عدنان'), 4, { with: 'certificate', people: [names.head], paper: { printed: false, signed: false, reason: 'printing', note: null } }),
     progress(22, l('Sharing a room', 'السكن المشترك'), l('Nour Salem', 'نور سالم'), 5, { with: 'finished', outcome: 'approved' }),
   ];
   const about = (state: { dates?: string; invite?: string; who?: string }) =>
@@ -202,7 +204,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
       return route.fulfill({
         json: {
           data: {
-            certificate: true, passed_on_by: names.head, return_to: names.head, emailed: true, approved: null,
+            certificate: true, passed_on_by: names.head, return_to: names.head, emailed: true, approved: null, preview: true,
             refused: {
               language,
               subject: `${l('Not approved: ', 'لم تتم الموافقة: ')}${formName}`,
@@ -216,6 +218,11 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
         },
       });
     }
+    if (path.endsWith('/certificate/preview') || path.endsWith('/5/paper')) return route.fulfill({ contentType: 'application/pdf', body: ONE_PAGE });
+    if (path.endsWith('/certificate/paper')) {
+      paper = { reason: null, note: null, ...(route.request().postDataJSON() as Record<string, unknown>), at: ago(0), by: names.me };
+      return route.fulfill({ json: { data: paper } });
+    }
     if (path.endsWith('/certificate')) {
       if (route.request().method() === 'POST') {
         place = (route.request().postDataJSON() as { place: string }).place;
@@ -224,7 +231,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
       return route.fulfill({
         json: {
           data: {
-            document: 'ready', place: PLACE[language], told: null, emailed: true,
+            document: 'ready', place: PLACE[language], told: null, paper, emailed: true,
             email: {
               language,
               subject: `${l('Your certificate is ready: ', 'شهادتك جاهزة: ')}${title}`,
@@ -410,3 +417,6 @@ export const NOTE = { en: 'Ask if it can start after the exams.', ar: 'أسأل 
 
 /** Two by two pixels, which a browser draws as a picture. */
 const PIXELS = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4//8/AwMDAAv+Af8xqR3rAAAAAElFTkSuQmCC';
+
+/** An empty page. */
+const ONE_PAGE = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/MediaBox[0 0 595 842]/Parent 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';

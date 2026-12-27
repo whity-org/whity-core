@@ -155064,6 +155064,261 @@
                 }
             }
         },
+        "/api/v1/routes/{routeId}/certificate/paper": {
+            "post": {
+                "operationId": "post_api_v1_routes_routeid_certificate_paper",
+                "summary": "Say whether the certificate is printed and signed, or why not yet",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever may tell the applicant that it is ready, as often as it changes until then.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CertificatePaperRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What stands now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CertificatePaperResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not theirs to sign",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The applicant was already told that it is ready",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not one of the three answers, or no reason",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/routes/{routeId}/certificate/preview": {
+            "post": {
+                "operationId": "post_api_v1_routes_routeid_certificate_preview",
+                "summary": "The certificate as approving now would make it",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CertificatePreviewRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The PDF",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, not theirs to decide, or no certificate comes of it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The render service refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The document render limit has been reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "PDFs are turned off, or the render service is unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/routes/{routeId}/decide": {
             "get": {
                 "operationId": "get_api_v1_routes_routeid_decide",
@@ -156138,6 +156393,132 @@
                     },
                     "500": {
                         "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/routes/{routeId}/paper": {
+            "get": {
+                "operationId": "get_api_v1_routes_routeid_paper",
+                "summary": "An application and the questions of the caller's own stage, to review with a pen",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever it waits for: a stage of it, themselves or for somebody away, or an opinion. Somebody asked for an opinion does not read who applied. Nothing is stored.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "lang",
+                        "in": "query",
+                        "required": false,
+                        "description": "The language of the paper; `en` when left out.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "en",
+                                "ar"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The PDF",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or it does not wait for the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The render service refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The document render limit has been reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "PDFs are turned off, or the render service is unavailable",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -198018,6 +198399,134 @@
                     "menu_page_enabled"
                 ]
             },
+            "CertificatePaper": {
+                "type": "object",
+                "properties": {
+                    "printed": {
+                        "type": "boolean"
+                    },
+                    "signed": {
+                        "type": "boolean"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "printing",
+                            "away",
+                            "other",
+                            null
+                        ],
+                        "description": "Why it isn't signed yet: a printing problem, not at the office, or another reason."
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The reason in their own words."
+                    },
+                    "at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When somebody last said so (UTC); null when nobody has."
+                    },
+                    "by": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "printed",
+                    "signed",
+                    "reason",
+                    "note",
+                    "at",
+                    "by"
+                ]
+            },
+            "CertificatePaperRequest": {
+                "type": "object",
+                "properties": {
+                    "printed": {
+                        "type": "boolean"
+                    },
+                    "signed": {
+                        "type": "boolean",
+                        "description": "Only with `printed`."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "printing",
+                            "away",
+                            "other"
+                        ],
+                        "description": "Required until it is signed."
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 300,
+                        "description": "Required with `other`."
+                    }
+                },
+                "required": [
+                    "printed",
+                    "signed"
+                ]
+            },
+            "CertificatePaperResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/CertificatePaper"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "CertificatePaperState": {
+                "type": "object",
+                "properties": {
+                    "printed": {
+                        "type": "boolean"
+                    },
+                    "signed": {
+                        "type": "boolean"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "printing",
+                            "away",
+                            "other",
+                            null
+                        ]
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "printed",
+                    "signed",
+                    "reason",
+                    "note"
+                ]
+            },
+            "CertificatePreviewRequest": {
+                "type": "object",
+                "properties": {
+                    "values": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "What the decider typed for the stage so far, by key."
+                    }
+                }
+            },
             "Chat": {
                 "type": "object",
                 "properties": {
@@ -219819,6 +220328,10 @@
                             "refused": {
                                 "$ref": "#/components/schemas/GuidedDecisionEmail",
                                 "nullable": true
+                            },
+                            "preview": {
+                                "type": "boolean",
+                                "description": "Whether approving makes a certificate that can be shown first (POST .../certificate/preview)."
                             }
                         },
                         "required": [
@@ -219827,7 +220340,8 @@
                             "return_to",
                             "emailed",
                             "approved",
-                            "refused"
+                            "refused",
+                            "preview"
                         ]
                     }
                 },
@@ -220021,6 +220535,11 @@
                         ],
                         "nullable": true,
                         "description": "The notes it had and how many need nothing more, with `decide`."
+                    },
+                    "paper": {
+                        "$ref": "#/components/schemas/CertificatePaperState",
+                        "nullable": true,
+                        "description": "With `certificate`."
                     }
                 },
                 "required": [
@@ -220041,7 +220560,8 @@
                     "can_ask",
                     "message",
                     "answers",
-                    "settled"
+                    "settled",
+                    "paper"
                 ]
             },
             "GuidedReviewListResponse": {
@@ -251332,6 +251852,11 @@
                                 "state"
                             ]
                         }
+                    },
+                    "paper": {
+                        "$ref": "#/components/schemas/CertificatePaperState",
+                        "nullable": true,
+                        "description": "With `certificate`."
                     }
                 },
                 "required": [
@@ -251353,7 +251878,8 @@
                     "decider",
                     "undecided",
                     "sent_notes",
-                    "progress"
+                    "progress",
+                    "paper"
                 ]
             },
             "ReviewProgressResponse": {
@@ -252012,6 +252538,9 @@
                                 ],
                                 "nullable": true
                             },
+                            "paper": {
+                                "$ref": "#/components/schemas/CertificatePaper"
+                            },
                             "emailed": {
                                 "type": "boolean"
                             },
@@ -252056,6 +252585,7 @@
                             "document",
                             "place",
                             "told",
+                            "paper",
                             "emailed",
                             "email"
                         ]

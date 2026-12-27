@@ -862,6 +862,7 @@ A form's answers printed as a record, which doubles as the approval certificate 
 | FP.10 | Footer and header | **Owner:** footer with the reference, "Page x of y" and the client's marks (theme images, such as ISO or accreditation); the QR stays in the decision block, with an optional small QR on every page. From page 2 a running header replaces the letterhead |
 | FP.11 | Document blocks | Every print block specified at print size, with today's blocks, changed ones and the new ones, in English and Arabic (`DocFormBlocks`) |
 | FP.12 | Example organisations | Design System cards use fictional clients (Example University, Example Bakery, Example Clinic). A real organisation's version, with its own crest and marks, is configured in its workspace and kept outside the shared system |
+| FP.13 | Whity's address on paper | **Owner, 27 Dec 2026:** one small grey “whity.dev” (6.5pt) at the end of the foot of every printed page and certificate. Automatic: left out where the plan removes “Built on Whity” (BM.5, BM.6); a workspace can choose always or never. Never on till receipts or sheets that fill the page |
 
 ## Every surface (version 3.4, 14 November 2026)
 

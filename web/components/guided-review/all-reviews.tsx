@@ -8,7 +8,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useLanguageCode, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { EasyAnchor } from '@/components/easy/easy-parts';
-import { useDays } from '@/lib/guided-reviews';
+import { useDays, usePaperWords } from '@/lib/guided-reviews';
 import { useCounted } from '@/lib/easy-words';
 import { cn } from '@/lib/utils';
 import { useNames } from './parts';
@@ -144,6 +144,7 @@ function Where({ item }: { item: Application }) {
   const counted = useCounted();
   const names = useNames();
   const days = useDays();
+  const paperWords = usePaperWords();
   const comma = useFormattingLocale() === 'ar' ? '، ' : ', ';
   const { date } = useDateDisplay();
   const people = names(item.people.map((name) => ({ name })), item.people.length + item.more);
@@ -178,7 +179,7 @@ function Where({ item }: { item: Application }) {
       break;
     case 'certificate':
       who = days.with(people || t('where.nextStage', 'the next stage'), item.since);
-      more = t('easyReview.all.certificate', 'Approved. The certificate is not ready yet.');
+      more = item.paper?.signed || item.paper?.reason ? paperWords(item.paper) : t('easyReview.all.certificate', 'Approved. The certificate is not ready yet.');
       break;
     case 'you':
       who = days.withYou(item.since);

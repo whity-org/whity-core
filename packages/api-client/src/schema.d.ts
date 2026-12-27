@@ -21922,6 +21922,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{routeId}/certificate/paper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say whether the certificate is printed and signed, or why not yet
+         * @description For whoever may tell the applicant that it is ready, as often as it changes until then.
+         */
+        post: operations["post_api_v1_routes_routeid_certificate_paper"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/certificate/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The certificate as approving now would make it
+         * @description For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.
+         */
+        post: operations["post_api_v1_routes_routeid_certificate_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{routeId}/decide": {
         parameters: {
             query?: never;
@@ -22082,6 +22122,26 @@ export interface paths {
          * @description By whoever holds the step now. Each person is told, reminded once before it is due, and answers once.
          */
         post: operations["post_api_v1_routes_routeid_opinions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/paper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An application and the questions of the caller's own stage, to review with a pen
+         * @description For whoever it waits for: a stage of it, themselves or for somebody away, or an opinion. Somebody asked for an opinion does not read who applied. Nothing is stored.
+         */
+        get: operations["get_api_v1_routes_routeid_paper"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -30135,6 +30195,48 @@ export interface components {
             /** @description True to let anyone read the menu; false to close the page. */
             menu_page_enabled: boolean;
         };
+        CertificatePaper: {
+            printed: boolean;
+            signed: boolean;
+            /**
+             * @description Why it isn't signed yet: a printing problem, not at the office, or another reason.
+             * @enum {string|null}
+             */
+            reason: "printing" | "away" | "other" | null;
+            /** @description The reason in their own words. */
+            note: string | null;
+            /** @description When somebody last said so (UTC); null when nobody has. */
+            at: string | null;
+            by: string | null;
+        };
+        CertificatePaperRequest: {
+            printed: boolean;
+            /** @description Only with `printed`. */
+            signed: boolean;
+            /**
+             * @description Required until it is signed.
+             * @enum {string}
+             */
+            reason?: "printing" | "away" | "other";
+            /** @description Required with `other`. */
+            note?: string;
+        };
+        CertificatePaperResponse: {
+            data: components["schemas"]["CertificatePaper"];
+        };
+        CertificatePaperState: {
+            printed: boolean;
+            signed: boolean;
+            /** @enum {string|null} */
+            reason: "printing" | "away" | "other" | null;
+            note: string | null;
+        };
+        CertificatePreviewRequest: {
+            /** @description What the decider typed for the stage so far, by key. */
+            values?: {
+                [key: string]: string;
+            };
+        };
         Chat: {
             id: number;
             /** @enum {string} */
@@ -36703,6 +36805,8 @@ export interface components {
                 emailed: boolean;
                 approved: components["schemas"]["GuidedDecisionEmail"];
                 refused: components["schemas"]["GuidedDecisionEmail"];
+                /** @description Whether approving makes a certificate that can be shown first (POST .../certificate/preview). */
+                preview: boolean;
             };
         };
         GuidedReviewItem: {
@@ -36759,6 +36863,8 @@ export interface components {
                 settled: number;
                 readers: number;
             } | null;
+            /** @description With `certificate`. */
+            paper: components["schemas"]["CertificatePaperState"];
         };
         GuidedReviewListResponse: {
             data: components["schemas"]["GuidedReviewItem"][];
@@ -45944,6 +46050,8 @@ export interface components {
                 /** @enum {string} */
                 state: "done" | "now" | "next" | "skipped";
             }[];
+            /** @description With `certificate`. */
+            paper: components["schemas"]["CertificatePaperState"];
         };
         ReviewProgressResponse: {
             data: {
@@ -46123,6 +46231,7 @@ export interface components {
                     by: string | null;
                     place: string;
                 } | null;
+                paper: components["schemas"]["CertificatePaper"];
                 emailed: boolean;
                 email: {
                     language: string;
@@ -167425,6 +167534,211 @@ export interface operations {
             };
         };
     };
+    post_api_v1_routes_routeid_certificate_paper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificatePaperRequest"];
+            };
+        };
+        responses: {
+            /** @description What stands now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificatePaperResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not theirs to sign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The applicant was already told that it is ready */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the three answers, or no reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_certificate_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificatePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, not theirs to decide, or no certificate comes of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The render service refused it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The document render limit has been reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description PDFs are turned off, or the render service is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_routes_routeid_decide: {
         parameters: {
             query?: never;
@@ -168290,6 +168604,103 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_paper: {
+        parameters: {
+            query?: {
+                /** @description The language of the paper; `en` when left out. */
+                lang?: "en" | "ar";
+            };
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or it does not wait for the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The render service refused it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The document render limit has been reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description PDFs are turned off, or the render service is unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

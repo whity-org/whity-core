@@ -15,6 +15,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { saidBy } from './asking';
 import type { ContentLanguage } from '@whity/ui/localized-text';
+import { CertificatePreview } from './papers';
 import type { GuidedRoute } from './model';
 import { Buttons, EmailCard, Fact, Quoted, Told } from './parts';
 import { inputsHere } from './passing-on';
@@ -74,7 +75,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
   const inputs = inputsHere(route);
   const missing = missingInput(inputs, values);
   if (decision.data === null) return decision.error ? <EasyFailed onRetry={() => void decision.refetch()} /> : <EasyLoading />;
-  const { certificate, passed_on_by: coordinator, return_to: returnTo, emailed, approved, refused } = decision.data;
+  const { certificate, passed_on_by: coordinator, return_to: returnTo, emailed, approved, refused, preview } = decision.data;
   const both = coordinator === null || coordinator === applicant
     ? t('easyReview.told', 'Told: {who}', { who: applicant })
     : t('easyReview.decide.toldBoth', 'Told: {who} and {other}', { who: applicant, other: coordinator });
@@ -116,6 +117,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
     return (
       <EasyPage wide title={t('easyReview.approve.title', 'Approve this application?')}>
         <StepValues inputs={inputs} values={values} missing={tried ? missing : null} onChange={(key, value) => setValues((now) => ({ ...now, [key]: value }))} />
+        {preview && <CertificatePreview key={JSON.stringify(values)} routeId={route.id} values={valuesBody(inputs, values).values ?? {}} />}
         {!certificate && emailed && approved !== null && <DecisionEmail to={applicant} email={approved} />}
         <ul className="grid gap-3">
           {certificate ? (

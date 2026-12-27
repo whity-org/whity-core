@@ -796,6 +796,11 @@ final class SettingsRegistry
     // person and the administrators are told once. 0 turns it off.
     public const DOCUMENTS_ANSWER_DAYS = 'documents.answer_days';
 
+    // WHIT-2156. The small "whity.dev" at the foot of everything printed: `auto`
+    // shows it unless the workspace's plan removes "Built on Whity" (BM.6), and
+    // `on` or `off` say it whatever the plan.
+    public const DOCUMENTS_WHITY_CREDIT = 'documents.whity_credit';
+
     // WHIT-1812 (design section 53 §8). What people here start with until they
     // choose: `full`, `easy`, or `roles:` and the role ids that start with easy
     // mode; and whether they are asked after they sign in. Full and not asked,
@@ -1593,6 +1598,7 @@ final class SettingsRegistry
      */
     private const ENUM_OPTIONS = [
         self::WORKSPACES_SELF_DELETE => ['auto', 'on', 'off'],
+        self::DOCUMENTS_WHITY_CREDIT => ['auto', 'on', 'off'],
         self::ACCOUNTING_CUSTOMER_PRICES => ['plus_tax', 'include_tax'],
         self::LOYALTY_REDEEM_CHECK => ['name', 'off'],
         self::SIGNUP_MODE => ['off', 'approval', 'open'],
@@ -1852,6 +1858,7 @@ final class SettingsRegistry
         self::LISTS_START_ORDER => 'newest',
         self::DOCUMENTS_WAITING_EMAIL => 'false',
         self::DOCUMENTS_ANSWER_DAYS => '3',
+        self::DOCUMENTS_WHITY_CREDIT => 'auto',
         self::EASY_MODE_START => 'full',
         self::EASY_MODE_ASK => 'false',
         self::DOCUMENTS_QR_PUBLIC_SIGNER_NAMES => 'false',
@@ -2443,7 +2450,7 @@ final class SettingsRegistry
             self::DOCUMENTS_ROUTING_APPROVAL_QUORUM => self::validateRoutingApprovalQuorum($value),
             self::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS => self::validateRoutingNotificationChannels($value),
             self::DOCUMENTS_QR_ENABLED => self::validateBoolean($value, self::DOCUMENTS_QR_ENABLED),
-            self::DOCUMENTS_QR_PUBLIC_DETAIL, self::LISTS_START_ORDER => self::validateEnum($key, $value),
+            self::DOCUMENTS_QR_PUBLIC_DETAIL, self::LISTS_START_ORDER, self::DOCUMENTS_WHITY_CREDIT => self::validateEnum($key, $value),
             self::FORMS_SHOW_REVIEWER_NAMES => self::validateBoolean($value, self::FORMS_SHOW_REVIEWER_NAMES),
             self::FORMS_GUIDED_MODE => self::validateBoolean($value, self::FORMS_GUIDED_MODE),
             self::DOCUMENTS_WAITING_EMAIL => self::validateBoolean($value, self::DOCUMENTS_WAITING_EMAIL),

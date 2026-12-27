@@ -8,7 +8,9 @@ use Whity\Core\Document\RouteTemplate\GuidedDecision;
 use Whity\Core\Document\RouteTemplate\GuidedReviewEmail;
 use Whity\Core\Document\RouteTemplate\GuidedReviewList;
 use Whity\Core\Document\RouteTemplate\GuidedSendBack;
+use Whity\Core\Document\RouteTemplate\ReviewPapers;
 use Whity\Core\Document\RouteTemplate\ReviewSettled;
+use Whity\Core\Document\RouteTemplate\RouteCertificateRepository;
 use Whity\Core\Document\RouteTemplate\RouteCertificates;
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
@@ -30,6 +32,9 @@ use Whity\Http\JsonBody;
  *   GET /api/v1/routes/{routeId}/decide     what approving and refusing send (WHIT-1866)
  *   GET /api/v1/routes/{routeId}/certificate   the certificate somebody signs by hand
  *   POST /api/v1/routes/{routeId}/certificate  it is signed: tell the applicant where to collect it
+ *   POST /api/v1/routes/{routeId}/certificate/paper    whether it is printed and signed, or why not yet (WHIT-2156)
+ *   POST /api/v1/routes/{routeId}/certificate/preview  the certificate as approving now would make it, as a PDF
+ *   GET /api/v1/routes/{routeId}/paper      the application and the caller's questions, to review with a pen, as a PDF
  *
  * Session-gated: a person reads only what they hold, or hold for somebody away.
  * Empty until an admin turns the pages on for a route template.
@@ -45,6 +50,8 @@ final class GuidedReviewsApiHandler
         private readonly RouteCertificates $certificates,
         private readonly ?ReviewSettled $settled = null,
         private readonly ?RouteRecipientRepository $recipients = null,
+        private readonly ?ReviewPapers $papers = null,
+        private readonly ?PdfResponse $pdf = null,
     ) {
     }
 
@@ -135,9 +142,84 @@ final class GuidedReviewsApiHandler
         if ($caller === null) {
             return Response::error('Authentication required', 401);
         }
-        $preview = $this->decision->preview($this->router, $caller[0], $caller[1], (int) ($params['routeId'] ?? 0));
+        $routeId = (int) ($params['routeId'] ?? 0);
+        $preview = $this->decision->preview($this->router, $caller[0], $caller[1], $routeId);
+        $route = $preview === null ? null : $this->email->route($caller[0], $routeId);
 
-        return $preview === null ? Response::error('Route not found', 404) : Response::json(['data' => $preview]);
+        return $preview === null || $route === null ? Response::error('Route not found', 404) : Response::json(['data' => $preview + [
+            'preview' => $this->papers?->hasCertificate($caller[0], $routeId, (int) $route['subject_id']) ?? false,
+        ]]);
+    }
+
+    /**
+     * For whoever decides on it, before they do. Nothing is issued, numbered or
+     * kept, and the page says that it is only a preview.
+     *
+     * @param array<string, string> $params
+     */
+    public function certificatePreview(Request $request, array $params): Response
+    {
+        $caller = self::caller($request);
+        if ($caller === null) {
+            return Response::error('Authentication required', 401);
+        }
+        $values = JsonBody::parsed($request)['values'] ?? [];
+        $payload = $this->papers?->certificate($caller[0], $caller[1], (int) ($params['routeId'] ?? 0), is_array($values) ? $values : []);
+
+        return $payload === null || $this->pdf === null ? Response::error('Route not found', 404) : $this->pdf->of($caller[0], $payload, 'certificate-preview.pdf');
+    }
+
+    /**
+     * For whoever it waits for: a stage of it, themselves or for somebody away,
+     * or an opinion. A 404 for everybody else.
+     *
+     * @param array<string, string> $params
+     */
+    public function onPaper(Request $request, array $params): Response
+    {
+        $caller = self::caller($request);
+        if ($caller === null) {
+            return Response::error('Authentication required', 401);
+        }
+        parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
+        $lang = ($query['lang'] ?? $_GET['lang'] ?? null) === 'ar' ? 'ar' : 'en';
+        $payload = $this->papers?->review($this->router, $caller[0], $caller[1], (int) ($params['routeId'] ?? 0), $lang);
+
+        return $payload === null || $this->pdf === null ? Response::error('Route not found', 404) : $this->pdf->of($caller[0], $payload, 'review.pdf');
+    }
+
+    /**
+     * Printed and signed, printed only, or neither. Not signed needs a reason.
+     *
+     * @param array<string, string> $params
+     */
+    public function certificatePaper(Request $request, array $params): Response
+    {
+        $caller = self::caller($request);
+        if ($caller === null) {
+            return Response::error('Authentication required', 401);
+        }
+        $body = JsonBody::parsed($request);
+        $printed = $body['printed'] ?? null;
+        $signed = $body['signed'] ?? null;
+        if (!is_bool($printed) || !is_bool($signed) || ($signed && !$printed)) {
+            return Response::error("Say whether it is 'printed' and 'signed'. Only a printed certificate can be signed.", 422);
+        }
+        $reason = $signed ? null : ($body['reason'] ?? null);
+        $note = $signed || !is_string($body['note'] ?? null) ? '' : trim($body['note']);
+        if (!$signed && !in_array($reason, RouteCertificateRepository::REASONS, true)) {
+            return Response::error("Choose why it isn't signed yet: " . implode(', ', RouteCertificateRepository::REASONS) . '.', 422);
+        }
+        if (mb_strlen($note) > RouteCertificates::MAX_NOTE || ($reason === RouteCertificateRepository::OTHER && $note === '')) {
+            return Response::error('Write why it is not signed yet, in ' . RouteCertificates::MAX_NOTE . ' characters or fewer.', 422);
+        }
+        $paper = $this->certificates->answerPaper($caller[0], $caller[1], (int) ($params['routeId'] ?? 0), $printed, $signed, $reason, $note === '' ? null : $note);
+
+        return match ($paper) {
+            null => Response::error('Route not found', 404),
+            false => Response::error('The applicant was already told that it is ready.', 409),
+            default => Response::json(['data' => $paper]),
+        };
     }
 
     /** @param array<string, string> $params */

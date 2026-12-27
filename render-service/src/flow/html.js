@@ -652,6 +652,7 @@ function buildFlowHtml(doc) {
     direction: doc.direction,
     labels: doc.labels,
     title: doc.title,
+    credit: doc.credit || '',
     header: withQr(doc.header, 'header'),
     footer: withQr(doc.footer, 'footer'),
     frontMatter: doc.frontMatter,

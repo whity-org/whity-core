@@ -12556,11 +12556,38 @@ final class CoreApiSchemas
                 'emailed' => self::bool() + ['description' => 'False when the workspace or the applicant has these emails off; they still find it in the app.'],
                 'approved' => SchemaBuilder::ref('GuidedDecisionEmail') + ['nullable' => true],
                 'refused' => SchemaBuilder::ref('GuidedDecisionEmail') + ['nullable' => true],
-            ], ['certificate', 'passed_on_by', 'return_to', 'emailed', 'approved', 'refused'])),
+                'preview' => self::bool() + ['description' => 'Whether approving makes a certificate that can be shown first (POST .../certificate/preview).'],
+            ], ['certificate', 'passed_on_by', 'return_to', 'emailed', 'approved', 'refused', 'preview'])),
+            // WHIT-2156: whether the certificate is printed and signed, and why not yet.
+            'CertificatePaper' => self::object([
+                'printed' => self::bool(),
+                'signed' => self::bool(),
+                'reason' => self::str(true) + ['enum' => ['printing', 'away', 'other', null], 'description' => 'Why it isn\'t signed yet: a printing problem, not at the office, or another reason.'],
+                'note' => self::str(true) + ['description' => 'The reason in their own words.'],
+                'at' => self::str(true) + ['description' => 'When somebody last said so (UTC); null when nobody has.'],
+                'by' => self::str(true),
+            ], ['printed', 'signed', 'reason', 'note', 'at', 'by']),
+            'CertificatePaperResponse' => self::dataEnvelope(SchemaBuilder::ref('CertificatePaper')),
+            'CertificatePaperRequest' => self::object([
+                'printed' => self::bool(),
+                'signed' => self::bool() + ['description' => 'Only with `printed`.'],
+                'reason' => ['type' => 'string', 'enum' => ['printing', 'away', 'other'], 'description' => 'Required until it is signed.'],
+                'note' => ['type' => 'string', 'maxLength' => 300, 'description' => 'Required with `other`.'],
+            ], ['printed', 'signed']),
+            'CertificatePreviewRequest' => self::object([
+                'values' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'What the decider typed for the stage so far, by key.'],
+            ], []),
+            'CertificatePaperState' => self::object([
+                'printed' => self::bool(),
+                'signed' => self::bool(),
+                'reason' => self::str(true) + ['enum' => ['printing', 'away', 'other', null]],
+                'note' => self::str(true),
+            ], ['printed', 'signed', 'reason', 'note']),
             'RouteCertificateResponse' => self::dataEnvelope(self::object([
                 'document' => ['type' => 'string', 'enum' => ['ready', 'waiting', 'failed', 'none'], 'description' => 'The document to print and sign.'],
                 'place' => self::str() + ['description' => 'Where the last one from the same design was collected; empty for the first.'],
                 'told' => self::object(['at' => self::str(), 'by' => self::str(true), 'place' => self::str()], ['at', 'by', 'place']) + ['nullable' => true],
+                'paper' => SchemaBuilder::ref('CertificatePaper'),
                 'emailed' => self::bool(),
                 'email' => self::object([
                     'language' => self::str(),
@@ -12571,7 +12598,7 @@ final class CoreApiSchemas
                     'after' => self::str(),
                     'button' => self::str(),
                 ], ['language', 'subject', 'heading', 'before', 'title', 'after', 'button']) + ['nullable' => true],
-            ], ['document', 'place', 'told', 'emailed', 'email'])),
+            ], ['document', 'place', 'told', 'paper', 'emailed', 'email'])),
             'RouteCertificateReadyRequest' => self::object([
                 'place' => self::str() + ['description' => 'Where it can be collected, in the words the applicant reads.'],
                 'seen' => self::int() + ['description' => 'The route\'s `state` when it was read. Refused (409) if it was changed since.'],
@@ -12649,7 +12676,8 @@ final class CoreApiSchemas
                     'notes' => self::int(),
                 ], ['people', 'sections', 'notes']) + ['nullable' => true, 'description' => 'What the reviewers said, with `opinions`.'],
                 'settled' => self::object(['notes' => self::int(), 'settled' => self::int(), 'readers' => self::int()], ['notes', 'settled', 'readers']) + ['nullable' => true, 'description' => 'The notes it had and how many need nothing more, with `decide`.'],
-            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'since', 'state', 'from', 'due_at', 'opinions', 'on_behalf_of', 'can_ask', 'message', 'answers', 'settled']),
+                'paper' => SchemaBuilder::ref('CertificatePaperState') + ['nullable' => true, 'description' => 'With `certificate`.'],
+            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'since', 'state', 'from', 'due_at', 'opinions', 'on_behalf_of', 'can_ask', 'message', 'answers', 'settled', 'paper']),
             // WHIT-2156: every application that reached somebody at a review stage.
             'ReviewProgressResponse' => self::dataEnvelope(self::object([
                 'applications' => ['type' => 'array', 'items' => SchemaBuilder::ref('ReviewProgressItem')],
@@ -12686,7 +12714,8 @@ final class CoreApiSchemas
                     'part' => ['type' => 'string', 'enum' => ['sent', 'review', 'opinions', 'decision', 'certificate']],
                     'state' => ['type' => 'string', 'enum' => ['done', 'now', 'next', 'skipped']],
                 ], ['part', 'state'])],
-            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'with', 'people', 'more', 'since', 'due_at', 'late', 'outcome', 'decider', 'undecided', 'sent_notes', 'progress']),
+                'paper' => SchemaBuilder::ref('CertificatePaperState') + ['nullable' => true, 'description' => 'With `certificate`.'],
+            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'with', 'people', 'more', 'since', 'due_at', 'late', 'outcome', 'decider', 'undecided', 'sent_notes', 'progress', 'paper']),
             // WHIT-2156: how many notes an application has, and what became of each.
             'ReviewSettledResponse' => self::dataEnvelope(self::object([
                 'notes' => self::int(),
@@ -22250,6 +22279,62 @@ final class CoreApiSchemas
                         404 => self::errorResponse('Not found, or not theirs to sign'),
                         409 => self::errorResponse('Somebody already told the applicant, or it was changed since it was read'),
                         422 => self::errorResponse('No place, or it is too long'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/routes/{routeId:\d+}/certificate/paper',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Say whether the certificate is printed and signed, or why not yet',
+                    'description' => 'For whoever may tell the applicant that it is ready, as often as it changes until then.',
+                    'tags' => ['documents'],
+                    'request' => 'CertificatePaperRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('What stands now', 'CertificatePaperResponse'),
+                        404 => self::errorResponse('Not found, or not theirs to sign'),
+                        409 => self::errorResponse('The applicant was already told that it is ready'),
+                        422 => self::errorResponse('Not one of the three answers, or no reason'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/routes/{routeId:\d+}/certificate/preview',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The certificate as approving now would make it',
+                    'description' => 'For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.',
+                    'tags' => ['documents'],
+                    'request' => 'CertificatePreviewRequest',
+                    'responses' => [
+                        200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        404 => self::errorResponse('Not found, not theirs to decide, or no certificate comes of it'),
+                        422 => self::errorResponse('The render service refused it'),
+                        429 => self::errorResponse('The document render limit has been reached'),
+                        503 => self::errorResponse('PDFs are turned off, or the render service is unavailable'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/routes/{routeId:\d+}/paper',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'An application and the questions of the caller\'s own stage, to review with a pen',
+                    'description' => 'For whoever it waits for: a stage of it, themselves or for somebody away, or an opinion. Somebody asked for an opinion does not read who applied. Nothing is stored.',
+                    'tags' => ['documents'],
+                    'parameters' => [['name' => 'lang', 'in' => 'query', 'required' => false, 'description' => 'The language of the paper; `en` when left out.', 'schema' => ['type' => 'string', 'enum' => ['en', 'ar']]]],
+                    'responses' => [
+                        200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        404 => self::errorResponse('Not found, or it does not wait for the caller'),
+                        422 => self::errorResponse('The render service refused it'),
+                        429 => self::errorResponse('The document render limit has been reached'),
+                        503 => self::errorResponse('PDFs are turned off, or the render service is unavailable'),
                     ] + self::authErrors(),
                 ],
             ],

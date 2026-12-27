@@ -47,12 +47,14 @@ const approved = (over: Record<string, unknown> = {}) => route({ my_item: null, 
 const form = { headline: 'Orbit study', fields: [{ field_key: 'a', label: { en: 'Title' }, field_type: 'text', options: [], multi_valued: false, position: 1, help_text: null, is_required: false }], sections: [], hidden: [], files: [], data: { a: 'Orbit study' } } as unknown as GuidedForm;
 const view = (one: GuidedRoute) => ({ subject: { id: 14, title: 'Ethics form', author_profile_id: 10, form }, routes: [one], people: { '10': 'Huda Saleh', '11': 'Rana Coordinator', '12': 'Lina Head' } }) as GuidedView & { subject: { form: GuidedForm } };
 const element = (one: GuidedRoute = route(), onChanged = jest.fn(), version = 0) => <GuidedReview view={view(one)} route={one} viewerId={HEAD} version={version} onChanged={onChanged} />;
+const choose = (name: string) => userEvent.setup().click(screen.getByRole('radio', { name }));
 const press = (name: string) => userEvent.setup().click(screen.getByRole('button', { name }));
 
 const email = (heading: string) => ({ language: 'en', subject: `${heading}: Ethics form`, heading, lines: ['Hello Huda Saleh, the centre decided.'], rows: [{ label: 'Decision', value: 'The decision itself' }], button: 'See what you sent', footnote: null });
 const decision = { certificate: true, passed_on_by: 'Rana Coordinator', return_to: 'Rana Coordinator', emailed: true, approved: null as unknown, refused: email('Not approved') };
 const ready = { language: 'en', subject: 'Your certificate is ready: Orbit study', heading: 'Your certificate is ready', before: 'Hello, ', title: 'Orbit study', after: ' is approved.', button: 'See what you sent' };
-const certificate = { document: 'ready', place: PLACE, told: null, emailed: true, email: ready };
+const unanswered = { printed: false, signed: false, reason: null, note: null, at: null, by: null };
+const certificate = { document: 'ready', place: PLACE, told: null, paper: unanswered, emailed: true, email: ready };
 
 beforeEach(() => {
   mockSearch = '';
@@ -60,6 +62,10 @@ beforeEach(() => {
   for (const key of Object.keys(answers)) delete answers[key];
   answers['/decide'] = () => json({ data: decision });
   answers['/certificate'] = (init) => json({ data: init?.method === 'POST' ? { emailed: true } : certificate });
+  answers['/certificate/paper'] = (init) => {
+    const said = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    return json({ data: { printed: said.printed, signed: said.signed, reason: said.reason ?? null, note: said.note ?? null, at: '2026-12-21 09:00:00', by: 'Amal Najjar' } });
+  };
   answers['/actions'] = () => json({ data: {} });
   answers['/me/reviews'] = () => json({ data: [] });
   mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -113,6 +119,25 @@ describe('the decision', () => {
     await press('Yes, approve');
     await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
     expect(posted('/actions')).toEqual([{ action: 'acknowledged', verdict: 'approved', values: { meeting: '12', conditions: '' }, seen: 4 }]);
+  });
+
+  it('shows the certificate before it is issued, with what was typed', async () => {
+    answers['/decide'] = () => json({ data: { ...decision, preview: true } });
+    answers['/certificate/preview'] = () => json({}, 503);
+    const inputs = [{ key: 'conditions', label: 'Conditions', label_ar: null, type: 'text', required: true, max_length: 200 }];
+    const one = route();
+    one.steps[1] = { ...one.steps[1], inputs } as never;
+    const other = { close: jest.fn(), location: { href: '' } };
+    const opened = jest.spyOn(window, 'open').mockReturnValue(other as never);
+    mockSearch = 'at=approve';
+    render(element(one));
+    await userEvent.setup().type(await screen.findByLabelText('Conditions'), 'Report in June');
+    await press('See the certificate first');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The certificate did not open. Try again.');
+    expect(posted('/certificate/preview')).toEqual([{ values: { conditions: 'Report in June' } }]);
+    expect(other.close).toHaveBeenCalled();
+    expect(posted('/actions')).toEqual([]);
+    opened.mockRestore();
   });
 
   it('has on top how many notes there were and what became of them', async () => {
@@ -198,18 +223,59 @@ describe('the decision', () => {
 });
 
 describe('the certificate', () => {
-  /** Tries without signing, then ticks the box. */
+  /** Opened in a later visit: it asks at once, and only an answer closes it. */
   async function toTell(onChanged = jest.fn()) {
     mockSearch = 'at=paper';
     const shown = render(element(approved(), onChanged));
-    await screen.findByRole('heading', { level: 1, name: 'Print the certificate and sign it' });
-    await press('Tell Huda Saleh it is ready');
-    expect(screen.getByRole('alert')).toHaveTextContent('Print it, sign it, then tick the box.');
+    await screen.findByRole('alertdialog', { name: 'Is the certificate printed and signed?' });
+    await userEvent.setup().keyboard('{Escape}');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    await press('Save');
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose one first.');
+    await choose('Yes, printed and signed');
+    await press('Save');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.getByText('The certificate is printed and signed.')).toBeInTheDocument();
+    expect(screen.getByText(/^Amal Najjar, /)).toBeInTheDocument();
+    expect(posted('/certificate/paper')).toEqual([{ printed: true, signed: true }]);
     expect(posted('/certificate')).toEqual([]);
-    await userEvent.setup().click(screen.getByRole('checkbox', { name: '2. I signed the printed certificate by hand' }));
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(mockRouter.push).not.toHaveBeenCalled();
     return shown;
   }
+
+  it('goes back to the list when it waits, with why', async () => {
+    mockSearch = 'at=paper';
+    render(element(approved()));
+    await screen.findByRole('alertdialog');
+    await choose('Not printed yet');
+    await press('Save');
+    expect(screen.getByRole('alert')).toHaveTextContent('Choose why first.');
+    for (const why of ['A printing problem', 'I’m not at the office now', 'Another reason']) expect(screen.getByRole('radio', { name: why })).toBeInTheDocument();
+    await choose('Another reason');
+    await press('Save');
+    expect(screen.getByRole('alert')).toHaveTextContent('Write the reason first.');
+    await userEvent.setup().type(screen.getByLabelText('What is the reason?'), 'The stamp is missing.');
+    await press('Save');
+    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith('/admin/reviews'));
+    expect(posted('/certificate/paper')).toEqual([{ printed: false, signed: false, reason: 'other', note: 'The stamp is missing.' }]);
+  });
+
+  it('asks before they leave or tell the applicant, and not when it was answered', async () => {
+    const said = { printed: true, signed: false, reason: 'away', note: null, at: '2026-12-20 09:00:00', by: 'Amal Najjar' };
+    answers['/certificate'] = () => json({ data: { ...certificate, paper: said } });
+    mockSearch = 'at=paper';
+    render(element(approved()));
+    expect(await screen.findByText('Printed, not signed yet: not at the office')).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await press('Do this later');
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Printed, not signed yet' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'I’m not at the office now' })).toBeChecked();
+    await choose('Yes, printed and signed');
+    await press('Save');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('link', { name: 'Do this later' })).toHaveAttribute('href', '/admin/reviews');
+  });
 
   it('is printed, signed and told about on one page', async () => {
     await toTell();
@@ -242,12 +308,12 @@ describe('the certificate', () => {
   it('is asked for again after a reload, and says when it is still being made or failed', async () => {
     mockSearch = 'at=tell';
     const { unmount } = render(element(approved()));
-    expect(await screen.findByRole('checkbox')).not.toBeChecked();
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
     unmount();
     answers['/certificate'] = () => json({ data: { ...certificate, document: 'waiting' } });
     const again = render(element(approved()));
     expect(await screen.findByRole('heading', { level: 1, name: 'The certificate is being made' })).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     again.unmount();
     answers['/certificate'] = () => json({ data: { ...certificate, document: 'failed' } });
     render(element(approved()));
@@ -257,12 +323,12 @@ describe('the certificate', () => {
 
   it('is the first page for whoever signs, and nobody else’s', async () => {
     const { unmount } = render(element(approved()));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Print the certificate and sign it' })).toBeInTheDocument();
+    expect(await screen.findByText('Print the certificate and sign it')).toBeInTheDocument();
     unmount();
     mockSearch = 'at=paper';
     render(element(approved({ can_tell: false })));
     expect(await screen.findByText('Approved. The applicant is told when the signed certificate is ready.')).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
   it('opens where the easy pages are off, from a line on the ordinary page', () => {

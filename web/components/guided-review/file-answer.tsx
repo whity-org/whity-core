@@ -21,14 +21,14 @@ const SHOWN = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'imag
 /** As tall as a thumb needs, and a long file name wraps. */
 const BUTTON = 'h-auto min-h-12 max-w-full px-5 py-2.5 text-sm break-all whitespace-normal';
 
-export function FileAnswer({ address, file }: { address: string; file: GuidedFile }) {
-  const t = useTranslation('documents');
+/**
+ * A copy of what the server sends as a download, for the browser to show: `url`
+ * inside this page, or a window of its own, always there when `beside`.
+ */
+export function useOpenedCopy(read: () => Promise<Response>, type: string, beside = false) {
   const [url, setUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
-  const name = file.filename ?? t('subject.attachedFile', 'attached file');
-  const type = file.content_type ?? '';
-  const shows = SHOWN.includes(type);
 
   useEffect(() => () => {
     if (url !== null) URL.revokeObjectURL(url);
@@ -36,25 +36,36 @@ export function FileAnswer({ address, file }: { address: string; file: GuidedFil
 
   async function open() {
     // Opened by the press itself, or the browser would stop it as a pop-up.
-    const beside = type === 'application/pdf' && !readsPdfHere() ? window.open('', '_blank') : null;
+    const other = beside || (type === 'application/pdf' && !readsPdfHere()) ? window.open('', '_blank') : null;
     setBusy(true);
     setFailed(false);
     try {
-      const response = await apiFetch(address);
+      const response = await read();
       if (!response.ok) throw new Error('file');
       const copy = URL.createObjectURL(new Blob([await response.arrayBuffer()], { type }));
-      if (beside !== null) {
-        beside.location.href = copy;
+      if (other !== null) {
+        other.location.href = copy;
         // Long enough for the other window to have read it.
         window.setTimeout(() => URL.revokeObjectURL(copy), 60_000);
       } else setUrl(copy);
     } catch {
-      beside?.close();
+      other?.close();
       setFailed(true);
     } finally {
       setBusy(false);
     }
   }
+
+  return { url, busy, failed, open, close: () => setUrl(null) };
+}
+
+export function FileAnswer({ address, file }: { address: string; file: GuidedFile }) {
+  const t = useTranslation('documents');
+  const name = file.filename ?? t('subject.attachedFile', 'attached file');
+  const type = file.content_type ?? '';
+  const shows = SHOWN.includes(type);
+
+  const { url, busy, failed, open, close } = useOpenedCopy(() => apiFetch(address), type);
 
   const download = (
     <Button asChild variant="outline" className={BUTTON}>
@@ -72,7 +83,7 @@ export function FileAnswer({ address, file }: { address: string; file: GuidedFil
           <bdi className="min-w-0 font-semibold break-all">{name}</bdi>
           <span className="flex flex-wrap gap-3">
             {download}
-            <Button variant="outline" className={BUTTON} onClick={() => setUrl(null)}>
+            <Button variant="outline" className={BUTTON} onClick={close}>
               <Icon name="close" size={24} />
               {t('easyReview.file.close', 'Close')}
             </Button>

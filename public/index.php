@@ -4295,7 +4295,9 @@ $flowDocumentRenderer = new \Whity\Core\Document\Render\FlowDocumentRenderer(
         (string) ($_ENV['RENDER_SERVICE_URL'] ?? 'http://render:8130'),
         (string) ($_ENV['RENDER_SHARED_SECRET'] ?? ''),
         (int) ($_ENV['RENDER_TIMEOUT_SECONDS'] ?? 30)
-    )
+    ),
+    // Whether the plan removes Whity's name from papers. Stateless; the shared one is made below.
+    new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($db->getPdo()))
 );
 
 $documentRepository = new \Whity\Core\Document\DocumentRepository($db->getPdo());
@@ -5608,9 +5610,10 @@ $router->register('GET', '/api/form-submissions/{id:\d+}', [$formSubmissionsHand
 $router->register('GET', '/api/form-submissions/{id:\d+}/files/{fileId:\d+}', [$formSubmissionsHandler, 'fileContent'], null, null, CorePermissions::FORMS_READ);
 // Design 3.4 (P1): a response in the automatic printout layout, and the
 // Form printouts tab's live preview of unsaved theme options.
+$formPrintoutService = new \Whity\Core\Form\Print\FormPrintoutService($db->getPdo(), $sourceDocumentPrinter, $entitlementService, $settingsService, $frontendUrls->link(\Whity\Core\Http\FrontendUrls::FORM_RESPONSE));
 $formPrintoutsHandler = new \Whity\Api\FormPrintoutsApiHandler(
     $db->getPdo(),
-    new \Whity\Core\Form\Print\FormPrintoutService($db->getPdo(), $sourceDocumentPrinter, $entitlementService, $settingsService, $frontendUrls->link(\Whity\Core\Http\FrontendUrls::FORM_RESPONSE)),
+    $formPrintoutService,
     $flowDocumentRenderer,
     $documentRenderMeters,
     // #2243: the theme preview prints a real response, so it needs forms:read too.
@@ -5816,7 +5819,17 @@ $guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler(new \Whity\Core\D
     $routeOpinionRepository,
     $routeEventRepository,
     new \Whity\Core\Document\Routing\RouteSubjectVersionRepository($db->getPdo()),
-), $routeRecipientRepository);
+), $routeRecipientRepository, new \Whity\Core\Document\RouteTemplate\ReviewPapers(
+    $db->getPdo(),
+    $guidedReviewEmail,
+    $routeStepRepository,
+    $routeRecipientRepository,
+    $routeOpinionRepository,
+    $routeSubjectRegistry,
+    $formSubmissionRepository,
+    $formFieldRepository,
+    $formPrintoutService,
+), new \Whity\Api\PdfResponse($flowDocumentRenderer, $documentRenderMeters));
 $router->register('GET',  '/api/me/reviews',                                    [$guidedReviewsHandler, 'mine'], null);
 $router->register('GET',  '/api/me/reviews/all',                                [$guidedReviewsHandler, 'all'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/settled',                  [$guidedReviewsHandler, 'settled'], null);
@@ -5825,6 +5838,10 @@ $router->register('GET',  '/api/routes/{routeId:\d+}/send-back',                
 $router->register('GET',  '/api/routes/{routeId:\d+}/decide',                   [$guidedReviewsHandler, 'decide'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/certificate',              [$guidedReviewsHandler, 'certificate'], null);
 $router->register('POST', '/api/routes/{routeId:\d+}/certificate',              [$guidedReviewsHandler, 'certificateReady'], null);
+// WHIT-2156: whether it is printed and signed, the certificate before it is issued, and a review on paper.
+$router->register('POST', '/api/routes/{routeId:\d+}/certificate/paper',        [$guidedReviewsHandler, 'certificatePaper'], null);
+$router->register('POST', '/api/routes/{routeId:\d+}/certificate/preview',      [$guidedReviewsHandler, 'certificatePreview'], null);
+$router->register('GET',  '/api/routes/{routeId:\d+}/paper',                    [$guidedReviewsHandler, 'onPaper'], null);
 // WHIT-1863: whom to ask for an opinion, the email they get, and an invited person's reminder.
 $guidedAskingHandler = new \Whity\Api\GuidedAskingApiHandler(new \Whity\Core\Document\RouteTemplate\GuidedAsking(
     $db->getPdo(),

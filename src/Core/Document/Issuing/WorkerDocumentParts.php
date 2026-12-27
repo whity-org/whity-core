@@ -133,7 +133,7 @@ final class WorkerDocumentParts
             (string) ($this->env['RENDER_SERVICE_URL'] ?? 'http://render:8130'),
             (string) ($this->env['RENDER_SHARED_SECRET'] ?? ''),
             (int) ($this->env['RENDER_TIMEOUT_SECONDS'] ?? 30),
-        ));
+        ), new EntitlementService(new TenantEntitlementRepository($this->pdo)));
     }
 
     public function qr(): DocumentQrService

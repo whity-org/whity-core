@@ -141,6 +141,19 @@ export interface ReviewWords {
   icon: IconName;
 }
 
+type Paper = components['schemas']['CertificatePaperState'];
+
+/** Where an approved application's certificate stands on paper, and why it isn't signed yet (WHIT-2156). */
+export function usePaperWords(): (paper: Paper) => string {
+  const t = useTranslation('documents');
+  return ({ printed, signed, reason, note }) => {
+    if (signed) return t('easyReview.stands.signed', 'The certificate is printed and signed.');
+    const state = printed ? t('easyReview.stands.printed', 'Printed, not signed yet') : t('easyReview.stands.neither', 'Not printed yet');
+    const why = reason === 'printing' ? t('easyReview.stands.printing', 'printing problem') : reason === 'away' ? t('easyReview.stands.away', 'not at the office') : (note ?? '');
+    return why === '' ? state : t('easyReview.stands.why', '{state}: {why}', { state, why });
+  };
+}
+
 export function useReviewWords(): (item: GuidedReviewItem) => ReviewWords {
   const t = useTranslation('documents');
   const language = useLanguageCode();
@@ -148,6 +161,7 @@ export function useReviewWords(): (item: GuidedReviewItem) => ReviewWords {
   const counted = useCounted();
   const days = useDays();
   const notes = useNotesCounted();
+  const paperWords = usePaperWords();
   return (item) => {
       const from = item.from ?? t('where.somebody', 'Somebody');
       /** Who sent it on, who read it, and what became of the notes. */
@@ -193,7 +207,7 @@ export function useReviewWords(): (item: GuidedReviewItem) => ReviewWords {
         case 'changed':
           return { title, icon: 'edit', line: t('easyReview.state.changed', 'The changes that were asked for arrived'), button: t('easyReview.open.changes', 'See what changed') };
         case 'certificate':
-          return { title, icon: 'print', line: t('easyReview.state.certificate', 'Approved. Print the certificate and sign it'), button: t('easyReview.open.certificate', 'Go to the certificate') };
+          return { title, icon: 'print', line: item.paper?.signed || item.paper?.reason ? paperWords(item.paper) : t('easyReview.state.certificate', 'Approved. Print the certificate and sign it'), button: t('easyReview.open.certificate', 'Go to the certificate') };
         case 'decide':
           return { title, icon: 'flag', line: decideLine(item), button: t('easyReview.open.open', 'Open it') };
         case 'asked': {

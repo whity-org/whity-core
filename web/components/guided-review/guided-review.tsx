@@ -28,6 +28,7 @@ import { Deciding, isDecisionPage, useDecision, type Decided } from './deciding'
 import { ReviewHead } from './head';
 import { useReviewNotes } from './notes';
 import { ANYTHING_ELSE, letterText, SendBack, SendBackCheck, useLetter } from './sending-back';
+import { OnPaper } from './papers';
 import { Buttons, SentPage } from './parts';
 import { Check, Choose, Final, SentOn, Summary, type Sent } from './passing-on';
 import { useQuestions } from './questions';
@@ -66,7 +67,6 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const [decided, setDecided] = useState<{ what: Decided; who: string | null } | null>(null);
   // Why a decision here did not count: somebody else's came first.
   const [late, setLate] = useState<string | null>(null);
-  const [signed, setSigned] = useState(false);
   const [place, setPlace] = useState<string | null>(null);
   const [told, setTold] = useState(false);
   const { date } = useDateDisplay();
@@ -180,8 +180,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
         key="paper"
         route={route}
         version={version}
-        signed={signed}
-        onSigned={setSigned}
+        fresh={decided?.what === 'approved'}
         applicant={person}
         place={place}
         onPlace={setPlace}
@@ -408,6 +407,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
         <nav aria-label={t('easyReview.more', 'More')} className="flex flex-wrap gap-x-8 border-t border-border pt-2 text-base">
           <EasyLink href={REVIEWS_PATH} label={t('easyReview.toList', 'Back to the list')} />
           <EasyLink href={`${pathname}?${WHOLE_PAGE}`} label={t('easyReview.whole', 'Show everything')} />
+          {mine !== null && <OnPaper routeId={route.id} />}
         </nav>
       </div>
       {bar}

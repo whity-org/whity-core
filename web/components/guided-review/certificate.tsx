@@ -7,9 +7,8 @@
  */
 import { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Button } from '@whity/ui/button';
-import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
@@ -17,10 +16,11 @@ import { useChangedSince } from '@/components/documents/route-where';
 import { EasyButton, EasyCard, EasyFailed, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api, apiFetch } from '@/lib/api/client';
-import { REVIEWS_PATH } from '@/lib/guided-reviews';
+import { REVIEWS_PATH, usePaperWords } from '@/lib/guided-reviews';
 import { printPdf, readsPdfHere } from '@/lib/print-pdf';
 import { saidBy } from './asking';
 import type { GuidedRoute } from './model';
+import { AskAboutPaper, type PaperState } from './paper-state';
 import { Buttons } from './parts';
 
 type Certificate = components['schemas']['RouteCertificateResponse']['data'];
@@ -45,16 +45,15 @@ interface Pages {
 export function Paper({
   route,
   version,
-  signed,
-  onSigned,
+  fresh,
   applicant,
   place,
   onPlace,
   onTold,
   onRefused,
 }: Omit<Pages, 'page'> & {
-  signed: boolean;
-  onSigned: (signed: boolean) => void;
+  /** Approved a moment ago: they print it first. Later, what became of it is asked at once. */
+  fresh: boolean;
   applicant: string;
   /** Null until somebody wrote here. */
   place: string | null;
@@ -65,11 +64,19 @@ export function Paper({
   const t = useTranslation('documents');
   const changedSince = useChangedSince();
   const certificate = useCertificate(route.id, version);
-  const [printed, setPrinted] = useState(false);
+  const router = useRouter();
+  const paperWords = usePaperWords();
+  const { dateTime } = useDateDisplay();
+  const [asking, setAsking] = useState<boolean | null>(null);
+  const [answered, setAnswered] = useState<PaperState | null>(null);
   const [busy, setBusy] = useState<'print' | 'tell' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   if (certificate.data === null) return certificate.error ? <EasyFailed onRetry={() => void certificate.refetch()} /> : <EasyLoading />;
   const { document, emailed } = certificate.data;
+  const paper = answered ?? certificate.data.paper;
+  const { signed } = paper;
+  const asks = asking ?? (!fresh && paper.at === null);
+  const state = paper.at === null ? null : paperWords(paper);
   const address = `/api/v1/routes/${route.id}/final-document`;
   // Where the last one was collected, until they write something else.
   const where = place ?? certificate.data.place;
@@ -78,7 +85,7 @@ export function Paper({
     // Opened by the press itself, or the browser would stop it as a pop-up.
     if (!readsPdfHere()) {
       window.open(address, '_blank');
-      setPrinted(true);
+      setAsking(true);
       return;
     }
     setBusy('print');
@@ -87,7 +94,7 @@ export function Paper({
       const response = await apiFetch(address);
       if (!response.ok) throw new Error('certificate');
       printPdf(new Blob([await response.arrayBuffer()], { type: 'application/pdf' }));
-      setPrinted(true);
+      setAsking(true);
     } catch {
       setProblem(t('easyReview.paper.printFailed', 'The certificate did not open. Try again.'));
     } finally {
@@ -97,7 +104,8 @@ export function Paper({
 
   async function tell() {
     if (!signed) {
-      setProblem(t('easyReview.paper.missing', 'Print it, sign it, then tick the box.'));
+      setProblem(null);
+      setAsking(true);
       return;
     }
     if (where.trim() === '') {
@@ -144,28 +152,27 @@ export function Paper({
           <h2 className="font-semibold">{t('easyReview.paper.first', '1. Print it')}</h2>
           <div className="sm:justify-self-start">
             <Buttons>
-              <EasyButton main={!printed && !signed} icon="print" label={printed ? t('easyReview.paper.again', 'Print it again') : t('easyReview.paper.print', 'Print the certificate')} loading={busy === 'print'} disabled={busy !== null} onClick={() => void print()} />
+              <EasyButton main={!paper.printed && !signed} icon="print" label={paper.printed ? t('easyReview.paper.again', 'Print it again') : t('easyReview.paper.print', 'Print the certificate')} loading={busy === 'print'} disabled={busy !== null} onClick={() => void print()} />
             </Buttons>
           </div>
         </EasyCard>
       ) : (
         <EasyNote icon="alert">{t('easyReview.paper.failed', 'Whity could not make the certificate. An administrator can try again under “Show everything”. If you have a certificate on paper, you can sign that one.')}</EasyNote>
       )}
-      <label className="relative flex min-h-16 cursor-pointer items-center gap-4 rounded-card border border-input bg-card px-5 py-3.5 hover:bg-muted has-checked:border-primary has-checked:ring-2 has-checked:ring-primary has-checked:ring-inset has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-ring sm:px-7">
-        <input
-          type="checkbox"
-          className="peer sr-only"
-          checked={signed}
-          onChange={(event) => {
-            setProblem(null);
-            onSigned(event.target.checked);
-          }}
-        />
-        <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-control border-2 border-input text-primary-foreground peer-checked:border-primary peer-checked:bg-primary peer-checked:[&>svg]:block">
-          <Icon name="check" size={20} className="hidden" />
-        </span>
-        <span className="min-w-0 font-semibold">{t('easyReview.paper.signed', '2. I signed the printed certificate by hand')}</span>
-      </label>
+      <EasyCard>
+        <h2 className="font-semibold">{t('easyReview.paper.second', '2. Sign it by hand')}</h2>
+        {state !== null && (
+          <div className="grid gap-0.5">
+            <p dir="auto" className="font-medium break-words">{state}</p>
+            <p className="text-sm">{t('easyReview.paper.saidBy', '{name}, {when}', { name: paper.by ?? t('where.somebody', 'Somebody'), when: dateTime(paper.at ?? '') ?? '' })}</p>
+          </div>
+        )}
+        <div className="sm:justify-self-start">
+          <Buttons>
+            <EasyButton icon={signed ? 'edit' : 'check'} label={signed ? t('easyReview.paper.change', 'Change this') : t('easyReview.paper.sign', 'It is printed and signed')} onClick={() => setAsking(true)} />
+          </Buttons>
+        </div>
+      </EasyCard>
       <EasyCard>
         <EasyText
           label={t('easyReview.tell.where', '3. Where can the applicant collect it?')}
@@ -178,9 +185,22 @@ export function Paper({
       </EasyCard>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
       <Buttons>
-        <EasyButton main={printed || signed || document !== 'ready'} icon="mail" label={t('easyReview.paper.tell', 'Tell {who} it is ready', { who: applicant })} loading={busy === 'tell'} disabled={busy !== null} onClick={() => void tell()} />
-        <EasyButton label={t('easyReview.paper.later', 'Do this later')} href={REVIEWS_PATH} />
+        <EasyButton main={paper.printed || signed || document !== 'ready'} icon="mail" label={t('easyReview.paper.tell', 'Tell {who} it is ready', { who: applicant })} loading={busy === 'tell'} disabled={busy !== null} onClick={() => void tell()} />
+        {signed ? <EasyButton label={t('easyReview.paper.later', 'Do this later')} href={REVIEWS_PATH} /> : <EasyButton label={t('easyReview.paper.later', 'Do this later')} onClick={() => setAsking(true)} />}
       </Buttons>
+      <AskAboutPaper
+        open={asks}
+        routeId={route.id}
+        paper={paper}
+        print={document === 'ready' ? { busy: busy === 'print', problem, onPrint: () => void print() } : null}
+        onAnswered={(now) => {
+          setAnswered(now);
+          setAsking(false);
+          setProblem(null);
+          if (!now.signed) router.push(REVIEWS_PATH);
+        }}
+        onRefused={onRefused}
+      />
     </EasyPage>
   );
 }

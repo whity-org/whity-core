@@ -422,6 +422,9 @@ GET /api/routes/{routeId:\d+}/send-back
 GET /api/routes/{routeId:\d+}/decide
 GET /api/routes/{routeId:\d+}/certificate
 POST /api/routes/{routeId:\d+}/certificate
+POST /api/routes/{routeId:\d+}/certificate/paper
+POST /api/routes/{routeId:\d+}/certificate/preview
+GET /api/routes/{routeId:\d+}/paper
 GET /api/routes/{routeId:\d+}/where
 GET /api/routes/{routeId:\d+}/move-to
 POST /api/routes/{routeId:\d+}/move-to

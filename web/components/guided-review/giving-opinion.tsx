@@ -20,6 +20,7 @@ import { saidBy } from './asking';
 import { ReviewHead } from './head';
 import { FIELD_PART, numbered, readingSections, type GuidedForm, type GuidedView } from './model';
 import { useReviewNotes } from './notes';
+import { OnPaper } from './papers';
 import { Buttons, PickOne, SentPage } from './parts';
 import { Section } from './reading';
 import { ReadingBar, SectionNumbers } from './sections';
@@ -156,6 +157,7 @@ export function GivingOpinion({ view, opinion, onChanged }: { view: GuidedView &
         <nav aria-label={t('easyReview.more', 'More')} className="flex flex-wrap gap-x-8 border-t border-border pt-2 text-base">
           <EasyLink href={REVIEWS_PATH} label={t('easyReview.toList', 'Back to the list')} />
           <EasyLink href={`${pathname}?${WHOLE_PAGE}`} label={t('easyReview.whole', 'Show everything')} />
+          {!sent && <OnPaper routeId={opinion.route_id} />}
         </nav>
       </div>
       {bar}
