@@ -419,7 +419,7 @@ export default function RegisterPage() {
           </Button>
         </div>
       ) : pendingVerification ? (
-        <div className="space-y-4 text-center" data-testid="registration-pending-verification">
+        <div className="flex flex-col gap-4 text-center" data-testid="registration-pending-verification">
           <Alert>
             {/* One key for the whole sentence, with the address as a hole
                 rather than a seam: `<0>` can move anywhere the translator's
@@ -437,7 +437,7 @@ export default function RegisterPage() {
             </AlertDescription>
           </Alert>
           {demoStaysHere}
-          <Button asChild className="w-full">
+          <Button asChild>
             <Link href="/verify-email">
               {t('register.pendingVerification.resend', 'Didn’t get it? Resend the link')}
             </Link>

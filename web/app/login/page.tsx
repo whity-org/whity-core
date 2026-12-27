@@ -970,7 +970,7 @@ export default function LoginPage() {
       {requires2fa && (
         <>
           {!backupCodeMode && (
-            <form onSubmit={handleTwoFactorSubmit} className="space-y-4">
+            <form onSubmit={handleTwoFactorSubmit} className="flex flex-col gap-4">
               <OtpInput
                 label={t('twoFactor.code.label', 'Authenticator Code')}
                 value={twoFactorCode}
@@ -989,7 +989,7 @@ export default function LoginPage() {
                 autoFocus
               />
 
-              <Button type="submit" className="w-full" disabled={twoFactorCode.length !== 6 || twoFactorLoading}>
+              <Button type="submit" disabled={twoFactorCode.length !== 6 || twoFactorLoading}>
                 {twoFactorLoading ? t('twoFactor.submit.pending', 'Verifying...') : t('twoFactor.submit', 'Verify')}
               </Button>
 
@@ -1012,7 +1012,7 @@ export default function LoginPage() {
 
           {/* RECOVERY CODE FORM */}
           {backupCodeMode && (
-            <form onSubmit={handleTwoFactorSubmit} className="space-y-4">
+            <form onSubmit={handleTwoFactorSubmit} className="flex flex-col gap-4">
               {twoFactorError && (
                 <Alert variant="destructive">
                   <AlertDescription>{twoFactorError}</AlertDescription>
@@ -1060,7 +1060,6 @@ export default function LoginPage() {
 
               <Button
                 type="submit"
-                className="w-full"
                 disabled={twoFactorCode.length !== BACKUP_CODE_LENGTH || twoFactorLoading}
               >
                 {twoFactorLoading ? t('twoFactor.submit.pending', 'Verifying...') : t('recovery.submit', 'Verify Recovery Code')}

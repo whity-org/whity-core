@@ -104,7 +104,7 @@ export default function ForgotPasswordPage() {
           </Button>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4" data-testid="forgot-password-form">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4" data-testid="forgot-password-form">
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
@@ -129,7 +129,7 @@ export default function ForgotPasswordPage() {
               className={error ? 'border-destructive' : ''}
             />
           </div>
-          <Button type="submit" className="w-full" disabled={submitting}>
+          <Button type="submit" disabled={submitting}>
             {submitting
               ? t('forgotPassword.submit.pending', 'Sending…')
               : t('forgotPassword.submit', 'Send reset link')}
