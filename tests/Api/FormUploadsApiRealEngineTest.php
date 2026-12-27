@@ -942,6 +942,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
         $files = [$this->upload($formId, self::PAPER), $this->upload($formId, self::PAPER . 'second')];
         $this->backdateUploads(2 * 86400);
         $command = new FormUploadsSweepCommand(new FormUploadSweeper($this->uploadRows, $this->storage), $this->deleteSwitch());
+        /** @param list<string> $arguments */
         $say = static function (array $arguments) use ($command): array {
             ob_start();
             $code = $command->execute($arguments);

@@ -65,7 +65,7 @@ final class FormUploadsSweepCommand
 
         $hourly = preg_grep('/^--(hourly|files)=/', $argv) ?: [];
         if ($hourly !== []) {
-            return $this->hourly(array_values($argv));
+            return $this->hourly($argv);
         }
 
         try {
