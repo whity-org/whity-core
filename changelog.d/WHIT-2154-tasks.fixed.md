@@ -1,0 +1,1 @@
+- **Tasks no longer say "not connected" when several people or pages ask at once.** When the workspace's Taskaat sign-in was being renewed, a second request at the same moment could mark it as lapsed and ask an administrator to connect again for nothing. It now waits for the renewed one.
