@@ -18,6 +18,7 @@ import { ReferralCapture } from "@/components/referral-capture";
 import { BrowserErrors } from "@/components/browser-errors";
 import { getBranding, getBrandThemeCss } from "@/lib/branding";
 import { BrandingProvider, BrandingSync } from "@/lib/branding-context";
+import { publicAddressFrom } from "@/lib/public-address";
 import { siteDescription } from "@/lib/site-description";
 import { getThemeOverrides } from "@/lib/theme";
 import { ThemeModeProvider, ThemeModeInitScript } from "@/lib/theme-mode-context";
@@ -141,7 +142,10 @@ export async function generateMetadata(): Promise<Metadata> {
   // operator lets the app be installed.
   const install = await getAppInstall();
   const installable = install.state === "on";
+  const address = publicAddressFrom(await headers());
   return {
+    // Full addresses in page data (canonical, link preview pictures) start here.
+    ...(address ? { metadataBase: address } : {}),
     title: b.siteName,
     description: siteDescription(b.siteName),
     icons: {
