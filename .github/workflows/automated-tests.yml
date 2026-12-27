@@ -1984,7 +1984,7 @@ jobs:
           grep -q '"unit":"heading"' /tmp/flow-toolong.out
           grep -q 'taller than a page' /tmp/flow-toolong.out
 
-      # WHIT-1370: AAU IRB's application was refused whole because one question
+      # WHIT-1370: An application was refused whole because one question
       # (twenty Yes / No rows) was taller than a page. A long answer, a tall
       # table row, long lists and a tall image must print, in both directions.
       - name: Flowing render splits blocks taller than a page (RTL and LTR)

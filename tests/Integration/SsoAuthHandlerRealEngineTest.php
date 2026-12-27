@@ -497,7 +497,7 @@ final class SsoAuthHandlerRealEngineTest extends TestCase
      */
     public function testAFreshSignInCountsWhicheverWorkspaceIsOpen(): void
     {
-        $this->exec("INSERT INTO tenants (name, slug, created_at) VALUES ('AAU IRB', 'aau-irb', NOW())");
+        $this->exec("INSERT INTO tenants (name, slug, created_at) VALUES ('Learnco IRB', 'learnco-irb', NOW())");
         $offerTenant = (int) $this->pdo->lastInsertId();
         $purpose = 'workspace-ownership:accept-1';
         $result = $this->gateRoundTrip($purpose, ['auth_time' => time()]);

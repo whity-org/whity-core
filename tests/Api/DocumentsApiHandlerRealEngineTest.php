@@ -757,7 +757,7 @@ final class DocumentsApiHandlerRealEngineTest extends TestCase
     }
 
     /**
-     * WHIT-1370: a route's final document whose PDF Whity Render refused (AAU
+     * WHIT-1370: a route's final document whose PDF Whity Render refused (Learnco
      * IRB's application: one question taller than a page) says so by code, for
      * the page to word in the reader's language, and names its route so the
      * page's "Try again" can ask that route for it again.

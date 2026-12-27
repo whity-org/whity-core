@@ -158,7 +158,7 @@ describe('questions (FP.8, FP.9)', () => {
 
 describe('blocks taller than a page (WHIT-1370)', () => {
   /*
-   * AAU IRB's application was refused whole because question 9.1, twenty
+   * An application was refused whole because question 9.1, twenty
    * Yes / No rows kept together, was taller than an A4 page. Only a browser
    * can prove the paginator now splits such a block (render-tier CI runs
    * scripts/check-flow-tall-blocks.js); this proves the markup gives it the

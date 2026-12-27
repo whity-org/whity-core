@@ -21,7 +21,7 @@ namespace Whity\Core\Form;
  *    With m = 9, 3 Sep 2026 and 10 Jun 2027 both read `2026-2027`.
  *  - `{ANSWER:key}` (WHIT-1017): the submission's answer to question `key`, one
  *    line of at most {@see ANSWER_MAX} characters. With a list,
- *    `{ANSWER:subject|human=IRB-AAU|animal=AUB-AAU}`, the answer is looked up in
+ *    `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN}`, the answer is looked up in
  *    it, and `*=…` gives the text for any other answer; an answer the list does
  *    not name, with no `*`, prints as it is. A missing answer prints nothing.
  *  - `{STEP:key}` (WHIT-1017): a value a reviewer entered at a flow step

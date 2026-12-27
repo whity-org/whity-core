@@ -16,7 +16,7 @@ final class HandleRulesTest extends TestCase
 {
     public function testNormalizeLowersTrimsAndDropsTheAt(): void
     {
-        self::assertSame('aau-irb', HandleRules::normalize('  @AAU-IRB '));
+        self::assertSame('learnco-irb', HandleRules::normalize('  @Learnco-IRB '));
     }
 
     /** @return iterable<string, array{0: string, 1: ?string}> */
@@ -24,7 +24,7 @@ final class HandleRulesTest extends TestCase
     {
         yield 'live sunrise' => ['sunrise', null];
         yield 'live mcp-check' => ['mcp-check', null];
-        yield 'live aau-irb' => ['aau-irb', null];
+        yield 'a handle with a hyphen' => ['learnco-irb', null];
         yield 'digits inside' => ['bakery-24', null];
         yield 'too short' => ['ab', HandleRules::TOO_SHORT];
         yield 'too long' => [str_repeat('a', 31), HandleRules::TOO_LONG];
@@ -61,7 +61,7 @@ final class HandleRulesTest extends TestCase
         // Letters only: Arabic short vowels aren't written, so the person
         // usually tidies the suggestion.
         self::assertSame('mkhbz-almthal', HandleRules::suggest('مخبز المثال'));
-        self::assertSame('aau-irb', HandleRules::suggest('AAU · IRB'));
+        self::assertSame('learnco-irb', HandleRules::suggest('Learnco · IRB'));
         // Short vowels and shadda are skipped (the doubled m is not written).
         self::assertSame('aman', HandleRules::suggest('عمّان'));
         self::assertSame('', HandleRules::suggest('!!!'));
@@ -83,7 +83,7 @@ final class HandleRulesTest extends TestCase
         foreach (['admin', 'api', 'book', 'system', 'everyone', 'whity', 'my-whity-shop', 'workspaces'] as $word) {
             self::assertTrue(ReservedHandles::isReserved($word), $word);
         }
-        self::assertFalse(ReservedHandles::isReserved('aau-irb'));
+        self::assertFalse(ReservedHandles::isReserved('learnco-irb'));
         self::assertTrue(ReservedHandles::isReserved('acme', ['acme']));
     }
 
