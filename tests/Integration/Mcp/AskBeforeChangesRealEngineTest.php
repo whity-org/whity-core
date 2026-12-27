@@ -987,7 +987,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
 
     private function principal(string $client, string $token = 'token-1'): McpPrincipal
     {
-        return new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'oauth', ['tools:call'], 'oauth:' . $token, clientId: $client, issuedAt: time() + 5);
+        return new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'oauth', ['tools:call'], 'oauth:' . $token, clientId: $client, connectedAt: time() + 5, issuedAt: time() + 5);
     }
 
     /** As the server admits it on its first call. */

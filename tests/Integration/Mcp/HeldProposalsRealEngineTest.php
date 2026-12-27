@@ -22,6 +22,7 @@ use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\ConnectedApps;
+use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Tools\ToolDeriver;
 use Whity\Mcp\Tools\ToolsCallHandler;
@@ -212,7 +213,9 @@ final class HeldProposalsRealEngineTest extends TestCase
         $this->approve($id, ['hold' => true]);
         $until = $this->timePasses($id);
         $this->duringSend = function () use ($id): void {
-            self::assertSame(409, $this->inbox->takeBackHeld($this->as(self::AMRO), ['id' => (string) $id])->getStatusCode());
+            // The person's own request, beside the app's call.
+            $taken = McpCallerScope::runAs(null, fn (): Response => $this->inbox->takeBackHeld($this->as(self::AMRO), ['id' => (string) $id]));
+            self::assertSame(409, $taken->getStatusCode());
         };
 
         self::assertSame('ran', $this->inbox->runHeld(self::TENANT, $id, $until));
@@ -273,18 +276,18 @@ final class HeldProposalsRealEngineTest extends TestCase
         self::assertFalse($this->byAgent, 'the person did it, with their app');
     }
 
-    /** @return array<string, array{\Closure(self): void}> */
+    /** @return array<string, array{\Closure(self): void, string}> */
     public static function whatStopsTheirApp(): array
     {
         return [
-            'they removed the app' => [static function (self $t): void { self::assertTrue($t->apps->revoke($t->apps->list(self::TENANT, self::AMRO)[0]['id'], self::TENANT, self::AMRO, self::AMRO)); }],
-            'the app signed in again and may no longer change anything' => [static function (self $t): void { self::assertTrue($t->apps->admit($t->ownApp(['resources:read'], 20), null, null)); }],
-            'they left the workspace' => [static function (self $t): void { $t->pdo->exec('DELETE FROM memberships WHERE profile_id = 101'); }],
+            'they removed the app' => [static function (self $t): void { self::assertTrue($t->apps->revoke($t->apps->list(self::TENANT, self::AMRO)[0]['id'], self::TENANT, self::AMRO, self::AMRO)); }, 'agent_off'],
+            'the app signed in again and may no longer change anything' => [static function (self $t): void { self::assertTrue($t->apps->admit($t->ownApp(['resources:read'], 20), null, null)); }, 'not_allowed'],
+            'they left the workspace' => [static function (self $t): void { $t->pdo->exec('DELETE FROM memberships WHERE profile_id = 101'); }, 'agent_off'],
         ];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('whatStopsTheirApp')]
-    public function testWhatTheirAppMayNoLongerDoDoesNotGoAfterTheWait(\Closure $meanwhile): void
+    public function testWhatTheirAppMayNoLongerDoDoesNotGoAfterTheWait(\Closure $meanwhile, string $why): void
     {
         $id = $this->askedByOwnApp();
         $this->approve($id, ['hold' => true]);
@@ -293,7 +296,7 @@ final class HeldProposalsRealEngineTest extends TestCase
 
         self::assertSame('back', $this->inbox->runHeld(self::TENANT, $id, $until));
         self::assertSame([], $this->sent);
-        self::assertSame([[$id, 'agent_off']], $this->told);
+        self::assertSame([[$id, $why]], $this->told);
     }
 
     public function testApprovedAgainItGoesAndNoLongerSaysItCameBack(): void
