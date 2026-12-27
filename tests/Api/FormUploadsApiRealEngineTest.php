@@ -935,6 +935,18 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertFalse($this->storage->exists($old));
     }
 
+    /**
+     * @param list<string> $arguments
+     * @return array{int, string} its exit code and what it said
+     */
+    private static function say(FormUploadsSweepCommand $command, array $arguments): array
+    {
+        ob_start();
+        $code = $command->execute($arguments);
+
+        return [$code, (string) ob_get_clean()];
+    }
+
     /** WHIT-1913: only whoever has read today's number turns it on, and turning it on deletes nothing yet. */
     public function testTurningItOnNeedsTheNumberOfFilesItWouldDelete(): void
     {
@@ -942,28 +954,21 @@ final class FormUploadsApiRealEngineTest extends TestCase
         $files = [$this->upload($formId, self::PAPER), $this->upload($formId, self::PAPER . 'second')];
         $this->backdateUploads(2 * 86400);
         $command = new FormUploadsSweepCommand(new FormUploadSweeper($this->uploadRows, $this->storage), $this->deleteSwitch());
-        /** @param list<string> $arguments */
-        $say = static function (array $arguments) use ($command): array {
-            ob_start();
-            $code = $command->execute($arguments);
 
-            return [$code, (string) ob_get_clean()];
-        };
-
-        self::assertStringContainsString('To turn it on: form-uploads:sweep --hourly=on --files=2', $say(['--dry-run'])[1]);
+        self::assertStringContainsString('To turn it on: form-uploads:sweep --hourly=on --files=2', self::say($command, ['--dry-run'])[1]);
         foreach ([
             ['--hourly=on'], ['--hourly=on', '--files='], ['--hourly=on', '--files=1'], ['--hourly=on', '--files=3'],
             ['--files=2'], ['--hourly=yes', '--files=2'], ['--hourly=on', '--files=2', '--ttl=60'],
             ['--hourly=on', '--files=2', '--dry-run'], ['--hourly=off', '--limit=5'],
         ] as $arguments) {
-            self::assertSame(1, $say($arguments)[0], implode(' ', $arguments));
+            self::assertSame(1, self::say($command, $arguments)[0], implode(' ', $arguments));
             self::assertFalse($this->deleteSwitch()->on(), implode(' ', $arguments));
         }
 
-        self::assertSame(0, $say(['--hourly=on', '--files=2'])[0]);
+        self::assertSame(0, self::say($command, ['--hourly=on', '--files=2'])[0]);
         self::assertTrue($this->deleteSwitch()->on());
-        self::assertStringContainsString('ON', $say(['--dry-run'])[1]);
-        self::assertSame(0, $say(['--hourly=off'])[0]);
+        self::assertStringContainsString('ON', self::say($command, ['--dry-run'])[1]);
+        self::assertSame(0, self::say($command, ['--hourly=off'])[0]);
         self::assertFalse($this->deleteSwitch()->on());
         foreach ($files as $file) {
             self::assertTrue($this->storage->exists($file), 'none of this deletes a file');
