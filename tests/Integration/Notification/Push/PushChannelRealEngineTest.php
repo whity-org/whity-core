@@ -163,7 +163,7 @@ final class PushChannelRealEngineTest extends TestCase
         $push = $phone->received[0];
         self::assertSame('Learnco IRB · Application waiting for pre-check', $push['title']);
         self::assertSame('/api/v1/branding/asset/1/logo-square.png', $push['icon']);
-        self::assertSame('/push-icon/badge?l=A', $push['badge'], 'a silhouette, never the colour logo');
+        self::assertSame('/push-icon/badge?l=L', $push['badge'], 'a silhouette, never the colour logo');
     }
 
     public function testWithoutALogoTheIconIsItsInitialOnItsColour(): void
