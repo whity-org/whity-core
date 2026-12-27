@@ -112160,6 +112160,78 @@
                 }
             }
         },
+        "/api/v1/me/reviews/all": {
+            "get": {
+                "operationId": "get_api_v1_me_reviews_all",
+                "summary": "Every application you review, and how far it is",
+                "tags": [
+                    "documents"
+                ],
+                "description": "Applications that reached the caller, or somebody away they decide for, at a stage that reviews: finished ones too, the newest first, with who has each now. Also the opinions the caller gave.",
+                "responses": {
+                    "200": {
+                        "description": "The applications",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewProgressResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/setup-steps": {
             "get": {
                 "operationId": "get_api_v1_me_setup_steps",
@@ -154051,6 +154123,200 @@
                 }
             }
         },
+        "/api/v1/route-questions/{id}/close": {
+            "post": {
+                "operationId": "post_api_v1_route_questions_id_close",
+                "summary": "Close a question to the applicant",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever holds the review stage. Nobody writes in it after that.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Closed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteOpinionDoneResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not the caller's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/route-questions/{id}/messages": {
+            "post": {
+                "operationId": "post_api_v1_route_questions_id_messages",
+                "summary": "Write in a question to the applicant",
+                "tags": [
+                    "documents"
+                ],
+                "description": "From either side, while it is open.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RouteQuestionWriteRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Sent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteOpinionDoneResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not the caller's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Nothing is written, it is too long, or the question is closed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/routes": {
             "get": {
                 "operationId": "get_api_v1_routes",
@@ -154787,6 +155053,261 @@
                     },
                     "500": {
                         "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/routes/{routeId}/certificate/paper": {
+            "post": {
+                "operationId": "post_api_v1_routes_routeid_certificate_paper",
+                "summary": "Say whether the certificate is printed and signed, or why not yet",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever may tell the applicant that it is ready, as often as it changes until then.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CertificatePaperRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What stands now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CertificatePaperResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not theirs to sign",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The applicant was already told that it is ready",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not one of the three answers, or no reason",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/routes/{routeId}/certificate/preview": {
+            "post": {
+                "operationId": "post_api_v1_routes_routeid_certificate_preview",
+                "summary": "The certificate as approving now would make it",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CertificatePreviewRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The PDF",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, not theirs to decide, or no certificate comes of it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The render service refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The document render limit has been reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "PDFs are turned off, or the render service is unavailable",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -155883,6 +156404,132 @@
                 }
             }
         },
+        "/api/v1/routes/{routeId}/paper": {
+            "get": {
+                "operationId": "get_api_v1_routes_routeid_paper",
+                "summary": "An application and the questions of the caller's own stage, to review with a pen",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever it waits for: a stage of it, themselves or for somebody away, or an opinion. Somebody asked for an opinion does not read who applied. Nothing is stored.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "lang",
+                        "in": "query",
+                        "required": false,
+                        "description": "The language of the paper; `en` when left out.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "en",
+                                "ar"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The PDF",
+                        "content": {
+                            "application/pdf": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or it does not wait for the caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The render service refused it",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The document render limit has been reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "PDFs are turned off, or the render service is unavailable",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/routes/{routeId}/pass-on": {
             "get": {
                 "operationId": "get_api_v1_routes_routeid_pass_on",
@@ -155944,6 +156591,198 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/routes/{routeId}/questions": {
+            "get": {
+                "operationId": "get_api_v1_routes_routeid_questions",
+                "summary": "What the applicant is asked about their answers",
+                "tags": [
+                    "documents"
+                ],
+                "description": "Read by whoever holds or held a review stage, and by the applicant. A reviewer asked for an opinion, and whoever decides, get a 404.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The conversations",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteQuestionsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not the caller's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_routes_routeid_questions",
+                "summary": "Ask the applicant about one answer",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever holds a review stage. The application stays where it is. Asked again about the same answer, it goes on in the same conversation.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RouteQuestionAskRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Asked",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RouteOpinionDoneResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not the caller's",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Nothing is written, it is too long, or the question is closed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -156148,6 +156987,88 @@
                     },
                     "404": {
                         "description": "Not found, or it can't be sent back from here",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/routes/{routeId}/settled": {
+            "get": {
+                "operationId": "get_api_v1_routes_routeid_settled",
+                "summary": "How many notes an application has, and what became of each",
+                "tags": [
+                    "documents"
+                ],
+                "description": "For whoever holds or held a stage of it. It never says what a note says or who wrote it.",
+                "parameters": [
+                    {
+                        "name": "routeId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The notes",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewSettledResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found, or not the caller's",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -197478,6 +198399,134 @@
                     "menu_page_enabled"
                 ]
             },
+            "CertificatePaper": {
+                "type": "object",
+                "properties": {
+                    "printed": {
+                        "type": "boolean"
+                    },
+                    "signed": {
+                        "type": "boolean"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "printing",
+                            "away",
+                            "other",
+                            null
+                        ],
+                        "description": "Why it isn't signed yet: a printing problem, not at the office, or another reason."
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The reason in their own words."
+                    },
+                    "at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When somebody last said so (UTC); null when nobody has."
+                    },
+                    "by": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "printed",
+                    "signed",
+                    "reason",
+                    "note",
+                    "at",
+                    "by"
+                ]
+            },
+            "CertificatePaperRequest": {
+                "type": "object",
+                "properties": {
+                    "printed": {
+                        "type": "boolean"
+                    },
+                    "signed": {
+                        "type": "boolean",
+                        "description": "Only with `printed`."
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "printing",
+                            "away",
+                            "other"
+                        ],
+                        "description": "Required until it is signed."
+                    },
+                    "note": {
+                        "type": "string",
+                        "maxLength": 300,
+                        "description": "Required with `other`."
+                    }
+                },
+                "required": [
+                    "printed",
+                    "signed"
+                ]
+            },
+            "CertificatePaperResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/CertificatePaper"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "CertificatePaperState": {
+                "type": "object",
+                "properties": {
+                    "printed": {
+                        "type": "boolean"
+                    },
+                    "signed": {
+                        "type": "boolean"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true,
+                        "enum": [
+                            "printing",
+                            "away",
+                            "other",
+                            null
+                        ]
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "required": [
+                    "printed",
+                    "signed",
+                    "reason",
+                    "note"
+                ]
+            },
+            "CertificatePreviewRequest": {
+                "type": "object",
+                "properties": {
+                    "values": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "What the decider typed for the stage so far, by key."
+                    }
+                }
+            },
             "Chat": {
                 "type": "object",
                 "properties": {
@@ -216507,6 +217556,11 @@
                         "type": "boolean",
                         "description": "Read on the applicant's easy page; nobody is named there."
                     },
+                    "route_id": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "With `easy`: the route whose questions the applicant can answer (GET /api/v1/routes/{routeId}/questions)."
+                    },
                     "certificate": {
                         "type": "object",
                         "properties": {
@@ -216542,6 +217596,7 @@
                     "resume_from",
                     "shows_reviewers",
                     "easy",
+                    "route_id",
                     "certificate",
                     "usual_answer_days",
                     "longer_than_usual"
@@ -219273,6 +220328,10 @@
                             "refused": {
                                 "$ref": "#/components/schemas/GuidedDecisionEmail",
                                 "nullable": true
+                            },
+                            "preview": {
+                                "type": "boolean",
+                                "description": "Whether approving makes a certificate that can be shown first (POST .../certificate/preview)."
                             }
                         },
                         "required": [
@@ -219281,7 +220340,8 @@
                             "return_to",
                             "emailed",
                             "approved",
-                            "refused"
+                            "refused",
+                            "preview"
                         ]
                     }
                 },
@@ -219380,6 +220440,106 @@
                             "name"
                         ],
                         "nullable": true
+                    },
+                    "can_ask": {
+                        "type": "boolean",
+                        "description": "Whether a reviewer can be asked for an opinion about it first."
+                    },
+                    "message": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What the one who asked wants looked at, with `give_opinion`."
+                    },
+                    "answers": {
+                        "type": "object",
+                        "properties": {
+                            "people": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "overall": {
+                                            "type": "string",
+                                            "enum": [
+                                                "good",
+                                                "changes",
+                                                "against"
+                                            ],
+                                            "nullable": true
+                                        },
+                                        "notes": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "name",
+                                        "overall",
+                                        "notes"
+                                    ]
+                                }
+                            },
+                            "sections": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "title": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "nullable": true
+                                        },
+                                        "notes": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "title",
+                                        "notes"
+                                    ]
+                                }
+                            },
+                            "notes": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "people",
+                            "sections",
+                            "notes"
+                        ],
+                        "nullable": true,
+                        "description": "What the reviewers said, with `opinions`."
+                    },
+                    "settled": {
+                        "type": "object",
+                        "properties": {
+                            "notes": {
+                                "type": "integer"
+                            },
+                            "settled": {
+                                "type": "integer"
+                            },
+                            "readers": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "notes",
+                            "settled",
+                            "readers"
+                        ],
+                        "nullable": true,
+                        "description": "The notes it had and how many need nothing more, with `decide`."
+                    },
+                    "paper": {
+                        "$ref": "#/components/schemas/CertificatePaperState",
+                        "nullable": true,
+                        "description": "With `certificate`."
                     }
                 },
                 "required": [
@@ -219396,7 +220556,12 @@
                     "from",
                     "due_at",
                     "opinions",
-                    "on_behalf_of"
+                    "on_behalf_of",
+                    "can_ask",
+                    "message",
+                    "answers",
+                    "settled",
+                    "paper"
                 ]
             },
             "GuidedReviewListResponse": {
@@ -250565,6 +251730,304 @@
                     "data"
                 ]
             },
+            "ReviewProgressItem": {
+                "type": "object",
+                "properties": {
+                    "route_id": {
+                        "type": "integer"
+                    },
+                    "subject_type": {
+                        "type": "string"
+                    },
+                    "subject_id": {
+                        "type": "integer"
+                    },
+                    "headline": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What it is about, when the form asks for a title."
+                    },
+                    "form": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "The form's name, by language."
+                    },
+                    "reference": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "applicant": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "sent_at": {
+                        "type": "string"
+                    },
+                    "with": {
+                        "type": "string",
+                        "enum": [
+                            "you",
+                            "reviewers",
+                            "decision",
+                            "applicant",
+                            "others",
+                            "certificate",
+                            "nobody",
+                            "finished"
+                        ],
+                        "description": "Who has it now."
+                    },
+                    "people": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Their names, at most two."
+                    },
+                    "more": {
+                        "type": "integer",
+                        "description": "How many more have it."
+                    },
+                    "since": {
+                        "type": "string"
+                    },
+                    "due_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When the first opinion is due, with `reviewers` (UTC)."
+                    },
+                    "late": {
+                        "type": "boolean"
+                    },
+                    "outcome": {
+                        "type": "string",
+                        "enum": [
+                            "approved",
+                            "rejected"
+                        ],
+                        "nullable": true
+                    },
+                    "decider": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The role that decides."
+                    },
+                    "undecided": {
+                        "type": "integer",
+                        "description": "Opinions with a note the caller has to choose about."
+                    },
+                    "sent_notes": {
+                        "type": "integer",
+                        "description": "Notes the applicant is working on, with `applicant`."
+                    },
+                    "progress": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "part": {
+                                    "type": "string",
+                                    "enum": [
+                                        "sent",
+                                        "review",
+                                        "opinions",
+                                        "decision",
+                                        "certificate"
+                                    ]
+                                },
+                                "state": {
+                                    "type": "string",
+                                    "enum": [
+                                        "done",
+                                        "now",
+                                        "next",
+                                        "skipped"
+                                    ]
+                                }
+                            },
+                            "required": [
+                                "part",
+                                "state"
+                            ]
+                        }
+                    },
+                    "paper": {
+                        "$ref": "#/components/schemas/CertificatePaperState",
+                        "nullable": true,
+                        "description": "With `certificate`."
+                    }
+                },
+                "required": [
+                    "route_id",
+                    "subject_type",
+                    "subject_id",
+                    "headline",
+                    "form",
+                    "reference",
+                    "applicant",
+                    "sent_at",
+                    "with",
+                    "people",
+                    "more",
+                    "since",
+                    "due_at",
+                    "late",
+                    "outcome",
+                    "decider",
+                    "undecided",
+                    "sent_notes",
+                    "progress",
+                    "paper"
+                ]
+            },
+            "ReviewProgressResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "applications": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/ReviewProgressItem"
+                                }
+                            },
+                            "answered": {
+                                "type": "array",
+                                "description": "The opinions the caller gave.",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "route_id": {
+                                            "type": "integer"
+                                        },
+                                        "subject_type": {
+                                            "type": "string"
+                                        },
+                                        "subject_id": {
+                                            "type": "integer"
+                                        },
+                                        "headline": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "form": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "description": "The form's name, by language."
+                                        },
+                                        "to": {
+                                            "type": "string",
+                                            "nullable": true,
+                                            "description": "Who asked for it."
+                                        },
+                                        "answered_at": {
+                                            "type": "string"
+                                        }
+                                    },
+                                    "required": [
+                                        "route_id",
+                                        "subject_type",
+                                        "subject_id",
+                                        "headline",
+                                        "form",
+                                        "to",
+                                        "answered_at"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "applications",
+                            "answered"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "ReviewSettledResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "notes": {
+                                "type": "integer"
+                            },
+                            "questions": {
+                                "type": "integer",
+                                "description": "Conversations with the applicant about an answer."
+                            },
+                            "settled": {
+                                "type": "integer",
+                                "description": "Notes that need nothing more."
+                            },
+                            "readers": {
+                                "type": "integer",
+                                "description": "Reviewers who gave an opinion."
+                            },
+                            "items": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "field": {
+                                            "type": "string",
+                                            "nullable": true,
+                                            "description": "The question's key; null for a section or the whole application."
+                                        },
+                                        "title": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "nullable": true,
+                                            "description": "By language; null for the application as a whole."
+                                        },
+                                        "notes": {
+                                            "type": "integer"
+                                        },
+                                        "state": {
+                                            "type": "string",
+                                            "enum": [
+                                                "undecided",
+                                                "to_send",
+                                                "asked",
+                                                "sent",
+                                                "changed",
+                                                "chat",
+                                                "left_out"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "field",
+                                        "title",
+                                        "notes",
+                                        "state"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "notes",
+                            "questions",
+                            "settled",
+                            "readers",
+                            "items"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "Role": {
                 "type": "object",
                 "properties": {
@@ -251075,6 +252538,9 @@
                                 ],
                                 "nullable": true
                             },
+                            "paper": {
+                                "$ref": "#/components/schemas/CertificatePaper"
+                            },
                             "emailed": {
                                 "type": "boolean"
                             },
@@ -251119,6 +252585,7 @@
                             "document",
                             "place",
                             "told",
+                            "paper",
                             "emailed",
                             "email"
                         ]
@@ -251877,6 +253344,143 @@
                     "data"
                 ]
             },
+            "RouteQuestionAskRequest": {
+                "type": "object",
+                "properties": {
+                    "field": {
+                        "type": "string",
+                        "description": "The question's key."
+                    },
+                    "text": {
+                        "type": "string",
+                        "maxLength": 2000
+                    }
+                },
+                "required": [
+                    "field",
+                    "text"
+                ]
+            },
+            "RouteQuestionWriteRequest": {
+                "type": "object",
+                "properties": {
+                    "text": {
+                        "type": "string",
+                        "maxLength": 2000
+                    }
+                },
+                "required": [
+                    "text"
+                ]
+            },
+            "RouteQuestionsResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "can_ask": {
+                                "type": "boolean"
+                            },
+                            "applicant": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Null for the applicant themselves."
+                            },
+                            "emailed": {
+                                "type": "boolean",
+                                "description": "Whether a question also emails the applicant."
+                            },
+                            "questions": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer"
+                                        },
+                                        "field": {
+                                            "type": "string",
+                                            "description": "The question's key."
+                                        },
+                                        "title": {
+                                            "type": "object",
+                                            "additionalProperties": {
+                                                "type": "string"
+                                            },
+                                            "nullable": true
+                                        },
+                                        "open": {
+                                            "type": "boolean",
+                                            "description": "Whether anybody can still write in it."
+                                        },
+                                        "answered": {
+                                            "type": "boolean"
+                                        },
+                                        "waits_for_applicant": {
+                                            "type": "boolean"
+                                        },
+                                        "messages": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "mine": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "from_applicant": {
+                                                        "type": "boolean"
+                                                    },
+                                                    "name": {
+                                                        "type": "string",
+                                                        "nullable": true,
+                                                        "description": "Null for the applicant, who is not told who handles their application."
+                                                    },
+                                                    "text": {
+                                                        "type": "string"
+                                                    },
+                                                    "at": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "mine",
+                                                    "from_applicant",
+                                                    "name",
+                                                    "text",
+                                                    "at"
+                                                ]
+                                            }
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "field",
+                                        "title",
+                                        "open",
+                                        "answered",
+                                        "waits_for_applicant",
+                                        "messages"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "can_ask",
+                            "applicant",
+                            "emailed",
+                            "questions"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "RouteRemindRequest": {
                 "type": "object",
                 "properties": {
@@ -252179,7 +253783,6 @@
                                                 "branches",
                                                 "tells_only",
                                                 "signs",
-                                                "asks_values",
                                                 "plugin_rule"
                                             ]
                                         },

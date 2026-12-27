@@ -230,11 +230,12 @@ describe('InboxPage', () => {
     await userEvent.click(screen.getByTestId('inbox-types'));
     await userEvent.click(await screen.findByRole('menuitemradio', { name: /Documents/ }));
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
-    expect(window.location.search).toBe('?source=document_routing');
+    expect(window.location.search).toBe('?tab=todo&source=document_routing');
 
     await userEvent.click(screen.getByTestId('inbox-types-clear'));
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(3));
-    expect(window.location.search).toBe('');
+    // The tab stays: without one, the applications of whoever has some come first.
+    expect(window.location.search).toBe('?tab=todo');
   });
 
   it('opens an old link on its kind, and shows everything when it names none', async () => {
@@ -319,7 +320,7 @@ describe('InboxPage', () => {
   it('opening a mention marks it read', async () => {
     serve([]);
     render(<InboxPage />);
-    await userEvent.click(screen.getByTestId('inbox-tab-mentions'));
+    await userEvent.click(await screen.findByTestId('inbox-tab-mentions'));
     await userEvent.click(await screen.findByTestId('inbox-notice-41'));
     await waitFor(() => expect(asked()).toContain('/api/v1/me/notifications/41/read'));
     expect(mockPush).toHaveBeenCalledWith('/chat?c=12');

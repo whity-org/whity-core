@@ -1,5 +1,5 @@
 {
-  "contract": 3,
+  "contract": 4,
   "vocabulary": {
     "blockTypes": [
       "heading",
@@ -234,6 +234,7 @@
       "payload.coverHeader",
       "payload.coverMargin",
       "payload.coverPages",
+      "payload.credit",
       "payload.direction",
       "payload.footer",
       "payload.frontMatter",

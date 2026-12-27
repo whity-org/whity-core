@@ -49,7 +49,6 @@ export function EasyReviewSwitch({
     branches: t('routeTemplates.easy.branches', 'This route has branches or goes back to an earlier stage. Easy review needs one straight line.'),
     tells_only: t('routeTemplates.easy.tells_only', 'A stage of this route only tells people. Easy review can’t show that yet.'),
     signs: t('routeTemplates.easy.signs', 'A stage of this route asks for a signature or a stamp. Easy review can’t show that yet.'),
-    asks_values: t('routeTemplates.easy.asks_values', 'A stage of this route asks people to fill in something. Easy review can’t show that yet.'),
     plugin_rule: t('routeTemplates.easy.plugin_rule', 'An add-on chooses the people at one stage. Easy review can’t show that yet.'),
   };
   const why = [...new Set(problems.map((one) => reasons[one.code] ?? t('routeTemplates.easy.other', 'This route can’t use easy review.')))];

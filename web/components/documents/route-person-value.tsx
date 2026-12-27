@@ -11,22 +11,34 @@ import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
 
 interface Person {
   id: number;
   name: string;
 }
 
+/** Names chosen here before, so the next page and a way back show them and never a number. */
+const known = new Map<string, string>();
+
+/** The name of somebody chosen on this visit. */
+export function knownPerson(value: string): string {
+  return known.get(value) ?? `#${value}`;
+}
+
 export function RoutePersonValue({
   id,
   value,
   required,
+  large = false,
   onChange,
 }: {
   id: string;
   /** The chosen user id as text, or '' for nobody yet. */
   value: string;
   required: boolean;
+  /** In the easy pages' size. */
+  large?: boolean;
   onChange: (value: string) => void;
 }) {
   const t = useTranslation('documents');
@@ -35,7 +47,7 @@ export function RoutePersonValue({
   const [chosen, setChosen] = useState<Person | null>(null);
 
   // A value set before this field knew the name shows its id until changed.
-  const shown: Person | null = value === '' ? null : (chosen ?? { id: Number(value), name: `#${value}` });
+  const shown: Person | null = value === '' ? null : (chosen ?? { id: Number(value), name: knownPerson(value) });
 
   const picked = shown !== null;
 
@@ -60,12 +72,12 @@ export function RoutePersonValue({
 
   if (shown !== null) {
     return (
-      <div className="flex items-center justify-between gap-2 rounded-control border border-border px-3 py-2">
-        <span className="text-sm">{shown.name}</span>
+      <div className={cn('flex items-center justify-between gap-2 rounded-control border border-border px-3 py-2', large && 'bg-card px-4 py-3')}>
+        <span className={large ? 'text-base font-semibold' : 'text-sm'}>{shown.name}</span>
         <Button
           type="button"
           variant="outline"
-          size="sm"
+          size={large ? 'default' : 'sm'}
           onClick={() => {
             setChosen(null);
             onChange('');
@@ -83,19 +95,21 @@ export function RoutePersonValue({
         id={id}
         value={query}
         aria-required={required}
+        className={large ? 'h-14 bg-card px-4 text-base' : undefined}
         placeholder={t('routing.act.values.personSearch', 'Search by name')}
         onChange={(e) => setQuery(e.target.value)}
       />
       {people.length > 0 ? (
-        <ul className="max-h-48 overflow-y-auto rounded-control border border-border" role="listbox">
+        <ul className="max-h-48 overflow-y-auto rounded-control border border-border bg-card" role="listbox">
           {people.map((person) => (
             <li key={person.id}>
               <button
                 type="button"
                 role="option"
                 aria-selected={false}
-                className="w-full px-3 py-2 text-start text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none"
+                className={cn('w-full px-3 py-2 text-start text-sm hover:bg-muted focus-visible:bg-muted focus-visible:outline-none', large && 'min-h-12 px-4 text-base')}
                 onClick={() => {
+                  known.set(String(person.id), person.name);
                   setChosen(person);
                   onChange(String(person.id));
                 }}

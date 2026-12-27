@@ -75,15 +75,20 @@ final class FormPrintoutService
      *   approved?: bool,
      *   verify?: ?array{url: string, reference?: ?string},
      *   theme?: ?array<string, mixed>,
-     *   preview?: bool,
      *   certificate?: bool,
+     *   draft?: array{values: array<string, string>, approver: array{name: string, step: ?string, position: int, took_over: bool}},
+     *   review?: array{applicant: bool},
      *   closing?: callable(string): list<array<string, mixed>>,
      * } $options `answers` are the approved version's when a route finishes;
      *            `theme` the tokens to use instead of the workspace's (a preview
      *            of unsaved settings); `certificate` prints the approval
      *            certificate in front when the route approved it (a final
      *            document); `closing` blocks print after the form, except on a
-     *            paper form, which carries nothing its original doesn't.
+     *            paper form, which carries nothing its original doesn't;
+     *            `draft` prints the certificate alone, marked as a preview, as it
+     *            would be if this person approved with these values; `review` the
+     *            application for somebody who reviews it on paper: nothing the
+     *            office or another reviewer wrote, and who applied only when asked.
      * @return array<string, mixed>|null
      */
     public function payload(int $tenantId, int $submissionId, array $options = []): ?array
@@ -112,6 +117,12 @@ final class FormPrintoutService
         $style = FormPrintStyle::resolve(is_array($tokens['form'] ?? null) ? $tokens['form'] : null, $this->customAllowed($tenantId), 'form:' . ($form['form_key'] ?? ''));
         // The certificate is another document: it never carries the form's code or stamp.
         $certificateStyle = FormPrintStyle::resolve(is_array($tokens['form'] ?? null) ? $tokens['form'] : null, $this->customAllowed($tenantId), 'certificate');
+        $draft = $options['draft'] ?? null;
+        $review = $options['review'] ?? null;
+        if ($review !== null && $style['questions'] === 'paper') {
+            // Its grid has no room for notes, and its committee's tables are not the reader's.
+            $style['questions'] = 'stacked';
+        }
         $letterhead = $this->print->printedLetterhead($tenantId, $tokens);
         $routeId = $options['routeId'] ?? $this->routeId($tenantId, $submissionId);
         $arabic = $this->arabic($tenantId);
@@ -136,15 +147,16 @@ final class FormPrintoutService
             ],
             'answers' => $answers,
             'stages' => $routeId === null || $style['questions'] !== 'paper' ? [] : $this->stages($tenantId, $routeId, (string) $lang),
-            'office' => $routeId === null ? [] : $this->office($tenantId, $routeId, (string) $lang),
+            'office' => $routeId === null || $review !== null ? [] : $this->office($tenantId, $routeId, (string) $lang),
             'submission' => [
                 'reference' => isset($submission['reference']) ? (string) $submission['reference'] : null,
                 'submittedAt' => isset($submission['submitted_at']) ? (string) $submission['submitted_at'] : null,
-                'submittedBy' => isset($submission['submitted_by_name']) ? (string) $submission['submitted_by_name'] : null,
+                'submittedBy' => isset($submission['submitted_by_name']) && ($review['applicant'] ?? true) ? (string) $submission['submitted_by_name'] : null,
             ],
-            'decision' => $routeId === null ? null : $this->decision($tenantId, $routeId, (string) ($submission['state'] ?? ''), ($options['approved'] ?? false) === true, $fields, (string) $lang),
+            'decision' => $routeId === null || $review !== null ? null : $this->decision($tenantId, $routeId, (string) ($submission['state'] ?? ''), ($options['approved'] ?? false) === true, $fields, (string) $lang, $draft),
+            'preview' => $draft !== null,
             'verify' => $options['verify'] ?? null,
-            'link' => ($this->responseUrl ?? '') !== '' ? rtrim((string) $this->responseUrl, '/') . '/' . $submissionId : null,
+            'link' => ($this->responseUrl ?? '') !== '' && $review === null ? rtrim((string) $this->responseUrl, '/') . '/' . $submissionId : null,
             'marks' => $style['marks'],
             'names' => fn (string $type, int $id): ?string => $this->name($tenantId, $type, $id),
             'timezone' => $this->timezone($tenantId),
@@ -152,11 +164,20 @@ final class FormPrintoutService
             'certificate' => ($options['certificate'] ?? false) === true && $routeId !== null ? $this->certificate($tenantId, $routeId) : null,
             'certificateStyle' => $certificateStyle,
         ]);
+        if ($review !== null) {
+            $payload['content'] = array_values(array_filter($payload['content'], static fn (array $block): bool => !in_array($block['type'], ['decisionLine', 'officeStrip', 'officeBox'], true)));
+        }
         if ($style['questions'] !== 'paper') {
             array_push($payload['content'], ...(isset($options['closing']) ? $options['closing']((string) $lang) : []));
         }
 
         return $payload;
+    }
+
+    /** The words of a paper, in the workspace's time and month names. */
+    public function labels(int $tenantId, string $lang): FormPrintLabels
+    {
+        return new FormPrintLabels($lang, $this->timezone($tenantId), (new WorkspaceCountry($this->settings))->arabicMonths($tenantId));
     }
 
     /**
@@ -202,9 +223,10 @@ final class FormPrintoutService
 
     /**
      * @param list<array<string, mixed>> $fields
+     * @param array{values: array<string, string>, approver: array{name: string, step: ?string, position: int, took_over: bool}}|null $draft
      * @return array{status: string, decidedAt: ?string, approvals: list<array{name: string, role: ?string, at: string, outcome?: string}>, notCounted: list<array{name: string, question: ?string}>, conditions?: string, word?: string}
      */
-    private function decision(int $tenantId, int $routeId, string $state, bool $approved, array $fields, string $lang): array
+    private function decision(int $tenantId, int $routeId, string $state, bool $approved, array $fields, string $lang, ?array $draft = null): array
     {
         $labels = new FormPrintLabels($lang);
         $questions = [];
@@ -222,7 +244,7 @@ final class FormPrintoutService
             'sent back' => 'revisions',
             default => 'waiting',
         });
-        $values = (new RouteStepValueRepository($this->db))->valuesForRoute($tenantId, $routeId);
+        $values = ($draft['values'] ?? []) + (new RouteStepValueRepository($this->db))->valuesForRoute($tenantId, $routeId);
         // What each stage decided, when it picked a decision or a
         // recommendation from a list ("Recommend approval"): the
         // certificate's approvals print it.
@@ -237,7 +259,11 @@ final class FormPrintoutService
         }
         $approvals = [];
         $last = null;
-        foreach ((new RouteApprovals($this->db))->forRoute($tenantId, $routeId) as $a) {
+        $given = (new RouteApprovals($this->db))->forRoute($tenantId, $routeId);
+        if ($draft !== null) {
+            $given[] = $draft['approver'] + ['at' => gmdate('Y-m-d H:i:s')];
+        }
+        foreach ($given as $a) {
             $approvals[] = ['name' => $a['name'] !== '' ? RouteApprovals::printedName($a, $lang === 'ar') : '—', 'role' => $a['step'], 'at' => $a['at']]
                 + (isset($outcomes[$a['position']]) ? ['outcome' => $outcomes[$a['position']]] : []);
             $last = $a['at'];

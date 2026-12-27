@@ -30,7 +30,8 @@ import { InboxNotices } from '@/components/inbox/inbox-notices';
 import { TypeFilter } from '@/components/inbox/type-filter';
 import { useInboxList, type InboxOrder } from '@/components/inbox/use-inbox-list';
 import { useInboxSearch } from '@/components/inbox/use-inbox-search';
-import { ReviewsLine } from '@/components/guided-review/reviews-line';
+import { ReviewsHome } from '@/components/guided-review/reviews-list';
+import { useReviewLists } from '@/lib/guided-reviews';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useFetch } from '@/hooks/useFetch';
@@ -43,9 +44,44 @@ type InboxTab = (typeof TABS)[number];
 export default function InboxPage() {
   return (
     <EasyOr easy={<EasyAnswer />}>
-      <Inbox />
+      <ReviewsOr />
     </EasyOr>
   );
+}
+
+/**
+ * WHIT-2156: whoever has applications on the easy review pages starts with those.
+ * Everything else that waits is one press further, at an address with a tab; so
+ * is a link to a type of thing. For everybody else this is the Inbox.
+ */
+function ReviewsOr() {
+  const params = useSearchParams();
+  return params.has('tab') || params.has('source') ? <Inbox /> : <ReviewsFirst />;
+}
+
+function ReviewsFirst() {
+  const { data, loading, refetchSilent } = useReviewLists();
+  useEffect(() => {
+    const again = () => void refetchSilent();
+    window.addEventListener(WAITING_CHANGED_EVENT, again);
+    return () => window.removeEventListener(WAITING_CHANGED_EVENT, again);
+  }, [refetchSilent]);
+  // Not the Inbox for a moment and then something else in its place.
+  if (loading) return <InboxTitle />;
+  if (data !== null && (data.waiting.length > 0 || data.all.applications.length > 0)) {
+    return (
+      <div data-easy-sizes="">
+        <ReviewsHome lists={data} />
+      </div>
+    );
+  }
+  return <Inbox />;
+}
+
+function InboxTitle() {
+  const t = useTranslation('documents');
+  // Not the shared header: the first item matters more than the room around the name.
+  return <h1 className="font-heading text-xl leading-7 font-semibold text-heading sm:mb-6 sm:text-3xl">{t('inbox.title', 'Inbox')}</h1>;
 }
 
 interface View {
@@ -71,8 +107,8 @@ function useView(): [View, (next: View) => void] {
   const show = useCallback((next: View) => {
     setView(next);
     const url = new URL(window.location.href);
-    if (next.tab === 'todo') url.searchParams.delete('tab');
-    else url.searchParams.set('tab', next.tab);
+    // To do too: without a tab, the applications of whoever has some come first.
+    url.searchParams.set('tab', next.tab);
     if (next.source === null) url.searchParams.delete('source');
     else url.searchParams.set('source', next.source);
     window.history.replaceState(null, '', url);
@@ -135,10 +171,7 @@ function Inbox() {
 
   return (
     <div>
-      {/* Not the shared header: the first item matters more than the room around the name. */}
-      <h1 className="font-heading text-xl leading-7 font-semibold text-heading sm:mb-6 sm:text-3xl">{t('inbox.title', 'Inbox')}</h1>
-      {/* WHIT-1858: where they wait on the easy review pages, which most workspaces have off. */}
-      {tab === 'todo' && <ReviewsLine />}
+      <InboxTitle />
       <Tabs
         value={tab}
         onValueChange={(next) => show({ tab: next as InboxTab, source: null })}

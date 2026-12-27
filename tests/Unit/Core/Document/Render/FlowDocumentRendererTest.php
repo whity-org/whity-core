@@ -11,6 +11,9 @@ use Whity\Core\Document\Render\DocumentRenderRejectedException;
 use Whity\Core\Document\Render\FlowDocumentRenderer;
 use Whity\Core\Document\Render\RenderReadiness;
 use Whity\Core\Document\Render\RenderServiceClient;
+use Whity\Core\Entitlement\EntitlementRegistry;
+use Whity\Core\Entitlement\EntitlementService;
+use Whity\Core\Entitlement\TenantEntitlementRepository;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
@@ -41,10 +44,11 @@ final class FlowDocumentRendererTest extends TestCase
     private SettingsService $settings;
     private FakeRenderServiceClient $client;
     private FlowDocumentRenderer $renderer;
+    private \PDO $pdo;
 
     protected function setUp(): void
     {
-        $pdo = SchemaFromMigrations::make(true);
+        $pdo = $this->pdo = SchemaFromMigrations::make(true);
         // The tenants have to EXIST. `tenant_settings.tenant_id` carries a
         // foreign key that PostgreSQL enforces and SQLite (which does not turn
         // on `PRAGMA foreign_keys` by default) does not — so a test that writes
@@ -152,7 +156,37 @@ final class FlowDocumentRendererTest extends TestCase
         $this->renderer->render(self::TENANT, $payload);
 
         self::assertCount(1, $this->client->flowCalls);
-        self::assertSame($payload, $this->client->flowCalls[0]);
+        self::assertSame($payload + ['credit' => 'whity.dev'], $this->client->flowCalls[0]);
+    }
+
+    public function testTheCreditFollowsThePlanUntilSomebodyChooses(): void
+    {
+        $payload = FlowDocument::create()->paragraph('B')->toPayload();
+        $rights = new TenantEntitlementRepository($this->pdo);
+        $credit = function (bool $removes) use ($payload, $rights): ?string {
+            $rights->set(self::TENANT, EntitlementRegistry::BRAND_REMOVE_BADGE, $removes ? 'true' : 'false', null);
+            (new FlowDocumentRenderer($this->settings, $this->client, new EntitlementService($rights)))->render(self::TENANT, $payload);
+
+            return $this->client->flowCalls[count($this->client->flowCalls) - 1]['credit'] ?? null;
+        };
+        self::assertSame(['whity.dev', null], [$credit(false), $credit(true)]);
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::DOCUMENTS_WHITY_CREDIT, 'on');
+        self::assertSame('whity.dev', $credit(true));
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::DOCUMENTS_WHITY_CREDIT, 'off');
+        self::assertNull($credit(false));
+    }
+
+    public function testATillReceiptAndASheetThatFillsItsPageCarryNoCredit(): void
+    {
+        $payload = FlowDocument::create()->paragraph('B')->toPayload();
+        foreach ([
+            [['widthMm' => 80, 'heightMm' => 200], false],
+            [['widthMm' => 210, 'heightMm' => 297, 'margin' => ['bottomMm' => 8]], false],
+            [['widthMm' => 210, 'heightMm' => 297, 'margin' => ['bottomMm' => 22]], true],
+        ] as [$page, $shown]) {
+            $this->renderer->render(self::TENANT, ['page' => $page] + $payload);
+            self::assertSame($shown, isset($this->client->flowCalls[count($this->client->flowCalls) - 1]['credit']));
+        }
     }
 
     public function testReportsThePageCountsTheRendererCameBackWith(): void

@@ -26,6 +26,7 @@ import {
   DISPLAY_SETTING_KEYS,
   DOCUMENT_CHECK_SETTING_KEYS,
   EASY_MODE_SETTING_KEYS,
+  creditLabel,
   listOrderLabel,
   qrDetailLevelCopy,
   GENERAL_SETTING_KEYS,
@@ -396,7 +397,7 @@ function TenantSettingsSection({
                 idPrefix="tenant"
                 value={valueOf(entry.key as SettingKey)}
                 disabled={!canWrite}
-                optionLabel={entry.key === 'lists.start_order' ? (option) => listOrderLabel(t, option) : undefined}
+                optionLabel={entry.key === 'lists.start_order' ? (option) => listOrderLabel(t, option) : entry.key === 'documents.whity_credit' ? (option) => creditLabel(t, option) : undefined}
                 onChange={(value) => setField(entry.key as SettingKey, value)}
                 status={overridden.has(entry.key) ? 'overridden' : 'inherited'}
               />

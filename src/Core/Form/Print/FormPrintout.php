@@ -73,11 +73,13 @@ final class FormPrintout
      *   arabicMonths?: ?\Whity\Sdk\I18n\ArabicMonths,
      *   certificate?: ?array<string, mixed>,
      *   certificateStyle?: array<string, mixed>,
+     *   preview?: bool,
      * } $in `certificate`: the route's certificate options; when given and the
      *        response is approved, a certificate page prints in front
      *        ({@see ApprovalCertificate}); `link`: where the small QR points when
      *        there is no verification code; `stages`: the route's stages that ask
-     *        for values, for the paper layout ({@see PaperFormLayout})
+     *        for values, for the paper layout ({@see PaperFormLayout});
+     *        `preview`: the certificate alone, before anybody approved
      * @return array<string, mixed>
      */
     public function build(array $in): array
@@ -159,6 +161,7 @@ final class FormPrintout
 
         $cover = [];
         $framed = OfficialFrame::applies($this->style);
+        $preview = ($in['preview'] ?? false) === true;
         if (is_array($in['certificate'] ?? null) && $decision !== null) {
             $cover = (new ApprovalCertificate())->build([
                 'config' => $in['certificate'],
@@ -166,13 +169,27 @@ final class FormPrintout
                 'formTitle' => $title,
                 'fields' => $in['form']['fields'],
                 'answers' => $in['answers'],
-                'reference' => $reference,
+                'reference' => $reference === '' && $preview ? $t->get('givenOnApproval') : $reference,
                 'submittedBy' => $in['submission']['submittedBy'] ?? null,
                 'decision' => $decision,
                 'verify' => $verify,
                 'frame' => $framed,
                 'boxed' => $boxed,
             ], $t, fn (array $field, mixed $answer): string => $this->line($field, $answer));
+        }
+        if ($preview) {
+            // Its own pages, not a cover: one too long for a page still shows.
+            $payload = $this->page([['type' => 'notice', 'text' => $t->get('previewOnly')], ...$cover], $title, '', $workspace, $in['theme'] ?? [], [], null);
+            $payload['header'] = [];
+            $payload['footer'] = [];
+            if ($framed) {
+                $own = $in['certificateStyle'] ?? ['control' => [], 'stamp' => null] + $this->style;
+                $payload['header'] = OfficialFrame::header($own, $workspace, $t);
+                $payload['footer'] = OfficialFrame::footer(['marks' => $in['marks'] ?? []] + $own, $t);
+                $payload['theme'] = ($payload['theme'] ?? []) + ['grid' => true];
+            }
+
+            return $payload;
         }
         if ($cover !== []) {
             // The certificate is a cover: unnumbered, and the printout after it
@@ -728,6 +745,9 @@ final class FormPrintout
             }
             $after[] = $block;
         }
+        // A title that carries its own number prints it once, as a question does.
+        [$own, $title] = self::numbered($title);
+        $number = $own ?? $number;
         $heading = ['number' => $number, 'text' => mb_substr($title, 0, 600)];
         if ($run !== [] && $allYesNo && $facts === []) {
             $flush($heading);

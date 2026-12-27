@@ -119,6 +119,8 @@ export const DISPLAY_SETTING_KEYS: readonly string[] = [
   'documents.waiting_email',
   // WHIT-2133: after how many working days an approval is late.
   'documents.answer_days',
+  // WHIT-2156: the small whity.dev at the foot of printed pages.
+  'documents.whity_credit',
   // WHIT-2151: what the Inbox and a form's responses start with.
   'lists.start_order',
 ];
@@ -289,6 +291,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       help: t(
         'settings.meta.documents.answer_days.help',
         'After that it is shown as late. Whoever has it and the administrators are told once. 0 turns this off. A step in a route can have its own number.'
+      ),
+    },
+    'documents.whity_credit': {
+      label: t('settings.meta.documents.whity_credit.label', 'Show whity.dev on printed papers'),
+      help: t(
+        'settings.meta.documents.whity_credit.help',
+        'One small grey line at the foot of every page of a PDF or printed paper. Automatic shows it unless your plan removes Whity’s name. Papers already made don’t change.'
       ),
     },
     'lists.start_order': {
@@ -1095,6 +1104,12 @@ const ENUM_ACRONYMS = new Set(['smtp', 'tls', 'ssl', 's3', 'oidc', 'mcp']);
 /** The choices of `lists.start_order` in words. */
 export function listOrderLabel(t: TranslateFn, order: string): string {
   return order === 'oldest' ? t('settings.listOrder.oldest', 'Oldest first') : t('settings.listOrder.newest', 'Newest first');
+}
+
+/** The choices of `documents.whity_credit` in words. */
+export function creditLabel(t: TranslateFn, choice: string): string {
+  if (choice === 'on') return t('settings.whityCredit.on', 'Always');
+  return choice === 'off' ? t('settings.whityCredit.off', 'Never') : t('settings.whityCredit.auto', 'Automatic');
 }
 
 /** Human-facing label for an enum option value (e.g. "smtp" → "SMTP"). */

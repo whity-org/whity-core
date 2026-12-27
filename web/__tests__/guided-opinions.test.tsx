@@ -1,6 +1,7 @@
 /**
  * Opinions on the easy review pages (WHIT-1864): the reviewer reads, writes
- * and sends once; the coordinator keeps, edits or removes one note at a time.
+ * and sends once; the coordinator sends each note on, changes it or leaves it
+ * out, and may ask the applicant about one answer (WHIT-2156).
  */
 import React from 'react';
 import { render, screen, waitFor, within } from '@testing-library/react';
@@ -87,78 +88,76 @@ describe('giving an opinion', () => {
     expect(guidedOpinion(view({ my_opinions: [asked({ guided: false })] }), null)).toBeNull();
   });
 
-  it('starts with who asks and by when, and says who reads the notes', async () => {
+  it('starts with who asks and by when, and says under each note who reads it', async () => {
     render(element());
     expect(screen.getByRole('heading', { level: 1, name: 'The project' })).toBeInTheDocument();
     expect(screen.getByText(/^Rana Saleh asks for your opinion by /)).toBeInTheDocument();
     expect(screen.getByText('Is the budget right?')).toBeInTheDocument();
-    expect(await screen.findByText('Write a note beside any answer. Only Rana Saleh reads your notes, once you send them.')).toBeInTheDocument();
+    expect(await screen.findByText('2 notes written')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Budget, 2 notes' })).toHaveAttribute('href', `${BASE}?at=read.2`);
+    expect(screen.getByRole('link', { name: 'Next section' })).toHaveAttribute('href', `${BASE}?at=read.2`);
+    expect(screen.getByRole('link', { name: 'Give your opinion' })).toHaveAttribute('href', `${BASE}?at=think`);
+    await userEvent.setup().click(within(screen.getByRole('group', { name: 'Title' })).getByRole('button', { name: 'Add a note' }));
+    expect(screen.getByText('Only Rana Saleh reads it, after you send it.')).toBeInTheDocument();
+    // A reviewer asks the applicant nothing.
+    expect(screen.queryByRole('button', { name: 'Ask the applicant' })).not.toBeInTheDocument();
+    expect(mockFetch.mock.calls.some(([url]) => String(url).includes('/questions'))).toBe(false);
     expect(screen.getByRole('link', { name: 'Show everything' })).toHaveAttribute('href', `${BASE}?whole=1`);
   });
 
-  /** From what they think to the page that shows what is sent. */
-  async function toCheck(onChanged = jest.fn()) {
+  it('is one page: what they think, their notes and anything else, sent once', async () => {
     const user = userEvent.setup();
+    const onChanged = jest.fn();
     mockSearch = 'at=think';
     const shown = render(element(asked(), onChanged));
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('heading', { name: 'Your 2 notes go with it' })).toBeInTheDocument();
+    for (const words of ['How much?', 'Too low.', 'Why so much?', 'Say more.', 'Only Rana Saleh reads this. The applicant does not see your name. You send it once.']) expect(screen.getByText(words)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Send to Rana Saleh' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Choose one first.');
-    await user.click(screen.getByRole('radio', { name: 'It needs changes' }));
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
-    expect(mockRouter.push).toHaveBeenLastCalledWith(`${BASE}?at=write`);
-    mockSearch = 'at=write';
-    shown.rerender(element(asked(), onChanged));
-    return { user, shown };
-  }
-
-  it('starts from their notes, shows exactly what is sent, and sends it once', async () => {
-    const onChanged = jest.fn();
-    const { user, shown } = await toCheck(onChanged);
-    const budget = await screen.findByLabelText('Budget');
-    await waitFor(() => expect(budget).toHaveValue('Too low.\nSay more.'));
-    await user.clear(budget);
-    expect(budget).toHaveValue('');
-    await user.click(screen.getByRole('button', { name: 'Check before sending' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Say what or why in a few words.');
-    await user.type(budget, 'Raise it.');
-    await user.type(screen.getByLabelText('The application as a whole'), 'Well written.');
-    await user.click(screen.getByRole('button', { name: 'Check before sending' }));
-    expect(mockRouter.push).toHaveBeenLastCalledWith(`${BASE}?at=opcheck`);
-
-    mockSearch = 'at=opcheck';
-    shown.rerender(element(asked(), onChanged));
-    expect(screen.getByRole('heading', { level: 1, name: 'Send your opinion to Rana Saleh?' })).toBeInTheDocument();
-    for (const words of ['It needs changes', 'Budget', 'Raise it.', 'The application as a whole', 'Well written.', 'The applicant doesn’t see it, or your name.']) expect(screen.getByText(words)).toBeInTheDocument();
-    expect(screen.queryByText('The project')).not.toBeInTheDocument();
     expect(posted('/answer')).toEqual([]);
+    await user.click(screen.getByRole('radio', { name: 'It needs changes' }));
+    await user.type(screen.getByLabelText('Anything else?'), 'Well written.');
 
     answers['/answer'] = () => json({ error: 'x', changed_at: '2026-12-22 09:00:00' }, 409);
     await user.click(screen.getByRole('button', { name: 'Send to Rana Saleh' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/^This was changed at .+ Look at it first\.$/);
-    expect(screen.getByText('Raise it.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Anything else?')).toHaveValue('Well written.');
 
     answers['/answer'] = () => json({ data: { ok: true } });
     await user.click(screen.getByRole('button', { name: 'Send to Rana Saleh' }));
     await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(2));
-    expect(posted('/answer')[1]).toEqual({ overall: 'changes', parts: [{ part: 'budget', text: 'Raise it.' }, { part: '', text: 'Well written.' }], seen_version: 3 });
+    expect(posted('/answer')[1]).toEqual({ overall: 'changes', parts: [{ part: 'field:money', text: 'Too low.' }, { part: 'field:why', text: 'Say more.' }, { part: '', text: 'Well written.' }], seen_version: 3 });
 
-    shown.rerender(element(asked({ status: 'answered', answered_at: '2026-12-22 10:00:00', overall: 'changes', parts: [{ part: 'budget', title: { en: 'Budget' }, text: 'Raise it.' }] })));
+    mockSearch = '';
+    shown.rerender(element(asked({ status: 'answered', answered_at: '2026-12-22 10:00:00', overall: 'changes', parts: [{ part: 'field:money', title: { en: 'How much?' }, text: 'Too low.' }] })));
     expect(screen.getByRole('heading', { level: 1, name: 'Your opinion was sent to Rana Saleh' })).toBeInTheDocument();
-    expect(screen.getByText('Raise it.')).toBeInTheDocument();
+    expect(screen.getByText('Too low.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Send/ })).not.toBeInTheDocument();
   });
 
-  it('asks again what they think after a reload', () => {
-    mockSearch = 'at=opcheck';
+  it('needs a word about what or why, unless it is good as it is', async () => {
+    const user = userEvent.setup();
+    answers['/notes'] = () => json({ data: { notes: {} } });
+    answers['/answer'] = () => json({ data: { ok: true } });
+    mockSearch = 'at=think';
     render(element());
-    expect(screen.getByRole('heading', { level: 1, name: 'What do you think?' })).toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: 'It should not go ahead' }));
+    await user.click(screen.getByRole('button', { name: 'Send to Rana Saleh' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Say what or why in a few words.');
+    await user.click(screen.getByRole('radio', { name: 'Good as it is' }));
+    await user.click(screen.getByRole('button', { name: 'Send to Rana Saleh' }));
+    await waitFor(() => expect(posted('/answer')).toEqual([{ overall: 'good', parts: [], seen_version: 3 }]));
   });
 
   it('is told apart in the list', async () => {
-    answers['/me/reviews'] = () => json({ data: [{ route_id: 5, subject_type: 'form_submission', subject_id: 14, headline: 'Orbit study', form: {}, reference: null, applicant: null, sent_at: null, since: null, state: 'give_opinion', from: 'Rana Saleh', due_at: '2026-12-28 09:00:00', opinions: { undecided: 0, waiting: 0 }, on_behalf_of: null }] });
+    answers['/me/reviews'] = () => json({ data: [{ route_id: 5, subject_type: 'form_submission', subject_id: 14, headline: 'Orbit study', form: {}, reference: null, applicant: null, sent_at: null, since: null, state: 'give_opinion', from: 'Rana Saleh', due_at: '2026-12-28 09:00:00', opinions: { undecided: 0, waiting: 0 }, on_behalf_of: null, can_ask: false, message: 'Is the budget right?', answers: null, settled: null }] });
     render(<ReviewsList />);
     expect(await screen.findByRole('heading', { level: 1, name: '1 application waits for your opinion' })).toBeInTheDocument();
-    expect(screen.getByText(/^Rana Saleh asks for your opinion by /)).toBeInTheDocument();
+    expect(screen.getByText('Rana Saleh asks for your opinion')).toBeInTheDocument();
+    expect(screen.getByText(/^Answer by /)).toBeInTheDocument();
+    expect(screen.getByText('Is the budget right?')).toBeInTheDocument();
+    // They hold no applications of their own: one list, no tabs.
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Read it' })).toHaveAttribute('href', BASE);
   });
 });
@@ -174,61 +173,138 @@ describe('reading the opinions', () => {
     answers['/note'] = () => json({ data: { ok: true } });
   });
 
-  it('opens at the first note that needs them, beside what the application says', async () => {
-    answers['/opinions'] = () => list(opinion(1, 'Omar Sami', 'changes', [part('budget', 'Budget', 'Too low.', { decision: 'kept' }), part('', null, 'Well written.')]));
+  const two = (first: Record<string, unknown> = {}, state = 40) => list(opinion(1, 'Omar Sami', 'changes', [part('field:why', 'Why so much?', 'Say more.'), part('', null, 'Well written.', first)], state));
+  const current = () => document.querySelector<HTMLElement>('[data-slot="reviewer-note"][aria-current="true"]')!;
+
+  it('opens at the first note that needs them, under the answer it is about', async () => {
+    answers['/opinions'] = () => two({ decision: 'kept' });
     render(element());
-    expect(await screen.findByRole('heading', { level: 1, name: 'A note about the application as a whole' })).toBeInTheDocument();
-    expect(screen.getByText('Note 2 of 2 from the reviewers')).toBeInTheDocument();
-    expect(screen.getByText('Overall: It needs changes')).toBeInTheDocument();
+    // The whole application's stands first, and was chosen about.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Budget' })).toBeInTheDocument();
+    const asked = screen.getByRole('group', { name: 'Why so much?' });
+    expect(within(asked).getByText('Lamps')).toBeInTheDocument();
+    expect(within(asked).getByText('Say more.')).toBeInTheDocument();
+    expect(asked).toContainElement(current());
+    expect(within(current()).getByText('Note 2 of 2')).toBeInTheDocument();
+    // The address says which, so choosing about it doesn't move them on.
+    expect(mockRouter.replace).toHaveBeenCalledWith(`${BASE}?at=opinions.2`, { scroll: false });
+    await waitFor(() => expect(current()).toHaveFocus());
+    expect(screen.getByText('Omar Sami answered: It needs changes.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Previous note' })).toHaveAttribute('href', `${BASE}?at=opinions.1`);
+    // It was the last one.
+    expect(screen.getByRole('link', { name: 'Forward or send back' })).toHaveAttribute('href', `${BASE}?at=choose`);
   });
 
-  it('keeps, edits or removes one note, and goes on', async () => {
-    const user = userEvent.setup();
-    mockSearch = 'at=opinions.1';
-    answers['/opinions'] = () => list(opinion(1, 'Omar Sami', 'changes', [part('budget', 'Budget', 'Too low.'), part('', null, 'Well written.')]));
+  it('goes from note to note, also while the sections are read', async () => {
+    answers['/opinions'] = () => two();
+    const { unmount } = render(element());
+    expect(await screen.findByRole('link', { name: 'Next note' })).toHaveAttribute('href', `${BASE}?at=opinions.2`);
+    expect(screen.getByRole('heading', { level: 1, name: 'The project' })).toBeInTheDocument();
+    expect(within(current()).getByText('The application as a whole')).toBeInTheDocument();
+    unmount();
+    mockSearch = 'at=read.1';
     render(element());
-    expect(await screen.findByRole('heading', { level: 1, name: 'A note about “Budget”' })).toBeInTheDocument();
-    expect(within(screen.getByText('What the application says').closest('details')!).getByText('Lamps')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Next note' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Choose Keep, Edit or Remove.');
-    await user.click(screen.getByRole('radio', { name: 'Edit' }));
+    expect(await screen.findByRole('link', { name: 'First note' })).toHaveAttribute('href', `${BASE}?at=opinions.1`);
+  });
+
+  it('sends a note on, changes its words or leaves it out, in place', async () => {
+    const user = userEvent.setup();
+    mockSearch = 'at=opinions.2';
+    answers['/opinions'] = () => two();
+    render(element());
+    await user.click(within(await screen.findByRole('region', { name: 'Note from Omar Sami' })).getByRole('button', { name: 'Change the words' }));
     const words = screen.getByLabelText('Your words');
-    expect(words).toHaveValue('Too low.');
+    expect(words).toHaveValue('Say more.');
     await user.clear(words);
-    await user.click(screen.getByRole('button', { name: 'Next note' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Write your words, or choose Remove.');
-    await user.type(words, 'Please raise it.');
-    await user.click(screen.getByRole('button', { name: 'Next note' }));
-    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith(`${BASE}?at=opinions.2`));
-    expect(posted('/note')).toEqual([{ decision: 'edited', text: 'Please raise it.', part: 'budget', seen: 40 }]);
+    await user.click(screen.getByRole('button', { name: 'Save and send to the applicant' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Write your words, or choose “Leave it out”.');
+    await user.type(words, 'Please say more.');
+    answers['/opinions'] = () => list(opinion(1, 'Omar Sami', 'changes', [part('field:why', 'Why so much?', 'Say more.', { decision: 'edited', text: 'Please say more.' }), part('', null, 'Well written.')], 41));
+    await user.click(screen.getByRole('button', { name: 'Save and send to the applicant' }));
+    expect(await screen.findByText('Goes to the applicant')).toBeInTheDocument();
+    expect(screen.getByText('Please say more.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Choose something else' }));
+    answers['/opinions'] = () => list(opinion(1, 'Omar Sami', 'changes', [part('field:why', 'Why so much?', 'Say more.', { decision: 'removed', text: null }), part('', null, 'Well written.')], 42));
+    await user.click(screen.getByRole('button', { name: 'Leave it out' }));
+    expect(await screen.findByText('Left out')).toBeInTheDocument();
+    expect(posted('/note')).toEqual([
+      { decision: 'edited', text: 'Please say more.', part: 'field:why', seen: 40 },
+      { decision: 'removed', text: null, part: 'field:why', seen: 41 },
+    ]);
   });
 
   it('shows what the other coordinator chose first, and keeps the words', async () => {
     const user = userEvent.setup();
-    answers['/opinions'] = () => list(opinion(1, 'Omar Sami', 'changes', [part('budget', 'Budget', 'Too low.')]));
+    const one = (over: Record<string, unknown> = {}, state = 40) => list(opinion(1, 'Omar Sami', 'changes', [part('field:why', 'Why so much?', 'Say more.', over)], state));
+    answers['/opinions'] = () => one();
     render(element());
-    await user.click(await screen.findByRole('radio', { name: 'Edit' }));
+    await user.click(await screen.findByRole('button', { name: 'Change the words' }));
     await user.type(screen.getByLabelText('Your words'), ' Mine.');
     answers['/note'] = () => json({ error: 'x', changed_at: '2026-12-22 09:00:00' }, 409);
-    answers['/opinions'] = () => list(opinion(1, 'Omar Sami', 'changes', [part('budget', 'Budget', 'Too low.', { decision: 'removed', text: null })], 41));
-    await user.click(screen.getByRole('button', { name: 'What should happen now?' }));
+    answers['/opinions'] = () => one({ decision: 'removed', text: null }, 41);
+    await user.click(screen.getByRole('button', { name: 'Save and send to the applicant' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/^This was changed at /);
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'Remove' })).toBeChecked());
-    expect(mockRouter.push).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('radio', { name: 'Edit' }));
-    expect(screen.getByLabelText('Your words')).toHaveValue('Too low. Mine.');
+    expect(screen.getByLabelText('Your words')).toHaveValue('Say more. Mine.');
     answers['/note'] = () => json({ data: { ok: true } });
-    await user.click(screen.getByRole('button', { name: 'What should happen now?' }));
-    await waitFor(() => expect(mockRouter.push).toHaveBeenCalledWith(`${BASE}?at=choose`));
+    await user.click(screen.getByRole('button', { name: 'Save and send to the applicant' }));
+    await waitFor(() => expect(screen.queryByLabelText('Your words')).not.toBeInTheDocument());
     expect(posted('/note').map((one) => (one as { seen: number }).seen)).toEqual([40, 41]);
   });
 
-  it('says so when nobody wrote a note', async () => {
+  it('goes to what happens next when nobody wrote a note', async () => {
     answers['/opinions'] = () => list(opinion(1, 'Omar Sami', 'good', []));
     render(element());
-    expect(await screen.findByRole('heading', { level: 1, name: 'No note needs you' })).toBeInTheDocument();
-    expect(screen.getByText('Good as it is')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'What should happen now?' })).toBeInTheDocument();
+  });
+});
+
+describe('asking the applicant about one answer', () => {
+  const message = (id: number, mine: boolean, text: string) => ({ id, mine, from_applicant: !mine, name: mine ? 'Rana Saleh' : 'Huda Saleh', text, at: '2026-12-27 10:12:00' });
+  const question = (over: Record<string, unknown> = {}) => ({ id: 3, field: 'why', title: { en: 'Why so much?' }, open: true, answered: false, waits_for_applicant: true, messages: [message(1, true, 'One lamp or more?')], ...over });
+  const serve = (...questions: unknown[]) => json({ data: { can_ask: true, applicant: 'Huda Saleh', emailed: true, questions } });
+  const element = () => <GuidedReview view={view({ routes: [collecting] })} route={collecting} viewerId={ME} version={0} onChanged={jest.fn()} />;
+  beforeEach(() => {
+    mockSearch = 'at=read.2';
+    answers['/notes'] = () => json({ data: { notes: {} } });
+    answers['/routes/5/questions'] = () => serve();
+  });
+
+  it('is written and read under that answer, and closed there', async () => {
+    const user = userEvent.setup();
+    render(element());
+    const why = await screen.findByRole('group', { name: 'Why so much?' });
+    await user.click(await within(why).findByRole('button', { name: 'Ask the applicant' }));
+    const box = within(why).getByLabelText('Write to Huda Saleh');
+    expect(box).toHaveFocus();
+    expect(within(why).getByText(/Only you and Huda Saleh see this\. The answer in the form does not change\. Huda Saleh gets an email\./)).toBeInTheDocument();
+    expect(within(why).getByRole('button', { name: 'Send' })).toBeDisabled();
+    await user.type(box, 'One lamp or more?');
+    answers['/routes/5/questions'] = (init) => (init?.method === 'POST' ? json({ data: { id: 3 } }, 201) : serve(question()));
+    await user.click(within(why).getByRole('button', { name: 'Send' }));
+    expect(await within(why).findByText('One lamp or more?', { selector: 'li span' })).toBeInTheDocument();
+    expect(posted('/routes/5/questions')).toEqual([{ field: 'why', text: 'One lamp or more?' }]);
+    // One conversation about an answer at a time.
+    expect(within(why).queryByRole('button', { name: 'Ask the applicant' })).not.toBeInTheDocument();
+
+    answers['/route-questions/3/close'] = () => json({ data: { ok: true } });
+    answers['/routes/5/questions'] = () => serve(question({ open: false, answered: true, waits_for_applicant: false, messages: [message(1, true, 'One lamp or more?'), message(2, false, 'Four lamps.')] }));
+    await user.click(within(why).getByRole('button', { name: 'Close the question' }));
+    expect(await within(why).findByText('Answered in chat')).toBeInTheDocument();
+    expect(within(why).getByText('Four lamps.')).toBeInTheDocument();
+    expect(within(why).getByRole('button', { name: 'Ask the applicant' })).toBeInTheDocument();
+  });
+
+  it('can become a note, and keeps the words when it is not sent', async () => {
+    const user = userEvent.setup();
+    render(element());
+    const why = await screen.findByRole('group', { name: 'Why so much?' });
+    await user.click(await within(why).findByRole('button', { name: 'Ask the applicant' }));
+    await user.type(within(why).getByLabelText('Write to Huda Saleh'), 'Say how many lamps.');
+    answers['/routes/5/questions'] = (init) => (init?.method === 'POST' ? json({ error: 'It is not with you any more.' }, 409) : serve());
+    await user.click(within(why).getByRole('button', { name: 'Send' }));
+    expect(await within(why).findByRole('alert')).toHaveTextContent('It is not with you any more.');
+    await user.click(within(why).getByRole('button', { name: 'Make it a note' }));
+    expect(within(why).getByLabelText('Your note')).toHaveValue('Say how many lamps.');
   });
 });
 
@@ -238,13 +314,14 @@ describe('sending it back to the applicant', () => {
     const one = { ...collecting, can_send_back: true, state: 7, ...over } as GuidedRoute;
     return <GuidedReview view={view({ subject: { id: 14, title: 'Research request', author_profile_id: 10, form } as View['subject'], routes: [one], people: { 10: 'Huda Saleh' } })} route={one} viewerId={ME} version={0} onChanged={onChanged} />;
   };
-  const LETTER = 'How much?\nIs this per month?\n\nBudget\nPlease raise it.\n\nThank you.';
+  const LETTER = 'Budget\nPlease raise it.\n\nHow much?\nToo low.\n\nIs this per month?\n\nThank you.';
   beforeEach(() => {
     mockSearch = 'at=back';
     answers['/notes'] = () => json({ data: { notes: { money: 'Is this per month?' } } });
     answers['/opinions'] = () =>
       json({ data: { can_ask: true, default_days: 7, undecided: 0, note: '', reviewers: [], opinions: [{ id: 1, status: 'answered', used: false, can_decide: true, can_cancel: false, reviewer: { profile_id: 30, name: 'Omar Sami' }, overall: 'changes', state: 40, history: [], parts: [
         { part: 'budget', title: { en: 'Budget' }, original: 'Too low.', decision: 'edited', text: 'Please raise it.' },
+        { part: 'field:money', title: { en: 'How much?' }, original: 'Too low.', decision: 'kept', text: 'Too low.' },
         { part: 'about', title: { en: 'The project' }, original: 'Not clear.', decision: 'removed', text: null },
         { part: '', title: null, original: 'Well written.', decision: 'kept', text: 'Well written.' },
       ] }] } });
@@ -256,7 +333,9 @@ describe('sending it back to the applicant', () => {
     const user = userEvent.setup();
     const shown = render(element({}, onChanged));
     // The reader's notes and the ones they kept, where the form asks about them.
-    expect(await screen.findByLabelText('How much?')).toHaveValue('Is this per month?');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Send it back to Huda Saleh' })).toBeInTheDocument();
+    expect(screen.getByText('Huda Saleh does not see who wrote a note.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByLabelText('How much?').map((box) => (box as HTMLTextAreaElement).value)).toEqual(['Too low.', 'Is this per month?']));
     expect(await screen.findByLabelText('Budget')).toHaveValue('Please raise it.');
     expect(screen.queryByLabelText('The project')).not.toBeInTheDocument();
     await user.clear(screen.getByLabelText('The application as a whole'));

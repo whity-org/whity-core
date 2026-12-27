@@ -67,6 +67,9 @@ final class WorkspaceData
         "A reviewer's private notes: an owner can't read them in Whity either." => [
             'route_opinion_notes',
         ],
+        "What an applicant was asked about their answers, and said: an owner can't read it in Whity either." => [
+            'route_question_messages', 'route_questions',
+        ],
         "Whity's own, about the installation or its sales, not the workspace's." => [
             'affiliate_referrals', 'app_messages', 'audit_log_seals', 'error_references', 'licensed_devices', 'payment_methods', 'plugin_core_grants',
             'plugin_role_approvals', 'promotion_redemptions', 'tenant_plugin_permissions',

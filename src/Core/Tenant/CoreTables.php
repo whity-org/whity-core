@@ -396,6 +396,8 @@ final class CoreTables
         'roles' => '001_create_users_roles.php',
         'route_opinion_notes' => '465_create_route_opinions.php',
         'route_opinions' => '465_create_route_opinions.php',
+        'route_question_messages' => '520_create_route_questions.php',
+        'route_questions' => '520_create_route_questions.php',
         'route_signatures' => '232_add_route_signatures.php',
         'route_finalisations' => '234_add_route_finalise.php',
         'route_subject_versions' => '226_add_route_send_back_and_versions.php',

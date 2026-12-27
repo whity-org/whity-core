@@ -345,6 +345,9 @@ route_opinion_notes.opinion_id -> route_opinions CASCADE
 route_opinions.route_id -> document_routes CASCADE
 route_opinions.step_id -> document_route_steps CASCADE
 route_opinions.used_event_id -> document_route_events SET NULL
+route_question_messages.question_id -> route_questions CASCADE
+route_questions.route_id -> document_routes CASCADE
+route_questions.step_id -> document_route_steps CASCADE
 route_signatures.document_id -> documents CASCADE
 route_signatures.route_id -> document_routes CASCADE
 route_step_values.event_id -> document_route_events CASCADE

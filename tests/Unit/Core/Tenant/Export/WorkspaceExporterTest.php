@@ -132,6 +132,7 @@ final class WorkspaceExporterTest extends TestCase
         $left = json_decode($this->zip['manifest.json'], true)['left_out'];
         self::assertSame(1, $left['messages']);
         self::assertSame(1, $left['route_opinion_notes']);
+        self::assertSame(1, $left['route_question_messages']);
         self::assertStringContainsString('- Messages in private chats: 1.', $this->zip['README.txt']);
         self::assertStringContainsString("- Reviewers' private notes: 1.", $this->zip['README.txt']);
         self::assertStringContainsString('- رسائل في محادثات خاصة: 1.', $this->zip['README.txt']);

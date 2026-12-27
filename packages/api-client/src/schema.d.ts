@@ -15778,6 +15778,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/reviews/all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every application you review, and how far it is
+         * @description Applications that reached the caller, or somebody away they decide for, at a stage that reviews: finished ones too, the newest first, with who has each now. Also the opinions the caller gave.
+         */
+        get: operations["get_api_v1_me_reviews_all"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/setup-steps": {
         parameters: {
             query?: never;
@@ -21738,6 +21758,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/route-questions/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a question to the applicant
+         * @description For whoever holds the review stage. Nobody writes in it after that.
+         */
+        post: operations["post_api_v1_route_questions_id_close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/route-questions/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write in a question to the applicant
+         * @description From either side, while it is open.
+         */
+        post: operations["post_api_v1_route_questions_id_messages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes": {
         parameters: {
             query?: never;
@@ -21856,6 +21916,46 @@ export interface paths {
          * @description Once. Until then the applicant sees the application as still in progress.
          */
         post: operations["post_api_v1_routes_routeid_certificate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/certificate/paper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Say whether the certificate is printed and signed, or why not yet
+         * @description For whoever may tell the applicant that it is ready, as often as it changes until then.
+         */
+        post: operations["post_api_v1_routes_routeid_certificate_paper"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/certificate/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The certificate as approving now would make it
+         * @description For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.
+         */
+        post: operations["post_api_v1_routes_routeid_certificate_preview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -22028,6 +22128,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/routes/{routeId}/paper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An application and the questions of the caller's own stage, to review with a pen
+         * @description For whoever it waits for: a stage of it, themselves or for somebody away, or an opinion. Somebody asked for an opinion does not read who applied. Nothing is stored.
+         */
+        get: operations["get_api_v1_routes_routeid_paper"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/routes/{routeId}/pass-on": {
         parameters: {
             query?: never;
@@ -22042,6 +22162,30 @@ export interface paths {
         get: operations["get_api_v1_routes_routeid_pass_on"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the applicant is asked about their answers
+         * @description Read by whoever holds or held a review stage, and by the applicant. A reviewer asked for an opinion, and whoever decides, get a 404.
+         */
+        get: operations["get_api_v1_routes_routeid_questions"];
+        put?: never;
+        /**
+         * Ask the applicant about one answer
+         * @description For whoever holds a review stage. The application stays where it is. Asked again about the same answer, it goes on in the same conversation.
+         */
+        post: operations["post_api_v1_routes_routeid_questions"];
         delete?: never;
         options?: never;
         head?: never;
@@ -22080,6 +22224,26 @@ export interface paths {
          * @description For whoever holds a stage of a route on the easy review pages that may send it back; everybody else gets a 404. Every word but the note, which is quoted in it as typed.
          */
         get: operations["get_api_v1_routes_routeid_send_back"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/routes/{routeId}/settled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How many notes an application has, and what became of each
+         * @description For whoever holds or held a stage of it. It never says what a note says or who wrote it.
+         */
+        get: operations["get_api_v1_routes_routeid_settled"];
         put?: never;
         post?: never;
         delete?: never;
@@ -30031,6 +30195,48 @@ export interface components {
             /** @description True to let anyone read the menu; false to close the page. */
             menu_page_enabled: boolean;
         };
+        CertificatePaper: {
+            printed: boolean;
+            signed: boolean;
+            /**
+             * @description Why it isn't signed yet: a printing problem, not at the office, or another reason.
+             * @enum {string|null}
+             */
+            reason: "printing" | "away" | "other" | null;
+            /** @description The reason in their own words. */
+            note: string | null;
+            /** @description When somebody last said so (UTC); null when nobody has. */
+            at: string | null;
+            by: string | null;
+        };
+        CertificatePaperRequest: {
+            printed: boolean;
+            /** @description Only with `printed`. */
+            signed: boolean;
+            /**
+             * @description Required until it is signed.
+             * @enum {string}
+             */
+            reason?: "printing" | "away" | "other";
+            /** @description Required with `other`. */
+            note?: string;
+        };
+        CertificatePaperResponse: {
+            data: components["schemas"]["CertificatePaper"];
+        };
+        CertificatePaperState: {
+            printed: boolean;
+            signed: boolean;
+            /** @enum {string|null} */
+            reason: "printing" | "away" | "other" | null;
+            note: string | null;
+        };
+        CertificatePreviewRequest: {
+            /** @description What the decider typed for the stage so far, by key. */
+            values?: {
+                [key: string]: string;
+            };
+        };
         Chat: {
             id: number;
             /** @enum {string} */
@@ -35791,6 +35997,8 @@ export interface components {
             } | null;
             /** @description Read on the applicant's easy page; nobody is named there. */
             easy: boolean;
+            /** @description With `easy`: the route whose questions the applicant can answer (GET /api/v1/routes/{routeId}/questions). */
+            route_id: number | null;
             /** @description A certificate signed by hand, once it is ready to be collected. */
             certificate: {
                 told_at: string;
@@ -36597,6 +36805,8 @@ export interface components {
                 emailed: boolean;
                 approved: components["schemas"]["GuidedDecisionEmail"];
                 refused: components["schemas"]["GuidedDecisionEmail"];
+                /** @description Whether approving makes a certificate that can be shown first (POST .../certificate/preview). */
+                preview: boolean;
             };
         };
         GuidedReviewItem: {
@@ -36627,6 +36837,34 @@ export interface components {
                 profile_id: number;
                 name: string;
             } | null;
+            /** @description Whether a reviewer can be asked for an opinion about it first. */
+            can_ask: boolean;
+            /** @description What the one who asked wants looked at, with `give_opinion`. */
+            message: string | null;
+            /** @description What the reviewers said, with `opinions`. */
+            answers: {
+                people: {
+                    name: string;
+                    /** @enum {string|null} */
+                    overall: "good" | "changes" | "against" | null;
+                    notes: number;
+                }[];
+                sections: {
+                    title: {
+                        [key: string]: string;
+                    } | null;
+                    notes: number;
+                }[];
+                notes: number;
+            } | null;
+            /** @description The notes it had and how many need nothing more, with `decide`. */
+            settled: {
+                notes: number;
+                settled: number;
+                readers: number;
+            } | null;
+            /** @description With `certificate`. */
+            paper: components["schemas"]["CertificatePaperState"];
         };
         GuidedReviewListResponse: {
             data: components["schemas"]["GuidedReviewItem"][];
@@ -45772,6 +46010,90 @@ export interface components {
                 };
             };
         };
+        ReviewProgressItem: {
+            route_id: number;
+            subject_type: string;
+            subject_id: number;
+            /** @description What it is about, when the form asks for a title. */
+            headline: string | null;
+            /** @description The form's name, by language. */
+            form: {
+                [key: string]: string;
+            };
+            reference: string | null;
+            applicant: string | null;
+            sent_at: string;
+            /**
+             * @description Who has it now.
+             * @enum {string}
+             */
+            with: "you" | "reviewers" | "decision" | "applicant" | "others" | "certificate" | "nobody" | "finished";
+            /** @description Their names, at most two. */
+            people: string[];
+            /** @description How many more have it. */
+            more: number;
+            since: string;
+            /** @description When the first opinion is due, with `reviewers` (UTC). */
+            due_at: string | null;
+            late: boolean;
+            /** @enum {string|null} */
+            outcome: "approved" | "rejected" | null;
+            /** @description The role that decides. */
+            decider: string | null;
+            /** @description Opinions with a note the caller has to choose about. */
+            undecided: number;
+            /** @description Notes the applicant is working on, with `applicant`. */
+            sent_notes: number;
+            progress: {
+                /** @enum {string} */
+                part: "sent" | "review" | "opinions" | "decision" | "certificate";
+                /** @enum {string} */
+                state: "done" | "now" | "next" | "skipped";
+            }[];
+            /** @description With `certificate`. */
+            paper: components["schemas"]["CertificatePaperState"];
+        };
+        ReviewProgressResponse: {
+            data: {
+                applications: components["schemas"]["ReviewProgressItem"][];
+                /** @description The opinions the caller gave. */
+                answered: {
+                    route_id: number;
+                    subject_type: string;
+                    subject_id: number;
+                    headline: string | null;
+                    /** @description The form's name, by language. */
+                    form: {
+                        [key: string]: string;
+                    };
+                    /** @description Who asked for it. */
+                    to: string | null;
+                    answered_at: string;
+                }[];
+            };
+        };
+        ReviewSettledResponse: {
+            data: {
+                notes: number;
+                /** @description Conversations with the applicant about an answer. */
+                questions: number;
+                /** @description Notes that need nothing more. */
+                settled: number;
+                /** @description Reviewers who gave an opinion. */
+                readers: number;
+                items: {
+                    /** @description The question's key; null for a section or the whole application. */
+                    field: string | null;
+                    /** @description By language; null for the application as a whole. */
+                    title: {
+                        [key: string]: string;
+                    } | null;
+                    notes: number;
+                    /** @enum {string} */
+                    state: "undecided" | "to_send" | "asked" | "sent" | "changed" | "chat" | "left_out";
+                }[];
+            };
+        };
         Role: {
             id: number;
             name: string;
@@ -45909,6 +46231,7 @@ export interface components {
                     by: string | null;
                     place: string;
                 } | null;
+                paper: components["schemas"]["CertificatePaper"];
                 emailed: boolean;
                 email: {
                     language: string;
@@ -46143,6 +46466,44 @@ export interface components {
                 } | null;
             };
         };
+        RouteQuestionAskRequest: {
+            /** @description The question's key. */
+            field: string;
+            text: string;
+        };
+        RouteQuestionWriteRequest: {
+            text: string;
+        };
+        RouteQuestionsResponse: {
+            data: {
+                can_ask: boolean;
+                /** @description Null for the applicant themselves. */
+                applicant: string | null;
+                /** @description Whether a question also emails the applicant. */
+                emailed: boolean;
+                questions: {
+                    id: number;
+                    /** @description The question's key. */
+                    field: string;
+                    title: {
+                        [key: string]: string;
+                    } | null;
+                    /** @description Whether anybody can still write in it. */
+                    open: boolean;
+                    answered: boolean;
+                    waits_for_applicant: boolean;
+                    messages: {
+                        id: number;
+                        mine: boolean;
+                        from_applicant: boolean;
+                        /** @description Null for the applicant, who is not told who handles their application. */
+                        name: string | null;
+                        text: string;
+                        at: string;
+                    }[];
+                }[];
+            };
+        };
         RouteRemindRequest: {
             /** @description The item of the person to remind, from the list of what waits. */
             item_id: number;
@@ -46233,7 +46594,7 @@ export interface components {
                 /** @description Why this design can't use the easy review pages; empty when it can. */
                 guided_problems?: {
                     /** @enum {string} */
-                    code: "no_stages" | "no_review" | "no_decision" | "after_decision" | "several_deciders" | "all_must_act" | "branches" | "tells_only" | "signs" | "asks_values" | "plugin_rule";
+                    code: "no_stages" | "no_review" | "no_decision" | "after_decision" | "several_deciders" | "all_must_act" | "branches" | "tells_only" | "signs" | "plugin_rule";
                     /** @description The stage it is about, or null for the whole design. */
                     position: number | null;
                 }[];
@@ -134756,6 +135117,71 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_reviews_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The applications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewProgressResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_setup_steps: {
         parameters: {
             query?: never;
@@ -166371,6 +166797,162 @@ export interface operations {
             };
         };
     };
+    post_api_v1_route_questions_id_close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Closed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionDoneResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not the caller's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_route_questions_id_messages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteQuestionWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description Sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionDoneResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not the caller's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing is written, it is too long, or the question is closed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_routes: {
         parameters: {
             query?: {
@@ -166943,6 +167525,211 @@ export interface operations {
             };
             /** @description Internal server error */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_certificate_paper: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificatePaperRequest"];
+            };
+        };
+        responses: {
+            /** @description What stands now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CertificatePaperResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not theirs to sign */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The applicant was already told that it is ready */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not one of the three answers, or no reason */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_certificate_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CertificatePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, not theirs to decide, or no certificate comes of it */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The render service refused it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The document render limit has been reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description PDFs are turned off, or the render service is unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -167826,6 +168613,103 @@ export interface operations {
             };
         };
     };
+    get_api_v1_routes_routeid_paper: {
+        parameters: {
+            query?: {
+                /** @description The language of the paper; `en` when left out. */
+                lang?: "en" | "ar";
+            };
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or it does not wait for the caller */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The render service refused it */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The document render limit has been reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description PDFs are turned off, or the render service is unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_routes_routeid_pass_on: {
         parameters: {
             query?: never;
@@ -167875,6 +168759,162 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_questions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteQuestionsResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not the caller's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_routes_routeid_questions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteQuestionAskRequest"];
+            };
+        };
+        responses: {
+            /** @description Asked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RouteOpinionDoneResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not the caller's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing is written, it is too long, or the question is closed */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -168039,6 +169079,73 @@ export interface operations {
                 };
             };
             /** @description Not found, or it can't be sent back from here */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_routes_routeid_settled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                routeId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The notes */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSettledResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found, or not the caller's */
             404: {
                 headers: {
                     [name: string]: unknown;
