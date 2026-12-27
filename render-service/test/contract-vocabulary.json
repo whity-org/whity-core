@@ -1,5 +1,5 @@
 {
-  "contract": 4,
+  "contract": 5,
   "vocabulary": {
     "blockTypes": [
       "heading",
@@ -217,9 +217,11 @@
       "cell.drawing",
       "cell.guidance",
       "cell.kind",
+      "cell.look",
       "cell.number",
       "cell.options",
       "cell.paragraphs",
+      "cell.rows",
       "cell.text",
       "cell.width",
       "cell.wordCount",

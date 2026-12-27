@@ -787,7 +787,11 @@ are such runs.
 
 **Paper form blocks** (WHIT-1708), for a printout that follows an
 organisation's own form: `officeBox`, `paperRow` (a row of 1 to 12 cells),
-`paperTable` and `formNote` (`text`, `centred?`), with `theme.face` (`sans`, `serif`),
+`paperTable` and `formNote` (`text`, `centred?`). Contract 5 (WHIT-2158) adds two
+cells for a form drawn exactly as its original: `rich`, with a `look` (`head`,
+`label`, `text`, `answer`) and `paragraphs` of `{runs, bullet?}`, a run being words
+(`text`, `bold?`, `small?`, `answer?`) or a tick box (`chosen`); and `stack`, whose
+`rows` of cells stand beside the other cells of the row. They come with `theme.face` (`sans`, `serif`),
 `theme.answerStyle`, `theme.answerColor`, `theme.fillColor`, and bands with
 `layout: "official"`: names, logo and department in the header; marks, control
 lines, QR code, stamp and page number in the footer. `coverMargin` gives a cover

@@ -104,13 +104,17 @@ final class FormPrintout
             : $t->get('submittedAnon', ['workspace' => $workspace['name'], 'date' => $t->date($in['submission']['submittedAt'] ?? null)]);
         $boxed = $this->style['titleStyle'] === 'boxed';
         $content[] = $boxed ? ['type' => 'formTitle', 'title' => $title, 'style' => 'boxed'] : ['type' => 'formTitle', 'title' => $title, 'byline' => $byline];
+        // WHIT-2158: the paper form itself, cell by cell, when the theme has it.
+        $template = $paper && is_array($this->style['layout'] ?? null) ? $this->style['layout'] : null;
 
         $atTop = in_array($this->style['decision'], ['topAndEnd', 'top'], true);
         // The full block is the certificate: only once there is a decision.
         $decided = $decision !== null && in_array($decision['status'], ['approved', 'conditional', 'rejected'], true);
         $atEnd = $decided && in_array($this->style['decision'], ['topAndEnd', 'end'], true);
         $office = $this->officeItems($reference, $in['submission']['submittedAt'] ?? null, $decision);
-        if ($this->style['officeDetails'] === 'box') {
+        if ($template !== null) {
+            array_push($content, ...(new PaperTemplate($this, $t))->build($template, $in['form']['fields'], $in['answers'], $in['stages'] ?? [], $decision, $reference, $in['submission']['submittedAt'] ?? null));
+        } elseif ($this->style['officeDetails'] === 'box') {
             $content[] = $this->officeBox($reference, $in['submission']['submittedAt'] ?? null, $decision);
         } elseif ($this->style['officeDetails'] === 'strip') {
             $content[] = ['type' => 'officeStrip', 'title' => $t->get('officeStrip'), 'items' => array_slice($office, 0, 4)];
@@ -128,8 +132,14 @@ final class FormPrintout
         }
 
         $fields = array_values(array_filter(array_map($this->asPrinted(...), $in['form']['fields'])));
+        if ($template !== null) {
+            // What was answered and has no place on the paper prints after it.
+            $placed = PaperTemplate::placed($template);
+            $fields = array_values(array_filter($fields, fn (array $f): bool => !in_array($f['field_key'], $placed, true) && !$this->isBlank($in['answers'][(string) $f['field_key']] ?? null)));
+        }
         $this->ownNumbers = array_filter($fields, fn (array $f): bool => self::numbered($t->pick($f['label'] ?? null))[0] !== null) !== [];
-        $sections = $this->sections($in['form']['sections'] ?? [], $fields);
+        $sections = $template === null ? $this->sections($in['form']['sections'] ?? [], $fields)
+            : ($fields === [] ? [] : [['key' => null, 'title' => $t->get('moreAnswers'), 'description' => '', 'fields' => $fields]]);
         if ($paper) {
             $sections = $this->joined($sections);
         }
@@ -139,12 +149,17 @@ final class FormPrintout
             if ($section['fields'] === [] && $section['title'] === '') {
                 continue;
             }
+            if ($template !== null) {
+                $content[] = $this->sectionHeading('', $section['title'], null);
+                (new PaperFormLayout($this, $t, $this->style))->section($content, $section['fields'], $in['answers'], '');
+                continue;
+            }
             $number += $section['title'] !== '' ? 1 : 0;
             $this->section($content, $section, $section['fields'], $in['answers'], $number, $titled);
         }
-        if ($paper) {
+        if ($paper && $template === null) {
             (new PaperFormLayout($this, $t, $this->style))->end($content, $in['stages'] ?? []);
-        } elseif (($in['office'] ?? []) !== []) {
+        } elseif (!$paper && ($in['office'] ?? []) !== []) {
             $this->officialUse($content, $in['office']);
         }
         if ($boxed && !$paper) {

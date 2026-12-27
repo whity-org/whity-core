@@ -130,6 +130,8 @@ export interface FormPrintOwn {
   /** At most 3 lines in the footer. */
   control?: string[];
   stamp?: boolean;
+  /** The paper form itself, cell by cell, with a place for each answer (FORM-PRINTOUTS.md). */
+  layout?: { lang?: 'en' | 'ar'; skip?: string[]; items: Record<string, unknown>[] };
 }
 
 /** What a document stores: the theme it names and its overrides of the print colour and letterhead. */
