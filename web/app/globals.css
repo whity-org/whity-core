@@ -733,7 +733,8 @@ body:has([data-whity-focus]) [data-shell-content] {
     --shell-top: 0px;
   }
 }
-body:has([data-form-filling]) [data-push-offer] {
+body:has([data-form-filling]) [data-push-offer],
+body:has([data-slot="reading-bar"]) [data-push-offer] {
   display: none;
 }
 body:has([data-form-filling]) [data-customer-shell] {

@@ -650,6 +650,25 @@ final class DataTypesApiHandler
         return is_string($type) ? $this->registry->get($type)?->source() : null;
     }
 
+    /**
+     * A version of the records one of these routes would change, so what a
+     * person approved is done to the record they were asked about (WHIT-1986).
+     * Null for any other route or type.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public function versionForCall(string $path, array $arguments, int $tenantId): ?string
+    {
+        $type = $arguments['type'] ?? null;
+        $definition = str_starts_with($path, '/api/data-types/{type}/') && is_string($type) ? $this->registry->get($type) : null;
+        $ids = array_key_exists('id', $arguments) ? [$arguments['id']] : ($arguments['ids'] ?? null);
+        if ($definition === null || !is_array($ids)) {
+            return null;
+        }
+
+        return $this->lifecycle->versionOf($definition, $tenantId, array_values(array_filter($ids, static fn (mixed $id): bool => is_string($id) || is_int($id))));
+    }
+
     /** Whether the request's MCP credential, if any, reaches the type's permission for $action. */
     private static function credentialPermits(Request $request, DataTypeDefinition $definition, string $action): bool
     {

@@ -59,7 +59,7 @@ final class TenantRecordRepository
     {
         $lock = $forUpdate && $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? ' FOR UPDATE' : '';
         $stmt = $this->db->prepare(
-            'SELECT id, state, data, created_at, updated_at FROM plugin_records
+            'SELECT id, state, data, created_at, updated_at, updated_by FROM plugin_records
               WHERE id = :id AND tenant_id = :tenant_id AND plugin_key = :plugin_key AND record_type = :record_type' . $lock
         );
         $stmt->execute([':id' => $id, ':tenant_id' => $tenantId, ':plugin_key' => $pluginKey, ':record_type' => $type]);
@@ -234,7 +234,7 @@ final class TenantRecordRepository
             'data' => is_array($data) ? $data : [],
             'created_at' => (string) $row['created_at'],
             'updated_at' => (string) $row['updated_at'],
-        ];
+        ] + (isset($row['updated_by']) ? ['updated_by' => (int) $row['updated_by']] : []);
     }
 
     /**

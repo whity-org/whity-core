@@ -11,11 +11,13 @@ use Whity\Auth\AuthHandler;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Notification\Push\Native\NativePush;
 use Whity\Core\RateLimit\RateLimited;
+use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\Realtime\RealtimeHub;
 use Whity\Core\Remote\RemoteCaller;
 use Whity\Core\Remote\RemoteRelay;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Store\SharedStoreInterface;
 use Whity\Http\JsonBody;
 
 /**
@@ -37,12 +39,21 @@ final class RemoteApiHandler
     /** The longest a GET /remote/frames waits for a frame. */
     public const MAX_WAIT_SECONDS = 25;
 
+    /** A computer that shows a pairing code asks with no more than this. */
+    private const SHORT_WAIT_SECONDS = 2;
+
+    /** When a computer that found no place to wait asks again. */
+    public const ASK_AGAIN_SECONDS = 20;
+
     private const UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D';
 
     /** @var Closure(int): void */
     private readonly Closure $sleep;
 
-    /** @param (Closure(int): void)|null $sleep waits that many seconds between long-poll checks; tests pass a no-op */
+    /**
+     * @param (Closure(int): void)|null                              $sleep waits that many seconds between long-poll checks; tests pass a no-op
+     * @param (Closure(RemoteCaller): ((Closure(): void)|null))|null $place a place to wait, given back by calling it, or null when all are taken ({@see \Whity\Core\Remote\WaitingPlaces})
+     */
     public function __construct(
         private readonly TokenValidator $tokenValidator,
         private readonly RemoteRelay $relay,
@@ -52,6 +63,8 @@ final class RemoteApiHandler
         private readonly string $hubUrl = '/.well-known/mercure',
         ?Closure $sleep = null,
         private readonly ?LoggerInterface $logger = null,
+        private readonly ?Closure $place = null,
+        private readonly ?SharedStoreInterface $store = null,
     ) {
         $this->sleep = $sleep ?? static function (int $seconds): void {
             sleep($seconds);
@@ -275,6 +288,14 @@ final class RemoteApiHandler
     /**
      * GET /remote/frames?after=&wait= — frames addressed to the caller, long-polled.
      *
+     * Whoever waits holds a worker, so only a few do at once (WHIT-2079). A
+     * computer that finds no place is told when to ask again.
+     *
+     * A phone, and a computer that shows a pairing code, are answered at once
+     * instead. Their apps ask again without a pause after an empty answer, and
+     * pause after a refusal, but a phone takes three refusals in a row for
+     * "offline". So they get an empty answer and a refusal in turn.
+     *
      * @param array<string, string> $params
      */
     public function frames(Request $request, array $params = []): Response
@@ -290,12 +311,32 @@ final class RemoteApiHandler
             $wait = min(self::MAX_WAIT_SECONDS, (int) $wait);
 
             $frames = $this->relay->frames($caller, $after);
-            for ($left = $wait; $frames === [] && $left > 0; $left--) {
-                ($this->sleep)(1);
-                if (connection_aborted() === 1) {
-                    break;
+            if ($frames === [] && $wait > 0) {
+                $giveBack = $this->place === null ? static function (): void {
+                } : ($this->place)($caller);
+                if ($giveBack === null) {
+                    if ($caller->isDesktop() && $wait > self::SHORT_WAIT_SECONDS) {
+                        return RateLimited::response(self::ASK_AGAIN_SECONDS);
+                    }
+                    $who = $caller->isDesktop() ? 'computer:' . $caller->deviceId : 'phone:' . $caller->sessionId;
+                    $pause = $this->store === null ? null : RateLimits::remoteWithoutAPlace()->take($this->store, 'remote_no_place:' . $who);
+                    if ($pause !== null) {
+                        return $pause;
+                    }
                 }
-                $frames = $this->relay->frames($caller, $after);
+                try {
+                    for ($left = $giveBack === null ? 0 : $wait; $frames === [] && $left > 0; $left--) {
+                        ($this->sleep)(1);
+                        if (connection_aborted() === 1) {
+                            break;
+                        }
+                        $frames = $this->relay->frames($caller, $after);
+                    }
+                } finally {
+                    if ($giveBack !== null) {
+                        $giveBack();
+                    }
+                }
             }
             $next = $frames === [] ? $after : $frames[count($frames) - 1]['seq'];
 

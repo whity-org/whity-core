@@ -292,7 +292,9 @@ final class AssistantTasks
                 continue;
             }
             $proposal = $this->proposals->find($step['proposal_id'], (int) $row['tenant_id']);
-            $next = match ($proposal['status'] ?? null) {
+            // WHIT-2154: approved, and it hasn't gone yet.
+            $goesLater = ($proposal['run_after'] ?? null) !== null && ($proposal['result'] ?? null) === null;
+            $next = $goesLater ? 'waiting' : match ($proposal['status'] ?? null) {
                 AgentProposalRepository::APPROVED, AgentProposalRepository::UNDONE => is_array($proposal['result'] ?? null) && ($proposal['result']['isError'] ?? false) === true ? 'failed' : 'done',
                 AgentProposalRepository::DECLINED, AgentProposalRepository::EXPIRED => 'declined',
                 default => 'waiting',

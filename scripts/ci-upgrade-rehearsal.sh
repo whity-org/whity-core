@@ -246,7 +246,8 @@ PASSWORD="$password" PLAYWRIGHT="$PLAYWRIGHT" node "$repo/scripts/ci-upgrade-reh
 stop_writers
 counts "$OUT/rows-used.txt"
 schema "$OUT/schema-used.txt"
-newest="$(sql 'SELECT max(id) FROM core_schema_migrations')"
+# By name: one that is undone and run again gets a new id.
+ran="$(sql 'SELECT migration_name FROM core_schema_migrations ORDER BY migration_name')"
 
 refused=''
 while [ "$(sql 'SELECT max(id) FROM core_schema_migrations')" != "$last" ]; do
@@ -264,7 +265,7 @@ else
 fi
 undone="$(sql 'SELECT count(*) FROM core_schema_migrations')"
 cli migrate run | tail -n 5
-[ "$(sql 'SELECT max(id) FROM core_schema_migrations')" = "$newest" ] || { echo "::error::The migrations did not come back."; exit 1; }
+[ "$(sql 'SELECT migration_name FROM core_schema_migrations ORDER BY migration_name')" = "$ran" ] || { echo "::error::The migrations did not come back."; exit 1; }
 echo "$(( $(sql 'SELECT count(*) FROM core_schema_migrations') - undone )) migrations were undone before the refusal and came back"
 counts "$OUT/rows-after-refusal.txt"
 schema "$OUT/schema-after-refusal.txt"

@@ -8,6 +8,8 @@ use Whity\Core\Branding\TenantHostRepository;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
 use Whity\Core\Messaging\WebChat\WebChatChannel;
+use Whity\Core\Messaging\WebsiteRequestEmails;
+use Whity\Core\Messaging\WebsiteRequests;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RateLimit\RateLimitRule;
 use Whity\Core\RateLimit\RateLimits;
@@ -36,8 +38,14 @@ use Whity\Sdk\Messaging\InboundMessage;
  * NOTHING ABOUT THE SENDER IS TRUSTED. Anyone can type anyone's address, so the
  * message is filed as a website message, never on the email channel: it is not
  * linked to a customer with that address, it never joins that customer's email
- * thread, and a reply from the inbox does not email whoever was named. The
- * address the visitor gave is in the message, marked as not checked.
+ * thread, and an answer in the inbox is refused, with the address the visitor
+ * gave beside it, marked as not checked ({@see WebsiteRequests}).
+ *
+ * WHO HEARS. Once it is filed, two emails are queued (WHIT-2115): the request to
+ * the operator's `website.contact_email`, and, when `website.contact_confirm` is
+ * on, a fixed confirmation to the visitor: at most one a day to one address and
+ * {@see self::CONFIRMS_PER_HOUR} an hour in all, so the form can't be used to
+ * fill somebody's mailbox. {@see WebsiteRequestEmails} sends and retries them.
  *
  * ABUSE. Counted per address before anything is read: 5 an hour, IPv6 counted
  * per /64 (one connection holds a whole /64), and one shared bucket of 30 an
@@ -53,6 +61,12 @@ use Whity\Sdk\Messaging\InboundMessage;
  * so only a short plain label is kept, and any other value is ignored: it
  * never stops a message.
  *
+ * SENT AGAIN. `request_id` is a random id the page makes for one press of Send
+ * (WHIT-2072). The page may then send the same request again when no answer
+ * came, and it is stored once: a repeat answers 201 like the first. A repeat gives
+ * its place in the limits back {@see self::FREE_REPEATS} times a day, so one id
+ * can't be sent without end. A request that could not be stored gives it back too.
+ *
  * WHAT COMES BACK. 201 with no copy of the message (the contract says never
  * send it back), or, for the scripts-off form, a redirect to the contact page
  * with `?sent=1` (or `?sent=0` when it could not be saved).
@@ -62,15 +76,18 @@ final class PublicContactApiHandler
     public const TOPICS = ['question', 'demo', 'partners', 'other'];
     private const TOPIC_LABEL = [
         'question' => 'A question',
-        'demo' => 'A demo',
+        'demo' => 'A call',
         'partners' => 'Partnering',
         'other' => 'Something else',
     ];
 
+    public const CONFIRMS_PER_HOUR = 60;
+    public const FREE_REPEATS = 10;
     private const MAX_NAME = 120;
     private const MAX_COMPANY = 200;
     private const MAX_CONTACT = 200;
     private const MAX_MESSAGE = 5000;
+    private const REQUEST_ID = '/^[A-Za-z0-9-]{16,64}$/D';
     private const CAME_FROM = '/^[a-z0-9-]{1,24}$/D';
 
     public function __construct(
@@ -78,6 +95,8 @@ final class PublicContactApiHandler
         private readonly TenantHostRepository $tenants,
         private readonly GlobalSettingsRepository $settings,
         private readonly SharedStoreInterface $store,
+        /** @var \Closure(string, array<string, mixed>, array<string, mixed>): ?int */
+        private readonly \Closure $enqueue,
     ) {
     }
 
@@ -88,11 +107,18 @@ final class PublicContactApiHandler
         $body = JsonBody::parsed($request);
         $lang = ($body['lang'] ?? '') === 'ar' ? 'ar' : 'en';
 
+        $requestId = $body['request_id'] ?? null;
+        $externalId = is_string($requestId) && preg_match(self::REQUEST_ID, $requestId) === 1 ? 'website-form:' . $requestId : null;
+
         $address = ClientIp::limitKey($request);
         $limited = $address === null
             ? $this->limit('contact:ip:', 'unknown', RateLimits::publicContactPerUnknownAddress())
             : $this->limit('contact:ip:', $address, RateLimits::publicContactPerAddress());
         if ($limited !== null) {
+            if ($this->alreadyFiled($externalId)) {
+                return $form ? $this->back($lang, true) : self::saved();
+            }
+
             return $form ? $this->back($lang, false) : $limited;
         }
 
@@ -101,6 +127,9 @@ final class PublicContactApiHandler
             return $form ? $this->back($lang, true) : self::saved();
         }
 
+        if (is_string($body['contact'] ?? null)) {
+            $body['contact'] = self::westernDigits($body['contact']);
+        }
         $checked = self::check($body);
         if (!$checked->ok()) {
             return $form
@@ -111,6 +140,8 @@ final class PublicContactApiHandler
 
         $tenantId = $this->inbox();
         if ($tenantId === null) {
+            $this->giveBack('contact:ip:', $address ?? 'unknown');
+
             return $form
                 ? $this->back($lang, false)
                 : Response::error('Messages can\'t be received here right now.', 503);
@@ -119,7 +150,6 @@ final class PublicContactApiHandler
             return $form ? $this->back($lang, false) : $limited;
         }
 
-        $from = 'website:' . substr(hash('sha256', strtolower($fields['contact'])), 0, 24);
         $text = implode("\n", array_filter([
             'From the website contact form (' . self::TOPIC_LABEL[$fields['topic']] . ')',
             'Name: ' . $fields['name'],
@@ -134,11 +164,13 @@ final class PublicContactApiHandler
                 $tenantId,
                 WebChatChannel::KEY,
                 new InboundMessage(
-                    from: $from,
+                    from: WebsiteRequests::address($fields['contact']),
                     fromName: $fields['name'],
                     body: $text,
                     subject: 'Website: ' . self::TOPIC_LABEL[$fields['topic']],
+                    externalId: $externalId,
                 ),
+                meta: [WebsiteRequests::META => $fields + ['language' => $lang]],
             );
         } catch (MessagingException $e) {
             error_log('[PublicContact] not filed: ' . $e->getMessage());
@@ -148,12 +180,56 @@ final class PublicContactApiHandler
             $saved = null;
         }
         if ($saved === null) {
+            $repeat = $this->alreadyFiled($externalId);
+            if (!$repeat || $this->store->increment('contact:repeat:' . hash('sha256', (string) $externalId), 86400) <= self::FREE_REPEATS) {
+                $this->giveBack('contact:ip:', $address ?? 'unknown');
+                $this->giveBack('contact:all:', 'form');
+            }
+            if ($repeat) {
+                return $form ? $this->back($lang, true) : self::saved();
+            }
+
             return $form
                 ? $this->back($lang, false)
                 : Response::error('The message could not be saved. Please try again.', 500);
         }
+        $this->tell($tenantId, (int) ($saved['id'] ?? 0), $fields['contact']);
 
         return $form ? $this->back($lang, true) : self::saved();
+    }
+
+    /** Queues the emails about a filed request. The request is saved whatever happens here. */
+    private function tell(int $tenantId, int $messageId, string $contact): void
+    {
+        $kinds = [];
+        if (trim((string) ($this->settings->get(SettingsRegistry::WEBSITE_CONTACT_EMAIL) ?? '')) !== '') {
+            $kinds[] = WebsiteRequestEmails::ALERT;
+        }
+        if ($this->settings->get(SettingsRegistry::WEBSITE_CONTACT_CONFIRM) === 'true' && WebsiteRequests::isEmail($contact)
+            && $this->store->increment('contact:confirm:' . hash('sha256', strtolower($contact)), 86400) === 1
+            && $this->store->increment('contact:confirm-all', 3600) <= self::CONFIRMS_PER_HOUR) {
+            $kinds[] = WebsiteRequestEmails::CONFIRM;
+        }
+        foreach ($kinds as $kind) {
+            try {
+                ($this->enqueue)(
+                    WebsiteRequestEmails::JOB,
+                    ['tenant_id' => $tenantId, 'message_id' => $messageId, 'kind' => $kind, 'attempt' => 1],
+                    ['tenant_id' => $tenantId, 'idempotency_key' => WebsiteRequestEmails::key($kind, $messageId, 1)],
+                );
+            } catch (\Throwable $e) {
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[PublicContact] an email about a request could not be queued', $e);
+            }
+        }
+    }
+
+    /** A phone number typed with Arabic or Persian digits is the same number. */
+    private static function westernDigits(string $contact): string
+    {
+        return strtr($contact, array_combine(
+            mb_str_split('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'),
+            [...range('0', '9'), ...range('0', '9')],
+        ));
     }
 
     /**
@@ -215,6 +291,25 @@ final class PublicContactApiHandler
 
             return null;
         }
+    }
+
+    /** Whether this press of Send is in the inbox already. */
+    private function alreadyFiled(?string $externalId): bool
+    {
+        $tenantId = $externalId !== null ? $this->inbox() : null;
+        if ($externalId === null || $tenantId === null) {
+            return false;
+        }
+        try {
+            return $this->messaging->messages()->hasExternalIdInTenant($tenantId, $externalId);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    private function giveBack(string $prefix, string $subject): void
+    {
+        $this->store->decrement($prefix . hash('sha256', $subject));
     }
 
     private static function saved(): Response

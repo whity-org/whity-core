@@ -19,6 +19,7 @@ import { arriveWithSignupPlan, forgetSignupPlan, signupPlanEntry, signupPlanIsFo
 import { useSignupPlanNotice } from '@/hooks/use-signup-plan-notice';
 import { templatePickerPath } from '@/lib/workspace-template';
 import { arriveWithDemoSetup, DEMO_SETUP_DAYS, demoEntry, takeDemoProblem, type DemoNotice, type DemoSetup } from '@/lib/demo-setup';
+import { useTextsReady } from '@/hooks/use-texts-ready';
 import { useDemoNotice } from '@/hooks/use-demo-notice';
 import { SsoLoginButtons } from '@/components/sso-login-buttons';
 import { useHomePath } from '@/lib/branding-context';
@@ -128,18 +129,10 @@ export default function RegisterPage() {
   }, []);
 
   const leaving = useRef(false);
-  const languages = useContext(LanguageContext);
   // What is said on the way out stays in the language it was said in, so the
-  // texts come first; a server slow to give them holds nobody up for long.
-  const [waitedForTexts, setWaitedForTexts] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setWaitedForTexts(true), 3000);
-    return () => clearTimeout(timer);
-  }, []);
-  const textsReady =
-    waitedForTexts ||
-    !languages ||
-    (!languages.isLoading && (languages.currentLanguage === 'en' || languages.translations?.auth !== undefined));
+  // texts come first.
+  const textsReady = useTextsReady('auth');
+  const languages = useContext(LanguageContext);
 
   // Already signed in → no need to register.
   useEffect(() => {
@@ -426,7 +419,7 @@ export default function RegisterPage() {
           </Button>
         </div>
       ) : pendingVerification ? (
-        <div className="space-y-4 text-center" data-testid="registration-pending-verification">
+        <div className="flex flex-col gap-4 text-center" data-testid="registration-pending-verification">
           <Alert>
             {/* One key for the whole sentence, with the address as a hole
                 rather than a seam: `<0>` can move anywhere the translator's
@@ -444,7 +437,7 @@ export default function RegisterPage() {
             </AlertDescription>
           </Alert>
           {demoStaysHere}
-          <Button asChild className="w-full">
+          <Button asChild>
             <Link href="/verify-email">
               {t('register.pendingVerification.resend', 'Didn’t get it? Resend the link')}
             </Link>

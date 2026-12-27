@@ -6,12 +6,12 @@ namespace Whity\Api;
 
 use PDO;
 use Whity\Auth\RoleChecker;
-use Whity\Core\Form\FieldType;
 use Whity\Core\Form\FormDraftRepository;
 use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormFillAccess;
 use Whity\Core\Form\FormRepository;
 use Whity\Core\Form\FormUploadRepository;
+use Whity\Core\Form\UnsentFiles;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -49,6 +49,7 @@ final class FormDraftsApiHandler
     private const SUGGESTED = ['filled', 'kept', 'changed', 'own'];
 
     private readonly FormFillAccess $access;
+    private readonly UnsentFiles $files;
 
     public function __construct(
         PDO $db,
@@ -56,8 +57,9 @@ final class FormDraftsApiHandler
         private readonly FormFieldRepository $fields,
         private readonly FormDraftRepository $drafts,
         RoleChecker $roles,
-        private readonly FormUploadRepository $uploads,
+        FormUploadRepository $uploads,
     ) {
+        $this->files = new UnsentFiles($uploads);
         $this->access = new FormFillAccess($db, $forms, $roles);
     }
 
@@ -144,40 +146,17 @@ final class FormDraftsApiHandler
                 return Response::error('suggested must be an object keyed by field key', 422);
             }
 
-            $kept = [];
+            $fields = $this->fields->listForForm($tenantId, $formId);
             $marks = [];
-            /** @var array<string, list<string>> $fileAnswers */
-            $fileAnswers = [];
-            foreach ($this->fields->listForForm($tenantId, $formId) as $field) {
+            foreach ($fields as $field) {
                 $key = (string) $field['field_key'];
                 if (in_array($suggested[$key] ?? null, self::SUGGESTED, true)) {
                     $marks[$key] = $suggested[$key];
                 }
-                if (!array_key_exists($key, $data)) {
-                    continue;
-                }
-                if ($field['field_type'] === FieldType::FILE) {
-                    $references = self::references($data[$key]);
-                    if ($references === null) {
-                        return self::badFile($key);
-                    }
-                    if ($references === []) {
-                        continue;
-                    }
-                    $fileAnswers[$key] = $references;
-                }
-                $kept[$key] = $data[$key];
             }
-
-            if ($fileAnswers !== []) {
-                $own = $this->uploads->ownUnclaimed($tenantId, $formId, $profileId, array_merge(...array_values($fileAnswers)));
-                foreach ($fileAnswers as $key => $references) {
-                    foreach ($references as $reference) {
-                        if (!isset($own[$reference])) {
-                            return self::badFile($key);
-                        }
-                    }
-                }
+            [$kept, $badFile] = $this->files->answers($tenantId, $formId, $profileId, $fields, $data);
+            if ($badFile !== null) {
+                return self::badFile($badFile);
             }
 
             if (strlen((string) json_encode($kept)) > self::MAX_BYTES) {
@@ -252,68 +231,13 @@ final class FormDraftsApiHandler
             return null;
         }
 
-        $data = is_array($draft['data']) ? $draft['data'] : [];
-        $fileKeys = [];
-        foreach ($this->fields->listForForm($tenantId, $formId) as $field) {
-            if ($field['field_type'] === FieldType::FILE && array_key_exists((string) $field['field_key'], $data)) {
-                $fileKeys[] = (string) $field['field_key'];
-            }
-        }
-
-        $wanted = [];
-        foreach ($fileKeys as $key) {
-            $wanted = array_merge($wanted, self::references($data[$key]) ?? []);
-        }
-        $own = $this->uploads->ownUnclaimed($tenantId, $formId, $profileId, $wanted);
-
-        $files = [];
-        foreach ($fileKeys as $key) {
-            $value = $data[$key];
-            $kept = array_values(array_filter(self::references($value) ?? [], static fn (string $ref): bool => isset($own[$ref])));
-            foreach ($kept as $reference) {
-                $files[$reference] = ['filename' => $own[$reference]['filename'], 'byte_size' => $own[$reference]['byte_size']];
-            }
-            if ($kept === []) {
-                unset($data[$key]);
-            } else {
-                $data[$key] = is_array($value) ? $kept : $kept[0];
-            }
-        }
-
-        $draft['data'] = $data === [] ? new \stdClass() : $data;
-        $draft['files'] = $files === [] ? new \stdClass() : $files;
-
-        return $draft;
-    }
-
-    /**
-     * A `file` answer's references: one string, or a list of them. Empty means no
-     * file; null means the answer isn't shaped like one.
-     *
-     * @return list<string>|null
-     */
-    private static function references(mixed $value): ?array
-    {
-        if ($value === null || $value === '') {
-            return [];
-        }
-        if (is_string($value)) {
-            return [$value];
-        }
-        if (!is_array($value) || !array_is_list($value)) {
-            return null;
-        }
-        $out = [];
-        foreach ($value as $item) {
-            if (!is_string($item)) {
-                return null;
-            }
-            if ($item !== '') {
-                $out[] = $item;
-            }
-        }
-
-        return $out;
+        return $this->files->named(
+            $tenantId,
+            $formId,
+            $profileId,
+            $this->fields->listForForm($tenantId, $formId),
+            is_array($draft['data']) ? $draft['data'] : [],
+        ) + $draft;
     }
 
     private static function badFile(string $fieldKey): Response

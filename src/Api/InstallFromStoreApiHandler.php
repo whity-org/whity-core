@@ -20,9 +20,11 @@ use Whity\Core\Plugin\Tenant\TenantManifestPublisher;
 use Whity\Core\Plugin\Tenant\TenantPluginRepository;
 use Whity\Core\Plugin\Trust\PluginTrust;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Http\JsonBody;
 use Whity\Sdk\Manifest\InvalidManifestException;
 use Whity\Core\PluginInstaller;
 use Whity\Core\PluginLoader;
+use Whity\Core\PluginState;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
@@ -89,6 +91,8 @@ final class InstallFromStoreApiHandler
         private readonly ?\Whity\Sdk\Licensing\StoreLicence $licence = null,
         ?\Closure $postStoreJson = null,
         private readonly string $returnUrl = '',
+        /** WHIT-2046: tells the other workers that an update changed what they run. */
+        private readonly ?\Whity\Core\Plugin\PluginTopologyEpoch $epoch = null,
     ) {
         $this->postStoreJson = $postStoreJson ?? static fn (string $url, array $payload, array $headers): ?array
             => (new HttpFetcher(timeoutSeconds: 20))->postJson($url, $payload, $headers);
@@ -589,7 +593,8 @@ final class InstallFromStoreApiHandler
         // The package decides what version it is, not the catalogue, and it may
         // never take a plugin backwards.
         if (!version_compare($staged['version'], (string) $install['version'], '>')) {
-            $installer->discardStagedUpdate($name);
+            // An update that already waits for a yes stays as it is.
+            $installer->discardStagedUpdate($name, is_string($install['pending_sha256'] ?? null) ? $install['pending_sha256'] : null);
             return Response::error('The package is not newer than what is installed.', 422);
         }
 
@@ -599,6 +604,7 @@ final class InstallFromStoreApiHandler
 
         if ($newPermissions !== [] || $newDomains !== []) {
             $this->records->setPending($name, $staged['version'], $staged['sha256'], $staged['permissions'], $domains);
+            $installer->discardStagedUpdate($name, $staged['sha256']);
             $this->auditLogger?->record('plugin.update.waiting', [
                 'target_type' => 'plugin',
                 'metadata' => [
@@ -624,6 +630,10 @@ final class InstallFromStoreApiHandler
     /**
      * POST /api/plugins/{name}/update/approve - accept the waiting update's new access.
      *
+     * The body names what the operator was shown (`version`, `new_permissions`,
+     * `new_domains`). When another update waits now, nothing is applied and the
+     * 409 carries the one that does.
+     *
      * @param array<string, string> $params
      */
     public function approveUpdate(Request $request, array $params): Response
@@ -637,6 +647,29 @@ final class InstallFromStoreApiHandler
         $install = $this->records?->install($name);
         if ($this->records === null || $install === null || !is_string($install['pending_version'] ?? null)) {
             return Response::error('No update is waiting for this plugin.', 404);
+        }
+        // Signed when it was fetched; Whity may have withdrawn it while it waited.
+        if ($this->trust?->isWithdrawn($name, $install['pending_version']) === true) {
+            $this->auditLogger?->record('plugin.update.refused', [
+                'target_type' => 'plugin',
+                'metadata' => ['plugin' => $name, 'version' => $install['pending_version'], 'reason' => 'revoked'],
+            ]);
+
+            return Response::error("Whity has withdrawn this version, so it can't be installed.", 422, ['reason' => 'revoked']);
+        }
+
+        $shown = JsonBody::parsed($request);
+        $waiting = PluginRecords::waiting($install) ?? [];
+        foreach ($waiting as $field => $now) {
+            // Left out counts as not seen, so nothing is approved unread.
+            $seen = $shown[$field] ?? null;
+            if (is_array($seen) && is_array($now)) {
+                sort($seen);
+                sort($now);
+            }
+            if ($seen !== $now) {
+                return Response::error('The update changed. Look at it again.', 409, ['code' => 'update_changed'] + $waiting);
+            }
         }
 
         return $this->applyUpdate(
@@ -695,24 +728,50 @@ final class InstallFromStoreApiHandler
         array $permissions,
         array $domains,
     ): Response {
+        // Looked at before anything is turned off: what can't be replaced keeps running.
+        if (!$installer->isStaged($name, $sha256)) {
+            // Its files are gone, or wait where an older Whity put them: offered anew.
+            $installer->discardStagedUpdate($name);
+            $this->records?->clearPending($name);
+
+            return Response::error('This update has to be fetched again. The plugin was not changed.', 409, ['reason' => 'update_gone']);
+        }
+        // Another update may have gone in while this one was fetched.
+        $now = $this->records?->install($name)['version'] ?? null;
+        if (is_string($now) && !version_compare($version, $now, '>')) {
+            return Response::error('This plugin is up to date.', 409);
+        }
+
         $loader = $this->pluginLoader;
+        $turnedOff = [];
         try {
             if ($loader !== null) {
                 foreach ($loader->getPluginMetadata() as $meta) {
                     if ($meta['name'] === $name) {
                         $loader->disablePlugin($meta['id']);
+                        if ($meta['status'] === PluginState::Active->value) {
+                            $turnedOff[] = $meta['id'];
+                        }
                     }
                 }
             }
-            $installer->applyStagedUpdate($name);
-        } catch (PluginPackageInvalid $e) {
-            return Response::error($e->clientMessage(), 409, $e->clientDetails());
+            $installer->applyStagedUpdate($name, $sha256);
         } catch (\Throwable $e) {
+            // Still staged: the old files are the ones in place, so they go on as they were.
+            if ($installer->isStaged($name, $sha256)) {
+                foreach ($turnedOff as $id) {
+                    $loader?->reEnablePlugin($id);
+                }
+            }
+            if ($e instanceof PluginPackageInvalid) {
+                return Response::error($e->clientMessage(), 409, $e->clientDetails());
+            }
             error_log('[InstallFromStore] update apply failed: ' . $e->getMessage());
             return Response::error('The update could not be applied.', 500);
         }
 
         $this->records?->recordUpdated($name, $version, $sha256, $permissions, $domains);
+        $this->epoch?->bump();
         $this->auditLogger?->record('plugin.updated', [
             'target_type' => 'plugin',
             'metadata' => [

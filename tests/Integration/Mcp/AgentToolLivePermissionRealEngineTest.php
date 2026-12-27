@@ -73,6 +73,8 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
         $this->pdo->prepare("INSERT INTO profiles (id, display_name, password_hash, two_factor_enabled, two_factor_backup_codes_version, token_epoch, created_at, updated_at)
                              VALUES (?, 'Rana', 'x', false, 0, 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)")->execute([self::RANA]);
         SchemaFromMigrations::syncSequences($this->pdo);
+        $this->pdo->exec('CREATE TABLE acme_records (id INTEGER PRIMARY KEY, tenant_id INTEGER)');
+        $this->pdo->exec('CREATE TABLE acme_notes (id INTEGER PRIMARY KEY, tenant_id INTEGER, title TEXT, status TEXT)');
 
         $roles = $this->createMock(RoleChecker::class);
         $roles->method('hasPermissionForProfile')->willReturn(true);
@@ -98,16 +100,27 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
         $router->register('DELETE', '/api/users/{id:\d+}', static fn (): Response => $ran('delete a person'), null, null, 'users:delete');
         $router->register('DELETE', '/api/data-types/{type}/{id}', [$dataTypes, 'delete']);
         $router->register('POST', '/api/data-types/{type}/bulk', [$dataTypes, 'bulk']);
+        $router->register('POST', '/api/data-types/{type}/{id}/trash', [$dataTypes, 'trash']);
         $router->register('GET', '/api/entity-tags', static fn (): Response => $ran('read tags'), null, null, 'tags:read');
         $router->register('POST', '/api/entity-tags', static fn (): Response => $ran('tag'), null, null, 'tags:manage');
 
         $router->register('PATCH', '/api/loyalty/settings', static fn (): Response => $ran('turn the name check off'), null, null, 'loyalty:manage');
+        // A plugin's own address, whose record says which version it is.
+        $schema = ['parameters' => [], 'summary' => 'A note', 'mcp' => ['expose' => true]];
+        $router->register('GET', '/api/acme/notes/{id:\d+}', function (Request $request, array $params): Response {
+            $read = $this->pdo->prepare('SELECT title FROM acme_notes WHERE id = ?');
+            $read->execute([$params['id']]);
+            $title = $read->fetchColumn();
+            return $title === false ? Response::error('Not found', 404) : Response::json(['data' => ['title' => $title, '_version' => md5((string) $title)]]);
+        }, null, 'Acme\\Notes\\', 'notes:read', $schema);
+        $router->register('DELETE', '/api/acme/notes/{id:\d+}', static fn (Request $request, array $params): Response => $ran('delete note ' . $params['id']), null, 'Acme\\Notes\\', 'notes:manage', $schema);
 
         $this->deriver   = new ToolDeriver(CoreApiSchemas::routes(), CoreApiSchemas::components(), $router, static fn (string $m): null => null);
         $proposals       = new AgentProposalRepository($this->pdo);
         $this->authored  = new AuthoredToolRegistry();
         $this->toolsCall = new ToolsCallHandler($this->deriver, $router, $roles, $tokens, authoredTools: $this->authored, proposals: $proposals);
         $this->toolsCall->setRecordPlugin($dataTypes->pluginForCall(...));
+        $this->toolsCall->setRecordVersion($dataTypes->versionForCall(...));
         $this->toolsCall->setArgumentPermission($dataTypes->permissionForCall(...));
         $this->toolsList = new ToolsListHandler($this->deriver, $roles, $tokens);
         $this->inbox     = new AgentProposalsApiHandler(
@@ -224,6 +237,53 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
         self::assertSame(['read tags', 'tag'], $this->ran, 'reading never waits, nor does a record of nobody that asked');
     }
 
+    /** WHIT-1986: the yes was for the record as it was when the agent asked. */
+    public function testAnApprovedChangeIsNotMadeToARecordSomebodyChangedSince(): void
+    {
+        $this->pdo->exec("INSERT INTO acme_notes (id, tenant_id, title, status) VALUES (5, 1, 'Closed on Friday', 'active'), (6, 1, 'Open on Sunday', 'active')");
+        $state = function (int $id): string {
+            $read = $this->pdo->prepare('SELECT status FROM acme_notes WHERE id = ?');
+            $read->execute([$id]);
+            return (string) $read->fetchColumn();
+        };
+
+        $changed = $this->propose('post_api_data_types_type_id_trash', ['type' => 'acme:note', 'id' => '5']);
+        $many    = $this->propose('post_api_data_types_type_bulk', ['type' => 'acme:note', 'action' => 'trash', 'ids' => ['5', '6']]);
+        $same    = $this->propose('post_api_data_types_type_id_trash', ['type' => 'acme:note', 'id' => '6']);
+        $this->pdo->exec("UPDATE acme_notes SET title = 'Open on Friday after all' WHERE id = 5");
+
+        foreach ([$changed, $many] as $proposal) {
+            $answer = $this->inbox->approve($this->asRana(), ['id' => (string) $proposal['id']]);
+            self::assertStringContainsString('It changed after this was asked for', $answer->getBody());
+        }
+        self::assertSame(['active', 'active'], [$state(5), $state(6)]);
+
+        $this->inbox->approve($this->asRana(), ['id' => (string) $same['id']]);
+        self::assertSame('trashed', $state(6), 'a record nobody touched is changed as before');
+    }
+
+    /** WHIT-1986: the same for a tool made from a plugin's own address. */
+    public function testAnApprovedCallToAPluginsAddressIsNotMadeToARecordSomebodyChangedSince(): void
+    {
+        $this->pdo->exec("INSERT INTO acme_notes (id, tenant_id, title, status) VALUES (5, 1, 'Closed on Friday', 'active'), (6, 1, 'Open on Sunday', 'active')");
+        $tool    = $this->deriver->toolNameForRoute('DELETE', '/api/acme/notes/{id:\d+}');
+        self::assertNotNull($tool);
+        $changed = $this->propose($tool, ['id' => 5]);
+        $gone    = $this->propose($tool, ['id' => 6]);
+        $this->pdo->exec("UPDATE acme_notes SET title = 'Open on Friday after all' WHERE id = 5");
+        $this->pdo->exec('DELETE FROM acme_notes WHERE id = 6');
+
+        foreach ([$changed, $gone] as $proposal) {
+            $answer = $this->inbox->approve($this->asRana(), ['id' => (string) $proposal['id']]);
+            self::assertStringContainsString('It changed after this was asked for', $answer->getBody());
+        }
+        self::assertSame([], $this->ran);
+
+        $again = $this->propose($tool, ['id' => 5]);
+        $this->inbox->approve($this->asRana(), ['id' => (string) $again['id']]);
+        self::assertSame(['delete note 5'], $this->ran, 'a record nobody touched since is changed as before');
+    }
+
     public function testTheGrantScreenOffersThePermissionTheRouteChecks(): void
     {
         $tool = $this->deriver->toolFor('get_api_users');
@@ -266,7 +326,7 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
     private function dataTypes(): DataTypeRegistry
     {
         $tables = new TableOwnershipRegistry();
-        $tables->register('Acme', ['acme_records' => TableOwnershipRegistry::SCOPE_TENANT]);
+        $tables->register('Acme', ['acme_records' => TableOwnershipRegistry::SCOPE_TENANT, 'acme_notes' => TableOwnershipRegistry::SCOPE_TENANT]);
         $registry = new DataTypeRegistry($tables);
         $registry->register('Acme', ['record' => [
             'table'         => 'acme_records',
@@ -274,6 +334,13 @@ final class AgentToolLivePermissionRealEngineTest extends TestCase
             'tenant_column' => 'tenant_id',
             'label'         => ['en' => 'Record'],
             'permissions'   => ['read' => 'acme:read', 'delete' => 'acme:delete'],
+        ], 'note' => [
+            'table'         => 'acme_notes',
+            'key'           => 'id',
+            'tenant_column' => 'tenant_id',
+            'label'         => ['en' => 'Note'],
+            'lifecycle'     => ['column' => 'status', 'states' => ['active', 'trashed'], 'default_state' => 'active', 'trashable' => true],
+            'permissions'   => ['read' => 'acme:read', 'trash' => 'acme:edit'],
         ]]);
 
         return $registry;

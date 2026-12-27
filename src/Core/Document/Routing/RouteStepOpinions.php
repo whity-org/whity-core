@@ -18,7 +18,7 @@ use Whity\Core\Db\DbBool;
  *
  * Stateless — worker-safe.
  *
- * @phpstan-type OpinionOptions array{opinion_role_id: int|null, opinion_days: int, first_act_closes: bool}
+ * @phpstan-type OpinionOptions array{opinion_role_id: int|null, opinion_days: int, first_act_closes: bool, answer_days: int|null}
  */
 final class RouteStepOpinions
 {
@@ -26,7 +26,7 @@ final class RouteStepOpinions
     public const MAX_DAYS = 90;
 
     /** What a step that says nothing carries. */
-    public const NONE = ['opinion_role_id' => null, 'opinion_days' => self::DEFAULT_DAYS, 'first_act_closes' => false];
+    public const NONE = ['opinion_role_id' => null, 'opinion_days' => self::DEFAULT_DAYS, 'first_act_closes' => false, 'answer_days' => null];
 
     /**
      * Static helper only — never instantiated.
@@ -66,7 +66,16 @@ final class RouteStepOpinions
             throw new InvalidArgumentException("'first_act_closes' only means something at a stage where people act.");
         }
 
-        return ['opinion_role_id' => $roleId, 'opinion_days' => (int) $days, 'first_act_closes' => $firstCloses];
+        // WHIT-2133: working days to answer; null follows the workspace's setting.
+        $answerDays = $step['answer_days'] ?? null;
+        if ($answerDays !== null) {
+            self::assertDays($answerDays, "'answer_days'");
+            if ($satisfiedBy !== RouteSatisfaction::ACT || $kind === RouteStepKind::FINALISE) {
+                throw new InvalidArgumentException("'answer_days' only means something at a stage that waits for somebody's answer.");
+            }
+        }
+
+        return ['opinion_role_id' => $roleId, 'opinion_days' => (int) $days, 'first_act_closes' => $firstCloses, 'answer_days' => $answerDays === null ? null : (int) $answerDays];
     }
 
     /**
@@ -91,6 +100,7 @@ final class RouteStepOpinions
             'opinion_role_id' => isset($row['opinion_role_id']) ? (int) $row['opinion_role_id'] : null,
             'opinion_days' => isset($row['opinion_days']) ? (int) $row['opinion_days'] : self::DEFAULT_DAYS,
             'first_act_closes' => DbBool::of($row['first_act_closes'] ?? false),
+            'answer_days' => isset($row['answer_days']) ? (int) $row['answer_days'] : null,
         ];
     }
 
@@ -109,6 +119,7 @@ final class RouteStepOpinions
             ':opinion_days' => $options['opinion_days'],
             // 1/0, never a PHP bool: `(string) false` is '' and PostgreSQL refuses it.
             ':first_act_closes' => $options['first_act_closes'] ? 1 : 0,
+            ':answer_days' => $options['answer_days'],
         ];
     }
 

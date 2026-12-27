@@ -67,7 +67,8 @@ final class AgentDailySummaryJob implements JobInterface
     {
         $sent = 0;
         foreach ($this->peopleWithAgents($tenantId) as $profileId => $name) {
-            if (!$this->sender->gate()->allows($tenantId, $profileId, self::TYPE)) {
+            // Their agents stay theirs while they are suspended, or after they left; the workspace's news does not (WHIT-2113).
+            if (!$this->sender->gate()->isMember($tenantId, $profileId, self::TYPE) || !$this->sender->gate()->allows($tenantId, $profileId, self::TYPE)) {
                 continue;
             }
             $perAgent = $this->stats->forWorkspace($tenantId, $todayFrom, $profileId);

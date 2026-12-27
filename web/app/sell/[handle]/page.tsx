@@ -107,8 +107,8 @@ export default function SellPage({ params }: { params: Promise<{ handle: string 
                   <li key={step}>{step}</li>
                 ))}
               </ul>
-              <div className="space-y-4">
-                <Button size="lg" className="w-full sm:w-auto" onClick={start} disabled={isLoading} data-testid="sell-start">
+              <div className="flex flex-col gap-4 sm:items-start">
+                <Button size="lg" onClick={start} disabled={isLoading} data-testid="sell-start">
                   {user ? t('sell.start', 'Start') : t('sell.signIn', 'Sign in and start')}
                 </Button>
                 {!user && !isLoading && (

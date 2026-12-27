@@ -1,5 +1,6 @@
 import { BILINGUAL, isLocalizedText, localizedText, localizedTextLanguage, type LocalizedText } from '@whity/ui/localized-text';
 import type { ActionProposalChange } from '@whity/ui/action-proposal';
+import type { DateWords } from './date-words';
 import { ARABIC_FIELD_WORDS } from './field-words';
 import { humanizeKey, impactPlanOf, type AgentProposal } from './proposals';
 
@@ -47,24 +48,25 @@ export function readableText(text: string, language = 'en'): string {
 
 /**
  * Any value in words: a two-language text in the reader's, a group as its fields.
- * `textLanguage` reads the texts in another language and keeps the reader's labels.
+ * `textLanguage` reads the texts in another language and keeps the reader's labels;
+ * `dates` writes a date the workspace's way.
  */
-export function readableValue(value: unknown, language = 'en', textLanguage = language): string {
+export function readableValue(value: unknown, language = 'en', textLanguage = language, dates?: DateWords): string {
   const arabic = isArabic(language);
   if (value === null || value === undefined) return '—';
-  if (typeof value === 'string') return readableText(value, textLanguage);
+  if (typeof value === 'string') return dates?.(value) ?? readableText(value, textLanguage);
   if (typeof value === 'boolean') return arabic ? (value ? 'نعم' : 'لا') : value ? 'Yes' : 'No';
   if (typeof value !== 'object') return String(value);
   const comma = arabic ? '، ' : ', ';
   if (Array.isArray(value)) {
     const groups = value.some((one) => one !== null && typeof one === 'object' && !isLocalizedText(one));
-    return value.map((one) => readableValue(one, language, textLanguage)).join(groups ? (arabic ? '؛ ' : '; ') : comma);
+    return value.map((one) => readableValue(one, language, textLanguage, dates)).join(groups ? (arabic ? '؛ ' : '; ') : comma);
   }
   if (isLocalizedText(value)) return localizedText(value, base(textLanguage), null, '—');
   const fields = Object.entries(value);
   return fields.length === 0
     ? '—'
-    : fields.map(([key, one]) => `${fieldLabel(key, language)}: ${readableValue(one, language, textLanguage)}`).join(comma);
+    : fields.map(([key, one]) => `${fieldLabel(key, language)}: ${readableValue(one, language, textLanguage, dates)}`).join(comma);
 }
 
 /** What the reader's own language leaves out of a value written in more than one. */
@@ -92,7 +94,7 @@ function textsIn(value: unknown): LocalizedText[] {
  * Arabic name can stand beside an English one that says something else.
  * Undefined when nothing in it is written by language.
  */
-export function otherTexts(change: { before?: unknown; after: unknown }, language = 'en'): OtherTexts | undefined {
+export function otherTexts(change: { before?: unknown; after: unknown }, language = 'en', dates?: DateWords): OtherTexts | undefined {
   const texts = [...textsIn(change.before), ...textsIn(change.after)];
   if (texts.length === 0) return undefined;
   const reader = base(language);
@@ -104,8 +106,8 @@ export function otherTexts(change: { before?: unknown; after: unknown }, languag
     .filter((code) => texts.some((text, index) => shown[index] !== code && has(text, code)))
     .map((code) => ({
       language: code,
-      ...(change.before === undefined ? {} : { before: readableValue(change.before, language, code) }),
-      after: readableValue(change.after, language, code),
+      ...(change.before === undefined ? {} : { before: readableValue(change.before, language, code, dates) }),
+      after: readableValue(change.after, language, code, dates),
     }));
   const missing = [...new Set([reader, ...BILINGUAL])]
     .map((code) => ({ language: code, lacking: texts.filter((text) => !has(text, code)).length }))
@@ -131,7 +133,7 @@ export interface ReadableChange extends ActionProposalChange {
  * `{label|field, before, after}`. Without one, the arguments the agent will
  * send are the change: one row per argument, with no "before".
  */
-export function proposalChanges(proposal: Pick<AgentProposal, 'tool' | 'diff' | 'arguments'>, language = 'en'): ReadableChange[] {
+export function proposalChanges(proposal: Pick<AgentProposal, 'tool' | 'diff' | 'arguments'>, language = 'en', dates?: DateWords): ReadableChange[] {
   // An impact plan has its own rows (ImpactPlanView), never the manifest as text.
   if (impactPlanOf(proposal) !== null) return [];
   const diff = proposal.diff as unknown;
@@ -142,8 +144,8 @@ export function proposalChanges(proposal: Pick<AgentProposal, 'tool' | 'diff' | 
     : Object.entries((proposal.arguments ?? {}) as Record<string, unknown>).map(([key, after]) => ({ key, before: undefined, after }));
   return rows.map(({ key, before, after }) => ({
     label: fieldLabel(key, language),
-    before: before === undefined ? undefined : readableValue(before, language),
-    after: readableValue(after, language),
-    others: otherTexts({ before, after }, language),
+    before: before === undefined ? undefined : readableValue(before, language, language, dates),
+    after: readableValue(after, language, language, dates),
+    others: otherTexts({ before, after }, language, dates),
   }));
 }

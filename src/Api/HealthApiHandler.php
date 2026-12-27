@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use PDO;
 use Throwable;
 use Whity\Core\Document\Render\PrintingStatus;
 use Whity\Core\Request;
@@ -31,7 +32,8 @@ use Whity\Database\Database;
  *  - `workers_active`   : the configured FrankenPHP worker count (see note below).
  *  - `memory_usage_mb`  : the current worker's real memory usage, in megabytes.
  *  - `uptime_seconds`   : seconds since this worker process captured its boot timestamp.
- *  - `db_connected`     : whether a cheap connectivity ping to the database succeeded.
+ *  - `db_connected`     : whether the database answered, on the connection this worker's
+ *                         pages use as well as through the wrapper.
  *  - `printing`         : `ok`, `down`, `off` or `unknown` ({@see PrintingStatus}). Watch for
  *                         `down`: it does not affect `status` or the HTTP code.
  *
@@ -84,8 +86,10 @@ class HealthApiHandler
      * @param int|null $bootTimestamp Unix timestamp captured at worker boot; defaults to "now"
      *                                (so a freshly constructed handler reports ~0s uptime).
      * @param PrintingStatus|null $printing Whether the app can print; null reports `off`.
+     * @param PDO|null $keptConnection The connection the worker's repositories were built with. They
+     *                                 hold it for good, while the wrapper opens a new one after a cut.
      */
-    public function __construct(Database $db, ?int $bootTimestamp = null, private readonly ?PrintingStatus $printing = null)
+    public function __construct(Database $db, ?int $bootTimestamp = null, private readonly ?PrintingStatus $printing = null, private readonly ?PDO $keptConnection = null)
     {
         $this->db = $db;
         $this->bootTimestamp = $bootTimestamp ?? time();
@@ -142,13 +146,19 @@ class HealthApiHandler
      * connected" so a database problem can never surface as an exception to the
      * health caller.
      *
-     * @return bool True if the database answered the ping, false otherwise.
+     * The connection the pages hold is asked as well: after a restart of the database
+     * the wrapper works again at once, while they go on failing. The wrapper is asked
+     * even if that one is dead, because that is how the worker learns it should end
+     * ({@see Database::firstConnectionIsGone()}).
+     *
+     * @return bool True if the database answered both times, false otherwise.
      */
     private function pingDatabase(): bool
     {
         try {
             $this->db->query('SELECT 1');
-            return true;
+
+            return $this->keptConnection === null || $this->keptConnection->query('SELECT 1') !== false;
         } catch (ConnectionException) {
             return false;
         } catch (Throwable) {

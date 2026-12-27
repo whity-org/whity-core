@@ -135,7 +135,7 @@ final class RouteApprovalsRealEngineTest extends TestCase
             'each person once, in the order of their standing approval',
         );
 
-        $values = $approvals->values(self::TENANT, (int) $route['id'], 'Approved');
+        $values = $approvals->values(self::TENANT, (int) $route['id'], false);
         self::assertSame('3', $values['route.approvals.count']);
         self::assertSame('clerk', $values['route.approvals.1.name']);
         self::assertSame('2', $values['route.step.2.approvals.count']);
@@ -162,7 +162,7 @@ final class RouteApprovalsRealEngineTest extends TestCase
         $this->router->act(self::TENANT, self::MEMBER_A, $route, RouteAction::ACKNOWLEDGED, 'Not now.', RouteVerdict::REJECTED);
 
         self::assertSame([], (new RouteApprovals($this->pdo))->forRoute(self::TENANT, (int) $route['id']));
-        self::assertSame('0', (new RouteApprovals($this->pdo))->values(self::TENANT, (int) $route['id'], 'Approved')['route.approvals.count']);
+        self::assertSame('0', (new RouteApprovals($this->pdo))->values(self::TENANT, (int) $route['id'], false)['route.approvals.count']);
     }
 
     /**

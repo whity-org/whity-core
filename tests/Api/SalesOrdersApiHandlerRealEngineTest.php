@@ -153,6 +153,14 @@ final class SalesOrdersApiHandlerRealEngineTest extends TestCase
         self::assertSame(201, $status);
         self::assertSame('invoiced', $out['data']['status']);
         self::assertSame('draft', $out['invoice']['status']);
+        self::assertNull($out['data']['invoices'], 'he makes invoices but was not given the right to read them');
+
+        $this->pdo->prepare("INSERT INTO permissions (name, description, created_at) VALUES (:name, '', CURRENT_TIMESTAMP) ON CONFLICT (name) DO NOTHING")->execute([':name' => CorePermissions::INVOICES_READ]);
+        $this->pdo->prepare('INSERT INTO role_permissions (role_id, permission_id, created_at) SELECT 901, id, CURRENT_TIMESTAMP FROM permissions WHERE name = :name ON CONFLICT DO NOTHING')->execute([':name' => CorePermissions::INVOICES_READ]);
+        RoleChecker::clearCache();
+        self::assertCount(1, $this->send('show', 11, [], ['id' => (string) $id])[1]['data']['invoices']);
+        $seen = $this->send('show', 12, [], ['id' => (string) $id])[1]['data'];
+        self::assertSame([null, null], [$seen['invoices'], $seen['invoiced_minor']]);
     }
 
     public function testAnOrderInAnotherWorkspaceIsNotFound(): void

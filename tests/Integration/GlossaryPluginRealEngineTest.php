@@ -97,6 +97,29 @@ final class GlossaryPluginRealEngineTest extends TestCase
         self::assertSame(['en' => 'New'], $this->rows($this->handler->list())[0]['term']);
     }
 
+    /** WHIT-1986: the version comes with the list, and an older one is refused. */
+    public function testALaterSaveOfAnOlderVersionIsRefused(): void
+    {
+        TenantContext::setTenantId(self::TENANT_A);
+        $id     = $this->createTerm('A', ['en' => 'First']);
+        $opened = (string) $this->rows($this->handler->list())[0]['_version'];
+        $save   = fn (string $term, ?string $version): Response => $this->handler->update(new Request(
+            'PATCH',
+            '/api/glossary/terms/' . $id,
+            $version === null ? [] : ['If-Match' => '"' . $version . '"'],
+            (string) json_encode(['code' => 'A', 'term' => ['en' => $term]]),
+        ), $id);
+
+        self::assertSame(200, $save('Second', $opened)->getStatusCode());
+        $refused = $save('Third', $opened);
+        self::assertSame(409, $refused->getStatusCode());
+        $current = json_decode($refused->getBody(), true)['current'];
+        self::assertSame(['en' => 'Second'], $current['term']);
+
+        self::assertSame(200, $save('Third', $current['_version'])->getStatusCode());
+        self::assertSame(200, $save('Fourth', null)->getStatusCode(), 'an app that sends no version saves as before');
+    }
+
     /**
      * @return iterable<string, array{array<string, mixed>}>
      */

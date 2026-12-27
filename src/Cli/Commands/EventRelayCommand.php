@@ -6,6 +6,7 @@ namespace Whity\Cli\Commands;
 
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
+use Whity\Cli\StopSignal;
 use Whity\Core\Events\DomainEventStore;
 use Whity\Core\Events\EventRelay;
 use Whity\Core\Hooks\HookManager;
@@ -38,6 +39,8 @@ final class EventRelayCommand implements CliCommand, CommandHelp
 {
     private ?EventRelay $relay;
     private ?Database $database = null;
+    /** Seconds after which it ends, so that it starts again with a new connection. Null: never. */
+    private ?int $connectionMaxAge = null;
     /** @var (\Closure(): void)|null */
     private ?\Closure $resetRequest = null;
     private LoggerInterface $logger;
@@ -56,17 +59,37 @@ final class EventRelayCommand implements CliCommand, CommandHelp
      * third.
      *
      * @param \Closure(int): void|null $sleeper
+     * @param (\Closure(): bool)|null $outdated Whether the plugins changed since they were loaded: the relay then ends (WHIT-2042).
      */
     public function __construct(
         ?EventRelay $relay = null,
         ?LoggerInterface $logger = null,
         ?\Closure $sleeper = null,
+        private ?\Closure $outdated = null,
     ) {
         $this->logger = $logger ?? new NullLogger();
         $this->relay = $relay;
         $this->sleeper = $sleeper ?? static function (int $seconds): void {
             sleep($seconds);
         };
+    }
+
+    /**
+     * The connection wrapper a listener may use: reset after each one, so what it lost ends with it (WHIT-2088).
+     *
+     * The event store and some listeners hold its connection itself, from the
+     * start. So the wrapper keeps that one, and the relay ends at its age
+     * (WHIT-2122): with a second one, only the second would be reset, and what a
+     * listener left open on the first would take the later events' writes with it.
+     */
+    public function resetAfterEach(Database $database): void
+    {
+        $this->database = $database;
+        $age = $database->getMaxLifetimeSeconds();
+        if ($age > 0) {
+            $this->connectionMaxAge = $age;
+            $database->setMaxLifetimeSeconds(PHP_INT_MAX);
+        }
     }
 
     /**
@@ -85,9 +108,15 @@ final class EventRelayCommand implements CliCommand, CommandHelp
         // event was relayed, marked delivered, and reached nobody.
         $kernel = \Whity\Core\Kernel\HostKernel::boot();
         $database = $kernel['db'];
-        $this->database = $database;
+        $this->resetAfterEach($database);
         $this->resetRequest = $kernel['resetRequest'];
         $hooks = $kernel['hookManager'];
+        $this->outdated ??= \Whity\Core\Queue\PluginJobs::outdated(
+            (new \Whity\Core\Plugin\PluginTopologyEpoch($database->getPdo()))->current(...),
+            $kernel['pluginLoader'],
+            $kernel['pluginEpoch'],
+            $this->logger
+        );
         \Whity\register_service(Database::class, $database);
         \Whity\register_service(HookManager::class, $hooks);
 
@@ -135,6 +164,8 @@ final class EventRelayCommand implements CliCommand, CommandHelp
      */
     public function execute(array $argv): int
     {
+        // Before the connection: a container's main process ignores a signal nobody listens for.
+        $stop = StopSignal::listen();
         // Connects here rather than in the constructor: `--help` must not need a
         // database, and CliRunner builds the command before it looks for it.
         $relay = $this->relay();
@@ -147,6 +178,11 @@ final class EventRelayCommand implements CliCommand, CommandHelp
         $this->logger->info('[events:relay] started', ['once' => $opts['once']]);
 
         while (true) {
+            // Before an event is taken, so it waits for the relay that starts next.
+            if ($this->outdated !== null && ($this->outdated)()) {
+                $this->logger->info('[events:relay] stopping (plugins changed)', ['relayed' => $relayed]);
+                break;
+            }
             if (time() - $lastReclaim >= $opts['reclaim']) {
                 $reclaimed = $relay->reclaimExpired($opts['visibility']);
                 if ($reclaimed > 0) {
@@ -160,10 +196,13 @@ final class EventRelayCommand implements CliCommand, CommandHelp
             } finally {
                 // #2575: reset DB session state and per-request in-memory state
                 // between events so aborted transactions or tenant state never leak.
-                if ($this->resetRequest !== null) {
-                    ($this->resetRequest)();
+                try {
+                    if ($this->resetRequest !== null) {
+                        ($this->resetRequest)();
+                    }
+                } finally {
+                    $this->database?->resetSessionState();
                 }
-                $this->database?->resetSessionState();
             }
 
             if ($ran) {
@@ -179,8 +218,16 @@ final class EventRelayCommand implements CliCommand, CommandHelp
                 ($this->sleeper)($opts['sleep']);
             }
 
+            if ($stop->asked()) {
+                $this->logger->info('[events:relay] asked to stop', ['relayed' => $relayed]);
+                break;
+            }
             if ($opts['maxRuntime'] > 0 && (time() - $startedAt) >= $opts['maxRuntime']) {
                 $this->logger->info('[events:relay] stopping (max-runtime reached)', ['seconds' => time() - $startedAt]);
+                break;
+            }
+            if ($this->connectionMaxAge !== null && (time() - $startedAt) >= $this->connectionMaxAge) {
+                $this->logger->info('[events:relay] stopping (database connection lifetime reached)', ['seconds' => time() - $startedAt]);
                 break;
             }
         }

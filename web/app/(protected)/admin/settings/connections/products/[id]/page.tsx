@@ -28,6 +28,7 @@ import {
   type ConnectionDetail,
   type OfferedProduct,
   type SyncLogLine,
+  type UnsureRecord,
 } from '../../products-shared';
 
 /**
@@ -45,6 +46,9 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
   const { addToast } = useToast();
   const { has, loading: capabilitiesLoading } = useCapabilities();
   const [asking, setAsking] = useState<'disconnect' | 'delete' | null>(null);
+  const [sending, setSending] = useState<UnsureRecord | null>(null);
+  const [linking, setLinking] = useState<UnsureRecord | null>(null);
+  const [leaving, setLeaving] = useState<UnsureRecord | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [older, setOlder] = useState<SyncLogLine[]>([]);
@@ -100,6 +104,26 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
       addToast(t('products.delete.done', 'Connection deleted'), 'success');
       router.push('/admin/settings/connections');
     }
+  };
+  const unsureName = (record: UnsureRecord) => record.name ?? t('products.unsure.unnamed', 'A record you can’t open');
+  const sendAgain = async (record: UnsureRecord) => {
+    if (await act('again', `${path}/unsure/${record.id}/send`, t('products.unsure.failed', 'It could not be sent. Try again.'))) {
+      addToast(t('products.unsure.done', 'Sending it now'), 'success');
+    }
+    reload();
+  };
+  const linkFound = async (record: UnsureRecord) => {
+    const init = { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ found: record.found?.id }) };
+    if (await act('link', `${path}/unsure/${record.id}/link`, t('products.unsure.linkFailed', 'It could not be linked. Try again.'), init)) {
+      addToast(t('products.unsure.linkDone', 'Linked'), 'success');
+    }
+    reload();
+  };
+  const leave = async (record: UnsureRecord) => {
+    if (await act('leave', `${path}/unsure/${record.id}/leave`, t('products.unsure.leaveFailed', 'That didn’t work. Try again.'))) {
+      addToast(t('products.unsure.leaveDone', 'Left out'), 'success');
+    }
+    reload();
   };
   const log = [...(data?.log ?? []), ...older];
   const showOlder = async () => {
@@ -206,6 +230,75 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
             </Card>
           )}
 
+          {data.unsure.length > 0 && (
+            <section aria-labelledby="product-unsure" className="space-y-3">
+              <h2 id="product-unsure" className="text-lg font-semibold">{t('products.unsure', 'Please check these')}</h2>
+              <p className="text-sm text-muted-foreground">
+                {t('products.unsure.note', 'We don’t know whether these reached {product}. Look there first. They are not sent again by themselves.', { product: words(data.product, language, data.provider) })}
+              </p>
+              <ul className="divide-y divide-border rounded-lg border border-border" data-testid="product-unsure">
+                {data.unsure.map((record) => (
+                  <li key={record.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                    <span>
+                      {record.name !== null && record.record_type === 'contact' ? (
+                        <Link href={`/contacts/${record.whity_id}`} dir="auto" className="text-link hover:underline">{record.name}</Link>
+                      ) : (
+                        <span dir="auto">{unsureName(record)}</span>
+                      )}
+                      {record.found !== null && (
+                        <span className="block text-muted-foreground">
+                          {t('products.unsure.found', '{product} has one that looks the same: {name}', { product: words(data.product, language, data.provider), name: record.found.name ?? record.found.id })}
+                        </span>
+                      )}
+                      {record.twice && (
+                        <span className="block text-muted-foreground">
+                          {t('products.unsure.twice', '{product} has this more than once. Keep one there, and change something in it so it comes in again.', { product: words(data.product, language, data.provider) })}
+                        </span>
+                      )}
+                    </span>
+                    <span className="flex flex-wrap gap-2">
+                      {running && record.found !== null && (
+                        <Button variant="outline" disabled={busy !== null} onClick={() => setLinking(record)}>{t('products.unsure.link', 'It’s already there')}</Button>
+                      )}
+                      {running && !record.twice && (
+                        <Button variant="outline" disabled={busy !== null} onClick={() => setSending(record)}>{t('products.unsure.send', 'Send it again')}</Button>
+                      )}
+                      <Button variant="ghost" className="max-sm:w-full max-sm:justify-start max-sm:px-0" disabled={busy !== null} onClick={() => setLeaving(record)}>{t('products.unsure.leave', 'Leave it, don’t send')}</Button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {data.not_sent.length > 0 && (
+            <section aria-labelledby="product-not-sent" className="space-y-3">
+              <h2 id="product-not-sent" className="text-lg font-semibold">{t('products.notSent', 'Changes that weren’t sent')}</h2>
+              <p className="text-sm text-muted-foreground">
+                {t('products.notSent.note', '{product} gave no answer three times, so these were set aside and the others went on.', { product: words(data.product, language, data.provider) })}
+              </p>
+              <ul className="divide-y divide-border rounded-lg border border-border" data-testid="product-not-sent">
+                {data.not_sent.map((record) => (
+                  <li key={record.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                    <span>
+                      {record.name !== null && record.record_type === 'contact' ? (
+                        <Link href={`/contacts/${record.whity_id}`} dir="auto" className="text-link hover:underline">{record.name}</Link>
+                      ) : (
+                        <span dir="auto">{unsureName(record)}</span>
+                      )}
+                    </span>
+                    <span className="flex flex-wrap gap-2">
+                      {running && (
+                        <Button variant="outline" disabled={busy !== null} onClick={() => void sendAgain(record)}>{t('products.notSent.again', 'Try again')}</Button>
+                      )}
+                      <Button variant="ghost" className="max-sm:w-full max-sm:justify-start max-sm:px-0" disabled={busy !== null} onClick={() => void leave(record)}>{t('products.unsure.leave', 'Leave it, don’t send')}</Button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
           <section aria-labelledby="product-jobs" className="space-y-3">
             <h2 id="product-jobs" className="text-lg font-semibold">{t('products.jobs', 'What syncs')}</h2>
             <ul className="divide-y divide-border rounded-lg border border-border" data-testid="product-jobs">
@@ -272,6 +365,34 @@ export default function ConnectionPage({ params }: { params: Promise<{ id: strin
         confirmLabel={t('products.disconnect', 'Disconnect')}
         cancelLabel={t('connections.cancel', 'Cancel')}
         onConfirm={() => run('disconnect', t('products.disconnect.done', 'Disconnected'), t('products.disconnect.failed', 'It could not be disconnected. Try again.'))}
+      />
+      <ConfirmAction
+        open={sending !== null}
+        onOpenChange={() => setSending(null)}
+        title={t('products.unsure.title', 'Send {name} again?', { name: sending === null ? '' : unsureName(sending) })}
+        description={t('products.unsure.description', 'If {product} has it already, it will be there twice.', { product: data === null ? '' : words(data.product, language, data.provider) })}
+        confirmLabel={t('products.unsure.send', 'Send it again')}
+        cancelLabel={t('connections.cancel', 'Cancel')}
+        onConfirm={() => (sending === null ? undefined : sendAgain(sending))}
+      />
+      <ConfirmAction
+        open={linking !== null}
+        onOpenChange={() => setLinking(null)}
+        title={t('products.unsure.linkTitle', 'Link {name} with this one?', { name: linking === null ? '' : unsureName(linking) })}
+        description={t('products.unsure.linkDescription', 'In {product}: {name}. From now on, changes to one go to the other.', { product: data === null ? '' : words(data.product, language, data.provider), name: linking?.found?.name ?? linking?.found?.id ?? '' })}
+        variant="default"
+        confirmLabel={t('products.unsure.linkConfirm', 'Link them')}
+        cancelLabel={t('connections.cancel', 'Cancel')}
+        onConfirm={() => (linking === null ? undefined : linkFound(linking))}
+      />
+      <ConfirmAction
+        open={leaving !== null}
+        onOpenChange={() => setLeaving(null)}
+        title={t('products.unsure.leaveTitle', 'Don’t send {name}?', { name: leaving === null ? '' : unsureName(leaving) })}
+        description={t('products.unsure.leaveDescription', 'It stays in Whity, and later changes to it aren’t sent to {product} either.', { product: data === null ? '' : words(data.product, language, data.provider) })}
+        confirmLabel={t('products.unsure.leave', 'Leave it, don’t send')}
+        cancelLabel={t('connections.cancel', 'Cancel')}
+        onConfirm={() => (leaving === null ? undefined : leave(leaving))}
       />
       <ConfirmAction
         open={asking === 'delete'}

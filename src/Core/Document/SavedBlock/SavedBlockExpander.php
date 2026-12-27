@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Document\SavedBlock;
 
 use Whity\Core\Document\Blocks\PluginBlockPrinter;
+use Whity\Core\Document\DocumentContentFiles;
 
 /**
  * Synced saved blocks as what they print (editor M7; E.21, E.38).
@@ -38,17 +39,31 @@ final class SavedBlockExpander
     public function __construct(
         private readonly SavedBlockRepository $repo,
         private readonly ?PluginBlockPrinter $plugins = null,
+        // Whose files a printed document shows: its own, so those of the blocks in it become its own.
+        private readonly ?DocumentContentFiles $files = null,
     ) {
     }
 
     /**
      * @param array<mixed> $blocks
+     * @param int|null $sourceId The document they are in, so it can show the pictures of the saved blocks.
      * @return list<mixed>
      */
-    public function expand(int $tenantId, array $blocks, string $lang = 'en', ?int $viewerProfileId = null): array
+    public function expand(int $tenantId, array $blocks, string $lang = 'en', ?int $viewerProfileId = null, ?int $sourceId = null): array
     {
         $cache = [];
         $expanded = $this->walk($tenantId, array_values($blocks), $cache, true, $viewerProfileId);
+        $shown = array_keys(array_filter($cache, static fn (?array $content): bool => $content !== null));
+        if ($this->files !== null && $sourceId !== null && $shown !== []) {
+            $expanded = $this->files->adopt(
+                $tenantId,
+                DocumentContentFiles::DOCUMENT,
+                $sourceId,
+                $expanded,
+                static fn (array $file): bool => in_array($file['saved_block_id'], $shown, true),
+                $viewerProfileId,
+            );
+        }
 
         return $this->plugins?->lower($tenantId, $expanded, $lang) ?? $expanded;
     }

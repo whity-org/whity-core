@@ -38,13 +38,14 @@ class PluginMigrationRollback
         $prefix = 'plugin:' . $pluginName . ':';
 
         try {
+            // Compared as text: in a LIKE, "_" in a name stands for any character.
             $stmt = $this->pdo->prepare(
                 'SELECT migration_name FROM core_schema_migrations
-                 WHERE migration_name LIKE ?
+                 WHERE SUBSTR(migration_name, 1, ' . mb_strlen($prefix) . ') = ?
                  ORDER BY id DESC'
             );
             /** @var \PDOStatement $stmt */
-            $stmt->execute([$prefix . '%']);
+            $stmt->execute([$prefix]);
 
             /** @var list<string> $names */
             $names = $stmt->fetchAll(PDO::FETCH_COLUMN);

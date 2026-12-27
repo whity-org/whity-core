@@ -143,6 +143,18 @@ final class WalkinQueueRealEngineTest extends TestCase
         self::assertSame(11, $this->queue->assign(1, (int) $next['id'], null, 11)['assigned_profile_id']);
     }
 
+    /** WHIT-2113: they stood as free, were picked, and the desk got a refusal. */
+    public function testSomebodySuspendedIsNotOfferedUntilTheyAreBack(): void
+    {
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = 11");
+        self::assertSame([12], array_column($this->queue->staff(1), 'profile_id'));
+        $this->queue->add(1, ['name' => 'A', 'service_id' => $this->tasting], 12);
+        self::assertSame(12, $this->queue->assign(1, $this->queue->waiting(1)[0]['id'], null, 12)['assigned_profile_id']);
+
+        $this->pdo->exec("UPDATE memberships SET status = 'active' WHERE profile_id = 11");
+        self::assertSame([11, 12], array_column($this->queue->staff(1), 'profile_id'), 'as they were');
+    }
+
     public function testNobodyFreeKeepsThemWaitingUnlessSomeoneIsChosen(): void
     {
         foreach (['A', 'B', 'C'] as $name) {

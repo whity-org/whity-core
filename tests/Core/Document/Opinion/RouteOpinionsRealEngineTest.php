@@ -343,6 +343,24 @@ final class RouteOpinionsRealEngineTest extends TestCase
         self::assertSame([OpinionNotifier::REQUESTED], $this->types(Flow::REVIEWER));
     }
 
+    /** WHIT-2104: the coordinator is away, so whoever stands in for them hears that it is late, and that an opinion arrived. */
+    public function testAStandInHearsWhatTheCoordinatorHears(): void
+    {
+        [, $route] = $this->flow->send();
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], 3, null);
+        $this->flow->pdo->prepare(
+            "INSERT INTO away_periods (tenant_id, profile_id, delegate_profile_id, starts_on, back_on, covers) VALUES (1, ?, ?, ?, ?, '[\"flows\"]')"
+        )->execute([Flow::COORDINATOR, Flow::MEMBER, gmdate('Y-m-d', time() - 86400), gmdate('Y-m-d', time() + 172800)]);
+        $this->flow->now = $this->flow->now->modify('+4 days');
+        $this->flow->opinions->sweep();
+        self::assertSame([OpinionNotifier::LATE], $this->types(Flow::MEMBER));
+
+        $this->answer($this->flow->opinionRows->listForRoute((int) $route['id'], Flow::TENANT)[0]['id'], Flow::REVIEWER, 'Shorten it.');
+        self::assertSame([OpinionNotifier::LATE, OpinionNotifier::ANSWERED], $this->types(Flow::MEMBER));
+        self::assertSame($this->types(Flow::MEMBER), $this->types(Flow::COORDINATOR));
+        self::assertSame([], $this->types(Flow::COORDINATOR_TWO));
+    }
+
     public function testTwoSweepsAtOnceSendOneNotice(): void
     {
         [, $route] = $this->flow->send();

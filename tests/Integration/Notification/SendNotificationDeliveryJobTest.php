@@ -83,6 +83,23 @@ final class SendNotificationDeliveryJobTest extends TestCase
         self::assertNotNull($delivery['sent_at']);
     }
 
+    public function testADeliveryCutOffWhileItWasSentIsNotSentAgain(): void
+    {
+        $transports = new TransportRegistry();
+        $transports->register($this->fakeTransport('email', SendResult::sent('prov-1')));
+        $job = new SendNotificationDeliveryJob($this->repo, $transports);
+
+        $cut = $this->seedDelivery('email');
+        self::assertTrue($this->repo->startDelivery(self::TENANT_A, $cut));
+        self::assertSame('cut_off', $job->handle($this->payload($cut, 'email'))['reason'] ?? null);
+        self::assertSame('failed', $this->repo->findDelivery(self::TENANT_A, $cut)['status'] ?? null);
+
+        $sent = $this->seedDelivery('email');
+        $job->handle($this->payload($sent, 'email'));
+        self::assertSame('sent', $job->handle($this->payload($sent, 'email'))['status']);
+        self::assertSame(1, $this->repo->findDelivery(self::TENANT_A, $sent)['attempts'] ?? null, 'sent once');
+    }
+
     public function testFailedSendRecordsFailureAndThrowsForQueueRetry(): void
     {
         $deliveryId = $this->seedDelivery('email');

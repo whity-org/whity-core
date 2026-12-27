@@ -7,6 +7,7 @@ namespace Whity\Core\CustomerArea;
 use PDO;
 use Whity\Core\Calendar\BookingRepository;
 use Whity\Core\Calendar\Interval;
+use Whity\Core\Contacts\ContactLinks;
 use Whity\Core\Db\DbBool;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Proposals\ProposalText;
@@ -72,20 +73,21 @@ final class CustomerRecords
     /**
      * Link this workspace's unlinked contacts that carry one of the person's
      * VERIFIED email addresses to them (CA.9, Q5). An unverified address never
-     * links. Returns the ids it linked, for the audit log.
+     * links, nor does one of somebody on the staff ({@see ContactLinks}).
+     * Returns the ids it linked, for the audit log.
      *
      * @return list<int>
      */
     public function linkVerified(int $tenantId, int $profileId): array
     {
-        $emails = $this->verifiedEmails($tenantId, $profileId);
+        $emails = (new ContactLinks($this->db))->mayLinkByAddress($tenantId, $profileId) ? $this->verifiedEmails($tenantId, $profileId) : [];
         if ($emails === []) {
             return [];
         }
         [$in, $bind] = self::inList('e', $emails);
         $stmt = $this->db->prepare(
             "SELECT id FROM contacts
-              WHERE tenant_id = :tid AND profile_id IS NULL AND archived_at IS NULL AND LOWER(email) IN ($in)"
+              WHERE tenant_id = :tid AND profile_id IS NULL AND archived_at IS NULL AND link_waits_since IS NULL AND LOWER(email) IN ($in)"
         );
         $stmt->execute([':tid' => $tenantId] + $bind);
         $ids = array_values(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));

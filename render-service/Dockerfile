@@ -119,7 +119,9 @@ ENV NODE_ENV=production
 WORKDIR /app
 
 COPY render-service/package.json render-service/package-lock.json ./
-RUN npm ci --omit=dev
+# Without the optional ones: pdfjs-dist would bring a drawing library for Node,
+# and here pdf.js draws inside Chromium (src/images.js).
+RUN npm ci --omit=dev --omit=optional
 
 COPY render-service/src ./src
 # Readex Pro (document titles) and Geist Mono (codes), the app's own files

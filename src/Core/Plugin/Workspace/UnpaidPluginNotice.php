@@ -47,7 +47,7 @@ final class UnpaidPluginNotice
     /** @return array{plugin: string, message: string, mayTurnOn: bool}|null */
     private function of(?string $plugin, int $tenantId, int $profileId, string $language): ?array
     {
-        if ($plugin === null || !$this->activation->isOffUnpaid($plugin, $tenantId) || !$this->worksHere($tenantId, $profileId)) {
+        if ($plugin === null || !$this->activation->isOffUnpaid($plugin, $tenantId) || !$this->worksHere($profileId, $tenantId)) {
             return null;
         }
         $arabic = $language === 'ar';
@@ -78,7 +78,7 @@ final class UnpaidPluginNotice
     }
 
     /** What a workspace pays for is not for its customers, guests or private people, such as a school's learners. */
-    private function worksHere(int $tenantId, int $profileId): bool
+    public function worksHere(int $profileId, int $tenantId): bool
     {
         return (new WorkspaceOwnership($this->db))->isStaff($tenantId, $profileId)
             && !PrivatePeople::includes($this->db, $profileId, $tenantId);

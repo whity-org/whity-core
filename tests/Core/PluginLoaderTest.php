@@ -2031,6 +2031,7 @@ PHP;
         // Use a fresh SQLite PDO — no real DB needed.
         $pdo = new \PDO('sqlite::memory:');
         $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        \Tests\Support\PersonalSwitchTables::create($pdo);
         $pdo->exec('CREATE TABLE core_schema_migrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             migration_name VARCHAR(255) NOT NULL UNIQUE,
@@ -2066,6 +2067,7 @@ PHP;
 
         $pdoWithTable = new \PDO('sqlite::memory:');
         $pdoWithTable->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        \Tests\Support\PersonalSwitchTables::create($pdoWithTable);
         $pdoWithTable->exec('CREATE TABLE core_schema_migrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             migration_name VARCHAR(255) NOT NULL UNIQUE,

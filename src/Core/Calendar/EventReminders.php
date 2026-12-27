@@ -82,7 +82,7 @@ final class EventReminders
         if ($event['starts_at'] !== $startsAt) {
             return 'moved';
         }
-        $stmt = $this->db->prepare('SELECT reminder_due_at, reminder_sent_at FROM calendar_events WHERE tenant_id = :tenant_id AND id = :id');
+        $stmt = $this->db->prepare('SELECT reminder_due_at, reminder_sent_at, starts_at FROM calendar_events WHERE tenant_id = :tenant_id AND id = :id');
         $stmt->execute([':tenant_id' => $tenantId, ':id' => $eventId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row) || $row['reminder_sent_at'] !== null || $row['reminder_due_at'] === null) {
@@ -91,6 +91,9 @@ final class EventReminders
         $due = Interval::fromDb((string) $row['reminder_due_at']);
         if ($due > $this->now()) {
             return ['due' => $due];
+        }
+        if (Interval::fromDb((string) $row['starts_at']) < $this->now()) {
+            return 'too late';
         }
         // Claim it first, so two workers never remind twice.
         $claim = $this->db->prepare('UPDATE calendar_events SET reminder_sent_at = :now WHERE tenant_id = :tenant_id AND id = :id AND reminder_sent_at IS NULL');

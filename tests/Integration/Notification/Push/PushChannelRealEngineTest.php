@@ -58,6 +58,10 @@ final class PushChannelRealEngineTest extends TestCase
         $this->pdo = SchemaFromMigrations::make(true);
         RecipientProfiles::seed($this->pdo);
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'Example Bakery', 'example-bakery')");
+        $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (901, 'staff', '', NULL, CURRENT_TIMESTAMP)");
+        foreach ([self::AMRO, self::AWSS] as $id) {
+            $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind, created_at) VALUES ({$id}, 1, 901, 'active', 'member', CURRENT_TIMESTAMP)");
+        }
 
         $keys = new VapidKeys(new GlobalSettingsRepository($this->pdo), new EncryptedSecretStore(['v1' => self::KEY], 'v1'));
         $this->service = new FakePushService($keys->publicKey());

@@ -18,6 +18,7 @@ import { ReferralCapture } from "@/components/referral-capture";
 import { BrowserErrors } from "@/components/browser-errors";
 import { getBranding, getBrandThemeCss } from "@/lib/branding";
 import { BrandingProvider, BrandingSync } from "@/lib/branding-context";
+import { siteDescription } from "@/lib/site-description";
 import { getThemeOverrides } from "@/lib/theme";
 import { ThemeModeProvider, ThemeModeInitScript } from "@/lib/theme-mode-context";
 import { DisplayPreferencesProvider, DisplayPreferencesInitScript } from "@/lib/display-preferences-context";
@@ -142,7 +143,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const installable = install.state === "on";
   return {
     title: b.siteName,
-    description: "Authentication and plugin management platform",
+    description: siteDescription(b.siteName),
     icons: {
       // A workspace favicon wins; otherwise the Whity mark (F2, handoff/logos).
       icon: b.faviconUrl

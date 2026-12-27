@@ -207,10 +207,11 @@ final class OpinionNotifier
         return $ar ? 'اقرأ وأرسل رأيك' : 'Read it and send your opinion';
     }
 
-    /** Where to email them, or null when the workspace or the person has it off. */
+    /** Where to email them, or null when the workspace or the person has it off, or they are not in it now (WHIT-2113). */
     private function address(string $type, int $tenantId, int $profileId): ?string
     {
-        if ($this->sender === null || $this->emails === null || !$this->sender->gate()->allows($tenantId, $profileId, $type)) {
+        if ($this->sender === null || $this->emails === null || !$this->sender->gate()->isMember($tenantId, $profileId, $type)
+            || !$this->sender->gate()->allows($tenantId, $profileId, $type)) {
             return null;
         }
         $address = trim((string) ($this->emails->findPrimaryForProfile($profileId)['email'] ?? ''));

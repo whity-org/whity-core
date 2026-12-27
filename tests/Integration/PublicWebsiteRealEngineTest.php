@@ -283,7 +283,7 @@ final class PublicWebsiteRealEngineTest extends TestCase
     {
         $this->globals->set(SettingsRegistry::WEBSITE_CONTACT_WORKSPACE, 'whity-team');
         $store = new ArraySharedStore();
-        $handler = new PublicContactApiHandler($this->messaging, new TenantHostRepository($this->pdo), $this->globals, $store);
+        $handler = new PublicContactApiHandler($this->messaging, new TenantHostRepository($this->pdo), $this->globals, $store, static fn (): ?int => null);
         for ($i = 0; $i < 3; $i++) {
             $handler->send(new Request('POST', '/api/public/contact', ['X-Whity-Client-Ip' => "203.0.113.{$i}"], (string) json_encode(['name' => '', 'contact' => '', 'message' => ''])));
         }
@@ -370,7 +370,7 @@ final class PublicWebsiteRealEngineTest extends TestCase
 
     private function contactHandler(): PublicContactApiHandler
     {
-        return new PublicContactApiHandler($this->messaging, new TenantHostRepository($this->pdo), $this->globals, new ArraySharedStore());
+        return new PublicContactApiHandler($this->messaging, new TenantHostRepository($this->pdo), $this->globals, new ArraySharedStore(), static fn (): ?int => null);
     }
 
     /** @param array<string, string> $body */

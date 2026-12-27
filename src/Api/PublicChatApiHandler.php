@@ -105,7 +105,7 @@ final class PublicChatApiHandler
             // sets up the bot check, so the page says so before anyone types.
             'bot_check_ready' => $this->bot->isReady(),
             'brand' => $this->brandFor($workspace['id'], $workspace['name']),
-        ]]);
+        ]])->withHeaders(['Cache-Control' => 'public, no-cache']);
     }
 
     /**

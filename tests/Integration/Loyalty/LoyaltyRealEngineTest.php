@@ -66,6 +66,8 @@ final class LoyaltyRealEngineTest extends TestCase
     private int $tenant = 1;
     /** @var list<string> */
     private array $audited = [];
+    /** @var array<string, array{0: ?int, 1: ?int, 2: array<string, mixed>}> by action, the last time it was kept: who, on what, and what else */
+    private array $kept = [];
     /** @var array<string, string> what the caller's token says beyond the person */
     private array $as = ['type' => 'access'];
 
@@ -105,6 +107,7 @@ final class LoyaltyRealEngineTest extends TestCase
         $audit = $this->createStub(AuditLoggerInterface::class);
         $audit->method('record')->willReturnCallback(function (string $action, array $context = []): void {
             $this->audited[] = $action . ' ' . ($context['metadata']['name'] ?? '');
+            $this->kept[$action] = [$context['actor_user_id'] ?? null, $context['target_id'] ?? null, $context['metadata'] ?? []];
         });
         $this->api = new LoyaltyApiHandler($programs, $this->accounts, new RoleChecker(Database::withFactory(static fn (): PDO => $pdo), $registry), $audit, $check);
     }
@@ -325,9 +328,9 @@ final class LoyaltyRealEngineTest extends TestCase
         self::assertSame([9, 9, $given['entry']['id']], [$undone['account']['balance'], $undone['entry']['points'], $undone['entry']['reverses_entry_id']]);
         $this->refused(409, 'undone', 'reverse', [], ['id' => $given['entry']['id']]);
         self::assertSame([false, true, false], array_column($this->ok('entries', [], ['id' => $given['account']['id']])['entries'], 'reversed'));
+        self::assertSame([self::AMRO, $undone['account']['id'], ['entry_id' => $undone['entry']['id'], 'points' => 9]], $this->kept['loyalty.entry.undone'], 'ids only: no name, no note');
         $this->did('reverse', [], ['id' => $earned['entry']['id']]);
         self::assertSame([0, 0], array_slice(self::pick($this->ok('account', [], ['id' => $given['account']['id']])), 0, 2));
-        self::assertContains('loyalty.entry.undone Emad Nasser', $this->audited);
     }
 
     public function testStaffUndoTheirOwnForADayAndAManagerAnyones(): void
@@ -355,6 +358,7 @@ final class LoyaltyRealEngineTest extends TestCase
         self::assertSame('points', $this->refused(422, null, 'adjust', ['points' => -4, 'note' => 'x'], ['id' => $id])['field']);
         $up = $this->did('adjust', ['points' => 20, 'note' => 'Lost paper card'], ['id' => $id]);
         self::assertSame([23, 3, 'Lost paper card'], [$up['account']['balance'], $up['account']['lifetime'], $up['entry']['note']]);
+        self::assertSame([self::AMRO, $id, ['entry_id' => $up['entry']['id'], 'points' => 20]], $this->kept['loyalty.balance.corrected'], 'ids only: no name, no note');
         self::assertSame(0, $this->did('adjust', ['points' => -23, 'note' => 'Closed'], ['id' => $id])['account']['balance']);
     }
 

@@ -242,7 +242,7 @@ final class PublicFormKeysApiHandler
                     'provider' => $this->botCheck->provider(),
                     'site_key' => $this->botCheck->siteKey(),
                 ] : null,
-            ]])->withHeaders($headers);
+            ]])->withHeaders($headers + ['Cache-Control' => 'public, no-cache']);
         } catch (\Throwable $e) {
             error_log('[PublicFormKeysApiHandler] config failed: ' . $e->getMessage());
 

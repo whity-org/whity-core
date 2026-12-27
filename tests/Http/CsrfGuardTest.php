@@ -122,6 +122,16 @@ class CsrfGuardTest extends TestCase
         $this->assertTrue($reached);
     }
 
+    /** WHIT-2117: the page's form checks itself; its neighbours are guarded as before. */
+    public function testOnlyTheAppSignInPagesOwnFormGoesWithoutTheHeader(): void
+    {
+        foreach ([\Whity\Api\AppSignInHandler::PAGE => true, \Whity\Api\AppSignInHandler::PAGE . '/x' => false, '/api/v1/auth/sso/workspace' => false] as $path => $passes) {
+            $reached = false;
+            $this->guard->handle(new Request('POST', $path, ['Cookie' => 'access_token=somebody']), $this->nextHandler($reached));
+            $this->assertSame($passes, $reached, $path);
+        }
+    }
+
     /**
      * A query string on a protected path does not bypass the guard.
      */
@@ -175,6 +185,18 @@ class CsrfGuardTest extends TestCase
             $this->assertFalse($reached, "Cookie-authed {$method} {$path} without header must be rejected");
             $this->assertSame(403, $response->getStatusCode());
         }
+    }
+
+    /** WHIT-2136: the cookie that sets up a code app is a credential of its own. */
+    public function testTheCodeAppSetUpCookieNeedsTheHeaderToo(): void
+    {
+        $answer = static fn (array $headers): int => (new CsrfGuard())->handle(
+            new Request('POST', '/api/v1/auth/2fa/confirm', ['Cookie' => 'two_factor_enrollment_token=some.jwt'] + $headers, ''),
+            static fn (): Response => new Response(200, 'ok'),
+        )->getStatusCode();
+
+        self::assertSame(403, $answer([]));
+        self::assertSame(200, $answer(['X-Requested-With' => 'XMLHttpRequest']));
     }
 
     /**

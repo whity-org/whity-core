@@ -35,7 +35,6 @@ final class GuidedReview
     public const BRANCHES = 'branches';
     public const TELLS_ONLY = 'tells_only';
     public const SIGNS = 'signs';
-    public const ASKS_VALUES = 'asks_values';
     public const PLUGIN_RULE = 'plugin_rule';
 
     /** What an admin turning it on is told, by reason. */
@@ -49,7 +48,6 @@ final class GuidedReview
         self::BRANCHES => 'This route has branches or goes back to an earlier stage. Easy review needs one straight line.',
         self::TELLS_ONLY => 'A stage of this route only tells people. Easy review can\'t show that yet.',
         self::SIGNS => 'A stage of this route asks for a signature or a stamp. Easy review can\'t show that yet.',
-        self::ASKS_VALUES => 'A stage of this route asks people to fill in something. Easy review can\'t show that yet.',
         self::PLUGIN_RULE => 'An add-on chooses the people at one stage. Easy review can\'t show that yet.',
     ];
 
@@ -93,7 +91,6 @@ final class GuidedReview
             $code = match (true) {
                 in_array($kind, [RouteStepKind::SIGN, RouteStepKind::STAMP], true) => self::SIGNS,
                 ($step['satisfied_by'] ?? RouteSatisfaction::ACT) !== RouteSatisfaction::ACT => self::TELLS_ONLY,
-                ($step['inputs'] ?? []) !== [] => self::ASKS_VALUES,
                 !in_array($step['rule_kind'], RoutingRuleLabels::CORE_KINDS, true) => self::PLUGIN_RULE,
                 $decides && self::severalDecide($step) => self::SEVERAL_DECIDERS,
                 !$decides && !RouteStepOpinions::of($step)['first_act_closes'] => self::ALL_MUST_ACT,

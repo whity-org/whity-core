@@ -289,14 +289,14 @@ final class Payments
     public function deposit(int $tenantId, int $paymentId, ?int $actor, ?string $date = null, mixed $bankAccountId = null): array
     {
         $payment = $this->row($tenantId, $paymentId) ?? throw AccountingRejectedException::notFound('Payment');
-        if ($payment['method'] !== 'cheque' || $payment['cheque_status'] !== 'waiting' || $payment['status'] !== 'posted') {
-            throw new AccountingRejectedException('Only a cheque that is waiting can be deposited or cleared', 409);
-        }
+        self::assertWaiting($payment);
         $date = $date === null ? $this->today() : Periods::date($date, 'deposited_on');
         $bank = $bankAccountId === null ? $this->workspace->roleAccountId($tenantId, 'bank') : $this->moneyAccount($tenantId, $bankAccountId, 'account_id');
         $contactId = AccountingDb::int($payment['contact_id']);
         $out = $payment['direction'] === 'out';
-        $this->db->transaction(function () use ($tenantId, $paymentId, $actor, $date, $bank, $payment, $contactId, $out): void {
+        $this->db->transaction(function () use ($tenantId, $paymentId, $actor, $date, $bank, $contactId, $out): void {
+            $payment = $this->locked($tenantId, $paymentId);
+            self::assertWaiting($payment);
             $amount = (int) $payment['amount_minor'];
             $bankLine = ['account_id' => $bank, 'contact_id' => $contactId];
             $chequeLine = ['account_id' => (int) $payment['account_id'], 'contact_id' => $contactId];
@@ -330,15 +330,15 @@ final class Payments
     public function bounce(int $tenantId, int $paymentId, ?int $actor, ?string $date = null, int $feeMinor = 0, string $note = ''): array
     {
         $payment = $this->row($tenantId, $paymentId) ?? throw AccountingRejectedException::notFound('Payment');
-        if ($payment['method'] !== 'cheque' || !in_array($payment['cheque_status'], ['waiting', 'cleared'], true) || $payment['status'] !== 'posted') {
-            throw new AccountingRejectedException('Only a cheque that stands can bounce', 409);
-        }
+        self::assertStands($payment);
         if ($feeMinor < 0) {
             throw AccountingRejectedException::field('fee_minor', 'fee_minor is 0 or more');
         }
         $date = $date === null ? $this->today() : Periods::date($date, 'bounced_on');
         $reason = trim($note) !== '' ? mb_substr(trim($note), 0, 400) : 'Cheque ' . ($payment['cheque_number'] ?? '') . ' bounced';
-        $this->db->transaction(function () use ($tenantId, $paymentId, $actor, $date, $feeMinor, $reason, $payment): void {
+        $this->db->transaction(function () use ($tenantId, $paymentId, $actor, $date, $feeMinor, $reason): void {
+            $payment = $this->locked($tenantId, $paymentId);
+            self::assertStands($payment);
             if ($payment['deposit_entry_id'] !== null) {
                 $this->ledger->reverse($tenantId, (int) $payment['deposit_entry_id'], $actor, $reason, $date, 'cheque_bounce');
             }
@@ -692,6 +692,37 @@ final class Payments
         }
 
         return mb_substr(trim($value), 0, $max);
+    }
+
+    /**
+     * The payment as it is now, held until the transaction ends (WHIT-2013):
+     * a deposit, a bounce and an allocation of one cheque go one after another.
+     *
+     * @return array<string, mixed>
+     */
+    private function locked(int $tenantId, int $paymentId): array
+    {
+        if ($this->db->isPostgres()) {
+            $this->db->one('SELECT id FROM acc_payments WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $paymentId]);
+        }
+
+        return $this->row($tenantId, $paymentId) ?? throw AccountingRejectedException::notFound('Payment');
+    }
+
+    /** @param array<string, mixed> $payment */
+    private static function assertWaiting(array $payment): void
+    {
+        if ($payment['method'] !== 'cheque' || $payment['cheque_status'] !== 'waiting' || $payment['status'] !== 'posted') {
+            throw new AccountingRejectedException('Only a cheque that is waiting can be deposited or cleared', 409);
+        }
+    }
+
+    /** @param array<string, mixed> $payment */
+    private static function assertStands(array $payment): void
+    {
+        if ($payment['method'] !== 'cheque' || !in_array($payment['cheque_status'], ['waiting', 'cleared'], true) || $payment['status'] !== 'posted') {
+            throw new AccountingRejectedException('Only a cheque that stands can bounce', 409);
+        }
     }
 
     private function today(): string

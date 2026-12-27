@@ -127,9 +127,28 @@ final class JobRunnerRealEngineTest extends TestCase
         self::assertSame('nope', $row['last_error']);
     }
 
+    /** WHIT-2143: something that is away for half a minute doesn't use up all the tries. */
+    public function testTheLastTryComesFiveMinutesLater(): void
+    {
+        $this->registry->register('boom', $this->handler(static function (): void {
+            throw new \RuntimeException('no answer');
+        }));
+        foreach ([2 => [2], 3 => [2, 300], 5 => [2, 4, 8, 300], 1 => []] as $tries => $waits) {
+            $id = (int) $this->repo->enqueue(self::TENANT, 'boom', [], ['max_attempts' => $tries]);
+            foreach ($waits as $wait) {
+                $this->runner->processNext();
+                self::assertEqualsWithDelta(time() + $wait, strtotime((string) $this->row($id)['available_at']), 2, "{$tries} tries");
+                $this->makeDue($id);
+            }
+            $this->runner->processNext();
+            self::assertSame('dead', $this->row($id)['status']);
+        }
+    }
+
     public function testUnknownHandlerIsDeadLettered(): void
     {
         $id = (int) $this->repo->enqueue(self::TENANT, 'no.handler.for.this', []);
+        $this->pdo->exec("UPDATE jobs SET created_at = '2026-12-01 08:00:00' WHERE id = {$id}");
         $this->runner->processNext();
         self::assertSame('dead', $this->row($id)['status']);
     }

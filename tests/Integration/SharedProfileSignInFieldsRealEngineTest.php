@@ -188,15 +188,26 @@ final class SharedProfileSignInFieldsRealEngineTest extends TestCase
         $response = $this->patch(self::TENANT_A, self::OWN_PERSON, [
             'email' => 'renamed@a.example',
             'password' => self::NEW_PASSWORD,
-            'accountStatus' => 'inactive',
         ]);
 
         $this->assertSame(200, $response->getStatusCode(), $response->getBody());
         $after = $this->profileState(self::OWN_PERSON);
         $this->assertSame('renamed@a.example', $after['email']);
-        $this->assertSame('inactive', $after['status']);
         $this->assertNotSame($before['password_hash'], $after['password_hash']);
         $this->assertTrue(password_verify(self::NEW_PASSWORD, $after['password_hash']));
+    }
+
+    /** WHIT-2091: a workspace suspends its people; the whole account is switched off by the installation only. */
+    public function testATenantDoesNotSwitchOffAWholeAccountEvenOfItsOwnPeople(): void
+    {
+        $before = $this->profileState(self::OWN_PERSON);
+
+        $response = $this->patch(self::TENANT_A, self::OWN_PERSON, ['email' => 'renamed@a.example', 'accountStatus' => 'inactive']);
+
+        $this->assertSame(403, $response->getStatusCode(), $response->getBody());
+        $this->assertSame($before, $this->profileState(self::OWN_PERSON), 'nothing else in the request is applied');
+        $this->assertSame(200, $this->patch(self::SYSTEM_TENANT, self::OWN_PERSON, ['accountStatus' => 'inactive'])->getStatusCode());
+        $this->assertSame('inactive', $this->profileState(self::OWN_PERSON)['status']);
     }
 
     public function testSystemTenantStillChangesTheSignInFieldsOfASharedPerson(): void

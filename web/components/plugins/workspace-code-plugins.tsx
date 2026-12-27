@@ -228,7 +228,7 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
       addToast(
         on
           ? t('plugins.workspaceCode.turnedOn', '{name} is on for this workspace.', { name: plugin.displayName })
-          : t('plugins.workspaceCode.turnedOff', '{name} is off. Its data is kept, and turning it back on brings everything back.', {
+          : t('plugins.workspaceCode.turnedOff', '{name} is off. Its data is kept, and comes back when you turn it on again.', {
               name: plugin.displayName,
             }),
         'success',
@@ -270,7 +270,7 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
         <p className="text-sm text-muted-foreground">
           {t(
             'plugins.workspaceCode.description',
-            'Your platform installs these once. Turn on the ones this workspace needs. Turning one off hides it and keeps its data.',
+            'Your platform installs these once. Turn on the ones this workspace needs. Turning one off hides it and keeps its data. Core permissions approved for it here end, and must be approved again.',
           )}
         </p>
         {canEnable ? (
@@ -334,6 +334,16 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
                   {needsPurchase && prices.length > 0 ? (
                     <p className="text-muted-foreground">
                       {t('plugins.paid.prices', 'For this workspace: {prices}', { prices: prices.map((option) => periodPrice(option, plugin.seats)).join(' · ') })}
+                    </p>
+                  ) : null}
+                  {plugin.reads?.includes('calendars') ? (
+                    <p className="text-muted-foreground">
+                      {t('plugins.workspaceCode.readsCalendars', 'Can read the calendars of people who switch it on for themselves.')}
+                    </p>
+                  ) : null}
+                  {plugin.reads?.includes('documents') ? (
+                    <p className="text-muted-foreground">
+                      {t('plugins.workspaceCode.readsDocuments', 'Can read the finished documents of people who switch it on for themselves, and only those each of them may see.')}
                     </p>
                   ) : null}
                   {change ? <p className="text-muted-foreground">{change}</p> : null}

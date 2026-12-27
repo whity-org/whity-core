@@ -30,7 +30,7 @@ jest.mock('@/lib/calendar/api', () => ({ ...jest.requireActual('@/lib/calendar/a
 const mockPost = jest.fn();
 let mockConversation: unknown;
 jest.mock('@/lib/api/client', () => ({
-  api: { GET: async (path: string) => ({ response: { ok: true }, data: path === '/api/v1/me/waiting' ? { data: [], counts: { total: 0 }, unavailable: [] } : { data: mockConversation } }), POST: (...args: unknown[]) => mockPost(...args) },
+  api: { GET: async (path: string) => ({ response: { ok: true }, data: path === '/api/v1/me/waiting' ? { data: [], counts: { total: 0 }, unavailable: [] } : { data: path === '/api/v1/me/reviews' ? [] : mockConversation } }), POST: (...args: unknown[]) => mockPost(...args) },
   apiFetch: jest.fn(),
 }));
 
@@ -112,6 +112,17 @@ describe('messages', () => {
     expect(mockPost).toHaveBeenCalledWith('/api/v1/messages/conversations/{id}/replies', { params: { path: { id: 52 } }, body: { body: 'Yes', channel: 'email' } });
     expect(await screen.findByRole('heading', { name: 'Sent to Emad Nasser.' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('sends somebody who wrote from the website to their own address (WHIT-2115)', async () => {
+    mockSearch = 'c=52&k=customer';
+    mockConversation = {
+      id: 52, contact: { name: 'Emad Nasser', address: 'website:0123456789abcdef01234567' }, customer: null, send_by: [], messages: [],
+      website_request: { contact: 'emad@example.com', is_email: true },
+    };
+    render(<EasyMessages />);
+    expect(await screen.findByRole('link', { name: 'emad@example.com' })).toHaveAttribute('href', 'mailto:emad@example.com');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
   it('offers no box to somebody who may only read customers’ messages', async () => {

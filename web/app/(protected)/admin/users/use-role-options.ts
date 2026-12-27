@@ -14,6 +14,8 @@ import { useRoleLabel } from '@whity/features/roles';
 export interface RoleOption {
   value: string;
   label: string;
+  /** What the workspace wrote about its own role; a shared one's text is the same English everywhere, so it is left out. */
+  description?: string;
 }
 
 /**
@@ -46,9 +48,9 @@ export function useRoleOptions(enabled: boolean): {
 } {
   const { addToast } = useToast();
   const roleLabel = useRoleLabel();
-  const [names, setNames] = useState<string[]>([]);
+  const [names, setNames] = useState<{ name: string; description?: string }[]>([]);
   const roleOptions = useMemo<RoleOption[]>(
-    () => names.map((name) => ({ value: name, label: capitalised(roleLabel(name)) })),
+    () => names.map(({ name, description }) => ({ value: name, label: capitalised(roleLabel(name)), ...(description ? { description } : {}) })),
     [names, roleLabel]
   );
   const [isLoadingRoles, setIsLoadingRoles] = useState(false);
@@ -70,7 +72,7 @@ export function useRoleOptions(enabled: boolean): {
           throw new Error('Failed to fetch roles');
         }
 
-        setNames(data.data.map((role) => role.name));
+        setNames(data.data.map((role) => ({ name: role.name, description: role.global ? undefined : (role.description ?? undefined) })));
       } catch (error) {
         const message =
           error instanceof Error ? error.message : 'Failed to fetch roles';

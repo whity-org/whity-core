@@ -47,6 +47,7 @@ import {
   percentText,
   salesOrdersApi,
   type SalesOrder,
+  type SalesOrderInvoice,
 } from '@/lib/sales/api';
 
 type Open = 'edit' | 'deliver' | 'invoice' | 'cancel' | null;
@@ -185,12 +186,14 @@ export default function SalesOrderPage({ params }: { params: Promise<{ id: strin
               <span className="text-muted-foreground">{t('sales.order.column.delivered', 'Delivered')}</span>
               <Progress percent={order.delivered_percent} label={t('sales.order.column.delivered', 'Delivered')} />
             </span>
-            <span className="flex flex-wrap items-center gap-2">
-              <span className="text-muted-foreground">{t('sales.order.column.invoiced', 'Invoiced')}</span>
-              <Money minor={order.invoiced_minor ?? 0} currency={order.currency} />
-              <span className="text-muted-foreground">{t('sales.order.ofTotal', 'of')}</span>
-              <Money minor={order.total_minor} currency={order.currency} />
-            </span>
+            {order.invoices && (
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-muted-foreground">{t('sales.order.column.invoiced', 'Invoiced')}</span>
+                <Money minor={order.invoiced_minor ?? 0} currency={order.currency} />
+                <span className="text-muted-foreground">{t('sales.order.ofTotal', 'of')}</span>
+                <Money minor={order.total_minor} currency={order.currency} />
+              </span>
+            )}
             {order.location_name && (
               <span className="flex items-center gap-2">
                 <span className="text-muted-foreground">{t('sales.order.form.place', 'Ships from')}</span>
@@ -201,7 +204,7 @@ export default function SalesOrderPage({ params }: { params: Promise<{ id: strin
 
           <OrderLines order={order} />
           <OrderDeliveries order={order} />
-          <OrderInvoices order={order} />
+          {order.invoices && <OrderInvoices invoices={order.invoices} />}
           <OrderDetails order={order} />
         </>
       )}
@@ -379,7 +382,7 @@ function OrderDeliveries({ order }: { order: SalesOrder }) {
   );
 }
 
-function OrderInvoices({ order }: { order: SalesOrder }) {
+function OrderInvoices({ invoices }: { invoices: SalesOrderInvoice[] }) {
   const t = useTranslation('admin');
   const dates = useDateDisplay();
   const words: Record<string, string> = {
@@ -394,11 +397,11 @@ function OrderInvoices({ order }: { order: SalesOrder }) {
   return (
     <section className="space-y-2" data-testid="order-invoices">
       <h2 className="font-semibold">{t('sales.order.invoices', 'Invoices')}</h2>
-      {order.invoices.length === 0 ? (
+      {invoices.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('sales.order.noInvoices', 'Not invoiced yet.')}</p>
       ) : (
         <ul className="divide-y divide-border rounded-lg border border-border">
-          {order.invoices.map((i) => (
+          {invoices.map((i) => (
             <li key={i.id} className="flex min-h-12 flex-wrap items-center justify-between gap-3 px-4 py-2 text-sm">
               <Link href={`/money/invoices/${i.id}`} className="text-link underline-offset-4 hover:underline">
                 {i.number ? (

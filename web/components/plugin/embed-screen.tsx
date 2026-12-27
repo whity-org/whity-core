@@ -8,7 +8,8 @@ import { apiFetch } from '@/lib/api/client';
 import { createFrameBridge, type FrameToken } from '@/lib/plugin-frame-bridge';
 import { useToast } from '@/lib/toast-context';
 import { useDateLocale } from '@whity/features/datetime';
-import { useLanguageCode, useLanguageDirection, useTranslation } from '@whity/features/i18n';
+import { useProvidedBy } from '@/hooks/use-provided-by';
+import { useLanguageCode, useLanguageDirection } from '@whity/features/i18n';
 
 /**
  * Generic "embed" screen (WC-246): iframes the plugin's own declared GET
@@ -53,7 +54,7 @@ import { useLanguageCode, useLanguageDirection, useTranslation } from '@whity/fe
 export const EMBED_SANDBOX = 'allow-scripts allow-forms';
 export function EmbedScreen({ feature }: { feature: PluginFeature }) {
   // Hooks run before the early return: a hook must run on every render.
-  const t = useTranslation('plugin');
+  const providedBy = useProvidedBy();
   const language = useLanguageCode();
   const dateLocale = useDateLocale();
   const dir = useLanguageDirection();
@@ -108,9 +109,7 @@ export function EmbedScreen({ feature }: { feature: PluginFeature }) {
     <div className="space-y-8">
       <AdminHeader
         title={feature.label}
-        description={t('feature.providedBy', 'Provided by the {plugin} plugin.', {
-          plugin: feature.plugin,
-        })}
+        description={providedBy(feature.plugin)}
       />
       <iframe
         ref={frameRef}

@@ -47,16 +47,20 @@ function ours(commands) {
   });
 }
 
-// A page and its translation give the same commands, in the same order.
+// A page and its translation give the same commands, in the same order. The
+// Arabic plugin guide holds only the tutorial, so it may leave English blocks out.
 function sameInArabic() {
   step('The Arabic pages have the same commands');
-  for (const file of ['Whity-CLI']) {
+  for (const [file, whole] of [['Whity-CLI', true], ['Build-Your-Product', true], ['Plugin-Development', false]]) {
     const [english, arabic] = [copied(`${file}.md`), copied(`${file}-ar.md`)];
-    const different = english.findIndex((block, i) => block !== arabic[i]);
-    if (different >= 0 || english.length !== arabic.length) {
-      throw new Error(`${file}-ar.md differs from ${file}.md at:\n${english[different] ?? arabic[english.length]}`);
+    let next = 0;
+    for (const block of arabic) {
+      const at = english.indexOf(block, next);
+      if (at < 0 || (whole && at !== next)) throw new Error(`${file}-ar.md has a block that ${file}.md does not have there:\n${block}`);
+      next = at + 1;
     }
-    check(true, `${file}: ${english.length} blocks`);
+    if (arabic.length === 0 || (whole && next !== english.length)) throw new Error(`${file}-ar.md misses:\n${english[next]}`);
+    check(true, `${file}: ${arabic.length} blocks`);
   }
 }
 
@@ -164,7 +168,7 @@ async function install() {
   await until('the sign-in page opens again', 180, () => answers(`${site}/login`));
 
   step('Install page: after you sign in');
-  says(guide, 'your name, then **My settings**, then **Password and two-step**');
+  says(guide, 'choose **My settings**, and fill in the new and the current password on the **Profile** page', 'Two-step sign-in is on the page after it, **Password and two-step**');
   await inBrowser(work, async (page) => {
     await signIn(page, site, owner, ownerPassword(join(work, 'whity')));
     await finishSetup(page);
@@ -172,9 +176,12 @@ async function install() {
     await page.locator('aside, nav').getByRole('button').last().click();
     await page.getByText('My settings', { exact: true }).last().click();
     await page.waitForURL('**/settings/**');
+    await page.getByLabel('New Password', { exact: true }).waitFor();
+    await page.getByLabel('Current Password', { exact: true }).waitFor();
+    check(true, 'the password is changed where the page says');
     await page.getByText('Password and two-step', { exact: true }).first().click();
     await page.waitForURL('**/settings/security');
-    check(true, 'the password is changed where the page says');
+    check(true, 'two-step sign-in is on the page after it');
   });
 }
 

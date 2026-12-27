@@ -320,6 +320,20 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertTrue($this->askFirst->asks($this->signedInApp('claude')));
     }
 
+    public function testAnAppThatWasRemovedAndIsAllowedAgainAsksAgain(): void
+    {
+        $this->setApp(false);
+        self::assertFalse($this->askFirst->asks($this->principal('claude')));
+        $id = $this->appId();
+        self::assertTrue($this->apps->revoke($id, self::TENANT, self::RANA, self::RANA));
+        self::assertSame(200, $this->appsApi->allowMine($this->http('POST'), ['id' => (string) $id])->getStatusCode());
+
+        self::assertTrue($this->askFirst->asks($this->principal('claude')));
+        self::assertTrue($this->apps->list(self::TENANT, self::RANA)[0]['asksFirst'], 'the list says so');
+        $this->askedFor('Orders');
+        self::assertSame([], $this->ran);
+    }
+
     // The workspace requires it.
 
     public function testTheWorkspaceCanRequireItForEveryAppAndAgent(): void

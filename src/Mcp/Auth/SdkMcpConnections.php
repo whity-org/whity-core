@@ -89,7 +89,7 @@ final class SdkMcpConnections implements McpConnections, HostWiredService
 
         // What the person chose for each app is theirs, not a plugin's (WHIT-1892).
         return array_map(static function (array $app): array {
-            unset($app['asksFirst']);
+            unset($app['revokedBy'], $app['isKey'], $app['asksFirst']);
 
             return $app;
         }, (new ConnectedApps($this->db))->list($tenantId, $all ? null : $profileId));

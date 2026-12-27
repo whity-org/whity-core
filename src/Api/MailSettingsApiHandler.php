@@ -30,7 +30,9 @@ use Whity\Http\JsonBody;
  *
  *  - GET  /api/v1/settings/mail/status        (settings:manage, system tenant) —
  *        the current transport plus whether an SMTP password is stored. The
- *        password itself is write-only and is NEVER returned.
+ *        password itself is write-only and is NEVER returned. `failures` is how
+ *        many emails could not be sent in the last 24 hours and when the last
+ *        was, or null (WHIT-2074).
  *  - PUT  /api/v1/settings/mail/smtp-password (settings:manage, system tenant) —
  *        set (encrypt-at-rest) or clear the SMTP password. Body `{ "password": ... }`;
  *        null/empty clears it.
@@ -88,6 +90,7 @@ final class MailSettingsApiHandler
                         trim((string) ($global[SettingsRegistry::MAIL_SMTP_HOST] ?? '')),
                         (string) ($global[SettingsRegistry::MAIL_SMTP_ENCRYPTION] ?? 'tls'),
                     ),
+                    'failures' => (new \Whity\Core\Mail\MailFailures($this->globals))->recent(),
                 ],
             ], 200);
         } catch (\Throwable $e) {

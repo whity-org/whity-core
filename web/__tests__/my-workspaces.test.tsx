@@ -236,7 +236,7 @@ describe('one workspace', () => {
 
 describe('deleting', () => {
   const at = { params: { path: { workspaceId: 7 } } };
-  const closing = { requested_by: 'Sara', requested_at: '2026-12-22T10:00:00Z', purge_at: '2027-01-05T10:00:00Z', is_late: false };
+  const closing = { requested_by: 'Sara', requested_at: '2026-12-22T10:00:00Z', purge_at: '2027-01-05T10:00:00Z', is_late: false, waits_for_subscription: false };
 
   it('is not mentioned where workspaces are not deleted', async () => {
     render(<MyWorkspacePage />);
@@ -291,6 +291,13 @@ describe('deleting', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Keep the workspace' }));
     await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('subscribe again'), 'success'));
     expect(mockDelete).toHaveBeenCalledWith('/api/v1/me/workspaces/{workspaceId}/deletion', at);
+  });
+
+  it('says that its subscription is what it waits for (WHIT-2130)', async () => {
+    deletionState = { ...deletion, closing: { ...closing, is_late: true, waits_for_subscription: true } };
+    serve({}, { ...northwind, closes_at: closing.purge_at });
+    render(<MyWorkspacePage />);
+    expect(await screen.findByTestId('my-workspace-closing')).toHaveTextContent('its subscription has to end first');
   });
 
   it('tells everyone else that it is closed, and nothing about who asked', async () => {

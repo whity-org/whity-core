@@ -295,15 +295,31 @@ final class Invoices
         $this->ready($tenantId, $id);
         $approvals = !$route ? null : (self::sideOf((string) $invoice['kind']) === 'purchase' ? $this->billApprovals : $this->approvals);
         if ($approvals !== null) {
-            $view = $this->get($tenantId, $id);
-            $routeId = $approvals->issue($tenantId, $actor, $view);
-            if ($routeId !== null) {
-                $this->db->run(
-                    'UPDATE acc_invoices SET status = \'waiting_approval\', route_id = :route_id, updated_at = CURRENT_TIMESTAMP
+            // Held first: what the route records and people approve is what is issued.
+            $routed = $this->db->transaction(function () use ($tenantId, $id, $actor, $approvals): bool {
+                $held = $this->db->run(
+                    'UPDATE acc_invoices SET status = \'waiting_approval\', updated_at = CURRENT_TIMESTAMP
                       WHERE tenant_id = :tenant_id AND id = :id AND status = \'draft\'',
+                    [':tenant_id' => $tenantId, ':id' => $id]
+                );
+                if ($held->rowCount() !== 1) {
+                    throw new AccountingRejectedException('This invoice is no longer a draft', 409);
+                }
+                $routeId = $approvals->issue($tenantId, $actor, $this->get($tenantId, $id));
+                if ($routeId === null) {
+                    $this->rejected($tenantId, $id);
+
+                    return false;
+                }
+                // Not where the route already sent it back.
+                $this->db->run(
+                    'UPDATE acc_invoices SET route_id = :route_id WHERE tenant_id = :tenant_id AND id = :id AND status <> \'draft\'',
                     [':route_id' => $routeId, ':tenant_id' => $tenantId, ':id' => $id]
                 );
 
+                return true;
+            });
+            if ($routed) {
                 return $this->get($tenantId, $id);
             }
         }
@@ -437,6 +453,10 @@ final class Invoices
             if ($claimed !== 1) {
                 throw new AccountingRejectedException('This invoice was issued or changed at the same moment; open it again', 409, ['code' => 'conflict']);
             }
+            // WHIT-2013: the row is ours from here. What was checked above has to be what is posted.
+            if (self::content($this->get($tenantId, $id)) !== self::content($view)) {
+                throw new AccountingRejectedException('This invoice was issued or changed at the same moment; open it again', 409, ['code' => 'conflict']);
+            }
             $posted = $this->ledger->post($tenantId, $actor, [
                 'journal' => $side['journal'],
                 'date' => (string) $view['issue_date'],
@@ -468,6 +488,20 @@ final class Invoices
         }
 
         return $this->get($tenantId, $id);
+    }
+
+    /**
+     * What an invoice says, for telling whether it changed.
+     *
+     * @param array<string, mixed> $view
+     * @return array<string, mixed>
+     */
+    private static function content(array $view): array
+    {
+        return array_intersect_key($view, array_flip([
+            'contact_id', 'issue_date', 'supply_date', 'due_date', 'currency', 'prices_include_tax', 'notes', 'supplier_number',
+            'credits_invoice_id', 'net_minor', 'tax_minor', 'total_minor', 'lines',
+        ]));
     }
 
     /**

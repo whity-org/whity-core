@@ -224,8 +224,14 @@ final class PluginRoleSeeder
                 continue;
             }
 
+            $made = $this->grantsMade($pluginName, $roleId);
+            $new  = [];
             foreach ($slugs as $slug) {
                 if (!is_string($slug) || $slug === '') {
+                    continue;
+                }
+                // WHIT-2010: made once already. Gone now means an administrator took it away.
+                if (in_array($slug, $made, true)) {
                     continue;
                 }
 
@@ -242,8 +248,44 @@ final class PluginRoleSeeder
                     continue;
                 }
 
-                $this->grantPermission($roleId, $slug, $pluginName, $tenantId);
+                if ($this->grantPermission($roleId, $slug, $pluginName, $tenantId)) {
+                    $new[] = $slug;
+                }
             }
+            if ($new !== []) {
+                $this->rememberGrants($pluginName, $roleId, [...$made, ...$new]);
+            }
+        }
+    }
+
+    /**
+     * Finish taking back the core permissions of plugins that went off or away
+     * while that failed. The loader calls it at each load, before any plugin
+     * can use what it held.
+     */
+    public function finishCoreGrantRemovals(): void
+    {
+        try {
+            (new \Whity\Core\Plugin\PluginCoreGrants($this->pdo))->finishRemovals();
+        } catch (PDOException $e) {
+            $this->log('error', 'PluginRoleSeeder: core permissions still not taken back: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Every permission the plugin gave a role, in every workspace: it is
+     * uninstalled. Rows core or an administrator wrote carry no plugin name and stay.
+     */
+    public function removeAllGrantsOf(string $pluginName): void
+    {
+        try {
+            $this->pdo->prepare('DELETE FROM role_permissions WHERE granted_by_plugin = :plugin')->execute([':plugin' => $pluginName]);
+        } catch (PDOException $e) {
+            $this->log(
+                'error',
+                sprintf('PluginRoleSeeder: failed to remove grants for plugin "%s": %s', $pluginName, $e->getMessage()),
+                ['plugin' => $pluginName]
+            );
         }
     }
 
@@ -365,8 +407,20 @@ final class PluginRoleSeeder
         }
 
         $pluginName = $plugin->getName();
-
         try {
+            foreach (array_keys($plugin->getRolePermissions()) as $roleName) {
+                $roleId = $this->findRoleId((string) $roleName, $tenantId);
+                if ($roleId !== null) {
+                    // WHIT-2010: switching off and uninstalling both come here. What an
+                    // administrator took away stays remembered through either; the rest
+                    // is given again when the plugin comes back.
+                    $this->rememberGrants($pluginName, $roleId, array_values(array_filter(
+                        $this->grantsMade($pluginName, $roleId),
+                        fn (string $slug): bool => !$this->holds($roleId, $slug)
+                    )));
+                }
+            }
+
             if ($tenantId === self::SYSTEM_TENANT_ID) {
                 $stmt = $this->pdo->prepare(
                     'DELETE FROM role_permissions
@@ -673,6 +727,55 @@ final class PluginRoleSeeder
         return 'plugins.role_refused.' . sha1($pluginName . "|" . $roleId);
     }
 
+    /** The `app_settings` key that remembers which permissions a plugin gave a role. */
+    private static function grantsKey(string $pluginName, int $roleId): string
+    {
+        return 'plugins.grants_made.' . sha1($pluginName . "|" . $roleId);
+    }
+
+    /**
+     * The permissions this plugin gave this role before, whether or not the role
+     * still has them. Seeding runs on every start, and an administrator's
+     * removal has to last (WHIT-2010).
+     *
+     * @return list<string>
+     */
+    private function grantsMade(string $pluginName, int $roleId): array
+    {
+        try {
+            $made = json_decode((string) (new GlobalSettingsRepository($this->pdo))->get(self::grantsKey($pluginName, $roleId)), true);
+        } catch (PDOException) {
+            return [];
+        }
+
+        return is_array($made) ? array_values(array_filter($made, 'is_string')) : [];
+    }
+
+    /** @throws PDOException */
+    private function holds(int $roleId, string $slug): bool
+    {
+        $stmt = $this->pdo->prepare(
+            'SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id
+              WHERE rp.role_id = :role_id AND p.name = :slug'
+        );
+        $stmt->execute([':role_id' => $roleId, ':slug' => $slug]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** @param list<string> $slugs an empty list forgets them */
+    private function rememberGrants(string $pluginName, int $roleId, array $slugs): void
+    {
+        try {
+            $settings = new GlobalSettingsRepository($this->pdo);
+            $slugs === []
+                ? $settings->delete(self::grantsKey($pluginName, $roleId))
+                : $settings->set(self::grantsKey($pluginName, $roleId), (string) json_encode($slugs));
+        } catch (PDOException $e) {
+            $this->log('error', sprintf('PluginRoleSeeder: could not remember the grants of plugin "%s": %s', $pluginName, $e->getMessage()), ['plugin' => $pluginName, 'role_id' => $roleId]);
+        }
+    }
+
     /**
      * Grant a permission slug to a role, recording the plugin that made the
      * grant (idempotent via ON CONFLICT DO NOTHING).
@@ -689,9 +792,9 @@ final class PluginRoleSeeder
      * @param string $slug       The `resource:action` permission slug.
      * @param string $pluginName The plugin making the grant.
      * @param int    $tenantId   Tenant context for log messages.
-     * @return void
+     * @return bool Whether the role holds it now.
      */
-    private function grantPermission(int $roleId, string $slug, string $pluginName, int $tenantId): void
+    private function grantPermission(int $roleId, string $slug, string $pluginName, int $tenantId): bool
     {
         try {
             $stmt = $this->pdo->prepare(
@@ -703,6 +806,8 @@ final class PluginRoleSeeder
             );
 
             $stmt->execute([':role_id' => $roleId, ':slug' => $slug, ':plugin' => $pluginName]);
+
+            return $this->holds($roleId, $slug);
         } catch (PDOException $e) {
             $this->log(
                 'error',
@@ -715,6 +820,8 @@ final class PluginRoleSeeder
                 ),
                 ['slug' => $slug, 'role_id' => $roleId, 'plugin' => $pluginName, 'tenant_id' => $tenantId]
             );
+
+            return false;
         }
     }
 

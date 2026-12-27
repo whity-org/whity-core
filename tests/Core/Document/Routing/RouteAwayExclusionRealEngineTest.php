@@ -15,6 +15,7 @@ use Whity\Core\Document\RouteTemplate\GuidedReview;
 use Whity\Core\Document\RouteTemplate\GuidedReviewList;
 use Whity\Core\Document\RouteTemplate\ReviewNotes;
 use Whity\Core\Form\FormSubmissionRouteSubject;
+use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Tenant\TenantContext;
 
 /**
@@ -85,6 +86,40 @@ final class RouteAwayExclusionRealEngineTest extends TestCase
         self::assertNull($this->flow->router->previewForward(Flow::TENANT, Flow::MEMBER, $route));
         self::assertFalse($this->reaches($submission, $route));
         self::assertNotNull($this->flow->opinions->askable(Flow::TENANT, Flow::COORDINATOR, (int) $route['id']), 'the coordinator still has it');
+    }
+
+    /** WHIT-2104: "away from Sunday" starts and ends at midnight where the workspace is, for the list and for who is told. */
+    public function testAwayStartsAndEndsWithTheWorkspacesOwnDay(): void
+    {
+        [, $route] = $this->flow->send();
+        $step = (int) ($this->flow->recipients->findOpenForProfile(Flow::TENANT, (int) $route['id'], Flow::COORDINATOR)['step_id'] ?? 0);
+        $away = new AwayService($this->flow->pdo);
+        // At any hour, one of these two is on another day than UTC.
+        foreach (['Pacific/Kiritimati', 'Pacific/Pago_Pago'] as $zone) {
+            $this->flow->settings->setTenant(Flow::TENANT, SettingsRegistry::TIMEZONE, $zone);
+            $day = static fn (string $move): string => (new \DateTimeImmutable('now', new \DateTimeZone($zone)))->modify($move)->format('Y-m-d');
+            foreach ([['today', '+2 days', true], ['+1 day', '+3 days', false], ['-3 days', 'today', false], ['-3 days', '+1 day', true]] as [$from, $back, $covered]) {
+                $this->flow->pdo->exec('DELETE FROM away_periods');
+                $this->flow->pdo->prepare(
+                    "INSERT INTO away_periods (tenant_id, profile_id, delegate_profile_id, starts_on, back_on, covers) VALUES (1, ?, ?, ?, ?, '[\"flows\"]')"
+                )->execute([Flow::COORDINATOR, Flow::MEMBER, $day($from), $day($back)]);
+                $said = "{$zone}, from {$from}, back {$back}";
+                self::assertSame($covered ? [Flow::COORDINATOR] : [], $this->flow->recipients->coveredBy(Flow::TENANT, Flow::MEMBER), $said);
+                self::assertSame($covered ? Flow::MEMBER : null, $this->flow->recipients->standInFor(Flow::TENANT, $step, Flow::COORDINATOR), $said);
+                self::assertSame($covered, ($away->listForTenant(Flow::TENANT)[0]['status'] ?? null) === AwayService::IN_FORCE, $said);
+            }
+        }
+    }
+
+    /** WHIT-2104: what somebody decided before they left is on nobody's list, so nobody is told of it. */
+    public function testAStandInHearsNothingOfWhatWasDecidedBefore(): void
+    {
+        [, $route] = $this->flow->send();
+        $step = (int) ($this->flow->recipients->findOpenForProfile(Flow::TENANT, (int) $route['id'], Flow::COORDINATOR)['step_id'] ?? 0);
+        $this->standsIn(Flow::COORDINATOR);
+        self::assertSame(Flow::MEMBER, $this->flow->recipients->standInFor(Flow::TENANT, $step, Flow::COORDINATOR));
+        $this->flow->router->act(Flow::TENANT, Flow::COORDINATOR, $route, RouteAction::FORWARDED, null);
+        self::assertNull($this->flow->recipients->standInFor(Flow::TENANT, $step, Flow::COORDINATOR));
     }
 
     /**

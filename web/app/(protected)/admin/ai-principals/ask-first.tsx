@@ -3,20 +3,53 @@
 import { useState } from 'react';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
+import { ConfirmAction } from '@whity/ui/confirm-action';
 import { Switch } from '@whity/ui/switch';
 import { useTranslation } from '@whity/features/i18n';
 import { apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
-import type { AiPrincipal } from './types';
 
-/** Saves whether one of the caller's own apps asks before it changes anything (WHIT-1892). */
-export async function setAsksFirst(principal: AiPrincipal, asksFirst: boolean): Promise<boolean> {
-  const path =
-    principal.appId !== undefined
-      ? `/api/v1/mcp/apps/${principal.appId}`
-      : `/api/v1/mcp/tokens/${encodeURIComponent(principal.jti)}/ask-first`;
-  const response = await apiFetch(path, { method: 'PATCH', body: JSON.stringify({ asksFirst }) }).catch(() => null);
-  return response?.ok === true;
+/**
+ * Saves whether one of the caller's own apps asks before it changes anything
+ * (WHIT-1892), and says so. True when it was saved.
+ */
+export function useAskFirst(): (name: string, path: string, asksFirst: boolean) => Promise<boolean> {
+  const t = useTranslation('admin');
+  const { addToast } = useToast();
+  return async (name, path, asksFirst) => {
+    const response = await apiFetch(path, { method: 'PATCH', body: JSON.stringify({ asksFirst }) }).catch(() => null);
+    if (response?.ok !== true) {
+      addToast(t('aiPrincipals.ask.error', 'That could not be saved. Try again.'), 'error');
+      return false;
+    }
+    addToast(
+      asksFirst
+        ? t('aiPrincipals.ask.on', '{name} now asks before it changes anything.', { name })
+        : t('aiPrincipals.ask.off', '{name} now changes things without asking.', { name }),
+      'success'
+    );
+    return true;
+  };
+}
+
+/** Lets one of the caller's own apps change things at once, only after they confirm it. */
+export function StopAskingFirst({ name, path, onClose }: { name: string; path: string; onClose: (saved: boolean) => void }) {
+  const t = useTranslation('admin');
+  const save = useAskFirst();
+  return (
+    <ConfirmAction
+      open
+      onOpenChange={(open) => !open && onClose(false)}
+      title={t('aiPrincipals.ask.confirm.title', 'Let {name} change things without asking?', { name })}
+      description={t(
+        'aiPrincipals.ask.confirm.description',
+        'It will create, change and delete at once, in your name, wherever your account can.'
+      )}
+      confirmLabel={t('aiPrincipals.ask.confirm.yes', 'Stop asking me')}
+      cancelLabel={t('aiPrincipals.ask.confirm.no', 'Keep asking me')}
+      onConfirm={async () => onClose(await save(name, path, false))}
+    />
+  );
 }
 
 /**
@@ -24,20 +57,20 @@ export async function setAsksFirst(principal: AiPrincipal, asksFirst: boolean): 
  * marked, with the one button that makes it ask when it is the reader's own.
  */
 export function AsksFirst({
-  principal,
+  asksFirst,
   required,
   onAskFirst,
 }: {
-  principal: AiPrincipal;
+  asksFirst?: boolean | null;
   required: boolean;
   onAskFirst?: () => Promise<void>;
 }) {
   const t = useTranslation('admin');
   const [saving, setSaving] = useState(false);
-  if (required || principal.asksFirst === true) {
+  if (required || asksFirst === true) {
     return <span className="text-sm">{t('aiPrincipals.asks.yes', 'Asks first')}</span>;
   }
-  if (principal.asksFirst !== false) {
+  if (asksFirst !== false) {
     return <span className="text-sm">{t('aiPrincipals.asks.agent', 'As set for the agent')}</span>;
   }
   return (

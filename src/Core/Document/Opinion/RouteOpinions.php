@@ -57,6 +57,11 @@ final class RouteOpinions
     public const MAX_TEXT = 4000;
     public const MAX_AT_ONCE = 20;
 
+    /** Before a question's key, where a note is about one question rather than a section (WHIT-2156). */
+    public const FIELD = 'field:';
+    /** The column's own limit. */
+    private const MAX_PART = 255;
+
     /** What a reviewer thinks of the whole application, in one word (WHIT-1864). */
     public const GOOD = 'good';
     public const OVERALL = [self::GOOD, 'changes', 'against'];
@@ -423,7 +428,7 @@ final class RouteOpinions
             $texts = [];
             foreach ($written as ['part' => $part, 'text' => $text]) {
                 if (!array_key_exists($part, $sections) || isset($texts[$part])) {
-                    throw RoutingRejectedException::because('One of your notes is about a section this application does not have. Open the application again.');
+                    throw RoutingRejectedException::because('One of your notes is about something this application does not have. Open the application again.');
                 }
                 $texts[$part] = self::text($text, 'A note', false);
             }
@@ -475,8 +480,8 @@ final class RouteOpinions
     }
 
     /**
-     * What an opinion on this application can be about: its form's sections by
-     * key with their titles, then the application as a whole.
+     * What an opinion on this application can be about, in the order of the
+     * form: each question, the section it is in, then the application as a whole.
      *
      * @param array<string, mixed> $route
      * @return array<string, array<string, string>|null>
@@ -494,7 +499,14 @@ final class RouteOpinions
             $stmt->closeCursor();
             if (is_array($form)) {
                 $meta = FormRenderer::sectionMeta(['sections' => json_decode((string) ($form['sections'] ?? ''), true)]);
-                foreach (FormRenderer::sectionsOf((new FormFieldRepository($this->db))->listForForm($tenantId, (int) $form['id']), $meta) as $section) {
+                $fields = (new FormFieldRepository($this->db))->listForForm($tenantId, (int) $form['id']);
+                $labels = array_column($fields, 'label', 'field_key');
+                foreach (FormRenderer::sectionsOf($fields, $meta) as $section) {
+                    foreach ($section['field_keys'] as $key) {
+                        if (strlen(self::FIELD . $key) <= self::MAX_PART) {
+                            $sections[self::FIELD . $key] = $labels[$key] ?? null;
+                        }
+                    }
                     if ($section['key'] !== null) {
                         $sections[$section['key']] = $section['title'];
                     }
@@ -891,6 +903,11 @@ final class RouteOpinions
             // Who asked, while they still hold it; otherwise whoever holds it now.
             $holders = $this->opinions->openHolders($tenantId, $opinion['route_id'], $opinion['step_id']);
             $to = in_array($opinion['requested_by'], $holders, true) ? [(int) $opinion['requested_by']] : $holders;
+            // WHIT-2104: while they are away it is on their stand-in's list, so the stand-in hears too.
+            foreach ($to as $holder) {
+                $to[] = $this->recipients->standInFor($tenantId, $opinion['step_id'], $holder);
+            }
+            $to = array_values(array_unique(array_filter($to, static fn (?int $id): bool => $id !== null && $id !== $opinion['reviewer_profile_id'])));
         }
         $about = [
             'opinion_id' => $opinion['id'],

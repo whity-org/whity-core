@@ -98,7 +98,7 @@ class OpenApiHandler
             return Response::error('Failed to generate OpenAPI document', 500);
         }
 
-        return new Response(200, $json, ['Content-Type' => 'application/json']);
+        return new Response(200, $json, ['Content-Type' => 'application/json', 'Cache-Control' => 'public, no-cache']);
     }
 
     /**

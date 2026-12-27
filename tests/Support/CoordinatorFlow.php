@@ -281,14 +281,14 @@ final class CoordinatorFlow
         return $this->recipients->findOpenForProfile(self::TENANT, (int) $route['id'], $profileId) !== null;
     }
 
-    public function routesApi(bool $readsForms = false): RoutesApiHandler
+    public function routesApi(bool $readsForms = false, ?RoleChecker $roles = null, ?PDO $pdo = null): RoutesApiHandler
     {
         return new RoutesApiHandler(
-            $this->pdo,
+            $pdo ?? $this->pdo,
             $this->routes,
             $this->steps,
             $this->events,
-            $this->recipients,
+            $pdo === null ? $this->recipients : new RouteRecipientRepository($pdo),
             new RouteEdgeRepository($this->pdo),
             $this->router,
             $this->subjects,
@@ -296,7 +296,7 @@ final class CoordinatorFlow
             new DocumentRepository($this->pdo),
             // Only document subjects ask it, and these are submissions.
             (new \ReflectionClass(DocumentVisibilityPolicy::class))->newInstanceWithoutConstructor(),
-            self::roles($readsForms),
+            $roles ?? self::roles($readsForms),
             opinions: $this->opinions,
             guided: new GuidedReview($this->templates),
         );

@@ -141,6 +141,36 @@ final class TokenTypeGateRealEngineTest extends TestCase
         self::assertSame(200, $this->send($this->token('two_factor_enrollment'), $path));
     }
 
+    /** WHIT-2136: after a provider sign-in the set-up token is in a cookie, read on those two steps and nowhere else. */
+    public function testASetupCookieReachesTheSetUpAndNothingElse(): void
+    {
+        $gate = fn (string $method, string $path): int => (new EnforceTenantIsolation(
+            $this->parser,
+            null,
+            new ActiveTenantMembershipGuard($this->pdo),
+            null,
+            $this->validator->isAccessTokenLive(...),
+        ))->handle(new Request($method, $path, [], ''), static fn (): Response => Response::json(['ran' => true], 200))->getStatusCode();
+        $tries = [
+            ['two_factor_enrollment', 'POST', '/api/v1/auth/2fa/setup', 200],
+            ['two_factor_enrollment', 'POST', '/api/v1/auth/2fa/confirm', 200],
+            ['two_factor_enrollment', 'POST', '/api/v1/auth/2fa/disable', 401],
+            ['two_factor_enrollment', 'GET', '/api/v1/auth/2fa/status', 401],
+            ['two_factor_enrollment', 'GET', self::GATED, 401],
+            ['temp', 'POST', '/api/v1/auth/2fa/setup', 401],
+            ['refresh', 'POST', '/api/v1/auth/2fa/setup', 401],
+        ];
+        try {
+            foreach ($tries as [$type, $method, $path, $expected]) {
+                TenantContext::reset();
+                $_COOKIE['two_factor_enrollment_token'] = $this->token($type);
+                self::assertSame($expected, $gate($method, $path), "{$type} on {$method} {$path}");
+            }
+        } finally {
+            unset($_COOKIE['two_factor_enrollment_token']);
+        }
+    }
+
     public function testASetupTokenCannotTurnTwoStepOff(): void
     {
         self::assertSame(401, $this->send($this->token('two_factor_enrollment'), '/api/v1/auth/2fa/disable'));

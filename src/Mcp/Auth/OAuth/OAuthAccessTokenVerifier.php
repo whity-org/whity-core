@@ -69,6 +69,9 @@ final class OAuthAccessTokenVerifier
     /** The claim the authorization server sets on an agent client's tokens. */
     public const AGENT_CLAIM = 'whity_agent';
 
+    /** The claim with the time the person allowed the app; a renewed token carries the same one. */
+    public const CONNECTED_CLAIM = 'connected_at';
+
     /**
      * An agent's principal id: stable across its access tokens, so its
      * proposals stay its own after a refresh, and never equal to an MCP
@@ -254,7 +257,7 @@ final class OAuthAccessTokenVerifier
             clientKey: $clientKey,
             // WHIT-1670: which app, and since when, for the connected-apps list.
             clientId: is_string($claims['client_id'] ?? $claims['azp'] ?? null) && ($claims['client_id'] ?? $claims['azp']) !== '' ? (string) ($claims['client_id'] ?? $claims['azp']) : null,
-            issuedAt: is_int($claims['iat'] ?? null) ? $claims['iat'] : null,
+            connectedAt: self::connectedAt($claims),
         );
     }
 
@@ -378,6 +381,21 @@ final class OAuthAccessTokenVerifier
         ));
 
         return [...$rest, ...McpScope::narrowerToolsets($scope, $entries)];
+    }
+
+    /**
+     * When the person last allowed this app (Unix time, WHIT-2047). An app
+     * renews its tokens by itself, so a token's own age says nothing about
+     * that: a server that renews says it in {@see self::CONNECTED_CLAIM}, which
+     * a renewal keeps. Null without it: then nobody can tell.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private static function connectedAt(array $claims): ?int
+    {
+        $at = $claims[self::CONNECTED_CLAIM] ?? null;
+
+        return is_int($at) ? $at : null;
     }
 
     /**

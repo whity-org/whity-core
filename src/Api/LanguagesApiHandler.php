@@ -156,7 +156,7 @@ final class LanguagesApiHandler
             return Response::json([
                 'languages' => array_values($data),
                 'i18n_enabled' => $this->i18nEnabled(),
-            ], 200);
+            ], 200)->withHeaders(['Cache-Control' => 'public, no-cache']);
         } catch (\Throwable $e) {
             error_log('[LanguagesApiHandler] list failed: ' . $e->getMessage());
             return Response::error('Failed to fetch languages', 500);

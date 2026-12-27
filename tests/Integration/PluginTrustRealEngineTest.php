@@ -7,6 +7,7 @@ namespace Tests\Integration;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Plugin\PluginCoreGrants;
 use Whity\Core\Plugin\Tenant\TenantManifestPublisher;
 use Whity\Core\Plugin\Tenant\TenantPluginRepository;
 use Whity\Core\Plugin\Trust\CodePluginVerification;
@@ -217,15 +218,23 @@ final class PluginTrustRealEngineTest extends TestCase
         $verification = new CodePluginVerification($this->pdo);
         self::assertSame(CodePluginActivation::STATE_ON, $activation->stateFor('CakeOrders', 1)['state']);
         self::assertTrue($verification->isVerified('CakeOrders'));
+        // A core permission approved for one of its roles, in one workspace.
+        SchemaFromMigrations::syncSequences($this->pdo);
+        $this->pdo->exec("INSERT INTO roles (name, description, tenant_id, plugin_key, created_at) VALUES ('cake-sync', '', NULL, 'CakeOrders', NOW())");
+        $this->pdo->exec("INSERT INTO plugin_core_grants (tenant_id, plugin_key, role_id, permission, created_at)
+            SELECT 1, 'CakeOrders', id, 'calendar:write', NOW() FROM roles WHERE name = 'cake-sync'");
+        $grants = new PluginCoreGrants($this->pdo);
 
         $this->applyList(10, [['plugin' => 'CakeOrders', 'version' => '9.9.9', 'action' => 'kill']]);
         $activation->resetRequest();
         self::assertTrue($activation->isOn('CakeOrders', 1), 'a kill for another version');
+        self::assertSame([1], $grants->workspacesWithApprovals('CakeOrders'));
 
         $this->applyList(11, [['plugin' => 'CakeOrders', 'version' => '1.0.0', 'action' => 'kill', 'reason' => 'bad update']]);
         $activation->resetRequest();
         self::assertSame(['state' => 'off', 'reason' => 'withdrawn'], array_intersect_key($activation->stateFor('CakeOrders', 1), ['state' => 1, 'reason' => 1]));
         self::assertFalse($activation->isVisible('CakeOrders', 0), 'the system workspace too');
+        self::assertSame([], $grants->workspacesWithApprovals('CakeOrders'), 'its core permissions end with it');
         self::assertFalse($verification->isVerified('CakeOrders'));
         self::assertTrue($activation->isOn('OtherPlugin', 1), 'other plugins stay on');
 

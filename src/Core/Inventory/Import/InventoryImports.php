@@ -8,6 +8,7 @@ use Whity\Core\Contacts\Import\ColumnMatcher;
 use Whity\Core\Contacts\Import\SpreadsheetReader;
 use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Import\ImportJobRepository;
+use Whity\Core\Import\ImportUndo;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryNames;
 use Whity\Core\Inventory\InventoryRejectedException;
@@ -18,6 +19,8 @@ use Whity\Core\Inventory\StockOperations;
 use Whity\Core\Inventory\SupplierItems;
 use Whity\Core\Money\Currency;
 use Whity\Core\Money\MoneyException;
+use Whity\Database\LongWork;
+use Whity\Database\QueryLimits;
 
 /**
  * Importing items and opening stock from a spreadsheet (WHIT-1322, design
@@ -31,10 +34,11 @@ use Whity\Core\Money\MoneyException;
  * 2. **Check**: every row is worked out as create, update or skip with a
  *    reason. Nothing changes.
  * 3. **Import**: worked out again against the data as it is now and applied
- *    in one transaction, each change recorded with the values before.
+ *    in one transaction, each change recorded with the values before and after.
  * 4. **Undo**, for 24 hours: items it made are archived, items it changed get
- *    their values back; opening stock is reversed, unless that stock has moved
- *    since.
+ *    their values back except where somebody changed them since
+ *    ({@see ImportUndo}); opening stock is reversed, unless that stock has
+ *    moved since.
  *
  * Items are matched by SKU. A new item has one variant (its SKU); its unit
  * and barcode are set only when it is made. A row never empties a field: a
@@ -94,6 +98,9 @@ final class InventoryImports
         'supplier_prices' => SupplierPriceRows::TARGETS,
     ];
 
+    /** Only somebody who sees purchases brings these in, or sees them in a file somebody else brought (WHIT-2066). */
+    private const BUYING_TARGETS = ['items' => 'purchase_price'];
+
     private const KIND_WORDS = [
         'stocked' => ['stocked', 'stock', 'product', 'goods', 'مخزون', 'منتج', 'سلعة'],
         'consumable' => ['consumable', 'supplies', 'مستهلك', 'مستهلكات'],
@@ -122,7 +129,7 @@ final class InventoryImports
     }
 
     /** @return array<string, mixed> the import, API shape, with its columns */
-    public function upload(int $tenantId, string $kind, ?int $actor, string $fileName, string $bytes): array
+    public function upload(int $tenantId, string $kind, ?int $actor, string $fileName, string $bytes, bool $seesPurchases = true): array
     {
         $jobs = $this->jobs($kind);
         $jobs->sweepAbandoned($tenantId);
@@ -140,15 +147,15 @@ final class InventoryImports
             throw new InventoryRejectedException('The file has more than ' . SpreadsheetReader::MAX_ROWS . ' rows; import it in parts');
         }
 
-        return $this->show($tenantId, $kind, $jobs->create($tenantId, $actor, $fileName, $rows[$headerAt], $data));
+        return $this->show($tenantId, $kind, $jobs->create($tenantId, $actor, $fileName, $rows[$headerAt], $data), $seesPurchases);
     }
 
     /** @return array<string, mixed> */
-    public function show(int $tenantId, string $kind, int $id): array
+    public function show(int $tenantId, string $kind, int $id, bool $seesPurchases = true): array
     {
         $job = $this->jobs($kind)->find($tenantId, $id) ?? throw InventoryRejectedException::notFound('Import');
 
-        return $this->toApi($kind, $job);
+        return $this->toApi($kind, $job, $seesPurchases);
     }
 
     /**
@@ -157,7 +164,7 @@ final class InventoryImports
      * @param array<string, mixed> $input `mapping` (column index => target), and for opening stock `location_id` (the place for rows that name none)
      * @return array<string, mixed>
      */
-    public function check(int $tenantId, string $kind, int $id, array $input): array
+    public function check(int $tenantId, string $kind, int $id, array $input, bool $seesPurchases = true): array
     {
         $jobs = $this->jobs($kind);
         $job = $jobs->find($tenantId, $id) ?? throw InventoryRejectedException::notFound('Import');
@@ -166,20 +173,26 @@ final class InventoryImports
         }
         $this->workspace->ensure($tenantId);
         $options = $this->options($tenantId, $kind, $job, $input);
+        self::mayBringIn($kind, $options, $seesPurchases);
         $jobs->saveCheck($tenantId, $id, $options, self::summary($this->plan($tenantId, $kind, $job['rows'], $options)));
 
-        return $this->show($tenantId, $kind, $id);
+        return $this->show($tenantId, $kind, $id, $seesPurchases);
     }
 
-    /** @return array<string, mixed> */
-    public function run(int $tenantId, string $kind, int $id, ?int $actor): array
+    /**
+     * @param bool $seesPurchases asked again here: whoever runs it may not be who checked it
+     * @return array<string, mixed>
+     */
+    public function run(int $tenantId, string $kind, int $id, ?int $actor, bool $seesPurchases = true): array
     {
         $jobs = $this->jobs($kind);
-        $this->db->transaction(function () use ($tenantId, $kind, $id, $actor, $jobs): void {
+        $this->db->transaction(function () use ($tenantId, $kind, $id, $actor, $jobs, $seesPurchases): void {
+            QueryLimits::duringTransaction($this->db->pdo, LongWork::Imports);
             $job = $jobs->find($tenantId, $id, true) ?? throw InventoryRejectedException::notFound('Import');
             if ($job['status'] !== 'checked') {
                 throw new InventoryRejectedException($job['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run', 409);
             }
+            self::mayBringIn($kind, $job['options'], $seesPurchases);
             $plan = $this->plan($tenantId, $kind, $job['rows'], $job['options']);
             if ($kind === 'items') {
                 $this->applyItems($tenantId, $id, $plan, $actor, $jobs);
@@ -191,7 +204,7 @@ final class InventoryImports
             $jobs->markImported($tenantId, $id, self::summary($plan));
         });
 
-        return $this->show($tenantId, $kind, $id);
+        return $this->show($tenantId, $kind, $id, $seesPurchases);
     }
 
     /**
@@ -199,10 +212,11 @@ final class InventoryImports
      *
      * @return array<string, mixed>
      */
-    public function undo(int $tenantId, string $kind, int $id, ?int $actor): array
+    public function undo(int $tenantId, string $kind, int $id, ?int $actor, bool $seesPurchases = true): array
     {
         $jobs = $this->jobs($kind);
         $this->db->transaction(function () use ($tenantId, $id, $actor, $jobs): void {
+            QueryLimits::duringTransaction($this->db->pdo, LongWork::Imports);
             $job = $jobs->find($tenantId, $id, true) ?? throw InventoryRejectedException::notFound('Import');
             if ($job['status'] !== 'imported' || $job['imported_at'] === null) {
                 throw new InventoryRejectedException('Only an import that ran can be undone', 409);
@@ -210,25 +224,27 @@ final class InventoryImports
             if (!$this->undoable($job['imported_at'], $jobs->now())) {
                 throw new InventoryRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409);
             }
+            $undo = new ImportUndo($this->db->pdo, $tenantId, $job['imported_at']);
             foreach ($jobs->changes($tenantId, $id) as $change) {
                 if ($change['entity_type'] === 'inventory.supplier_item') {
-                    $this->supplierPrices()->undo($tenantId, $change);
+                    $this->supplierPrices()->undo($tenantId, $change, $undo);
                 } elseif ($change['entity_type'] === 'inventory.stock') {
                     $this->undoStock($tenantId, (string) ($change['extra']['batch_key'] ?? ''), $actor);
                 } elseif ($change['action'] === 'created') {
                     $this->items->archive($tenantId, $change['entity_id'], true, $actor);
-                } elseif ($this->items->row($tenantId, $change['entity_id']) !== null) {
-                    $this->items->update($tenantId, $change['entity_id'], $change['before'] ?? [], $actor);
+                } else {
+                    $this->undoItem($tenantId, $change, $undo, $actor);
                 }
             }
-            $jobs->markUndone($tenantId, $id);
+            $kept = $undo->kept();
+            $jobs->markUndone($tenantId, $id, $kept === null ? null : ['kept' => $kept] + $job['summary']);
         });
 
-        return $this->show($tenantId, $kind, $id);
+        return $this->show($tenantId, $kind, $id, $seesPurchases);
     }
 
     /** The skipped rows as a CSV, each with its reason, to fix and import again. */
-    public function skippedCsv(int $tenantId, string $kind, int $id): string
+    public function skippedCsv(int $tenantId, string $kind, int $id, bool $seesPurchases = true): string
     {
         $job = $this->jobs($kind)->find($tenantId, $id) ?? throw InventoryRejectedException::notFound('Import');
         if ($job['options'] === []) {
@@ -239,10 +255,15 @@ final class InventoryImports
             throw new \RuntimeException('temp stream');
         }
         fwrite($stream, "\u{FEFF}");
+        $hidden = $seesPurchases ? [] : $this->buyingColumns($kind, $job);
         \Whity\Http\CsvCell::writeRow($stream, array_merge(['Row', 'Reason'], $job['header']));
         foreach ($this->plan($tenantId, $kind, $job['rows'], $job['options']) as $row) {
             if ($row['action'] === 'skip') {
-                \Whity\Http\CsvCell::writeRow($stream, array_merge([(string) $row['row'], (string) ($row['reason'] ?? '')], $job['rows'][$row['row'] - 2] ?? []));
+                $cells = $job['rows'][$row['row'] - 2] ?? [];
+                \Whity\Http\CsvCell::writeRow($stream, array_merge(
+                    [(string) $row['row'], (string) ($row['reason'] ?? '')],
+                    array_replace($cells, array_fill_keys(array_intersect(array_keys($cells), $hidden), ''))
+                ));
             }
         }
         rewind($stream);
@@ -281,6 +302,47 @@ final class InventoryImports
         }
 
         return $out;
+    }
+
+    // ── buying prices ────────────────────────────────────────────────────
+
+    /**
+     * Somebody who may not see purchases can't bring buying prices in: they
+     * would write over a price they aren't shown, and "Already up to date"
+     * would tell them what it is.
+     *
+     * @param array<string, mixed> $options
+     */
+    private static function mayBringIn(string $kind, array $options, bool $seesPurchases): void
+    {
+        if (!$seesPurchases && in_array(self::BUYING_TARGETS[$kind] ?? null, $options['mapping'] ?? [], true)) {
+            throw InventoryRejectedException::field('mapping', 'You can\'t import purchase prices, because you can\'t see purchases. Leave that column out.');
+        }
+    }
+
+    /**
+     * The columns of a file that hold buying prices: by its headings, and as it was matched.
+     *
+     * @param array<string, mixed> $job
+     * @return list<int>
+     */
+    private function buyingColumns(string $kind, array $job): array
+    {
+        $target = self::BUYING_TARGETS[$kind] ?? null;
+        $names = self::TARGETS[$kind][$target] ?? null;
+        if ($target === null || $names === null) {
+            return [];
+        }
+        $found = array_keys($job['options']['mapping'] ?? [], $target, true);
+        /** @var list<list<string>> $rows */
+        $rows = array_slice($job['rows'], 0, 200);
+        foreach (ColumnMatcher::suggest($job['header'], $rows, [$target => array_merge([$names[0]], $names[1])], false) as $column) {
+            if ($column['suggestion'] !== null) {
+                $found[] = $column['index'];
+            }
+        }
+
+        return array_map(intval(...), $found);
     }
 
     // ── planning ─────────────────────────────────────────────────────────
@@ -905,7 +967,7 @@ final class InventoryImports
                     $jobs->recordChange($tenantId, $jobId, 'inventory.item', (int) $item['id'], 'created', null);
                 } elseif (is_array($op) && $op[0] === 'update') {
                     $this->items->update($tenantId, (int) $op[1], $op[2], $actor);
-                    $jobs->recordChange($tenantId, $jobId, 'inventory.item', (int) $op[1], 'updated', $op[3]);
+                    $jobs->recordChange($tenantId, $jobId, 'inventory.item', (int) $op[1], 'updated', $op[3], [ImportUndo::WRITTEN => $this->itemValues($tenantId, (int) $op[1], array_map('strval', array_keys($op[3])))]);
                 }
                 continue;
             }
@@ -914,7 +976,7 @@ final class InventoryImports
                 $jobs->recordChange($tenantId, $jobId, 'inventory.item', (int) $item['id'], 'created', null);
             } elseif ($row['action'] === 'update') {
                 $this->items->update($tenantId, (int) $row['item_id'], $row['fields'], $actor);
-                $jobs->recordChange($tenantId, $jobId, 'inventory.item', (int) $row['item_id'], 'updated', $row['before']);
+                $jobs->recordChange($tenantId, $jobId, 'inventory.item', (int) $row['item_id'], 'updated', $row['before'], [ImportUndo::WRITTEN => $this->itemValues($tenantId, (int) $row['item_id'], array_map('strval', array_keys($row['before'])))]);
             }
         }
     }
@@ -927,7 +989,7 @@ final class InventoryImports
                 $saved = $this->supplierPrices()->apply($tenantId, $row);
                 $jobs->recordChange(
                     $tenantId, $jobId, 'inventory.supplier_item', $saved['id'], $row['action'] === 'create' ? 'created' : 'updated',
-                    $row['action'] === 'update' ? $row['before'] : null, ['unpreferred' => $saved['unpreferred']]
+                    $row['action'] === 'update' ? $row['before'] : null, ['unpreferred' => $saved['unpreferred'], ImportUndo::WRITTEN => $saved['written']]
                 );
             }
         }
@@ -952,6 +1014,66 @@ final class InventoryImports
             ]);
             $first = (int) ($posted['moves'][0]['id'] ?? 0);
             $jobs->recordChange($tenantId, $jobId, 'inventory.stock', $first, 'posted', null, ['batch_key' => $posted['batch_key']]);
+        }
+    }
+
+    /**
+     * An item's fields as an import records them.
+     *
+     * @param list<string> $fields
+     * @return array<string, mixed>
+     */
+    private function itemValues(int $tenantId, int $itemId, array $fields): array
+    {
+        $row = $this->items->row($tenantId, $itemId) ?? [];
+        $out = [];
+        foreach ($fields as $field) {
+            $out[$field] = match ($field) {
+                'name' => InventoryNames::decode($row['names'] ?? null, (string) ($row['name'] ?? '')),
+                'variants' => $this->liveVariants($this->items->show($tenantId, $itemId)),
+                'sale_price_minor', 'purchase_price_minor' => InventoryDb::int($row[$field] ?? null),
+                default => $row[$field] ?? null,
+            };
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $item as `ItemService::show` gives it
+     * @return list<array<string, mixed>> its variants as `ItemService::update` takes them
+     */
+    private function liveVariants(array $item): array
+    {
+        return array_map(
+            static fn (array $x): array => self::variantFromShown($x),
+            array_values(array_filter($item['variants'], static fn (array $x): bool => !$x['archived'])),
+        );
+    }
+
+    /** @param array{entity_type: string, entity_id: int, action: string, before: ?array<string, mixed>, extra: array<string, mixed>} $change */
+    private function undoItem(int $tenantId, array $change, ImportUndo $undo, ?int $actor): void
+    {
+        $itemId = $change['entity_id'];
+        $row = $this->items->row($tenantId, $itemId);
+        $before = $change['before'] ?? [];
+        if ($row === null || $before === []) {
+            return;
+        }
+        $variant = $this->db->one(
+            'SELECT MAX(updated_at) AS saved FROM inv_variants WHERE tenant_id = :tenant_id AND item_id = :item_id',
+            [':tenant_id' => $tenantId, ':item_id' => $itemId]
+        )['saved'] ?? null;
+        $written = $change['extra'][ImportUndo::WRITTEN] ?? null;
+        $back = $undo->restorable(
+            (string) $row['name'],
+            $before,
+            is_array($written) ? $written : null,
+            $this->itemValues($tenantId, $itemId, array_keys($before)),
+            $undo->since((string) $row['updated_at']) || $undo->since($variant === null ? null : (string) $variant),
+        );
+        if ($back !== []) {
+            $this->items->update($tenantId, $itemId, $back, $actor);
         }
     }
 
@@ -999,7 +1121,7 @@ final class InventoryImports
      * @param array<string, mixed> $job
      * @return array<string, mixed>
      */
-    private function toApi(string $kind, array $job): array
+    private function toApi(string $kind, array $job, bool $seesPurchases): array
     {
         $names = [];
         foreach (self::TARGETS[$kind] as $key => [$label, $headings]) {
@@ -1010,6 +1132,16 @@ final class InventoryImports
         /** @var list<string> $header */
         $header = $job['header'];
         $now = $this->jobs($kind)->now();
+        $columns = $job['status'] === 'undone' ? [] : ColumnMatcher::suggest($header, $sample, $names, false);
+        $targets = self::targets($kind);
+        if (!$seesPurchases) {
+            foreach ($this->buyingColumns($kind, $job) as $index) {
+                if (isset($columns[$index])) {
+                    $columns[$index] = ['examples' => [], 'suggestion' => null] + $columns[$index];
+                }
+            }
+            $targets = array_values(array_filter($targets, static fn (array $t): bool => $t['key'] !== (self::BUYING_TARGETS[$kind] ?? null)));
+        }
 
         return [
             'id' => $job['id'],
@@ -1017,8 +1149,8 @@ final class InventoryImports
             'file_name' => $job['file_name'],
             'status' => $job['status'],
             'row_count' => count($job['rows']),
-            'columns' => $job['status'] === 'undone' ? [] : ColumnMatcher::suggest($header, $sample, $names, false),
-            'targets' => self::targets($kind),
+            'columns' => $columns,
+            'targets' => $targets,
             'options' => $job['options'] === [] ? null : $job['options'],
             'summary' => $job['summary'] === [] ? null : $job['summary'],
             'imported_at' => $job['imported_at'],

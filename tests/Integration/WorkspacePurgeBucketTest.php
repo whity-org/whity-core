@@ -65,7 +65,8 @@ final class WorkspacePurgeBucketTest extends TestCase
     public function testOnlyTheFilesOfThisWorkspaceGoAndACustomersOwnBucketIsNotTouched(): void
     {
         $own = $this->makeBucket();
-        $this->fillBoth(['tenant_storage_config' => ['driver' => 's3', 'endpoint' => $this->endpoint, 'bucket' => $own, 'access_key' => $this->accessKey]]);
+        // Its subscription is over: nothing here could stop one that is not (WHIT-2130).
+        $this->fillBoth(['tenant_plan' => ['status' => 'canceled'], 'tenant_storage_config' => ['driver' => 's3', 'endpoint' => $this->endpoint, 'bucket' => $own, 'access_key' => $this->accessKey]]);
         $theirs = $this->driver($own);
         $theirs->put('tenants/' . self::GONE . '/documents/a.pdf', 'IN THEIR OWN BUCKET');
         foreach (self::NAMES as $name => $contents) {

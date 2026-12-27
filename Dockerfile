@@ -52,8 +52,8 @@ RUN echo "apt refresh ${APT_REFRESH}" && apt-get update \
     libzip-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Install PostgreSQL + zip extensions
-RUN docker-php-ext-install pgsql pdo_pgsql zip
+# PostgreSQL and zip; pcntl so a worker hears `docker stop` and finishes its job (WHIT-2033)
+RUN docker-php-ext-install pgsql pdo_pgsql zip pcntl
 
 # Upload limits, raised ABOVE the application's own ceilings on purpose.
 #

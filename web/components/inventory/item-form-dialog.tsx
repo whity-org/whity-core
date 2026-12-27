@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useCapabilities } from '@/hooks/useCapabilities';
 import { useWorkspaceCurrency } from '@/lib/branding-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { BilingualInput, type BilingualValue } from '@/components/bilingual-input';
@@ -32,6 +33,7 @@ import { Switch } from '@whity/ui/switch';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import {
   ITEM_KINDS,
+  PURCHASES_READ,
   inventoryApi,
   inventoryErrorText,
   nameIn,
@@ -90,6 +92,8 @@ export function ItemFormDialog({
   const workspaceCurrency = useWorkspaceCurrency();
   const currency = item?.currency ?? workspaceCurrency;
   const adding = item === null;
+  // Without the purchases, the buying price is neither shown nor sent, so the stored one stays.
+  const seesBuying = useCapabilities().has(PURCHASES_READ);
 
   const [names, setNames] = useState<BilingualValue>(() => ({ ...(item?.names ?? {}) }));
   const [kind, setKind] = useState<ItemKind>((item?.kind as ItemKind | undefined) ?? 'stocked');
@@ -126,7 +130,7 @@ export function ItemFormDialog({
       name: cleanNames,
       kind,
       sale_price_minor: price(salePrice),
-      purchase_price_minor: price(purchasePrice),
+      ...(seesBuying ? { purchase_price_minor: price(purchasePrice) } : {}),
     };
     if (kind !== 'service') {
       if (shelfLife.trim() !== '' && !/^\d{1,5}$/.test(shelfLife.trim())) {
@@ -304,12 +308,14 @@ export function ItemFormDialog({
               </label>
               <MoneyInput id="item-sale-price" currency={currency} value={salePrice} onValueChange={setSalePrice} />
             </div>
-            <div className="space-y-1.5">
-              <label className="text-sm font-medium" htmlFor="item-purchase-price">
-                {t('inventory.field.purchasePrice', 'Buying price')}
-              </label>
-              <MoneyInput id="item-purchase-price" currency={currency} value={purchasePrice} onValueChange={setPurchasePrice} />
-            </div>
+            {seesBuying && (
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium" htmlFor="item-purchase-price">
+                  {t('inventory.field.purchasePrice', 'Buying price')}
+                </label>
+                <MoneyInput id="item-purchase-price" currency={currency} value={purchasePrice} onValueChange={setPurchasePrice} />
+              </div>
+            )}
           </div>
 
           {kind !== 'service' && (

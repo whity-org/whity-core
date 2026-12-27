@@ -160,6 +160,11 @@ final class RegisterApiHandlerRealEngineTest extends TestCase
         $statement->execute([':email' => 'reader@example.test']);
         $language = $statement->fetchColumn();
         self::assertSame($kept, is_string($language) ? $language : null);
+
+        // The workspace speaks it too, so its first chat channel and papers do (WHIT-1973).
+        $tenantId = $this->tenantIdBySlugLike('example-bakery');
+        $own = (new \Whity\Core\Settings\TenantSettingsRepository($this->pdo))->allForTenant($tenantId);
+        self::assertSame($kept, $own[\Whity\Core\Settings\SettingsRegistry::LOCALE] ?? null);
     }
 
     /** WHIT-1890: a stranger who knows the address can't set that account's language. */

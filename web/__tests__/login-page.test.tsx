@@ -77,7 +77,7 @@ global.fetch = jest.fn();
 
 /** The six code boxes (the OtpInput), and what they hold together. */
 const codeBoxes = () =>
-  screen.getAllByRole('textbox', { name: /Authenticator Code/i }) as HTMLInputElement[];
+  screen.getAllByRole('textbox', { name: /Code from the app on your phone/i }) as HTMLInputElement[];
 const codeValue = () => codeBoxes().map((box) => box.value).join('');
 
 const mockRouter = {
@@ -146,7 +146,7 @@ describe('LoginPage - 2FA Flow', () => {
 
     // Wait for 2FA form to appear
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Verify email/password fields are hidden
@@ -193,7 +193,7 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Type letters and special characters into 2FA code input
@@ -245,7 +245,7 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Enter 2FA code
@@ -253,7 +253,7 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.change(codeInput, { target: { value: '123456' } });
 
     // Submit 2FA form
-    const verifyButton = screen.getByRole('button', { name: /verify/i });
+    const verifyButton = screen.getByRole('button', { name: 'Continue' });
     fireEvent.click(verifyButton);
 
     // Wait for API call
@@ -310,7 +310,7 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Enter invalid 2FA code
@@ -318,7 +318,7 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.change(codeInput, { target: { value: '000000' } });
 
     // Submit 2FA form
-    const verifyButton = screen.getByRole('button', { name: /verify/i });
+    const verifyButton = screen.getByRole('button', { name: 'Continue' });
     fireEvent.click(verifyButton);
 
     // Wait for error message
@@ -366,11 +366,11 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Click back button
-    const backButton = screen.getByRole('button', { name: /back to login/i });
+    const backButton = screen.getByRole('button', { name: 'Start again' });
     fireEvent.click(backButton);
 
     // Wait for login form to reappear
@@ -380,7 +380,7 @@ describe('LoginPage - 2FA Flow', () => {
     });
 
     // Verify 2FA form is hidden
-    expect(screen.queryByText(/Enter the 6-digit code/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Open your code app/)).not.toBeInTheDocument();
   });
 
   // Test 6: Successful 2FA redirects to dashboard
@@ -424,7 +424,7 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Enter valid 2FA code
@@ -432,7 +432,7 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.change(codeInput, { target: { value: '123456' } });
 
     // Submit 2FA form
-    const verifyButton = screen.getByRole('button', { name: /verify/i });
+    const verifyButton = screen.getByRole('button', { name: 'Continue' });
     fireEvent.click(verifyButton);
 
     // Wait for redirect
@@ -537,10 +537,10 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
-    const verifyButton = screen.getByRole('button', { name: /verify/i });
+    const verifyButton = screen.getByRole('button', { name: 'Continue' });
 
     // Initially disabled
     expect(verifyButton).toBeDisabled();
@@ -594,7 +594,7 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Verify fields are hidden (2FA form is shown)
@@ -637,11 +637,11 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Click recovery code link
-    const recoveryLink = screen.getByRole('button', { name: /Can't access your authenticator/i });
+    const recoveryLink = screen.getByRole('button', { name: 'I don’t have my phone' });
     fireEvent.click(recoveryLink);
 
     // Recovery form should appear (check for recovery code input)
@@ -650,7 +650,7 @@ describe('LoginPage - 2FA Flow', () => {
     });
 
     // Authenticator form should be hidden
-    expect(screen.queryByText(/Enter the 6-digit code/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Open your code app/)).not.toBeInTheDocument();
   });
 
   // Test 10: Recovery code input uppercases, drops invalid chars, and
@@ -690,11 +690,11 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Click recovery code link
-    const recoveryLink = screen.getByRole('button', { name: /Can't access your authenticator/i });
+    const recoveryLink = screen.getByRole('button', { name: 'I don’t have my phone' });
     fireEvent.click(recoveryLink);
 
     // Lowercase + an invalid char are normalized; hyphens are re-inserted in
@@ -754,11 +754,11 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Click recovery code link
-    const recoveryLink = screen.getByRole('button', { name: /Can't access your authenticator/i });
+    const recoveryLink = screen.getByRole('button', { name: 'I don’t have my phone' });
     fireEvent.click(recoveryLink);
 
     const verifyRecoveryButton = await waitFor(() => {
@@ -815,11 +815,11 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Click recovery code link to switch to recovery form
-    const recoveryLink = screen.getByRole('button', { name: /Can't access your authenticator/i });
+    const recoveryLink = screen.getByRole('button', { name: 'I don’t have my phone' });
     fireEvent.click(recoveryLink);
 
     // Wait for recovery input to appear
@@ -833,7 +833,7 @@ describe('LoginPage - 2FA Flow', () => {
 
     // Authenticator form should reappear
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Recovery form should be hidden (input should not exist)
@@ -882,11 +882,11 @@ describe('LoginPage - 2FA Flow', () => {
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeInTheDocument();
+      expect(screen.getByText(/Open your code app/)).toBeInTheDocument();
     });
 
     // Click recovery code link
-    const recoveryLink = screen.getByRole('button', { name: /Can't access your authenticator/i });
+    const recoveryLink = screen.getByRole('button', { name: 'I don’t have my phone' });
     fireEvent.click(recoveryLink);
 
     // Wait for recovery input to appear
@@ -958,9 +958,90 @@ describe('LoginPage - 2FA Flow', () => {
     // No technical toast with the HTTP status any more.
     expect(screen.queryByText(/Login failed/i)).toBeNull();
     expect(screen.queryByText(/401/)).toBeNull();
+
+    // WHIT-2094: the way to a new password is in the refusal, and once on the page.
+    expect(screen.getByTestId('login-error')).toHaveTextContent('Forgot your password? Choose a new one');
+    expect(screen.getByTestId('login-refused-new-password')).toHaveAttribute('href', '/forgot-password');
+    expect(screen.getAllByText('Forgot your password?')).toHaveLength(1);
+    expect(screen.getByText(/Lost your password and your code app\?/)).toBeInTheDocument();
+    fireEvent.change(passwordInput, { target: { value: 'another' } });
+    expect(screen.queryByTestId('login-refused-new-password')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Forgot your password?' })).toHaveAttribute('href', '/forgot-password');
+  });
+
+  test('says that access is paused, and offers neither a code nor a new workspace', async () => {
+    // Mock initial /api/me call from AuthProvider
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+    });
+
+    (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: false, status: 401 }); // /api/v1/auth/refresh
+
+    // Mock login endpoint returning 401 (invalid credentials)
+    (global.fetch as jest.Mock).mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: "Your access is paused. Ask your workspace's administrator.", details: { reason: 'access_paused' } }),
+    });
+
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <LoginPage />
+          <ToastContainer />
+        </ToastProvider>
+      </AuthProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/Sign in to your account/i)).toBeTruthy();
+    });
+
+    const emailInput = screen.getByPlaceholderText('Enter your email');
+    const passwordInput = screen.getByPlaceholderText('Enter your password');
+    const submitButton = screen.getByRole('button', { name: /sign in/i });
+
+    fireEvent.change(emailInput, { target: { value: 'user@example.com' } });
+    fireEvent.change(passwordInput, { target: { value: 'wrong-password' } });
+    fireEvent.click(submitButton);
+
+    // Inline Alert (WC-98) still renders (getByText throws if absent).
+    await waitFor(() => {
+      expect(screen.getByText('Your access is paused. Ask your workspace’s administrator.')).toBeTruthy();
+    });
+
+    // No technical toast with the HTTP status any more.
+    expect(screen.queryByText(/Login failed/i)).toBeNull();
+    expect(screen.queryByText(/don’t match/)).toBeNull();
+    expect(screen.getByTestId('login-error').querySelector('a, button')).toBeNull();
   });
 
   // WC-75: the requires_2fa (202) path must NOT fire an error toast.
+  // WHIT-2094: the offer must not say who has an account. The page draws the same
+  // refusal whatever the address, and even if the two answers ever read differently.
+  test('a refusal and its offer are the same for an address with an account and one without', async () => {
+    const refusalFor = async (email: string, message: string) => {
+      (global.fetch as jest.Mock)
+        .mockResolvedValueOnce({ ok: false, status: 401 }) // /me
+        .mockResolvedValueOnce({ ok: false, status: 401 }) // refresh
+        .mockResolvedValueOnce({ ok: false, status: 401, json: async () => ({ message }) });
+      const page = render(<AuthProvider><ToastProvider><LoginPage /></ToastProvider></AuthProvider>);
+      fireEvent.change(await screen.findByPlaceholderText('Enter your email'), { target: { value: email } });
+      fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'wrong-password' } });
+      fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
+      expect(await screen.findByTestId('login-refused-new-password')).toBeInTheDocument();
+      const html = page.container.innerHTML.replaceAll(email, '').replace(/(id|for|aria-[a-z]+)="[^"]*"/g, '');
+      page.unmount();
+      return html;
+    };
+
+    const known = await refusalFor('known@example.com', 'Invalid credentials');
+    const unknown = await refusalFor('nobody@example.com', 'No such account');
+    expect(unknown).toBe(known);
+    expect(known).not.toContain('No such account');
+  });
+
   test('test202DoesNotFireErrorToast', async () => {
     (global.fetch as jest.Mock).mockResolvedValueOnce({
       ok: false,
@@ -998,7 +1079,7 @@ describe('LoginPage - 2FA Flow', () => {
 
     // Advances to the 2FA step (getByText throws if absent)...
     await waitFor(() => {
-      expect(screen.getByText(/Enter the 6-digit code/i)).toBeTruthy();
+      expect(screen.getByText(/Open your code app/)).toBeTruthy();
     });
 
     // ...without firing any "Login failed" error toast.
@@ -1052,7 +1133,7 @@ describe('LoginPage - 2FA Flow', () => {
     expect(screen.getByText('JBSWY3DPEHPK3PXP')).toBeTruthy();
 
     // ...never the unsatisfiable "enter your existing code" prompt.
-    expect(screen.queryByText(/Enter the 6-digit code from your authenticator app or a backup code/i)).toBeNull();
+    expect(screen.queryByText(/Open your code app/)).toBeNull();
 
     // The setup call carried the enrollment token as a Bearer, not a session cookie.
     const setupCall = (global.fetch as jest.Mock).mock.calls.find(
@@ -1186,6 +1267,65 @@ describe('LoginPage - returning from SSO with several workspaces (WHIT-848)', ()
     });
   });
 
+  // WHIT-2136: the answer is a 202 with no session; it used to lead back to an empty sign-in page.
+  test('a workspace that requires a code app opens its set-up', async () => {
+    (global.fetch as jest.Mock).mockImplementation((url: string, init?: RequestInit) => {
+      if (url === '/api/v1/auth/select-tenant') {
+        return Promise.resolve(
+          init?.method === 'POST'
+            ? { ok: true, status: 202, json: async () => ({ requires_2fa_enrollment: true, enrollment_token: 'pick.jwt' }) }
+            : { ok: true, status: 200, json: async () => ({ data: { memberships } }) }
+        );
+      }
+      if (url === '/api/v1/auth/2fa/setup') {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ secret: 'JBSWY3DPEHPK3PXP', qrCodeUrl: '' }) });
+      }
+      return Promise.resolve({ ok: false, status: 401, json: async () => ({}) });
+    });
+    renderReturn();
+    fireEvent.click(await screen.findByRole('button', { name: /Example Clinic/ }));
+
+    expect(await screen.findByText(/You need a code app on your phone/)).toBeInTheDocument();
+    const setup = (global.fetch as jest.Mock).mock.calls.find(([url]) => url === '/api/v1/auth/2fa/setup');
+    expect(setup?.[1]?.headers?.Authorization).toBe('Bearer pick.jwt');
+    expect(mockRouter.push).not.toHaveBeenCalled();
+  });
+
+  test('coming back from a provider without the code app opens its set-up, and promises no code afterwards', async () => {
+    (global.fetch as jest.Mock).mockImplementation((url: string) => {
+      if (url === '/api/v1/auth/2fa/setup') {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ secret: 'JBSWY3DPEHPK3PXP', qrCodeUrl: '' }) });
+      }
+      if (url === '/api/v1/auth/2fa/confirm') {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ backup_codes: ['AAAA'] }) });
+      }
+      return Promise.resolve({ ok: false, status: 401, json: async () => ({}) });
+    });
+    window.history.pushState({}, '', '/login?sso=enroll');
+    render(
+      <AuthProvider>
+        <ToastProvider>
+          <LoginPage />
+          <ToastContainer />
+        </ToastProvider>
+      </AuthProvider>
+    );
+
+    expect(await screen.findByText(/You need a code app on your phone/)).toBeInTheDocument();
+    expect(window.location.search).toBe('');
+    // The token is in a cookie: the page has none to send, and says it is not another site.
+    const setup = (global.fetch as jest.Mock).mock.calls.find(([url]) => url === '/api/v1/auth/2fa/setup');
+    expect(setup?.[1]?.headers?.Authorization).toBeUndefined();
+    expect(setup?.[1]?.headers?.['X-Requested-With']).toBe('XMLHttpRequest');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+    fireEvent.change(screen.getByLabelText(/Enter the 6-digit code/), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    const said = await screen.findByTestId('login-just-enrolled');
+    expect(said).toHaveTextContent('sign in once more, the same way');
+    expect(said).not.toHaveTextContent('code your app shows');
+  });
+
   test.each([
     ['an expired selection', () => Promise.resolve({ ok: false, status: 401 })],
     ['a network failure', () => Promise.reject(new Error('offline'))],
@@ -1247,9 +1387,9 @@ describe('LoginPage - two-step sign-in with several workspaces', () => {
     fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'password123' } });
     fireEvent.click(screen.getByRole('button', { name: /sign in/i }));
 
-    await screen.findByText(/Enter the 6-digit code/i);
+    await screen.findByText(/Open your code app/);
     fireEvent.change(codeBoxes()[0], { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: /verify/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
     fireEvent.click(await screen.findByRole('button', { name: /Example Clinic/ }));
     expect(mockRouter.push).not.toHaveBeenCalledWith('/login');

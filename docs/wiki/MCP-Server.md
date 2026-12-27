@@ -146,11 +146,11 @@ Call `ToolDeriver::clearCache()` after registering plugin routes to ensure the n
 
 ## Search and call (the default since WHIT-750)
 
-Core alone derives over 300 operations, about 150 KB of definitions every agent would load before doing anything, and every plugin adds more. Several clients handle far fewer, and agents pick tools less reliably past about 50 (WHIT-707). So a client connecting to **`/mcp`** gets `init_session` (WHIT-794: call it first; it briefs the model on who it acts as, which areas it can reach, what needs a person's approval, how to work here and its limits, built from the same filter as `tools/list`), a handful of everyday read-only tools (my inbox, get a document, list templates, search records), and two tools that reach everything else:
+Core alone derives over 300 operations, about 150 KB of definitions every agent would load before doing anything, and every plugin adds more. Several clients handle far fewer, and agents pick tools less reliably past about 50 (WHIT-707). So a client connecting to **`/mcp`** gets `init_session` (WHIT-794: call it first; it briefs the model on who it acts as, which areas it can reach, what needs a person's approval, how to work here and its limits, built from the same filter as `tools/list`), a handful of everyday read-only tools (get a document, list templates, search records), and two tools that reach everything else:
 
 | Tool | Does |
 |---|---|
-| `search_operations` | `{query?, toolset?, operationId?, limit?}`. With a query: matches by what they do, each with operationId, title, a short summary, toolset, whether it reads or deletes, and its agent policy. With an empty query: the areas (toolsets) the caller can search. With `operationId`: that one operation in full, including its input schema. |
+| `search_operations` | `{query?, toolset?, operationId?, limit?}`. With a query: matches by what they do, each with operationId, title, a short summary, toolset, whether it reads or deletes, and its agent policy. When the query has all the words of a saying a plugin declared for its area (`everydayWords`), also `areas`: that area's title and description, with its operations when none matched by itself. With an empty query: the areas (toolsets) the caller can search. With `operationId`: that one operation in full, including its input schema. |
 | `call_operation` | Calls one operation: `{operationId, arguments}`. Refusals and unknown names come back as tool errors the model can read. |
 | `call_operation_for_list` | Asks the person to approve up to 50 calls of one operation together: `{operationId, items}`. Nothing runs until they approve. See [A list for one approval](#a-list-for-one-approval). |
 
@@ -222,7 +222,7 @@ A person's own client acts as that person. An **agent** (principal kind `ai-agen
 
 For each permission a grant says Off, Ask first or Allowed. New grants start with reads Allowed and writes Ask first, and an agent can never do more than its person.
 
-- **Ask first** files a proposal instead of running: `tools/call` returns `{proposal: {id, status: "waiting", ...}}`. The person approves, edits or declines it at `/api/me/agent-proposals`; only they can, and it expires after 7 days. The agent follows it with `get_proposal`, which says that it is done and gives a reference, not what the operation answered (WHIT-1844). An operation whose answer never holds anything about a person can answer in full: `'mcp' => ['resultAfterApproval' => 'full']` in the route's schema, or `resultAfterApproval` on a plugin's tool (SDK 1.261). An operation that says `answersPrivately` (SDK 1.274) is refused instead of asked for: nobody could be given its answer afterwards.
+- **Ask first** files a proposal instead of running: `tools/call` returns `{proposal: {id, status: "waiting", ...}}`. The person approves, edits or declines it at `/api/me/agent-proposals`; only they can, and it expires after 7 days. The agent follows it with `get_proposal`, which says that it is done and gives a reference, not what the operation answered (WHIT-1844). An operation whose answer never holds anything about a person can answer in full: `'mcp' => ['resultAfterApproval' => 'full']` in the route's schema, or `resultAfterApproval` on a plugin's tool (SDK 1.261). An operation that says `answersPrivately` (SDK 1.292) is refused instead of asked for: nobody could be given its answer afterwards.
 - **A write with no undo is always Ask first**, whatever the grant says. An operation that declares an undo may be Allowed.
 - **Undo.** An operation declares `undo` (`windowSeconds`, the reversing `operation`, its `arguments` as JSON Pointers into `{arguments, result, before}`, and optionally a `read`). What the agent runs is recorded, and its person can undo it inside the window with `POST /api/me/agent-actions/{id}/undo`, as themselves. It is refused if what it changed has changed since. So far: creating and editing tags, tag groups and forms, for 30 minutes.
 
@@ -235,9 +235,10 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 - The person unticks what they don't want and approves the rest: `POST /api/me/agent-proposals/{id}/approve {"items": [1, 3]}`. Without `items` a list is refused, so a screen that can't show it can't approve it.
 - The kept items run one by one with today's permissions, each with its own audit entry and its own undo. Five that fail in a row stop the rest.
 - Each item is saved as started just before it runs. If the run is cut short, that item reads `unsure`, never `not_run`: it may have been done, so the app is told not to repeat it. While a run is going, items read `running`.
-- A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). See [Plugin development](Plugin-Development.md).
-- Approve works once the person has looked through the whole list, unless every item can be undone.
+- A plugin can keep a row of the preview for the person (`peopleOnly`) and name each item's version, so an item that changed after the card was made is refused (SDK 1.249). Core does the same when an invoice or a quote is issued or sent, or a bill posted: the draft must still say what it said when the app asked. The same goes for a record of a record type that is changed (trash, restore, retire, delete, bulk). See [Plugin development](Plugin-Development.md).
+- The whole list stands on the page, with Approve under it.
 - `get_proposal` then gives each item's outcome and the number of its record, not what it answered, and names in `leftOut` the ones the person left out.
+- `get_proposal` without an `id` lists what this app asked for, for this person, that still waits: its state, summary, dates and a link to Approvals, not its arguments or preview. Other apps' and other people's requests are never in it.
 - It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 
 The approval and undo routes are never on the MCP surface: an agent can't approve its own proposal or undo what it did. See `docs/design/MCP-TOOL-SURFACE.md` §5.11.
@@ -254,11 +255,11 @@ An app connected in a person's own name, with a key from the wizard or by signin
 | Agent (`ai-agent`) | As its grant says |
 | Any app or agent, when the workspace requires it | Yes |
 
-- The person chooses in the wizard and changes it later on **Connected AI apps**: `PATCH /api/mcp/tokens/{jti}/ask-first` or `PATCH /api/mcp/apps/{id}`, both `{"asksFirst": bool}`. It applies from the next call. Connections made before migration 493 don't ask until their person turns it on.
-- An app that signs in again after its access was removed is a new connection, so it asks. So is one that enters another workspace for the first time.
+- The person chooses in the wizard and changes it later on **Connected AI apps**: `PATCH /api/mcp/tokens/{jti}/ask-first` or `PATCH /api/mcp/apps/{id}`, both `{"asksFirst": bool}`. It applies from the next call. Connections made before migration 522 don't ask until their person turns it on.
+- An app that signs in again after its access was removed is a new connection, so it asks. So does one that was removed and is allowed again, whatever its person chose before, and one that enters another workspace for the first time.
 - People with `mcp:tokens:manage` can require it for every app and agent: `PUT /api/admin/mcp/ask-first` with `{"required": bool}`. While it is required, turning it off for one app answers 409.
 - Only a signed-in person approves, declines or changes any of this. An AI app, an agent or an API key gets 403, also when it is another app of the same person.
-- An approved call runs once, with the rights the person has at that moment. It doesn't run when the connection was removed, its key was revoked or expired, the person left the workspace or they lost the permission. An app that signs in may have signed in again with less since it asked: the smaller of the two scopes counts (`McpScope::narrower()`). Core knows the newer scope from the app's first call with it (`mcp_connected_apps.scope`).
+- An approved call runs once, with the rights the person has at that moment. It doesn't run when the connection was removed, its key was revoked or expired, the person left the workspace or they lost the permission. One that waits half an hour before it goes is checked the same way when it goes, and comes back to the person if it may not. An app that signs in may have signed in again with less since it asked: the smaller of the two scopes counts (`McpScope::narrower()`). Core knows the newer scope from the app's first call with it (`mcp_connected_apps.scope`).
 - A plugin's tool in an area with `writesNeedApproval` asks once, for the area, and runs as it did before. Its other tools follow the connection. A change is any tool that doesn't declare `readOnlyHint: true`, so a tool that only reads must say so. Core's own POST routes that only check or preview say it with `mcp_annotations`; a plugin's POST route can't.
 - For the same change to several items, an app asks once with `call_operation_for_list` (up to 50 items on one card, and the person can leave some out). Separate proposals for changes that can be undone can be approved together; the others are opened one by one.
 
@@ -282,6 +283,7 @@ Apps such as Claude and ChatGPT connect by pasting the URL and signing in, which
 
 - `MCP_OAUTH_ISSUER` names it (default plan: Whity-Auth). Unset means OAuth is off.
 - With it set (and `APP_URL` known), `/.well-known/oauth-protected-resource` and `/.well-known/oauth-protected-resource/mcp` serve RFC 9728 metadata. Fields: `resource` = `APP_URL/mcp`, `authorization_servers` = the issuer, `scopes_supported` = the MCP capabilities, `bearer_methods_supported` = `header`.
+- The server's own metadata document also carries `sso_client_id` when the operator (never a workspace) set up one single sign-on client at that issuer, so the issuer can match the installation to its entry there. It is not a secret.
 - The 401 challenge names that metadata: `Bearer resource_metadata="…/.well-known/oauth-protected-resource/mcp", scope="tools:call resources:read prompts:read"`.
 - The web tier forwards both documents when the bundled admin serves the public origin.
 
@@ -291,6 +293,7 @@ The access tokens it issues are accepted on `/mcp` alongside MCP tokens (`OAuthA
 - **Claims:** `exp` is required, `iss` must equal the issuer, and `aud` must include `APP_URL/mcp`. A token for another resource is refused.
 - **Who:** `(iss, sub)` is looked up in the global-trust links of `external_identities`, the table single sign-on keeps. So the issuer must also be configured as an operator (system-tenant) identity provider, and each person signs in to Whity with it once. A tenant's own identity provider never answers here.
 - **Which workspace:** the `tenant_id` claim (renamed with `MCP_OAUTH_TENANT_CLAIM`) when present, else the person's only active workspace. An active membership is always required. The system tenant cannot be reached with an OAuth token.
+- **Removed apps:** an app somebody removed stays out until it is allowed again under Connected AI apps: by its person when they removed it, by an administrator when one did. A person who removed an app can also connect it anew, if the server sends the optional `connected_at` claim: Unix time, when they last allowed the app, the same on every renewed token. Without that claim signing in again is not enough, because Whity can't tell it from a renewed token. A refused app gets a plain message, not a 401, so it does not ask the person to sign in over and over.
 - **Scope:** `scope` (or `scp`), keeping only `tools:call`, `resources:read` and `prompts:read`.
 - **Answers:** a token that fails verification gets the usual 401, so the app signs in again. A genuine token that can't be used (no linked account, several workspaces and no claim, no MCP scope) gets **403** with a message that says what to fix, because signing in again would not help.
 
@@ -448,7 +451,7 @@ Fixed-window semantics: the TTL is set once on the first call in the window and 
 }
 ```
 
-The log keeps which of the operation's own fields were sent (a field inside another reads `lines.quantity`), how many others came with them (`other_fields`; their names are the caller's text, so they stay out), and `record`, the number of the record when the call names one with `id`. It never keeps a value (WHIT-2052). Entries from before this hold `args`. The log is sealed, so they stay as they are, and secret fields in them are covered wherever they are shown or exported (`SecretFields`).
+The log keeps which of the operation's own fields were sent (a field inside another reads `lines.quantity`), how many others came with them (`other_fields`; their names are the caller's text, so they stay out), and `record`, the number of the record when the call names one with `id`. It never keeps a value (WHIT-2052). A decided request keeps its other fields: `core.agents.decided_secrets`, queued hourly by `schedule:run`, empties the secret ones once nobody can undo what was done (WHIT-2092). Log entries from before this hold `args`. The log is sealed, so they stay as they are, and secret fields in them are covered wherever they are shown or exported (`SecretFields`).
 
 ### Argument errors
 

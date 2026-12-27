@@ -23,13 +23,17 @@
 const { escapeHtml, isolateForeignRuns } = require('./bidi');
 
 const PAPER_BLOCK_TYPES = ['officeBox', 'paperRow', 'paperTable', 'formNote'];
-const CELL_KINDS = new Set(['head', 'label', 'answer', 'text', 'options', 'box', 'drawing']);
+const CELL_KINDS = new Set(['head', 'label', 'answer', 'text', 'options', 'box', 'drawing', 'rich', 'stack']);
+/** What a rich cell is drawn as: a grey row, a grey label, words of the form, an answer. */
+const LOOKS = new Set(['head', 'label', 'text', 'answer']);
 const BAND_LAYOUT = 'official';
 
 const MAX_CELLS = 12;
 const MAX_ROWS = 200;
 const MAX_TEXT = 20000;
 const MAX_PARAGRAPHS = 400;
+const MAX_RUNS = 60;
+const MAX_STACK_ROWS = 20;
 const MAX_OPTIONS = 60;
 const MAX_OPTION_COLUMNS = 4;
 const MAX_OFFICE_ROWS = 4;
@@ -58,8 +62,14 @@ function validDrawing(d) {
     && d.paths.every((p) => typeof p === 'string' && p.length <= MAX_STROKE_LENGTH && PATH_DATA.test(p));
 }
 
-function validateCell(cell, at) {
-  if (!isPlainObject(cell) || !CELL_KINDS.has(cell.kind)) {
+/** One stretch of a rich paragraph: words, or a tick box (`chosen`). */
+function validRun(run) {
+  return isPlainObject(run) && (run.chosen === undefined ? text(run.text) : typeof run.chosen === 'boolean' && run.text === undefined)
+    && flag(run.bold) && flag(run.small) && flag(run.answer);
+}
+
+function validateCell(cell, at, stacked = false) {
+  if (!isPlainObject(cell) || !CELL_KINDS.has(cell.kind) || (stacked && cell.kind === 'stack')) {
     return `"${at}.kind" must be one of: ${[...CELL_KINDS].join(', ')}`;
   }
   if (!width(cell.width)) return `"${at}.width" must be a number from 1 to 100`;
@@ -81,6 +91,18 @@ function validateCell(cell, at) {
       }
       return cell.columns === undefined || (Number.isInteger(cell.columns) && cell.columns >= 0 && cell.columns <= MAX_OPTION_COLUMNS)
         ? null : `"${at}.columns" must be from 0 (in a line) to ${MAX_OPTION_COLUMNS}`;
+    case 'rich':
+      if (!LOOKS.has(cell.look)) return `"${at}.look" must be one of: ${[...LOOKS].join(', ')}`;
+      return Array.isArray(cell.paragraphs) && cell.paragraphs.length <= MAX_PARAGRAPHS
+        && cell.paragraphs.every((p) => isPlainObject(p) && flag(p.bullet) && Array.isArray(p.runs) && p.runs.length <= MAX_RUNS && p.runs.every(validRun))
+        ? null : `"${at}.paragraphs" must be up to ${MAX_PARAGRAPHS} {runs: up to ${MAX_RUNS} {text, bold?, small?, answer?} or {chosen}, bullet?}`;
+    case 'stack':
+      if (!Array.isArray(cell.rows) || cell.rows.length === 0 || cell.rows.length > MAX_STACK_ROWS) return `"${at}.rows" must be 1-${MAX_STACK_ROWS} rows`;
+      for (let r = 0; r < cell.rows.length; r += 1) {
+        const err = validateCells(cell.rows[r], `${at}.rows[${r}]`, true);
+        if (err) return err;
+      }
+      return null;
     case 'box':
       return typeof cell.chosen === 'boolean' ? null : `"${at}.chosen" must be true or false`;
     default:
@@ -89,10 +111,10 @@ function validateCell(cell, at) {
   }
 }
 
-function validateCells(cells, at) {
+function validateCells(cells, at, stacked = false) {
   if (!Array.isArray(cells) || cells.length === 0 || cells.length > MAX_CELLS) return `"${at}" must be 1-${MAX_CELLS} cells`;
   for (let i = 0; i < cells.length; i += 1) {
-    const err = validateCell(cells[i], `${at}[${i}]`);
+    const err = validateCell(cells[i], `${at}[${i}]`, stacked);
     if (err) return err;
   }
   return null;
@@ -188,6 +210,25 @@ function drawingHtml(cell, direction) {
     + `<g fill="none" stroke="#1f2a5a" stroke-width="${Math.max(1, Number(w) / 160).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>${note}`;
 }
 
+function richHtml(cell, direction) {
+  return cell.paragraphs.map((p) => {
+    const runs = p.runs.map((run) => {
+      if (run.chosen !== undefined) return box(run.chosen);
+      const cls = [run.bold && 'pf-b', run.small && 'pf-s', run.answer && 'pf-a'].filter(Boolean).join(' ');
+      return `<span${cls ? ` class="${cls}"` : ''}${run.answer ? ' dir="auto"' : ''}>${t(run.text, direction)}</span>`;
+    }).join('');
+    const only = p.runs.length > 0 && p.runs.every((run) => run.answer);
+    const look = [p.bullet && 'pf-li', p.runs.length > 0 && p.runs.every((run) => run.small) && 'pf-fine'].filter(Boolean).join(' ');
+    return `<p${ITEM}${look ? ` class="${look}"` : ''}${only ? ' dir="auto"' : ''}>${runs}</p>`;
+  }).join('');
+}
+
+const shares = (cells) => cells.map((c) => c.width || 100 / cells.length);
+const template = (widths) => {
+  const total = widths.reduce((sum, w) => sum + w, 0);
+  return widths.map((w) => `minmax(0,${((w / total) * 100).toFixed(3)}fr)`).join(' ');
+};
+
 function cellHtml(cell, direction) {
   let cls = `pf-${cell.kind}`;
   let inner = '';
@@ -206,6 +247,13 @@ function cellHtml(cell, direction) {
       cls += cell.columns === 0 ? ' pf-inline' : '';
       inner = optionsHtml(cell, direction);
       break;
+    case 'rich':
+      cls = `pf-${cell.look} pf-rich`;
+      inner = richHtml(cell, direction);
+      break;
+    case 'stack':
+      inner = cell.rows.map((cells) => `<div class="pf-in" style="grid-template-columns:${template(shares(cells))}">${cells.map((c) => cellHtml(c, direction)).join('')}</div>`).join('');
+      break;
     case 'box':
       inner = box(cell.chosen);
       break;
@@ -216,8 +264,7 @@ function cellHtml(cell, direction) {
 }
 
 function rowHtml(cells, widths, direction, attrs, cls) {
-  const total = widths.reduce((sum, w) => sum + w, 0);
-  const columns = widths.map((w) => `minmax(0,${((w / total) * 100).toFixed(3)}fr)`).join(' ');
+  const columns = template(widths);
   return `<div class="ff pf-row${cls || ''}" data-flow-unit="paperRow" style="grid-template-columns:${columns}"${attrs || ''}>`
     + `${cells.map((c) => cellHtml(c, direction)).join('')}</div>`;
 }
@@ -227,6 +274,8 @@ const CHAIN = ' data-keep-with-next="1" data-flow-chain="1" data-keep-together="
 /** Only a row holding prose, or a long list of options, breaks across pages. */
 function breaking(cells) {
   const long = cells.some((c) => ((c.kind === 'answer' || c.kind === 'text') && c.paragraphs.join(' ').length > PROSE_CHARS)
+    // Only what somebody typed: the form's own words are never that long.
+    || (c.kind === 'rich' && c.paragraphs.reduce((sum, p) => sum + p.runs.reduce((n, run) => n + (run.answer ? run.text.length : 0), 0), 0) > PROSE_CHARS)
     || (c.kind === 'options' && c.options.length > 12));
   return long ? ' data-flow-splits="1"' : ' data-keep-together="1"';
 }
@@ -243,7 +292,7 @@ function renderPaperBlock(block, direction) {
         + `<div class="pf-ob"><div class="pf-ob-t" style="grid-row:span ${block.rows.length}">${t(block.label, direction)}</div>${rows}</div></div>`;
     }
     case 'paperRow': {
-      const widths = block.cells.map((c) => c.width || 100 / block.cells.length);
+      const widths = shares(block.cells);
       let attrs = block.keepWithNext ? CHAIN : breaking(block.cells);
       if (block.continued) {
         const again = rowHtml([{ kind: 'head', text: block.continued }], [100], direction, '', ' pf-cont');

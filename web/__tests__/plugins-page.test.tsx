@@ -267,6 +267,24 @@ describe('PluginsPage per-action gating (matching perms)', () => {
     expect(within(menu).queryByRole('menuitem', { name: 'Turn on' })).not.toBeInTheDocument();
   });
 
+  it.each([
+    [{ workspaces: 0, all: true }, 'No workspace uses it. It turns off now'],
+    [{ workspaces: 1, all: true }, '1 workspace uses it. Its admins get a notice in their Inbox. It turns off now'],
+    [{ workspaces: 4, all: false }, '4 workspaces use it. Their admins get a notice in their Inbox. It turns off now'],
+    [{ workspaces: 4, all: true }, 'It is on for all 4 workspaces. Their admins get a notice in their Inbox. It turns off now'],
+  ])('Uninstall says who uses it: %j', async (usedBy, words) => {
+    const user = userEvent.setup();
+    setCapabilities(['plugins:read', 'plugins:uninstall']);
+    mockPluginList([{ ...ACTIVE_PLUGIN, used_by: usedBy }]);
+
+    render(<PluginsPage />);
+    await screen.findByText('HelloWorld');
+    const menu = await openRowMenu(user, 'HelloWorld');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Uninstall' }));
+
+    expect(await screen.findByRole('alertdialog')).toHaveTextContent(words);
+  });
+
   it('Uninstall asks first, naming what happens, then posts', async () => {
     const user = userEvent.setup();
     setCapabilities(['plugins:read', 'plugins:uninstall']);
@@ -404,6 +422,7 @@ describe('PluginsPage optimistic sidenav on disable', () => {
 
     const menu = await openRowMenu(user, 'HelloWorld');
     await user.click(within(menu).getByRole('menuitem', { name: 'Turn off' }));
+    await user.click(await screen.findByRole('button', { name: 'Turn off plugin' }));
 
     await waitFor(() => expect(mockApiPost).toHaveBeenCalled());
     // Optimistic removal targets the plugin's contributed nav hrefs...
@@ -426,6 +445,42 @@ describe('PluginsPage optimistic sidenav on disable', () => {
  * already gated on `plugins:read` — the same permission the server applies
  * before it will send `dropped` at all — so no extra gate is needed here.
  */
+describe('PluginsPage turning off a plugin with approved core permissions', () => {
+  it('says first that they end, and does nothing until confirmed', async () => {
+    const user = userEvent.setup();
+    setCapabilities(['plugins:read', 'plugins:disable']);
+    mockPluginList([ACTIVE_PLUGIN]);
+    mockApiPost.mockClear();
+
+    render(<PluginsPage />);
+    await screen.findByText('HelloWorld');
+    const menu = await openRowMenu(user, 'HelloWorld');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Turn off' }));
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(within(dialog).getByText(/Core permissions you approved for it end now\..*approve them again/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(mockApiPost).not.toHaveBeenCalled();
+  });
+
+  it('shows it when they could not be taken back', async () => {
+    const user = userEvent.setup();
+    setCapabilities(['plugins:read', 'plugins:disable']);
+    mockPluginList([ACTIVE_PLUGIN]);
+    mockApiPost.mockResolvedValue({ data: { data: { message: 'x', state: 'disabled', warning: 'x' } }, error: undefined });
+
+    render(<PluginsPage />);
+    await screen.findByText('HelloWorld');
+    const menu = await openRowMenu(user, 'HelloWorld');
+    await user.click(within(menu).getByRole('menuitem', { name: 'Turn off' }));
+    await user.click(await screen.findByRole('button', { name: 'Turn off plugin' }));
+
+    await waitFor(() =>
+      expect(addToast).toHaveBeenCalledWith(expect.stringMatching(/could not be taken back yet/), 'warning', 10000)
+    );
+  });
+});
+
 describe('PluginsPage store Verified marks (WHIT-1014)', () => {
   it('shows Verified and who reviewed it only when the server says so', async () => {
     const user = userEvent.setup();
@@ -517,7 +572,7 @@ describe('PluginsPage rejected screens (#953)', () => {
       const user = userEvent.setup();
       setCapabilities(['plugins:read', 'plugins:upload', 'plugins:reload', 'plugins:uninstall', 'plugins:enable', 'plugins:disable']);
       mockPluginList([ACTIVE_PLUGIN], false, [], [
-        { name: 'HelloWorld', displayName: 'HelloWorld', version: '1.2.0', access: 'choose', canSwitch: true, enabled: false, changedAt: null, changedBy: null },
+        { name: 'HelloWorld', displayName: 'HelloWorld', version: '1.2.0', access: 'choose', canSwitch: true, enabled: false, changedAt: null, changedBy: null, reads: ['calendars', 'documents'] },
         { name: 'AlwaysThere', displayName: 'AlwaysThere', version: '2.0.0', access: 'all', canSwitch: false, enabled: true, changedAt: null, changedBy: null },
       ]);
       mockApiPost.mockResolvedValue({ data: { data: { name: 'HelloWorld', enabled: true } } });
@@ -527,6 +582,9 @@ describe('PluginsPage rejected screens (#953)', () => {
 
       expect(screen.queryByRole('button', { name: 'Operator tools' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'More actions for HelloWorld' })).not.toBeInTheDocument();
+      // What of people's own it can read is said before it is turned on, and only for the plugin that can.
+      expect(screen.getAllByText('Can read the calendars of people who switch it on for themselves.')).toHaveLength(1);
+      expect(screen.getAllByText('Can read the finished documents of people who switch it on for themselves, and only those each of them may see.')).toHaveLength(1);
       expect(screen.getByText('Always on')).toBeInTheDocument();
 
       await user.click(screen.getByRole('switch', { name: 'Use HelloWorld in this workspace' }));
@@ -563,7 +621,7 @@ describe('PluginsPage rejected screens (#953)', () => {
       const user = userEvent.setup();
       setCapabilities(['plugins:read', 'plugins:install']);
       mockPluginList([], true, [
-        { name: 'CakeOrders', version: '1.0.0', removed_by: 'Rana', removed_at: '2026-11-01 10:00:00', purge_after: '2026-12-01 10:00:00', purge_failed: false },
+        { name: 'CakeOrders', version: '1.0.0', removed_by: 'Rana', removed_at: '2026-11-01 10:00:00', purge_after: '2026-12-01 10:00:00', purge_failed: false, purge_blocked: false },
       ]);
       mockApiPost.mockResolvedValue({ data: { data: { message: 'ok' } } });
 
@@ -578,6 +636,18 @@ describe('PluginsPage rejected screens (#953)', () => {
           params: { path: { name: 'CakeOrders' } },
         }),
       );
+    });
+
+    it('says why a blocked plugin keeps its data (WHIT-2087)', async () => {
+      setCapabilities(['plugins:read', 'plugins:install']);
+      mockPluginList([], true, [
+        { name: 'CakeOrders', version: '1.0.0', removed_by: 'Rana', removed_at: '2026-11-01 10:00:00', purge_after: '2026-12-01 10:00:00', purge_failed: true, purge_blocked: true },
+      ]);
+
+      render(<PluginsPage />);
+
+      expect(await screen.findByText(/Whity has blocked this plugin/)).toBeInTheDocument();
+      expect(screen.queryByText(/will keep trying/)).not.toBeInTheDocument();
     });
 
     it('offers a paid plugin a trial and Buy instead of the switch (WHIT-1127)', async () => {
@@ -675,7 +745,7 @@ describe('PluginsPage rejected screens (#953)', () => {
       mockPluginList(
         [ACTIVE_PLUGIN],
         false,
-        [{ name: 'CakeOrders', version: null, removed_by: null, removed_at: 'x', purge_after: 'y', purge_failed: false }],
+        [{ name: 'CakeOrders', version: null, removed_by: null, removed_at: 'x', purge_after: 'y', purge_failed: false, purge_blocked: false }],
         [{ name: 'HelloWorld', displayName: 'HelloWorld', version: '1.2.0', access: 'all', canSwitch: false, enabled: true, changedAt: null, changedBy: null }],
       );
 
@@ -709,8 +779,59 @@ describe('PluginsPage rejected screens (#953)', () => {
       await waitFor(() =>
         expect(mockApiPost).toHaveBeenCalledWith('/api/v1/plugins/{name}/update/approve', {
           params: { path: { name: 'HelloWorld' } },
+          body: { version: '2.0.0', new_permissions: ['hello:delete'], new_domains: ['api.example.com'] },
         }),
       );
+    });
+
+    it('shows the update that waits now when it changed, and approves that one on the next press', async () => {
+      const user = userEvent.setup();
+      setCapabilities(['plugins:read', 'plugins:install']);
+      mockPluginList([
+        { ...ACTIVE_PLUGIN, install: { update_waiting: { version: '2.0.0', new_permissions: ['hello:delete'], new_domains: [] } } },
+      ]);
+      mockApiPost.mockResolvedValueOnce({
+        error: {
+          error: 'The update changed. Look at it again.',
+          details: { code: 'update_changed', version: '2.1.0', new_permissions: ['hello:delete', 'hello:export'], new_domains: ['api.example.com'] },
+        },
+      });
+      mockApiPost.mockResolvedValue({ data: { data: { status: 'updated' } } });
+
+      render(<PluginsPage />);
+      await user.click(await screen.findByRole('button', { name: 'Review access' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Allow and update' }));
+
+      const dialog = await screen.findByRole('dialog', { name: 'HelloWorld 2.1.0 asks for more access' });
+      expect(within(dialog).getByText('New permissions it asks for: 2')).toBeInTheDocument();
+      expect(within(dialog).getByText(/sends data to api\.example\.com/)).toBeInTheDocument();
+
+      await user.click(within(dialog).getByRole('button', { name: 'Allow and update' }));
+      await waitFor(() =>
+        expect(mockApiPost).toHaveBeenLastCalledWith('/api/v1/plugins/{name}/update/approve', {
+          params: { path: { name: 'HelloWorld' } },
+          body: { version: '2.1.0', new_permissions: ['hello:delete', 'hello:export'], new_domains: ['api.example.com'] },
+        }),
+      );
+    });
+
+    it('closes and loads the list again when the files of the update are gone (WHIT-2116)', async () => {
+      const user = userEvent.setup();
+      setCapabilities(['plugins:read', 'plugins:install']);
+      mockPluginList([
+        { ...ACTIVE_PLUGIN, install: { update_waiting: { version: '2.0.0', new_permissions: ['hello:delete'], new_domains: [] } } },
+      ]);
+      mockApiPost.mockResolvedValue({
+        error: { error: 'This update has to be fetched again. The plugin was not changed.', details: { reason: 'update_gone' } },
+      });
+
+      render(<PluginsPage />);
+      await user.click(await screen.findByRole('button', { name: 'Review access' }));
+      mockPluginList([ACTIVE_PLUGIN]);
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Allow and update' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByText(/asks for more access/)).not.toBeInTheDocument());
     });
   });
 });

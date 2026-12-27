@@ -182,14 +182,14 @@ final class RouteSatisfactionVocabularyTest extends TestCase
             );
         }
 
-        // Thirteen since WHIT-1856: migration 487 added taken_back, 491 changed and return_asked. Migration 226 widened the trail once for the whole
+        // Fourteen since WHIT-2118: migration 487 added taken_back, 491 changed and return_asked, 512 handed_on. Migration 226 widened the trail once for the whole
         // routes plan (sent_back, resubmitted, signed, stamped, declined). None
         // of them is a satisfaction value, which the loop above checks.
         self::assertCount(
-            13,
+            14,
             RouteAction::all(),
             'An action verb was added or removed. If this fails, read migrations 119, 125, 226, '
-            . '487 and 491 before changing the number.'
+            . '487, 491 and 512 before changing the number.'
         );
     }
 }

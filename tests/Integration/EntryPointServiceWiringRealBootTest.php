@@ -102,6 +102,34 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
     }
 
     /**
+     * WHIT-2032: web requests have a limit on their queries. The workers and
+     * the command line start the same file and have none.
+     */
+    public function testOnlyAWebRequestHasALimitOnItsQueries(): void
+    {
+        $limits = "[\$db->query('SHOW statement_timeout')->fetchColumn(), \$db->query('SHOW lock_timeout')->fetchColumn()]";
+        $web = $this->runProbe(<<<PHP
+            define('STDERR', fopen('php://stderr', 'w'));
+            ob_start();
+            \$_SERVER['REQUEST_URI'] = '/api/health';
+            require __DIR__ . '/public/index.php';
+            ob_end_clean();
+            whity_probe_emit({$limits});
+            echo 'asked';
+            PHP, asWebServer: true);
+        self::assertSame(['25s', '5s'], $web);
+        @unlink($this->probePath);
+
+        $worker = $this->runProbe(<<<PHP
+            require __DIR__ . '/vendor/autoload.php';
+            require_once __DIR__ . '/src/helpers.php';
+            \$db = \Whity\Core\Kernel\HostKernel::boot()['db'];
+            whity_probe_emit({$limits});
+            PHP);
+        self::assertSame(['0', '0'], $worker);
+    }
+
+    /**
      * The SDK rendering seam resolves after a real boot, fully assembled
      * (#1072).
      *
@@ -789,6 +817,28 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
     }
 
     /**
+     * WHIT-2139: the daily email of what waits asks who sent each request, so
+     * the worker's must know every kind the web kernel registers.
+     */
+    public function testTheDailyEmailInTheQueueWorkerKnowsEveryKindOfRequest(): void
+    {
+        $result = $this->runProbe(<<<'PHP'
+            require __DIR__ . '/vendor/autoload.php';
+            require __DIR__ . '/src/helpers.php';
+
+            $command = new \Whity\Cli\Commands\QueueWorkCommand();
+            $runner = (new \ReflectionProperty($command, 'runner'))->getValue($command);
+            $registry = (new \ReflectionProperty($runner, 'registry'))->getValue($runner);
+            $job = $registry->get(\Whity\Core\Document\Routing\Jobs\WaitingEmailJob::NAME);
+            whity_probe_emit(['types' => (new \ReflectionProperty($job, 'subjects'))->getValue($job)?->types() ?? []]);
+            PHP);
+
+        foreach (['document', 'form_submission', 'accounting.invoice', 'accounting.bill'] as $type) {
+            self::assertContains($type, $result['types']);
+        }
+    }
+
+    /**
      * WHIT-1580: a plugin job that reads the menu. Being bound is not enough;
      * the worker's Listings must answer for the workspace the job runs in.
      */
@@ -899,6 +949,89 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
         self::assertSame($result['declared'], $result['heard'], 'and every hook a loaded plugin declares has its listener there');
     }
 
+    /**
+     * WHIT-2042: the queue worker asks the same object as a request which
+     * plugins are on in a workspace, with everything the web wiring gave it.
+     */
+    public function testTheQueueWorkerFollowsTheWorkspaceSwitchesOfTheWebKernel(): void
+    {
+        $result = $this->runProbe(<<<'PHP'
+            require __DIR__ . '/vendor/autoload.php';
+            require __DIR__ . '/src/helpers.php';
+
+            $command = new \Whity\Cli\Commands\QueueWorkCommand();
+            $runner = (new \ReflectionProperty($command, 'runner'))->getValue($command);
+            $activation = (new \ReflectionProperty($runner, 'activation'))->getValue($runner);
+            $web = \Whity\Core\Kernel\HostKernel::boot()['workspaceActivation'];
+
+            $wired = [];
+            foreach (['paidAccess', 'templateKeys', 'entitled', 'installLicence', 'cashCover'] as $part) {
+                $wired[$part] = (new \ReflectionProperty($web, $part))->getValue($web) !== null;
+            }
+            whity_probe_emit(['jobs' => $activation === $web, 'wired' => $wired]);
+            PHP);
+
+        self::assertTrue($result['jobs'], 'the job runner asks the object the web wiring built');
+        self::assertNotContains(false, $result['wired'], 'which knows plans, templates, licences and cash payments');
+    }
+
+    /** WHIT-2042: the worker as it ships, with nothing handed to it: a changed plugin ends it before the next job. */
+    public function testTheShippedQueueWorkerEndsBeforeTheNextJobWhenAPluginChanged(): void
+    {
+        $result = $this->runProbe(<<<'PHP'
+            require __DIR__ . '/vendor/autoload.php';
+            require __DIR__ . '/src/helpers.php';
+
+            $command = new \Whity\Cli\Commands\QueueWorkCommand();
+            $runner = (new \ReflectionProperty($command, 'runner'))->getValue($command);
+            $registry = (new \ReflectionProperty($runner, 'registry'))->getValue($runner);
+            $ran = new \ArrayObject();
+            $registry->register('core.probe', new class ($ran) implements \Whity\Sdk\JobInterface {
+                public function __construct(private readonly \ArrayObject $ran)
+                {
+                }
+
+                public function handle(array $payload): array
+                {
+                    $this->ran->append($payload['step']);
+
+                    return [];
+                }
+            });
+
+            $pdo = \Whity\Core\Kernel\HostKernel::boot()['db']->getPdo();
+            $epoch = new \Whity\Core\Plugin\PluginTopologyEpoch($pdo);
+            $settings = new \Whity\Core\Settings\GlobalSettingsRepository($pdo);
+            $before = $settings->get($epoch::SETTING_KEY);
+            $repo = new \Whity\Core\Queue\JobRepository($pdo);
+            $tenant = (int) $pdo->query('SELECT MIN(id) FROM tenants')->fetchColumn();
+            // A queue of its own, and one job a turn: nothing else that waits in this database runs.
+            $queue = 'probe-' . bin2hex(random_bytes(6));
+            $turn = static function (string $step) use ($repo, $command, $queue, $tenant): void {
+                $repo->enqueue($tenant, 'core.probe', ['step' => $step], ['queue' => $queue]);
+                $command->execute(['--once', '--max-jobs=1', '--queue=' . $queue]);
+            };
+            $file = __DIR__ . '/plugins/DemoCatalog/' . $queue . '.php';
+
+            try {
+                $turn('nothing changed');
+                file_put_contents($file, "<?php\n");
+                $epoch->bump();
+                $turn('a plugin changed');
+                $waiting = $pdo->prepare("SELECT COUNT(*) FROM jobs WHERE queue = ? AND status = 'pending' AND attempts = 0");
+                $waiting->execute([$queue]);
+                whity_probe_emit(['ran' => $ran->getArrayCopy(), 'waiting' => (int) $waiting->fetchColumn()]);
+            } finally {
+                @unlink($file);
+                $pdo->prepare('DELETE FROM jobs WHERE queue = ?')->execute([$queue]);
+                $before === null ? $settings->delete($epoch::SETTING_KEY) : $settings->set($epoch::SETTING_KEY, $before);
+            }
+            PHP);
+
+        self::assertSame(['nothing changed'], $result['ran'], 'it works while nothing changed, and ends before the next job once a plugin did');
+        self::assertSame(1, $result['waiting'], 'that job waits untouched for the worker that starts next');
+    }
+
     // ─── probe plumbing ──────────────────────────────────────────────────────
 
     /**
@@ -909,7 +1042,7 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private function runProbe(string $body): array
+    private function runProbe(string $body, bool $asWebServer = false): array
     {
         $root = dirname(__DIR__, 2);
         $env = $this->hostEnvironment();
@@ -927,7 +1060,7 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
 
         $descriptors = [1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
         $process = proc_open(
-            [PHP_BINARY, $this->probePath],
+            $asWebServer ? $this->askedOverHttp() : [PHP_BINARY, $this->probePath],
             $descriptors,
             $pipes,
             $root
@@ -949,6 +1082,24 @@ final class EntryPointServiceWiringRealBootTest extends TestCase
         $decoded = json_decode($matches[1], true, 512, JSON_THROW_ON_ERROR);
 
         return $decoded;
+    }
+
+    /**
+     * The probe behind PHP's own web server, asked once: the one way to run
+     * index.php as a web request without FrankenPHP.
+     *
+     * @return list<string>
+     */
+    private function askedOverHttp(): array
+    {
+        $socket = stream_socket_server('tcp://127.0.0.1:0');
+        self::assertIsResource($socket);
+        $address = (string) stream_socket_get_name($socket, false);
+        fclose($socket);
+        $ask = 'for ($i = 0; $i < 100 && !@file_get_contents("http://' . $address . '/"); $i++) { usleep(100000); }';
+
+        return ['sh', '-c', escapeshellarg(PHP_BINARY) . ' -S ' . $address . ' ' . escapeshellarg($this->probePath)
+            . ' & server=$!; ' . escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($ask) . '; kill $server'];
     }
 
     /**

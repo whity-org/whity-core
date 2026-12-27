@@ -13,6 +13,7 @@ use Whity\Core\Accounting\FinancialReports;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Money\Currency;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -20,13 +21,14 @@ use Whity\Http\CsvCell;
 use Whity\Http\JsonBody;
 use Whity\Http\Validation\Field;
 use Whity\Http\Validation\FieldValidator;
+use Whity\Mcp\Auth\McpCallerScope;
 
 /**
  * The money reports and closing of phase A5 (WHIT-1318, design section 32
  * §3.4, §8), for Money › Overview, Reports, close a month and close a year.
  *
  * Routes (permissions on the router):
- * - GET  /api/accounting/overview                      accounting:read
+ * - GET  /api/accounting/overview                      accounting:read (the customers to ask with invoices:read, the bills to pay with bills:read)
  * - GET  /api/accounting/branches                      accounting:read (the branch picker; WHIT-1461)
  * - GET  /api/accounting/reports/profit-and-loss       accounting:read
  * - GET  /api/accounting/reports/balance-sheet         accounting:read
@@ -55,12 +57,26 @@ final class AccountingReportsApiHandler
         private readonly AccountingDb $db,
         private readonly AccountingWorkspace $workspace,
         private readonly ?\Closure $isOwner = null,
+        /** `fn (int $tenantId, int $profileId, string $permission): bool`; without it the Overview names no invoice and no bill. */
+        private readonly ?\Closure $mayRead = null,
     ) {
     }
 
     public function overview(Request $request): Response
     {
-        return $this->run($request, 'overview', fn (int $tenantId): Response => Response::json(['data' => $this->financial->overview($tenantId, gmdate('Y-m-d'))]));
+        return $this->run($request, 'overview', function (int $tenantId, ?int $actor) use ($request): Response {
+            // The route asks for accounting:read only; the documents need their own right.
+            $may = fn (string $permission): bool => $actor !== null && $this->mayRead !== null
+                && McpCallerScope::permits($request->user ?? McpCallerScope::active(), $permission, true)
+                && ($this->mayRead)($tenantId, $actor, $permission) === true;
+
+            return Response::json(['data' => $this->financial->overview(
+                $tenantId,
+                gmdate('Y-m-d'),
+                $may(CorePermissions::INVOICES_READ),
+                $may(CorePermissions::BILLS_READ),
+            )]);
+        });
     }
 
     public function branches(Request $request): Response

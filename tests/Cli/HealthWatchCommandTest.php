@@ -94,6 +94,30 @@ final class HealthWatchCommandTest extends TestCase
         return $decoded;
     }
 
+    /** WHIT-2042: it holds the plugins' probes. A failed pass still never ends it. */
+    public function testItEndsAfterAPassThatWorkedWhenThePluginsChanged(): void
+    {
+        $pdo = self::pdoWithoutSampleTable();
+        $slept = 0;
+        $command = new HealthWatchCommand(
+            $pdo,
+            static function (int $seconds) use (&$slept, $pdo): void {
+                if (++$slept > 1) {
+                    throw new RuntimeException('it went on with the old plugins');
+                }
+                self::createSampleTable($pdo);
+            },
+            self::coreProbes(),
+            static function (string $line): void {
+            },
+            $this->heartbeat,
+            static fn (): bool => true,
+        );
+
+        self::assertSame(0, $command->execute(['--interval=60']));
+        self::assertSame(1, $slept);
+    }
+
     /**
      * The whole of #766 in one test: three passes that cannot record, then the
      * dependency returns, then it records again — with the loop never having

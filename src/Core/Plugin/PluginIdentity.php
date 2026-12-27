@@ -68,6 +68,18 @@ final class PluginIdentity
     }
 
     /**
+     * The slug that belongs to this name, for clearing up after a removed
+     * plugin that may no longer be loaded. Null when another plugin holds it:
+     * what is kept under it is that one's.
+     */
+    public static function slugFor(string $name): ?string
+    {
+        $slug = PluginNamespace::slug($name);
+
+        return $slug === null || (self::$holders[$slug] ?? $name) !== $name ? null : $slug;
+    }
+
+    /**
      * The exact name this plugin was loaded under, for a grant an operator gave
      * by name (two names can share a slug; a grant is for one of them).
      *

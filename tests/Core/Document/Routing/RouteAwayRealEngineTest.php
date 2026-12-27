@@ -124,6 +124,37 @@ final class RouteAwayRealEngineTest extends TestCase
         self::assertSame(0, $inbox->count(self::TENANT, self::AWSS, true));
     }
 
+    /** WHIT-2134: the item says who decides for whoever has it, only while that is so. */
+    public function testWhereItIsNamesWhoeverStandsIn(): void
+    {
+        $route = (int) $this->issueGate($this->seedDocument())['id'];
+        $now = fn (): array => $this->recipients->whereabouts()->now(self::TENANT, [$route])[$route];
+        self::assertSame([['Amro Saleh'], []], [$now()['people'], $now()['stand_ins']]);
+
+        $this->away(['documents']);
+        self::assertSame([], $now()['stand_ins'], 'approvals were not handed over');
+        $this->away(['flows']);
+        self::assertSame([['for' => 'Amro Saleh', 'name' => 'Awss Haddad']], $now()['stand_ins']);
+
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = " . self::AWSS);
+        self::assertSame([], $now()['stand_ins'], 'a stand-in who left decides nothing');
+        $this->pdo->exec("UPDATE memberships SET status = 'active' WHERE profile_id = " . self::AWSS);
+        self::assertCount(1, $now()['stand_ins']);
+
+        $this->pdo->exec("UPDATE profiles SET status = 'inactive' WHERE id = " . self::AWSS);
+        self::assertSame([], $now()['stand_ins'], 'nor does one whose account is switched off');
+        self::assertSame([], $this->recipients->coveredBy(self::TENANT, self::AWSS));
+        self::assertSame('delegate', (new AwayService($this->pdo))->start(
+            self::TENANT,
+            self::AMRO,
+            self::AWSS,
+            gmdate('Y-m-d'),
+            gmdate('Y-m-d', time() + 3 * 86400),
+            ['flows'],
+            null,
+        ), 'nor can they be chosen');
+    }
+
     /**
      * #2221: an away period only works while both people are still active
      * staff. Suspending the person away, or the delegate, stops the cover at

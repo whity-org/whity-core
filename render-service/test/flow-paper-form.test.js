@@ -37,6 +37,28 @@ describe('paper blocks', () => {
     expect(check([{ type: 'officeBox', label: 'Office use only', rows: [] }])).not.toBeNull();
   });
 
+  it('prints a rich cell: bold, small, an answer and tick boxes in one line', () => {
+    const rich = { kind: 'rich', look: 'text', paragraphs: [{ runs: [{ chosen: true }, { text: 'Other: ', bold: true }, { text: '<i>rye</i>', answer: true }] }, { bullet: true, runs: [{ text: 'Keep it dry', small: true }] }] };
+    const html = body([row([rich])]);
+    expect(html).toContain('class="pf-b"');
+    expect(html).toContain('&lt;i&gt;rye&lt;/i&gt;');
+    expect(html).toMatch(/class="pf-a" dir="auto"/);
+    expect(html).toMatch(/class="pf-li pf-fine"/);
+    expect(html).toContain('data-keep-together="1"');
+    const long = { kind: 'rich', look: 'answer', paragraphs: [{ runs: [{ text: 'bakes bread '.repeat(60), answer: true }] }] };
+    expect(body([row([long])])).toContain('data-flow-splits="1"');
+    expect(check([row([{ ...rich, look: 'red' }])])).toMatch(/look/);
+    expect(check([row([{ ...rich, paragraphs: [{ runs: [{ text: 'x', chosen: true }] }] }])])).toMatch(/paragraphs/);
+  });
+
+  it('prints several rows beside one label, one level deep', () => {
+    const stack = { kind: 'stack', width: 70, rows: [[answer('Brand'), answer('Hot')], [answer('Size'), answer('Big')]] };
+    const html = body([row([{ kind: 'label', width: 30, text: 'Oven' }, stack])]);
+    expect(html.match(/class="pf-in"/g)).toHaveLength(2);
+    expect(check([row([{ kind: 'stack', rows: [] }])])).toMatch(/rows/);
+    expect(check([row([{ kind: 'stack', rows: [[stack]] }])])).not.toBeNull();
+  });
+
   it('repeats a table\'s heading on the page it goes on to', () => {
     const html = body([{ type: 'paperTable', columns: [{ text: 'Item' }, { text: 'Yes' }], rows: [[{ kind: 'text', paragraphs: ['Flour'] }, { kind: 'box', chosen: true }]] }]);
     expect(html).toMatch(/data-flow-continued="[^"]*Item/);

@@ -162,8 +162,117 @@ final class LeaveWorkspaceRealEngineTest extends TestCase
         self::assertSame(2, (int) $this->value('SELECT COUNT(*) FROM chat_members WHERE removed_at IS NULL AND tenant_id = ?', $this->orbit));
         self::assertNull($this->value('SELECT revoked_at FROM agent_assignments WHERE tenant_id = ?', $this->orbit));
 
+        self::assertSame(0, $this->stillOpen($this->northwind)['invitations'], 'no waiting invitation brings them back');
+        self::assertSame(1, $this->stillOpen($this->orbit)['invitations']);
+
         self::assertSame(1, (int) $this->value("SELECT COUNT(*) FROM audit_log WHERE action = 'workspace.left' AND tenant_id = ?", $this->northwind));
         self::assertSame(0, (int) $this->value("SELECT COUNT(*) FROM audit_log WHERE action = 'workspace.left' AND tenant_id = ?", $this->orbit));
+    }
+
+    public function testSomebodyRemovedLetsGoOfTheSame(): void
+    {
+        $held = $this->giveWork($this->northwind, $this->lina);
+        $this->giveWork($this->orbit, $this->lina);
+        \Whity\Core\Tenant\TenantContext::setTenantId($this->northwind);
+        $gone = (new \Whity\Api\UsersApiHandler($this->pdo, new HookManager()))
+            ->delete($this->as($this->sara, 'DELETE'), ['id' => (string) $this->lina]);
+        \Whity\Core\Tenant\TenantContext::reset();
+
+        self::assertSame(200, $gone->getStatusCode(), $gone->getBody());
+        self::assertSame(0, $this->rowsOfLina('memberships', $this->northwind));
+        self::assertNull($this->value('SELECT assigned_profile_id FROM conversations WHERE id = ?', $held['open']));
+        self::assertSame(0, (int) $this->value('SELECT COUNT(*) FROM chat_members WHERE removed_at IS NULL AND tenant_id = ?', $this->northwind));
+        self::assertNull($this->value('SELECT feed_token_hash FROM calendar_staff WHERE tenant_id = ?', $this->northwind));
+        self::assertNotNull($this->value('SELECT revoked_at FROM agent_assignments WHERE tenant_id = ?', $this->northwind));
+        self::assertSame(1, $this->rowsOfLina('memberships', $this->orbit));
+        self::assertSame(2, (int) $this->value('SELECT COUNT(*) FROM chat_members WHERE removed_at IS NULL AND tenant_id = ?', $this->orbit));
+        self::assertSame(['api_keys' => 0, 'feed_keys' => 0, 'mcp_connected_apps' => 0, 'permission_delegations' => 0, 'mcp_tokens' => 0, 'resource_role_assignments' => 0, 'invitations' => 0], $this->stillOpen($this->northwind));
+        self::assertSame(['api_keys' => 1, 'feed_keys' => 1, 'mcp_connected_apps' => 1, 'permission_delegations' => 2, 'mcp_tokens' => 1, 'resource_role_assignments' => 1, 'invitations' => 1], $this->stillOpen($this->orbit));
+    }
+
+    /** @return array<string, int> what would work again if Lina were added back */
+    private function stillOpen(int $tenantId): array
+    {
+        $out = [];
+        foreach (['api_keys', 'feed_keys', 'mcp_connected_apps', 'permission_delegations'] as $table) {
+            $out[$table] = (int) $this->value("SELECT COUNT(*) FROM {$table} WHERE revoked_at IS NULL AND tenant_id = ?", $tenantId);
+        }
+        $out['mcp_tokens'] = (int) $this->value('SELECT COUNT(*) FROM mcp_tokens WHERE jti NOT IN (SELECT jti FROM revoked_tokens) AND tenant_id = ?', $tenantId);
+        $out['resource_role_assignments'] = (int) $this->value('SELECT COUNT(*) FROM resource_role_assignments WHERE tenant_id = ?', $tenantId);
+
+        $out['invitations'] = (int) $this->value("SELECT COUNT(*) FROM invitations WHERE status IN ('pending', 'not_sent') AND tenant_id = ?", $tenantId);
+
+        return $out;
+    }
+
+    /**
+     * Whoever takes somebody out, and through whatever: the link sent before is no way back.
+     *
+     * @param \Closure(\Closure(): Response, PDO): Response $through
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('waysToRemoveSomebody')]
+    public function testAnInvitationSentBeforeIsNoWayBack(\Closure $through): void
+    {
+        $role = (int) $this->value('SELECT role_id FROM memberships WHERE profile_id = ? LIMIT 1', $this->lina);
+        $invitations = new \Whity\Core\Identity\InvitationService($this->pdo, new \Whity\Core\Identity\ProfileProvisioner($this->pdo));
+        $token = 'sent-before';
+        $this->insert(
+            "INSERT INTO invitations (tenant_id, email, role_id, token_hash, status, expires_at, created_at, updated_at) VALUES (?, 'Lina@example.test', ?, ?, 'pending', '2090-01-01 00:00:00', NOW(), NOW())",
+            [$this->northwind, $role, hash('sha256', $token)]
+        );
+        self::assertSame('pending', $this->value('SELECT status FROM invitations WHERE tenant_id = ?', $this->northwind));
+
+        \Whity\Core\Tenant\TenantContext::setTenantId($this->northwind);
+        $users = new \Whity\Api\UsersApiHandler($this->pdo, new HookManager());
+        $gone = $through(fn (): Response => $users->delete($this->as($this->sara, 'DELETE'), ['id' => (string) $this->lina]), $this->pdo);
+        \Whity\Core\Tenant\TenantContext::reset();
+
+        self::assertSame(200, $gone->getStatusCode(), $gone->getBody());
+        self::assertSame(\Whity\Core\Identity\InvitationService::ACCEPT_INVALID, $invitations->accept($token, null)['result']);
+        self::assertSame(0, $this->rowsOfLina('memberships', $this->northwind));
+    }
+
+    /** @return array<string, array{\Closure(\Closure(): Response, PDO): Response}> */
+    public static function waysToRemoveSomebody(): array
+    {
+        return [
+            'an administrator, or their API key: the same request' => [static fn (\Closure $remove, PDO $pdo): Response => $remove()],
+            'a connected AI app' => [static fn (\Closure $remove, PDO $pdo): Response => \Whity\Mcp\Auth\McpCallerScope::runAs((object) ['profile_id' => 1], $remove)],
+            'inside a change that saves more at once' => [static function (\Closure $remove, PDO $pdo): Response {
+                $pdo->beginTransaction();
+                $answer = $remove();
+                $pdo->commit();
+
+                return $answer;
+            }],
+        ];
+    }
+
+    /** What is said to one person about their own place reaches them also when they aren't in the workspace (any more). */
+    public function testSomebodyWhoLeftIsStillToldWhatBecameOfTheirOffer(): void
+    {
+        $mailer = new class () implements \Whity\Core\Mail\Mailer {
+            /** @var list<string> */
+            public array $to = [];
+
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                $this->to[] = $toEmail;
+            }
+        };
+        $settings = new \Whity\Core\Settings\SettingsService(new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo), new \Whity\Core\Settings\TenantSettingsRepository($this->pdo));
+        $notifier = new \Whity\Core\Tenant\OwnershipNotifier(
+            new NotificationDispatcher(new NotificationRepository($this->pdo), CoreTransports::make(), new QueueService(new JobRepository($this->pdo)), emailGate: new \Whity\Core\Mail\EmailGate($settings, $this->pdo)),
+            new \Whity\Core\Mail\BrandedEmailSender($mailer, new \Whity\Core\Mail\EmailLayout(), $settings),
+            new \Whity\Core\Identity\ProfileEmailRepository($this->pdo),
+            new FrontendUrls(['FRONTEND_URL' => 'https://app.example.test']),
+        );
+        $notifier->accepted([
+            'id' => 1, 'kind' => WorkspaceOwnership::KIND_TRANSFER, 'tenant_id' => $this->northwind, 'tenant_name' => 'Northwind',
+            'from_profile_id' => $this->omar, 'from_name' => 'Omar Nasser', 'to_profile_id' => $this->sara, 'to_name' => 'Sara Haddad',
+        ], true);
+
+        self::assertSame(['sara@northwind.example', 'omar@orbit.example'], $mailer->to, 'Omar is not in Northwind');
     }
 
     public function testTheAdminsAreToldWhatNeedsSomebody(): void
@@ -326,6 +435,22 @@ final class LeaveWorkspaceRealEngineTest extends TestCase
                 [$tenantId, $service, $profileId, "$day 09:00:00", "$day 09:30:00", "$day 09:00:00", "$day 09:30:00"]
             );
         }
+
+        $this->insert("INSERT INTO api_keys (tenant_id, profile_id, name, key_hash, prefix, scopes) VALUES (?, ?, 'Key', ?, 'wk', '*')", [$tenantId, $profileId, hash('sha256', 'api-' . $tenantId)]);
+        $this->insert("INSERT INTO feed_keys (tenant_id, profile_id, name, key_hash, prefix) VALUES (?, ?, 'Feed', ?, 'wf')", [$tenantId, $profileId, hash('sha256', 'key-' . $tenantId)]);
+        $this->insert("INSERT INTO mcp_connected_apps (tenant_id, profile_id, app_key, name, kind) VALUES (?, ?, 'helper', 'Helper', 'oauth')", [$tenantId, $profileId]);
+        $this->insert("INSERT INTO mcp_tokens (jti, profile_id, tenant_id, name, expires_at) VALUES (?, ?, ?, 'Token', '2090-01-01 00:00:00')", ['token-' . $tenantId, $profileId, $tenantId]);
+        foreach ([[$this->omar, $profileId], [$profileId, $this->omar]] as [$from, $to]) {
+            $this->insert("INSERT INTO permission_delegations (tenant_id, grantor_profile_id, grantee_type, grantee_id, permission) VALUES (?, ?, 'profile', ?, 'contacts:read')", [$tenantId, $from, $to]);
+        }
+        $role = (int) $this->value('SELECT role_id FROM memberships WHERE tenant_id = ? LIMIT 1', $tenantId);
+        $this->insert("INSERT INTO resource_role_assignments (tenant_id, resource_type, resource_id, role_id, profile_id) VALUES (?, 'document', 1, ?, ?)", [$tenantId, $role, $profileId]);
+
+        $this->insert(
+            "INSERT INTO invitations (tenant_id, email, role_id, token_hash, status, expires_at, created_at, updated_at)
+             SELECT ?, email, ?, ?, 'pending', '2090-01-01 00:00:00', NOW(), NOW() FROM profile_emails WHERE profile_id = ?",
+            [$tenantId, $role, hash('sha256', 'invited-' . $tenantId), $profileId]
+        );
 
         return ['open' => $open, 'closed' => $closed];
     }

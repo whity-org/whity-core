@@ -75,9 +75,9 @@ final class GuidedReviewTest extends TestCase
         ];
         yield 'a signature' => [[self::problem('signs', 2)], [self::review(1), self::review(2, ['kind' => 'sign']), self::decide(3)]];
         yield 'a stamp' => [[self::problem('signs', 2)], [self::review(1), self::review(2, ['kind' => 'stamp']), self::decide(3)]];
-        yield 'something to fill in' => [
-            [self::problem('asks_values', 2)],
-            [self::review(1), self::decide(2, ['inputs' => [['key' => 'grade', 'type' => 'text']]])],
+        yield 'something to fill in, which the pages ask for' => [
+            [],
+            [self::review(1, ['inputs' => [['key' => 'supervisor', 'type' => 'person']]]), self::decide(2, ['inputs' => [['key' => 'grade', 'type' => 'text']]])],
         ];
         yield 'people chosen by a plugin' => [
             [self::problem('plugin_rule', 1)],

@@ -111,6 +111,29 @@ final class SmtpMailerTest extends TestCase
         self::assertStringContainsString(base64_encode('s3cr3t') . "\r\n", $sent);
     }
 
+    public function testAUsernameWithoutAPasswordNeverConnects(): void
+    {
+        foreach ([null, ''] as $password) {
+            $connected = false;
+            $mailer = new SmtpMailer(
+                new SmtpConfig('smtp.example.com', 587, 'ops@acme.com', 'Acme', 'tls', 'ops@acme.com', $password),
+                function () use (&$connected): SmtpConnection {
+                    $connected = true;
+
+                    return new FakeSmtpConnection([]);
+                },
+            );
+
+            try {
+                $mailer->send('bob@example.com', 'Hi', 'body');
+                self::fail('It was sent without signing in.');
+            } catch (MailException $e) {
+                self::assertStringContainsString('password', $e->publicHint());
+            }
+            self::assertFalse($connected);
+        }
+    }
+
     public function testXoauth2SendsTheExactStringOverTlsAndNotAuthLogin(): void
     {
         $conn = new FakeSmtpConnection([

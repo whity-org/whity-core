@@ -18,6 +18,7 @@ use Whity\Core\Form\FormUploadSweeper;
  *
  * Usage:
  *   php public/index.php form-uploads:sweep [--ttl=86400] [--limit=500]
+ *   php public/index.php form-uploads:sweep --dry-run    counts all of them, deletes nothing
  *
  * Cron schedule (see docs/wiki/Cron-Operations.md):
  *   30 3 * * * php /var/www/whity/public/index.php form-uploads:sweep
@@ -46,7 +47,24 @@ final class FormUploadsSweepCommand
         $ttl = self::intOpt($argv, 'ttl', FormUploadSweeper::DEFAULT_TTL_SECONDS);
         $limit = self::intOpt($argv, 'limit', 500);
 
+        // Anything that isn't known stops here: a mistyped --dry-run must not delete.
+        foreach ($argv as $arg) {
+            if ($arg !== '--dry-run' && preg_match('/^--(ttl|limit)=/', $arg) !== 1) {
+                fwrite(STDERR, "Unknown option {$arg}. Nothing was deleted.\n");
+
+                return 1;
+            }
+        }
+
         try {
+            if (in_array('--dry-run', $argv, true)) {
+                $found = $this->sweeper->count($ttl);
+                echo ($found['complete'] ? '' : 'At least ') . "{$found['files']} unclaimed form uploads "
+                    . "({$found['bytes']} bytes, TTL {$ttl}s) would be deleted; {$found['held']} are kept for a draft. "
+                    . "Nothing was deleted\n";
+
+                return 0;
+            }
             $result = $this->sweeper->sweep($ttl, $limit);
         } catch (\Throwable $e) {
             // Named, not swallowed: a sweep that cannot reach the database is an

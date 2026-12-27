@@ -25,6 +25,10 @@ use Whity\Core\Queue\Jobs\AccountFreshStartEmailJob;
  * password, only what was added since that moment ends, and the second step they
  * already had stays: nobody gets past it with a password alone.
  *
+ * When the address they showed is one they added beside the typed one, the typed
+ * one stays: whoever holds it may still show it, and the account starts afresh
+ * once more, the added address included.
+ *
  * They get a notice in each workspace and one email that say it.
  *
  * Runs in the caller's transaction ({@see ProfileProvisioner::addressShown()}).
@@ -43,8 +47,9 @@ final class AccountFreshStart
      * @param string|null $since          when an administrator changed the sign-in of an
      *                                    address that had been shown before; null: everything ends
      * @param bool        $keepSecondStep the second step is still the one from before that moment
+     * @param bool        $besideTyped    the address was added by the person; the typed one stays as it is
      */
-    public function begin(int $profileId, int $keepEmailId, ?int $keepLink = null, ?string $since = null, bool $keepSecondStep = false): void
+    public function begin(int $profileId, int $keepEmailId, ?int $keepLink = null, ?string $since = null, bool $keepSecondStep = false, bool $besideTyped = false): void
     {
         if ((new AuthMethod($this->db))->of($profileId) === AuthMethod::SERVICE) {
             return;
@@ -83,8 +88,8 @@ final class AccountFreshStart
         ] as $sql => $moment) {
             $this->db->prepare($sql)->execute([$profileId, $moment]);
         }
-        $this->keepOnlyTheirAddresses($profileId, $keepEmailId, $from, $since !== null);
-        $this->tell($profileId, $since !== null);
+        $this->keepOnlyTheirAddresses($profileId, $keepEmailId, $from, $since !== null, $besideTyped);
+        $this->tell($profileId, $since !== null, $besideTyped ? $keepEmailId : null);
     }
 
     /** A moment from the database's clock, in UTC, whatever time zone the connection is in. */
@@ -106,7 +111,7 @@ final class AccountFreshStart
      * can sign in, so it goes. One the person had shown before that is theirs
      * still; any other that was there before stays, and is confirmed again.
      */
-    private function keepOnlyTheirAddresses(int $profileId, int $keep, string $from, bool $shownBefore): void
+    private function keepOnlyTheirAddresses(int $profileId, int $keep, string $from, bool $shownBefore, bool $besideTyped): void
     {
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         $this->db->prepare('DELETE FROM profile_emails WHERE profile_id = ? AND id <> ? AND vouched_by_tenant_id IS NULL AND created_at >= ?')->execute([$profileId, $keep, $from]);
@@ -120,7 +125,7 @@ final class AccountFreshStart
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         $this->db->prepare(
             'UPDATE profile_emails SET verified = FALSE, is_primary = FALSE, vouched_by_tenant_id = NULL, vouched_at = NULL, vouched_second_step = NULL
-              WHERE profile_id = ? AND id <> ? AND shown_by IS NULL'
+              WHERE profile_id = ? AND id <> ? AND shown_by IS NULL' . ($besideTyped ? ' AND vouched_by_tenant_id IS NULL' : '')
         )->execute([$profileId, $keep]);
         // Their main address stays the main one; without one, it is the address they have just shown.
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
@@ -136,9 +141,9 @@ final class AccountFreshStart
         )->execute([$profileId, $profileId]);
     }
 
-    private function tell(int $profileId, bool $sinceChange): void
+    private function tell(int $profileId, bool $sinceChange, ?int $addedEmailId): void
     {
-        [$subject, $body] = self::words(ReaderLanguage::of($this->db, $profileId) === 'ar', $sinceChange);
+        [$subject, $body] = self::words(ReaderLanguage::of($this->db, $profileId) === 'ar', $sinceChange, $addedEmailId !== null);
         // @tenant-guard-ignore: the person's OWN memberships across every workspace
         $stmt = $this->db->prepare("SELECT DISTINCT tenant_id FROM memberships WHERE profile_id = ? AND status = 'active' ORDER BY tenant_id");
         $stmt->execute([$profileId]);
@@ -151,12 +156,18 @@ final class AccountFreshStart
             'profile_id' => $profileId,
             'workspace_id' => $workspaces[0] ?? 0,
             'since_change' => $sinceChange,
+            'added_email_id' => $addedEmailId,
         ]);
     }
 
     /** @return array{string, string} the subject and the sentences, for the notice and the email */
-    public static function words(bool $arabic, bool $sinceChange): array
+    public static function words(bool $arabic, bool $sinceChange, bool $added = false): array
     {
+        if ($added) {
+            return $arabic
+                ? ['بدأ الدخول إلى حسابك من جديد', 'أكّدت بريدًا أضفته إلى حسابك. كان شخص آخر قد كتب البريد الأول للحساب ولم يؤكّده أحد بعد، فأوقفنا كلمة المرور السابقة وكل طرق الدخول السابقة. يمكنك اختيار كلمة مرور جديدة عبر البريد الذي أكّدته.']
+                : ['Your sign-in started afresh', 'You confirmed an email address that you added. Somebody else had typed the first address of your account and nobody has confirmed that one yet, so the old password and every earlier way of signing in have stopped working. You can choose a new password through the address you confirmed.'];
+        }
         if ($sinceChange) {
             return $arabic
                 ? ['بدأ الدخول إلى حسابك من جديد', 'أكّدت أن هذا البريد لك. كان أحد المسؤولين قد غيّر طريقة دخولك، فأوقفنا كلمة المرور السابقة وكل طريقة دخول أُضيفت إلى حسابك منذ ذلك الوقت. اختر كلمة مرور جديدة إن لم تكن قد اخترتها.']

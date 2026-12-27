@@ -215,6 +215,24 @@ body {
   text-align: end;
 }
 
+/* The credit (`credit`): the smallest words on the page, at the end of its foot
+ * and under everything else, clear of what most printers can't reach. */
+.flow-credit {
+  position: absolute;
+  bottom: 5.5mm;
+  inset-inline-start: var(--flow-margin-inline-start);
+  width: var(--flow-content-width);
+  text-align: end;
+  font-size: 6.5pt;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: #7a828c;
+}
+
+.flow-credit-low {
+  bottom: 3.5mm;
+}
+
 /* ---- Body content ------------------------------------------------------ */
 
 .flow-heading {

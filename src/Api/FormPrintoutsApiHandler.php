@@ -5,10 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use PDO;
-use Whity\Core\Document\Issuing\DocumentIssuing;
-use Whity\Core\Document\Render\DocumentRenderRejectedException;
 use Whity\Core\Document\Render\FlowDocumentRenderer;
-use Whity\Core\Document\Render\RenderServiceUnavailableException;
 use Whity\Core\Document\Theme\DocumentThemeTokens;
 use Whity\Core\Entitlement\MeterService;
 use Whity\Core\Form\Print\FormPrintoutService;
@@ -131,34 +128,7 @@ final class FormPrintoutsApiHandler
     /** @param array<string, mixed> $payload */
     private function pdf(int $tenantId, array $payload): Response
     {
-        if ($this->renderer === null || !$this->renderer->isEnabled($tenantId)) {
-            return Response::error('PDFs are turned off on this workspace', 503);
-        }
-        $metered = false;
-        if ($this->meters !== null) {
-            if (!$this->meters->consume($tenantId, DocumentIssuing::RENDER_METERS)->allowed) {
-                return Response::error('The document render limit has been reached', 429);
-            }
-            $metered = true;
-        }
-        try {
-            $pdf = $this->renderer->render($tenantId, $payload)->bytes;
-        } catch (DocumentRenderRejectedException $e) {
-            $this->refund($tenantId, $metered);
-
-            return Response::error($e->clientMessage, 422);
-        } catch (RenderServiceUnavailableException $e) {
-            $this->refund($tenantId, $metered);
-            error_log('[FormPrintoutsApiHandler] render failed: ' . $e->getMessage());
-
-            return Response::error($this->renderer->failureReason($tenantId), 503);
-        }
-
-        return new Response(200, $pdf, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="printout.pdf"',
-            'Cache-Control' => 'no-store',
-        ]);
+        return (new PdfResponse($this->renderer, $this->meters))->of($tenantId, $payload, 'printout.pdf');
     }
 
     /** WHIT-1712: asked only for an opinion on it, so what the office recorded is not for them. */
@@ -192,13 +162,6 @@ final class FormPrintoutsApiHandler
         }
 
         return null;
-    }
-
-    private function refund(int $tenantId, bool $metered): void
-    {
-        if ($metered && $this->meters !== null) {
-            $this->meters->refund($tenantId, DocumentIssuing::RENDER_METERS);
-        }
     }
 
     /** @return array<string, string> */

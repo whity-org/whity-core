@@ -63,6 +63,7 @@ final class WorkspaceExportJob implements JobInterface
                     $exports->alive($tenantId, $id);
                 }
             });
+            ExportPackage::clearLeftBehind($this->temporary);
             $package = new ExportPackage($this->temporary);
             if ($package->freeSpace() < $exporter->spaceNeeded($tenantId)) {
                 return $this->failed($exports, $tenantId, $id, WorkspaceExports::FAILURE_NO_SPACE);
@@ -74,6 +75,9 @@ final class WorkspaceExportJob implements JobInterface
 
             // The name can't be guessed, though the file is only ever served to an owner.
             $key = StorageKey::build($tenantId, 'exports', bin2hex(random_bytes(16)) . '.zip');
+            if (!$exports->storingAt($tenantId, $id, $key)) {
+                return ['given_up' => true];
+            }
             $this->store($storage, $key, $zip);
             if (!$exports->finish($tenantId, $id, $key, (int) filesize($zip), $result)) {
                 $storage->delete($key);

@@ -74,10 +74,10 @@ final class AuthHandlerAuditTrailMutationTest extends TestCase
     // =========================================================================
 
     /**
-     * The inactive-account login rejection must audit the exact email + reason
+     * The inactive-account login rejection must audit the person and the reason
      * AND still count toward the per-user brute-force throttle. Kills mutants
-     * that drop the audit() call entirely, drop the 'email' field from its
-     * metadata, or drop the loginThrottle->recordFailure() call.
+     * that drop the audit() call entirely, write the address (WHIT-2067), or
+     * drop the loginThrottle->recordFailure() call.
      */
     public function testInactiveAccountLoginFailureAuditsExactMetadataAndThrottlesFailure(): void
     {
@@ -92,7 +92,7 @@ final class AuthHandlerAuditTrailMutationTest extends TestCase
         $this->assertSame($profileId, (int) $row['actor_user_id']);
 
         $metadata = json_decode((string) $row['metadata'], true);
-        $this->assertSame('inactive-audit@example.com', $metadata['email'] ?? null);
+        $this->assertStringNotContainsString('inactive-audit', (string) $row['metadata'], 'the person is their id');
         $this->assertSame('profile_inactive', $metadata['reason'] ?? null);
 
         $this->assertSame(
@@ -102,10 +102,29 @@ final class AuthHandlerAuditTrailMutationTest extends TestCase
         );
     }
 
+    /** WHIT-2067: nobody's address is kept masked, and anything else typed there is not kept at all. */
+    public function testATypedAddressThatIsNobodysIsMasked(): void
+    {
+        foreach (['Lina.Haddad@example.com' => '…@example.com', 'my secret words' => null] as $typed => $kept) {
+            $this->assertSame(401, $this->login((string) $typed)->getStatusCode());
+            $row = $this->fetchLastAuditRow('auth.login.failure');
+            $this->assertNotNull($row);
+            $metadata = json_decode((string) $row['metadata'], true);
+            $this->assertSame('profile_not_found', $metadata['reason'] ?? null);
+            if ($kept === null) {
+                $this->assertNull($metadata['email'] ?? null);
+            } else {
+                $this->assertMatchesRegularExpression('/^l' . preg_quote($kept, '/') . '$/i', (string) $metadata['email']);
+            }
+            $this->assertStringNotContainsStringIgnoringCase('haddad', (string) $row['metadata']);
+            $this->assertStringNotContainsString('secret', (string) $row['metadata']);
+        }
+    }
+
     /**
-     * A wrong-password login rejection (active account) must audit the exact
-     * email + reason AND throttle the failure. Kills mutants that drop the
-     * audit() call, drop the 'email' field, or drop recordFailure().
+     * A wrong-password login rejection (active account) must audit the
+     * person and the reason AND throttle the failure. Kills mutants that drop the
+     * audit() call, write the address, or drop recordFailure().
      */
     public function testInvalidPasswordLoginFailureAuditsExactMetadataAndThrottlesFailure(): void
     {
@@ -120,7 +139,7 @@ final class AuthHandlerAuditTrailMutationTest extends TestCase
         $this->assertSame($profileId, (int) $row['actor_user_id']);
 
         $metadata = json_decode((string) $row['metadata'], true);
-        $this->assertSame('wrongpass-audit@example.com', $metadata['email'] ?? null);
+        $this->assertStringNotContainsString('wrongpass-audit', (string) $row['metadata'], 'the person is their id');
         $this->assertSame('invalid_password', $metadata['reason'] ?? null);
 
         $this->assertSame(

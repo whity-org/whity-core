@@ -171,7 +171,7 @@ final class MyAgentsApiHandler
             'actor_user_id' => $profileId,
             'target_type'   => 'agent_assignment',
             'target_id'     => $assignment['id'],
-            'metadata'      => ['agent' => $agent['slug'], 'credentials_revoked' => $revoked],
+            'metadata'      => ['agent' => $agent['slug'], 'revoked' => $revoked],
         ]);
 
         return Response::json(['data' => ['revokedCredentials' => $revoked]], 200);

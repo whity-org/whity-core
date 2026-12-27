@@ -843,8 +843,9 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         $this->seedMembership(200, 1, 2);
 
         $handler = $this->handler();
+        MockRequestFactory::setTestTenant(0);
         $response = $handler->update(
-            $this->authedRequest('PATCH', '/api/users/200', ['accountStatus' => 'inactive']),
+            $this->authedRequest('PATCH', '/api/users/200', ['accountStatus' => 'inactive'], 0),
             ['id' => '200']
         );
 
@@ -857,6 +858,48 @@ final class UsersApiHandlerRealEngineTest extends TestCase
 
         $data = json_decode($response->getBody(), true)['data'];
         $this->assertSame('inactive', $data['accountStatus']);
+    }
+
+    /** WHIT-2091: a workspace suspends people; the whole account is not its to switch off, only to switch on. */
+    public function testAWorkspaceCannotSwitchOffAWholeAccount(): void
+    {
+        $this->seedProfile(207, 'only-here@example.com');
+        $this->seedMembership(207, 1, 2);
+
+        $response = $this->handler()->update($this->authedRequest('PATCH', '/api/users/207', ['accountStatus' => 'inactive']), ['id' => '207']);
+
+        $this->assertSame(403, $response->getStatusCode(), $response->getBody());
+        $this->assertSame('whole_account', json_decode($response->getBody(), true)['details']['reason'] ?? null);
+        $this->assertSame('active', (string) $this->profileColumn(207, 'status'));
+    }
+
+    /** WHIT-2093: what whoever runs the installation switched off, only they switch on; who did it is kept. */
+    public function testAWorkspaceCannotSwitchOnWhatTheInstallationSwitchedOff(): void
+    {
+        $this->seedProfile(208, 'switched-off@example.com');
+        $this->seedMembership(208, 1, 2);
+        $handler = $this->handler();
+        $change = function (string $to, ?int $tenant) use ($handler): \Whity\Sdk\Http\Response {
+            MockRequestFactory::setTestTenant($tenant ?? 1);
+            $body = ['accountStatus' => $to];
+            $request = $tenant === null ? $this->authedRequest('PATCH', '/api/users/208', $body) : $this->authedRequest('PATCH', '/api/users/208', $body, $tenant);
+
+            return $handler->update($request, ['id' => '208']);
+        };
+
+        $this->assertSame(200, $change('inactive', 0)->getStatusCode());
+        $this->assertNotSame('', $this->profileColumn(208, 'switched_off_at'));
+        $this->assertSame('99', $this->profileColumn(208, 'switched_off_by'));
+
+        $refused = $change('active', null);
+        $this->assertSame(403, $refused->getStatusCode(), $refused->getBody());
+        $this->assertSame('switched_off_by_installation', json_decode($refused->getBody(), true)['details']['reason'] ?? null);
+        $this->assertSame('inactive', (string) $this->profileColumn(208, 'status'));
+        $shown = $handler->get($this->authedRequest('GET', '/api/users/208', []), ['id' => '208']);
+        $this->assertTrue(json_decode($shown->getBody(), true)['data']['switchedOffByInstallation'] ?? null);
+
+        $this->assertSame(200, $change('active', 0)->getStatusCode());
+        $this->assertSame(['', ''], [$this->profileColumn(208, 'switched_off_at'), $this->profileColumn(208, 'switched_off_by')]);
     }
 
     /**
@@ -875,8 +918,9 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         $sessions->start(204, 2, 'acc-204-b', 'ref-204-b', $future, 'ua', '127.0.0.1');
         $epochBefore = (int) $this->profileColumn(204, 'token_epoch');
 
+        MockRequestFactory::setTestTenant(0);
         $response = $this->handler()->update(
-            $this->authedRequest('PATCH', '/api/users/204', ['accountStatus' => 'inactive']),
+            $this->authedRequest('PATCH', '/api/users/204', ['accountStatus' => 'inactive'], 0),
             ['id' => '204']
         );
 
@@ -888,7 +932,7 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         ));
 
         $reactivate = $this->handler()->update(
-            $this->authedRequest('PATCH', '/api/users/204', ['accountStatus' => 'active']),
+            $this->authedRequest('PATCH', '/api/users/204', ['accountStatus' => 'active'], 0),
             ['id' => '204']
         );
         $this->assertSame(200, $reactivate->getStatusCode());

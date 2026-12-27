@@ -516,6 +516,23 @@ the rate limiter. The old fixed-canvas `POST /render`, which printed the
 removed document designer's canvas through that designer's own React bundle,
 was removed in editor M4c and now answers `404`.
 
+### Pictures of a PDF's pages
+
+`POST /render/images?dpi=203&trim=1` takes a finished PDF (`application/pdf`)
+and answers with pictures of its pages, for printing from the browser
+([Printers](Printers.md)). It is an extra, not a render mode: it is not part of
+the render contract, and an app from before it never calls it.
+
+- `dpi` is 72 to 300. `trim=1` cuts the empty end off each page, for a paper roll.
+- At most 50 pages, 8,000 dots on a side and 60 seconds. Otherwise `422` says why.
+- The answer is one `application/vnd.whity.pages` file: `WPG1`, the dpi and the
+  number of pages (two bytes each, big-endian), then for each page its length
+  (four bytes) and a PNG. `X-Render-Page-Count` and `X-Render-Width-Mm` (the
+  widest page) come with it.
+- `/health` lists `images` under `features`. The app looks there first. A service
+  without it goes on making PDFs, and printing from the browser says the print
+  service needs an update.
+
 ### Why the flowing mode paginates itself
 
 Chrome paginates flowing content perfectly well. What it will not do is say
@@ -770,7 +787,11 @@ are such runs.
 
 **Paper form blocks** (WHIT-1708), for a printout that follows an
 organisation's own form: `officeBox`, `paperRow` (a row of 1 to 12 cells),
-`paperTable` and `formNote` (`text`, `centred?`), with `theme.face` (`sans`, `serif`),
+`paperTable` and `formNote` (`text`, `centred?`). Contract 5 (WHIT-2158) adds two
+cells for a form drawn exactly as its original: `rich`, with a `look` (`head`,
+`label`, `text`, `answer`) and `paragraphs` of `{runs, bullet?}`, a run being words
+(`text`, `bold?`, `small?`, `answer?`) or a tick box (`chosen`); and `stack`, whose
+`rows` of cells stand beside the other cells of the row. They come with `theme.face` (`sans`, `serif`),
 `theme.answerStyle`, `theme.answerColor`, `theme.fillColor`, and bands with
 `layout: "official"`: names, logo and department in the header; marks, control
 lines, QR code, stamp and page number in the footer. `coverMargin` gives a cover

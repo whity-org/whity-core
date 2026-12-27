@@ -25,6 +25,7 @@ final class Actor
         public readonly ?string $agentPrincipalId,
         public readonly ?int $onBehalfOfProfileId,
         public readonly ?string $plugin = null,
+        public readonly ?string $pluginName = null,
     ) {
     }
 
@@ -51,6 +52,18 @@ final class Actor
     public static function plugin(int $profileId, string $plugin): self
     {
         return new self(self::PLUGIN, $profileId, null, null, $plugin);
+    }
+
+    /**
+     * What core did because a plugin asked for it on a person's behalf (SDK
+     * 1.285), such as reading a document that person may see. The person is
+     * "for whom" and never the one who did it, so there is no profile here.
+     *
+     * @param string $name what people call the plugin
+     */
+    public static function pluginFor(string $plugin, string $name, int $onBehalfOfProfileId): self
+    {
+        return new self(self::PLUGIN, null, null, $onBehalfOfProfileId, $plugin, $name);
     }
 
     /** Jobs, automations and the CLI: no person and no agent. */

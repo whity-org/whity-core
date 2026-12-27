@@ -30,6 +30,9 @@ final class TaskaatConnectionRealEngineTest extends TestCase
 
     private TenantSettingsRepository $settings;
     private EncryptedSecretStore $secrets;
+    private int $waited = 0;
+    /** What another request does while this one waits. */
+    private ?\Closure $meanwhile = null;
     private int $now = 2_000_000_000;
 
     /** @var list<array{string, string, array<mixed>}> */
@@ -98,6 +101,12 @@ final class TaskaatConnectionRealEngineTest extends TestCase
                 return ['client_id' => 'taskaat_client_1'];
             },
             fn (): int => $this->now,
+            function (int $microseconds): void {
+                $this->waited += $microseconds;
+                if ($this->meanwhile !== null) {
+                    ($this->meanwhile)();
+                }
+            },
         );
     }
 
@@ -247,6 +256,43 @@ final class TaskaatConnectionRealEngineTest extends TestCase
         $this->tokenReplies[] = ['access_token' => 'at_3', 'refresh_token' => 'rt_3', 'expires_in' => 30 * 86400];
         self::assertSame('at_3', $connection->accessToken(self::TENANT));
         self::assertSame('rt_2', $this->lastCall()[2]['refresh_token']);
+    }
+
+    /** Two requests renew the token at once: Taskaat refuses the second, which waits for what the first one got. */
+    public function testARequestThatLosesTheRaceForANewTokenUsesTheOtherOnes(): void
+    {
+        $connection = $this->connection();
+        $this->connect($connection);
+        $this->now += 31 * 86400;
+
+        // The other request was answered first, and keeps its pair a moment after this one was refused.
+        $this->tokenReplies[] = ['error' => 'invalid_grant'];
+        $this->meanwhile = function (): void {
+            if ($this->waited < 300_000) {
+                return;
+            }
+            $this->settings->set(self::TENANT, 'taskaat.refresh_token', $this->secrets->encrypt('rt_2'));
+            $this->settings->set(self::TENANT, 'taskaat.access_token', $this->secrets->encrypt((string) json_encode([
+                'token' => 'at_2', 'expires_at' => $this->now + 30 * 86400,
+            ])));
+        };
+
+        self::assertSame('at_2', $connection->accessToken(self::TENANT));
+        self::assertFalse($connection->status(self::TENANT)['needs_reconnect']);
+        self::assertSame(300_000, $this->waited);
+    }
+
+    public function testDisconnectingWhileATokenIsRenewedLeavesNothingBehind(): void
+    {
+        $connection = $this->connection();
+        $this->connect($connection);
+        $this->now += 31 * 86400;
+
+        $this->tokenReplies[] = ['error' => 'invalid_grant'];
+        $this->meanwhile = fn () => $connection->disconnect(self::TENANT);
+
+        self::assertNull($connection->accessToken(self::TENANT));
+        self::assertFalse($connection->status(self::TENANT)['connected']);
     }
 
     public function testARevokedRefreshTokenAsksAPersonToConnectAgain(): void

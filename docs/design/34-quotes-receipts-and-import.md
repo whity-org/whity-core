@@ -53,11 +53,11 @@ draft ─► waiting_approval ─► ready ─► sent ─► accepted ─► co
 2. **Approval** when the workspace has a route for quotes: the route subject `sales.quote`, with conditions like "total above $500" or "any discount above 10%" (FL.1). With no route, a person with `quotes:write` marks it ready.
 3. **Send.** The quote takes its number on first send, its printed copy is issued through the issuing service (never changed afterwards, FP rules), and the quote email (TR.2) goes to the customer with a link to the quote's public page. "Copy link" and "Print" work without email.
 4. **Accept or decline online** (section 16: "The quote's QR opens it online to accept"). The public page needs no sign-in, wears the workspace's brand (SU.1, SU.10), shows the printed quote, and offers **Accept** (the customer types their name) and **Decline** (an optional reason). A person can also record "Accepted by phone" with the name. Past `valid_until` the page says the quote has expired and how to ask for a new one; it never says "error".
-5. **Revise.** Changing a sent quote makes a new revision with the same number; the earlier revision stays as it was, marked "replaced", and its link opens the newest revision with a note.
+5. **Revise.** Changing a sent quote makes a new revision with the same number; the earlier revision stays as it was, marked "replaced", and its link opens the newest revision with a note, as long as that one is for the same customer.
 6. **Expire.** A daily job marks sent quotes past their date as `expired` and fires `sales.quote.expired`. An expired quote can be revised (a new date) or copied.
 7. **Turn into** a sales order or an invoice (3.3).
 
-The public link is a random token; only its hash is stored, so the link is shown once, when the quote is sent (and printed in its QR). **Make a new link** gives a fresh one and stops the old one working. The link opens one quote revision, read-only apart from Accept and Decline, and is rate-limited like the other public pages.
+The public link is a random token; only its hash is stored, so the link is shown once, when the quote is sent (and printed in its QR). **Make a new link** gives a fresh one and stops the old one working, with the links of earlier revisions; withdrawing a sent quote stops them all. The link opens one quote revision, read-only apart from Accept and Decline, and is rate-limited like the other public pages.
 
 ### 3.3 Turning a quote into an order or an invoice: the hook
 
@@ -151,7 +151,7 @@ The four "Money" emails of EM.1 (`invoice`, `quote`, `payment-reminder`, `receip
 
 ### 6.1 One engine
 
-Core's contact import (WHIT-953) becomes the engine for every kind. Its four steps stay exactly as built and as `TplImport` draws them: **upload** (CSV or Excel; the header row is found), **match columns** (by name in English or Arabic and by content; tidied values are listed), **check** (create, update by a match key, or skip with a reason; skipped rows download as CSV; nothing changes), **import** (the plan is worked out again against the data as it is now and applied in one transaction, each change recorded with the values before), and **undo** for 24 hours.
+Core's contact import (WHIT-953) becomes the engine for every kind. Its four steps stay exactly as built and as `TplImport` draws them: **upload** (CSV or Excel; the header row is found), **match columns** (by name in English or Arabic and by content; tidied values are listed), **check** (create, update by a match key, or skip with a reason; skipped rows download as CSV; nothing changes), **import** (the plan is worked out again against the data as it is now and applied in one transaction, each change recorded with the values before and after), and **undo** for 24 hours. Undo never takes away later work: a value goes back only where the record still holds what the import wrote, a contact the import made is archived instead of removed once anything was added to it, and the answer counts and names what stayed (`summary.kept`). When a later import meets a contact an undo archived (same number in the tool it came from, email, tax number or phone), the check offers to bring it back, which is the default; one that somebody archived is only named (`summary.archived`).
 
 What changes is that the import knows its **kind**:
 
@@ -166,7 +166,7 @@ The migration creates the new tables, copies the rows of the old ones (idempoten
 
 | Kind | Match key | What import does | Undo | Ships with |
 | --- | --- | --- | --- | --- |
-| `contacts` (customers and suppliers) | tax number, mobile, email, name | Creates or updates contacts, tags, custom fields | Removes made ones, restores changed ones | Built (WHIT-953); moves onto the engine |
+| `contacts` (customers and suppliers) | tax number, mobile, email, name | Creates or updates contacts, tags, custom fields | Removes made ones (archives those something was added to), restores changed ones | Built (WHIT-953); moves onto the engine |
 | `inventory.items` | SKU, then barcode | Items with their variants (one row per variant, the option columns name the axes), base unit, sale and purchase price, category, barcode, tax category, reorder level; Arabic name column | Archives made items, restores changed ones | L2 import PR |
 | `inventory.opening_stock` | SKU (+ lot) | One `opening` operation: `opening → place` moves at the given unit cost, lots and expiry when the item tracks them | Reverses the moves if none of that stock has moved since | L2 import PR |
 | `inventory.supplier_prices` | supplier + SKU | Supplier items and prices (`inv_supplier_items`) | Restores | L2 import PR, or inventory P3 if it lands first |

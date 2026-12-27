@@ -712,7 +712,7 @@ final class AccountingApiSchemas
         return [
             self::route('GET', '/api/accounting/overview', 'accounting:read', [
                 'summary' => 'Money at a glance',
-                'description' => 'What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month\'s profit, and money in and out over the last six months. Minor units of the base currency.',
+                'description' => 'What is in cash and the bank, cheques to collect, what customers owe (and how much is late), what is owed to suppliers, the sales tax on the books, this month\'s profit beside the whole month before, and money in and out over the last six months. With `invoices:read` also the customers to ask first, and with `bills:read` the bills to pay next. Minor units of the base currency.',
                 'tags' => $tags,
                 'responses' => [200 => self::json('The overview', self::data(SchemaBuilder::ref('AccountingOverview')))] + self::auth(),
             ]),
@@ -852,6 +852,32 @@ final class AccountingApiSchemas
             'net_minor' => self::int(),
             'closing_minor' => self::int(),
         ], ['month', 'from', 'to', 'in_minor', 'out_minor', 'net_minor']);
+        $profit = self::object([
+            'from' => self::str(),
+            'to' => self::str(),
+            'income_minor' => self::int(),
+            'cost_of_sales_minor' => self::int(),
+            'gross_profit_minor' => self::int(),
+            'running_costs_minor' => self::int(),
+            'net_profit_minor' => self::int(),
+        ], ['from', 'to', 'income_minor', 'net_profit_minor']);
+        $owed = self::object([
+            'total_minor' => self::int(),
+            'late_minor' => self::int(),
+            'late_count' => self::int(),
+            'not_due_minor' => self::int(),
+            'credit_minor' => self::int() + ['description' => 'Paid or credited ahead and settling nothing yet; the total is what is late and not due, less this.'],
+        ], ['total_minor', 'late_minor', 'late_count', 'not_due_minor', 'credit_minor']);
+        $dueFirst = ['type' => 'array', 'items' => self::object([
+            'id' => self::int(),
+            'number' => self::str(true),
+            'contact_id' => self::int(),
+            'contact_name' => self::str(),
+            'due_date' => self::str(true),
+            'due_in_days' => self::int(true) + ['description' => 'Days until it is due; below zero when it is late.'],
+            'owed_minor' => self::int(),
+            'currency' => self::str(),
+        ], ['id', 'number', 'contact_id', 'contact_name', 'due_date', 'due_in_days', 'owed_minor', 'currency'])];
 
         return [
             'AccountingProfitAndLoss' => self::object([
@@ -907,20 +933,15 @@ final class AccountingApiSchemas
                     'cheques_to_collect_minor' => self::int(),
                     'at_providers_minor' => self::int(),
                 ], ['cash_minor', 'bank_minor', 'cheques_to_collect_minor', 'at_providers_minor']),
-                'to_collect' => self::object(['total_minor' => self::int(), 'late_minor' => self::int(), 'late_count' => self::int()], ['total_minor', 'late_minor', 'late_count']),
-                'to_pay' => self::object(['total_minor' => self::int(), 'late_minor' => self::int(), 'late_count' => self::int()], ['total_minor', 'late_minor', 'late_count']),
+                'to_collect' => $owed,
+                'to_pay' => $owed,
                 'sales_tax' => self::object(['due_minor' => self::int()], ['due_minor']),
-                'this_month' => self::object([
-                    'from' => self::str(),
-                    'to' => self::str(),
-                    'income_minor' => self::int(),
-                    'cost_of_sales_minor' => self::int(),
-                    'gross_profit_minor' => self::int(),
-                    'running_costs_minor' => self::int(),
-                    'net_profit_minor' => self::int(),
-                ], ['from', 'to', 'income_minor', 'net_profit_minor']),
+                'this_month' => $profit,
+                'last_month' => ['nullable' => true, 'description' => 'The whole month before this one, or null when nothing was posted in it.'] + $profit,
                 'cash_flow' => ['type' => 'array', 'items' => $month],
-            ], ['as_of', 'currency', 'money', 'to_collect', 'to_pay', 'sales_tax', 'this_month', 'cash_flow']),
+                'ask_first' => ['nullable' => true, 'description' => 'Up to three open invoices: the oldest late first, then due soonest. Null without `invoices:read`.'] + $dueFirst,
+                'pay_next' => ['nullable' => true, 'description' => 'Up to three open bills, in the same order. Null without `bills:read`.'] + $dueFirst,
+            ], ['as_of', 'currency', 'money', 'to_collect', 'to_pay', 'sales_tax', 'this_month', 'last_month', 'cash_flow', 'ask_first', 'pay_next']),
             'AccountingMonthChecklist' => self::object([
                 'period' => SchemaBuilder::ref('AccountingPeriod'),
                 'items' => ['type' => 'array', 'items' => $item],

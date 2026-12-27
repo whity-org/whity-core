@@ -68,7 +68,7 @@ const json = (body: unknown, status = 200) =>
 /** The server's merged answer: urgent first and then newest, as the Inbox gets it. */
 function serve(rows: unknown[], counts = { inbox: 0, proposals: 0, total: rows.length }, unavailable: string[] = []) {
   mockApiClient.mockImplementation((url: string) => {
-    if (url === '/api/v1/me/waiting?order=newest&limit=6') return json({ data: rows, counts, unavailable });
+    if (url === '/api/v1/me/waiting?order=chosen&limit=6') return json({ data: rows, counts, unavailable });
     return json({ data: {} });
   });
 }
@@ -110,6 +110,18 @@ describe('WaitingForYou', () => {
     expect(order[0]).toContain('Urgent');
     expect(order[1]).not.toContain('Urgent');
     expect(screen.getByText(/Urgent first, then newest/)).toBeInTheDocument();
+  });
+
+  it('says it is oldest first, and counts a form from the day it was sent', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-26T09:00:00Z'), doNotFake: ['setTimeout', 'setInterval', 'queueMicrotask', 'nextTick'] });
+    const form = item('3', '2026-12-25 09:00:00');
+    mockApiClient.mockImplementation(() =>
+      json({ data: [{ key: 'document_routing:3', kind: 'inbox', at: '2026-12-25 09:00:00', item: { ...form, meta: { ...form.meta, subject_type: 'form_submission', sent_at: '2026-12-16 09:00:00' } } }], counts: { inbox: 1, proposals: 0, total: 1 }, order: 'oldest', unavailable: [] })
+    );
+    render(<WaitingForYou />);
+    expect(await screen.findByText(/Urgent first, then oldest/)).toBeInTheDocument();
+    expect(screen.getByText(/10 days ago/)).toBeInTheDocument();
+    jest.useRealTimers();
   });
 
   it('shows the merged rows in the order the server gives', async () => {

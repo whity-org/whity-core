@@ -75,6 +75,8 @@ final class McpExposureTest extends TestCase
             'POST /api/payments/intents/{id:\d+}/refunds/{refund:\d+}/settle',
             'PATCH /api/payments/gateways/{gateway}',
             'POST /api/webhooks/payments/{gateway}',
+            // WHIT-2060: a channel's credentials are a person's to type.
+            'PUT /api/notification-settings/{channel}/credentials',
             // A calendar feed address is a credential of its own.
             'POST /api/calendar/staff/{profileId:\d+}/feed',
             'DELETE /api/calendar/staff/{profileId:\d+}/feed',
@@ -108,15 +110,24 @@ final class McpExposureTest extends TestCase
             'POST /api/platform/membership/payment',
             'POST /api/platform/membership/payment/refresh',
             'GET /api/public/platforms/{handle}',
+            // WHIT-2071: they know only the browser's sign-in, and hold more than an app may see.
+            'GET /api/me',
+            'GET /api/me/notifications',
+            'GET /api/me/notifications/unread-count',
+            'POST /api/me/notifications/read-all',
+            'POST /api/me/notifications/{id:\d+}/read',
+            'GET /api/me/notification-preferences',
+            'PUT /api/me/notification-preferences',
+            'GET /api/me/notification-summary',
+            'GET /api/me/inbox',
+            'GET /api/me/inbox/sources',
         ] as $hidden) {
             self::assertArrayHasKey($hidden, $exposed, "route moved: {$hidden}");
             self::assertFalse($exposed[$hidden], "should not be offered to agents: {$hidden}");
         }
 
         foreach ([
-            'GET /api/me',
-            'GET /api/me/notifications',
-            'GET /api/me/inbox',
+            'GET /api/me/capabilities',
             'GET /api/platform/vendors',
             'POST /api/platform/vendors/{id:\d+}/approve',
             'GET /api/platform/membership',
@@ -129,6 +140,38 @@ final class McpExposureTest extends TestCase
         ] as $shown) {
             self::assertTrue($exposed[$shown] ?? false, "should be offered to agents: {$shown}");
         }
+    }
+
+    /**
+     * WHIT-2071: a call through MCP carries no cookie and no session token, only the
+     * caller on `$request->user`. A route offered without a gate whose handler never
+     * looks there refuses every app, every time, as `get_api_me_inbox` did.
+     */
+    public function testARouteOfferedWithoutAGateCanKnowAnMcpCaller(): void
+    {
+        $root    = dirname(__DIR__, 3);
+        $index   = (string) file_get_contents($root . '/public/index.php');
+        $checked = 0;
+        foreach (CoreApiSchemas::routes() as $route) {
+            if (($route['schema']['mcp'] ?? null) !== true || $route['requiredPermission'] !== null || $route['requiredRole'] !== null) {
+                continue;
+            }
+            $key  = $route['method'] . ' ' . $route['path'];
+            $call = "/register\\('" . $route['method'] . "',\\s*'" . preg_quote($route['path'], '/') . "',\\s*\\[\\$(\\w+),/";
+            self::assertSame(1, preg_match($call, $index, $handler), "no registration found for {$key}");
+            self::assertSame(1, preg_match('/\\$' . $handler[1] . '\\s*=\\s*new\\s+\\\\?([\\w\\\\]+)\\(/', $index, $class), "no handler class found for {$key}");
+            $name = str_contains($class[1], '\\') ? $class[1] : $this->importedAs($index, $class[1]);
+            self::assertTrue(class_exists($name), "{$name} for {$key}");
+            $source = (string) file_get_contents((string) (new \ReflectionClass($name))->getFileName());
+            self::assertStringContainsString('->user', $source, "{$key} is offered to AI apps, but its handler never reads the caller an MCP call carries");
+            $checked++;
+        }
+        self::assertGreaterThan(15, $checked);
+    }
+
+    private function importedAs(string $source, string $short): string
+    {
+        return preg_match('/^use ([\\w\\\\]+\\\\' . $short . ');/m', $source, $use) === 1 ? $use[1] : $short;
     }
 
     /** Q4: which version an agent reads is decided in document_read, so the editor's own read is a person's. */

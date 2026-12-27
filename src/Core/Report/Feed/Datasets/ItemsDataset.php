@@ -6,6 +6,8 @@ namespace Whity\Core\Report\Feed\Datasets;
 
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Report\Feed\FeedColumn;
+use Whity\Core\Report\Feed\FeedPage;
+use Whity\Core\Report\Feed\FeedQuery;
 use Whity\Core\Report\Feed\SqlFeedDataset;
 
 /**
@@ -14,7 +16,8 @@ use Whity\Core\Report\Feed\SqlFeedDataset;
  * 43 §4.2). An item with no options has one variant. `product_id` groups the
  * variants of one item.
  *
- * Gated on `inventory:read`. Prices are the variant's own, or its item's.
+ * Gated on `inventory:read`; `purchase_price` is empty for a reader without
+ * `purchases:read`. Prices are the variant's own, or its item's.
  * Archived ones stay, marked.
  */
 final class ItemsDataset extends SqlFeedDataset
@@ -60,6 +63,19 @@ final class ItemsDataset extends SqlFeedDataset
             FeedColumn::changed(self::CHANGED),
             FeedColumn::deleted(),
         ];
+    }
+
+    public function page(int $tenantId, int $callerId, callable $hasPermission, callable $reachesOu, FeedQuery $query): FeedPage
+    {
+        $page = parent::page($tenantId, $callerId, $hasPermission, $reachesOu, $query);
+        if ($hasPermission(CorePermissions::PURCHASES_READ)) {
+            return $page;
+        }
+
+        return new FeedPage(array_map(
+            static fn (array $row): array => array_key_exists('purchase_price', $row) ? array_replace($row, ['purchase_price' => null]) : $row,
+            $page->rows
+        ), $page->next);
     }
 
     protected function baseQuery(): string

@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\EditorTemplateFixture;
 use Tests\Support\FakeRenderServiceClient;
+use Tests\Support\RefusedStatement;
 use Tests\Support\SchemaFromMigrations;
 use Tests\Unit\Core\Mail\CapturingMailer;
 use Whity\Api\AccountingInvoicePapersApiHandler;
@@ -376,6 +377,40 @@ final class InvoicePapersRealEngineTest extends TestCase
         self::assertTrue($sends[0]['by_agent']);
         self::assertSame($sent['document_id'], $sends[0]['document_id']);
         self::assertSame([], $this->sending->sends(2, $this->invoiceId), 'another workspace sees none');
+    }
+
+    /** WHIT-2032: a second try must not send a second email, so the send is written down first. */
+    public function testNoEmailGoesOutThatCannotBeWrittenDown(): void
+    {
+        RefusedStatement::on($this->pdo, 'INSERT INTO acc_invoice_sends');
+        try {
+            $this->sending->send(self::actor(1), $this->invoiceId, 'orders@example.com', 'en');
+            self::fail('The send was not written down.');
+        } catch (\PDOException) {
+        }
+
+        self::assertSame([], $this->mailer->sent);
+    }
+
+    public function testAnEmailThatDidNotGoOutIsNotInTheList(): void
+    {
+        $down = new class () implements \Whity\Core\Mail\Mailer {
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                throw new \RuntimeException('The mail server is away.');
+            }
+        };
+        $sender = new BrandedEmailSender($down, new EmailLayout(), $this->settings);
+        $sender->useGate(new EmailGate($this->settings, $this->pdo));
+        $sending = new InvoiceSending($this->pdo, null, new TradingEmails($sender, $this->settings), static fn (): string => '');
+        try {
+            $sending->send(self::actor(1), $this->invoiceId, 'orders@example.com', 'en');
+            self::fail('The email went out.');
+        } catch (AccountingRejectedException $e) {
+            self::assertSame(503, $e->status);
+        }
+
+        self::assertSame([], $sending->sends(1, $this->invoiceId));
     }
 
     public function testSendingIsRefusedForADraftACreditNoteABadAddressAndAnotherWorkspace(): void

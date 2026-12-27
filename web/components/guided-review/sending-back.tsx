@@ -12,12 +12,13 @@ import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import type { RouteOpinionsState } from '@/components/documents/route-opinions';
 import { useChangedSince } from '@/components/documents/route-where';
-import { EasyButton, EasyButtons, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
+import { EasyButton, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { saidBy } from './asking';
-import { readingSections, type GuidedForm, type GuidedRoute } from './model';
-import { EmailCard, Fact, Quoted } from './parts';
+import { FIELD_PART, readingSections, type GuidedForm, type GuidedRoute } from './model';
+import { Buttons, EmailCard, Fact, Quoted } from './parts';
+import { SettledSummary, type Settled } from './settled';
 
 type Letter = components['schemas']['GuidedReviewSendBackResponse']['data'];
 
@@ -41,14 +42,15 @@ export function useLetter(form: GuidedForm, content: ContentLanguage, notes: Rec
       .flatMap((opinion) => (opinion.parts ?? []).filter((part) => part.decision === 'kept' || part.decision === 'edited').map((part) => ({ part, key: `opinion.${opinion.id}.${part.part}` })));
     const from = (part: string | null) => kept.filter((one) => (one.part.part || null) === part).map(({ part: one, key }) => ({ key, about: localizedText(one.title, content.lang, 'en', ''), text: one.text ?? '' }));
     const sections = readingSections(form);
-    const keys = new Set(sections.map((section) => section.key));
+    const keys = new Set([...sections.map((section) => section.key), ...sections.flatMap((section) => section.fields.map((field) => `${FIELD_PART}${field.field_key}`))]);
     const parts: LetterPart[] = [
       ...sections.flatMap((section) => [
-        ...section.fields.flatMap((field) => {
-          const text = notes?.[field.field_key]?.trim() ?? '';
-          return text === '' ? [] : [{ key: `note.${field.field_key}`, about: localizedText(field.label, content.lang, 'en', field.field_key), text }];
-        }),
         ...(section.key === null ? [] : from(section.key)),
+        ...section.fields.flatMap((field) => {
+          const about = localizedText(field.label, content.lang, 'en', field.field_key);
+          const text = notes?.[field.field_key]?.trim() ?? '';
+          return [...from(`${FIELD_PART}${field.field_key}`).map((part) => ({ ...part, about })), ...(text === '' ? [] : [{ key: `note.${field.field_key}`, about, text }])];
+        }),
       ]),
       // A section that is no longer asked, then the application as a whole.
       ...kept.filter(({ part }) => part.part && !keys.has(part.part)).map(({ part, key }) => ({ key, about: localizedText(part.title, content.lang, 'en', ''), text: part.text ?? '' })),
@@ -62,7 +64,8 @@ export function useLetter(form: GuidedForm, content: ContentLanguage, notes: Rec
 export function letterText(parts: LetterPart[], other: string): string {
   return [...parts, { about: '', text: other }]
     .filter((part) => part.text.trim() !== '')
-    .map((part) => [part.about, part.text.trim()].filter(Boolean).join('\n'))
+    // Two about one question stand under its name once.
+    .map((part, i, all) => [i > 0 && all[i - 1].about === part.about ? '' : part.about, part.text.trim()].filter(Boolean).join('\n'))
     .join('\n\n');
 }
 
@@ -72,23 +75,32 @@ interface Props {
   text: string;
   other: string;
   undecided: number;
+  who: string;
+  settled: Settled | null;
+  content: ContentLanguage;
   onWrite: (key: string, text: string) => void;
 }
 
-export function SendBack({ page, parts, text, other, undecided, onWrite }: Props) {
+export function SendBack({ page, parts, text, other, undecided, who, settled, content, onWrite }: Props) {
   const t = useTranslation('documents');
   const router = useRouter();
   const [tried, setTried] = useState(false);
   const empty = text.trim() === '';
   const long = text.length > MAX_NOTE;
   return (
-    <EasyPage wide title={t('easyReview.back.title', 'What should the applicant change?')}>
-      <p>{parts.length > 0 ? t('easyReview.back.line', 'These are your notes and the ones you kept. You can change the words here. Empty a box to leave it out.') : t('easyReview.back.say', 'Say it in a few words.')}</p>
+    <EasyPage wide title={t('easyReview.back.title', 'Send it back to {who}', { who })}>
+      <SettledSummary settled={settled} content={content} />
       {undecided > 0 && (
         <div className="grid">
-          <EasyNote icon="comment">{t('easyReview.back.undecided', 'Some of the reviewers’ notes are not here: you have not chosen yet what to do with them.')}</EasyNote>
+          <EasyNote icon="comment">{t('easyReview.back.undecided', 'Some of the reviewers’ notes are not here. You have not decided about them yet.')}</EasyNote>
           <EasyLink href={page('opinions')} label={t('easyReview.undecided.read', 'Read them')} />
         </div>
+      )}
+      {parts.length > 0 && (
+        <section className="grid gap-1">
+          <h2 className="text-lg font-semibold">{t('easyReview.back.reads', 'What {who} will read', { who })}</h2>
+          <p>{t('easyReview.back.line', 'You can change the words here. Empty a box to leave it out.')}</p>
+        </section>
       )}
       {parts.map((part) => (
         <EasyText key={part.key} label={part.about || t('easyReview.asWhole', 'The application as a whole')} value={part.text} onChange={(words) => onWrite(part.key, words)} maxLength={MAX_NOTE} />
@@ -100,12 +112,13 @@ export function SendBack({ page, parts, text, other, undecided, onWrite }: Props
         onChange={(words) => onWrite(ANYTHING_ELSE, words)}
         maxLength={MAX_NOTE}
       />
+      <p>{t('easyReview.back.names', '{who} does not see who wrote a note.', { who })}</p>
       {tried && empty && <EasyProblem>{t('easyReview.back.missing', 'Say what to change in a few words.')}</EasyProblem>}
       {long && <EasyProblem>{t('easyReview.back.long', 'This is too long for one letter. Shorten it by {n} characters.', { n: text.length - MAX_NOTE })}</EasyProblem>}
-      <EasyButtons>
+      <Buttons>
         <EasyButton main label={t('easyReview.final.check', 'Check before sending')} onClick={() => (empty || long ? setTried(true) : router.push(page('backcheck')))} />
         <EasyButton icon="chevron-left" label={t('easyReview.toChoices', 'Back to the choices')} href={page('choose')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }
@@ -182,10 +195,10 @@ export function SendBackCheck({ route, page, version, who, text, onSent, onRefus
         <Fact icon="alert">{t('easyReview.backcheck.once', 'This can’t be taken back: the applicant is told at once.')}</Fact>
       </ul>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      <EasyButtons>
+      <Buttons>
         <EasyButton main icon="undo" label={t('easyReview.backcheck.send', 'Send back to {who}', { who })} loading={busy} disabled={busy} onClick={() => void send()} />
         <EasyButton icon="chevron-left" label={t('easyReview.opcheck.change', 'Change the words')} href={page('back')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }

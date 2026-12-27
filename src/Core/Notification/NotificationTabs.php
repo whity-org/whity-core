@@ -24,7 +24,7 @@ final class NotificationTabs
     public const MENTION_TYPES = ['chat.mention', 'document.comment.mention'];
 
     /** Notices whose item is already in Waiting for me. */
-    public const WAITING_TYPES = ['document.routing.awaiting', 'document.routing.return_asked', 'document.opinion.requested', 'document.opinion.reminder', 'agent.needs_approval'];
+    public const WAITING_TYPES = ['document.routing.awaiting', 'document.routing.reminder', 'document.routing.late', 'document.routing.return_asked', 'document.opinion.requested', 'document.opinion.reminder', 'agent.needs_approval'];
 
     /**
      * The kinds a tab shows: `[only, except]`, each null when it doesn't apply.

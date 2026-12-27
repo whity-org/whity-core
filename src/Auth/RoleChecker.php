@@ -307,6 +307,17 @@ class RoleChecker
     }
 
     /**
+     * Whether one of these roles is in effect for a person in a workspace, by
+     * the same reading as {@see self::getEffectiveRolesForProfile()} (WHIT-2155).
+     *
+     * @param list<int> $roleIds
+     */
+    public function holdsAnyRole(int $profileId, int $tenantId, array $roleIds): bool
+    {
+        return $roleIds !== [] && array_intersect($roleIds, $this->getEffectiveRoleIdsForProfile($profileId, $tenantId)) !== [];
+    }
+
+    /**
      * Resolve a profile's full EFFECTIVE permission set within a tenant,
      * using the `memberships` table as the authority for role resolution.
      *
@@ -458,6 +469,26 @@ class RoleChecker
                   LIMIT 1",
                 [':profileId' => $profileId, ':tenantId' => $tenantId]
             );
+        } catch (\Throwable) {
+            return false;
+        }
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    /**
+     * Active staff here with an account that is switched on. Switching an
+     * account off leaves its memberships alone, so work done in somebody's name
+     * while they are not signed in (a job, a sync) asks this and not only
+     * {@see self::isActiveStaff()}.
+     */
+    public function isWorkingHere(int $profileId, int $tenantId): bool
+    {
+        if (!$this->isActiveStaff($profileId, $tenantId)) {
+            return false;
+        }
+        try {
+            $statement = $this->db->query("SELECT 1 FROM profiles WHERE id = :profileId AND status = 'active'", [':profileId' => $profileId]);
         } catch (\Throwable) {
             return false;
         }

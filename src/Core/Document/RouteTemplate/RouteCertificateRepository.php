@@ -16,6 +16,10 @@ use Whity\Core\Form\FormSubmissionRouteSubject;
  */
 final class RouteCertificateRepository
 {
+    /** Why it isn't printed or signed yet. `other` comes with their own words. */
+    public const REASONS = ['printing', 'away', self::OTHER];
+    public const OTHER = 'other';
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -75,10 +79,63 @@ final class RouteCertificateRepository
     public function tell(int $tenantId, int $routeId, int $profileId, string $place): bool
     {
         $stmt = $this->db->prepare(
-            'UPDATE route_certificates SET told_at = NOW(), told_by = :told_by, place = :place
+            'UPDATE route_certificates SET told_at = NOW(), told_by = :told_by, place = :place,
+                    -- Saying it is ready says it is signed.
+                    paper_by = CASE WHEN signed_at IS NULL THEN CAST(:told_by_too AS INTEGER) ELSE paper_by END,
+                    paper_at = CASE WHEN signed_at IS NULL THEN NOW() ELSE paper_at END,
+                    printed_at = COALESCE(printed_at, NOW()), signed_at = COALESCE(signed_at, NOW()), paper_reason = NULL, paper_note = NULL
               WHERE tenant_id = :tenant_id AND route_id = :route_id AND told_at IS NULL'
         );
-        $stmt->execute([':told_by' => $profileId, ':place' => $place, ':tenant_id' => $tenantId, ':route_id' => $routeId]);
+        $stmt->execute([':told_by' => $profileId, ':told_by_too' => $profileId, ':place' => $place, ':tenant_id' => $tenantId, ':route_id' => $routeId]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * Where the paper stands: `at` is null until somebody answered.
+     *
+     * @return array{printed: bool, signed: bool, reason: string|null, note: string|null, at: string|null, by: int|null}|null null when the route has none
+     */
+    public function paper(int $tenantId, int $routeId): ?array
+    {
+        $stmt = $this->db->prepare('SELECT printed_at, signed_at, paper_reason, paper_note, paper_at, paper_by FROM route_certificates WHERE tenant_id = :tenant_id AND route_id = :route_id');
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+
+        return is_array($row) ? self::paperOf($row) : null;
+    }
+
+    /**
+     * @param array<string, mixed> $row the certificate's columns
+     * @return array{printed: bool, signed: bool, reason: string|null, note: string|null, at: string|null, by: int|null}
+     */
+    public static function paperOf(array $row): array
+    {
+        return [
+            'printed' => $row['printed_at'] !== null,
+            'signed' => $row['signed_at'] !== null,
+            'reason' => $row['paper_reason'] !== null ? (string) $row['paper_reason'] : null,
+            'note' => $row['paper_note'] !== null ? (string) $row['paper_note'] : null,
+            'at' => $row['paper_at'] !== null ? substr((string) $row['paper_at'], 0, 19) : null,
+            'by' => $row['paper_by'] !== null ? (int) $row['paper_by'] : null,
+        ];
+    }
+
+    /**
+     * What they answered about the paper. The time it was printed or signed is
+     * the first time somebody said so. False once the applicant was told.
+     */
+    public function answerPaper(int $tenantId, int $routeId, int $profileId, bool $printed, bool $signed, ?string $reason, ?string $note): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE route_certificates
+                SET printed_at = ' . ($printed ? 'COALESCE(printed_at, NOW())' : 'NULL') . ',
+                    signed_at = ' . ($signed ? 'COALESCE(signed_at, NOW())' : 'NULL') . ',
+                    paper_reason = :reason, paper_note = :note, paper_at = NOW(), paper_by = :profile_id
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND told_at IS NULL'
+        );
+        $stmt->execute([':reason' => $reason, ':note' => $note, ':profile_id' => $profileId, ':tenant_id' => $tenantId, ':route_id' => $routeId]);
 
         return $stmt->rowCount() === 1;
     }

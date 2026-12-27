@@ -45,10 +45,20 @@ jest.mock('@/components/auth/sign-in-brand-panel', () => ({
 }));
 
 let refusedWith = 401;
+let codeSent = true;
 jest.mock('@/lib/api/client', () => {
   const failed = async () => ({ data: undefined, error: undefined, response: { ok: false, status: refusedWith } });
-  return { api: { GET: failed, POST: failed } };
+  const POST = async (path: string) =>
+    path === '/api/v1/auth/email-code' && codeSent ? { data: { data: { challenge: 'c1' } }, error: undefined, response: { ok: true, status: 200 } } : failed();
+  return { api: { GET: failed, POST } };
 });
+
+/** Past the email: the way to a password stands under the code. */
+async function toPassword(address = 'sam@example.com', label = 'Your email address') {
+  fireEvent.change(await screen.findByLabelText(label), { target: { value: address } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Use my password instead' }));
+}
 
 function renderLogin() {
   render(
@@ -114,7 +124,8 @@ describe('LoginPage "New here?" link', () => {
   });
 
   // WHIT-1617, WHIT-1620: an emailed code, before the password or in place of it.
-  test('puts the emailed code first, with the password and the sign-up link beside it', async () => {
+  // WHIT-2156: the page asks for the email and nothing else.
+  test('asks only for the email, and has the password under the code', async () => {
     signUp = { workspace: false, joinSlug: 'example-bakery' };
     emailCode = true;
     renderLogin();
@@ -123,14 +134,35 @@ describe('LoginPage "New here?" link', () => {
     expect(email).toHaveFocus();
     expect(screen.queryByPlaceholderText('Enter your password')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Create your account' })).toHaveAttribute('href', '/join/example-bakery');
+    expect(screen.getByRole('heading', { name: /^Sign in with / })).toBeInTheDocument();
+    expect(screen.getByText('Use your email. No password needed.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use my password instead' })).not.toBeInTheDocument();
 
     fireEvent.change(email, { target: { value: 'sam@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Use my password instead' }));
     expect(screen.getByPlaceholderText('Enter your password')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Enter your email')).toHaveValue('sam@example.com');
     fireEvent.click(screen.getByRole('button', { name: 'Email me a code instead' }));
     expect(screen.getByLabelText('Your email address')).toHaveValue('sam@example.com');
+    expect(screen.getByRole('heading', { name: /^Sign in with / })).toBeInTheDocument();
     emailCode = false;
+  });
+
+  test('has the password at once when no code could be sent', async () => {
+    signUp = { workspace: false, joinSlug: null };
+    emailCode = true;
+    codeSent = false;
+    refusedWith = 503;
+    renderLogin();
+    fireEvent.change(await screen.findByLabelText('Your email address'), { target: { value: 'sam@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use my password instead' }));
+    expect(screen.getByPlaceholderText('Enter your email')).toHaveValue('sam@example.com');
+    emailCode = false;
+    codeSent = true;
+    refusedWith = 401;
   });
 
   // WHIT-1686: also from a form's "Sign in another way": somebody who joined
@@ -143,7 +175,6 @@ describe('LoginPage "New here?" link', () => {
 
     expect(await screen.findByLabelText('Your email address')).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Enter your password')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Use my password instead' })).toBeInTheDocument();
     window.history.replaceState(null, '', '/login');
     emailCode = false;
   });
@@ -173,7 +204,7 @@ describe('LoginPage "New here?" link', () => {
     test.each([401, 403, 429, 500])('a %i offers the code, once, and brings the address along', async (status) => {
       refusedWith = status;
       renderLogin();
-      fireEvent.click(await screen.findByRole('button', { name: 'Use my password instead' }));
+      await toPassword();
 
       const error = await refuse('sam@example.com');
       expect(error).toHaveTextContent(offer);
@@ -186,7 +217,7 @@ describe('LoginPage "New here?" link', () => {
 
     test('after three it is the main button, and stays so while typing', async () => {
       renderLogin();
-      fireEvent.click(await screen.findByRole('button', { name: 'Use my password instead' }));
+      await toPassword();
 
       await refuse('one@example.com');
       await refuse('two@example.com');
@@ -212,8 +243,9 @@ describe('LoginPage "New here?" link', () => {
     emailCode = true;
     renderLogin();
 
-    const email = await screen.findByLabelText('Your email address');
-    expect(screen.getByTestId('email-code-domains')).toHaveTextContent('Use your @learnco.example.edu address.');
+    const email = await screen.findByLabelText('Whity email');
+    expect(screen.getByText('Use your @learnco.example.edu email. No password needed.')).toBeInTheDocument();
+    expect(email).toHaveAttribute('placeholder', 'name@learnco.example.edu');
     fireEvent.change(email, { target: { value: 'sam@learnco.example.com' } });
     expect(screen.getByTestId('email-code-suggestion')).toHaveTextContent('Did you mean sam@learnco.example.edu?');
     fireEvent.click(screen.getByRole('button', { name: 'Use this address' }));
@@ -243,10 +275,9 @@ describe('LoginPage "New here?" link', () => {
     renderLogin();
 
     await screen.findByLabelText('Your email address');
-    expect(screen.getByTestId('login-sign-up')).toHaveTextContent('the code we send creates your account');
     expect(screen.queryByRole('link', { name: 'Create your account' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Use my password instead' }));
+    await toPassword('new@example.edu');
     fireEvent.change(screen.getByPlaceholderText('Enter your email'), { target: { value: 'new@example.edu' } });
     fireEvent.change(screen.getByPlaceholderText('Enter your password'), { target: { value: 'guess' } });
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));

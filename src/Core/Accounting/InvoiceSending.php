@@ -71,25 +71,37 @@ final class InvoiceSending
             }
         }
 
+        // Written down first (WHIT-2032): an email that went out but couldn't be
+        // noted was sent again when the person tried again.
+        $insert = $this->db->prepare(
+            'INSERT INTO acc_invoice_sends (tenant_id, invoice_id, sent_to, language, document_id, attached, sent_by_profile_id, agent_principal_id, sent_at)
+             VALUES (:tenant_id, :invoice_id, :sent_to, :language, :document_id, :attached, :by, :agent, CURRENT_TIMESTAMP) RETURNING id'
+        );
+        $insert->execute([
+            ':tenant_id' => $tenantId, ':invoice_id' => $invoiceId, ':sent_to' => $to, ':language' => $lang,
+            ':document_id' => $documentId, ':attached' => $attachment !== null ? 1 : 0, ':by' => $actor->issuerId(), ':agent' => $agent,
+        ]);
+        $sendId = (int) $insert->fetchColumn();
+
         $view = ($this->viewLink)($tenantId, $invoiceId);
-        $emailed = $this->emails->invoice($tenantId, $to, [
-            'number' => (string) $invoice['number'],
-            'customer' => (string) $invoice['customer'],
-            'total_minor' => (int) $invoice['total_minor'],
-            'currency' => (string) $invoice['currency'],
-            'due_date' => (string) ($invoice['due_date'] ?? $invoice['issue_date']),
-        ], $view ?? '', null, $attachment, true, $lang);
+        $emailed = false;
+        try {
+            $emailed = $this->emails->invoice($tenantId, $to, [
+                'number' => (string) $invoice['number'],
+                'customer' => (string) $invoice['customer'],
+                'total_minor' => (int) $invoice['total_minor'],
+                'currency' => (string) $invoice['currency'],
+                'due_date' => (string) ($invoice['due_date'] ?? $invoice['issue_date']),
+            ], $view ?? '', null, $attachment, true, $lang);
+        } finally {
+            if (!$emailed) {
+                $this->db->prepare('DELETE FROM acc_invoice_sends WHERE id = :id AND tenant_id = :tenant_id')->execute([':id' => $sendId, ':tenant_id' => $tenantId]);
+            }
+        }
         if (!$emailed) {
             throw AccountingRejectedException::coded('not_sent', 'The email could not be sent. Check the address, or that this workspace sends email, and try again.', 503);
         }
 
-        $this->db->prepare(
-            'INSERT INTO acc_invoice_sends (tenant_id, invoice_id, sent_to, language, document_id, attached, sent_by_profile_id, agent_principal_id, sent_at)
-             VALUES (:tenant_id, :invoice_id, :sent_to, :language, :document_id, :attached, :by, :agent, CURRENT_TIMESTAMP)'
-        )->execute([
-            ':tenant_id' => $tenantId, ':invoice_id' => $invoiceId, ':sent_to' => $to, ':language' => $lang,
-            ':document_id' => $documentId, ':attached' => $attachment !== null ? 1 : 0, ':by' => $actor->issuerId(), ':agent' => $agent,
-        ]);
         $sends = $this->sends($tenantId, $invoiceId);
 
         return ['emailed' => true, 'document_id' => $documentId, 'send' => $sends[0]];

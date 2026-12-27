@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Auth;
 
 use OTPHP\TOTP;
+use ParagonIE\ConstantTime\Base32;
 use Whity\Core\Security\EncryptedSecretStore;
 use Whity\Core\Security\EncryptionKeyGuard;
 
@@ -103,6 +104,16 @@ class TotpService
         // TOTP::create generates a new random secret and returns it
         $totp = TOTP::create();
         return $totp->getSecret();
+    }
+
+    /**
+     * A secret as long as {@see generateSecret()}'s (64 bytes, 103 characters), the
+     * same one for the same setup ({@see TwoFactorSetupKeys}). It can't be computed
+     * without the encryption key.
+     */
+    public function setupSecret(string $setup): string
+    {
+        return Base32::encodeUpperUnpadded($this->store->derive('totp-setup|' . $setup));
     }
 
     /**

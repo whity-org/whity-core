@@ -191,7 +191,7 @@ final class RouteTemplateRepository
         $stmt = $this->db->prepare(
             'SELECT id, tenant_id, template_id, position, rule_kind, rule_config, label,
                     decision, decision_quorum, satisfied_by, allow_send_back, kind, final_template_id,
-                    inputs, exclude_named_in, opinion_role_id, opinion_days, first_act_closes, canvas_x, canvas_y
+                    inputs, exclude_named_in, opinion_role_id, opinion_days, first_act_closes, answer_days, canvas_x, canvas_y
                FROM document_route_template_steps
               WHERE tenant_id = :tenant_id AND template_id = :template_id
               ORDER BY position ASC'
@@ -346,11 +346,11 @@ final class RouteTemplateRepository
                 'INSERT INTO document_route_template_steps
                      (tenant_id, template_id, position, rule_kind, rule_config, label,
                       decision, decision_quorum, satisfied_by, allow_send_back, kind, final_template_id,
-                      inputs, exclude_named_in, opinion_role_id, opinion_days, first_act_closes,
+                      inputs, exclude_named_in, opinion_role_id, opinion_days, first_act_closes, answer_days,
                       canvas_x, canvas_y, created_at)
                  VALUES (:tenant_id, :template_id, :position, :rule_kind, :rule_config, :label,
                          :decision, :decision_quorum, :satisfied_by, :allow_send_back, :kind, :final_template_id,
-                         :inputs, :exclude_named_in, :opinion_role_id, :opinion_days, :first_act_closes,
+                         :inputs, :exclude_named_in, :opinion_role_id, :opinion_days, :first_act_closes, :answer_days,
                          :canvas_x, :canvas_y, NOW())'
             );
 

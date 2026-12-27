@@ -103,9 +103,17 @@ permissions:
 # guard and check that ran before still runs, on the same triggers.
 # ---------------------------------------------------------------------------
 
-# Every job has a limit of about three times its usual length, so a hang frees the machine
-# (WHIT-2001). The ones that run test suites stop a little earlier by themselves and name the
+# Every job has a limit, so a hang frees the machine (WHIT-2001): about three times its usual
+# length, and 15 minutes more, because GitHub once took 10 minutes over a checkout (WHIT-2096).
+# The ones that run test suites stop earlier by themselves, counting only the tests, and name the
 # tests they hung on: scripts/ci-paratest.sh and web/jest.unfinished-reporter.mjs.
+# GitHub sometimes sends the repository at a crawl: 23 minutes instead of seconds.
+# Under 1 MB a second for a whole minute, git gives up and checkout tries again,
+# three times in all (WHIT-2096).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   # Detect which side of the codebase changed so single-sided PRs skip the jobs
   # they can't affect: a backend-only PR skips the ~2-min `web` job, and a
@@ -119,7 +127,7 @@ jobs:
   changes:
     name: Detect changed areas
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     # On a nightly or manual run (`all`) there is no diff to filter on, and
     # paths-filter would compare develop with itself and find nothing, so every
     # area is forced on instead.
@@ -325,7 +333,7 @@ jobs:
     # itself reads `strategy.job-total`, so only this label is manual.
     name: Tests shard ${{ matrix.shard }}/3 (SQLite${{ needs.changes.outputs.coverage == 'true' && ', coverage' || '' }})
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 33
 
     strategy:
       # One shard's failure must not cancel the others: a red run should report
@@ -346,7 +354,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring, pdo, pdo_sqlite
@@ -434,7 +442,7 @@ jobs:
     needs: [changes, test]
     if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.coverage == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -446,7 +454,7 @@ jobs:
       # instance; installing the extension costs seconds and removes any
       # question of unserialising into an environment the object came from.
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring, pdo, pdo_sqlite
@@ -519,7 +527,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.desktop_host == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 23
 
     steps:
       - name: Checkout code
@@ -528,7 +536,7 @@ jobs:
       # Same extension set as the test shards: the OpenAPI generator and the
       # plugin/guard scripts boot the app's CLI, which expects a PDO driver.
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring, pdo, pdo_sqlite
@@ -779,7 +787,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.desktop_host == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code with full history
@@ -792,7 +800,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring
@@ -816,7 +824,7 @@ jobs:
     name: No change notes deleted that the pull request did not add
     if: github.event_name == 'pull_request' && github.base_ref == 'develop'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code with full history
@@ -839,7 +847,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true' || needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -873,14 +881,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.sdk_coverage == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           coverage: none
@@ -893,14 +901,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.i18n == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring
@@ -938,14 +946,14 @@ jobs:
     needs: changes
     if: needs.changes.outputs.date_display == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring
@@ -975,7 +983,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
 
     services:
       postgres:
@@ -997,7 +1005,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring, pdo, pdo_pgsql, pgsql
@@ -1177,7 +1185,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring, pdo, pdo_pgsql, pgsql
@@ -1338,7 +1346,7 @@ jobs:
     # PR learns about a Postgres-only bug on the PR instead of in the queue.
     if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 33
 
     strategy:
       fail-fast: false
@@ -1368,7 +1376,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring, pdo, pdo_pgsql, pgsql
@@ -1478,13 +1486,13 @@ jobs:
     needs: [changes, postgres-integration, postgres-dialect]
     if: always() && needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           coverage: none
@@ -1537,7 +1545,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.watchdog == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
 
     steps:
       - name: Checkout code
@@ -1562,7 +1570,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.render_service == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
 
     steps:
       - name: Checkout code
@@ -2033,6 +2041,11 @@ jobs:
           docker cp render-service/scripts/. whity_render_ci:/app/scripts
           docker exec whity_render_ci node scripts/check-flow-rtl-geometry.js
 
+      # Printing from the browser (WHIT-2155): a PDF this image makes, and the
+      # pictures it makes of its pages.
+      - name: Pictures of a PDF's pages
+        run: docker exec whity_render_ci node scripts/check-images.js
+
       - name: Container logs (always, for debugging)
         if: always()
         run: docker logs whity_render_ci || true
@@ -2064,7 +2077,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 23
 
     defaults:
       run:
@@ -2204,7 +2217,7 @@ jobs:
     # request that changed only that reached the merge queue before this check saw it (WHIT-1827).
     if: needs.changes.outputs.frontend == 'true' || needs.changes.outputs.render_service == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 27
 
     defaults:
       run:
@@ -2242,7 +2255,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     defaults:
       run:
@@ -2354,7 +2367,7 @@ jobs:
       - web-tests
       - web-build
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
 

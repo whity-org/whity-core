@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Whity\Core\Signup;
 
 use PDO;
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Document\Routing\RouteSubjectApprovedInterface;
+use Whity\Core\Document\Routing\RouteSubjectContentInterface;
 use Whity\Core\Document\Routing\RouteSubjectProviderInterface;
 use Whity\Core\Document\Routing\RouteSubjectRejectedInterface;
 use Whity\Core\Document\Routing\RoutingRejectedException;
@@ -27,7 +29,7 @@ use Whity\Core\Document\Routing\RoutingRejectedException;
  *
  * There is nothing to send back to: the person asking isn't a member yet.
  */
-final class CustomerSignupRouteSubject implements RouteSubjectProviderInterface, RouteSubjectApprovedInterface, RouteSubjectRejectedInterface
+final class CustomerSignupRouteSubject implements RouteSubjectProviderInterface, RouteSubjectContentInterface, RouteSubjectApprovedInterface, RouteSubjectRejectedInterface
 {
     public const TYPE = 'customer_signup';
 
@@ -68,6 +70,19 @@ final class CustomerSignupRouteSubject implements RouteSubjectProviderInterface,
             'email' => (string) $row['email'],
             'asked_at' => (string) $row['created_at'],
         ];
+    }
+
+    public function valuePermission(): ?string
+    {
+        return null;
+    }
+
+    public function describe(int $tenantId, array $recorded, RouteContentSheet $sheet): void
+    {
+        $sheet
+            ->row('name', $recorded['name'] ?? null)
+            ->row('email', $recorded['email'] ?? null)
+            ->row('askedAt', $recorded['asked_at'] ?? null, RouteContentSheet::TIME);
     }
 
     public function editableWhenSentBack(): bool

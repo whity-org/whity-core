@@ -43,8 +43,10 @@ final class ConnectorsApiSchemas
                 'responses' => [200 => self::json('The connection', self::data(['allOf' => [$connection, self::object([
                     'jobs' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProductSyncJob')],
                     'links' => ['type' => 'integer', 'description' => 'How many records are linked.'],
+                    'unsure' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProductUnsureRecord'), 'description' => 'Records that were sent and got no answer, because the sync was stopped or the other side was silent three times. They may be there already.'],
+                    'not_sent' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProductUnsureRecord'), 'description' => 'Changes to linked records that got no answer three times, so they were set aside.'],
                     'log' => ['type' => 'array', 'items' => SchemaBuilder::ref('ProductSyncLogLine')],
-                ], ['jobs', 'links', 'log'])]]))] + $notFound,
+                ], ['jobs', 'links', 'unsure', 'not_sent', 'log'])]]))] + $notFound,
             ]),
             self::read('/api/connections/products/{id:\d+}/log', [
                 'summary' => 'Read a connection\'s log',
@@ -88,6 +90,22 @@ final class ConnectorsApiSchemas
             ]),
             self::write('POST', '/api/connections/products/{id:\d+}/sync', [
                 'summary' => 'Sync now',
+                'responses' => $one + $notFound + $conflict,
+            ]),
+            self::write('POST', '/api/connections/products/{id:\d+}/unsure/{record:\d+}/send', [
+                'summary' => 'Send an unsure record again, or a change that was set aside',
+                'description' => 'After a person looked and the other product doesn\'t have it. If it does, it is there twice afterwards. A change to a linked record is safe to send again.',
+                'responses' => $one + $notFound + $conflict,
+            ]),
+            self::write('POST', '/api/connections/products/{id:\d+}/unsure/{record:\d+}/link', [
+                'summary' => 'Link an unsure record with the one that is there',
+                'description' => 'After a person looked and it is there already. The product is asked first whether it still has it.',
+                'request' => 'ProductFoundRequest',
+                'responses' => $one + $notFound + $conflict + $refused,
+            ]),
+            self::write('POST', '/api/connections/products/{id:\d+}/unsure/{record:\d+}/leave', [
+                'summary' => 'Leave a record that waits, and don\'t send it',
+                'description' => 'A new record is never sent by itself afterwards, later edits included. A change is dropped, and the next edit goes out.',
                 'responses' => $one + $notFound + $conflict,
             ]),
             self::write('POST', '/api/connections/products/{id:\d+}/pause', [
@@ -166,6 +184,21 @@ final class ConnectorsApiSchemas
                 'failures' => ['type' => 'integer'],
                 'last_error' => ['type' => 'string', 'nullable' => true],
             ], ['key', 'label', 'record_type', 'direction', 'every_minutes', 'next_run_at', 'last_run_at', 'last_success_at', 'failures', 'last_error']),
+            'ProductUnsureRecord' => self::object([
+                'id' => ['type' => 'integer'],
+                'record_type' => ['type' => 'string'],
+                'whity_id' => ['type' => 'integer'],
+                'name' => ['type' => 'string', 'nullable' => true, 'description' => 'Null when you may not see that kind of record.'],
+                'twice' => ['type' => 'boolean', 'description' => 'The other side has it more than once, so it is not linked and can\'t be sent again.'],
+                'found' => ['type' => 'object', 'nullable' => true, 'description' => 'A record there that looks like this one, where the product can be asked for it.', 'properties' => [
+                    'id' => ['type' => 'string'],
+                    'name' => ['type' => 'string', 'nullable' => true],
+                ], 'required' => ['id', 'name']],
+                'since' => $at('When it was being sent.'),
+            ], ['id', 'record_type', 'whity_id', 'name', 'twice', 'found', 'since']),
+            'ProductFoundRequest' => self::object([
+                'found' => ['type' => 'string', 'maxLength' => 255, 'description' => 'The `found.id` that was shown.'],
+            ], ['found']),
             'ProductSyncLogLine' => self::object([
                 'id' => ['type' => 'integer'],
                 'job' => ['type' => 'string', 'nullable' => true],

@@ -88,10 +88,16 @@ final class DocumentSourceRepository
      * `theme` comes with migration 171), so a column added here must stay out
      * of the INSERT unless it is given.
      *
+     * @param (callable(int, mixed): mixed)|null $ownFiles Given the new row's id and its page and
+     *        blocks, returns both naming the document's own files ({@see DocumentContentFiles}).
+     *
      * @return int The new row id.
      */
-    public function create(int $tenantId, array $rec): int
+    public function create(int $tenantId, array $rec, ?callable $ownFiles = null): int
     {
+        if ($ownFiles !== null) {
+            return $this->createWithFiles($tenantId, $rec, $ownFiles);
+        }
         // Added after migration 165 (see above): only when set.
         $later = [];
         if (isset($rec['theme'])) {
@@ -129,6 +135,45 @@ final class DocumentSourceRepository
         ]);
 
         return (int) $this->db->lastInsertId();
+    }
+
+    /**
+     * @param array{kind: string, title: string, lang: string, default_view: string, full_width?: bool,
+     *              page?: ?array<string, mixed>, record_type?: ?string, blocks: list<array<string, mixed>>,
+     *              scope?: string, required_permission?: ?string, created_by: ?int, owner_ou_id?: ?int,
+     *              own_fields?: ?list<array<string, string>>, starter_key?: ?string, legacy_template_id?: ?int,
+     *              theme?: ?array<string, mixed>} $rec
+     * @param callable(int, mixed): mixed $ownFiles
+     */
+    private function createWithFiles(int $tenantId, array $rec, callable $ownFiles): int
+    {
+        $own = !$this->db->inTransaction();
+        if ($own) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $id = $this->create($tenantId, $rec);
+            $content = [$rec['page'] ?? null, $rec['blocks']];
+            $owned = $ownFiles($id, $content);
+            if (is_array($owned) && $owned !== $content) {
+                $this->db->prepare('UPDATE document_sources SET page = :page, blocks = :blocks WHERE id = :id AND tenant_id = :tenant_id')->execute([
+                    ':page' => is_array($owned[0]) ? $this->encode($owned[0]) : null,
+                    ':blocks' => $this->encode($owned[1]),
+                    ':id' => $id,
+                    ':tenant_id' => $tenantId,
+                ]);
+            }
+            if ($own) {
+                $this->db->commit();
+            }
+
+            return $id;
+        } catch (\Throwable $e) {
+            if ($own && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     /**
@@ -314,10 +359,18 @@ final class DocumentSourceRepository
         return is_string($name) && trim($name) !== '' ? $name : null;
     }
 
-    public function delete(int $id, int $tenantId): void
+    /**
+     * The row alone. A document somebody may have put files in goes through
+     * {@see DocumentSourceFileStore::deleteWith()}.
+     *
+     * @return bool Whether a row went.
+     */
+    public function delete(int $id, int $tenantId): bool
     {
         $stmt = $this->db->prepare('DELETE FROM document_sources WHERE id = :id AND tenant_id = :tenant_id');
         $stmt->execute([':id' => $id, ':tenant_id' => $tenantId]);
+
+        return $stmt->rowCount() > 0;
     }
 
     /**

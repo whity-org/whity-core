@@ -87,12 +87,12 @@ final class ToolSurfaceTest extends TestCase
     public function testCoreAlwaysOnPicksAreAlwaysOn(): void
     {
         $meta = $this->metaOf([[
-            'method' => 'GET', 'path' => '/api/me/inbox', 'requiredPermission' => null,
-            'schema' => ['summary' => 'My inbox', 'tags' => ['inbox'], 'mcp' => true],
-        ]], 'get_api_me_inbox');
+            'method' => 'GET', 'path' => '/api/search', 'requiredPermission' => null,
+            'schema' => ['summary' => 'Search records', 'tags' => ['search'], 'mcp' => true],
+        ]], 'get_api_search');
 
         self::assertSame('always-on', $meta['dev.whity/visibility']);
-        self::assertSame('core.inbox', $meta['dev.whity/toolset']);
+        self::assertSame('core.search', $meta['dev.whity/toolset']);
     }
 
     public function testACoreRouteMayNameACoreSubToolsetButNotAnUnknownOne(): void
@@ -178,8 +178,8 @@ final class ToolSurfaceTest extends TestCase
             $tools[$tool['name']] = $tool;
         }
 
-        // Four derived operations; init_session (WHIT-794) is the fifth.
-        self::assertCount(4, CoreToolsets::ALWAYS_ON);
+        // Three derived operations; init_session (WHIT-794) is the fourth.
+        self::assertCount(3, CoreToolsets::ALWAYS_ON);
         foreach (CoreToolsets::ALWAYS_ON as $name) {
             self::assertArrayHasKey($name, $tools, "always-on {$name} is not a core operation");
             self::assertTrue($deriver->isExposed($name), "always-on {$name} is not exposed");

@@ -7,6 +7,7 @@ import { useToast } from '@/lib/toast-context';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { AuthCardPage } from '@/components/auth/auth-card-page';
+import { NothingCame } from '@/components/auth/nothing-came';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useTranslation } from '@whity/features/i18n';
 import { apiFetch } from '@/lib/api/client';
@@ -36,6 +37,7 @@ function VerifyEmailInner() {
 
   const [status, setStatus] = useState<VerifyStatus>(token ? 'verifying' : 'no-token');
   const [verifiedEmail, setVerifiedEmail] = useState<string | null>(null);
+  const [signInAgain, setSignInAgain] = useState(false);
 
   // Resend form state.
   const [resendEmail, setResendEmail] = useState('');
@@ -84,6 +86,7 @@ function VerifyEmailInner() {
         if (response.status === 200) {
           const data = await response.json().catch(() => ({}));
           setVerifiedEmail((data?.data?.email as string | undefined) ?? null);
+          setSignInAgain(data?.data?.sign_in_again === true);
           setStatus('success');
           addToast(verifiedToastMessage, 'success');
           return;
@@ -183,6 +186,14 @@ function VerifyEmailInner() {
                   )}
             </AlertDescription>
           </Alert>
+          {signInAgain && (
+            <p className="text-sm text-muted-foreground" data-testid="verify-sign-in-again">
+              {t(
+                'verifyEmail.signInAgain',
+                'Sign in again on your devices: this address made the account yours, so every earlier sign-in has ended.'
+              )}
+            </p>
+          )}
           <Button asChild className="w-full">
             <Link href="/login">{t('verifyEmail.continue', 'Continue to sign in')}</Link>
           </Button>
@@ -203,14 +214,17 @@ function VerifyEmailInner() {
           )}
 
           {resendSent ? (
-            <Alert data-testid="verify-resend-sent">
-              <AlertDescription>
-                {t(
-                  'verifyEmail.resend.sent',
-                  'If that address needs verification, a new link is on its way. Check your inbox.'
-                )}
-              </AlertDescription>
-            </Alert>
+            <>
+              <Alert data-testid="verify-resend-sent">
+                <AlertDescription>
+                  {t(
+                    'verifyEmail.resend.sent',
+                    'If that address needs verification, a new link is on its way. Check your inbox.'
+                  )}
+                </AlertDescription>
+              </Alert>
+              <NothingCame onAgain={() => setResendSent(false)} />
+            </>
           ) : (
             <form onSubmit={handleResend} className="space-y-4">
               {resendError && (

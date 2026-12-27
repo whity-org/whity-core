@@ -31,11 +31,15 @@ final class RouteFinalisationRepository
     public const FAILED = 'failed';
 
     /** How long one attempt may hold the row before another may try (seconds). */
-    private const CLAIM_SECONDS = 300;
+    public const CLAIM_SECONDS = 300;
+
+    /** Advisory lock of an attempt that is still alive ('WHRF'), and the size of its second part. */
+    private const HOLD = 0x57485246;
+    private const HOLD_IDS = 2147483647;
 
     private const COLUMNS = 'id, tenant_id, route_id, step_id, subject_type, subject_id, template_id,
                              subject_version, content_hash, status, reason, document_id, artifact_id,
-                             attempts, attempt_started_at, reached_at, finalised_at';
+                             attempts, attempt_started_at, reached_at, finalised_at, tell_owed, number_owed';
 
     public function __construct(private readonly PDO $db)
     {
@@ -83,7 +87,8 @@ final class RouteFinalisationRepository
 
         $update = $this->db->prepare(
             'UPDATE route_finalisations
-                SET subject_version = :version, content_hash = :hash, template_id = :template_id
+                SET subject_version = :version, content_hash = :hash, template_id = :template_id,
+                    artifact_id = NULL
               WHERE tenant_id = :tenant_id AND route_id = :route_id AND status = :waiting'
         );
         $update->execute([
@@ -148,6 +153,31 @@ final class RouteFinalisationRepository
     }
 
     /**
+     * Hold a step while this process works on it, however slow the PDF is
+     * (WHIT-2033). {@see self::CLAIM_SECONDS} alone would let a second attempt
+     * start beside a slow first one. The lock lives in this process's database
+     * session, so the database lets go of it when the process is gone. False
+     * when another process is still on it.
+     */
+    public function hold(int $id): bool
+    {
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            return true;
+        }
+        $stmt = $this->db->prepare('SELECT CASE WHEN pg_try_advisory_lock(:ns, :id) THEN 1 ELSE 0 END');
+        $stmt->execute([':ns' => self::HOLD, ':id' => $id % self::HOLD_IDS]);
+
+        return (int) $stmt->fetchColumn() === 1;
+    }
+
+    public function letGo(int $id): void
+    {
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+            $this->db->prepare('SELECT pg_advisory_unlock(:ns, :id)')->execute([':ns' => self::HOLD, ':id' => $id % self::HOLD_IDS]);
+        }
+    }
+
+    /**
      * Take the row for one attempt, and return the token that attempt must
      * finish it with. Null when it is finished, or another attempt took it in
      * the last few minutes, so two attempts never render the same final
@@ -201,7 +231,7 @@ final class RouteFinalisationRepository
         $stmt = $this->db->prepare(
             'UPDATE route_finalisations
                 SET status = :done, reason = NULL, document_id = :document_id, artifact_id = :artifact_id,
-                    attempt_started_at = NULL, claim_token = NULL, finalised_at = NOW()
+                    tell_owed = TRUE, finalised_at = NOW()
               WHERE id = :id AND tenant_id = :tenant_id AND status = :waiting AND claim_token = :token'
         );
         $stmt->execute([
@@ -218,12 +248,12 @@ final class RouteFinalisationRepository
     }
 
     /** False when this attempt was overtaken and failed nothing. */
-    public function fail(int $tenantId, int $id, string $token, string $reason, ?int $documentId): bool
+    public function fail(int $tenantId, int $id, string $token, string $reason, ?int $documentId, bool $tell = true): bool
     {
         $stmt = $this->db->prepare(
             'UPDATE route_finalisations
                 SET status = :failed, reason = :reason, document_id = COALESCE(:document_id, document_id),
-                    attempt_started_at = NULL, claim_token = NULL
+                    ' . ($tell ? 'tell_owed = TRUE' : 'attempt_started_at = NULL, claim_token = NULL') . '
               WHERE id = :id AND tenant_id = :tenant_id AND status = :waiting AND claim_token = :token'
         );
         $stmt->execute([
@@ -239,6 +269,17 @@ final class RouteFinalisationRepository
         return $stmt->rowCount() === 1;
     }
 
+    /** The route ended before its final document was made (WHIT-2118): it no longer waits, and nobody makes it. */
+    public function abandon(int $tenantId, int $routeId, string $reason): void
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE route_finalisations
+                SET status = :failed, reason = :reason, attempt_started_at = NULL, claim_token = NULL
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND status = :waiting'
+        );
+        $stmt->execute([':failed' => self::FAILED, ':reason' => $reason, ':tenant_id' => $tenantId, ':route_id' => $routeId, ':waiting' => self::WAITING]);
+    }
+
     /**
      * Somebody asked for another try: a failed or waiting row goes back to
      * waiting with its attempts counted from zero. A finished one is left as it
@@ -248,7 +289,8 @@ final class RouteFinalisationRepository
     {
         $stmt = $this->db->prepare(
             'UPDATE route_finalisations
-                SET status = :waiting, reason = NULL, attempts = 0, attempt_started_at = NULL, claim_token = NULL
+                SET status = :waiting, reason = NULL, attempts = 0, attempt_started_at = NULL, claim_token = NULL,
+                    tell_owed = FALSE
               WHERE tenant_id = :tenant_id AND route_id = :route_id AND status <> :done'
         );
         $stmt->execute([
@@ -259,6 +301,62 @@ final class RouteFinalisationRepository
         ]);
 
         return $stmt->rowCount() === 1;
+    }
+
+    /**
+     * This attempt's PDF is stored: called in the transaction that records the
+     * artifact, so a next attempt never makes a second one. False when another
+     * attempt has taken over.
+     */
+    public function made(int $tenantId, int $id, string $token, int $documentId, int $artifactId): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE route_finalisations SET document_id = :document_id, artifact_id = :artifact_id
+              WHERE id = :id AND tenant_id = :tenant_id AND status = :waiting AND claim_token = :token'
+        );
+        $stmt->execute([':document_id' => $documentId, ':artifact_id' => $artifactId, ':id' => $id, ':tenant_id' => $tenantId, ':waiting' => self::WAITING, ':token' => $token]);
+
+        return $stmt->rowCount() === 1;
+    }
+
+    /** The document's number is about to be handed out and announced, or has been. */
+    public function oweNumber(int $tenantId, int $id, bool $owed): void
+    {
+        $this->db->prepare('UPDATE route_finalisations SET number_owed = ' . ($owed ? 'TRUE' : 'FALSE') . ' WHERE id = :id AND tenant_id = :tenant_id')
+            ->execute([':id' => $id, ':tenant_id' => $tenantId]);
+    }
+
+    /**
+     * A finished step whose end was never told, because the process was gone
+     * first: true for the one caller that tells it now.
+     */
+    public function claimTelling(int $tenantId, int $id): ?string
+    {
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $token = bin2hex(random_bytes(16));
+        $stmt = $this->db->prepare(
+            'UPDATE route_finalisations SET attempt_started_at = :now, claim_token = :token
+              WHERE id = :id AND tenant_id = :tenant_id AND tell_owed = TRUE
+                AND (attempt_started_at IS NULL OR attempt_started_at < :stale)'
+        );
+        $stmt->execute([
+            ':now' => $now->format('Y-m-d H:i:s'),
+            ':token' => $token,
+            ':id' => $id,
+            ':tenant_id' => $tenantId,
+            ':stale' => $now->modify('-' . self::CLAIM_SECONDS . ' seconds')->format('Y-m-d H:i:s'),
+        ]);
+
+        return $stmt->rowCount() === 1 ? $token : null;
+    }
+
+    /** Everybody who hears of the end has heard. */
+    public function told(int $tenantId, int $id, string $token): void
+    {
+        $this->db->prepare(
+            'UPDATE route_finalisations SET tell_owed = FALSE, attempt_started_at = NULL, claim_token = NULL
+              WHERE id = :id AND tenant_id = :tenant_id AND claim_token = :token'
+        )->execute([':id' => $id, ':tenant_id' => $tenantId, ':token' => $token]);
     }
 
     /**
@@ -284,6 +382,9 @@ final class RouteFinalisationRepository
             'document_id' => $int($row['document_id']),
             'artifact_id' => $int($row['artifact_id']),
             'attempts' => (int) $row['attempts'],
+            'attempt_started_at' => $row['attempt_started_at'] !== null ? (string) $row['attempt_started_at'] : null,
+            'tell_owed' => \Whity\Core\Db\DbBool::of($row['tell_owed']),
+            'number_owed' => \Whity\Core\Db\DbBool::of($row['number_owed']),
             'reached_at' => (string) $row['reached_at'],
             'finalised_at' => $row['finalised_at'] !== null ? (string) $row['finalised_at'] : null,
         ];

@@ -50,8 +50,9 @@ final class AccessReconciliationRun
      * sweep is running. A batch sized at the whole limit would spend it, and the
      * requests it starved would be the ones a customer is waiting on.
      *
-     * So the default is a fraction of the budget rather than all of it, and a
-     * backlog is drained across several sweeps instead of one long one.
+     * So the default is a fraction of the budget rather than all of it, and
+     * each sweep goes on where the last one stopped ({@see SweepPosition}), so
+     * everyone gets their turn across several sweeps instead of one long one.
      */
     public const DEFAULT_BATCH = 100;
 
@@ -75,10 +76,8 @@ final class AccessReconciliationRun
             return ['checked' => 0, 'changed' => 0, 'unreachable' => 0, 'skipped' => 0, 'rate_limited' => false];
         }
 
-        foreach ($this->candidates($limit) as $row) {
-            $tenantId = (int) $row['tenant_id'];
-            $knownStatus = isset($row['status']) ? (string) $row['status'] : null;
-
+        $position = new SweepPosition($this->pdo, 'access');
+        foreach ($position->next($limit, $this->candidates(...)) as $tenantId => $knownStatus) {
             try {
                 $snapshot = $this->portal->accessFor(BillingSubject::forTenant($tenantId));
             } catch (BillingPortalException $e) {
@@ -88,6 +87,7 @@ final class AccessReconciliationRun
                     // exhausted, starving the checkouts and returns a customer is
                     // actually waiting on — and none of them would get an answer
                     // either. The rest of the batch waits for the next sweep.
+                    $position->askAgain();
                     $rateLimited = true;
                     $unreachable++;
                     $this->logger->warning('Reconciliation stopped early: the billing service is rate limiting', [
@@ -133,9 +133,8 @@ final class AccessReconciliationRun
             'changed' => $changed,
             'unreachable' => $unreachable,
             'skipped' => $skipped,
-            // Surfaced rather than logged only: a sweep that keeps stopping
-            // early is one that never reaches the tail of the tenant list, and
-            // those tenants would silently stop being reconciled at all.
+            // Surfaced rather than logged only: the next sweep goes on from
+            // here, but one that keeps stopping early takes long to get round.
             'rate_limited' => $rateLimited,
         ];
     }
@@ -151,28 +150,30 @@ final class AccessReconciliationRun
      * The system tenant is excluded: it is never subscribed and
      * SubscriptionService refuses to record anything against it.
      *
-     * @return list<array<string, mixed>>
+     * @return array<int, ?string> The status we hold, by tenant id: those above $after and up to $upTo, lowest first.
      *
      * This sweep has no tenant context by design — it is
      * the job that FINDS which tenants to re-check, exactly as the billing run's
      * dueSubscriptions() does. Every read and write that follows binds the
      * tenant id this returns.
      */
-    private function candidates(int $limit): array
+    private function candidates(int $after, int $upTo, int $limit): array
     {
         $statement = $this->pdo->prepare(
             'SELECT tenant_id, status
                FROM tenant_plan
-              WHERE tenant_id <> 0
+              WHERE tenant_id > :after AND tenant_id <= :up_to AND tenant_id <> 0
                 AND (status IS NOT NULL OR external_ref IS NOT NULL)
               ORDER BY tenant_id ASC
               LIMIT :limit'
         );
-        $statement->bindValue(':limit', max(1, $limit), PDO::PARAM_INT);
+        $statement->bindValue(':after', $after, PDO::PARAM_INT);
+        $statement->bindValue(':up_to', $upTo, PDO::PARAM_INT);
+        $statement->bindValue(':limit', $limit, PDO::PARAM_INT);
         $statement->execute();
 
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        /** @var array<int, ?string> $rows */
+        $rows = $statement->fetchAll(PDO::FETCH_KEY_PAIR);
 
         return $rows;
     }

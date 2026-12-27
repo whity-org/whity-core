@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Document\Render;
 
+use Whity\Core\Entitlement\EntitlementRegistry;
+use Whity\Core\Entitlement\EntitlementService;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 
@@ -50,8 +52,15 @@ final class FlowDocumentRenderer
     public function __construct(
         private readonly SettingsService $settings,
         private readonly RenderServiceClientInterface $renderService,
+        // Whether the plan removes Whity's name. Null: it shows.
+        private readonly ?EntitlementService $entitlements = null,
     ) {
     }
+
+    /** At the foot of every page, small and grey. */
+    public const CREDIT = 'whity.dev';
+    private const CREDIT_MIN_WIDTH_MM = 100.0;
+    private const CREDIT_MIN_BOTTOM_MM = 12.0;
 
     /** What a print says when an operator has switched rendering off. */
     public const SWITCHED_OFF = 'Server-side document rendering is disabled on this instance';
@@ -113,8 +122,8 @@ final class FlowDocumentRenderer
      *
      * @param array<string, mixed> $payload A flowing-document payload — the
      *        shape {@see \Whity\Sdk\Render\FlowDocument::toPayload()} produces.
-     *        Passed to the service verbatim; nothing here rewrites a caller's
-     *        content.
+     *        Passed to the service verbatim, with the credit added; nothing here
+     *        rewrites a caller's content.
      *
      * @throws DocumentRenderRejectedException   A ceiling was exceeded, or the
      *         service refused the tree (422, relayed with its own wording).
@@ -123,8 +132,40 @@ final class FlowDocumentRenderer
     public function render(int $tenantId, array $payload): RenderedDocument
     {
         $this->check($tenantId, $payload);
+        if (self::hasRoomForCredit($payload) && $this->credited($tenantId)) {
+            $payload['credit'] = self::CREDIT;
+        }
 
         return $this->renderService->renderFlow($payload);
+    }
+
+    /** `documents.whity_credit`: `auto` follows the plan (BM.6). */
+    private function credited(int $tenantId): bool
+    {
+        $choice = $this->settings->effective($tenantId)[SettingsRegistry::DOCUMENTS_WHITY_CREDIT] ?? 'auto';
+        if ($choice !== 'auto') {
+            return $choice === 'on';
+        }
+        try {
+            return $this->entitlements === null || !$this->entitlements->isGranted($tenantId, EntitlementRegistry::BRAND_REMOVE_BADGE);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    /**
+     * Not on a till receipt, nor on a sheet that fills its page: a machine reads
+     * some of those back by what is near their corners.
+     *
+     * @param array<string, mixed> $payload
+     */
+    private static function hasRoomForCredit(array $payload): bool
+    {
+        $page = is_array($payload['page'] ?? null) ? $payload['page'] : [];
+        $margin = is_array($page['margin'] ?? null) ? $page['margin'] : [];
+
+        return (float) ($page['widthMm'] ?? self::CREDIT_MIN_WIDTH_MM) >= self::CREDIT_MIN_WIDTH_MM
+            && (float) ($margin['bottomMm'] ?? self::CREDIT_MIN_BOTTOM_MM) >= self::CREDIT_MIN_BOTTOM_MM;
     }
 
     /**

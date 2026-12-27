@@ -259,10 +259,10 @@ resource, or a `resources/read` target, when **either**
 
 Opt in only when the handler authorizes the caller itself, because the flag takes the missing
 route-level gate on trust. Core's opt-ins are listed, with that reasoning, in
-`CoreApiSchemas::AGENT_CALLABLE_UNGATED`: the caller's own notifications, inbox and audit
-trail, the data-type lifecycle (per-type permissions), and document-route actions (only a
+`CoreApiSchemas::AGENT_CALLABLE_UNGATED`: the caller's own audit trail and form submissions, the data-type lifecycle (per-type permissions), and document-route actions (only a
 recipient may act). Everything else that is ungated stays off: session and credential
-machinery, public endpoints and webhooks. A hidden tool called by name answers "Unknown tool",
+machinery, public endpoints and webhooks, and since WHIT-2071 the person's inbox and
+notifications, whose handlers know only the browser's sign-in. A hidden tool called by name answers "Unknown tool",
 the same as one that does not exist.
 
 Plugin routes follow the same rule. A plugin route with no gate is no longer a tool unless its

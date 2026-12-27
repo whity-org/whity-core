@@ -142,7 +142,7 @@ final class PublicSignupApiHandler
                 : (\Whity\Core\Identity\PasswordSignIn::allowed($this->globalSettings) ? 'bot_check_unavailable' : 'password_sign_in_off'),
             'providers' => $this->joinProviders(),
             'brand' => $this->brandFor((int) $workspace['id'], (string) $workspace['name']),
-        ]], 200);
+        ]], 200)->withHeaders(['Cache-Control' => 'public, no-cache']);
     }
 
     /** @param array<string, mixed> $params */

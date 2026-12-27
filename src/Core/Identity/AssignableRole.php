@@ -52,6 +52,23 @@ final class AssignableRole
     }
 
     /**
+     * Every role this tenant may assign, its own and the global ones, by name.
+     *
+     * @return array<int, string> role id => name
+     */
+    public function names(int $tenantId): array
+    {
+        $stmt = $this->db->prepare('SELECT id, name FROM roles WHERE tenant_id = :tid OR tenant_id IS NULL ORDER BY LOWER(name), id');
+        $stmt->execute([':tid' => $tenantId]);
+        $names = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $names[(int) $row['id']] = (string) $row['name'];
+        }
+
+        return $names;
+    }
+
+    /**
      * Whether this tenant may assign this role: its own, or a global one.
      *
      * Says nothing about WHY a role is unassignable. A tenant probing ids must

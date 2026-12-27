@@ -201,7 +201,7 @@ function ResetPasswordInner() {
       )}
 
       {(status === 'error' || status === 'no-token') && (
-        <div className="space-y-4" data-testid="reset-password-error">
+        <div className="flex flex-col gap-4" data-testid="reset-password-error">
           <Alert variant="destructive">
             <AlertDescription>
               {t(
@@ -210,7 +210,7 @@ function ResetPasswordInner() {
               )}
             </AlertDescription>
           </Alert>
-          <Button asChild className="w-full">
+          <Button asChild>
             <Link href="/forgot-password">
               {t('resetPassword.requestNewLink', 'Request a new link')}
             </Link>

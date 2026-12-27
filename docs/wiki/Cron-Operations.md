@@ -65,7 +65,12 @@ truth the tenant-predicate guard consults. See
 
 ### Form Upload Sweep
 
-**Command**: `php /var/www/whity/public/index.php form-uploads:sweep [--ttl=86400] [--limit=500]`
+**Command**: `php /var/www/whity/public/index.php form-uploads:sweep [--ttl=86400] [--limit=500] [--dry-run]`
+
+**Look first**: with `--dry-run` it deletes nothing and says how many files a sweep would delete, how
+many bytes they take, and how many are kept because a draft or saved changes still name them. The
+scheduler makes the same count once a day at 02:30 UTC and writes it to the worker's log, as a line that
+starts with `[forms]`. It never runs the sweep itself.
 
 **Purpose**: Deletes form attachments that nobody ever submitted — both the
 `form_uploads` row and the object in storage.

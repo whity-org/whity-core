@@ -9,7 +9,8 @@
  * paged and isolated since (ADR 0016), so this page shows that one list and
  * knows a source only as a type to filter by.
  *
- * ONE ROW OF CONTROLS: To do, Mentions, Updates, Done, then the type filter. The
+ * ONE ROW OF CONTROLS: To do, Mentions, Updates, Done, then To do's order (newest
+ * or oldest first, the person's own: WHIT-2151) and the type filter. The
  * shell's one search field searches this list first; there is no second one here.
  * Mentions and Updates are the person's notices ({@see InboxNotices}); there is
  * no header bell. The tab and the type are in the address (`?tab=`, `?source=`),
@@ -18,6 +19,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { OrderMenu } from '@whity/ui/order-menu';
 import { usePageSearch } from '@whity/ui/page-search';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
@@ -26,10 +28,12 @@ import { EasyOr } from '@/components/easy/easy-parts';
 import { InboxList } from '@/components/inbox/inbox-list';
 import { InboxNotices } from '@/components/inbox/inbox-notices';
 import { TypeFilter } from '@/components/inbox/type-filter';
-import { useInboxList } from '@/components/inbox/use-inbox-list';
+import { useInboxList, type InboxOrder } from '@/components/inbox/use-inbox-list';
 import { useInboxSearch } from '@/components/inbox/use-inbox-search';
-import { ReviewsLine } from '@/components/guided-review/reviews-line';
+import { ReviewsHome } from '@/components/guided-review/reviews-list';
+import { useReviewLists } from '@/lib/guided-reviews';
 import { api } from '@/lib/api/client';
+import { useToast } from '@/lib/toast-context';
 import { useFetch } from '@/hooks/useFetch';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 
@@ -40,9 +44,44 @@ type InboxTab = (typeof TABS)[number];
 export default function InboxPage() {
   return (
     <EasyOr easy={<EasyAnswer />}>
-      <Inbox />
+      <ReviewsOr />
     </EasyOr>
   );
+}
+
+/**
+ * WHIT-2156: whoever has applications on the easy review pages starts with those.
+ * Everything else that waits is one press further, at an address with a tab; so
+ * is a link to a type of thing. For everybody else this is the Inbox.
+ */
+function ReviewsOr() {
+  const params = useSearchParams();
+  return params.has('tab') || params.has('source') ? <Inbox /> : <ReviewsFirst />;
+}
+
+function ReviewsFirst() {
+  const { data, loading, refetchSilent } = useReviewLists();
+  useEffect(() => {
+    const again = () => void refetchSilent();
+    window.addEventListener(WAITING_CHANGED_EVENT, again);
+    return () => window.removeEventListener(WAITING_CHANGED_EVENT, again);
+  }, [refetchSilent]);
+  // Not the Inbox for a moment and then something else in its place.
+  if (loading) return <InboxTitle />;
+  if (data !== null && (data.waiting.length > 0 || data.all.applications.length > 0)) {
+    return (
+      <div data-easy-sizes="">
+        <ReviewsHome lists={data} />
+      </div>
+    );
+  }
+  return <Inbox />;
+}
+
+function InboxTitle() {
+  const t = useTranslation('documents');
+  // Not the shared header: the first item matters more than the room around the name.
+  return <h1 className="font-heading text-xl leading-7 font-semibold text-heading sm:mb-6 sm:text-3xl">{t('inbox.title', 'Inbox')}</h1>;
 }
 
 interface View {
@@ -68,8 +107,8 @@ function useView(): [View, (next: View) => void] {
   const show = useCallback((next: View) => {
     setView(next);
     const url = new URL(window.location.href);
-    if (next.tab === 'todo') url.searchParams.delete('tab');
-    else url.searchParams.set('tab', next.tab);
+    // To do too: without a tab, the applications of whoever has some come first.
+    url.searchParams.set('tab', next.tab);
     if (next.source === null) url.searchParams.delete('source');
     else url.searchParams.set('source', next.source);
     window.history.replaceState(null, '', url);
@@ -80,6 +119,7 @@ function useView(): [View, (next: View) => void] {
 
 function Inbox() {
   const t = useTranslation('documents');
+  const { addToast } = useToast();
   const [{ tab, source }, show] = useView();
   const done = tab === 'done';
   const isList = tab === 'todo' || done;
@@ -119,20 +159,25 @@ function Inbox() {
     updates: unread.data?.updates ?? 0,
   };
 
+  const orders = [
+    { value: 'newest', label: t('inbox.order.newest', 'Newest first') },
+    { value: 'oldest', label: t('inbox.order.oldest', 'Oldest first') },
+  ] as const;
+  const reorder = async (order: InboxOrder) => {
+    if (!(await list.reorder(order))) addToast(t('inbox.order.failed', 'The order could not be changed. Try again.'), 'error');
+  };
+
   const listKey = `${tab}:${source ?? ''}`;
 
   return (
     <div>
-      {/* Not the shared header: the first item matters more than the room around the name. */}
-      <h1 className="font-heading text-xl leading-7 font-semibold text-heading sm:mb-6 sm:text-3xl">{t('inbox.title', 'Inbox')}</h1>
-      {/* WHIT-1858: where they wait on the easy review pages, which most workspaces have off. */}
-      {tab === 'todo' && <ReviewsLine wanted={list.rows.some(({ item }) => item?.resource_type === 'form_submission')} />}
+      <InboxTitle />
       <Tabs
         value={tab}
         onValueChange={(next) => show({ tab: next as InboxTab, source: null })}
         className="gap-0 overflow-hidden rounded-card border border-border bg-card max-sm:-mx-4 max-sm:mt-2 max-sm:rounded-none max-sm:border-x-0"
       >
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-b border-border px-4 pt-1 max-sm:gap-x-0 max-sm:ps-3 max-sm:pe-1 max-sm:pt-0">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 max-sm:grid-cols-[minmax(0,1fr)_auto_auto] border-b border-border px-4 pt-1 max-sm:gap-x-0 max-sm:ps-3 max-sm:pe-1 max-sm:pt-0">
           <TabsList variant="line" aria-label={t('inbox.tabs', 'Inbox')} className="border-b-0! max-sm:w-full max-sm:justify-between max-sm:gap-0">
             {TABS.map((one) => (
               <TabsTrigger key={one} value={one} className="max-sm:gap-1 max-sm:px-1" data-testid={`inbox-tab-${one}`}>
@@ -142,11 +187,23 @@ function Inbox() {
             ))}
           </TabsList>
           {isList && (
-            <TypeFilter
-              types={list.types}
-              value={list.source}
-              onChange={(key) => show({ tab, source: key })}
-            />
+            <div className="flex items-center max-sm:contents">
+              {/* What is done is always newest first. */}
+              {!done && (list.waiting ?? 0) > 1 && (
+                <OrderMenu
+                  compact
+                  value={list.order}
+                  options={orders}
+                  label={t('inbox.order.label', 'Order: {name}', { name: list.order === 'oldest' ? orders[1].label : orders[0].label })}
+                  onChange={(order) => void reorder(order)}
+                />
+              )}
+              <TypeFilter
+                types={list.types}
+                value={list.source}
+                onChange={(key) => show({ tab, source: key })}
+              />
+            </div>
           )}
         </div>
         <TabsContent value={tab} className="text-base">
