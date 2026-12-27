@@ -19,7 +19,7 @@ import { REVIEWS_PATH } from '@/lib/guided-reviews';
 import { saidBy } from './asking';
 import { ReviewHead } from './head';
 import { FIELD_PART, numbered, readingSections, type GuidedForm, type GuidedView } from './model';
-import { useReviewNotes } from './notes';
+import { NOTE_CARD, useReviewNotes } from './notes';
 import { OnPaper } from './papers';
 import { Buttons, PickOne, SentPage } from './parts';
 import { Section } from './reading';
@@ -271,7 +271,6 @@ function Think({ opinion, asker, overall, onOverall, written, more, onMore, save
   return (
     <EasyPage wide title={t('easyReview.think', 'What do you think?')}>
       <PickOne<Overall>
-        stacked
         label={t('opinions.mine.label', 'Your opinion')}
         value={overall}
         onChange={(chosen) => {
@@ -285,7 +284,7 @@ function Think({ opinion, asker, overall, onOverall, written, more, onMore, save
         ]}
       />
       {n > 0 && (
-        <EasyCard>
+        <section className={NOTE_CARD}>
           <h2 className="font-semibold">
             {counted(n, {
               one: t('easyReview.think.with.one', 'Your note goes with it'),
@@ -295,7 +294,7 @@ function Think({ opinion, asker, overall, onOverall, written, more, onMore, save
             })}
           </h2>
           <TheirNotes written={written} />
-        </EasyCard>
+        </section>
       )}
       <EasyText label={t('easyReview.back.else', 'Anything else?')} hint={t('easyReview.mayBeEmpty', 'You can leave it empty.')} value={more} onChange={onMore} maxLength={MAX_TEXT} />
       <p>{t('easyReview.think.who', 'Only {name} reads this. The applicant does not see your name. You send it once.', { name: asker })}</p>

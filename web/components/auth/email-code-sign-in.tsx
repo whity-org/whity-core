@@ -324,9 +324,11 @@ export function EmailCodeSignIn({
           )}
         </div>
         {bot}
-        <Button type="submit" className={wide ? 'w-full' : 'w-full sm:w-auto'} disabled={busy}>
-          {busy ? t('emailCode.sending', 'Sending…') : wide ? t('emailCode.continue', 'Continue') : t('emailCode.send', 'Email me a code')}
-        </Button>
+        <div>
+          <Button type="submit" className={wide ? 'w-full' : 'w-full sm:w-auto'} disabled={busy}>
+            {busy ? t('emailCode.sending', 'Sending…') : wide ? t('emailCode.continue', 'Continue') : t('emailCode.send', 'Email me a code')}
+          </Button>
+        </div>
         {notSent && password}
       </form>
     );
@@ -399,9 +401,12 @@ export function EmailCodeSignIn({
         />
       )}
       {bot}
-      <Button type="submit" className={wide ? 'w-full' : 'w-full sm:w-auto'} disabled={busy || done || code.length !== 6}>
-        {busy ? t('emailCode.checking', 'Checking…') : t('emailCode.continue', 'Continue')}
-      </Button>
+      {/* In a box of its own: the filled button's margin would replace the space under it. */}
+      <div>
+        <Button type="submit" className={wide ? 'w-full' : 'w-full sm:w-auto'} disabled={busy || done || code.length !== 6}>
+          {busy ? t('emailCode.checking', 'Checking…') : t('emailCode.continue', 'Continue')}
+        </Button>
+      </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
         <Button type="button" variant="outline" disabled={busy || done || wait > 0} onClick={() => void send()}>
           {wait > 0

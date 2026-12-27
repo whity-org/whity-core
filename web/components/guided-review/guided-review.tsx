@@ -358,7 +358,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
           back={previous > 0 ? { label: t('easyReview.opinions.previous', 'Previous note'), href: page(`opinions.${previous}`), icon: 'chevron-left' } : { ...before, wide: false }}
           count={current !== null ? t('easyReview.note.count', 'Note {n} of {total}', { n: current, total: theirs.length }) : notesCounted(theirs.length)}
           main={next > 0 ? { label: current === null && previous === 0 ? t('easyReview.opinions.first', 'First note') : t('easyReview.opinions.next', 'Next note'), href: page(`opinions.${next}`) } : onward}
-          other={next > 0 ? { ...onward, wide: true } : after}
+          other={next > 0 ? { ...onward, wide: true } : after && { ...after, wide: true }}
         />
       );
     } else if (mine === null) {

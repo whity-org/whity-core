@@ -178,7 +178,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
       return route.fulfill({
         json: {
           data: [
-            row(14, title, names.author, kind === 'new' ? { can_ask: true } : { state: kind, from: names.head }),
+            row(14, title, names.author, kind === 'new' ? { can_ask: true } : kind === 'opinions' ? { state: kind, opinions: { undecided: 1, waiting: 0 }, answers: { people: [{ name: emad, overall: 'changes', notes: 2 }], sections: [{ title: { en: 'The people taking part', ar: 'المشاركون' }, notes: 1 }, { title: null, notes: 1 }] } } : { state: kind, from: names.head }),
             row(15, l('How people choose food in the canteen', 'كيف يختار الناس طعامهم في المقصف'), l('Yousef Adel', 'يوسف عادل'), { state: 'opinions', opinions: { undecided: 3, waiting: 0 }, answers: { people: [{ name: emad, overall: 'changes', notes: 3 }], sections: [{ title: { en: 'The people taking part', ar: 'المشاركون' }, notes: 3 }] } }),
             row(16, l('Reading aloud and memory', 'القراءة بصوت مسموع والذاكرة'), l('Dina Karam', 'دينا كرم'), { state: 'changed' }),
             row(17, l('Music while studying', 'الموسيقى أثناء الدراسة'), l('Ziad Hatem', 'زياد حاتم')),
@@ -194,7 +194,7 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
           data: {
             next: decides ? null : { stage: final, position: 2, asks: 'decide', people: [{ profile_id: head, name: names.head }], total: 1, told: 0, leaves_out: [], final_document: false, problem: null },
             return_to: null,
-            now: { state: 'waiting', stage: decides ? final : review, position: decides ? 2 : 1, people: [names.me], more: 0, since: ago(DAY), outcome: null },
+            now: approved && place !== null ? { state: 'finished', stage: final, position: 2, people: [], more: 0, since: ago(0), outcome: 'approved' } : { state: 'waiting', stage: decides ? final : review, position: decides ? 2 : 1, people: [names.me], more: 0, since: ago(DAY), outcome: null },
             take_back: null,
           },
         },

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Migrations;
 
 use Whity\Database\Database;
+use Whity\Database\Migration\Backfill;
 
 /**
  * Where the paper of a certificate signed by hand stands (WHIT-2156).
@@ -38,7 +39,14 @@ class AddPaperToRouteCertificates
         foreach (self::COLUMNS as $name => $type) {
             $db->exec("ALTER TABLE route_certificates ADD COLUMN IF NOT EXISTS {$name} {$type}");
         }
-        $db->exec('UPDATE route_certificates SET printed_at = told_at, signed_at = told_at, paper_at = told_at, paper_by = told_by WHERE told_at IS NOT NULL AND paper_at IS NULL');
+        // Every workspace's. A run that stopped half way carries on here.
+        Backfill::inBatches(
+            $db,
+            table: 'route_certificates',
+            set: 'printed_at = told_at, signed_at = told_at, paper_at = told_at, paper_by = told_by',
+            where: 'told_at IS NOT NULL AND paper_at IS NULL',
+            key: 'route_id',
+        );
     }
 
     public static function down(Database $db): void

@@ -119,7 +119,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
         <StepValues inputs={inputs} values={values} missing={tried ? missing : null} onChange={(key, value) => setValues((now) => ({ ...now, [key]: value }))} />
         {preview && <CertificatePreview key={JSON.stringify(values)} routeId={route.id} values={valuesBody(inputs, values).values ?? {}} />}
         {!certificate && emailed && approved !== null && <DecisionEmail to={applicant} email={approved} />}
-        <ul className="grid gap-3">
+        <ul className="grid gap-3 rounded-card border border-border bg-card px-5 py-4">
           {certificate ? (
             <>
               <Fact icon="print">{t('easyReview.approve.sign', 'Next, you print the certificate and sign it by hand.')}</Fact>

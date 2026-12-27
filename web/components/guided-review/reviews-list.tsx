@@ -207,7 +207,7 @@ function Next({ item }: { item: GuidedReviewItem }) {
           </ul>
         )}
         {asked && item.due_at !== null && <p className="font-semibold">{days.answerBy(item.due_at)}</p>}
-        {item.message && <blockquote dir="auto" className="border-s-4 border-input ps-4 break-words whitespace-pre-line">{item.message}</blockquote>}
+        {item.message && <blockquote dir="auto" className="rounded-card border border-primary/40 bg-primary-tint px-4 py-3 break-words whitespace-pre-line">{item.message}</blockquote>}
       </div>
       <Buttons>
         <EasyButton main label={button} href={reviewHref(item)} />
