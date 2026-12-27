@@ -33,6 +33,9 @@ export function ReviewsList() {
   );
 }
 
+/** On a phone both stay in view, on two lines if they must: neither goes into the strip's More menu. */
+const TAB = 'min-h-12 text-base max-sm:shrink max-sm:grow max-sm:px-1 max-sm:text-sm max-sm:whitespace-normal';
+
 export function ReviewsHome({ lists }: { lists: ReviewLists }) {
   const t = useTranslation('documents');
   const [tab, setTab] = useState('waiting');
@@ -44,10 +47,10 @@ export function ReviewsHome({ lists }: { lists: ReviewLists }) {
   return (
     <Tabs value={tab} onValueChange={setTab} className="mx-auto w-full max-w-[53.75rem] gap-6" data-easy-sizes="">
       <TabsList variant="line" aria-label={t('easyReview.lists', 'Applications')} className="max-sm:w-full max-sm:justify-between">
-        <TabsTrigger value="waiting" className="min-h-12 text-base">
+        <TabsTrigger value="waiting" className={TAB}>
           {t('easyReview.lists.waiting', 'Waiting for you ({n})', { n: waiting.length })}
         </TabsTrigger>
-        <TabsTrigger value="all" className="min-h-12 text-base">
+        <TabsTrigger value="all" className={TAB}>
           {t('easyReview.lists.all', 'All applications ({n})', { n: applications.length })}
         </TabsTrigger>
       </TabsList>

@@ -254,6 +254,8 @@ test.describe('Easy review', () => {
             .map((one) => one.textContent),
         );
         expect(small).toEqual([]);
+        // Both lists are in sight, not in a menu.
+        if (address === '/admin/reviews') await expect(main(page).getByRole('tab')).toHaveCount(2);
         expect(await main(page).locator('[data-easy-sizes] p').first().evaluate((one) => parseFloat(getComputedStyle(one).fontSize))).toBeGreaterThanOrEqual(18);
       }
       for (const [kind, at] of [['opinions', 'opinions'], ['giving', 'read.1'], ['giving', 'think'], ['decide', 'decide'], ['decide', 'refuse']] as const) {

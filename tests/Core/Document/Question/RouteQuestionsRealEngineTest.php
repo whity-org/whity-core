@@ -63,7 +63,9 @@ final class RouteQuestionsRealEngineTest extends TestCase
         self::assertCount(1, $this->page(Flow::COORDINATOR)['questions']);
         self::assertSame(3, $this->flow->count('SELECT COUNT(*) FROM route_question_messages'));
         self::assertTrue($this->flow->holds(['id' => $this->route], Flow::COORDINATOR));
-        self::assertSame(100, (int) json_decode((string) $this->flow->pdo->query("SELECT data FROM form_submissions WHERE id = {$this->submission}")->fetchColumn(), true)['budget']);
+        $data = $this->flow->pdo->query("SELECT data FROM form_submissions WHERE id = {$this->submission}");
+        self::assertNotFalse($data);
+        self::assertSame(100, (int) json_decode((string) $data->fetchColumn(), true)['budget']);
     }
 
     public function testNobodyElseReadsOrWritesIt(): void

@@ -296,6 +296,7 @@ GET /api/me/quiet-hours
 PUT /api/me/quiet-hours
 GET /api/me/recent-documents
 GET /api/me/reviews
+GET /api/me/reviews/all
 DELETE /api/me/sessions
 GET /api/me/sessions
 DELETE /api/me/sessions/{id}
@@ -399,6 +400,8 @@ POST /api/roles/{id:\d+}/given-permissions/people/identity-check
 POST /api/route-opinions/{id:\d+}/answer
 POST /api/route-opinions/{id:\d+}/cancel
 POST /api/route-opinions/{id:\d+}/note
+POST /api/route-questions/{id:\d+}/close
+POST /api/route-questions/{id:\d+}/messages
 GET /api/routes
 GET /api/routes/waiting
 POST /api/routes/{routeId:\d+}/actions
@@ -412,6 +415,9 @@ PUT /api/routes/{routeId:\d+}/notes
 GET /api/routes/{routeId:\d+}/opinions
 POST /api/routes/{routeId:\d+}/opinions
 GET /api/routes/{routeId:\d+}/pass-on
+GET /api/routes/{routeId:\d+}/questions
+POST /api/routes/{routeId:\d+}/questions
+GET /api/routes/{routeId:\d+}/settled
 GET /api/routes/{routeId:\d+}/send-back
 GET /api/routes/{routeId:\d+}/decide
 GET /api/routes/{routeId:\d+}/certificate

@@ -208,7 +208,7 @@ final class ReviewProgressRealEngineTest extends TestCase
         $this->questions->ask(Flow::TENANT, Flow::COORDINATOR, $id, 'budget', 'Is it for one year?');
         $this->questions->ask(Flow::TENANT, Flow::COORDINATOR, $id, 'budget', 'Or for two?');
 
-        $mails = array_values(array_filter($this->sent, static fn (array $mail): bool => $mail['to'] === 'applicant@example.test'));
+        $mails = array_values(array_filter($this->mails(), static fn (array $mail): bool => $mail['to'] === 'applicant@example.test'));
         self::assertCount(1, $mails);
         self::assertStringContainsString('Is it for one year?', $mails[0]['body']);
         self::assertStringContainsString("my-form-submissions?id={$submission}", $mails[0]['body']);
@@ -220,9 +220,16 @@ final class ReviewProgressRealEngineTest extends TestCase
         $page = $this->questions->page(Flow::TENANT, Flow::COORDINATOR, $id);
         self::assertTrue($page['emailed'] ?? null);
         $this->questions->write(Flow::TENANT, Flow::APPLICANT, $page['questions'][0]['id'] ?? 0, 'One year.');
-        $last = $this->sent[count($this->sent) - 1];
+        $sent = $this->mails();
+        $last = $sent[count($sent) - 1];
         self::assertSame('first@example.test', $last['to']);
         self::assertStringNotContainsString('One year.', $last['body']);
+    }
+
+    /** @return list<array{to: string, subject: string, body: string}> */
+    private function mails(): array
+    {
+        return $this->sent;
     }
 
     /** @param list<array{part: string, text: string}> $parts */
@@ -274,15 +281,13 @@ final class ReviewProgressRealEngineTest extends TestCase
 
     private function api(): GuidedReviewsApiHandler
     {
-        $without = static fn (string $class): object => (new \ReflectionClass($class))->newInstanceWithoutConstructor();
-
         return new GuidedReviewsApiHandler(
             $this->list(),
             $this->email,
             $this->flow->router,
-            $without(GuidedSendBack::class),
-            $without(GuidedDecision::class),
-            $without(RouteCertificates::class),
+            (new \ReflectionClass(GuidedSendBack::class))->newInstanceWithoutConstructor(),
+            (new \ReflectionClass(GuidedDecision::class))->newInstanceWithoutConstructor(),
+            (new \ReflectionClass(RouteCertificates::class))->newInstanceWithoutConstructor(),
             new ReviewSettled($this->flow->pdo, $this->flow->opinionRows, $this->flow->events, $this->flow->versions),
             $this->flow->recipients,
         );
