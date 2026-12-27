@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use PDO;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Audit\AuditExportFields;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Audit\AuditPresenter;
 use Whity\Core\Audit\AuditSentences;
@@ -399,6 +400,7 @@ final class AuditLogApiHandler
             $header[] = $this->label('audit.csv.targetType', 'Target type');
             $header[] = $this->label('audit.csv.targetId', 'Target id');
             $header[] = $this->label('audit.csv.ip', 'IP address');
+            $header[] = $this->label('audit.csv.details', 'Details');
         }
         CsvCell::writeRow($stream, $header);
 
@@ -421,6 +423,8 @@ final class AuditLogApiHandler
                     $cells[] = (string) ($row['target_type'] ?? '');
                     $cells[] = (string) ($row['target_id'] ?? '');
                     $cells[] = (string) ($row['ip_address'] ?? '');
+                    $details = $this->exportedDetails($row);
+                    $cells[] = $details === [] ? '' : (string) json_encode($details, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
                 }
                 CsvCell::writeRow($stream, $cells);
             }
@@ -429,7 +433,7 @@ final class AuditLogApiHandler
 
     /**
      * The NDJSON export: the CSV's fields, one JSON object per line, with the
-     * metadata decoded to an object. Same rows, order, scope and batching.
+     * event's details as an object. Same rows, order, scope and batching.
      *
      * @param resource              $stream
      * @param array<string, string> $query
@@ -460,10 +464,21 @@ final class AuditLogApiHandler
                     $line['targetId'] = isset($row['target_id']) ? (int) $row['target_id'] : null;
                     $line['ipAddress'] = isset($row['ip_address']) ? (string) $row['ip_address'] : null;
                 }
-                $line['metadata'] = $this->toPublicEntry($row)['metadata'];
+                $line['metadata'] = (object) $this->exportedDetails($row);
                 fwrite($stream, json_encode($line, $flags) . "\n");
             }
         }
+    }
+
+    /**
+     * What an export may say of what the event recorded ({@see AuditExportFields}).
+     *
+     * @param array<string, mixed> $row as {@see AuditPresenter::shown()} left it
+     * @return array<string, mixed>
+     */
+    private function exportedDetails(array $row): array
+    {
+        return AuditExportFields::of((string) ($row['action'] ?? ''), (array) $this->toPublicEntry($row)['metadata']);
     }
 
     /**

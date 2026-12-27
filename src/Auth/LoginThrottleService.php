@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Auth;
 
+use Whity\Core\Audit\AuditAddress;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\Store\SharedStoreInterface;
 
@@ -38,6 +39,9 @@ final class LoginThrottleService
      * $scope names the counters. Two services with different scopes count
      * separately over one store, so wrong answers on a signed-in route cannot
      * lock the same person, or everyone behind their IP, out of signing in.
+     *
+     * $limits counts what the limits refuse, for the activity log (WHIT-2159): ask
+     * whether something is throttled only where the answer refuses a try.
      */
     public function __construct(
         private readonly SharedStoreInterface $store,
@@ -45,6 +49,7 @@ final class LoginThrottleService
         int $ipThreshold = self::DEFAULT_IP_THRESHOLD,
         int $windowSeconds = self::DEFAULT_WINDOW_SECONDS,
         private readonly string $scope = 'login',
+        private readonly ?SignInLimits $limits = null,
     ) {
         $this->userThreshold = max(1, $userThreshold);
         $this->ipThreshold   = max(1, $ipThreshold);
@@ -58,12 +63,16 @@ final class LoginThrottleService
     public function isThrottled(?int $userId, ?string $ip): bool
     {
         if ($userId !== null && $this->store->count("{$this->scope}:fail:user:{$userId}") >= $this->userThreshold) {
+            $this->limits?->refused(SignInLimits::PROFILE, "{$this->scope}:fail:user:{$userId}", profileId: $userId);
+
             return true;
         }
 
         // An IPv6 connection counts by its network, as every per-address limit does.
         $ip = ClientIp::countingKey($ip);
         if ($ip !== null && $this->store->count("{$this->scope}:fail:ip:{$ip}") >= $this->ipThreshold) {
+            $this->limits?->refused(SignInLimits::ADDRESS, "{$this->scope}:fail:ip:{$ip}", $ip);
+
             return true;
         }
 
@@ -94,7 +103,12 @@ final class LoginThrottleService
      */
     public function isEmailThrottled(string $email): bool
     {
-        return $this->store->count($this->emailKey($email)) >= $this->userThreshold;
+        if ($this->store->count($this->emailKey($email)) < $this->userThreshold) {
+            return false;
+        }
+        $this->limits?->refused(SignInLimits::EMAIL, $this->emailKey($email), AuditAddress::masked($email));
+
+        return true;
     }
 
     public function recordEmailFailure(string $email): void

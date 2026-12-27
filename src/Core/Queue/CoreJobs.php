@@ -591,6 +591,11 @@ final class CoreJobs
             ), false);
             // WHIT-1339: settled audit rows into the hash chain. Internal: the scheduler queues it every five minutes.
             $registry->register(\Whity\Core\Audit\AuditSealJob::NAME, new \Whity\Core\Audit\AuditSealJob(new \Whity\Core\Audit\AuditSeals($pdo)), false);
+            // WHIT-2159: sign-in limits that have ended into the activity log. Internal: the scheduler queues it every five minutes.
+            $registry->register(\Whity\Auth\SignInLimitsJob::NAME, new \Whity\Auth\SignInLimitsJob(
+                new \Whity\Auth\SignInLimits($pdo),
+                new \Whity\Core\Audit\AuditLogger($pdo, $logger, \Whity\Core\Audit\AuditOrigin::job()),
+            ), false);
             // WHIT-931: MCP idempotency keys older than a day. Internal: the scheduler queues it hourly.
             $registry->register(\Whity\Mcp\Tools\McpCallKeysPruneJob::NAME, new \Whity\Mcp\Tools\McpCallKeysPruneJob(new \Whity\Mcp\Tools\McpCallKeys($pdo)), false);
             // WHIT-2092: secret fields of decided AI app requests. Internal: the scheduler queues it hourly.

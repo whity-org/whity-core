@@ -353,6 +353,14 @@ final class ScheduleRunCommand implements CliCommand
             ]);
         }
 
+        // WHIT-2159: sign-in limits that have ended into the activity log, every five minutes.
+        if ((int) $now->format('i') % 5 === 0) {
+            $this->queue->dispatch(\Whity\Auth\SignInLimitsJob::NAME, [], [
+                'tenant_id' => 0,
+                'idempotency_key' => 'sign-in-limits-' . $bucket,
+            ]);
+        }
+
         // WHIT-1500: chat reminders and messages to send later, in the minute they
         // are due; most minutes have none.
         try {

@@ -2199,7 +2199,7 @@ export interface paths {
         };
         /**
          * The matching audit entries as a CSV or NDJSON file
-         * @description The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids and IP addresses. `format=ndjson` returns one JSON object per line with the same fields and the metadata as an object; any other format is refused with 422. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.
+         * @description The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids, IP addresses and details. `format=ndjson` returns one JSON object per line with the same fields, and the details as an object in `metadata`, with or without `technical=1`. The details are a fixed list of fields for each event: ids, numbers, dates, versions and codes, never names, addresses or what somebody typed. A plugin's own events have none. GET /api/audit-logs has all an event recorded; any other format is refused with 422. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.
          */
         get: operations["get_api_v1_audit_logs_export"];
         put?: never;
@@ -61982,7 +61982,7 @@ export interface operations {
                 from?: string;
                 /** @description Inclusive ISO-8601 upper bound */
                 to?: string;
-                /** @description 1 adds event codes, ids and IP addresses */
+                /** @description 1 adds event codes, ids, IP addresses and details */
                 technical?: string;
                 /** @description csv (the default) or ndjson */
                 format?: "csv" | "ndjson";

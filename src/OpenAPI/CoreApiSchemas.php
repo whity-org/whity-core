@@ -3409,7 +3409,7 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('GET', '/api/audit-logs/export', 'audit:read', [
                 'summary' => 'The matching audit entries as a CSV or NDJSON file',
-                'description' => 'The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids and IP addresses. `format=ndjson` returns one JSON object per line with the same fields and the metadata as an object; any other format is refused with 422. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.',
+                'description' => 'The same rows, tenant scope and filters as GET /api/audit-logs, newest first. A cell a spreadsheet would run as a formula starts with an apostrophe. `technical=1` adds event codes, ids, IP addresses and details. `format=ndjson` returns one JSON object per line with the same fields, and the details as an object in `metadata`, with or without `technical=1`. The details are a fixed list of fields for each event: ids, numbers, dates, versions and codes, never names, addresses or what somebody typed. A plugin\'s own events have none. GET /api/audit-logs has all an event recorded; any other format is refused with 422. More than 50000 rows is refused with 422 rather than cut short; choose a shorter period.',
                 'tags' => ['audit-logs'],
                 'parameters' => [
                     self::queryParam('actor', 'integer', 'Filter by actor user id'),
@@ -3420,7 +3420,7 @@ final class CoreApiSchemas
                     self::queryParam('target_id', 'integer', 'Filter by target id'),
                     self::queryParam('from', 'string', 'Inclusive ISO-8601 lower bound'),
                     self::queryParam('to', 'string', 'Inclusive ISO-8601 upper bound'),
-                    self::queryParam('technical', 'string', '1 adds event codes, ids and IP addresses'),
+                    self::queryParam('technical', 'string', '1 adds event codes, ids, IP addresses and details'),
                     ['name' => 'format', 'in' => 'query', 'required' => false, 'description' => 'csv (the default) or ndjson', 'schema' => ['type' => 'string', 'enum' => ['csv', 'ndjson'], 'default' => 'csv']],
                 ],
                 'responses' => [

@@ -1780,6 +1780,7 @@ $loginThrottle = new LoginThrottleService(
     (int) ($_ENV['LOGIN_THROTTLE_USER_THRESHOLD']  ?? getenv('LOGIN_THROTTLE_USER_THRESHOLD')  ?: LoginThrottleService::DEFAULT_USER_THRESHOLD),
     (int) ($_ENV['LOGIN_THROTTLE_IP_THRESHOLD']    ?? getenv('LOGIN_THROTTLE_IP_THRESHOLD')    ?: LoginThrottleService::DEFAULT_IP_THRESHOLD),
     (int) ($_ENV['LOGIN_THROTTLE_WINDOW_SECONDS']  ?? getenv('LOGIN_THROTTLE_WINDOW_SECONDS')  ?: LoginThrottleService::DEFAULT_WINDOW_SECONDS),
+    limits: new \Whity\Auth\SignInLimits($db->getPdo()),
 );
 // WC-525: admin-enforced 2FA policy resolver — checked at the session-issuing
 // chokepoint inside AuthHandler for every login-completion path.

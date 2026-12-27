@@ -86,6 +86,7 @@ final class StoppedJobWords
     public const AGAIN = [
         'core.agents.decided_secrets',
         'core.agents.held_proposal_sweep',
+        'core.auth.sign_in_limits',
         'core.billing.reconcile_access',
         'core.calendar.attendance_auto_mark',
         'core.calendar.booking_hold_expiry',
@@ -129,6 +130,7 @@ final class StoppedJobWords
         'core.agents.held_proposal_sweep' => ['Check for approved items that were not done', 'فحص ما تمت الموافقة عليه ولم يُنفَّذ', self::NOTHING],
         'core.agents.decided_secrets' => ['Clean-up of secrets in finished AI app requests', 'تنظيف الأسرار من طلبات تطبيقات الذكاء الاصطناعي المنتهية', self::NOTHING],
         'core.audit.seal' => ['Seal of the activity log', 'ختم سجل النشاط', self::WHOLE],
+        'core.auth.sign_in_limits' => ['Sign-ins stopped by a limit, written to the activity log', 'تدوين إيقاف تسجيل الدخول في سجل النشاط', self::NOTHING],
         'core.billing.cash_reminders' => ['Reminders of cash payments', 'التذكير بالدفعات النقدية', self::SENT],
         'core.billing.dunning' => ['Locking of workspaces that haven’t paid', 'إيقاف مساحات العمل غير المدفوعة', self::WHOLE],
         'core.billing.reconcile_access' => ['Check of who has paid access', 'التحقق من الوصول المدفوع', self::NOTHING],

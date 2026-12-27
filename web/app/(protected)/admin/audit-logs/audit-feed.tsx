@@ -132,7 +132,7 @@ export function AuditFeed({ entries }: { entries: AuditLogEntry[] }) {
                         {Object.keys(entry.metadata).length > 0 && (
                           <div className="flex min-w-0 gap-1">
                             <dt>{t('auditLogs.table.details', 'Details')}</dt>
-                            <dd className="truncate font-mono">{JSON.stringify(entry.metadata)}</dd>
+                            <dd className="min-w-0 break-all font-mono">{JSON.stringify(entry.metadata)}</dd>
                           </div>
                         )}
                       </dl>
