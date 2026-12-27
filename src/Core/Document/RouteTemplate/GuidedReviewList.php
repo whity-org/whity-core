@@ -424,7 +424,7 @@ final class GuidedReviewList
                           FROM document_route_steps s
                           LEFT JOIN roles r ON s.rule_kind = 'role' AND CAST(r.id AS TEXT) = " . $this->roleIn('s.rule_config') . "
                          WHERE s.tenant_id = ? AND s.route_id IN ({$marks}) ORDER BY s.position ASC");
-        $verdicts = $read("SELECT route_id, verdict, occurred_at FROM document_route_events
+        $verdicts = $read("SELECT route_id, verdict, occurred_at, actor_profile_id FROM document_route_events
                             WHERE tenant_id = ? AND route_id IN ({$marks}) AND verdict IS NOT NULL ORDER BY id ASC");
         $asked = $read("SELECT route_id, step_id, reviewer_profile_id, requested_at, due_at, answered_at, closed_at FROM route_opinions
                          WHERE tenant_id = ? AND route_id IN ({$marks}) ORDER BY due_at ASC, id ASC");
@@ -435,7 +435,7 @@ final class GuidedReviewList
         ));
         $named = $this->names($tenantId, [
             ...array_map(static fn (array $row): array => ['submitted_by_profile_id' => $row['submitted_by_profile_id'], 'actor_profile_id' => null], array_values($rows)),
-            ...array_map(static fn (array $row): array => ['submitted_by_profile_id' => null, 'actor_profile_id' => $row['profile_id'] ?? $row['reviewer_profile_id']], array_merge(...array_values($open), ...array_values($asked))),
+            ...array_map(static fn (array $row): array => ['submitted_by_profile_id' => null, 'actor_profile_id' => $row['profile_id'] ?? $row['reviewer_profile_id'] ?? $row['actor_profile_id']], array_merge(...array_values($open), ...array_values($asked), ...array_values($verdicts))),
         ]);
 
         $fields = [];
@@ -462,7 +462,13 @@ final class GuidedReviewList
                 $certificate !== null && $certificate['told_at'] === null && $verdict['verdict'] === RouteVerdict::APPROVED => 'certificate',
                 default => 'finished',
             };
-            $who = $with === 'reviewers' ? array_map(static fn (array $one): int => (int) $one['reviewer_profile_id'], $waiting) : ($with === 'you' ? [] : $holders);
+            $who = match ($with) {
+                'reviewers' => array_map(static fn (array $one): int => (int) $one['reviewer_profile_id'], $waiting),
+                'you' => [],
+                // Whoever approved it signs its certificate.
+                'certificate' => array_filter([(int) $verdict['actor_profile_id']]),
+                default => $holders,
+            };
             $who = array_values(array_unique($who));
             $due = $with === 'reviewers' ? substr((string) $waiting[0]['due_at'], 0, 19) : null;
             $list[] = [

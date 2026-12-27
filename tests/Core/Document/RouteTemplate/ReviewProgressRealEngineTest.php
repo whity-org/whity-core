@@ -113,6 +113,11 @@ final class ReviewProgressRealEngineTest extends TestCase
         $row = $this->all(Flow::COORDINATOR)['applications'][0];
         self::assertSame(['finished', 'approved'], [$row['with'], $row['outcome']]);
         self::assertNotContains('now', $this->line($row));
+
+        // Its certificate waits for a signature: with whoever approved it.
+        $this->flow->pdo->exec("INSERT INTO route_certificates (tenant_id, route_id) VALUES (1, {$id})");
+        $row = $this->all(Flow::COORDINATOR)['applications'][0];
+        self::assertSame(['certificate', ['Head Lina'], 0], [$row['with'], $row['people'], $row['more']]);
     }
 
     public function testOnlyThoseItReachedAtAReviewStageFindIt(): void
