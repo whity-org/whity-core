@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Inventory;
 
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Platform\InWorkspace;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\JobInterface;
 
@@ -32,17 +33,19 @@ final class LotExpiryJob implements JobInterface
         $today = $this->today === null ? gmdate('Y-m-d') : ($this->today)();
         $told = ['expiring' => 0, 'expired' => 0];
         foreach ($this->lots->due($today) as $due) {
-            $lot = $this->lots->get($due['tenant_id'], $due['id']);
-            $event = [
-                'tenant_id' => $due['tenant_id'], 'lot_id' => $due['id'], 'variant_id' => $due['variant_id'], 'item_id' => $lot['item_id'],
-                'code' => $due['code'], 'expires_on' => $due['expires_on'], 'on_hand' => $lot['on_hand'],
-            ];
             $expired = $due['state'] === 'expired';
             try {
-                $this->hooks->dispatch($expired ? Events::STOCK_LOT_EXPIRED : Events::STOCK_LOT_EXPIRING, $event);
-                $this->hooks->dispatchAsync($expired ? Events::STOCK_LOT_EXPIRED_ASYNC : Events::STOCK_LOT_EXPIRING_ASYNC, $event);
+                $lot = $this->lots->get($due['tenant_id'], $due['id']);
+                $event = [
+                    'tenant_id' => $due['tenant_id'], 'lot_id' => $due['id'], 'variant_id' => $due['variant_id'], 'item_id' => $lot['item_id'],
+                    'code' => $due['code'], 'expires_on' => $due['expires_on'], 'on_hand' => $lot['on_hand'],
+                ];
+                InWorkspace::run($due['tenant_id'], function () use ($expired, $event): void {
+                    $this->hooks->dispatch($expired ? Events::STOCK_LOT_EXPIRED : Events::STOCK_LOT_EXPIRING, $event);
+                    $this->hooks->dispatchAsync($expired ? Events::STOCK_LOT_EXPIRED_ASYNC : Events::STOCK_LOT_EXPIRING_ASYNC, $event);
+                });
             } catch (\Throwable $e) {
-                // One listener's failure doesn't keep the other batches from being told.
+                // One batch's failure doesn't keep the other batches from being told.
                 error_log('[inventory] ' . ($expired ? 'stock.lot.expired' : 'stock.lot.expiring') . ' for lot ' . $due['id'] . ' failed: ' . $e->getMessage());
             }
             $this->lots->markTold($due['tenant_id'], $due['id'], $due['state'], $today);

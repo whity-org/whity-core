@@ -10,6 +10,9 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\LoyaltyAccountsContract;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Auth\SignedInPerson;
+use Whity\Core\ApiKeys\ActiveApiKey;
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Loyalty\HostLoyaltyAccounts;
@@ -17,6 +20,7 @@ use Whity\Core\Loyalty\LoyaltyAccounts;
 use Whity\Core\Loyalty\LoyaltyPrograms;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Sdk\Hooks\EventCatalogue;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Loyalty\Accounts;
@@ -42,6 +46,8 @@ final class LoyaltyAccountsSdkRealEngineTest extends TestCase
     private int $points;
     /** @var list<array{0: string, 1: array<string, mixed>}> */
     private array $told = [];
+    /** @var list<array{0: string, 1: ?int, 2: array<string, mixed>}> */
+    private array $audited = [];
 
     protected function setUp(): void
     {
@@ -77,6 +83,7 @@ final class LoyaltyAccountsSdkRealEngineTest extends TestCase
         $this->accounts = new LoyaltyAccounts($db, $this->programs, static fn (int $t): string => 'UTC', static fn (): DateTimeImmutable => $now, null, $this->hooks);
 
         TenantContext::setTenantId(1);
+        SignedInPerson::set(11);
         $card = $this->programs->create(1, ['kind' => 'stamps', 'name' => ['en' => 'Coffee card', 'ar' => 'بطاقة القهوة'], 'status' => 'live'], null);
         $this->card = $card['id'];
         $this->coffee = $this->programs->addReward(1, $this->card, ['name' => 'A free coffee', 'cost' => 9])['id'];
@@ -90,6 +97,8 @@ final class LoyaltyAccountsSdkRealEngineTest extends TestCase
     protected function tearDown(): void
     {
         TenantContext::reset();
+        SignedInPerson::reset();
+        ActiveApiKey::reset();
     }
 
     private function loyalty(): Accounts
@@ -101,7 +110,18 @@ final class LoyaltyAccountsSdkRealEngineTest extends TestCase
             $this->programs,
             static fn (int $profileId, string $permission, int $tenantId): bool => $tenantId === 1 && in_array($permission, $people[$profileId] ?? [], true),
             fn (): int => $this->tenant,
+            $this->audit(),
         );
+    }
+
+    private function audit(): AuditLoggerInterface
+    {
+        $audit = $this->createStub(AuditLoggerInterface::class);
+        $audit->method('record')->willReturnCallback(function (string $action, array $context = []): void {
+            $this->audited[] = [$action, $context['actor_user_id'] ?? null, $context['metadata'] ?? []];
+        });
+
+        return $audit;
     }
 
     private function coffeeCard(): array
@@ -114,13 +134,36 @@ final class LoyaltyAccountsSdkRealEngineTest extends TestCase
         return $this->points;
     }
 
+    /** A plugin's word that the name was checked counts only while that person makes the request (WHIT-1988). */
+    public function testOnlyThePersonMakingTheRequestChecksTheName(): void
+    {
+        $account = $this->loyalty()->join($this->card, 41);
+        $this->loyalty()->earn($account->id, 9, 'nine');
+        $redeem = fn (): int => $this->loyalty()->redeem($account->id, $this->coffee, 'coffee', 11, checked: Accounts::CHECKED_NAME)->balance;
+
+        SignedInPerson::reset();
+        self::assertSame(LoyaltyRefused::PERSON_ONLY, $this->refused($redeem), 'a job acting for a person');
+        SignedInPerson::set(13);
+        self::assertSame(LoyaltyRefused::PERSON_ONLY, $this->refused($redeem), 'someone else\'s request');
+        SignedInPerson::set(11);
+        self::assertSame(LoyaltyRefused::PERSON_ONLY, $this->refused(fn () => McpCallerScope::runAs((object) ['type' => 'mcp', 'profile_id' => 11], $redeem)), 'an AI app for a person');
+        ActiveApiKey::set(new ActiveApiKey(1, 1, 11, 'personal', 'Till', ['loyalty' => 'write'], null));
+        self::assertSame(LoyaltyRefused::PERSON_ONLY, $this->refused($redeem), 'a person\'s API key');
+        ActiveApiKey::reset();
+        self::assertSame([], $this->audited);
+        self::assertSame(9, $this->loyalty()->get($account->id)?->balance);
+
+        self::assertSame([0, 0], [$redeem(), $redeem()], 'once per reference');
+        self::assertSame([['loyalty.name_check.done', 11, ['entry_id', 'points']]], array_map(static fn (array $a): array => [$a[0], $a[1], array_keys($a[2])], $this->audited));
+    }
+
     public function testEveryWriteIsToldOnceWithWhatItDid(): void
     {
         $account = $this->loyalty()->join($this->points, 42);
         $this->loyalty()->earnForSpend($account->id, 5099, 'order-1', 13);
         $this->loyalty()->earnForSpend($account->id, 5099, 'order-1', 13);
         $reward = $this->programs->addReward(1, $this->points, ['name' => 'A cake', 'cost' => 50])['id'];
-        $this->loyalty()->redeem($account->id, $reward, 'cake-1');
+        $this->loyalty()->redeem($account->id, $reward, 'cake-1', 11, checked: Accounts::CHECKED_NAME);
         $this->loyalty()->reverse('cake-1', 11);
         $this->loyalty()->reverse('order-1');
 
@@ -135,7 +178,7 @@ final class LoyaltyAccountsSdkRealEngineTest extends TestCase
             array_diff_key($earned, ['entry_id' => true])
         );
         self::assertSame([100, ['from' => 100, 'names' => ['en' => 'Gold']], 0], [$up['lifetime'], $up['tier'], $up['previous_tier']['from'] ?? null]);
-        self::assertSame([-50, 50, $reward, null], [$redeemed['points'], $redeemed['balance'], $redeemed['reward_id'], $redeemed['acting_profile_id']]);
+        self::assertSame([-50, 50, $reward, 11], [$redeemed['points'], $redeemed['balance'], $redeemed['reward_id'], $redeemed['acting_profile_id']]);
         self::assertSame([50, 100, $redeemed['entry_id'], 'redeem', 'cake-1', 11], [$back['points'], $back['balance'], $back['reverses_entry_id'], $back['reversed_kind'], $back['reversed_external_ref'], $back['acting_profile_id']]);
         self::assertSame([0, 100], [$this->told[5][1]['tier']['from'] ?? null, $this->told[5][1]['previous_tier']['from'] ?? null], 'and back down');
         foreach ($this->told as [$name, $payload]) {
@@ -151,6 +194,14 @@ final class LoyaltyAccountsSdkRealEngineTest extends TestCase
         $written = $this->accounts->earn(1, ['program_id' => $this->card, 'contact_id' => 41, 'points' => 1], 11);
 
         self::assertSame([1, [Events::LOYALTY_EARNED]], [$written['account']['balance'], array_column($this->told, 0)]);
+    }
+
+    public function testAnAccountSaysWhoseItIsForTheCounter(): void
+    {
+        $account = $this->loyalty()->find($this->loyalty()->join($this->card, 41)->code);
+
+        self::assertSame(['Emad Nasser', '223'], [$account?->contactName, $account?->mobileEnd]);
+        self::assertSame('', $this->loyalty()->join($this->card, 42)->mobileEnd, 'no mobile');
     }
 
     public function testAnotherWorkspaceIsNotThere(): void

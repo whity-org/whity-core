@@ -16,13 +16,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whit
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { PublicShell } from '@/components/auth/public-shell';
 import { PublicOutcome } from '@/components/auth/public-outcome';
 import type { WorkspaceBrand } from '@/lib/branding-context';
 import { api } from '@/lib/api/client';
 import { useOptionalAuth } from '@/lib/auth-context';
 import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
+import { useLinkLanguage } from '@/lib/use-link-language';
 import { formIdFromPath, formSignInHref } from '@/lib/form-return';
 
 type Phase = 'loading' | 'form' | 'joined' | 'pending' | 'already' | 'refused' | 'closed' | 'invalid';
@@ -42,6 +43,8 @@ function ConfirmInner() {
   const formId = formIdFromPath(`/forms/${query.get('form_id') ?? ''}`);
   const t = useTranslation('auth');
   const auth = useOptionalAuth();
+  const language = useLanguageCode();
+  useLinkLanguage(query.get('lang'), auth?.isLoading ? null : Boolean(auth?.user));
 
   const [phase, setPhase] = useState<Phase>(token ? 'loading' : 'invalid');
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -99,7 +102,7 @@ function ConfirmInner() {
     setSubmitting(true);
     try {
       const { data: joinBody, error: refusal, response: res } = await api.POST('/api/v1/public/signup/confirm', {
-        body: (preview.requiresPassword ? { token, password } : { token }) as never,
+        body: { token, ...(preview.requiresPassword && { password }), ...(language !== null && { language }) },
       });
 
       if (res.status === 200) {

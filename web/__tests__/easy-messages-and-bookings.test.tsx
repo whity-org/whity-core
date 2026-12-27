@@ -25,15 +25,16 @@ jest.mock('@/lib/live-updates', () => ({ useLivePoll: () => undefined }));
 
 const mockChat = { inbox: jest.fn(), show: jest.fn(), read: jest.fn(), readCustomer: jest.fn(), post: jest.fn(), deleteMessage: jest.fn() };
 jest.mock('@/components/chat/chat-api', () => ({ ...jest.requireActual('@/components/chat/chat-api'), chatApi: () => mockChat }));
-const mockCalendar = { settings: jest.fn(), bookings: jest.fn(), checkIn: jest.fn(), markAttendance: jest.fn(), cancelBooking: jest.fn(), acceptBooking: jest.fn() };
+const mockCalendar = { settings: jest.fn(), bookings: jest.fn(), checkIn: jest.fn(), markAttendance: jest.fn(), cancelBooking: jest.fn(), acceptBooking: jest.fn(), booking: jest.fn() };
 jest.mock('@/lib/calendar/api', () => ({ ...jest.requireActual('@/lib/calendar/api'), get calendarApi() { return mockCalendar; } }));
 const mockPost = jest.fn();
 let mockConversation: unknown;
 jest.mock('@/lib/api/client', () => ({
-  api: { GET: async (path: string) => ({ response: { ok: true }, data: path === '/api/v1/me/waiting' ? { data: [], counts: { total: 0 }, unavailable: [] } : { data: mockConversation } }), POST: (...args: unknown[]) => mockPost(...args) },
+  api: { GET: async (path: string) => ({ response: { ok: true }, data: path === '/api/v1/me/waiting' ? { data: [], counts: { total: 0 }, unavailable: [] } : { data: path === '/api/v1/me/reviews' ? [] : mockConversation } }), POST: (...args: unknown[]) => mockPost(...args) },
   apiFetch: jest.fn(),
 }));
 
+import { CalendarRequestError } from '@/lib/calendar/api';
 import { EasyHome } from '@/components/easy/easy-home';
 import { EasyBookings } from '@/components/easy/easy-bookings';
 import { EasyMessages } from '@/components/easy/easy-messages';
@@ -113,6 +114,17 @@ describe('messages', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 
+  it('sends somebody who wrote from the website to their own address (WHIT-2115)', async () => {
+    mockSearch = 'c=52&k=customer';
+    mockConversation = {
+      id: 52, contact: { name: 'Emad Nasser', address: 'website:0123456789abcdef01234567' }, customer: null, send_by: [], messages: [],
+      website_request: { contact: 'emad@example.com', is_email: true },
+    };
+    render(<EasyMessages />);
+    expect(await screen.findByRole('link', { name: 'emad@example.com' })).toHaveAttribute('href', 'mailto:emad@example.com');
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+
   it('offers no box to somebody who may only read customers’ messages', async () => {
     mockSearch = 'c=52&k=customer';
     mockCan = [];
@@ -181,6 +193,24 @@ describe('bookings', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Undo' }));
     expect(mockCalendar.checkIn).toHaveBeenLastCalledWith(2, false);
     expect(await screen.findByRole('heading', { name: 'It is undone.' })).toBeInTheDocument();
+  });
+
+  it('accepts a request at the time shown, and shows the new time when it moved', async () => {
+    mockSearch = 'booking=2';
+    const noon = new Date();
+    noon.setUTCHours(12, 0, 0, 0);
+    const asked = booking(2, { status: 'requested', starts_at: noon.toISOString() });
+    const moved = { ...asked, starts_at: new Date(noon.getTime() + 3_600_000).toISOString() };
+    mockCalendar.bookings.mockResolvedValue([asked]);
+    mockCalendar.booking.mockResolvedValue(moved);
+    mockCalendar.acceptBooking.mockRejectedValueOnce(new CalendarRequestError('No', 409, 'The time changed. Look at it again.', null, 'time_changed')).mockResolvedValue({});
+    render(<EasyBookings />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, accept it' }));
+    expect(await screen.findByText('The time changed. Look at it again.')).toBeInTheDocument();
+    expect(mockCalendar.acceptBooking).toHaveBeenLastCalledWith(2, asked.starts_at);
+    await waitFor(() => expect(mockCalendar.booking).toHaveBeenCalledWith(2));
+    await userEvent.click(await screen.findByRole('button', { name: 'Yes, accept it' }));
+    await waitFor(() => expect(mockCalendar.acceptBooking).toHaveBeenLastCalledWith(2, moved.starts_at));
   });
 
   it('asks on a page of its own before cancelling, with Keep as the filled button', async () => {

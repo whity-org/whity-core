@@ -8,7 +8,7 @@
  *
  * Use with: @jest-environment ./jest.amman-environment.js
  */
-const { TestEnvironment } = require('jest-environment-jsdom');
+const TestEnvironment = require('./jest.environment.js');
 
 class AmmanEnvironment extends TestEnvironment {
   async setup() {

@@ -33,7 +33,11 @@ final class ProposalSetupsApiHandler
 
     public function list(Request $request): Response
     {
-        return $this->run($request, fn (int $tenantId): Response => Response::json(['data' => $this->setups->open($tenantId)]));
+        return $this->run($request, function (int $tenantId, ?int $actor): Response {
+            $viewer = ($this->viewer)($tenantId, $actor);
+
+            return Response::json(['data' => array_map(fn (array $setup): array => $this->setups->seenBy($tenantId, $setup, $viewer), $this->setups->open($tenantId))]);
+        });
     }
 
     public function create(Request $request): Response
@@ -41,32 +45,32 @@ final class ProposalSetupsApiHandler
         return $this->run($request, function (int $tenantId, ?int $actor) use ($request): Response {
             $body = JsonBody::parsed($request);
 
-            return $this->sent($tenantId, $this->setups->create($tenantId, $actor, $body, ($this->viewer)($tenantId, $actor)), ($body['email'] ?? true) === true, 201);
+            return $this->sent($tenantId, $actor, $this->setups->create($tenantId, $actor, $body, ($this->viewer)($tenantId, $actor)), ($body['email'] ?? true) === true, 201);
         });
     }
 
     /** @param array<string, string> $params */
     public function link(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId): Response => $this->sent(
-            $tenantId, $this->setups->newLink($tenantId, (int) $params['id']), (JsonBody::parsed($request)['email'] ?? false) === true, 200
+        return $this->run($request, fn (int $tenantId, ?int $actor): Response => $this->sent(
+            $tenantId, $actor, $this->setups->newLink($tenantId, (int) $params['id']), (JsonBody::parsed($request)['email'] ?? false) === true, 200
         ));
     }
 
     /** @param array<string, string> $params */
     public function withdraw(Request $request, array $params): Response
     {
-        return $this->run($request, function (int $tenantId) use ($params): Response {
+        return $this->run($request, function (int $tenantId, ?int $actor) use ($params): Response {
             $this->setups->withdraw($tenantId, (int) $params['id']);
 
-            return Response::json(['data' => $this->setups->get($tenantId, (int) $params['id'])]);
+            return Response::json(['data' => $this->setups->seenBy($tenantId, $this->setups->get($tenantId, (int) $params['id']), ($this->viewer)($tenantId, $actor))]);
         });
     }
 
     /** @param array{setup: array<string, mixed>, token: string} $made */
-    private function sent(int $tenantId, array $made, bool $email, int $status): Response
+    private function sent(int $tenantId, ?int $actor, array $made, bool $email, int $status): Response
     {
-        return Response::json(['data' => $made['setup']] + $this->delivery->questions($tenantId, $made['setup'], $made['token'], $email), $status)
+        return Response::json(['data' => $this->setups->seenBy($tenantId, $made['setup'], ($this->viewer)($tenantId, $actor))] + $this->delivery->questions($tenantId, $made['setup'], $made['token'], $email), $status)
             ->withHeaders(['Cache-Control' => 'no-store']);
     }
 

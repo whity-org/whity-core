@@ -37,6 +37,10 @@ use PDO;
  */
 final class FormUploadRepository
 {
+    /** {@see countUnclaimed()} stops after this many pages. */
+    private const COUNT_PAGE = 1000;
+    private const COUNT_PAGES = 100;
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -255,8 +259,7 @@ final class FormUploadRepository
         return $found;
     }
 
-    /** Uploads one pass looks at, and how many failures in a row end it. */
-    private const SWEEP_LOOKS_AT = 5000;
+    /** How many failures in a row end a pass. */
     private const SWEEP_GIVES_UP_AFTER = 20;
 
     /**
@@ -277,10 +280,10 @@ final class FormUploadRepository
      * later pass removes it. The check is made in PHP against the draft's answers,
      * so it reads the same on every database.
      *
-     * A LIMIT, AND NO FIXED ORDER. A pass deletes at most `$limit`, out of a random
-     * few thousand candidates. In a fixed order, uploads a draft holds or whose
-     * file can't be deleted would be looked at first every time and could keep the
-     * ones behind them for ever. After many failures in a row the storage is taken
+     * A LIMIT, AND NO FIXED ORDER. A pass deletes at most `$limit` of what
+     * {@see countUnclaimed()} counts. In a fixed order, uploads whose file can't be
+     * deleted would come first every time and could keep the ones behind them for
+     * ever. After many failures in a row the storage is taken
      * to be down and the pass ends.
      *
      * @param \Closure(string $storageKey): void $deleteFile Must throw when the file is not deleted.
@@ -288,98 +291,63 @@ final class FormUploadRepository
      */
     public function sweepUnclaimed(\Closure $deleteFile, int $olderThanSeconds, int $limit = 500, ?int $draftTtlSeconds = null): array
     {
-        // The database's own clock (WHIT-1913): NOW() wrote both columns, without a
-        // time zone. PHP's clock can be in another zone, and hours apart would
-        // delete a file hours before its day is over.
-        $now = substr((string) $this->db->query('SELECT CAST(NOW() AS VARCHAR(19))')->fetchColumn(), 0, 19);
-        $before = static fn (int $seconds): string => (new \DateTimeImmutable($now, new \DateTimeZone('UTC')))
-            ->modify('-' . max(0, $seconds) . ' seconds')->format('Y-m-d H:i:s');
-        $cutoff = $before($olderThanSeconds);
-        $draftCutoff = $before($draftTtlSeconds ?? FormUploadSweeper::DRAFT_TTL_SECONDS);
+        [$cutoff, $draftCutoff] = $this->cutoffs($olderThanSeconds, $draftTtlSeconds ?? FormUploadSweeper::DRAFT_TTL_SECONDS);
         $limit = max(1, $limit);
 
-        // A retention sweep, and deliberately cross-tenant: an operator job with
-        // no tenant context (no session, no request). Narrowing it to one tenant
-        // would mean either enumerating tenants here or leaving every tenant but
-        // one accumulating orphaned objects forever.
-        //
-        // What makes it safe is the predicate itself. `claimed_at IS NULL AND
-        // created_at < cutoff` selects an upload nobody submitted, from before
-        // the TTL, and {@see heldByDraft()} spares the ones a live draft names.
-        // (No guard tag: the stored_files join matches on tenant_id, which the
-        // scanner counts; the sweep is still cross-tenant.)
-        $select = $this->db->prepare(
-            'SELECT u.id, u.tenant_id, u.form_id, u.uploaded_by_profile_id, f.storage_key FROM form_uploads u
-               JOIN stored_files f ON f.id = u.stored_file_id AND f.tenant_id = u.tenant_id
-              WHERE u.claimed_at IS NULL AND u.created_at < :cutoff
-              ORDER BY RANDOM()
-              LIMIT ' . max(self::SWEEP_LOOKS_AT, $limit)
-        );
-        $select->execute([':cutoff' => $cutoff]);
-
-        // @tenant-guard-ignore: retention sweep — same cross-tenant job as the
-        // SELECT above, one row at a time by primary key.
-        $delete = $this->db->prepare(
-            'DELETE FROM form_uploads WHERE id = :id AND claimed_at IS NULL'
-        );
-
-        /** @var array<string, list<string>> $draftKeys */
-        $draftKeys = [];
         $due = [];
-        foreach ($select->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            if ($row['uploaded_by_profile_id'] === null || !in_array((string) $row['storage_key'], $this->heldByDraft(
-                $draftKeys,
-                (int) $row['tenant_id'],
-                (int) $row['form_id'],
-                (int) $row['uploaded_by_profile_id'],
-                $draftCutoff,
-            ), true)) {
-                $due[] = $row;
+        foreach ($this->unclaimed($cutoff, $draftCutoff, self::COUNT_PAGE, self::COUNT_PAGES) as $upload) {
+            if (!$upload['held']) {
+                $due[] = $upload;
             }
         }
         if ($due !== []) {
-            // Said before anything goes, on every pass that has work, so the first
-            // one on an installation shows its operator what is coming.
-            error_log(sprintf(
+            // Said before anything goes, on every pass that has work.
+            \Whity\Core\Log\ScrubbedErrorLog::write(sprintf(
                 '[form-uploads] about to delete %d of %d file(s) older than %d hour(s) that no submitted form or current draft uses',
                 min($limit, count($due)),
                 count($due),
                 intdiv(max(0, $olderThanSeconds), 3600),
             ));
         }
+        shuffle($due);
+
+        // @tenant-guard-ignore: retention sweep — same cross-tenant job as the
+        // SELECT in {@see unclaimed()}, one row at a time by primary key.
+        $delete = $this->db->prepare(
+            'DELETE FROM form_uploads WHERE id = :id AND claimed_at IS NULL'
+        );
 
         $swept = 0;
         $unreachable = 0;
         $inARow = 0;
-        foreach ($due as $row) {
+        foreach ($due as $upload) {
             if ($swept >= $limit || $inARow >= self::SWEEP_GIVES_UP_AFTER) {
                 break;
             }
-            $key = (string) $row['storage_key'];
 
             $this->db->beginTransaction();
             try {
-                $delete->execute([':id' => (int) $row['id']]);
-                if ($delete->rowCount() !== 1) {
-                    // Submitted since the SELECT: not ours to delete.
+                $delete->execute([':id' => $upload['id']]);
+                // Submitted since it was read, or a draft names it since: not ours to delete.
+                if ($delete->rowCount() !== 1 || $this->isHeld($upload, $draftCutoff)) {
                     $this->db->rollBack();
                     continue;
                 }
                 // WHIT-1159: an unclaimed upload's file goes from the one store
                 // too. Nothing else shares its key: claiming is what would.
-                \Whity\Core\Storage\StoredFiles::forget($this->db, (int) $row['tenant_id'], $key);
+                \Whity\Core\Storage\StoredFiles::forget($this->db, $upload['tenant_id'], $upload['storage_key']);
             } catch (\Throwable $e) {
                 $this->db->rollBack();
                 throw $e;
             }
 
             try {
-                $deleteFile($key);
+                $deleteFile($upload['storage_key']);
             } catch (\Throwable $e) {
                 $this->db->rollBack();
                 if ($unreachable === 0) {
                     // The first one only: a storage that is down says the same for each.
-                    \Whity\Core\Log\ScrubbedErrorLog::failure('[form-uploads] could not delete ' . $key, $e);
+                    \Whity\Core\Log\ScrubbedErrorLog::failure("[form-uploads] could not delete the file of upload {$upload['id']}", $e);
                 }
                 $unreachable++;
                 $inARow++;
@@ -391,6 +359,131 @@ final class FormUploadRepository
         }
 
         return ['swept' => $swept, 'unreachable' => $unreachable];
+    }
+
+    /**
+     * How old an upload and a draft must be, on the database's own clock
+     * (WHIT-1913): NOW() wrote both columns, without a time zone. PHP's clock can
+     * be in another zone, and hours apart would delete a file before its day is over.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private function cutoffs(int $olderThanSeconds, int $draftTtlSeconds): array
+    {
+        $statement = $this->db->query('SELECT CAST(NOW() AS VARCHAR(19))');
+        $now = $statement === false ? false : $statement->fetchColumn();
+        if (!is_string($now)) {
+            throw new \RuntimeException('The database did not say what time it is.');
+        }
+        $before = static fn (int $seconds): string => (new \DateTimeImmutable(substr($now, 0, 19), new \DateTimeZone('UTC')))
+            ->modify('-' . max(0, $seconds) . ' seconds')->format('Y-m-d H:i:s');
+
+        return [$before($olderThanSeconds), $before($draftTtlSeconds)];
+    }
+
+    /** @param array{tenant_id: int, form_id: int, profile_id: int|null, storage_key: string, ...} $upload */
+    private function isHeld(array $upload, string $draftCutoff): bool
+    {
+        $fresh = [];
+
+        return $upload['profile_id'] !== null
+            && in_array($upload['storage_key'], $this->heldByDraft($fresh, $upload['tenant_id'], $upload['form_id'], $upload['profile_id'], $draftCutoff), true);
+    }
+
+    /**
+     * What {@see sweepUnclaimed()} would delete if it ran until nothing was left,
+     * and what it would keep because a draft or saved changes still name it
+     * (WHIT-1913). Reads only.
+     *
+     * @return array{files: int, bytes: int, held: int, complete: bool} `complete` is false past 100,000 uploads
+     */
+    public function countUnclaimed(int $olderThanSeconds): array
+    {
+        $found = ['files' => 0, 'bytes' => 0, 'held' => 0, 'complete' => true];
+        $seen = 0;
+        [$cutoff, $draftCutoff] = $this->cutoffs($olderThanSeconds, FormUploadSweeper::DRAFT_TTL_SECONDS);
+        $uploads = $this->unclaimed(
+            $cutoff,
+            $draftCutoff,
+            self::COUNT_PAGE,
+            self::COUNT_PAGES + 1,
+        );
+        foreach ($uploads as $upload) {
+            if (++$seen > self::COUNT_PAGE * self::COUNT_PAGES) {
+                $found['complete'] = false;
+                break;
+            }
+            if ($upload['held']) {
+                $found['held']++;
+                continue;
+            }
+            $found['files']++;
+            $found['bytes'] += $upload['byte_size'];
+        }
+
+        return $found;
+    }
+
+    /**
+     * Uploads nobody sent, from before the cutoff, oldest first; `held` is one a
+     * live draft or saved changes of its uploader still name.
+     *
+     * @return \Generator<int, array{id: int, tenant_id: int, form_id: int, profile_id: int|null, storage_key: string, byte_size: int, held: bool}>
+     */
+    private function unclaimed(string $cutoff, string $draftCutoff, int $limit, int $pages): \Generator
+    {
+        // A retention sweep, and deliberately cross-tenant: an operator job with
+        // no tenant context (no session, no request). Narrowing it to one tenant
+        // would mean either enumerating tenants here or leaving every tenant but
+        // one accumulating orphaned objects forever.
+        //
+        // What makes it safe is the predicate itself. `claimed_at IS NULL AND
+        // created_at < cutoff` selects an upload nobody submitted, from before
+        // the TTL, and {@see heldByDraft()} spares the ones a live draft names.
+        // (No guard tag: the stored_files join matches on tenant_id, which the
+        // scanner counts; the sweep is still cross-tenant.)
+        $select = $this->db->prepare(
+            'SELECT u.id, u.tenant_id, u.form_id, u.uploaded_by_profile_id, f.storage_key, f.byte_size FROM form_uploads u
+               JOIN stored_files f ON f.id = u.stored_file_id AND f.tenant_id = u.tenant_id
+              WHERE u.claimed_at IS NULL AND u.created_at < :cutoff AND u.id > :after
+              ORDER BY u.id ASC
+              LIMIT ' . $limit
+        );
+
+        $after = 0;
+        /** @var array<string, list<string>> $draftKeys */
+        $draftKeys = [];
+        for ($page = 0; $page < $pages; $page++) {
+            $select->execute([':cutoff' => $cutoff, ':after' => $after]);
+            $rows = $select->fetchAll(PDO::FETCH_ASSOC);
+            if ($rows === []) {
+                break;
+            }
+
+            foreach ($rows as $row) {
+                $after = (int) $row['id'];
+                $key = (string) $row['storage_key'];
+                yield [
+                    'id' => $after,
+                    'tenant_id' => (int) $row['tenant_id'],
+                    'form_id' => (int) $row['form_id'],
+                    'profile_id' => $row['uploaded_by_profile_id'] !== null ? (int) $row['uploaded_by_profile_id'] : null,
+                    'storage_key' => $key,
+                    'byte_size' => (int) $row['byte_size'],
+                    'held' => $row['uploaded_by_profile_id'] !== null && in_array($key, $this->heldByDraft(
+                        $draftKeys,
+                        (int) $row['tenant_id'],
+                        (int) $row['form_id'],
+                        (int) $row['uploaded_by_profile_id'],
+                        $draftCutoff,
+                    ), true),
+                ];
+            }
+
+            if (count($rows) < $limit) {
+                break;
+            }
+        }
     }
 
     /**
@@ -407,28 +500,32 @@ final class FormUploadRepository
         }
 
         $stmt = $this->db->prepare(
+            // WHIT-2110: changes to a returned submission hold their files for as long as they are kept.
             'SELECT data FROM form_drafts
               WHERE tenant_id = :tenant_id AND form_id = :form_id AND profile_id = :profile_id
                 AND updated_at >= :draft_cutoff
-              LIMIT 1'
+             UNION ALL
+             SELECT c.data FROM form_submission_changes c
+               JOIN form_submissions s ON s.id = c.submission_id AND s.tenant_id = c.tenant_id
+              WHERE c.tenant_id = :changes_tenant_id AND s.form_id = :changes_form_id AND c.profile_id = :changes_profile_id'
         );
         $stmt->execute([
             ':tenant_id' => $tenantId,
             ':form_id' => $formId,
             ':profile_id' => $profileId,
             ':draft_cutoff' => $draftCutoff,
+            ':changes_tenant_id' => $tenantId,
+            ':changes_form_id' => $formId,
+            ':changes_profile_id' => $profileId,
         ]);
-        $data = $stmt->fetchColumn();
-        $decoded = $data === false ? null : json_decode((string) $data, true);
+        $decoded = array_map(static fn (mixed $data): mixed => json_decode((string) $data, true), $stmt->fetchAll(PDO::FETCH_COLUMN));
 
         $strings = [];
-        if (is_array($decoded)) {
-            array_walk_recursive($decoded, static function (mixed $value) use (&$strings): void {
-                if (is_string($value) && $value !== '') {
-                    $strings[] = $value;
-                }
-            });
-        }
+        array_walk_recursive($decoded, static function (mixed $value) use (&$strings): void {
+            if (is_string($value) && $value !== '') {
+                $strings[] = $value;
+            }
+        });
 
         return $cache[$cacheKey] = $strings;
     }

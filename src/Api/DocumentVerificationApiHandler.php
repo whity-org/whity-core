@@ -410,6 +410,6 @@ final class DocumentVerificationApiHandler
             return null;
         }
 
-        return RateLimits::documentVerificationPerAddress()->take($this->store, 'docqr:verify:ip:' . $ip);
+        return RateLimits::documentVerificationPerAddress()->take($this->store, 'docqr:verify:ip:' . ClientIp::countingKey($ip));
     }
 }

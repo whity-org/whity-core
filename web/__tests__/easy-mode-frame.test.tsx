@@ -49,6 +49,7 @@ jest.mock('@/components/shell/maintenance-notice', () => ({ MaintenanceNotice: (
 jest.mock('@/components/billing/plan-limit-banner', () => ({ PlanLimitBanner: () => null }));
 jest.mock('@/components/billing/workspace-trial-banner', () => ({ WorkspaceTrialBanner: () => null }));
 jest.mock('@/components/auth/two-step-reminder-banner', () => ({ TwoStepReminderBanner: () => null }));
+jest.mock('@/components/auth/name-question', () => ({ NameQuestion: () => null }));
 jest.mock('@/components/shell/data-table-labels', () => ({ DataTableLabels: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 jest.mock('@/components/billing/workspace-pause', () => ({
   WorkspacePauseBanner: () => null,

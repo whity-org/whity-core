@@ -154,7 +154,7 @@ export function TransfersTab({
       data={transfers.data ?? []}
       isLoading={transfers.loading && transfers.data === null}
       getRowId={(row) => String(row.id)}
-      onRowClick={(row) => (row.status === 'in_transit' ? onOpen(row) : undefined)}
+      onRowClick={(row) => (row.status === 'in_transit' || (row.status === 'waiting_approval' && row.nobody_can_approve) ? onOpen(row) : undefined)}
       emptyState={{
         title: t('inventory.transfers.empty', 'No transfers yet'),
         description: t('inventory.transfers.emptyHint', 'Move stock between places with Transfer.'),

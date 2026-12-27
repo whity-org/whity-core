@@ -8,8 +8,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 let mockToken: string | null = null;
 let mockFormId: string | null = null;
+let mockLang: string | null = null;
 jest.mock('next/navigation', () => ({
-  useSearchParams: () => ({ get: (key: string) => (key === 'token' ? mockToken : key === 'form_id' ? mockFormId : null) }),
+  useSearchParams: () => ({ get: (key: string) => (key === 'token' ? mockToken : key === 'form_id' ? mockFormId : key === 'lang' ? mockLang : null) }),
 }));
 
 jest.mock('@/components/auth/public-shell', () => ({
@@ -36,6 +37,7 @@ jest.mock('@/components/auth/turnstile-widget', () => ({
 
 jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/fetch-like-api').fetchLikeClient());
 
+import { LanguageContext } from '@whity/features/i18n';
 import JoinWorkspacePage from '@/app/join/[workspace]/page';
 import JoinConfirmPage from '@/app/join/confirm/page';
 
@@ -67,6 +69,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockToken = null;
   mockFormId = null;
+  mockLang = null;
   global.fetch = jest.fn();
 });
 
@@ -106,6 +109,8 @@ test('the form names the workspace and its domains, and always ends at "check yo
     email: 'layla@example-bakery.com',
     display_name: 'Layla Haddad',
     bot_token: '',
+    // WHIT-1984: the confirmation email is in the language of this page.
+    language: 'en',
   });
 });
 
@@ -157,6 +162,32 @@ test('the confirm page asks a new address for a password, then says it waits for
   fireEvent.click(screen.getByTestId('join-confirm-submit'));
 
   expect(await screen.findByTestId('join-confirm-pending')).toBeInTheDocument();
+});
+
+// WHIT-1984: the emailed link says which language the email was in.
+test('the confirm page opens in the language of the email, and the new account starts in the one on screen', async () => {
+  mockToken = 'd'.repeat(64);
+  mockLang = 'ar';
+  (global.fetch as jest.Mock)
+    .mockResolvedValueOnce(json(200, { data: { workspace_name: 'Example Bakery', email: 'layla@example-bakery.com', requires_password: false } }))
+    .mockResolvedValueOnce(json(200, { data: { status: 'joined', message: '' } }));
+  const setLanguage = jest.fn().mockResolvedValue(undefined);
+  const page = (currentLanguage: string) => (
+    <LanguageContext.Provider
+      value={{ currentLanguage, availableLanguages: [{ code: 'en' }, { code: 'ar' }], isLoading: false, setLanguage } as unknown as React.ContextType<typeof LanguageContext>}
+    >
+      <JoinConfirmPage />
+    </LanguageContext.Provider>
+  );
+
+  const { rerender } = render(page('en'));
+  await waitFor(() => expect(setLanguage).toHaveBeenCalledWith('ar'));
+  rerender(page('ar'));
+
+  fireEvent.click(await screen.findByTestId('join-confirm-submit'));
+  await screen.findByTestId('join-confirm-joined');
+  const [, init] = (global.fetch as jest.Mock).mock.calls[1];
+  expect(JSON.parse(init.body)).toEqual({ token: mockToken, language: 'ar' });
 });
 
 test('an existing account is asked for nothing, and a refusal is shown as such', async () => {

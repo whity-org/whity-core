@@ -25,7 +25,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
-import { calendarApi, type CalendarBooking, type CalendarService, type CalendarSettings, type CalendarStaff } from '@/lib/calendar/api';
+import { calendarApi, timeChanged, type CalendarBooking, type CalendarService, type CalendarSettings, type CalendarStaff } from '@/lib/calendar/api';
 import { useCalendarWords } from './use-calendar-words';
 
 export interface RequestsCardProps {
@@ -48,11 +48,12 @@ export function RequestsCard({ requests, services, staff, timeZone, canChange, o
   const accept = async (booking: CalendarBooking) => {
     setBusy(booking.id);
     try {
-      await calendarApi.acceptBooking(booking.id);
+      await calendarApi.acceptBooking(booking.id, booking.starts_at);
       addToast(t('request.accepted', 'Booked for {name}', { name: booking.customer.name ?? '' }), 'success');
       onChanged();
     } catch (error) {
       addToast(words.errorText(error, t('request.acceptError', 'The request could not be accepted. Try again.')), 'error');
+      if (timeChanged(error)) onChanged();
     } finally {
       setBusy(null);
     }

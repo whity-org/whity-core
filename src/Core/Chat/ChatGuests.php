@@ -61,7 +61,8 @@ final class ChatGuests
 
     /**
      * The conversation on a thing, started if new, with these of the
-     * workspace's staff in it.
+     * workspace's staff in it. Never a chat a staff member started about the
+     * same thing: that one is between the people they chose.
      *
      * @param list<int> $staff profile ids of the workspace's own people
      * @return array{id: int, created: bool}
@@ -80,7 +81,7 @@ final class ChatGuests
             }
         }
 
-        $existing = $this->repo->findLinked($tenantId, 'record', $linkId);
+        $existing = $this->repo->findOpenedOnRecord($tenantId, $linkId);
         $created = $existing === null;
         $chatId = $existing ?? $this->repo->createChat($tenantId, 'group', $label, null, ['type' => 'record', 'id' => $linkId, 'label' => $label], null);
         $in = [];
@@ -101,7 +102,7 @@ final class ChatGuests
     /** The conversation on a thing, if it has one. */
     public function find(int $tenantId, string $type, string $id): ?int
     {
-        return $this->repo->findLinked($tenantId, 'record', self::linkId($type, $id));
+        return $this->repo->findOpenedOnRecord($tenantId, self::linkId($type, $id));
     }
 
     /**
@@ -191,12 +192,16 @@ final class ChatGuests
               WHERE g.tenant_id = :tid AND g.conversation_id = :cid AND g.left_at IS NULL ORDER BY g.id ASC'
         );
         $stmt->execute([':tid' => $tenantId, ':cid' => $chatId]);
+        $now = array_filter(
+            $stmt->fetchAll(PDO::FETCH_ASSOC),
+            fn (array $r): bool => $r['from_tenant_id'] === null || $this->standsFor((int) $r['profile_id'], (int) $r['from_tenant_id'])
+        );
 
         return array_values(array_map(fn (array $r): array => $this->presentPerson(
             (int) $r['profile_id'],
             (string) $r['role'],
             $r['from_tenant_id'] !== null ? (int) $r['from_tenant_id'] : null,
-        ), $stmt->fetchAll(PDO::FETCH_ASSOC)));
+        ), $now));
     }
 
     // ── The guest's side ─────────────────────────────────────────────────────
@@ -318,6 +323,9 @@ final class ChatGuests
         if ($chat === null) {
             return null;
         }
+        if ($row['from_tenant_id'] !== null && !$this->standsFor($profileId, (int) $row['from_tenant_id'])) {
+            return null;
+        }
         $closed = $this->closedAt($tenantId, $chatId);
         if ($closed !== null && strtotime($closed . ' UTC') < time() - self::READ_DAYS * 86400) {
             return null;
@@ -331,6 +339,25 @@ final class ChatGuests
             'last_message_at' => (string) $chat['last_message_at'],
             'closed_at' => $closed,
         ];
+    }
+
+    /**
+     * Whether a guest who came for another workspace still works there. When
+     * that workspace was deleted there is nobody left to ask, and they stay
+     * ({@see \Whity\Core\Tenant\WorkspaceData}).
+     */
+    public function standsFor(int $profileId, int $fromTenantId): bool
+    {
+        $stmt = $this->db->prepare(
+            "SELECT CASE WHEN EXISTS (
+                SELECT 1 FROM memberships m WHERE m.tenant_id = :tid AND m.profile_id = :pid AND m.kind = 'member' AND m.status = 'active'
+             ) OR NOT EXISTS (
+                SELECT 1 FROM tenants t WHERE t.id = :tid2 AND t.lifecycle <> 'deleted'
+             ) THEN 1 ELSE 0 END"
+        );
+        $stmt->execute([':tid' => $fromTenantId, ':pid' => $profileId, ':tid2' => $fromTenantId]);
+
+        return (int) $stmt->fetchColumn() === 1;
     }
 
     // ── Inside ───────────────────────────────────────────────────────────────

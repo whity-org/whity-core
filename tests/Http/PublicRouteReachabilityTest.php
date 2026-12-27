@@ -55,6 +55,7 @@ final class PublicRouteReachabilityTest extends TestCase
         yield 'a customer reading a conversation' => ['/api/v1/customer-area/example-bakery/messages/7'];
         yield 'a customer opening their private chats' => ['/api/v1/customer-area/example-bakery/private-chats'];
         yield 'a customer writing in a private chat' => ['/api/v1/customer-area/example-bakery/private-chats/direct/12/messages'];
+        yield 'a customer getting a new code for their loyalty cards' => ['/api/v1/customer-area/example-bakery/loyalty/code'];
         yield 'a customer adding a loyalty card to their wallet' => ['/api/v1/customer-area/example-bakery/loyalty/wallet'];
         yield 'a customer reading the coupons given to them' => ['/api/v1/customer-area/example-bakery/coupons'];
         yield 'a customer reading their own referral code' => ['/api/v1/customer-area/example-bakery/referral'];

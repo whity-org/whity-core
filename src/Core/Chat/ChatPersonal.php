@@ -65,7 +65,7 @@ final class ChatPersonal
                 'away' => null,
             ];
         }
-        foreach ($this->away->inForce($tenantId, gmdate('Y-m-d', $now)) as $id => $away) {
+        foreach ($this->away->inForce($tenantId, $this->away->dayIn($tenantId, $now)) as $id => $away) {
             if (!ChatAudience::mayBeIn($this->db, $tenantId, $id)) {
                 continue;
             }

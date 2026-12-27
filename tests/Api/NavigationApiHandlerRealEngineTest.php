@@ -122,6 +122,7 @@ final class NavigationApiHandlerRealEngineTest extends TestCase
         try {
             // Public: no tenant, no user.
             $response = $this->handler([], [])->hidden(new Request('GET', '/api/navigation/hidden', [], ''));
+            self::assertSame('public, no-cache', array_change_key_case($response->getHeaders())['cache-control'] ?? null);
         } finally {
             unset($_ENV[\Whity\Core\Navigation\HiddenNavIds::ENV]);
         }

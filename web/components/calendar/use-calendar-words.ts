@@ -12,7 +12,7 @@
 
 import { useMemo } from 'react';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { CalendarRequestError, type CalendarBooking, type CalendarService } from '@/lib/calendar/api';
+import { CalendarRequestError, timeChanged, type CalendarBooking, type CalendarService } from '@/lib/calendar/api';
 import { localizedText } from '@whity/ui/localized-text';
 
 export interface CalendarWords {
@@ -107,7 +107,9 @@ export function useCalendarWords(): CalendarWords {
       if (error instanceof CalendarRequestError) {
         switch (error.status) {
           case 409:
-            return t('error.taken', 'That time was just taken. Pick another time.');
+            return timeChanged(error)
+              ? t('error.timeChanged', 'The time changed. Look at it again.')
+              : t('error.taken', 'That time was just taken. Pick another time.');
           case 403:
             return t('error.forbidden', 'You can’t change this. Ask someone who manages the calendar.');
           case 404:

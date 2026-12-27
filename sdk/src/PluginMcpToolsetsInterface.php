@@ -39,10 +39,18 @@ namespace Whity\Sdk;
  * - `guided` (bool, optional): the same as `listMode: 'guided'`.
  * - `writesNeedApproval` (bool, optional): a write an AI app asks for in this
  *   toolset is not run; it waits as a proposal in the person's Approvals until
- *   they accept it. Reads run as usual.
+ *   they accept it. Reads run as usual. The plugin's record types follow: core's
+ *   own tools that trash, restore, retire, delete, bulk-change or tag them wait too.
  * - `toolListLimit` (int, optional, 10 to 500): the most operations this
  *   toolset's split lists as their own tools; the rest are found with
  *   `search_operations`. Reads are listed before writes.
+ * - `everydayWords` (array, optional, SDK 1.281): what people say when they need
+ *   this toolset, as `['en' => ['more customers', ...], 'ar' => ['زبائن أكثر', ...]]`:
+ *   at most 40 sayings of at most 60 characters in each language. When all the
+ *   words of a saying are in what an AI app searches for, in any order, the
+ *   answer names this area with its title and description, and lists its
+ *   operations when no operation matches by itself. Only people who can use
+ *   the toolset are shown it.
  *
  * To make a plugin a directory connector, declare its root toolset with a
  * title, `titleAr`, a description and `guided: true`. Core does the rest: the
@@ -59,7 +67,7 @@ namespace Whity\Sdk;
 interface PluginMcpToolsetsInterface
 {
     /**
-     * @return list<array{id: string, title: string, titleAr?: string, description: string, split?: bool, requiresEntitlement?: string, listMode?: 'guided', guided?: bool, writesNeedApproval?: bool, toolListLimit?: int}>
+     * @return list<array{id: string, title: string, titleAr?: string, description: string, split?: bool, requiresEntitlement?: string, listMode?: 'guided', guided?: bool, writesNeedApproval?: bool, toolListLimit?: int, everydayWords?: array{en?: list<string>, ar?: list<string>}}>
      */
     public function getMcpToolsets(): array;
 }

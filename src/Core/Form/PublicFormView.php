@@ -334,6 +334,8 @@ final class PublicFormView
             // applies the same condition to the WRITE, so the two cannot say
             // different things.
             'accepts_submissions' => PublicFormLink::acceptsPublicSubmissions($form) && $fields !== [],
+            // WHIT-1970: said once it is sent.
+            'usual_answer_days' => $form['usual_answer_days'] ?? null,
             'opens_at' => $form['public_opens_at'] ?? null,
             'closes_at' => $form['public_closes_at'] ?? null,
             // WHIT-920: the link asks the visitor to sign in first, and the form

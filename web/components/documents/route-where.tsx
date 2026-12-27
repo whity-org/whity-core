@@ -66,6 +66,18 @@ export function useRouteWhere(routeId: number, version: unknown): RouteWhereStat
   return { data, failed, reload };
 }
 
+/** The names as they are read out: "Dana, Omar stands in" alone, "Dana (Omar stands in)" among others. */
+function withStandIns(t: Translate, now: RouteNow): string[] {
+  const alone = now.people.length === 1 && now.more === 0 && !now.stage;
+  return now.people.map((name) => {
+    const standIn = now.stand_ins?.find((one) => one.for === name)?.name;
+    if (standIn === undefined) return name;
+    return alone
+      ? t('where.standsIn', '{name}, {standIn} stands in', { name, standIn })
+      : t('where.standsInAmong', '{name} ({standIn} stands in)', { name, standIn });
+  });
+}
+
 /** "Head Lina, Head", "Rana, Sami and 2 more, Coordinator", or the stage alone. */
 function whoText(t: Translate, arabic: boolean, people: string[], more: number, stage: string | null): string {
   const comma = arabic ? '، ' : ', ';
@@ -84,10 +96,17 @@ export function useWhereText(): (now: RouteNow) => string {
       const when = now.since === null ? null : dateTime(now.since);
       switch (now.state) {
         case 'waiting': {
-          const who = whoText(t, arabic, now.people, now.more, now.stage) || t('where.nextStage', 'the next stage');
+          const who = whoText(t, arabic, withStandIns(t, now), now.more, now.stage) || t('where.nextStage', 'the next stage');
           return when === null ? t('where.with', 'With {who}', { who }) : t('where.withSince', 'With {who}, since {when}', { who, when });
         }
         case 'with_author':
+          // WHIT-2132: whoever sent it has no access any more, so somebody else changes it.
+          if (now.instead && now.people.length > 0) {
+            const who = whoText(t, arabic, now.people, now.more, null);
+            return when === null
+              ? t('where.instead', 'With {who}, to change it instead of whoever sent it', { who })
+              : t('where.insteadSince', 'With {who}, to change it instead of whoever sent it, since {when}', { who, when });
+          }
           return when === null
             ? t('where.author', 'With the person who applied, for changes')
             : t('where.authorSince', 'With the person who applied, for changes, since {when}', { when });
@@ -135,15 +154,33 @@ export function useTakeBack(): (routeId: number) => Promise<boolean> {
 }
 
 /**
- * Why an act was refused because it changed after the reader opened it, or null
- * when that is not why. The time is the reader's own.
+ * Why an act was refused because it changed after the reader opened it, or because
+ * nobody can do the next step, or null when neither is why. The time is the reader's own.
  */
 export function useChangedSince(): (status: number, body: unknown) => string | null {
   const t = useTranslation('documents');
   const { dateTime } = useDateDisplay();
   return useCallback(
     (status, body) => {
-      const at = (body as { changed_at?: unknown } | null | undefined)?.changed_at;
+      const { changed_at: at, code, decided_by: by, step } = (body ?? {}) as { changed_at?: unknown; code?: unknown; decided_by?: unknown; step?: unknown };
+      if (code === 'already_decided') {
+        return typeof by === 'string' && by !== ''
+          ? t('where.alreadyDecidedBy', '{name} already decided this. Nothing more is needed from you.', { name: by })
+          : t('where.alreadyDecided', 'This is already decided. Nothing more is needed from you.');
+      }
+      if (code === 'nobody_at_step') {
+        // WHIT-1373: nothing moved, so the same button works once somebody is there.
+        return typeof step === 'string' && step !== ''
+          ? t(
+              'where.stuckAt',
+              'Nobody can do "{step}" now. Ask an administrator to give somebody this role, or to choose somebody else for it on the route, then try again. Somebody who was invited has to accept first.',
+              { step }
+            )
+          : t(
+              'where.stuckNext',
+              'Nobody can do the next step now. Ask an administrator to give somebody this role, or to choose somebody else for it on the route, then try again. Somebody who was invited has to accept first.'
+            );
+      }
       return status === 409 && typeof at === 'string' ? t('where.changedSince', 'This was changed at {when}. Look at it first.', { when: dateTime(at) ?? '' }) : null;
     },
     [t, dateTime]
@@ -248,7 +285,7 @@ export function RouteWhereLine({
   const title = nobody
     ? t('where.nobody', 'Nobody has it')
     : can
-      ? t('where.sentTo', 'Sent to {who}', { who: whoText(t, arabic, now.people, now.more, now.stage) })
+      ? t('where.sentTo', 'Sent to {who}', { who: whoText(t, arabic, withStandIns(t, now), now.more, now.stage) })
       : whereText(now);
   const details = nobody
     ? [t('where.nobody.detail', 'The stage you sent it to has no one in it. Take it back, or ask an administrator to add somebody and then send it again.')]
@@ -272,6 +309,8 @@ export function RouteWhereLine({
                   : null,
           ]
         : [];
+  const own = where.own_request_with ?? null;
+  if (own !== null) details.push(t('where.ownRequest', 'You sent this, so you can’t answer it for {name}. It waits for them until they are back.', { name: own || t('where.somebody', 'Somebody') }));
   const detail = details.filter(Boolean).join(' ');
 
   async function run() {

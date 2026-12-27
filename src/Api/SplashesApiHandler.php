@@ -202,6 +202,7 @@ final class SplashesApiHandler
     /** @return array<string, mixed> the splash with its new picture */
     private function usePicture(int $tenantId, int $id, string $bytes, string $ext): array
     {
+        $bytes = \Whity\Core\Storage\PictureMetadata::strip($bytes);
         $name = 'splash-' . substr(hash('sha256', $bytes), 0, 24) . '.' . $ext;
         $this->storage->put(StorageKey::build($tenantId, 'branding', $name), $bytes, ['ContentType' => MimeTypes::forExtension($ext)]);
         try {

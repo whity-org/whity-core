@@ -64,6 +64,45 @@ final class RateLimitedTest extends TestCase
         self::assertSame(3, $store->count('k'), 'a refused take counts nothing');
     }
 
+    public function testRequestsAtTheSameMomentDoNotShareTheLastPlace(): void
+    {
+        $rule = RateLimitRule::keyed('test.take', 1, 3600);
+        // Both looked before either counted.
+        $store = new class (new ArraySharedStore()) implements \Whity\Core\Store\SharedStoreInterface {
+            public function __construct(public readonly ArraySharedStore $real)
+            {
+            }
+            public function increment(string $key, int $ttlSeconds): int
+            {
+                return $this->real->increment($key, $ttlSeconds);
+            }
+            public function decrement(string $key): int
+            {
+                return $this->real->decrement($key);
+            }
+            public function count(string $key): int
+            {
+                return 0;
+            }
+            public function ttl(string $key): int
+            {
+                return $this->real->ttl($key);
+            }
+            public function delete(string $key): void
+            {
+                $this->real->delete($key);
+            }
+            public function prune(): int
+            {
+                return $this->real->prune();
+            }
+        };
+
+        self::assertNull($rule->take($store, 'k'));
+        self::assertSame(429, $rule->take($store, 'k')?->getStatusCode());
+        self::assertSame(1, $store->real->count('k'));
+    }
+
     public function testHitCountsFirstThenRefusesOverTheLimit(): void
     {
         $store = new ArraySharedStore();

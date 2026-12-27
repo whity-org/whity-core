@@ -32,6 +32,8 @@ final class ProfileEmailRepository
     /**
      * Insert a new email address for the given profile.
      *
+     * @param string|null $shownBy   how the person showed they hold it; null: they have not
+     * @param int|null    $vouchedBy the workspace whose word it is until then
      * @return int The new row's id.
      */
     public function insert(
@@ -39,16 +41,20 @@ final class ProfileEmailRepository
         string $email,
         bool $verified = false,
         bool $isPrimary = false,
+        ?string $shownBy = null,
+        ?int $vouchedBy = null,
     ): int {
         $stmt = $this->db->prepare(
-            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
-             VALUES (:profile_id, :email, :verified, :is_primary, NOW())'
+            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, vouched_by_tenant_id, created_at)
+             VALUES (:profile_id, :email, :verified, :is_primary, :shown_by, :vouched_by, NOW())'
         );
         $stmt->execute([
             ':profile_id' => $profileId,
             ':email'      => EmailAddress::normalise($email), // WHIT-1590
             ':verified'   => $verified ? 1 : 0,
             ':is_primary' => $isPrimary ? 1 : 0,
+            ':shown_by'   => $shownBy,
+            ':vouched_by' => $vouchedBy,
         ]);
         return (int) $this->db->lastInsertId();
     }

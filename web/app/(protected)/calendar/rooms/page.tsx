@@ -36,7 +36,7 @@ import { useToast } from '@/lib/toast-context';
 import { calendarApi, type CalendarRoom, type CalendarStaff } from '@/lib/calendar/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Avatar } from '@whity/ui/avatar';
-import { BilingualInput, type BilingualValue } from '@whity/ui/bilingual-input';
+import { BilingualInput, type BilingualValue } from '@/components/bilingual-input';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Icon } from '@whity/ui/icon';

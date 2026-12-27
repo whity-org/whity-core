@@ -61,6 +61,10 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
   const { has, loading: accessLoading } = useCapabilities();
   const canWrite = has(CONTACTS_WRITE);
   const canManageFields = has(FIELDS_MANAGE);
+  // The same list as the server's ContactLinks::OPENS.
+  const mayConfirm =
+    canWrite &&
+    ['quotes:read', 'sales_orders:read', 'proposals:read', 'invoices:read', 'payments:read', 'deals:manage'].every((p) => has(p));
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -114,6 +118,20 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
         archived ? t('contacts.archived', '{name} is archived.', { name: contact.name }) : t('contacts.restored', '{name} is back.', { name: contact.name }),
         'success'
       );
+    } catch (e) {
+      setProblem(contactErrorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmAddress = async () => {
+    setBusy(true);
+    setProblem(null);
+    setProblemLink(null);
+    try {
+      setContact(await contactsApi.update(contact.id, { link_confirmed: true }));
+      toast.addToast(t('contacts.linkWaits.done', 'The address is confirmed.'), 'success');
     } catch (e) {
       setProblem(contactErrorText(e));
     } finally {
@@ -211,6 +229,26 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
               <Button variant="outline" loading={busy} onClick={() => void archive(false)}>
                 <Icon name="undo" />
                 {t('contacts.restore', 'Restore')}
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      {contact.link_waits && (
+        <Alert data-testid="contact-link-waits">
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+            {mayConfirm
+              ? t(
+                  'contacts.linkWaits.confirm',
+                  'The email address was changed. Until you confirm it, whoever has this address can’t see the customer’s quotes, orders and bills in their account.'
+                )
+              : t(
+                  'contacts.linkWaits',
+                  'The email address was changed. A colleague who can see this customer’s quotes, orders and bills has to confirm it before the address opens them.'
+                )}
+            {mayConfirm && (
+              <Button variant="outline" loading={busy} onClick={() => void confirmAddress()} data-testid="contact-link-confirm">
+                {t('contacts.linkWaits.button', 'Confirm the address')}
               </Button>
             )}
           </AlertDescription>

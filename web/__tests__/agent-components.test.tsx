@@ -35,6 +35,13 @@ describe('ActionProposal', () => {
     expect(screen.getByText('<script>alert(1)</script>')).toBeInTheDocument();
   });
 
+  it('keeps the direction of a value on an Arabic page (WHIT-2039)', () => {
+    render(<ActionProposal agent="مساعد" title="تعديل" changes={[{ label: 'الهاتف', before: '06 555 0100', after: '06 555 0142' }]} />);
+    // Without it, the groups of a phone number change places next to Arabic text.
+    expect(screen.getByText('06 555 0100').tagName).toBe('BDI');
+    expect(screen.getByText('06 555 0142').tagName).toBe('BDI');
+  });
+
   it('shows two changes, then Show all past three', async () => {
     render(<ActionProposal agent="Billing assistant" title="Send 12 reminders" changes={changes} />);
     expect(screen.queryByText('Next reminder')).not.toBeInTheDocument();

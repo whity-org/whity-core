@@ -84,6 +84,7 @@ function settingsOf(
     reference_assign: form.reference_assign === "approval" ? "approval" : "submit",
     sections,
     approved_email: asMap(form.approved_email ?? {}),
+    usual_answer_days: form.usual_answer_days == null ? "" : String(form.usual_answer_days),
   }
 }
 
@@ -255,6 +256,9 @@ function FormBuilder({ env, formId, canManage }: { env: FormsScreenEnv; formId: 
           sections: settings.sections,
           // Only to a server that keeps it (WHIT-1713).
           ...(form.approved_email !== undefined ? { approved_email: hasText(settings.approved_email) ? settings.approved_email : null } : {}),
+          ...(form.usual_answer_days !== undefined
+            ? { usual_answer_days: settings.usual_answer_days.trim() === "" ? null : Number(settings.usual_answer_days) }
+            : {}),
         },
         failed
       )

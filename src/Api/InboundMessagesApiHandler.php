@@ -44,7 +44,7 @@ final class InboundMessagesApiHandler
     {
         $ip = ClientIp::fromRequest($request);
         if ($ip !== null) {
-            $limited = RateLimits::inboundMessagesPerAddress()->take($this->store, 'inbound:ip:' . $ip);
+            $limited = RateLimits::inboundMessagesPerAddress()->take($this->store, 'inbound:ip:' . ClientIp::countingKey($ip));
             if ($limited !== null) {
                 return $limited;
             }

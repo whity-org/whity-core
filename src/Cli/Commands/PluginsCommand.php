@@ -134,6 +134,8 @@ class PluginsCommand extends BaseCommand implements CliCommand
 
         if ($response->getStatusCode() === 200) {
             echo "Plugin '{$id}' disabled successfully.\n";
+            $payload = json_decode($response->getBody(), true);
+            $this->showWarning(is_array($payload) && is_array($payload['data'] ?? null) ? $payload['data'] : []);
             return 0;
         }
 
@@ -164,7 +166,10 @@ class PluginsCommand extends BaseCommand implements CliCommand
      *
      * Flags:
      *   --dry-run  Print what would happen without mutating anything.
-     *   --force    Remove directory even if migration rollback had errors.
+     *   --now      Delete its data at once instead of after 30 days. Says what goes, and asks for the
+     *              plugin's name to be typed.
+     *   --confirm=<name>  The same answer, for a script.
+     *   --force    With --now it no longer drops the code of a plugin whose clean-up failed.
      *
      * @param array<int, string> $argv
      */
@@ -174,9 +179,12 @@ class PluginsCommand extends BaseCommand implements CliCommand
         $dryRun = false;
         $force = false;
         $now = false;
+        $confirm = null;
 
         foreach ($argv as $arg) {
-            if ($arg === '--dry-run') {
+            if (str_starts_with($arg, '--confirm=')) {
+                $confirm = substr($arg, strlen('--confirm='));
+            } elseif ($arg === '--dry-run') {
                 $dryRun = true;
             } elseif ($arg === '--now') {
                 $now = true;
@@ -194,7 +202,23 @@ class PluginsCommand extends BaseCommand implements CliCommand
         }
 
         $body = ['dry_run' => $dryRun, 'force' => $force, 'now' => $now];
+        if ($now && $confirm !== null) {
+            $body['confirm'] = $confirm;
+        }
         $response = $this->callApi('POST', "/api/plugins/{$id}/uninstall", $body);
+        $asked = $response->getStatusCode() === 422 ? (json_decode($response->getBody(), true)['details'] ?? null) : null;
+        if (is_array($asked) && ($asked['reason'] ?? null) === 'confirm_name') {
+            $name = (string) $asked['plugin'];
+            $this->sayWhatGoes($name, (array) $asked['deletes']);
+            $answer = $confirm === null ? $this->answer("Type {$name} to delete it: ") : $confirm;
+            if ($answer !== $name) {
+                echo $answer === null
+                    ? "Nothing was removed. To go on, add --confirm={$name}\n"
+                    : "That is not its name. Nothing was removed.\n";
+                return 1;
+            }
+            $response = $this->callApi('POST', "/api/plugins/{$id}/uninstall", ['confirm' => $name] + $body);
+        }
         $statusCode = $response->getStatusCode();
         $payload = json_decode($response->getBody(), true);
         $data = is_array($payload) && isset($payload['data']) && is_array($payload['data'])
@@ -234,14 +258,32 @@ class PluginsCommand extends BaseCommand implements CliCommand
             return 1;
         }
 
+        if ($now && isset($data['files'])) {
+            echo "Plugin '{$id}' uninstalled, and its data is deleted.\n";
+            echo "  Files deleted    : {$data['files']}\n";
+            echo "  Secrets deleted  : {$data['secrets']}\n";
+            $this->sayWhatStays((array) ($data['left'] ?? []));
+
+            return 0;
+        }
+
         $rolled = count((array) ($data['migrations_rolled_back'] ?? []));
         $removed = ($data['directory_removed'] ?? false) ? 'yes' : 'no';
 
         echo "Plugin '{$id}' uninstalled successfully.\n";
         echo "  Migrations rolled back : {$rolled}\n";
         echo "  Directory removed      : {$removed}\n";
+        $this->showWarning($data);
 
         return 0;
+    }
+
+    /** @param array<mixed> $data */
+    private function showWarning(array $data): void
+    {
+        if (is_string($data['warning'] ?? null)) {
+            echo "Warning: {$data['warning']}\n";
+        }
     }
 
     /**
@@ -381,7 +423,7 @@ class PluginsCommand extends BaseCommand implements CliCommand
         $payload = json_decode($response->getBody(), true);
         $data = is_array($payload) && is_array($payload['data'] ?? null) ? $payload['data'] : [];
         $requests = is_array($data['requests'] ?? null) ? $data['requests'] : [];
-        if ($requests === []) {
+        if ($requests === [] && ($data['grants'] ?? []) === []) {
             echo "{$positional[0]} asks for no core permissions.\n";
             return 0;
         }
@@ -436,10 +478,18 @@ class PluginsCommand extends BaseCommand implements CliCommand
         }
         [$plugin, $role] = $positional;
 
+        $body = ['tenant_id' => $all ? 0 : $tenantId];
+        if ($approve) {
+            // The API approves only what it is told, so ask what the plugin asks for now; the answer prints it.
+            $listed = json_decode($this->callApi('GET', '/api/plugins/' . rawurlencode($plugin) . '/core-grants')->getBody(), true);
+            $asked = is_array($listed) ? ($listed['data']['requests'][$role] ?? null) : null;
+            $body['permissions'] = is_array($asked) ? $asked : [];
+        }
+
         $response = $this->callApi(
             'POST',
             '/api/plugins/' . rawurlencode($plugin) . '/core-grants/' . rawurlencode($role) . ($approve ? '/approve' : '/revoke'),
-            ['tenant_id' => $all ? 0 : $tenantId]
+            $body
         );
         if ($response->getStatusCode() !== 200) {
             echo "Error: " . $response->getBody() . "\n";
@@ -532,7 +582,9 @@ class PluginsCommand extends BaseCommand implements CliCommand
         echo "  enable <id>                           Enable a plugin\n";
         echo "  disable <id>                          Disable a plugin\n";
         echo "  reload                                Reload discovered plugins\n";
-        echo "  uninstall <id> [--dry-run] [--now] [--force]  Uninstall a plugin, kept 30 days unless --now\n";
+        echo "  uninstall <id> [--dry-run]            Uninstall a plugin; its data is kept for 30 days\n";
+        echo "  uninstall <id> --now [--confirm=<name>]  Delete its data at once; says what goes and asks for its name\n";
+        echo "                                        (--force no longer drops the code of a plugin whose clean-up failed: it stays, so you can try again)\n";
         echo "  agent-context [list]                  Plugins whose MCP prompts and resources may reach AI agents\n";
         echo "  agent-context grant <name>            Let this Verified plugin's prompts and resources reach AI agents\n";
         echo "  agent-context revoke <name>           Stop them, at once\n";
@@ -542,6 +594,55 @@ class PluginsCommand extends BaseCommand implements CliCommand
         echo "  core-grant-revoke <plugin> <role> --tenant <id>|--all-workspaces  Take them back\n";
         echo "  validate [<dir or plugin.json>] [--json]  Check a plugin's plugin.json before installing it (offline)\n";
         return 0;
+    }
+
+    /** @param array<string, mixed> $deletes */
+    private function sayWhatGoes(string $name, array $deletes): void
+    {
+        $tables = array_map(strval(...), (array) ($deletes['tables'] ?? []));
+        echo "This deletes '{$name}' and its data for good, in every workspace. It can't be reinstalled with its data.\n";
+        if (isset($deletes['workspaces'])) {
+            $count = (int) $deletes['workspaces'];
+            echo '  ' . match (true) {
+                $count === 0 => 'No workspace uses it.',
+                $count === 1 => '1 workspace uses it. Its admins get a notice in their Inbox.',
+                $count > 2 && ($deletes['all'] ?? false) === true => "It is on for all {$count} workspaces. Their admins get a notice in their Inbox.",
+                default => "{$count} workspaces use it. Their admins get a notice in their Inbox.",
+            } . "\n";
+        }
+        echo '  Its code     : yes' . "\n";
+        echo '  Tables       : ' . match (true) {
+            ($deletes['tables_stay'] ?? false) === true => 'its code does not load, so its tables stay',
+            $tables === [] => 'whatever its own clean-up removes (it lists none)',
+            default => count($tables) . ' (' . implode(', ', $tables) . ')',
+        } . "\n";
+        echo '  Files        : about ' . (int) ($deletes['files'] ?? 0) . "\n";
+        echo '  Secrets      : about ' . (int) ($deletes['secrets'] ?? 0) . "\n";
+        echo "  Counted now. What people add before you answer is deleted too.\n";
+        $this->sayWhatStays((array) ($deletes['left'] ?? []));
+        echo "Without --now it is kept for 30 days first.\n";
+    }
+
+    /** @param array<int|string, mixed> $left */
+    private function sayWhatStays(array $left): void
+    {
+        foreach ($left as $workspace => $counts) {
+            $counts = (array) $counts;
+            echo "  Stays in workspace {$workspace}, where the same name is used by something else: "
+                . (int) ($counts['files'] ?? 0) . ' files, ' . (int) ($counts['secrets'] ?? 0) . " secrets\n";
+        }
+    }
+
+    /** What the person types, or null when nobody is there to type. */
+    protected function answer(string $question): ?string
+    {
+        if (!stream_isatty(STDIN)) {
+            return null;
+        }
+        echo $question;
+        $line = fgets(STDIN);
+
+        return $line === false ? null : trim($line);
     }
 
     /**

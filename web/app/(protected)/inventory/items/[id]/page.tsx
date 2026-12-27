@@ -24,6 +24,7 @@ import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { AdjustStockDialog } from '@/components/inventory/adjust-stock-dialog';
 import { useReasons } from '@/lib/inventory/use-reasons';
 import { ItemBatches } from '@/components/inventory/item-batches';
+import { PlaceFormDialog } from '@/components/inventory/place-form-dialog';
 import { ReorderLevels } from '@/components/inventory/reorder-levels';
 import { SupplierPrices } from '@/components/inventory/supplier-prices';
 import { useWorkspaceCurrency } from '@/lib/branding-context';
@@ -66,6 +67,7 @@ export default function InventoryItemPage({ params }: { params: Promise<{ id: st
   const canPrintLabels = has('documents:render');
   const [editing, setEditing] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
+  const [addingPlace, setAddingPlace] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -224,6 +226,15 @@ export default function InventoryItemPage({ params }: { params: Promise<{ id: st
           <h2 className="text-sm font-semibold text-muted-foreground">{t('inventory.byPlace', 'Stock by place')}</h2>
           {item.kind === 'service' ? (
             <p className="text-sm text-muted-foreground">{t('inventory.service.noStock', 'A service has no stock.')}</p>
+          ) : places.length === 0 && canWrite && !item.archived ? (
+            // Without a place there is nowhere to put stock, and no way to add any (WHIT-1915).
+            <div className="space-y-3" data-testid="item-no-place">
+              <p className="text-sm text-muted-foreground">{t('inventory.byPlace.noPlace', 'First add the place you keep stock in: a shop, a kitchen or a store room.')}</p>
+              <Button variant="outline" onClick={() => setAddingPlace(true)}>
+                <Icon name="plus" />
+                {t('inventory.place.new', 'New place')}
+              </Button>
+            </div>
           ) : levels.length === 0 ? (
             <p className="text-sm text-muted-foreground">{t('inventory.byPlace.none', 'No stock anywhere yet.')}</p>
           ) : (
@@ -392,6 +403,17 @@ export default function InventoryItemPage({ params }: { params: Promise<{ id: st
           places={places}
           onSaved={() => {
             setEditing(false);
+            refetch();
+          }}
+        />
+      )}
+      {addingPlace && (
+        <PlaceFormDialog
+          open={addingPlace}
+          onOpenChange={setAddingPlace}
+          place={null}
+          onSaved={() => {
+            setAddingPlace(false);
             refetch();
           }}
         />

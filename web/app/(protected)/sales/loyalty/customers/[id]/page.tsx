@@ -7,8 +7,9 @@
  * - What they have, which reward is next, their level and what expires next.
  * - Add stamps or points: so many, or what they spent where the programme
  *   counts it. The first card's Add is the page's one filled button.
- * - Hand over a reward that is ready. No order and no dialog: it can be undone,
- *   so the toast and the list below offer Undo.
+ * - Hand over a reward that is ready, with no order. Staff ask the customer their
+ *   name first, unless the workspace turned that off (WHIT-1988). It can be
+ *   undone, so the toast and the list below offer Undo.
  * - What happened, the newest first. Undo is offered for your own entries for
  *   24 hours, and for anyone's to people who manage loyalty, who can also
  *   correct a balance with a reason.
@@ -24,6 +25,7 @@ import { useLocalName } from '@/components/crm/deal-bits';
 import { LoadProblem } from '@/components/load-problem';
 import { CorrectBalanceDialog } from '@/components/loyalty/correct-balance-dialog';
 import { FindCustomerDialog } from '@/components/loyalty/find-customer-dialog';
+import { NameCheckDialog } from '@/components/loyalty/name-check-dialog';
 import { ReferralCounter } from '@/components/loyalty/referral-counter';
 import { ProgramStatus, useLoyaltyError } from '@/components/loyalty/staff-bits';
 import { StampRow } from '@/components/loyalty/stamp-row';
@@ -78,7 +80,7 @@ export default function LoyaltyCustomerPage({ params }: { params: Promise<{ id: 
   if (customer.data === null || customer.data.contact.id !== id) {
     return <div className="h-64 animate-pulse rounded-lg bg-muted" aria-busy="true" />;
   }
-  const { contact, programs } = customer.data;
+  const { contact, programs, redeem_check } = customer.data;
   const main = programs.find((p) => p.program.status === 'live')?.program.id;
 
   return (
@@ -111,7 +113,7 @@ export default function LoyaltyCustomerPage({ params }: { params: Promise<{ id: 
       )}
 
       {programs.map((card) => (
-        <ProgramCard key={`${id}-${card.program.id}`} contactId={id} customer={contact.name} card={card} primary={card.program.id === main} onChanged={customer.refetchSilent} />
+        <ProgramCard key={`${id}-${card.program.id}`} contactId={id} customer={contact.name} mobile={contact.mobile} asksName={redeem_check !== 'off'} card={card} primary={card.program.id === main} onChanged={customer.refetchSilent} />
       ))}
 
       {has(REFERRALS_VIEW) && <ReferralCounter contactId={id} customer={contact.name} canWrite={has(LOYALTY_WRITE)} />}
@@ -129,7 +131,17 @@ export default function LoyaltyCustomerPage({ params }: { params: Promise<{ id: 
   );
 }
 
-function ProgramCard({ contactId, customer, card, primary, onChanged }: { contactId: number; customer: string; card: Card; primary: boolean; onChanged: () => Promise<void> }) {
+interface ProgramCardProps {
+  contactId: number;
+  customer: string;
+  mobile: string;
+  asksName: boolean;
+  card: Card;
+  primary: boolean;
+  onChanged: () => Promise<void>;
+}
+
+function ProgramCard({ contactId, customer, mobile, asksName, card, primary, onChanged }: ProgramCardProps) {
   const t = useTranslation('admin');
   const name = useLocalName();
   const count = useCount();
@@ -141,6 +153,7 @@ function ProgramCard({ contactId, customer, card, primary, onChanged }: { contac
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [correcting, setCorrecting] = useState(false);
+  const [checking, setChecking] = useState<Card['rewards'][number] | null>(null);
   const [entries, setEntries] = useState(0);
   // Toasts name the customer and no total: they stay while the next one is served.
   // A request that got no answer is sent again with the same reference, so it counts once.
@@ -179,6 +192,12 @@ function ProgramCard({ contactId, customer, card, primary, onChanged }: { contac
       setBusy(null);
     }
   };
+  const handOver = (reward: Card['rewards'][number], checked: boolean) =>
+    run(
+      `reward-${reward.id}`,
+      (external_ref) => loyaltyApi.redeem({ reward_id: reward.id, contact_id: contactId, external_ref, ...(checked ? { checked: 'name' as const } : {}) }),
+      () => t('loyalty.givenToast', '{name}: {reward} handed over', { name: customer, reward: name(reward.names, reward.name) })
+    );
   const undo = (entryId: number) =>
     run(
       `undo-${entryId}`,
@@ -283,13 +302,7 @@ function ProgramCard({ contactId, customer, card, primary, onChanged }: { contac
                     variant="outline"
                     disabled={busy !== null && busy !== `reward-${reward.id}`}
                     loading={busy === `reward-${reward.id}`}
-                    onClick={() =>
-                      void run(
-                        `reward-${reward.id}`,
-                        (external_ref) => loyaltyApi.redeem({ reward_id: reward.id, contact_id: contactId, external_ref }),
-                        () => t('loyalty.givenToast', '{name}: {reward} handed over', { name: customer, reward: name(reward.names, reward.name) })
-                      )
-                    }
+                    onClick={() => (asksName ? setChecking(reward) : void handOver(reward, false))}
                     data-testid="loyalty-hand-over"
                   >
                     <Icon name="check" />
@@ -315,6 +328,18 @@ function ProgramCard({ contactId, customer, card, primary, onChanged }: { contac
           canWrite={canWrite}
           onUndo={(entry) => void undo(entry.id)}
           onCorrect={has(LOYALTY_MANAGE) && !archived ? () => setCorrecting(true) : undefined}
+        />
+      )}
+
+      {checking && (
+        <NameCheckDialog
+          name={customer}
+          mobile={mobile}
+          onClose={() => setChecking(null)}
+          onMatch={() => {
+            setChecking(null);
+            void handOver(checking, true);
+          }}
         />
       )}
 

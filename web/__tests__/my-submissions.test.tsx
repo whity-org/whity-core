@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { MySubmissionsScreen, type FormsScreenEnv } from '@whity/features/forms';
 
@@ -219,11 +219,50 @@ describe('where it is (WHIT-1873)', () => {
   };
 
   it('says who has it, since when and what comes next', async () => {
-    await openIt({ stages: [stage(1, 'Clerk check', 'done', '2026-12-01 08:00:00'), stage(2, 'Committee', 'current', '2026-12-14 08:00:00'), stage(3, 'Head', 'waiting')] });
+    const where = await openIt({ stages: [stage(1, 'Clerk check', 'done', '2026-12-01 08:00:00'), stage(2, 'Committee', 'current', '2026-12-14 08:00:00'), stage(3, 'Head', 'waiting')] });
+    // Above the answers, so a long form doesn't hide it.
+    const answers = screen.getByRole('dialog').querySelector('dl');
+    expect(where.compareDocumentPosition(answers!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const now = screen.getByTestId('progress-now');
     expect(now).toHaveTextContent(/With Committee since .*14/);
     expect(now).toHaveTextContent('Next: Head');
     expect(now).toHaveTextContent('Nothing is needed from you now. We tell you when there is news.');
+  });
+
+  it('says how long an answer usually takes, only when the office said so (WHIT-1970)', async () => {
+    const at = { stages: [stage(1, 'Committee', 'current', '2026-12-14 08:00:00')] };
+    await openIt({ ...at, usual_answer_days: 10 });
+    expect(screen.getByTestId('progress-now')).toHaveTextContent('An answer usually takes 10 working days.');
+    cleanup();
+    // Past it, the usual time would be a false sentence.
+    await openIt({ ...at, usual_answer_days: 10, longer_than_usual: true });
+    expect(screen.getByTestId('progress-now')).toHaveTextContent('This is taking longer than usual.');
+    expect(screen.getByTestId('progress-now')).not.toHaveTextContent('usually takes');
+    cleanup();
+    await openIt({ ...at, usual_answer_days: null });
+    expect(screen.getByTestId('progress-now')).not.toHaveTextContent('usually');
+  });
+
+  it('puts what is asked now, and the way to do it, before a long form', async () => {
+    const asked = (note: string) => ({ kind: 'sent_back', stage: 'Clerk check', from: null, note, at: '2026-12-14 08:00:00' });
+    const where = await openIt({
+      state: 'sent back',
+      can_resubmit: true,
+      stages: [stage(1, 'Clerk check', 'sent_back', '2026-12-14 08:00:00')],
+      notes: [asked('Add the licence.'), asked('1. Sign it.\n2. Name the driver.')],
+    });
+    const heading = screen.getByRole('heading', { name: 'What to change' });
+    const note = heading.nextElementSibling as HTMLElement;
+    expect(note.textContent).toBe('1. Sign it.\n2. Name the driver.');
+    expect(note.className).toContain('whitespace-pre-line');
+    const edit = screen.getAllByRole('button', { name: 'Edit and send again' });
+    expect(edit).toHaveLength(1);
+    expect(edit[0].compareDocumentPosition(where) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // The time before is still there; what is asked now isn't said twice.
+    expect(where).toHaveTextContent(/Asked earlier · Clerk check · 14 Dec 2026, .*Add the licence\./);
+    expect(where).not.toHaveTextContent('Changes asked for');
+    expect(within(where).getAllByText(/14 Dec 2026/).map((one) => one.tagName)).toEqual(['BDI', 'BDI']);
+    expect(where).not.toHaveTextContent('Name the driver.');
   });
 
   it('says nothing of the kind once something is needed from them, or it ended', async () => {

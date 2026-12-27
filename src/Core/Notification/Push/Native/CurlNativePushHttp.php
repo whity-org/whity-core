@@ -34,6 +34,7 @@ final class CurlNativePushHttp implements NativePushHttp
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
             CURLOPT_HTTP_VERSION => $http2 ? CURL_HTTP_VERSION_2_0 : CURL_HTTP_VERSION_1_1,
         ]);
+        \Whity\Core\Http\Outcome::done();
         $response = curl_exec($ch);
         $status = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         curl_close($ch);

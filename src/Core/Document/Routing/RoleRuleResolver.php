@@ -133,7 +133,8 @@ final class RoleRuleResolver implements RoutingRuleResolverInterface, AudienceRu
                FROM memberships
               WHERE tenant_id = :tenant_id
                 AND role_id = :role_id
-                AND status = 'active'"
+                AND status = 'active'
+                AND EXISTS (SELECT 1 FROM profiles p WHERE p.id = memberships.profile_id AND p.status <> 'inactive')"
         );
         $stmt->execute([':tenant_id' => $context->tenantId, ':role_id' => $roleId]);
 

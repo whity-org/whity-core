@@ -111,6 +111,9 @@ final class AuditOrigin
      */
     public const PLUGIN_METADATA_KEY = '_plugin';
 
+    /** What people call that plugin, when it has no account of its own here ({@see Actor::pluginFor()}). Writer-owned like the rest. */
+    public const PLUGIN_NAME_METADATA_KEY = '_plugin_name';
+
     /**
      * What a recorded command name may look like: a lower-case verb, optionally
      * namespaced (`queue:work`), and short.

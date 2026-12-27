@@ -36,6 +36,9 @@ use Whity\Sdk\Http\Response;
  */
 final class PaymentWall
 {
+    /** What an AI app is told instead of a 402. */
+    public const CALL_REFUSED = 'This workspace\'s plan has ended, so this can\'t run. Someone who manages billing can renew it on the website, in Billing.';
+
     private const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE'];
 
     /**
@@ -51,8 +54,12 @@ final class PaymentWall
      *
      *  - `/api/v1/subscription`, `/api/v1/billing` — where paying happens. Wall
      *    these and the payment that would lift the wall can never be made.
-     *  - `/api/v1/payments` — where a provider tells us they were paid. Wall it
-     *    and a tenant who HAS paid stays locked, having paid.
+     *  - `/api/v1/payments/webhook/` — where a provider tells us they were paid.
+     *    Wall it and a tenant who HAS paid stays locked, having paid.
+     *  - `/api/v1/payments/intents/` — payments the tenant's own customers have
+     *    already started: capture, check, cancel, refund. Not a deadlock, but it
+     *    is the customers' money. The slash keeps a NEW payment walled, like the
+     *    tenant's other work ({@see self::isExempt()}).
      *  - `/api/v1/me/capabilities` — what the caller may do. This one is subtler
      *    and it is the one that actually shipped broken: the billing screen asks
      *    it to decide whether to show a "pay" button, so walling it produced a
@@ -78,7 +85,8 @@ final class PaymentWall
     public const DEADLOCK_EXEMPT_PREFIXES = [
         '/api/v1/subscription',
         '/api/v1/billing',
-        '/api/v1/payments',
+        '/api/v1/payments/webhook/',
+        '/api/v1/payments/intents/',
         '/api/v1/me/capabilities',
         '/api/v1/auth/switch-tenant',
         '/api/v1/me/workspaces',
@@ -160,6 +168,20 @@ final class PaymentWall
         return $decision->allowed ? null : $this->refuse($request, $tenantId, $decision);
     }
 
+    /**
+     * Whether an AI app's call may go on in this workspace. A call at the MCP
+     * endpoint is one request whose workspace is known only after this
+     * middleware ran, so the tool and resource handlers ask here, per call:
+     * the same decision and the same exempt paths as the website's. `$path` is
+     * null for a tool that has no route.
+     */
+    public function allowsCall(int $tenantId, bool $isWrite, ?string $path = null): bool
+    {
+        $request = new Request($isWrite ? 'POST' : 'GET', $path ?? '/mcp');
+
+        return ($path !== null && $this->isExempt($request)) || $this->refusalFor($request, $tenantId, $isWrite) === null;
+    }
+
     private function refuse(Request $request, int $tenantId, SubscriptionDecision $decision): Response
     {
         $this->logBlock($request, $tenantId, $decision);
@@ -178,6 +200,10 @@ final class PaymentWall
 
         foreach ($this->exemptPrefixes as $prefix) {
             if (str_starts_with($path, $prefix)) {
+                return true;
+            }
+            // A prefix that ends in a slash names what already exists: its list may be read, nothing may be added to it.
+            if ($path . '/' === $prefix && !in_array(strtoupper($request->getMethod()), self::WRITE_METHODS, true)) {
                 return true;
             }
         }

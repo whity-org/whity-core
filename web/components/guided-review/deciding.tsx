@@ -10,12 +10,17 @@ import { useRouter } from 'next/navigation';
 import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { useChangedSince } from '@/components/documents/route-where';
-import { EasyButton, EasyButtons, EasyChoices, EasyFailed, EasyLoading, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
+import { EasyButton, EasyChoices, EasyFailed, EasyLoading, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { saidBy } from './asking';
+import type { ContentLanguage } from '@whity/ui/localized-text';
+import { CertificatePreview } from './papers';
 import type { GuidedRoute } from './model';
-import { EmailCard, Fact, Quoted, Told } from './parts';
+import { Buttons, EmailCard, Fact, Quoted, Told } from './parts';
+import { inputsHere } from './passing-on';
+import { SettledSummary, type Settled } from './settled';
+import { missingInput, StepValues, valuesBody } from './step-values';
 
 type Decision = components['schemas']['GuidedReviewDecisionResponse']['data'];
 type Email = components['schemas']['GuidedDecisionEmail'];
@@ -50,21 +55,27 @@ interface Props {
   reason: string;
   onQuestion: (text: string) => void;
   onReason: (text: string) => void;
-  /** The last section of the application. */
+  settled: Settled | null;
+  content: ContentLanguage;
+  /** The application, to read it again. */
   last: string;
   onDecided: (what: Decided, coordinator: string | null) => void;
-  onRefused: () => void;
+  /** With why, when that is known: the page may be gone once the route is read again. */
+  onRefused: (why: string | null) => void;
 }
 
-export function Deciding({ at, route, page, decision, title, applicant, question, reason, onQuestion, onReason, last, onDecided, onRefused }: Props) {
+export function Deciding({ at, route, page, decision, title, applicant, question, reason, onQuestion, onReason, settled, content, last, onDecided, onRefused }: Props) {
   const t = useTranslation('documents');
   const router = useRouter();
   const changedSince = useChangedSince();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
+  const [values, setValues] = useState<Record<string, string>>({});
+  const inputs = inputsHere(route);
+  const missing = missingInput(inputs, values);
   if (decision.data === null) return decision.error ? <EasyFailed onRetry={() => void decision.refetch()} /> : <EasyLoading />;
-  const { certificate, passed_on_by: coordinator, return_to: returnTo, emailed, approved, refused } = decision.data;
+  const { certificate, passed_on_by: coordinator, return_to: returnTo, emailed, approved, refused, preview } = decision.data;
   const both = coordinator === null || coordinator === applicant
     ? t('easyReview.told', 'Told: {who}', { who: applicant })
     : t('easyReview.decide.toldBoth', 'Told: {who} and {other}', { who: applicant, other: coordinator });
@@ -81,6 +92,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
         body: {
           ...(what === 'returned' ? { action: 'returned' as const } : { action: 'acknowledged' as const, verdict: what }),
           ...(note === '' ? {} : { note }),
+          ...(what === 'approved' ? valuesBody(inputs, values) : {}),
           ...(route.state === undefined ? {} : { seen: route.state }),
         },
       });
@@ -88,8 +100,9 @@ export function Deciding({ at, route, page, decision, title, applicant, question
         onDecided(what, what === 'returned' ? returnTo : coordinator);
         return;
       }
-      setProblem(changedSince(response.status, error) ?? saidBy(error, failed));
-      onRefused();
+      const why = changedSince(response.status, error);
+      setProblem(why ?? saidBy(error, failed));
+      onRefused(why);
     } catch {
       setProblem(failed);
     } finally {
@@ -102,9 +115,11 @@ export function Deciding({ at, route, page, decision, title, applicant, question
 
   if (at === 'approve') {
     return (
-      <EasyPage wide title={t('easyReview.approve.title', 'Approve “{title}”?', { title })}>
+      <EasyPage wide title={t('easyReview.approve.title', 'Approve this application?')}>
+        <StepValues inputs={inputs} values={values} missing={tried ? missing : null} onChange={(key, value) => setValues((now) => ({ ...now, [key]: value }))} />
+        {preview && <CertificatePreview key={JSON.stringify(values)} routeId={route.id} values={valuesBody(inputs, values).values ?? {}} />}
         {!certificate && emailed && approved !== null && <DecisionEmail to={applicant} email={approved} />}
-        <ul className="grid gap-3">
+        <ul className="grid gap-3 rounded-card border border-border bg-card px-5 py-4">
           {certificate ? (
             <>
               <Fact icon="print">{t('easyReview.approve.sign', 'Next, you print the certificate and sign it by hand.')}</Fact>
@@ -116,10 +131,10 @@ export function Deciding({ at, route, page, decision, title, applicant, question
           <Fact icon="alert">{t('easyReview.approve.once', 'An approval can’t be taken back.')}</Fact>
         </ul>
         {wrong}
-        <EasyButtons>
-          <EasyButton main icon="check" label={t('easyReview.approve.yes', 'Yes, approve')} loading={busy} disabled={busy} onClick={() => void act('approved', '')} />
+        <Buttons>
+          <EasyButton main icon="check" label={t('easyReview.approve.yes', 'Yes, approve')} loading={busy} disabled={busy} onClick={() => (missing !== null ? setTried(true) : void act('approved', ''))} />
           {choices}
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
     );
   }
@@ -131,7 +146,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
         <EasyText label={t('easyReview.return.question', 'Your question or request')} hint={t('easyReview.return.reads', 'The applicant doesn’t see it.')} value={question} onChange={onQuestion} maxLength={MAX_NOTE} />
         {tried && empty && <EasyProblem>{t('easyReview.return.missing', 'Write what you need first.')}</EasyProblem>}
         {wrong}
-        <EasyButtons>
+        <Buttons>
           <EasyButton
             main
             icon="undo"
@@ -141,7 +156,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
             onClick={() => (empty ? setTried(true) : void act('returned', question.trim()))}
           />
           {choices}
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
     );
   }
@@ -151,10 +166,10 @@ export function Deciding({ at, route, page, decision, title, applicant, question
       <EasyPage wide title={t('easyReview.refuse.title', 'Why do you refuse it?')}>
         <EasyText label={t('easyReview.refuse.reason', 'The reason')} hint={t('easyReview.refuse.reads', 'The applicant reads these words.')} value={reason} onChange={onReason} maxLength={MAX_NOTE} />
         {tried && reason.trim() === '' && <EasyProblem>{t('easyReview.refuse.missing', 'Give a reason first.')}</EasyProblem>}
-        <EasyButtons>
+        <Buttons>
           <EasyButton main label={t('easyReview.refuse.check', 'Check before refusing')} onClick={() => (reason.trim() === '' ? setTried(true) : router.push(page('refusecheck')))} />
           {choices}
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
     );
   }
@@ -168,11 +183,11 @@ export function Deciding({ at, route, page, decision, title, applicant, question
           <Fact icon="alert">{t('easyReview.refusecheck.once', 'This ends the application. It can’t be undone.')}</Fact>
         </ul>
         {wrong}
-        <EasyButtons>
+        <Buttons>
           <EasyButton main label={t('easyReview.refusecheck.no', 'Don’t refuse, go back')} href={page('decide')} />
           <EasyButton label={t('easyReview.refusecheck.yes', 'Refuse for good')} loading={busy} disabled={busy} onClick={() => void act('rejected', reason.trim())} />
           <EasyButton icon="chevron-left" label={t('easyReview.refusecheck.change', 'Change the reason')} href={page('refuse')} />
-        </EasyButtons>
+        </Buttons>
       </EasyPage>
     );
   }
@@ -180,6 +195,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
   const told = (line: string, hears: string): ReactNode => <Told line={line}>{hears}</Told>;
   return (
     <EasyPage wide title={t('easyReview.decide.title', 'What is your decision?')}>
+      <SettledSummary decides short settled={settled} content={content} />
       <EasyChoices
         label={t('easyReview.decide.title', 'What is your decision?')}
         choices={[
@@ -211,10 +227,10 @@ export function Deciding({ at, route, page, decision, title, applicant, question
           },
         ]}
       />
-      <p>{t('easyReview.nothingSent', 'Nothing is sent until you check it on the next pages.')}</p>
-      <EasyButtons>
+      <p>{t('easyReview.decide.nothingSent', 'Nothing is sent until you check it on the next pages.')}</p>
+      <Buttons>
         <EasyButton icon="chevron-left" label={t('easyReview.toApplication', 'Back to the application')} href={last} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }

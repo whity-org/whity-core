@@ -43,8 +43,9 @@ use Whity\Http\JsonBody;
  *    must not be able to plant tenant A's private role there.
  *  - A role carrying a permission the caller does not hold, which would let somebody
  *    hand out more than they have. A global role passes only by this same test.
- *  - A target whose current role carries more than the caller holds, so a lesser
- *    administrator cannot demote a greater one.
+ *  - A target who holds more than the caller does, in any of their roles or
+ *    units, so a lesser administrator cannot demote a greater one.
+ *  - An owner of the workspace, unless the caller is one too, as PATCH does.
  *  - The caller themselves, because a click that removes your own access cannot be
  *    undone by you.
  *  - A change that leaves a tenant with nobody who can manage its people. Holding
@@ -117,7 +118,8 @@ final class UsersBulkApiHandler
             return $targets;
         }
 
-        $held = array_flip($this->roleChecker->getEffectivePermissionsForProfile($actor, $tenantId));
+        $guard = new \Whity\Core\RBAC\RoleGrantGuard($this->roleChecker);
+        $owners = new \Whity\Core\Tenant\WorkspaceOwners($this->db);
 
         $refused = [];
         $members = [];
@@ -131,7 +133,9 @@ final class UsersBulkApiHandler
             $reason = null;
             if ($profileId === $actor) {
                 $reason = self::REFUSED_SELF;
-            } elseif (array_diff_key(array_flip($this->roleChecker->getEffectivePermissionsForRole((int) $member['role_id'], $ownerTenantId)), $held) !== []) {
+            } elseif (($tenantId !== self::SYSTEM_TENANT_ID && $owners->isOwner($ownerTenantId, $profileId) && !$owners->isOwner($ownerTenantId, $actor))
+                || $guard->profileNotHeld($actor, $tenantId, $profileId, $ownerTenantId) !== []
+            ) {
                 $reason = self::REFUSED_OUTRANKS;
             }
 
@@ -155,7 +159,7 @@ final class UsersBulkApiHandler
         // After visibility, so somebody else's private role reads as not found and
         // never as "it has permissions you do not hold".
         // The shared grant rule (#2235): the same check every other grant path makes.
-        $missing = (new \Whity\Core\RBAC\RoleGrantGuard($this->roleChecker))->roleNotHeld($actor, $tenantId, $roleId);
+        $missing = $guard->roleNotHeld($actor, $tenantId, $roleId);
         if ($missing !== []) {
             return \Whity\Core\RBAC\RoleGrantGuard::refusal($missing);
         }

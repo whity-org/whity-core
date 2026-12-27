@@ -60,7 +60,7 @@ const mockApiClient = jest.fn();
 /** The user-groups screen's transport. */
 const mockAuthApiClient = jest.fn();
 jest.mock('@/lib/auth-context', () => ({
-  useAuth: () => ({ apiClient: mockAuthApiClient, user: { id: 3, tenant_id: 1 } }),
+  useAuth: () => ({ apiClient: mockAuthApiClient, user: { id: 3, tenant_id: 0 } }),
 }));
 
 /** Which of the two the typed client forwards to; each describe picks its own. */

@@ -370,6 +370,22 @@ final class PeopleServerRealEngineTest extends TestCase
         self::assertSame($owner, $this->roleOf($boss, self::BAKERY));
     }
 
+    public function testOnlyAnOwnerCanChangeAnOwnersRole(): void
+    {
+        $manager = $this->role('manager', self::BAKERY, ['users:write']);
+        $staff = $this->role('staff', self::BAKERY);
+        $actor = $this->person('admin@example.com', 'Admin');
+        $this->member($actor, self::BAKERY, $manager);
+        $owner = $this->person('owner@example.com', 'Owner');
+        $this->member($owner, self::BAKERY, $manager);
+        $this->pdo->exec('INSERT INTO workspace_owners (tenant_id, profile_id, created_at) VALUES (' . self::BAKERY . ", {$owner}, CURRENT_TIMESTAMP)");
+
+        $response = $this->bulkRole($actor, self::BAKERY, $staff, [['profile_id' => $owner]]);
+        self::assertSame(422, $response->getStatusCode(), $response->getBody());
+        self::assertSame('outranks_you', json_decode($response->getBody(), true)['details']['refused'][0]['reason']);
+        self::assertSame($manager, $this->roleOf($owner, self::BAKERY));
+    }
+
     public function testIncludingYourselfRefusesTheWholeChange(): void
     {
         $manager = $this->role('manager', self::BAKERY, ['users:write']);

@@ -30,6 +30,9 @@ final class TaskaatConnectionRealEngineTest extends TestCase
 
     private TenantSettingsRepository $settings;
     private EncryptedSecretStore $secrets;
+    private int $waited = 0;
+    /** What another request does while this one waits. */
+    private ?\Closure $meanwhile = null;
     private int $now = 2_000_000_000;
 
     /** @var list<array{string, string, array<mixed>}> */
@@ -98,6 +101,12 @@ final class TaskaatConnectionRealEngineTest extends TestCase
                 return ['client_id' => 'taskaat_client_1'];
             },
             fn (): int => $this->now,
+            function (int $microseconds): void {
+                $this->waited += $microseconds;
+                if ($this->meanwhile !== null) {
+                    ($this->meanwhile)();
+                }
+            },
         );
     }
 
@@ -249,6 +258,43 @@ final class TaskaatConnectionRealEngineTest extends TestCase
         self::assertSame('rt_2', $this->lastCall()[2]['refresh_token']);
     }
 
+    /** Two requests renew the token at once: Taskaat refuses the second, which waits for what the first one got. */
+    public function testARequestThatLosesTheRaceForANewTokenUsesTheOtherOnes(): void
+    {
+        $connection = $this->connection();
+        $this->connect($connection);
+        $this->now += 31 * 86400;
+
+        // The other request was answered first, and keeps its pair a moment after this one was refused.
+        $this->tokenReplies[] = ['error' => 'invalid_grant'];
+        $this->meanwhile = function (): void {
+            if ($this->waited < 300_000) {
+                return;
+            }
+            $this->settings->set(self::TENANT, 'taskaat.refresh_token', $this->secrets->encrypt('rt_2'));
+            $this->settings->set(self::TENANT, 'taskaat.access_token', $this->secrets->encrypt((string) json_encode([
+                'token' => 'at_2', 'expires_at' => $this->now + 30 * 86400,
+            ])));
+        };
+
+        self::assertSame('at_2', $connection->accessToken(self::TENANT));
+        self::assertFalse($connection->status(self::TENANT)['needs_reconnect']);
+        self::assertSame(300_000, $this->waited);
+    }
+
+    public function testDisconnectingWhileATokenIsRenewedLeavesNothingBehind(): void
+    {
+        $connection = $this->connection();
+        $this->connect($connection);
+        $this->now += 31 * 86400;
+
+        $this->tokenReplies[] = ['error' => 'invalid_grant'];
+        $this->meanwhile = fn () => $connection->disconnect(self::TENANT);
+
+        self::assertNull($connection->accessToken(self::TENANT));
+        self::assertFalse($connection->status(self::TENANT)['connected']);
+    }
+
     public function testARevokedRefreshTokenAsksAPersonToConnectAgain(): void
     {
         $connection = $this->connection();
@@ -333,6 +379,19 @@ final class TaskaatConnectionRealEngineTest extends TestCase
 
         self::assertSame('WHIT-1', $out);
         self::assertSame(['task_id' => 'WHIT-1', 'peek' => true], $this->lastCall()[2]['payload']['params']['arguments']);
+    }
+
+    /**
+     * Without a route, the label alone says a tool reads, and reading goes on
+     * when a workspace's plan has ended. A new tool that reads is added here by hand.
+     */
+    public function testOnlyToolsThatReadAreLabelledReadOnly(): void
+    {
+        $registry = new AuthoredToolRegistry();
+        self::assertSame([], (new TaskaatTools(new TaskaatClient($this->connection(), static fn (): ?array => null)))->register($registry));
+
+        $reads = array_values(array_filter(TaskaatTools::forwarded(), fn (string $name): bool => ($this->tool($registry, 'taskaat_' . $name)['annotations']['readOnlyHint'] ?? null) === true));
+        self::assertSame(['list_projects', 'get_project', 'list_tasks', 'get_task', 'get_task_activity', 'get_task_gate_history', 'list_kb_entries'], $reads);
     }
 
     public function testATaskaatErrorReachesTheAgentAsAnError(): void

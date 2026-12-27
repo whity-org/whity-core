@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { useLocalName } from '@/components/crm/deal-bits';
 import { LoadProblem } from '@/components/load-problem';
+import { NameCheckSetting } from '@/components/loyalty/name-check-setting';
 import { LoyaltyNav, ProgramStatus } from '@/components/loyalty/staff-bits';
 import { countText } from '@/components/loyalty/words';
 import { NoAccess } from '@/components/no-access';
@@ -74,6 +75,8 @@ export default function LoyaltyProgramsPage() {
           }}
         />
       )}
+
+      <NameCheckSetting />
     </div>
   );
 }

@@ -90,7 +90,7 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
         $this->sentBack = new FormSentBackEmail($this->flow->pdo, new ProfileEmailRepository($this->flow->pdo), $sender, 'https://app.example.test', $this->email);
         $this->sentBack->subscribe($this->flow->hooks);
         $this->flow->settings->setGlobal(SettingsRegistry::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS, 'in_app,email');
-        (new RoutingNotifications($this->flow->dispatcher(), $this->flow->settings, $this->flow->pdo, reviewsEmailed: $this->email))->subscribe($this->flow->hooks);
+        (new RoutingNotifications($this->flow->dispatcher(), $this->flow->settings, $this->flow->pdo, reviewsEmailed: $this->email, recipients: $this->flow->recipients))->subscribe($this->flow->hooks);
     }
 
     protected function tearDown(): void
@@ -125,6 +125,40 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
         // One email, not two; in the app as before. The applicant hears nothing.
         self::assertSame(['in_app'], $this->channelsTo(Flow::HEAD));
         self::assertNotContains('applicant@example.test', array_column($this->sent, 'to'));
+    }
+
+    /** WHIT-2104: it is on the stand-in's list, so they hear of it; what was read before sending still goes to the head alone. */
+    public function testWhoeverStandsInForSomebodyAwayIsToldToo(): void
+    {
+        $this->flow->pdo->prepare(
+            "INSERT INTO away_periods (tenant_id, profile_id, delegate_profile_id, starts_on, back_on, covers) VALUES (1, ?, ?, ?, ?, '[\"flows\"]')"
+        )->execute([Flow::HEAD, Flow::MEMBER, gmdate('Y-m-d', time() - 86400), gmdate('Y-m-d', time() + 172800)]);
+        [, $route] = $this->sendForm();
+        self::assertSame([], $this->channelsTo(Flow::MEMBER), 'It is with the coordinators, who are here.');
+        $this->passOn($route);
+
+        self::assertSame(['head@example.test'], array_column($this->sent, 'to'));
+        self::assertEqualsCanonicalizing(['email', 'in_app'], $this->channelsTo(Flow::MEMBER));
+        $told = $this->flow->pdo->query('SELECT subject, body FROM notifications WHERE recipient_profile_id = ' . Flow::MEMBER);
+        $row = $told !== false ? $told->fetch(\PDO::FETCH_ASSOC) : [];
+        self::assertStringContainsString('is waiting for you', (string) ($row['subject'] ?? ''));
+        self::assertStringContainsString('because you stand in for Head Lina.', (string) ($row['body'] ?? ''));
+    }
+
+    /** Somebody the step leaves out never hears of it, stand-in or not. */
+    public function testAStandInTheStepLeavesOutIsNotTold(): void
+    {
+        $this->flow->pdo->prepare(
+            "INSERT INTO away_periods (tenant_id, profile_id, delegate_profile_id, starts_on, back_on, covers) VALUES (1, ?, ?, ?, ?, '[\"flows\"]')"
+        )->execute([Flow::HEAD, Flow::MEMBER, gmdate('Y-m-d', time() - 86400), gmdate('Y-m-d', time() + 172800)]);
+        [$submission, $route] = $this->sendForm();
+        $this->flow->fields->create(Flow::TENANT, $this->flow->formId, 'lead', 'profile_ref', ['en' => 'Lead'], null, false, [], [], null, null, null);
+        $this->flow->pdo->exec("UPDATE form_submissions SET data = '{\"lead\":" . Flow::MEMBER . "}' WHERE tenant_id = 1 AND id = {$submission}");
+        $this->flow->pdo->exec("UPDATE document_route_steps SET exclude_named_in = '[\"lead\"]' WHERE tenant_id = 1 AND position = 2 AND route_id = " . (int) $route['id']);
+        $this->passOn($route);
+
+        self::assertSame([], $this->channelsTo(Flow::MEMBER));
+        self::assertNotSame([], $this->channelsTo(Flow::HEAD));
     }
 
     public function testItIsWrittenInTheWorkspacesLanguage(): void

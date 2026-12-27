@@ -109,19 +109,34 @@ export function PushSettings() {
       email: false,
     },
     {
+      id: 'customer-messages',
+      types: ['messages.received'],
+      label: t('settings.push.kind.customerMessages', 'New messages from customers'),
+    },
+    {
       id: 'forms-unfinished',
       types: ['form.unfinished'],
       label: t('settings.push.kind.unfinished', 'Reminders about forms you started and did not send'),
     },
     {
       id: 'documents-waiting',
-      types: ['document.routing.awaiting', 'document.routing.taken_back', 'document.routing.changed', 'document.routing.return_asked'],
+      types: ['document.routing.awaiting', 'document.routing.reminder', 'document.routing.late', 'document.routing.taken_back', 'document.routing.changed', 'document.routing.return_asked', 'document.routing.moved'],
       label: t('settings.push.kind.awaiting', 'Documents waiting for you'),
+    },
+    {
+      id: 'documents-looked-after',
+      types: ['document.routing.late_summary', 'document.routing.took_over', 'document.routing.moved_away', 'document.routing.now_with'],
+      label: t('settings.push.kind.lookedAfter', 'Approvals that are late or moved to somebody else'),
     },
     {
       id: 'documents-sent',
       types: ['document.routing.delivered'],
       label: t('settings.push.kind.delivered', 'Documents sent to you'),
+    },
+    {
+      id: 'standing-in',
+      types: ['away.stand_in', 'away.stand_in_gone', 'away.stand_in_over'],
+      label: t('settings.push.kind.standingIn', 'Standing in for somebody who is away'),
     },
     {
       id: 'documents-opinions',
@@ -131,6 +146,7 @@ export function PushSettings() {
         'document.opinion.cancelled',
         'document.opinion.answered',
         'document.opinion.late',
+        'document.question.answered',
       ],
       label: t('settings.push.kind.opinions', 'Opinions you are asked for or waiting for'),
     },

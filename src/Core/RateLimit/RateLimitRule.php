@@ -85,7 +85,8 @@ final class RateLimitRule
     private const BUDGET_CACHE_MAX = 2048;
 
     /**
-     * Per-IP rule — keyed on the forwarding-header client IP. Suitable for the
+     * Per-IP rule — keyed on the forwarding-header client IP, an IPv6 one by its
+     * network ({@see ClientIp::countingKey()}). Suitable for the
      * pre-auth pipeline position, where no principal/tenant is known yet.
      *
      * TRUST BOUNDARY: the client IP is derived from forwarding headers
@@ -104,7 +105,7 @@ final class RateLimitRule
      */
     public static function ip(int $limit, int $window): self
     {
-        return new self('ip', static fn (Request $r): string => ClientIp::fromRequest($r) ?? self::IP_UNKNOWN, $limit, $window);
+        return new self('ip', static fn (Request $r): string => ClientIp::limitKey($r) ?? self::IP_UNKNOWN, $limit, $window);
     }
 
     /**
@@ -246,15 +247,18 @@ final class RateLimitRule
     }
 
     /**
-     * Refuse at the limit, otherwise count one: the common check-then-count.
+     * Refuse at the limit, otherwise count one. The count itself decides, so
+     * requests at the same moment cannot share the last place; a refused one
+     * gives its count back.
      *
      * @phpstan-impure
      */
     public function take(\Whity\Core\Store\SharedStoreInterface $store, string $key): ?\Whity\Core\Response
     {
         $refused = $this->blocked($store, $key);
-        if ($refused === null) {
-            $this->record($store, $key);
+        if ($refused === null && $this->record($store, $key) > $this->limit) {
+            $store->decrement($key);
+            $refused = RateLimited::response($store->ttl($key));
         }
 
         return $refused;

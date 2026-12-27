@@ -54,6 +54,28 @@ final class RateLimits
         return RateLimitRule::keyed('referral_open.address', 30, self::HOUR);
     }
 
+    /** Wrong codes for connecting a printing computer (WHIT-2155), three ways: per address, per workspace, and in all, the last far above what a few addresses can use up for everyone. */
+    public static function runnerCodePerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('runner_code.address', 10, 10 * self::MINUTE);
+    }
+
+    public static function runnerCodePerWorkspace(): RateLimitRule
+    {
+        return RateLimitRule::keyed('runner_code.workspace', 20, 10 * self::MINUTE);
+    }
+
+    public static function runnerCodeAltogether(): RateLimitRule
+    {
+        return RateLimitRule::keyed('runner_code.all', 1000, 10 * self::MINUTE);
+    }
+
+    /** Prints one person asks for (WHIT-2155): a busy counter, not a loop. */
+    public static function printsPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('prints.person', 60, self::MINUTE);
+    }
+
     /** Redeeming a device activation code, per client address (WHIT-1248). */
     public static function licensingRedeemPerAddress(): RateLimitRule
     {
@@ -124,6 +146,16 @@ final class RateLimits
         return RateLimitRule::keyed('invitation_accept.address', 30, self::HOUR);
     }
 
+    /**
+     * An invitation page saying it was opened, per address. Higher than accepting:
+     * a whole university can share one address, and every answer is the same, so
+     * trying many tokens tells nobody anything (WHIT-2025).
+     */
+    public static function invitationOpenedPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('invitation_opened.address', 300, self::HOUR);
+    }
+
     /** Admin invitations sent from one workspace. */
     public static function invitationsPerWorkspace(): RateLimitRule
     {
@@ -134,6 +166,12 @@ final class RateLimits
     public static function invitationsPerPerson(): RateLimitRule
     {
         return RateLimitRule::keyed('invitations.person', 50, self::HOUR);
+    }
+
+    /** Lists of addresses one person has checked before inviting; each holds at most 50. */
+    public static function invitationChecksPerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('invitations.check', 30, self::HOUR);
     }
 
     /** Team invitations sent by one person in a workspace, per hour. */
@@ -224,6 +262,16 @@ final class RateLimits
         return RateLimitRule::keyed('public_booking.info', 120, self::HOUR);
     }
 
+    /**
+     * Asking which sites may show a booking page, per address. Its own count,
+     * so opening booking pages never uses it up. High, because the web app asks
+     * for its visitors, as itself when it can't tell their addresses.
+     */
+    public static function publicBookingEmbedPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_booking.embed', 6000, self::HOUR);
+    }
+
     /** Reading free times on a booking page, per address. */
     public static function publicBookingSlotsPerAddress(): RateLimitRule
     {
@@ -242,10 +290,22 @@ final class RateLimits
         return RateLimitRule::keyed('customer_area.write', 60, self::HOUR);
     }
 
+    /** A customer getting new codes for their loyalty cards in one workspace (WHIT-1988): rarely needed twice. */
+    public static function loyaltyNewCodePerPerson(): RateLimitRule
+    {
+        return RateLimitRule::keyed('loyalty_new_code.person', 3, self::DAY);
+    }
+
     /** Private chats in one's own customer area, per person (WHIT-1745): an open chat asks four times a minute. */
     public static function customerAreaPrivateChatsPerPerson(): RateLimitRule
     {
         return RateLimitRule::keyed('customer_area.private_chats', 1800, self::HOUR);
+    }
+
+    /** Apps saying a message was shown or tapped, per client address (WHIT-1605). An office's phones share one. */
+    public static function appMessageCountsPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('app_messages.address', 300, self::HOUR);
     }
 
     /** Errors a browser reports about itself, per address and for the whole installation (WHIT-1765). */
@@ -317,6 +377,12 @@ final class RateLimits
     public static function publicBookingPerWorkspaceDay(): RateLimitRule
     {
         return RateLimitRule::keyed('public_booking.workspace_day', 200, self::DAY);
+    }
+
+    /** People joining one workspace's waitlist on its page a day; counted only when somebody joined. */
+    public static function publicWaitlistPerWorkspaceDay(): RateLimitRule
+    {
+        return RateLimitRule::keyed('public_waitlist.workspace_day', 200, self::DAY);
     }
 
     /** Starting a website chat, per address. */
@@ -546,5 +612,11 @@ final class RateLimits
     public static function chatLinkPreview(): RateLimitRule
     {
         return RateLimitRule::keyed('chat.link_preview', 300, self::HOUR);
+    }
+
+    /** Empty answers for one phone or computer that found no place to wait; past it, it is told to pause (WHIT-2079). */
+    public static function remoteWithoutAPlace(): RateLimitRule
+    {
+        return RateLimitRule::keyed('remote.no_place', 1, 2);
     }
 }

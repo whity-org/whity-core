@@ -31,7 +31,7 @@ final class RateLimitedGuardTest extends TestCase
     private const ALLOWED = [
         'src/Api/DocumentPublishingApiHandler.php' => 'The document render limit has been reached',
         'src/Api/DocumentsApiHandler.php' => 'The document render limit has been reached',
-        'src/Api/FormPrintoutsApiHandler.php' => 'The document render limit has been reached',
+        'src/Api/PdfResponse.php' => 'The document render limit has been reached',
         'src/Api/ScreenPrintApiHandler.php' => 'The document render limit has been reached',
         'src/Core/RateLimit/RateLimited.php' => 'Response::error(self::sentence($wait), 429',
         // The identity check can't start for two reasons the gate doesn't tell

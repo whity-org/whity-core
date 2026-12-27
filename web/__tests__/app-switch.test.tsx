@@ -6,6 +6,9 @@
 import React from 'react';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
+let mockPath: string | null = null;
+jest.mock('next/navigation', () => ({ usePathname: () => mockPath }));
+
 import { AppSwitchSheet } from '@/components/pwa/app-switch-sheet';
 import {
   APP_SWITCH_SHOWN_KEY,
@@ -109,6 +112,7 @@ describe('the sheet', () => {
     resetInstallOfferForTests();
     window.localStorage.clear();
     window.sessionStorage.clear();
+    mockPath = null;
     Object.defineProperty(window, 'innerWidth', { value: 390, configurable: true });
     startInstallOffer(true, 'Example Bakery', null);
   });
@@ -162,6 +166,19 @@ describe('the sheet', () => {
     render(<AppSwitchSheet />);
     await act(async () => undefined);
     expect(screen.queryByTestId('app-switch')).toBeNull();
+  });
+
+  it.each(['/setup/template', '/setup/template/bakery/update', '/admin/setup/template-bakery'])('waits while %s sets the workspace up, then shows', async (path) => {
+    setPhone(IPHONE);
+    setInstalled(undefined);
+    mockPath = path;
+    const { rerender } = render(<AppSwitchSheet />);
+    await act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+    expect(screen.queryByTestId('app-switch')).toBeNull();
+
+    mockPath = '/dashboard';
+    rerender(<AppSwitchSheet />);
+    expect(await screen.findByTestId('app-switch')).toBeInTheDocument();
   });
 
   it('shows once a visit', async () => {

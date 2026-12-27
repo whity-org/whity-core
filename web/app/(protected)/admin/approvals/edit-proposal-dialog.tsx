@@ -2,7 +2,8 @@
 
 /**
  * Edit, then approve (register 7.5a's Edit): change what the agent will send
- * before it runs. Plain values get a field each; anything nested stays as
+ * before it runs. Plain values get a field each, a text in two languages one
+ * for each language; anything else nested stays as
  * JSON, which is honest about its shape rather than guessing a form for it.
  * Approving here sends the edited arguments; the server checks them all
  * again, as it does for an unedited approval.
@@ -21,8 +22,10 @@ import { Button } from '@whity/ui/button';
 import { Input } from '@whity/ui/input';
 import { Textarea } from '@whity/ui/textarea';
 import { Icon } from '@whity/ui/icon';
-import { useTranslation } from '@whity/features/i18n';
-import { humanizeKey, type AgentProposal } from '@/components/agents/proposals';
+import { BILINGUAL, isLocalizedText, type LocalizedText } from '@whity/ui/localized-text';
+import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
+import { fieldLabel } from '@/components/agents/proposal-changes';
+import type { AgentProposal } from '@/components/agents/proposals';
 
 type Draft = Record<string, string>;
 
@@ -78,12 +81,18 @@ export function EditProposalDialog({
   onApprove: (args: Record<string, unknown>) => void;
 }) {
   const t = useTranslation('admin');
+  const language = useFormattingLocale();
   const original = (proposal.arguments ?? {}) as Record<string, unknown>;
   const [draft, setDraft] = useState<Draft>(() => toDraft(original));
   // Checked as the person types: the field says what to do, and Approve with
   // changes waits until everything is valid (TplApprovalsDecided note 4).
   const parsed = fromDraft(original, draft);
   const invalid = typeof parsed === 'string' ? parsed : null;
+
+  const languageName: Record<string, string> = {
+    ar: t('approvals.editDialog.arabic', 'Arabic'),
+    en: t('approvals.editDialog.english', 'English'),
+  };
 
   const submit = () => {
     if (typeof parsed !== 'string') onApprove(parsed);
@@ -115,11 +124,43 @@ export function EditProposalDialog({
           )}
           {Object.entries(draft).map(([key, value]) => {
             const id = `proposal-arg-${key}`;
+            const label = fieldLabel(key, language);
+            if (isLocalizedText(original[key])) {
+              const text = JSON.parse(value) as LocalizedText;
+              const languages = [...new Set([...BILINGUAL, ...Object.keys(text)])];
+              return (
+                <fieldset key={key} className="m-0 grid min-w-0 gap-1.5 border-0 p-0">
+                  <legend className="mb-1.5 p-0 text-sm font-medium" id={id}>
+                    {label}
+                  </legend>
+                  {languages.map((code) => (
+                    <div key={code} className="grid gap-1">
+                      <label id={`${id}-${code}-label`} htmlFor={`${id}-${code}`} className="text-sm text-muted-foreground">
+                        {languageName[code] ?? code}
+                      </label>
+                      <Input
+                        id={`${id}-${code}`}
+                        value={text[code] ?? ''}
+                        lang={code}
+                        dir="auto"
+                        aria-labelledby={`${id} ${id}-${code}-label`}
+                        onChange={(event) => {
+                          const next = { ...text, [code]: event.target.value };
+                          // A language that was not there and is blank again stays out.
+                          if (event.target.value === '' && !(code in (original[key] as LocalizedText))) delete next[code];
+                          setDraft({ ...draft, [key]: JSON.stringify(next) });
+                        }}
+                      />
+                    </div>
+                  ))}
+                </fieldset>
+              );
+            }
             const nested = !isPlain(original[key]);
             return (
               <div key={key} className="grid gap-1.5">
                 <label htmlFor={id} className="text-sm font-medium">
-                  {humanizeKey(key)}
+                  {label}
                 </label>
                 {nested ? (
                   <Textarea

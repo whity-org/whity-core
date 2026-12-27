@@ -207,6 +207,20 @@ final class AuthMethod
         return $authMethod === self::IDP || $authMethod === self::SERVICE;
     }
 
+    /** Whether this is the account's password; null when it has none to ask for. */
+    public function passwordMatches(int $profileId, string $password): ?bool
+    {
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $stmt = $this->db->prepare('SELECT password_hash FROM profiles WHERE id = :id');
+        $stmt->execute([':id' => $profileId]);
+        $hash = (string) $stmt->fetchColumn();
+        if ($hash === '' || $this->refusesLocalPassword($profileId)) {
+            return null;
+        }
+
+        return password_verify($password, $hash);
+    }
+
     /**
      * Whether this account has nothing to sign in with: a 'local' account
      * whose password was never set (WHIT-1616). An account an identity
@@ -283,6 +297,11 @@ final class AuthMethod
         $stmt->execute($params);
 
         if ($stmt->rowCount() === 1) {
+            // A link or a reset asked for before this password no longer opens the account.
+            // Password_resets is a sanctioned GLOBAL identity table (ADR 0005 §2)
+            $this->db->prepare("DELETE FROM password_resets WHERE profile_id = ? AND (consumed_at IS NULL OR status = 'awaiting_approval')")
+                ->execute([$profileId]);
+
             return;
         }
 
@@ -292,6 +311,32 @@ final class AuthMethod
         throw $this->of($profileId) === null
             ? LocalPasswordRefusedException::forMissingProfile($profileId)
             : LocalPasswordRefusedException::forIdpBackedProfile($profileId);
+    }
+
+    /**
+     * Forget the password and the second step, and end every token (WHIT-1910).
+     * Only for {@see AccountFreshStart}, after it has removed the linked
+     * sign-ins: the account is 'idp' when one is left, else 'local' with no
+     * password, which a reset link or an emailed code opens.
+     *
+     * @param bool $keepSecondStep it is certainly the person's own
+     * @param bool $keepMethod     the linked sign-ins that are left are the person's own, and
+     *                             so is their right to a password beside them
+     */
+    public function forgetOwnCredentials(int $profileId, bool $keepSecondStep = false, bool $keepMethod = false): void
+    {
+        $linked = $keepMethod ? 'auth_method' : "'" . self::IDP . "'";
+        $secondStep = $keepSecondStep ? '' : 'two_factor_enabled = FALSE, two_factor_secret = NULL, two_factor_backup_codes_version = 0,';
+        // Profiles is a sanctioned GLOBAL identity table (ADR 0005 §1)
+        $this->db->prepare(
+            "UPDATE profiles
+                SET password_hash = '',
+                    auth_method = CASE WHEN EXISTS (SELECT 1 FROM external_identities x WHERE x.profile_id = profiles.id) THEN {$linked} ELSE :local END,
+                    {$secondStep}
+                    token_epoch = token_epoch + 1,
+                    updated_at = NOW()
+              WHERE id = :id AND auth_method <> :service"
+        )->execute([':local' => self::LOCAL, ':id' => $profileId, ':service' => self::SERVICE]);
     }
 
     /**

@@ -419,12 +419,10 @@ final class ChatService
         // a group by adding someone can't hand that person — or any 4th+/re-added
         // member later (#2531) — the private 1:1 history (READINESS TM-18). A chat
         // that started as a group has floor 0 and keeps sharing its history.
-        $readsAfter = 0;
+        $readsAfter = null;
         if ((string) $chat['type'] === 'direct') {
             $readsAfter = $this->repo->maxMessageId($tenantId, $chatId);
             $this->repo->makeGroup($tenantId, $chatId);
-        } else {
-            $readsAfter = $this->repo->personHistoryFloor($tenantId, $chatId);
         }
         $memberId = $this->repo->addPerson($tenantId, $chatId, $profileId, $viewer->profileId, $readsAfter);
         if ((string) $chat['type'] === 'channel') {
@@ -446,7 +444,7 @@ final class ChatService
     public function addAgent(int $tenantId, ChatViewer $viewer, int $chatId, int $agentId, int $worksFor, string $reads, array $actions): int
     {
         $this->personOnly($viewer);
-        [, $members] = $this->open($tenantId, $viewer, $chatId, self::TO_WRITE);
+        [, $members, $me] = $this->open($tenantId, $viewer, $chatId, self::TO_WRITE);
         // #2252: an agent is its person's delegate, so only that person decides
         // where it goes, what it reads and whether its posts wait for them.
         if ($worksFor !== $viewer->profileId) {
@@ -480,6 +478,8 @@ final class ChatService
             'week' => $this->repo->floorSince($tenantId, $chatId, gmdate('Y-m-d H:i:s', time() - 7 * 86400)),
             default => 0,
         };
+        // An agent never reads further back than the person it works for.
+        $floor = max($floor, (int) $me['reads_after_message_id']);
         $memberId = $this->repo->addAgent($tenantId, $chatId, $agentId, $worksFor, $reads, $floor, $actions, $viewer->profileId);
 
         $by = $this->who($viewer->profileId);
@@ -1121,7 +1121,22 @@ final class ChatService
             throw new ChatException('Message not found', 404);
         }
 
-        return $this->presentMessages($tenantId, [$row], $viewer)[0];
+        return $this->presentMessages($tenantId, [$row], $viewer, $this->readsAfter($tenantId, (int) $row['conversation_id'], $viewer))[0];
+    }
+
+    /** From where the viewer reads a chat; the chat's own limit for someone not in it. */
+    private function readsAfter(int $tenantId, int $chatId, ChatViewer $viewer): int
+    {
+        foreach ($this->repo->membersOf($tenantId, [$chatId])[$chatId] ?? [] as $m) {
+            $mine = $viewer->isAgent()
+                ? $m['agent_id'] !== null && (int) $m['agent_id'] === $viewer->agentId
+                : $m['profile_id'] !== null && (int) $m['profile_id'] === $viewer->profileId;
+            if ($mine) {
+                return (int) $m['reads_after_message_id'];
+            }
+        }
+
+        return $this->repo->personHistoryFloor($tenantId, $chatId);
     }
 
     // ── Internals ────────────────────────────────────────────────────────────

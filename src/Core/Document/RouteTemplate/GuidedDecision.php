@@ -114,8 +114,7 @@ final class GuidedDecision
 
     private function holds(int $tenantId, int $callerId, int $routeId): bool
     {
-        foreach ([$callerId, ...$this->recipients->coveredBy($tenantId, $callerId)] as $profileId) {
-            $item = $this->recipients->findOpenForProfile($tenantId, $routeId, $profileId);
+        foreach ([$this->recipients->findOpenForProfile($tenantId, $routeId, $callerId), ...$this->recipients->coveredItems($tenantId, $routeId, $callerId)] as $item) {
             if ($item !== null && $item['role'] === RouteRecipientRepository::ROLE_STEP
                 && ($this->steps->findById((int) $item['step_id'], $tenantId)['decision'] ?? false) === true) {
                 return true;

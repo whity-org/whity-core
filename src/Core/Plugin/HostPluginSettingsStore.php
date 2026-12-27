@@ -86,7 +86,7 @@ final class HostPluginSettingsStore implements PluginSettingsStore
     {
         $workspace = TenantContext::getTenantId();
         if ($workspace === null || $workspace <= SettingsService::SYSTEM_TENANT_ID) {
-            throw new \RuntimeException('Plugin settings need a workspace, and this call has none.');
+            throw new NoWorkspaceInScope('Plugin settings need a workspace, and this call has none.');
         }
         return $workspace;
     }

@@ -1400,6 +1400,22 @@
     }
   }
 
+  /** The credit: small and grey at the very foot of every page. A footer that
+   * reaches down there pushes it closer to the edge, never the other way. */
+  function applyCredit(pages) {
+    if (!doc.credit) return;
+    for (var i = 0; i < pages.length; i += 1) {
+      var el = document.createElement('div');
+      el.className = 'flow-credit';
+      el.textContent = doc.credit;
+      pages[i].el.appendChild(el);
+      var band = pages[i].el.querySelector('.flow-running-footer');
+      if (band && band.getBoundingClientRect().bottom > el.getBoundingClientRect().top) {
+        el.className += ' flow-credit-low';
+      }
+    }
+  }
+
   /* ------------------------------------------------------------- verify */
 
   /** Independent of the packing decisions: re-measure every placed page and
@@ -1623,6 +1639,7 @@
       }
     }
     applyRunningFurniture(allPages, sectionMarks);
+    applyCredit(allPages);
 
     verifyPages(allPages);
     var entriesChecked = verifyPrintedNumbers(allPages);

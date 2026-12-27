@@ -5,10 +5,10 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { TextDecoder, TextEncoder } from 'node:util';
-import { arriveWithDemoSetup, DEMO_NAME_MAX, DEMO_THEMES, demoSetupFrom, demoSetupPath, demoTemplateKey, forgetDemoSetup, pendingDemoSetup } from '@/lib/demo-setup';
-import { templatePickerPath } from '@/lib/workspace-template';
+import { arriveWithDemoSetup, DEMO_NAME_MAX, DEMO_THEMES, demoEntry, demoSetupFrom, demoTemplateKey, forgetDemoSetup, pendingDemoSetup, takeDemoProblem } from '@/lib/demo-setup';
+import { templatePickerOffer } from '@/lib/workspace-template';
 
-jest.mock('@/lib/workspace-template', () => ({ templatePickerPath: jest.fn() }));
+jest.mock('@/lib/workspace-template', () => ({ TEMPLATE_PICKER_PATH: '/setup/template', templatePickerOffer: jest.fn() }));
 
 Object.assign(globalThis, { TextDecoder, TextEncoder });
 
@@ -20,7 +20,8 @@ const DAY = 86_400_000;
 beforeEach(() => {
   window.localStorage.clear();
   window.history.replaceState(null, '', '/register');
-  (templatePickerPath as jest.Mock).mockReset().mockResolvedValue('/setup/template');
+  (templatePickerOffer as jest.Mock).mockReset().mockResolvedValue('offered');
+  takeDemoProblem();
 });
 
 describe('reading a link', () => {
@@ -105,10 +106,48 @@ describe('keeping it until the first sign-in', () => {
   });
 
   it('leads a sign-in to the ready setups only when one is waiting', async () => {
-    await expect(demoSetupPath()).resolves.toBeNull();
-    expect(templatePickerPath).not.toHaveBeenCalled();
+    await expect(demoEntry()).resolves.toEqual({ path: null, notice: null });
+    expect(templatePickerOffer).not.toHaveBeenCalled();
     window.localStorage.setItem('whity.demoSetup', JSON.stringify({ setup: GOOD, at: Date.now() }));
-    await expect(demoSetupPath()).resolves.toBe('/setup/template');
+    await expect(demoEntry()).resolves.toEqual({ path: '/setup/template', notice: null });
+    // No answer is not "already set up": it can be tried again on that screen.
+    (templatePickerOffer as jest.Mock).mockResolvedValue('unknown');
+    await expect(demoEntry()).resolves.toEqual({ path: '/setup/template', notice: null });
+  });
+
+  it('says once that a workspace is already set up, and keeps the setup for a new one (WHIT-1956)', async () => {
+    window.history.replaceState(null, '', `/register${link(GOOD)}`);
+    arriveWithDemoSetup();
+    (templatePickerOffer as jest.Mock).mockResolvedValue('not-offered');
+    await expect(demoEntry()).resolves.toEqual({ path: null, notice: 'already-set-up' });
+    await expect(demoEntry()).resolves.toEqual({ path: null, notice: null });
+    expect(pendingDemoSetup()?.name).toBe('Example Bakery');
+
+    // The link opened again is a new question.
+    window.history.replaceState(null, '', `/register${link(GOOD)}`);
+    arriveWithDemoSetup();
+    await expect(demoEntry()).resolves.toEqual({ path: null, notice: 'already-set-up' });
+  });
+
+  it('says once that it was kept too long, unless it was already answered', async () => {
+    const old = (more: object) => window.localStorage.setItem('whity.demoSetup', JSON.stringify({ setup: GOOD, at: Date.now() - 8 * DAY, ...more }));
+    old({});
+    await expect(demoEntry()).resolves.toEqual({ path: null, notice: 'expired' });
+    await expect(demoEntry()).resolves.toEqual({ path: null, notice: null });
+    old({ told: true });
+    await expect(demoEntry()).resolves.toEqual({ path: null, notice: null });
+  });
+
+  it('says a link can’t be read, but not when an earlier one is still kept', () => {
+    window.history.replaceState(null, '', link({ ...GOOD, v: 2 }));
+    expect(arriveWithDemoSetup()).toBeNull();
+    expect(takeDemoProblem()).toBe('unreadable');
+
+    window.history.replaceState(null, '', link(GOOD));
+    arriveWithDemoSetup();
+    window.history.replaceState(null, '', '#setup=oops');
+    expect(arriveWithDemoSetup()?.name).toBe('Example Bakery');
+    expect(takeDemoProblem()).toBeNull();
   });
 
   it('starts a shop and an office empty', () => {

@@ -181,7 +181,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
       const { error: refusal, response: res } = await api.POST('/api/v1/public/signup/workspaces/{workspace}', {
         params: { path: { workspace } },
         // A friend's code goes along when they came by an invite link (WHIT-1551).
-        body: { email: email.trim(), display_name: name.trim(), bot_token: botToken ?? '', ...(from.formId !== null && { form_id: from.formId }), ...(friendCode(workspace) !== null && { referral_code: friendCode(workspace) }) } as never,
+        body: { email: email.trim(), display_name: name.trim(), bot_token: botToken ?? '', ...(currentLanguage && { language: currentLanguage }), ...(from.formId !== null && { form_id: from.formId }), ...(friendCode(workspace) !== null && { referral_code: friendCode(workspace) }) } as never,
       });
 
       if (res.status === 202) {
@@ -415,7 +415,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
               </Link>
             </p>
           ) : (
-          <form onSubmit={submit} className="space-y-4" data-testid="join-form" noValidate>
+          <form onSubmit={submit} className="flex flex-col gap-4" data-testid="join-form" noValidate>
             {error && (
               <Alert variant="destructive">
                 <AlertDescription>{error}</AlertDescription>
@@ -471,7 +471,7 @@ export default function JoinWorkspacePage({ params }: { params: Promise<{ worksp
               </div>
             )}
 
-            <Button type="submit" size="lg" className="w-full" loading={submitting} data-testid="join-submit">
+            <Button type="submit" size="lg" loading={submitting} data-testid="join-submit">
               {t('join.submit', 'Join')}
             </Button>
 

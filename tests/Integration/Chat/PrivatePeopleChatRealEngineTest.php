@@ -189,7 +189,8 @@ final class PrivatePeopleChatRealEngineTest extends TestCase
     public function testTheLiveLineCarriesNoChatForThem(): void
     {
         self::assertSame(403, $this->handler->liveToken($this->as(self::LEARNER))->getStatusCode());
-        self::assertCount(1, $this->ok($this->handler->liveToken($this->as(self::TALA)))['topics']);
+        // Their own topic, and the one that says their access ended.
+        self::assertCount(2, $this->ok($this->handler->liveToken($this->as(self::TALA)))['topics']);
     }
 
     public function testChatIsNotInTheirMenuOrTheirInbox(): void

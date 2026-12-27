@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Mcp\Auth;
 
 use PDO;
+use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Hooks\HookManager;
 use Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier;
 use Whity\Sdk\Hooks\Events;
@@ -20,10 +21,12 @@ use Whity\Sdk\Mcp\CallingApp;
  * agent, the key itself for a personal key. Never a token or a jti in the
  * clear.
  *
- * Removing access stamps `revoked_at`. A token issued before then is refused;
- * an app that signs in again afterwards (a new token, issued later) has access
- * again, and its row says so. A personal key has no issue time here, so a
- * removed key stays refused; a new key is a new app.
+ * Removing access stamps `revoked_at` and who did it (WHIT-2047). The app stays
+ * out until somebody allows it again ({@see self::allow()}): its person when they
+ * removed it, an administrator when one did. When its person removed it, signing
+ * in anew brings it back too, but only if the sign-in server says when they last
+ * allowed the app: a token's own age says nothing, because apps renew tokens by
+ * themselves. A removed personal key stays refused; a new key is a new app.
  *
  * Worker-safe: holds only the PDO and the hook manager.
  */
@@ -35,17 +38,36 @@ final class ConnectedApps
     public const BY_OWNER = 'owner';
     public const BY_ADMIN = 'admin';
 
+    /** Answers of {@see self::allow()}. */
+    public const ALLOWED = 'allowed';
+    public const NOT_FOUND = 'not_found';
+    public const IS_A_KEY = 'is_a_key';
+    public const NOT_YOURS = 'not_yours';
+
+    /**
+     * What a removed app is told, in the person's language.
+     *
+     * @i18n-keys admin
+     *   connectedApps.refused = Access was removed in Whity. Allow it again under Connected AI apps.
+     */
+    public const REFUSED_KEY = 'connectedApps.refused';
+    public const REFUSED = 'Access was removed in Whity. Allow it again under Connected AI apps.';
+
+    /** How often a removed app that keeps trying is written in the activity log. */
+    private const REFUSED_LOG_SECONDS = 86400;
+
     private const KINDS = ['oauth', 'user', AgentScopeGrant::AGENT_KIND];
 
     public function __construct(
         private readonly PDO $db,
         private readonly ?HookManager $hooks = null,
+        private readonly ?AuditLoggerInterface $audit = null,
     ) {
     }
 
     /**
      * Records a call by $principal's app and answers whether it may go on:
-     * false when a person removed this app's access after its token was issued.
+     * false when somebody removed this app's access and it was not allowed since.
      *
      * $clientName is the name the app gave in its handshake, when this call is one.
      */
@@ -59,12 +81,21 @@ final class ConnectedApps
         $row = $this->find($principal->tenantId, $principal->profileId, $key);
         if ($row !== null && $row['revoked_at'] !== null) {
             $revokedAt = strtotime((string) $row['revoked_at'] . ' UTC');
-            if ($principal->issuedAt === null || $revokedAt === false || $principal->issuedAt <= $revokedAt) {
+            if ($row['revoked_by'] === self::BY_ADMIN || $principal->connectedAt === null
+                || $revokedAt === false || $principal->connectedAt <= $revokedAt) {
+                $this->noteRefused($principal, (int) $row['id'], $row['name'], $kind);
                 return false;
             }
-            // Signed in again since access was removed: the app is back.
-            $this->db->prepare('UPDATE mcp_connected_apps SET revoked_at = NULL, last_used_at = ? WHERE id = ? AND tenant_id = ?')
-                ->execute([self::now(), $row['id'], $principal->tenantId]);
+            // Its person connected it anew since: the app is back, unless it was removed again meanwhile.
+            $back = $this->db->prepare('
+                UPDATE mcp_connected_apps SET revoked_at = NULL, revoked_by = NULL, refused_at = NULL, last_used_at = ?
+                WHERE id = ? AND tenant_id = ? AND revoked_at = ?
+            ');
+            $back->execute([self::now(), $row['id'], $principal->tenantId, $row['revoked_at']]);
+            if ($back->rowCount() === 0) {
+                return false;
+            }
+            $this->log('mcp.app.allowed', $principal->tenantId, $principal->profileId, (int) $row['id'], $principal->profileId, $row['name'], $kind, ['how' => 'signed_in_again']);
             $this->announce(Events::MCP_APP_CONNECTED, $principal->tenantId, (int) $row['id'], $principal->profileId, (string) $row['name'], $kind);
             return true;
         }
@@ -101,11 +132,11 @@ final class ConnectedApps
      * The workspace's apps, last used first: one person's ($profileId), or
      * everyone's (null, for people who manage AI connections).
      *
-     * @return list<array{id: int, name: string, kind: string, personId: int, address: string|null, firstUsedAt: string, lastUsedAt: string, revokedAt: string|null}>
+     * @return list<array{id: int, name: string, kind: string, personId: int, address: string|null, firstUsedAt: string, lastUsedAt: string, revokedAt: string|null, revokedBy: string|null, isKey: bool}>
      */
     public function list(int $tenantId, ?int $profileId): array
     {
-        $sql    = 'SELECT id, profile_id, name, kind, address, first_used_at, last_used_at, revoked_at FROM mcp_connected_apps WHERE tenant_id = ?';
+        $sql    = 'SELECT id, profile_id, app_key, name, kind, address, first_used_at, last_used_at, revoked_at, revoked_by FROM mcp_connected_apps WHERE tenant_id = ?';
         $params = [$tenantId];
         if ($profileId !== null) {
             $sql     .= ' AND profile_id = ?';
@@ -125,6 +156,8 @@ final class ConnectedApps
                 'firstUsedAt' => self::utc((string) $row['first_used_at']),
                 'lastUsedAt'  => self::utc((string) $row['last_used_at']),
                 'revokedAt'   => $row['revoked_at'] === null ? null : self::utc((string) $row['revoked_at']),
+                'revokedBy'   => $row['revoked_by'] === null ? null : (string) $row['revoked_by'],
+                'isKey'       => self::isKey((string) $row['app_key']),
             ];
         }
         return $apps;
@@ -137,8 +170,9 @@ final class ConnectedApps
      */
     public function revoke(int $id, int $tenantId, ?int $profileId, int $actorProfileId): bool
     {
-        $sql    = 'UPDATE mcp_connected_apps SET revoked_at = ? WHERE id = ? AND tenant_id = ? AND revoked_at IS NULL';
-        $params = [self::now(), $id, $tenantId];
+        $by     = $profileId === null ? self::BY_ADMIN : self::BY_OWNER;
+        $sql    = 'UPDATE mcp_connected_apps SET revoked_at = ?, revoked_by = ?, refused_at = NULL WHERE id = ? AND tenant_id = ? AND revoked_at IS NULL';
+        $params = [self::now(), $by, $id, $tenantId];
         if ($profileId !== null) {
             $sql     .= ' AND profile_id = ?';
             $params[] = $profileId;
@@ -152,12 +186,49 @@ final class ConnectedApps
         $row->execute([$id, $tenantId]);
         $app = $row->fetch(PDO::FETCH_ASSOC);
         if (is_array($app)) {
+            $this->log('mcp.app.revoked', $tenantId, $actorProfileId, $id, (int) $app['profile_id'], (string) $app['name'], (string) $app['kind'], ['by' => $by]);
             $this->announce(Events::MCP_APP_REVOKED, $tenantId, $id, (int) $app['profile_id'], (string) $app['name'], (string) $app['kind'], [
                 'actor_profile_id' => $actorProfileId,
-                'by'               => $profileId === null ? self::BY_ADMIN : self::BY_OWNER,
+                'by'               => $by,
             ]);
         }
         return true;
+    }
+
+    /**
+     * Lets a removed app in again. The person it works for allows what they
+     * removed themselves; an app an administrator removed is allowed by somebody
+     * who manages AI connections ($asManager). So nobody undoes the other's choice.
+     *
+     * @return self::ALLOWED|self::NOT_FOUND|self::IS_A_KEY|self::NOT_YOURS
+     */
+    public function allow(int $id, int $tenantId, int $actorProfileId, bool $asManager): string
+    {
+        $find = $this->db->prepare('SELECT profile_id, app_key, name, kind, revoked_at, revoked_by FROM mcp_connected_apps WHERE id = ? AND tenant_id = ?');
+        $find->execute([$id, $tenantId]);
+        $app = $find->fetch(PDO::FETCH_ASSOC);
+        $own = is_array($app) && (int) $app['profile_id'] === $actorProfileId;
+        if (!is_array($app) || $app['revoked_at'] === null || (!$own && !$asManager)) {
+            return self::NOT_FOUND;
+        }
+        if (self::isKey((string) $app['app_key'])) {
+            return self::IS_A_KEY;
+        }
+        $byAdmin = $app['revoked_by'] === self::BY_ADMIN;
+        if ($byAdmin ? !$asManager : !$own) {
+            return self::NOT_YOURS;
+        }
+        // Only what was read above: a removal since then stands.
+        $allow = $this->db->prepare("
+            UPDATE mcp_connected_apps SET revoked_at = NULL, revoked_by = NULL, refused_at = NULL
+            WHERE id = ? AND tenant_id = ? AND revoked_at = ? AND COALESCE(revoked_by, '') = ?
+        ");
+        $allow->execute([$id, $tenantId, $app['revoked_at'], (string) $app['revoked_by']]);
+        if ($allow->rowCount() === 0) {
+            return self::NOT_FOUND;
+        }
+        $this->log('mcp.app.allowed', $tenantId, $actorProfileId, $id, (int) $app['profile_id'], (string) $app['name'], (string) $app['kind'], ['how' => 'allowed']);
+        return self::ALLOWED;
     }
 
     /** The app $principal is calling from (WHIT-1729), or null when it is no app or was never recorded. */
@@ -195,6 +266,34 @@ final class ConnectedApps
         return null;
     }
 
+    /** A personal key names itself: once removed it stays out, and a new key is a new app. */
+    private static function isKey(string $appKey): bool
+    {
+        return str_starts_with($appKey, 'key:');
+    }
+
+    /** At most once a day per app, however often it tries. */
+    private function noteRefused(McpPrincipal $principal, int $id, string $name, string $kind): void
+    {
+        $note = $this->db->prepare('UPDATE mcp_connected_apps SET refused_at = ? WHERE id = ? AND tenant_id = ? AND (refused_at IS NULL OR refused_at < ?)');
+        $note->execute([self::now(), $id, $principal->tenantId, gmdate('Y-m-d H:i:s', time() - self::REFUSED_LOG_SECONDS)]);
+        if ($note->rowCount() > 0) {
+            $this->log('mcp.app.refused', $principal->tenantId, $principal->profileId, $id, $principal->profileId, $name, $kind);
+        }
+    }
+
+    /** @param array<string, string> $extra */
+    private function log(string $action, int $tenantId, int $actorProfileId, int $id, int $profileId, string $name, string $kind, array $extra = []): void
+    {
+        $this->audit?->record($action, [
+            'tenant_id'     => $tenantId,
+            'actor_user_id' => $actorProfileId,
+            'target_type'   => 'mcp_app',
+            'target_id'     => $id,
+            'metadata'      => ['name' => $name, 'kind' => $kind, 'profile_id' => $profileId] + $extra,
+        ]);
+    }
+
     private static function kindOf(McpPrincipal $principal): ?string
     {
         return in_array($principal->principalKind, self::KINDS, true) ? $principal->principalKind : null;
@@ -210,13 +309,13 @@ final class ConnectedApps
         return 'AI app';
     }
 
-    /** @return array{id: int|string, name: string, last_used_at: string, revoked_at: string|null}|null */
+    /** @return array{id: int|string, name: string, last_used_at: string, revoked_at: string|null, revoked_by: string|null}|null */
     private function find(int $tenantId, int $profileId, string $key): ?array
     {
-        $statement = $this->db->prepare('SELECT id, name, last_used_at, revoked_at FROM mcp_connected_apps WHERE tenant_id = ? AND profile_id = ? AND app_key = ?');
+        $statement = $this->db->prepare('SELECT id, name, last_used_at, revoked_at, revoked_by FROM mcp_connected_apps WHERE tenant_id = ? AND profile_id = ? AND app_key = ?');
         $statement->execute([$tenantId, $profileId, $key]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
-        /** @var array{id: int|string, name: string, last_used_at: string, revoked_at: string|null}|false $row */
+        /** @var array{id: int|string, name: string, last_used_at: string, revoked_at: string|null, revoked_by: string|null}|false $row */
         return $row === false ? null : $row;
     }
 

@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { backendUrl } from '@/lib/backend-url';
-import { trustedForwardedHostFrom } from '@/lib/trusted-client-ip';
+import { trustedForwardedHostFrom, visitorAddressHeaders } from '@/lib/trusted-client-ip';
 import { readUiPreferences, type UiPreferences } from '@/lib/ui-preferences-shape';
 
 /**
@@ -56,6 +56,7 @@ export const getUiPreferences = cache(async (): Promise<UiPreferences> => {
       headers: {
         cookie: cookieHeader,
         ...(host !== null ? { 'X-Forwarded-Host': host } : {}),
+        ...visitorAddressHeaders(h),
       },
       cache: 'no-store',
     });

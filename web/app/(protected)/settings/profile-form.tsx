@@ -26,15 +26,13 @@ import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
  * Self-service profile editor (WC-64).
  *
  * Backed by PATCH /api/me, which updates ONLY the currently authenticated user.
- * Two fields are editable here:
+ * The name has its own form (MyNameSettings). Two fields are editable here:
  *  - email: validated for format and (server-side) for per-tenant uniqueness.
  *  - password: optional; when set it requires confirmation and a minimum length,
  *    and the backend additionally verifies the current password.
  *
  * The current password is required to save ANY change (the backend rejects an
- * update without it). The display name is derived from the email local-part —
- * there is no `users.name` column — so it is shown read-only here and flagged as
- * a follow-up rather than edited.
+ * update without it).
  *
  * Validation mirrors the existing admin modals (zod + react-hook-form). On
  * success a toast is shown and the auth context is refreshed so the new email
@@ -132,10 +130,6 @@ export function ProfileForm() {
   const profileSchema = useMemo(() => makeProfileSchema(t), [t]);
 
   const currentEmail = user?.email ?? '';
-  // The display name is derived from the email local-part (no users.name column).
-  const derivedName = currentEmail.includes('@')
-    ? currentEmail.slice(0, currentEmail.indexOf('@'))
-    : currentEmail;
 
   const form = useForm<ProfileFormData>({
     resolver: zodResolver(profileSchema),
@@ -255,22 +249,6 @@ export function ProfileForm() {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-        <div className="space-y-2">
-          <label
-            htmlFor="profile-name"
-            className="text-sm font-medium leading-none"
-          >
-            {t('profile.displayName.label', 'Display Name')}
-          </label>
-          <Input id="profile-name" value={derivedName} disabled />
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'profile.displayName.hint',
-              'Name is derived from your email and cannot be changed yet.'
-            )}
-          </p>
-        </div>
-
         <FormField
           control={form.control}
           name="email"

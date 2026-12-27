@@ -164,4 +164,18 @@ final class EmailLayoutTest extends TestCase
         self::assertStringContainsString("Security emails can't be turned off.", $r->text);
         self::assertStringContainsString('Device: Chrome on Windows', $r->text);
     }
+
+    /** WHIT-1963: a pale brand keeps its words readable, and classic Outlook its button and width. */
+    public function testReadsWithAPaleBrandInTheDarkAndInClassicOutlook(): void
+    {
+        $content = new EmailContent(heading: 'Hello', ctaLabel: 'Open', ctaUrl: 'https://acme.test/a', linkLine: ['before' => 'Not you? ', 'label' => 'Tell us', 'url' => 'https://acme.test/b', 'after' => '.']);
+        $html = (new EmailLayout())->render($content, new EmailBranding('Acme', '#F5C518', '', ''))->html;
+
+        self::assertStringContainsString('line-height:22px;color:#18181b;', $html);
+        self::assertStringNotContainsString('style="color:#F5C518"', $html);
+        self::assertStringContainsString('mso-padding-alt:15px 30px', $html);
+        self::assertSame(substr_count($html, '<!--[if mso]>'), substr_count($html, '<![endif]-->'));
+        self::assertStringContainsString('<!--[if mso]><table role="presentation" width="600"', $html);
+        self::assertStringContainsString('line-height:22px;color:#ffffff;', (new EmailLayout())->render($content, new EmailBranding('Acme', '#123ABC', '', ''))->html);
+    }
 }

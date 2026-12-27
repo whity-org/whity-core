@@ -22,8 +22,9 @@ final class Loyalty
      * @param \Closure(int): string $zone the workspace's time zone
      * @param (\Closure(): \DateTimeImmutable)|null $clock in UTC
      * @param HookManager|null $hooks tells plugins what each entry did (WHIT-1577)
+     * @param (\Closure(int): bool)|null $asksName whether a reward needs the customer's name checked first (WHIT-1988); without it, it does
      */
-    public static function of(InventoryDb $db, \Closure $zone, WalletIssuers $issuers, QueueService $queue, ?\Closure $clock = null, ?HookManager $hooks = null): self
+    public static function of(InventoryDb $db, \Closure $zone, WalletIssuers $issuers, QueueService $queue, ?\Closure $clock = null, ?HookManager $hooks = null, ?\Closure $asksName = null): self
     {
         // The wallets read the programmes and the cards, and both of those tell the wallets.
         $later = new class () {
@@ -34,7 +35,7 @@ final class Loyalty
         });
         $accounts = new LoyaltyAccounts($db, $programs, $zone, $clock, static function (int $tenantId, int $accountId) use ($later): void {
             $later->wallets?->accountChanged($tenantId, $accountId);
-        }, $hooks);
+        }, $hooks, $asksName);
         $later->wallets = $wallets = new LoyaltyWallets($db, $programs, $accounts, $issuers, $queue);
 
         return new self($programs, $accounts, $wallets);

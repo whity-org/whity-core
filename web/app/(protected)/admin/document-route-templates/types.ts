@@ -76,6 +76,8 @@ export interface RouteTemplateStepWire {
   opinion_days?: number;
   /** WHIT-1712: whether one person passing it on settles it for the others too. */
   first_act_closes?: boolean;
+  /** WHIT-2133: working days to answer; null follows the workspace's setting. */
+  answer_days?: number | null;
   canvas_x: number;
   canvas_y: number;
 }
@@ -166,6 +168,7 @@ export function toFlowGraph(wire: RouteTemplateGraphWire): RouteFlowGraph {
         opinionRoleId: s.opinion_role_id ?? null,
         opinionDays: s.opinion_days ?? DEFAULT_OPINION_DAYS,
         firstActCloses: s.first_act_closes === true,
+        answerDays: s.answer_days ?? null,
         canvasX: s.canvas_x,
         canvasY: s.canvas_y,
       })
@@ -235,6 +238,8 @@ export function toGraphRequest(graph: RouteFlowGraph): {
       opinion_role_id: s.kind === 'finalise' ? null : (s.opinionRoleId ?? null),
       opinion_days: s.opinionDays ?? DEFAULT_OPINION_DAYS,
       first_act_closes: s.kind !== 'finalise' && s.firstActCloses === true,
+      // WHIT-2133: carried, so a save never loses it.
+      answer_days: s.kind === 'finalise' || s.satisfiedBy === 'delivery' ? null : (s.answerDays ?? null),
       canvas_x: s.canvasX,
       canvas_y: s.canvasY,
     })),

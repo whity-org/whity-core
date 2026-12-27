@@ -156,6 +156,28 @@ final class RouteSendBackRealEngineTest extends TestCase
         self::assertSame(['approved'], $verdicts, 'The clerk\'s approval stays in the trail.');
     }
 
+    /** WHIT-1373: sent again while the step it returns to has nobody left, it stays with its author. */
+    public function testSendingAgainWaitsWhenTheStepHasNobody(): void
+    {
+        $route = $this->issueClerkThenCommittee($this->seedDocument(self::AUTHOR));
+        $this->router->act(self::TENANT, self::CLERK, $route, RouteAction::ACKNOWLEDGED, null, RouteVerdict::APPROVED);
+        $this->router->act(self::TENANT, self::MEMBER_A, $route, RouteAction::SENT_BACK, 'Attach the form.', null, RouteResume::SENDER);
+        $committee = ' WHERE profile_id IN (' . self::MEMBER_A . ', ' . self::MEMBER_B . ')';
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended'" . $committee);
+
+        try {
+            $this->router->act(self::TENANT, self::AUTHOR, $route, RouteAction::RESUBMITTED, 'Attached.');
+            self::fail('finished on the approval of the step before');
+        } catch (RoutingRejectedException $e) {
+            self::assertStringContainsString('Nobody can do', $e->clientMessage);
+        }
+        self::assertNotNull($this->open(self::AUTHOR));
+
+        $this->pdo->exec("UPDATE memberships SET status = 'active'" . $committee);
+        $this->router->act(self::TENANT, self::AUTHOR, $route, RouteAction::RESUBMITTED, 'Attached.');
+        self::assertNotNull($this->open(self::MEMBER_A));
+    }
+
     public function testStartOverResumesAtStepOne(): void
     {
         $route = $this->issueClerkThenCommittee($this->seedDocument(self::AUTHOR));

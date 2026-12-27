@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace Whity\Sdk\Http\Outbound;
 
 /**
- * Outbound HTTP over PHP's own streams (SDK 1.114, WHIT-1058).
+ * Outbound HTTP (SDK 1.114, WHIT-1058).
  *
  * Safe by default:
  *  - HTTPS only, with the certificate and host name verified. Plain http only
  *    when the code asks for it with `allowHttp: true` (a builder on a local
  *    address, a test server).
  *  - No redirects: a 3xx comes back as the response, for the caller to judge.
- *  - A timeout for connecting and for reading, and a cap on the answer's size.
+ *  - A timeout for connecting and for each part of the answer, three times that
+ *    for the whole call, and a cap on the answer's size.
  *  - No credentials in the URL, and no line breaks in header names or values.
  *  - A failure says which host, at most. Never the path, the query, a header
  *    or a body, so it is safe to log.
@@ -21,8 +22,9 @@ namespace Whity\Sdk\Http\Outbound;
  * a URL a person supplied, pass an {@see AddressPolicy} so the request can't
  * reach the server's own network (SDK 1.122, #2151).
  *
- * Streams rather than curl, so the SDK needs no PHP extension a host might not
- * have (the desktop app's PHP among them).
+ * It uses curl where PHP has it ({@see TimedCall}). Without it (the desktop
+ * app's PHP, say) PHP's own streams do the same, but for one thing: they limit
+ * the whole call only once the answer's headers are in.
  */
 final class StreamHttpClient implements HttpClient
 {
@@ -72,6 +74,25 @@ final class StreamHttpClient implements HttpClient
             $lines[] = $name . ': ' . $value;
         }
 
+        if (TimedCall::possible()) {
+            $answer = TimedCall::send(
+                $method,
+                $url,
+                $lines,
+                $body,
+                $this->addressPolicy?->resolve($host),
+                $this->timeoutSeconds,
+                $this->maxBytes + 1,
+                $this->allowHttp,
+            );
+            if ($answer === null) {
+                throw new HttpFailure("The request to {$host} got no answer.");
+            }
+
+            return $this->answer($host, $answer['lines'], $answer['body'], $answer['timed_out']);
+        }
+
+        $started = hrtime(true);
         $ssl = [
             'verify_peer' => true,
             'verify_peer_name' => true,
@@ -116,7 +137,16 @@ final class StreamHttpClient implements HttpClient
             if ($stream === false) {
                 throw new HttpFailure("The request to {$host} got no answer.");
             }
-            $answer = stream_get_contents($stream, $this->maxBytes + 1);
+            $answer = '';
+            $late = false;
+            while (!feof($stream) && strlen($answer) <= $this->maxBytes) {
+                $part = fread($stream, 8192);
+                $late = hrtime(true) - $started > $this->timeoutSeconds * TimedCall::WHOLE_CALL * 1_000_000_000;
+                if ($part === false || $late || stream_get_meta_data($stream)['timed_out']) {
+                    break;
+                }
+                $answer .= $part;
+            }
             $meta = stream_get_meta_data($stream);
             fclose($stream);
         } finally {
@@ -126,11 +156,16 @@ final class StreamHttpClient implements HttpClient
             }
         }
 
-        if ($meta['timed_out']) {
+        $wrapperData = $meta['wrapper_data'] ?? null;
+
+        return $this->answer($host, array_values(array_filter(is_array($wrapperData) ? $wrapperData : [], is_string(...))), $answer, $late || $meta['timed_out']);
+    }
+
+    /** @param list<string> $lines The status line and the headers. */
+    private function answer(string $host, array $lines, string $answer, bool $timedOut): HttpResponse
+    {
+        if ($timedOut) {
             throw new HttpFailure("The request to {$host} timed out.");
-        }
-        if ($answer === false) {
-            throw new HttpFailure("The answer from {$host} could not be read.");
         }
         if (strlen($answer) > $this->maxBytes) {
             throw new HttpFailure("The answer from {$host} is larger than {$this->maxBytes} bytes.");
@@ -138,11 +173,7 @@ final class StreamHttpClient implements HttpClient
 
         $status = 0;
         $answerHeaders = [];
-        $wrapperData = $meta['wrapper_data'];
-        foreach (is_array($wrapperData) ? $wrapperData : [] as $line) {
-            if (!is_string($line)) {
-                continue;
-            }
+        foreach ($lines as $line) {
             if (preg_match('#^HTTP/\S+\s+(\d{3})#', $line, $m) === 1) {
                 // A new status line starts a new header block (a 100 Continue first, say).
                 $status = (int) $m[1];

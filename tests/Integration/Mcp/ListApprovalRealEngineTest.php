@@ -306,6 +306,19 @@ final class ListApprovalRealEngineTest extends TestCase
         self::assertTrue($read['isError'] ?? false);
     }
 
+    /** WHIT-2061: without an id, the same rule decides whose requests are listed. */
+    public function testAnAppListsItsOwnWaitingRequestsAndNotAnotherApps(): void
+    {
+        $id = $this->ask([1, 2])['proposal']['id'];
+
+        // Signed in again, it is still the same app.
+        $this->caller = self::app('token-2');
+        self::assertSame([$id], array_column($this->call('get_proposal', [])['waiting'], 'id'));
+
+        $this->caller = self::app('token-3', 'other-app');
+        self::assertSame([], $this->call('get_proposal', [])['waiting']);
+    }
+
     public function testAnItemWithoutANameShowsWhatItCarries(): void
     {
         $item = ProposalList::present(['status' => 'waiting', 'item_list' => ['items' => [

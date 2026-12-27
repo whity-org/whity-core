@@ -29,8 +29,14 @@ final class ScrubbedErrorLog
     /** `"{$prefix}: {exception message}"`, scrubbed. */
     public static function failure(string $prefix, \Throwable $e): void
     {
-        self::$lastFailure = $e;
+        self::remember($e);
         self::write($prefix . ': ' . $e->getMessage());
+    }
+
+    /** The same for the error list, when the caller writes its own log line. */
+    public static function remember(\Throwable $e): void
+    {
+        self::$lastFailure = $e;
     }
 
     /** Hands it over once. The kernel also calls this at the end of every request, so none reaches the next. */

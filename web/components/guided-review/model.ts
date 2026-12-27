@@ -5,11 +5,7 @@
 import type { FillableField, FormSectionSpec } from '@/components/forms/form-fill';
 import type { Answer, ReferenceOption } from '@/components/forms/form-fields';
 import type { MyOpinion } from '@/components/documents/route-opinions';
-import type { RouteWhere } from '@/components/documents/route-where';
 import type { DocumentRoute, RouteRecipient, RouteStep } from '@/components/documents/routing-wire';
-import type { components } from '@whity/api-client';
-
-type RouteOpinions = components['schemas']['RouteOpinionsResponse']['data'];
 
 export interface GuidedFile {
   id: number;
@@ -119,6 +115,15 @@ export function readingSections(form: GuidedForm): ReadingSection[] {
     .filter((section) => section.fields.length > 0);
 }
 
+/** What the server calls a note about one question: this, then the question's key (`RouteOpinions::FIELD`). */
+export const FIELD_PART = 'field:';
+
+/** A question's own number, when its words start with one: "3.6 Where…", "1.2a) When…". */
+export function numbered(question: string): [number: string, words: string] {
+  const found = /^\s*(\d+(?:\.\d+)*\.?[a-z]?)[.):]?\s+(?=\S)/iu.exec(question);
+  return found === null || !/[.a-z)]/iu.test(found[0].trim()) ? ['', question] : [found[1].replace(/\.$/, ''), question.slice(found[0].length)];
+}
+
 export function answersOf(form: GuidedForm): Record<string, Answer | undefined> {
   return Array.isArray(form.data) ? {} : (form.data as Record<string, Answer | undefined>);
 }
@@ -152,89 +157,14 @@ export function lastSentBack(route: GuidedRoute): TrailEvent | null {
   return route.trail.findLast((event) => event.action === 'sent_back' && event.note !== null) ?? null;
 }
 
-export type LineKind = 'sent' | 'changes' | 'review' | 'opinions' | 'decision' | 'refused' | 'document' | 'told';
+/** The applicant's line: the stages, and nobody in them. */
+export type LineKind = 'sent' | 'changes' | 'review' | 'refused' | 'document';
 
 export interface LineStep {
   key: string;
   kind: LineKind;
   /** The stage's own name, when it has one. */
   label: string | null;
-  people: { id: number; name: string }[];
-  more: number;
   state: 'done' | 'now' | 'next';
 }
 
-/** Names on one step of the line before it says how many more there are. */
-const NAMES = 2;
-
-/**
- * Where the application is, from the route itself: nothing here knows one
- * organisation's stages. One step is "now"; a finished application has none.
- */
-export function lineSteps(view: GuidedView, route: GuidedRoute, viewerId: number | null, opinions: RouteOpinions | null, where: RouteWhere | null): LineStep[] {
-  const steps = [...route.steps].sort((a, b) => a.position - b.position);
-  const decision = steps.find((step) => step.decision);
-  const open = route.recipients.filter(forReview);
-  const holder = steps.find((step) => open.some((item) => item.step_id === step.id));
-  const withAuthor = holder === undefined && route.recipients.some((item) => item.open && item.role === 'author');
-  const verdict = holder || withAuthor ? null : (route.trail.findLast((event) => event.step_id === decision?.id && event.verdict !== null)?.verdict ?? null);
-  // Sent on to a stage nobody is in: it is there, with no name.
-  const sentOn = route.trail.findLast((event) => event.action === 'forwarded')?.step_id;
-  const empty = verdict === null && !withAuthor ? steps.find((step) => step.position > (steps.find((one) => one.id === sentOn)?.position ?? 0)) : undefined;
-  const at = holder ?? empty;
-
-  const person = (id: number, name?: string) => ({ id, name: name || view.people[String(id)] || '' });
-  const some = (people: { id: number; name: string }[]) => {
-    const once = [...new Map(people.map((one) => [one.id, one])).values()];
-    // The reader sees their own name first.
-    once.sort((a, b) => Number(b.id === viewerId) - Number(a.id === viewerId));
-    return { people: once.slice(0, NAMES), more: Math.max(0, once.length - NAMES) };
-  };
-  const author = view.subject.author_profile_id != null ? some([person(view.subject.author_profile_id)]) : some([]);
-  const stateOf = (step: RouteStep): LineStep['state'] =>
-    withAuthor ? 'next' : at === undefined ? 'done' : step.id === at.id ? 'now' : step.position < at.position ? 'done' : 'next';
-  const peopleAt = (step: RouteStep) => {
-    const holding = open.filter((item) => item.step_id === step.id).map((item) => person(item.profile_id));
-    if (holding.length > 0) return some(holding);
-    if (stateOf(step) === 'done') {
-      const acted = route.trail.findLast((event) => event.step_id === step.id && ['forwarded', 'acknowledged'].includes(event.action));
-      return some(acted?.actor_profile_id != null ? [person(acted.actor_profile_id)] : []);
-    }
-    const next = where?.next;
-    return next != null && next.position === step.position ? some(next.people.map((one) => person(one.profile_id, one.name))) : some([]);
-  };
-
-  const line: LineStep[] = [
-    { key: 'sent', kind: withAuthor ? 'changes' : 'sent', label: null, ...author, state: withAuthor ? 'now' : 'done' },
-  ];
-  for (const step of steps) {
-    if (step.kind === 'finalise' || step.kind === 'deliver') continue;
-    const here: LineStep = { key: `step-${step.id}`, kind: step.decision ? 'decision' : 'review', label: step.label, ...peopleAt(step), state: stateOf(step) };
-    // Only those who hold this stage are told who was asked.
-    if (step.opinion_role_id == null || opinions === null) {
-      line.push(here);
-      continue;
-    }
-    const asked = opinions.opinions.filter((opinion) => opinion.status === 'waiting' || opinion.status === 'answered');
-    const waiting = here.state === 'now' && asked.some((opinion) => opinion.status === 'waiting');
-    const given: LineStep = {
-      key: `opinions-${step.id}`,
-      kind: 'opinions',
-      label: null,
-      ...some(asked.map((opinion) => person(opinion.reviewer.profile_id, opinion.reviewer.name))),
-      state: waiting ? 'now' : asked.length > 0 ? 'done' : 'next',
-    };
-    if (asked.length === 0) line.push(here, ...(here.state === 'done' ? [] : [given]));
-    // While they are waited for it is with them; once all have answered they lie behind, so the line never runs backwards.
-    else if (waiting) line.push({ ...here, state: 'done' }, given);
-    else line.push(given, here);
-  }
-  if (verdict === 'rejected') return [...line, { key: 'refused', kind: 'refused', label: null, ...author, state: 'now' }];
-
-  const document = steps.find((step) => step.kind === 'finalise');
-  // One signed by hand is there once somebody said so.
-  const made = route.certificate != null ? route.certificate.told_at !== null : route.finalisation?.status === 'done';
-  if (document) line.push({ key: 'document', kind: 'document', label: document.label, people: [], more: 0, state: verdict === null ? 'next' : made ? 'done' : 'now' });
-  line.push({ key: 'told', kind: 'told', label: null, ...author, state: verdict === 'approved' && (document === undefined || made) ? 'done' : 'next' });
-  return line;
-}

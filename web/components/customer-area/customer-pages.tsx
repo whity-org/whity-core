@@ -12,6 +12,7 @@
 
 import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
+import { NameQuestion } from '@/components/auth/name-question';
 import { TwoStepReminderBanner } from '@/components/auth/two-step-reminder-banner';
 import { DataTableLabels } from '@/components/shell/data-table-labels';
 import { useAuth } from '@/lib/auth-context';
@@ -58,6 +59,7 @@ function Frame({ staff, children }: { staff: ReactNode; children: ReactNode }) {
     <WorkspaceBrandProvider brand={phase.area.workspace.brand}>
       <CustomerShell area={phase.area}>
         <TwoStepReminderBanner />
+        <NameQuestion on={MY_SUBMISSIONS_PATH} />
         <DataTableLabels>{children}</DataTableLabels>
       </CustomerShell>
     </WorkspaceBrandProvider>

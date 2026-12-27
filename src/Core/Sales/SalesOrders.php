@@ -6,6 +6,7 @@ namespace Whity\Core\Sales;
 
 use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\Invoices;
+use Whity\Core\Crm\DealViewer;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
@@ -105,9 +106,10 @@ final class SalesOrders
      *     only place when it has one), `order_date`, `expected_on`, `currency`, `prices_include_tax`, `customer_ref`, `notes`,
      *     `lines` (each `variant_id` or `description`, `quantity`, `unit`, `price_minor`, `discount_bp`, `tax_bp`, `tax_category`)
      * @param array{agent_id?: ?int, on_behalf_of?: ?int, idempotency_key?: ?string, source_plugin?: ?string, quote_id?: ?int, quote_line_ids?: list<?int>} $meta
+     * @param ?DealViewer $viewer which deals the person choosing `deal_id` sees; all when left out
      * @return array{order: array<string, mixed>, repeated: bool}
      */
-    public function create(int $tenantId, ?int $actor, array $data, array $meta = []): array
+    public function create(int $tenantId, ?int $actor, array $data, array $meta = [], ?DealViewer $viewer = null): array
     {
         $key = $meta['idempotency_key'] ?? null;
         if ($key !== null && ($key === '' || strlen($key) > 128)) {
@@ -117,7 +119,7 @@ final class SalesOrders
             return ['order' => $this->get($tenantId, $done), 'repeated' => true];
         }
         $lines = $this->lines($tenantId, $data['lines'] ?? null);
-        $head = $this->head($tenantId, $data, $lines);
+        $head = $this->head($tenantId, $data, $lines, $viewer);
         $quoteLines = $meta['quote_line_ids'] ?? [];
 
         try {
@@ -205,11 +207,12 @@ final class SalesOrders
      * head field, and its lines (the whole list). Reservations follow.
      *
      * @param array<string, mixed> $changes
+     * @param ?DealViewer $viewer which deals the person choosing `deal_id` sees; all when left out
      * @return array<string, mixed>
      */
-    public function update(int $tenantId, int $id, ?int $actor, array $changes): array
+    public function update(int $tenantId, int $id, ?int $actor, array $changes, ?DealViewer $viewer = null): array
     {
-        return $this->db->transaction(function () use ($tenantId, $id, $actor, $changes): array {
+        return $this->db->transaction(function () use ($tenantId, $id, $actor, $changes, $viewer): array {
             $order = $this->locked($tenantId, $id);
             if ($order['status'] !== 'open' || $this->started($tenantId, $id)) {
                 throw new SalesRejectedException(
@@ -225,7 +228,9 @@ final class SalesOrders
                 'currency' => (string) $order['currency'], 'prices_include_tax' => DbBool::of($order['prices_include_tax']),
                 'customer_ref' => (string) $order['customer_ref'], 'notes' => (string) $order['notes'],
             ];
-            $head = $this->head($tenantId, $changes + $current, $lines ?? $this->storedLines($tenantId, $id));
+            // The deal it is already on stays, also when this person doesn't see it.
+            $sameDeal = ($changes['deal_id'] ?? null) === $current['deal_id'] || !array_key_exists('deal_id', $changes);
+            $head = $this->head($tenantId, $changes + $current, $lines ?? $this->storedLines($tenantId, $id), $sameDeal ? null : $viewer);
             $this->db->run(
                 'UPDATE sales_orders SET contact_id = :contact_id, deal_id = :deal_id, location_id = :location_id, order_date = :order_date,
                         expected_on = :expected_on, currency = :currency, prices_include_tax = :inclusive, customer_ref = :customer_ref, notes = :notes,
@@ -625,6 +630,17 @@ final class SalesOrders
         }, $rows);
     }
 
+    /**
+     * An order as this person sees it: without the title of a deal they don't.
+     *
+     * @param array<string, mixed> $order
+     * @return array<string, mixed>
+     */
+    public function seenBy(int $tenantId, array $order, DealViewer $viewer): array
+    {
+        return array_replace($order, ['deal_title' => $viewer->dealTitle($this->db, $tenantId, $order['deal_id'])]);
+    }
+
     /** @return array<string, mixed> */
     public function get(int $tenantId, int $id): array
     {
@@ -685,10 +701,7 @@ final class SalesOrders
             'SELECT number FROM sales_quotes WHERE tenant_id = :tenant_id AND id = :id',
             [':tenant_id' => $tenantId, ':id' => $order['quote_id']]
         )['number'] ?? null) ? $q : null);
-        $order['deal_title'] = $order['deal_id'] === null ? null : (is_string($t = $this->db->one(
-            'SELECT title FROM crm_deals WHERE tenant_id = :tenant_id AND id = :id',
-            [':tenant_id' => $tenantId, ':id' => $order['deal_id']]
-        )['title'] ?? null) ? $t : null);
+        $order['deal_title'] = DealViewer::everyone()->dealTitle($this->db, $tenantId, $order['deal_id']);
         $order['delivered_percent'] = $this->deliveredPercent($order['lines']);
         $order['invoiced_minor'] = array_sum(array_map(static fn (array $i): int => $i['status'] === 'cancelled' ? 0 : $i['total_minor'], $order['invoices']));
         $order['can_change'] = $order['status'] === 'open' && !$this->started($tenantId, $id);
@@ -765,7 +778,7 @@ final class SalesOrders
      * @param list<array<string, mixed>> $lines
      * @return array{contact_id: int, deal_id: ?int, location_id: ?int, order_date: string, expected_on: ?string, currency: string, prices_include_tax: bool, customer_ref: string, notes: string}
      */
-    private function head(int $tenantId, array $data, array $lines): array
+    private function head(int $tenantId, array $data, array $lines, ?DealViewer $viewer = null): array
     {
         $contactId = $data['contact_id'] ?? null;
         $contact = is_int($contactId) ? $this->db->one(
@@ -780,11 +793,7 @@ final class SalesOrders
         }
         $dealId = $data['deal_id'] ?? null;
         if ($dealId !== null) {
-            $deal = is_int($dealId) ? $this->db->one(
-                'SELECT id, contact_id FROM crm_deals WHERE tenant_id = :tenant_id AND id = :id',
-                [':tenant_id' => $tenantId, ':id' => $dealId]
-            ) : null;
-            if ($deal === null) {
+            if (!is_int($dealId) || ($viewer ?? DealViewer::everyone())->dealTitle($this->db, $tenantId, $dealId) === null) {
                 throw SalesRejectedException::field('deal_id', 'deal_id is a deal here');
             }
         }

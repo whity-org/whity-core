@@ -127,7 +127,7 @@ final class PublicProposalsApiHandler
     {
         try {
             $ip = ClientIp::fromRequest($request);
-            $limited = $ip === null || $ip === '' ? null : $rule->take($this->store, 'proposal:' . $what . ':' . $ip);
+            $limited = $ip === null || $ip === '' ? null : $rule->take($this->store, 'proposal:' . $what . ':' . ClientIp::countingKey($ip));
             if ($limited !== null) {
                 return $limited;
             }

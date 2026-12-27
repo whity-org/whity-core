@@ -383,6 +383,16 @@ final class Deals
             $params[':title'] = self::title($changes['title']);
             $changed[] = 'title';
         }
+        // The value a win was approved or booked at stays; a win taken back opens the deal again.
+        $won = $row['status'] === 'won' || $row['win_route_id'] !== null;
+        if ($won && ((array_key_exists('value_minor', $changes) && self::value($changes['value_minor']) !== (int) $row['value_minor'])
+            || (array_key_exists('currency', $changes) && self::currency($changes['currency']) !== (string) $row['currency']))) {
+            throw new CrmRejectedException(
+                $row['status'] === 'won' ? 'This deal is won, so its value stays. Reopen it to change the value.' : 'This win is waiting for approval.',
+                409,
+                ['code' => $row['status'] === 'won' ? 'closed' : 'waiting']
+            );
+        }
         if (array_key_exists('value_minor', $changes)) {
             $set[] = 'value_minor = :value';
             $params[':value'] = self::value($changes['value_minor']);

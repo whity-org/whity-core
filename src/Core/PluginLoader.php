@@ -174,6 +174,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     private ?PluginBillingPortals $billingPortals = null;
     private ?InboxSourceRegistry $inboxSources = null;
     private ?CalendarPlugins $calendarPlugins = null;
+    private ?\Whity\Core\Settings\SettingsGuards $settingsGuards = null;
 
     private ?\Whity\Core\Payments\Gateways $paymentGateways = null;
     private ?\Whity\Core\Connectors\Connectors $connectors = null;
@@ -419,6 +420,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      */
     private array $loadedContentHashes = [];
 
+    /** @var array<string, true> Plugins whose files were replaced after this worker loaded them. */
+    private array $replacedCode = [];
+
     /**
      * Set when {@see materializeClass()} sees an already-loaded plugin class
      * whose source changed on disk (WC-212).
@@ -557,6 +561,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $this->billingPortals = $billingPortals;
     }
 
+    /** WHIT-2114: the plugins that answer before their own settings change. */
+    public function setSettingsGuards(\Whity\Core\Settings\SettingsGuards $settingsGuards): void
+    {
+        $this->settingsGuards = $settingsGuards;
+    }
+
     /** Accept a booking payment step and calendar busy times (SDK 1.98, ADR 0017). */
     public function setCalendarPlugins(CalendarPlugins $calendarPlugins): void
     {
@@ -664,13 +674,85 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             return false;
         }
         $this->killCheckedAt = $now;
+
+        return $this->killedPluginsHeld() !== [];
+    }
+
+    /**
+     * The killed plugins whose code this process has loaded.
+     *
+     * @return list<string>
+     */
+    public function killedPluginsHeld(): array
+    {
+        $held = [];
         foreach ($this->registeredPlugins as $entry) {
-            if ($this->isKilledName($entry['plugin']->getName())) {
-                return true;
+            $name = $entry['plugin']->getName();
+            if ($this->isKilledName($name)) {
+                $held[] = $name;
             }
         }
 
-        return false;
+        return $held;
+    }
+
+    /**
+     * Whether this worker loaded code of a plugin whose files were replaced since,
+     * as a store update does (WHIT-2123).
+     *
+     * PHP can't load a class twice, so this worker would go on with the old version,
+     * and turning the plugin on here would run the old version's migrations under the
+     * new version's name. The worker loop asks this after each response and starts a
+     * fresh worker, which loads what is on disk.
+     *
+     * @param ?string $pluginKey One plugin, or null for any.
+     */
+    public function holdsReplacedCode(?string $pluginKey = null): bool
+    {
+        return $pluginKey === null ? $this->replacedCode !== [] : isset($this->replacedCode[$pluginKey]);
+    }
+
+    /**
+     * Only `.php` files count, and a single file keeps its name when it is turned
+     * off, so switching a plugin on or off is not a replacement. In development the
+     * loader already asks for a fresh worker itself (WC-212).
+     *
+     * @param array<string, string> $before
+     * @param array<string, string> $after
+     */
+    private function noteReplacedCode(array $before, array $after): void
+    {
+        if (($_ENV['APP_ENV'] ?? 'production') === 'development') {
+            return;
+        }
+        $sources = static function (array $files): array {
+            $out = [];
+            foreach ($files as $path => $signature) {
+                $path = preg_replace('/\\.php\\.disabled$/', '.php', (string) $path) ?? (string) $path;
+                if (str_ends_with($path, '.php')) {
+                    $out[$path] = $signature;
+                }
+            }
+
+            return $out;
+        };
+        $before = $sources($before);
+        $after = $sources($after);
+        $changed = array_keys(array_diff_assoc($before, $after) + array_diff_assoc($after, $before));
+        foreach ($changed === [] ? [] : array_keys($this->loadedContentHashes) as $pluginKey) {
+            $path = $this->resolvePluginDirectory($pluginKey, self::installedName($pluginKey));
+            $real = $path === null ? false : realpath($path);
+            if ($real === false) {
+                continue; // removed: nothing here can turn it on again
+            }
+            $root = preg_replace('/\\.php\\.disabled$/', '.php', str_replace('\\', '/', $real));
+            foreach ($changed as $file) {
+                if ($file === $root || str_starts_with($file, $root . '/')) {
+                    $this->replacedCode[$pluginKey] = true;
+                    break;
+                }
+            }
+        }
     }
 
     /** The kill switch's answer for a plugin name; false when none is set or it fails. */
@@ -2379,6 +2461,25 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return $this->workspaceActivation !== null && !$this->workspaceActivation->isOn($pluginName, $tenantId);
     }
 
+    /**
+     * Whether the plugin loaded under this slug runs, and is on in this
+     * workspace, read-only included. False for one that was disabled or removed.
+     */
+    public function pluginIsOn(string $slug, int $tenantId): bool
+    {
+        foreach ($this->registeredPlugins as $info) {
+            try {
+                if (\Whity\Core\Plugin\PluginIdentity::slugOf($info['plugin']) === $slug) {
+                    return $this->workspaceActivation === null || $this->workspaceActivation->isVisible($info['plugin']->getName(), $tenantId);
+                }
+            } catch (\InvalidArgumentException) {
+                continue; // not one that could have written anything
+            }
+        }
+
+        return false;
+    }
+
     public function isToolsetOffForWorkspace(?string $toolset, ?int $tenantId = null): bool
     {
         if ($this->workspaceActivation === null || $toolset === null || $toolset === '') {
@@ -2393,6 +2494,42 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         return false;
+    }
+
+    /**
+     * The loaded plugin a toolset belongs to, by name (WHIT-1960). Null for a
+     * core toolset, and for a plugin the operator disabled or that failed.
+     */
+    public function pluginOfToolset(?string $toolset): ?string
+    {
+        if ($toolset === null || $toolset === '') {
+            return null;
+        }
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            $root = \Whity\Mcp\Tools\CoreToolsets::pluginToolsetId($info['plugin']->getName());
+            if ($root !== '' && \Whity\Mcp\Tools\ToolSurface::isWithin($toolset, $root)) {
+                return $this->runs($pluginKey) ? $info['plugin']->getName() : null;
+            }
+        }
+
+        return null;
+    }
+
+    /** The loaded plugin a screen belongs to, by name (WHIT-1960), as {@see pluginOfToolset()}. */
+    public function pluginOfFeature(string $featureId): ?string
+    {
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            if ($this->runs($pluginKey) && in_array($featureId, array_column($info['frontendFeatures'], 'id'), true)) {
+                return $info['plugin']->getName();
+            }
+        }
+
+        return null;
+    }
+
+    private function runs(string $pluginKey): bool
+    {
+        return !isset($this->administrativelyDisabled[$pluginKey]) && ($this->lifecycles[$pluginKey] ?? null)?->isActive() === true;
     }
 
     public function isClassOffForWorkspace(string $class, ?int $tenantId = null): bool
@@ -2596,6 +2733,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // plugin.
         PluginEntitlements::reset();
 
+        $this->roleSeeder?->finishCoreGrantRemovals();
+
         $candidates = [];
         foreach ($discovered as $fqcn => $filePath) {
             $candidate = $this->instantiatePlugin($fqcn, $filePath);
@@ -2662,10 +2801,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             return;
         }
 
-        // The human-readable name without executing the plugin: the namespace
-        // root of the FQCN is the on-disk directory name (PSR-4 convention),
-        // which is also the name the installer enforces equals getName().
-        $displayName = explode('\\', $fqcn)[0];
+        // The human-readable name without executing the plugin: the name on
+        // disk, which is also the name the installer enforces equals getName().
+        $displayName = self::installedName($fqcn);
 
         $lifecycle = new PluginLifecycle($fqcn, $displayName);
         $lifecycle->markLoaded();
@@ -2703,6 +2841,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         if ($current === $this->fingerprint) {
             return false;
         }
+        $this->noteReplacedCode($this->fingerprint, $current);
 
         // The set of plugin files changed. Drop the stale manifest cache so the
         // next discover() performs a full filesystem scan instead of trusting
@@ -2738,6 +2877,24 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
     public function getFingerprint(): array
     {
         return $this->computeFingerprint();
+    }
+
+    /**
+     * The plugins whose files, or whose being on or off, changed since they were loaded here.
+     *
+     * @return list<string> their folder's name, or the file's for a plugin that is one file
+     */
+    public function changedOnDisk(): array
+    {
+        clearstatcache();
+        $now = $this->computeFingerprint();
+        $root = str_replace('\\', '/', (string) realpath($this->pluginDir)) . '/';
+        $names = [];
+        foreach (array_keys(array_diff_assoc($now, $this->fingerprint) + array_diff_assoc($this->fingerprint, $now)) as $path) {
+            $names[str_starts_with($path, $root) ? explode('/', substr($path, strlen($root)))[0] : $path] = true;
+        }
+
+        return array_map(strval(...), array_keys($names));
     }
 
     /**
@@ -2903,7 +3060,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                         continue;
                     }
                     // A killed plugin is listed the same way and never run (WHIT-1338).
-                    if ($this->isKilledName(self::pluginNameFromFqcn($fqcn))) {
+                    if ($this->isKilledName(self::installedName($fqcn))) {
                         $this->disabledDirectoryPlugins[$fqcn] = $filePath;
                         $this->killedPlugins[$fqcn] = true;
                         continue;
@@ -3066,6 +3223,13 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 // This is a file directly under plugins/
                 if (pathinfo($item, PATHINFO_EXTENSION) === 'php') {
                     $fqcn = $this->resolveClassFromFile($itemPath);
+                    // A killed plugin of one file is listed, never executed, as a
+                    // folder is above. Its file name is the plugin's name.
+                    if ($fqcn !== null && $this->isKilledName(self::installedName($fqcn))) {
+                        $this->disabledDirectoryPlugins[$fqcn] = $itemPath;
+                        $this->killedPlugins[$fqcn] = true;
+                        continue;
+                    }
                     if ($fqcn !== null && $this->requirePluginFile($itemPath, $fqcn)) {
                         if (class_exists($fqcn)) {
                             try {
@@ -3840,7 +4004,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             // SDK 1.49 (WHIT-752): the plugin's toolset titles and descriptions.
             if ($plugin instanceof PluginMcpToolsetsInterface) {
                 try {
-                    foreach ($registry->registerToolsets($plugin->getMcpToolsets(), $pluginKey) as $reason) {
+                    foreach ($registry->registerToolsets($plugin->getMcpToolsets(), $pluginKey, $plugin->getName()) as $reason) {
                         $this->logWarning("[Plugin:{$pluginKey}] getMcpToolsets(): {$reason}.");
                     }
                 } catch (Throwable $e) {
@@ -4099,10 +4263,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
             $metadata[] = [
                 'id' => $fqcn,
-                // Name without executing the plugin: the FQCN's namespace root is
-                // the on-disk directory name (PSR-4), which the installer
-                // enforces equals the declared getName().
-                'name' => explode('\\', $fqcn)[0],
+                // Name without executing the plugin: the name on disk, which the
+                // installer enforces equals the declared getName().
+                'name' => self::installedName($fqcn),
                 'version' => '',
                 'status' => $lifecycle?->getState()->value ?? PluginState::Disabled->value,
                 'routes_count' => 0,
@@ -4140,6 +4303,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         if ($lifecycle->isQuarantined()) {
             return false;
         }
+
+        $this->roleSeeder?->finishCoreGrantRemovals();
 
         // WC-220 M4: a directory plugin discovered disabled was deliberately NOT
         // loaded. Enabling it is the first time its code runs in-host — lazily
@@ -4315,13 +4480,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $this->registeredPlugins[$pluginKey]['hooks'] = [];
         $this->administrativelyDisabled[$pluginKey] = true;
 
-        // Remove seeded role_permissions grants for the plugin (uninstall path).
-        // Role rows themselves are retained — conservative approach documented on
-        // PluginRoleSeeder::removeGrants(). Errors are swallowed by the seeder.
-        if ($this->roleSeeder !== null && $info['plugin'] instanceof PluginRolesInterface) {
-            $tenantId = TenantContext::getTenantId() ?? PluginRoleSeeder::SYSTEM_TENANT_ID;
-            $this->roleSeeder->removeGrants($info['plugin'], $tenantId);
-        }
+        // What its roles were given stays: this also runs for an update and at a
+        // boot that finds the plugin off, and a permission an administrator took
+        // away must not come back with the next enable. uninstallPlugin() removes
+        // it, and the operator's switch-off ends the approved core permissions
+        // (PluginCoreGrants::removeEverywhere()).
 
         // THE PLUGIN'S DECLARED LIMITS STAY IN THE CATALOGUE, and that is a
         // decision rather than an omission.
@@ -4415,10 +4578,24 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         // Step 3: remove directory only when safe (or forced).
         $directoryRemoved = false;
         if ($errors === [] || $force) {
+            // Before the files: if this fails, the plugin is still here to try again.
+            \Whity\Core\Plugin\PersonalSwitches::forget($pdo, $pluginName);
+            // The plugin is going away, so what it gave its roles goes too. Role
+            // rows stay (PluginRoleSeeder::removeGrants()). Errors are swallowed
+            // by the seeder. The queue worker's loader, which ends the 30 days, has
+            // no seeder of its own.
+            $seeder = $this->roleSeeder ?? new PluginRoleSeeder($pdo, $this->logger);
+            if ($info !== null && $info['plugin'] instanceof PluginRolesInterface) {
+                $seeder->removeGrants($info['plugin'], TenantContext::getTenantId() ?? PluginRoleSeeder::SYSTEM_TENANT_ID);
+            }
+            $seeder->removeAllGrantsOf($info !== null ? $pluginName : self::installedName($pluginKey));
+
             $directory = $this->resolvePluginDirectory($pluginKey, $pluginName);
             if ($directory !== null) {
                 $this->removeRecursive($directory);
                 $directoryRemoved = true;
+                // An update that still waited would block installing it again (WHIT-2116).
+                (new PluginInstaller($this->pluginDir))->discardStagedUpdate($pluginName);
             }
         }
 
@@ -4557,6 +4734,40 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
 
         return false;
+    }
+
+    /** How long the jobs of a plugin that is turned off wait for it. */
+    private const JOBS_WAIT = 86400;
+
+    /**
+     * Until when the jobs of the plugin with this slug may wait, for a worker
+     * that has no code for them (WHIT-2144). Turned off for everybody, as an
+     * update leaves it: a day from then. Blocked, or not here any more: 0, they
+     * never run. On: null, this worker is only older than the job.
+     */
+    public function jobsWaitUntil(string $slug): ?int
+    {
+        clearstatcache();
+        foreach (glob($this->pluginDir . '/*') ?: [] as $path) {
+            $isFile = !is_dir($path);
+            $name = $isFile ? preg_replace('/\.php(\.disabled)?$/D', '', basename($path), 1, $isPlugin) : basename($path);
+            if (($isFile && $isPlugin === 0) || \Whity\Core\Support\SourceSlug::from((string) $name) !== $slug) {
+                continue;
+            }
+            if ($this->isKilledName((string) $name)) {
+                return 0;
+            }
+            // A plugin of one file is marked by its file's new name, which only the change time tells.
+            $since = match (true) {
+                !$isFile => @filemtime($path . '/' . self::DIR_DISABLED_SENTINEL),
+                str_ends_with($path, '.disabled') => @filectime($path),
+                default => false,
+            };
+
+            return $since === false ? null : $since + self::JOBS_WAIT;
+        }
+
+        return 0;
     }
 
     /**
@@ -5966,6 +6177,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
         if ($this->calendarPlugins !== null && $plugin instanceof PluginCalendarBusyInterface) {
             $this->calendarPlugins->addBusyPlugin($plugin->getName(), $plugin);
+        }
+        // WHIT-2114: a plugin that answers before its own settings change, kept
+        // under its own name so it is asked about its own keys only.
+        if ($this->settingsGuards !== null && $plugin instanceof \Whity\Sdk\Contribute\PluginSettingsGuardInterface) {
+            $this->settingsGuards->add($plugin->getName(), $plugin);
         }
         // 2a-ter-ter. Accept a plugin's PAYMENT GATEWAYS (SDK 1.193, WHIT-1518).
         //     A key someone else has is refused: payments are kept under it.
@@ -7910,11 +8126,22 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
                 return $result;
             } catch (Throwable $e) {
+                if (self::needsWorkspace($e)) {
+                    return Response::error(
+                        $request->getLanguage() === 'ar' ? 'افتح هذا في مساحة عمل.' : 'Open this in a workspace.',
+                        409,
+                        ['reason' => 'workspace_needed']
+                    )->withHeaders(['X-Whity-Workspace-Needed' => '1']);
+                }
+                // The kernel puts this 500 on the operator's error list; this is its cause.
+                if (!$publicToken) {
+                    \Whity\Core\Log\ScrubbedErrorLog::remember($e);
+                }
                 // A PUBLIC route's failures do not count toward quarantine: an
                 // anonymous caller must not be able to switch a plugin off by
                 // sending it input it throws on (WHIT-671).
-                $this->handlePluginThrowable($pluginKey, $e, $publicToken ? 'sign-in exchange' : 'route handler', !$public, $publicToken);
-                return Response::error('Internal plugin error', 500);
+                $this->handlePluginThrowable($pluginKey, $e, $publicToken ? 'sign-in exchange' : 'route handler', !$public, $publicToken, listed: true);
+                return $this->pluginFault($request);
             }
         };
     }
@@ -7936,14 +8163,14 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * back and answers 409), while every other Throwable stays isolated as
      * before. The lifecycle error counter is deliberately NOT ticked for a veto:
      * it is a deliberate, correct signal from a HEALTHY plugin, not a fault, and
-     * counting it would trip the 3-strikes breaker and disable a plugin for
+     * counting it would show the operator a faulty plugin for
      * doing its job.
      *
      * @param string $pluginKey The plugin's stable identity (original FQCN).
      * @param callable $callback The raw hook callback.
      * @param string|null $refuse The event's name when it is one of
-     *        {@see REFUSES_WHEN_BROKEN}: a fault then vetoes it. It doesn't count
-     *        towards the three strikes, because what the plugin is given there
+     *        {@see REFUSES_WHEN_BROKEN}: a fault then vetoes it. It isn't counted
+     *        as the plugin's error, because what the plugin is given there
      *        comes from another workspace.
      * @return callable(array<mixed>, array<mixed>): array<mixed>
      */
@@ -7991,7 +8218,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * if it takes the array by reference. A veto does not cross this boundary:
      * a listener that asked not to affect the operation cannot stop it. That is
      * a mistake in the plugin rather than a fault at run time, so it is logged
-     * and does not count towards the three strikes that disable a plugin.
+     * and does not count as the plugin's error.
      *
      * @param string $pluginKey The plugin's stable identity (original FQCN).
      * @param callable $callback The raw hook callback.
@@ -8073,15 +8300,86 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
     }
 
+    /** @var (\Closure(): bool)|null Whether a failed page reaches the operator's error list. */
+    private ?\Closure $faultsAreCollected = null;
+
+    /** @param \Closure(): bool $collected Asked only when a plugin page fails. */
+    public function setFaultsAreCollected(\Closure $collected): void
+    {
+        $this->faultsAreCollected = $collected;
+    }
+
+    /** What the person sees when a plugin page breaks (WHIT-1999). "We've been told" only where it's true. */
+    private function pluginFault(\Whity\Sdk\Http\Request $request): Response
+    {
+        $told = $this->faultsAreCollected !== null && ($this->faultsAreCollected)();
+        $words = $request->getLanguage() === 'ar'
+            ? ['في هذه الصفحة مشكلة.', 'وصلنا إشعار بها.', 'حاول مجددًا بعد قليل.']
+            : ['This page has a problem.', "We've been told.", 'Try again in a moment.'];
+        if (!$told) {
+            unset($words[1]);
+        }
+
+        return Response::error(implode(' ', $words), 500, ['reason' => \Whity\Core\Observability\ErrorReference::PLUGIN_FAULT]);
+    }
+
+    /** How many different faults this process remembers having reported. */
+    private const REPORTED_FAULTS = 100;
+
+    /** @var array<string, int> When each fault was last put on the error list. */
+    private array $reportedFaults = [];
+
+    /** @var list<array{error: Throwable, workspace: int|null}> */
+    private array $faultsToReport = [];
+
+    /**
+     * What broke outside a route's own answer (a hook, the brand, the menu) since
+     * the last call, for the operator's error list (WHIT-1994). Taken when the
+     * request is over, so nothing is written inside the host's transaction.
+     *
+     * @return list<array{error: Throwable, workspace: int|null}>
+     */
+    public function takeFaults(): array
+    {
+        [$faults, $this->faultsToReport] = [$this->faultsToReport, []];
+
+        return $faults;
+    }
+
+    /** Such code can run at every request, so the same fault is kept once an hour. */
+    private function keepForErrorList(string $fault, Throwable $e): void
+    {
+        if (($this->reportedFaults[$fault] ?? 0) > time() - 3600) {
+            return;
+        }
+        unset($this->reportedFaults[$fault]);
+        $this->reportedFaults = array_slice($this->reportedFaults, 1 - self::REPORTED_FAULTS, null, true) + [$fault => time()];
+        // A process that never takes them (a command) keeps only the last few.
+        $this->faultsToReport = [...array_slice($this->faultsToReport, -9), ['error' => $e, 'workspace' => TenantContext::getTenantId()]];
+    }
+
+    /**
+     * Did the plugin fail only because this call has no workspace? The System
+     * workspace (0) is for running Whity and holds no plugin's records, so it is
+     * the wrong place to be, not a fault of the plugin (WHIT-1994).
+     */
+    private static function needsWorkspace(Throwable $e): bool
+    {
+        return (TenantContext::getTenantId() ?? 0) <= 0
+            && ($e instanceof \Whity\Core\Plugin\NeedsWorkspace
+                || ($e instanceof \Whity\Sdk\SdkException && property_exists($e, 'reason') && $e->reason === 'no_workspace'));
+    }
+
     /**
      * Log and record a Throwable raised by a plugin invocation.
      *
      * @param string $pluginKey The plugin's stable identity (original FQCN).
      * @param Throwable $e The throwable raised by the plugin.
      * @param string $boundary Human-readable description of the boundary that caught it.
+     * @param bool $listed Whether the error list gets it another way, as a route's 500 does.
      * @return void
      */
-    private function handlePluginThrowable(string $pluginKey, Throwable $e, string $boundary, bool $countsTowardQuarantine = true, bool $secretInput = false): void
+    private function handlePluginThrowable(string $pluginKey, Throwable $e, string $boundary, bool $countsTowardQuarantine = true, bool $secretInput = false, bool $listed = false): void
     {
         $lifecycle = $this->lifecycles[$pluginKey] ?? null;
         // A sign-in exchange (WHIT-1810): the message and the trace's arguments
@@ -8091,8 +8389,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
 
             return;
         }
-        if ($countsTowardQuarantine) {
+        if ($countsTowardQuarantine && !self::needsWorkspace($e)) {
             $lifecycle?->recordError($e);
+        }
+        if (!$listed && !self::needsWorkspace($e)) {
+            $this->keepForErrorList($pluginKey . '|' . $boundary . '|' . $e->getFile() . ':' . $e->getLine(), $e);
         }
 
         $context = [

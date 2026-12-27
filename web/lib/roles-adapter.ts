@@ -299,9 +299,11 @@ export function createRolesAdapter(transport: Transport): RolesAdapter {
       return 'ok';
     },
 
-    async deleteRole(id: number): Promise<'ok' | 'not-manageable' | 'last-report-handler'> {
+    async deleteRole(id: number): Promise<'ok' | 'not-manageable' | 'last-report-handler' | 'in-use' | 'invited'> {
       const { status, body } = await transport.request('DELETE', `/api/v1/roles/${id}`);
       if (status === 404) return 'not-manageable';
+      if (status === 409 && refusalCode(body) === 'role_in_use') return 'in-use';
+      if (status === 409 && refusalCode(body) === 'role_invited') return 'invited';
       if (isLastReportHandler(body)) return 'last-report-handler';
       if (!isOk(status)) {
         throw new Error(serverMessage(body));

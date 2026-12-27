@@ -234,6 +234,7 @@ final class AuthHandlerRealEngineTest extends TestCase
         $this->assertSame(200, $response->getStatusCode());
         $body = json_decode($response->getBody(), true);
         $this->assertSame('logged out', $body['status']);
+        $this->assertSame('"cache"', $response->getHeaders()['clear-site-data'] ?? null, 'the browser drops what it kept');
     }
 
     public function testHandleLogoutIsIdempotent(): void

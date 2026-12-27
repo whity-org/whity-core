@@ -57,6 +57,20 @@ if ($path === '/big') {
     return;
 }
 
+if ($path === '/drip') {
+    // Never quiet for long, and never done.
+    header('Content-Length: 1000');
+    while (ob_get_level() > 0) {
+        ob_end_flush();
+    }
+    for ($i = 0; $i < 60; $i++) {
+        echo '.';
+        flush();
+        usleep(200_000);
+    }
+    return;
+}
+
 if ($path === '/slow') {
     sleep(3);
     echo 'late';

@@ -18,6 +18,9 @@ final class PluginRecords
 {
     public const KEEP_DAYS = 30;
 
+    /** The purge_error of a plugin Whity has blocked: its code may not run, so nothing is removed. */
+    public const PURGE_BLOCKED = "Whity has blocked this plugin, so its own clean-up can't run. Its files and records are still here.";
+
     public function __construct(private readonly PDO $pdo)
     {
     }
@@ -99,6 +102,27 @@ final class PluginRecords
         )->execute([$version, $sha256, self::encode($permissions), self::encode($domains), $name]);
     }
 
+    /**
+     * The update that waits for an answer, with only what is new in it: what
+     * the operator is shown, and what an approval is compared with.
+     *
+     * @param array<string, mixed> $install
+     * @return array{version: string, new_permissions: list<string>, new_domains: list<string>}|null
+     */
+    public static function waiting(array $install): ?array
+    {
+        $version = $install['pending_version'] ?? null;
+        if ($version === null) {
+            return null;
+        }
+
+        return [
+            'version' => (string) $version,
+            'new_permissions' => array_values(array_diff(self::decodeList($install['pending_permissions'] ?? null), self::decodeList($install['permissions'] ?? null))),
+            'new_domains' => array_values(array_diff(self::decodeList($install['pending_domains'] ?? null), self::decodeList($install['outside_domains'] ?? null))),
+        ];
+    }
+
     public function clearPending(string $name): void
     {
         $this->pdo->prepare(
@@ -120,6 +144,8 @@ final class PluginRecords
                     pending_version = NULL, pending_sha256 = NULL, pending_permissions = NULL, pending_domains = NULL, pending_at = NULL
               WHERE plugin_name = ?'
         )->execute([$version, $sha256, self::encode($permissions), self::encode($domains), $name]);
+        // The new version waits turned off: every other process lets go of the old one (WHIT-2042).
+        (new PluginTopologyEpoch($this->pdo))->bump();
     }
 
     public function forgetInstall(string $name): void
@@ -174,6 +200,26 @@ final class PluginRecords
         $stmt->execute([$now ?? gmdate('Y-m-d H:i:s')]);
 
         return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Which run the clean-up is due in, or null when nothing is: once an hour,
+     * and once a day while only blocked plugins are waiting (WHIT-2087).
+     */
+    public function purgeWindow(?string $now = null): ?string
+    {
+        $due = $this->dueRemovals($now);
+        if ($due === []) {
+            return null;
+        }
+        $time = $now === null ? time() : (int) strtotime($now . ' UTC');
+        foreach ($due as $removal) {
+            if ($removal['purge_error'] !== self::PURGE_BLOCKED) {
+                return gmdate('YmdH', $time);
+            }
+        }
+
+        return gmdate('Ymd', $time);
     }
 
     public function forgetRemoval(string $name): void

@@ -49,7 +49,7 @@ final class InitSessionTest extends TestCase
         self::assertSame('init_session', $tools[0]['name']);
         self::assertTrue($tools[0]['annotations']['readOnlyHint']);
         self::assertStringStartsWith('Call this first', $tools[0]['description']);
-        self::assertCount(5, array_filter($tools, static fn (array $t): bool => !in_array($t['name'], ['search_operations', 'call_operation'], true)), 'init_session plus four always-on operations');
+        self::assertCount(4, array_filter($tools, static fn (array $t): bool => !in_array($t['name'], ['search_operations', 'call_operation'], true)), 'init_session plus three always-on operations');
     }
 
     public function testAPersonIsBriefedOnWhoTheyAreAndWhatTheyReach(): void

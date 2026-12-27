@@ -97,14 +97,14 @@ export function useEasyPlugins() {
 }
 
 /**
- * The first of a kind: the newest that is `waiting`, as in the Inbox (M.43), the
- * oldest of the others. `soon` is the first between now and an hour ahead.
+ * The first of a kind: of those `waiting` the newest, or the oldest when the
+ * person's Inbox is oldest first (M.43); of the others the oldest. `soon` is the first between now and an hour ahead.
  */
-export function firstOf(rows: PluginNext[], kind: EasyNextKind, now: number): PluginNext | undefined {
+export function firstOf(rows: PluginNext[], kind: EasyNextKind, now: number, oldestFirst = false): PluginNext | undefined {
   const HOUR = 60 * 60 * 1000;
   return rows
     .filter((row) => row.kind === kind && (kind !== 'soon' || (row.at >= now && row.at <= now + HOUR)))
-    .sort((a, b) => (kind === 'waiting' ? b.at - a.at : a.at - b.at))[0];
+    .sort((a, b) => (kind === 'waiting' && !oldestFirst ? b.at - a.at : a.at - b.at))[0];
 }
 
 /**

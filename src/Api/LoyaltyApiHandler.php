@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
+use Whity\Auth\SignedInPerson;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Loyalty\LoyaltyAccounts;
 use Whity\Core\Loyalty\LoyaltyPrograms;
 use Whity\Core\Loyalty\LoyaltyRejectedException;
+use Whity\Core\Loyalty\RedeemCheck;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -30,13 +32,40 @@ use Whity\Mcp\Auth\McpCallerScope;
 final class LoyaltyApiHandler
 {
     private const PER_PAGE = 50;
+    /** What an AI app or an API key is told that asks to turn the name check off or on. */
+    public const PERSON_CHANGES_CHECK = 'Only a person can turn this off or on, in Whity\'s settings for loyalty: Sales › Loyalty › Programmes. They need the permission to manage loyalty.';
 
     public function __construct(
         private readonly LoyaltyPrograms $programs,
         private readonly LoyaltyAccounts $accounts,
         private readonly RoleChecker $roles,
         private readonly ?AuditLoggerInterface $audit = null,
+        private readonly ?RedeemCheck $check = null,
     ) {
+    }
+
+    // ── the name check (WHIT-1988) ───────────────────────────────────────
+
+    public function settings(Request $request): Response
+    {
+        return $this->run($request, fn (int $tenantId): Response => Response::json(['data' => ['redeem_check' => $this->check?->get($tenantId) ?? RedeemCheck::NAME]]));
+    }
+
+    public function updateSettings(Request $request): Response
+    {
+        // Only a person turns it off or on: not an AI app or an API key that may manage loyalty.
+        if (!SignedInPerson::made($request)) {
+            return Response::error(self::PERSON_CHANGES_CHECK, 403, ['code' => 'person_only']);
+        }
+
+        return $this->run($request, function (int $tenantId, ?int $actor) use ($request): Response {
+            $check = $this->check ?? throw new \LogicException('No settings to change');
+            if ($check->set($tenantId, JsonBody::parsed($request)['redeem_check'] ?? null)) {
+                $this->record($check->asksName($tenantId) ? 'loyalty.name_check.on' : 'loyalty.name_check.off', $tenantId, $actor, 'loyalty_settings', $tenantId, []);
+            }
+
+            return Response::json(['data' => ['redeem_check' => $check->get($tenantId)]]);
+        });
     }
 
     // ── programmes and rewards ───────────────────────────────────────────
@@ -162,7 +191,13 @@ final class LoyaltyApiHandler
 
     public function redeem(Request $request): Response
     {
-        return $this->run($request, fn (int $tenantId, ?int $actor): Response => self::written($this->accounts->redeem($tenantId, JsonBody::parsed($request), $actor)));
+        return $this->run($request, function (int $tenantId, ?int $actor) use ($request): Response {
+            $data = JsonBody::parsed($request);
+            $result = $this->accounts->redeem($tenantId, $data, $actor, SignedInPerson::made($request));
+            RedeemCheck::record($this->audit, $tenantId, $actor, $data['checked'] ?? null, $result);
+
+            return self::written($result);
+        });
     }
 
     /** @param array<string, string> $params */
@@ -219,7 +254,8 @@ final class LoyaltyApiHandler
     private function recordEntry(string $action, int $tenantId, ?int $actor, array $result): void
     {
         $this->record($action, $tenantId, $actor, 'loyalty_account', $result['account']['id'], [
-            'name' => $result['account']['contact']['name'], 'entry_id' => $result['entry']['id'], 'points' => $result['entry']['points'], 'note' => $result['entry']['note'],
+            // Ids and points only: the name and the note stay in the customer's history, not in a log that outlives them.
+            'entry_id' => $result['entry']['id'], 'points' => $result['entry']['points'],
         ]);
     }
 

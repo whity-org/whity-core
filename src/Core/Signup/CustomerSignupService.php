@@ -11,6 +11,7 @@ use Whity\Core\Identity\CustomerSafeRole;
 use Whity\Core\Identity\EmailAddress;
 use Whity\Core\Identity\MembershipRepository;
 use Whity\Core\Identity\ProfileProvisioner;
+use Whity\Core\Identity\StartLanguage;
 use Whity\Core\Identity\UnconfirmedEmailClaimException;
 use Whity\Core\Security\PublicToken;
 use Whity\Core\Settings\GlobalSettingsRepository;
@@ -229,9 +230,11 @@ final class CustomerSignupService
      * @param string|null $passwordHash Already hashed; used only when the
      *        address has no profile, or one with nothing to sign in with
      *        (WHIT-1616). An existing credential is never changed.
+     * @param mixed $language The page's language, straight from the request: what an account made
+     *        here starts in (WHIT-1984). One that was there already stays as it is.
      * @return array{result: string, tenant_id: int|null, profile_id: int|null}
      */
-    public function confirm(string $rawToken, ?string $passwordHash): array
+    public function confirm(string $rawToken, ?string $passwordHash, mixed $language = null): array
     {
         $none = ['result' => self::CONFIRM_INVALID, 'tenant_id' => null, 'profile_id' => null];
         $announce = null;
@@ -274,7 +277,9 @@ final class CustomerSignupService
                 return $this->finish($ownTx, ['result' => self::CONFIRM_PASSWORD_REQUIRED, 'tenant_id' => $tenantId, 'profile_id' => null]);
             }
             $existed = $profileId !== null;
-            if ($profileId === null) {
+            if ($profileId !== null) {
+                (new ProfileProvisioner($this->db))->addressShown($profileId, $email, ProfileProvisioner::SHOWN_BY_LINK);
+            } else {
                 try {
                     // #2245: the link proved this person holds the address; an
                     // unconfirmed claim on it by another account is released.
@@ -283,6 +288,7 @@ final class CustomerSignupService
                     return $this->finish($ownTx, $none);
                 }
                 $profileId = $this->createProfile($email, (string) $row['display_name'], (string) $passwordHash);
+                (new StartLanguage($this->db))->set($profileId, $language);
             }
 
             $statuses = $this->membershipStatuses($profileId, $tenantId);
@@ -785,7 +791,7 @@ final class CustomerSignupService
 
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         $stmt = $this->db->prepare(
-            'SELECT email FROM profile_emails WHERE profile_id = ? AND verified = TRUE
+            'SELECT email FROM profile_emails WHERE profile_id = ? AND verified = TRUE AND shown_by IS NOT NULL
               ORDER BY is_primary DESC, created_at ASC, id ASC'
         );
         $stmt->execute([$profileId]);
@@ -825,6 +831,7 @@ final class CustomerSignupService
         );
     }
 
+    /** Both callers have just seen the address shown: by a link, or by a code when there is no password. */
     private function createProfile(string $email, string $displayName, string $passwordHash): int
     {
         $email = EmailAddress::normalise($email); // WHIT-1590
@@ -842,12 +849,11 @@ final class CustomerSignupService
         )->execute([$name, $passwordHash]);
         $profileId = (int) $this->db->lastInsertId();
 
-        // Verified: the person reached this point by following the mailed link.
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         $this->db->prepare(
-            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
-             VALUES (?, ?, true, true, NOW())'
-        )->execute([$profileId, $email]);
+            'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at)
+             VALUES (?, ?, true, true, ?, NOW())'
+        )->execute([$profileId, $email, $passwordHash === '' ? ProfileProvisioner::SHOWN_BY_CODE : ProfileProvisioner::SHOWN_BY_LINK]);
 
         return $profileId;
     }

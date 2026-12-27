@@ -353,6 +353,56 @@ final class WhityStoreConnectorRealEngineTest extends TestCase
         }
     }
 
+    /** The connection is the operator's account: a workspace browses and installs without it. */
+    public function testAWorkspacesStoreCallsDoNotCarryTheOperatorsSignIn(): void
+    {
+        $connector = $this->connect();
+        $pdo = SchemaFromMigrations::make(true);
+        $settings = new \Whity\Core\Settings\SettingsService(
+            new GlobalSettingsRepository($pdo),
+            new \Whity\Core\Settings\TenantSettingsRepository($pdo),
+        );
+        $settings->setGlobal(\Whity\Core\Settings\SettingsRegistry::PLUGINS_STORE_ALLOWED_HOSTS, 'store.whity.test');
+        $plugins = new \Whity\Core\Plugin\Tenant\TenantPluginRepository($pdo);
+
+        $sent = [];
+        $handler = new \Whity\Api\InstallFromStoreApiHandler(
+            sys_get_temp_dir() . '/whity_store_connect_' . uniqid(),
+            $settings,
+            fetchPackage: function (string $url, array $headers) use (&$sent): ?string {
+                $sent[] = $headers;
+
+                return null;
+            },
+            fetchJson: function (string $url, array $headers = []) use (&$sent): array {
+                $sent[] = $headers;
+
+                return ['data' => []];
+            },
+            publisher: new \Whity\Core\Plugin\Tenant\TenantManifestPublisher($pdo, $plugins, new \Whity\Core\PluginRoleSeeder($pdo), []),
+            workspacePlugins: $plugins,
+            connector: $connector,
+        );
+        $install = static fn (array $extra) => $handler->installDeclarative(new \Whity\Core\Request(
+            'POST',
+            '/api/workspace-plugins/install-from-store',
+            [],
+            (string) json_encode(['store_url' => self::STORE, 'slug' => 'demo', 'version' => '1.0.0'] + $extra),
+        ));
+
+        \Whity\Core\Tenant\TenantContext::reset();
+        \Whity\Core\Tenant\TenantContext::setTenantId(7);
+        try {
+            $handler->browseCatalog(new \Whity\Core\Request('GET', '/api/plugins/store/catalog?store_url=' . urlencode(self::STORE), [], ''));
+            $install([]);
+            $install(['token' => 'wps_own']);
+        } finally {
+            \Whity\Core\Tenant\TenantContext::reset();
+        }
+
+        self::assertSame([[], [], ['Authorization' => 'Bearer wps_own']], $sent, 'only a token the workspace typed itself is sent');
+    }
+
     /**
      * WHIT-1275 (#2242): the connection is the operator's own Whity ID account.
      * A workspace with plugins:read learns whether the installation is

@@ -83,7 +83,7 @@ final class ImportApiSchemas
             ]),
             self::route('POST', $base . '/{id:\d+}/undo', [
                 'summary' => 'Undo an import, within 24 hours',
-                'description' => 'Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; '
+                'description' => 'Items it made are archived and items it changed get their values back, variants included; supplier prices it made are removed and changed ones put back; what somebody changed since stays, and `summary.kept` names it; '
                     . 'opening stock is reversed, unless that stock has moved since (409).',
                 'tags' => $tags,
                 'parameters' => [$kind],
@@ -112,7 +112,7 @@ final class ImportApiSchemas
         $params = [
             ['name' => 'source', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'enum' => ['hubspot', 'odoo', 'quickbooks']], 'description' => 'The tool the export comes from.'],
             ['name' => 'file', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string'], 'description' => 'The export: HubSpot `contacts`, `companies`, `deals`; Odoo `contacts`, `products`, `invoices`; QuickBooks `customers`, `suppliers`, `items`, `accounts`, `open_invoices`. '
-                . 'Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`.'],
+                . 'Each needs what adding its records by hand needs: `contacts:import`, `deals:write`, `inventory:write`, `accounting:settings` or `invoices:write`. A supplier bill among the invoices also needs `bills:write`, and is skipped without it.'],
         ];
         $import = self::object(['data' => SchemaBuilder::ref('SourceImport')], ['data']);
         $notFound = [404 => self::error('Not found')];
@@ -150,7 +150,7 @@ final class ImportApiSchemas
             ]),
             $route('POST', $base . '/{id:\d+}/undo', [
                 'summary' => 'Undo an import from another tool, within 24 hours',
-                'description' => 'What it made is removed (items and deals archived), what it filled in is put back, and its links are forgotten; '
+                'description' => 'What it made is removed (items and deals archived, and contacts that something was added to), what it filled in is put back, and its links are forgotten; what somebody changed since stays, and `summary.kept` names it; '
                     . 'refused (409) when something it made is in use since, such as a contact on an invoice or an issued invoice.',
                 'responses' => [200 => self::json('The import', $import)] + $refused + $notFound + self::auth(),
             ]),
@@ -220,6 +220,7 @@ final class ImportApiSchemas
                 'dates' => self::str(true) + ['enum' => ['mdy', 'dmy', null], 'description' => 'How dates with slashes are written: month first or day first.'],
                 'country_code' => self::str(true) + ['description' => 'Contacts: the country code for local numbers, such as +962.'],
                 'tax' => self::str(true) + ['enum' => ['standard', 'zero', null], 'description' => 'Invoices: whether the amounts include tax at the standard rate, or no tax.'],
+                'bring_back' => self::bool() + ['description' => 'Contacts: whether a contact that undoing an earlier import archived is brought back for the row that is about it (same number in the tool, email, tax number or phone). Default true; false adds a new contact.'],
             ], ['mapping']),
             'SourceImport' => self::object([
                 'id' => self::int(),
@@ -232,7 +233,7 @@ final class ImportApiSchemas
                 ], ['index', 'header'])],
                 'targets' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'label' => self::str()], ['key', 'label'])],
                 'options' => ['type' => 'object', 'nullable' => true],
-                'summary' => ['type' => 'object', 'nullable' => true, 'description' => 'What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why.'],
+                'summary' => ['type' => 'object', 'nullable' => true, 'description' => 'What was or will be created, linked (`update`) and skipped, and up to 200 rows with what each does and why. `archived` counts and names the archived contacts the rows are about: one that undoing an earlier import archived (`by_undo`) is brought back unless `bring_back` is false, one that somebody archived (`by_hand`) stays archived. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to.'],
                 'imported_at' => self::str(true),
                 'undone_at' => self::str(true),
                 'undo_until' => self::str(true),
@@ -251,7 +252,7 @@ final class ImportApiSchemas
                 ], ['index', 'header'])],
                 'targets' => ['type' => 'array', 'items' => self::object(['key' => self::str(), 'label' => self::str()], ['key', 'label'])],
                 'options' => ['type' => 'object', 'nullable' => true],
-                'summary' => ['type' => 'object', 'nullable' => true, 'description' => 'Counts, and up to 200 rows with what each does and why.'],
+                'summary' => ['type' => 'object', 'nullable' => true, 'description' => 'Counts, and up to 200 rows with what each does and why. After an undo, `kept` counts and names what stayed: `changed` records that somebody changed after the import, and `archived` contacts that something was added to.'],
                 'imported_at' => self::str(true),
                 'undone_at' => self::str(true),
                 'undo_until' => self::str(true),

@@ -4,25 +4,18 @@ This guide describes the cron jobs and maintenance tasks for Whity Core.
 
 ## Overview
 
-**An install made with `whity install` needs no cron line.** Its `scheduler` and `queue-worker`
-services run the revoked-token clean-up and the form upload sweep below every hour. An older install
-starts doing this after `whity update`. If you added the two lines to your server's crontab before,
-you can remove them; running both does no harm.
+Whity Core includes several automated maintenance commands that should be scheduled via cron to keep the system healthy and performant.
 
-Before a pass deletes form uploads, the `queue-worker` log says how many:
-`[form-uploads] about to delete 12 of 12 file(s) older than 24 hour(s) ...`. Read it with
-`docker compose logs queue-worker`.
+The production compose file, which `whity install` uses, has a `scheduler` service for the jobs Whity
+schedules itself. It does **not** run the commands on this page, so add them to the host's crontab.
 
-To run them by hand, in the install folder:
+The commands are written with the path `/var/www/whity`. In the Whity images the code is in `/app`,
+so in an install folder made by `whity install` a line looks like this:
 
-```bash
-docker compose exec -T -u www-data frankenphp php public/index.php revoked-tokens:cleanup
-docker compose exec -T -u www-data frankenphp php public/index.php form-uploads:sweep
+```cron
+0 2 * * *  cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php revoked-tokens:cleanup
+30 3 * * * cd /root/whity && docker compose exec -T -u www-data frankenphp php public/index.php form-uploads:sweep
 ```
-
-Use the crontab lines on this page only where `schedule:run` and `queue:work` don't run (see
-[Scheduler](SCHEDULER.md)). They are written with the path `/var/www/whity`; in the Whity images the
-code is in `/app`.
 
 ## Available Cron Commands
 
@@ -49,10 +42,12 @@ This runs daily at 2:00 AM UTC (off-peak time).
 
 **Retention policy**: a revocation row only needs to outlive the token it
 revokes. Once `expires_at` is in the past the underlying token is already dead
-(the `exp`/epoch checks reject it without consulting this table). The row is kept
-**one more day**, because `expires_at` carries no time zone and a revocation
-deleted hours early would make a signed-out token work again. So the table never
-grows without bound. The delete is backed by `idx_revoked_tokens_expires_at` (migration 011), so
+(the `exp`/epoch checks reject it without consulting this table), so the row is
+safe to delete. Pruning runs daily, so at steady state the table holds only
+**not-yet-expired revocations plus any recently-expired rows still awaiting the
+next cron pass** — it never grows without bound. The delete uses
+`WHERE expires_at < CURRENT_TIMESTAMP` (standard SQL, portable across PostgreSQL
+and SQLite) and is backed by `idx_revoked_tokens_expires_at` (migration 011), so
 it stays cheap even on a large table.
 
 **`revoked_tokens` is a sanctioned GLOBAL table**: a JWT `jti` is unique
@@ -70,7 +65,26 @@ truth the tenant-predicate guard consults. See
 
 ### Form Upload Sweep
 
-**Command**: `php /var/www/whity/public/index.php form-uploads:sweep [--ttl=86400] [--limit=500]`
+**Command**: `php /var/www/whity/public/index.php form-uploads:sweep [--ttl=86400] [--limit=500] [--dry-run]`
+
+**Look first**: with `--dry-run` it deletes nothing and says how many files a sweep would delete, how
+many bytes they take, and how many are kept because a draft or saved changes still name them. The
+scheduler makes the same count once a day at 02:30 UTC and writes it to the worker's log, as a line that
+starts with `[forms]`.
+
+**Every hour, by itself**: `--dry-run` also says whether the scheduler deletes these files every hour.
+That is off until an operator turns it on, also after an update, because a deletion can't be undone.
+Turning it on needs the number of files `--dry-run` just said, and is refused with any other number:
+
+```bash
+php public/index.php form-uploads:sweep --dry-run
+php public/index.php form-uploads:sweep --hourly=on --files=<that number>
+php public/index.php form-uploads:sweep --hourly=off
+```
+
+It then deletes at most 500 files an hour, through the scheduler and the queue worker. The worker needs
+the same storage as the web service: a file it can't find is counted as not deleted, and stays listed.
+Without options the command deletes at once, whether or not the hourly deletion is on.
 
 **Purpose**: Deletes form attachments that nobody ever submitted — both the
 `form_uploads` row and the object in storage.
@@ -84,7 +98,8 @@ forms is a stranger, so "just accept the cost" is a bill with an
 attacker-controlled magnitude. This job is the other half of the upload feature,
 not an optimisation.
 
-**Recommended Schedule**: `30 3 * * * php /var/www/whity/public/index.php form-uploads:sweep`
+**Recommended Schedule**: none once the hourly deletion is on. Without the scheduler and the queue
+worker: `30 3 * * * php /var/www/whity/public/index.php form-uploads:sweep`
 
 **Expected Output**:
 `Swept {n} unclaimed form uploads (TTL 86400s); {m} objects could not be deleted`
@@ -96,24 +111,18 @@ unreachable by construction: the only path that could ever reference it is
 submission claims its uploads inside the same transaction that writes the
 `document_artifacts` row. So a swept upload can never be one a document depends
 on. The TTL is generous on purpose — it has to outlast somebody who attaches a
-paper, goes to find the co-author list, and comes back after lunch. A file that
-its owner's saved draft still names is kept for 30 days after the draft was last
-saved.
+paper, goes to find the co-author list, and comes back after lunch.
 
 **Read the second number.** `objects could not be deleted` counts files the
-storage refused to delete, or that aren't in the storage this process uses. Their
-rows stay and a later pass tries again, so nothing is lost, but a number that
-doesn't go down is a storage problem to look into: often a queue worker without
-the web service's `storage` volume or bucket settings. The first one is written to
-the log. The exit code stays 0 so a scheduler does not alert on every run.
+storage refused to delete or could not find. Their rows stay, so a later pass
+tries them again. After 20 failures in a row the storage is taken to be down and
+the pass ends. A number that does not go away is a storage problem to look into.
+The exit code stays 0 so a scheduler does not alert on every run.
 
-**Row and file go together**: the file is deleted before the row's transaction
-commits. If the file can't be deleted, the row comes back. A submission can never
-claim a file that was swept, and no file is left that no row names.
-
-**A pass deletes at most `--limit` files**, so an old installation with years of
-leftovers is caught up over several hours. Candidates are taken in random order,
-so files that can't be deleted never keep the others waiting.
+**The row and the file go together**: the file is deleted inside the transaction
+that deletes its row. A form sent at that moment is told the file is not there,
+instead of being kept with a file that is gone, and no file is left behind that
+nothing names.
 
 **It builds the same storage driver the uploads used** — the per-tenant routing
 driver, not the platform default. A sweep holding only the default would delete
@@ -288,11 +297,10 @@ The cleanup is **genuinely wired into the running stack**, not just documented:
   stack so `docker compose up --wait` does not gate readiness on a long-running
   maintenance loop). Start it with `docker compose --profile cron up -d` and
   inspect it with `docker compose --profile cron logs cron`.
-- **`whity install` and `docker/production`**: nothing to do. `schedule:run`
-  queues it every hour with the form upload sweep, and `queue:work` runs both.
-- **A deployment without those two services**: schedule the SAME command via the host crontab (or
+- **Staging / production**: schedule the SAME command via the host crontab (or
   the orchestrator's scheduler — Kubernetes `CronJob`, systemd timer, etc.)
-  using the crontab entry below.
+  using the crontab entry below. The `docker-compose.staging.yml` stack expects
+  the deploy environment to register this schedule.
 
 The manual crontab setup below remains valid for any host-cron deployment.
 

@@ -280,6 +280,8 @@ final class Activities
         // Stored activities: on these deals, or on these contacts, or on the lead.
         [$where, $params] = $subject === 'lead' ? ['a.lead_id = :al', [':al' => $id]] : self::inClause('a', $dealIds, $contactIds);
         if ($where !== '') {
+            // A contact's activities can be on a deal the reader doesn't see; the lead itself was checked above.
+            [$visible, $visibleParams] = $subject === 'lead' ? ['', []] : $viewer->activityWhere();
             foreach ($this->db->all(
                 'SELECT a.*, p.display_name AS author_name, s.display_name AS assignee_name, d.title AS deal_title, c.name AS contact_name
                    FROM crm_activities a
@@ -287,9 +289,9 @@ final class Activities
                    LEFT JOIN profiles s ON s.id = a.assignee_profile_id
                    LEFT JOIN crm_deals d ON d.tenant_id = a.tenant_id AND d.id = a.deal_id
                    LEFT JOIN contacts c ON c.tenant_id = a.tenant_id AND c.id = a.contact_id
-                  WHERE a.tenant_id = :tenant_id AND (' . $where . ')
+                  WHERE a.tenant_id = :tenant_id AND (' . $where . ')' . $visible . '
                   ORDER BY COALESCE(a.occurred_at, a.due_at) DESC, a.id DESC LIMIT 500',
-                $params + [':tenant_id' => $tenantId]
+                $params + $visibleParams + [':tenant_id' => $tenantId]
             ) as $row) {
                 $activity = self::present($row);
                 if ($activity['planned'] && $activity['deleted_at'] === null) {
@@ -569,8 +571,12 @@ final class Activities
     /** @return array<string, mixed> the row, if the activity is on something this viewer sees */
     private function visible(int $tenantId, DealViewer $viewer, int $id): array
     {
-        $row = $this->db->one('SELECT * FROM crm_activities WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id])
-            ?? throw CrmRejectedException::notFound('Activity');
+        [$visible, $params] = $viewer->activityWhere();
+        $row = $this->db->one(
+            'SELECT a.* FROM crm_activities a LEFT JOIN crm_deals d ON d.tenant_id = a.tenant_id AND d.id = a.deal_id
+              WHERE a.tenant_id = :tenant_id AND a.id = :id' . $visible,
+            $params + [':tenant_id' => $tenantId, ':id' => $id]
+        ) ?? throw CrmRejectedException::notFound('Activity');
         if ($row['deal_id'] !== null) {
             $this->deals->get($tenantId, $viewer, (int) $row['deal_id']);
         } elseif ($row['lead_id'] !== null && $row['contact_id'] === null) {

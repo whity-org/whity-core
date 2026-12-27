@@ -43,6 +43,7 @@ final class PluginLoaderKillSwitchTest extends TestCase
         foreach ($this->names as $name) {
             @unlink($this->dir . '/' . $name . '/Plugin.php');
             @rmdir($this->dir . '/' . $name);
+            @unlink($this->dir . '/' . $name . '.php');
         }
         @rmdir($this->dir);
         unset($GLOBALS['whity_kill_switch_ran']);
@@ -90,6 +91,48 @@ final class PluginLoaderKillSwitchTest extends TestCase
         // And no enable path can pull its code in afterwards.
         self::assertNull($loader->getPluginInstance($killed . '\\Plugin'));
         self::assertNotContains($killed, $this->ran());
+    }
+
+    /** A plugin may be one file straight under plugins/; it is held to the same rule. */
+    public function testAKilledPluginOfOneFileNeverRuns(): void
+    {
+        $killed = $this->filePlugin('SoloKilled');
+        $kept   = $this->filePlugin('SoloKept');
+
+        $loader = $this->loader();
+        $loader->setKillSwitch(static fn (string $plugin): bool => $plugin === $killed);
+        $loader->load();
+
+        self::assertNotContains($killed, $this->ran(), 'the killed plugin\'s file was required');
+        self::assertContains($kept, $this->loadedNames($loader));
+        self::assertSame(PluginState::Disabled, $loader->getLifecycle('Whity\\Plugins\\' . $killed)?->getState());
+        self::assertContains($killed, array_column($loader->getPluginMetadata(), 'name'), 'listed under its own name');
+        self::assertFalse($loader->holdsKilledPlugin(0, 5000), 'nothing to recycle the worker for');
+    }
+
+    /** Killed after the plugin list was cached: the cached list is held to it too. */
+    public function testAKilledPluginOfOneFileIsNotLoadedFromTheCachedList(): void
+    {
+        $name  = $this->filePlugin('SoloCached');
+        $cache = sys_get_temp_dir() . '/whity_kill_cache_' . bin2hex(random_bytes(6)) . '.json';
+
+        try {
+            $before = $this->loader();
+            $before->enableCache($cache);
+            $before->load();
+            self::assertContains($name, $this->loadedNames($before));
+            self::assertFileExists($cache);
+
+            $after = $this->loader();
+            $after->enableCache($cache);
+            $after->setKillSwitch(static fn (string $plugin): bool => $plugin === $name);
+            $after->load();
+
+            self::assertNotContains($name, $this->loadedNames($after));
+            self::assertFalse($after->holdsKilledPlugin(0, 5000));
+        } finally {
+            @unlink($cache);
+        }
     }
 
     public function testAKillSwitchThatFailsLoadsPluginsAsBefore(): void
@@ -156,6 +199,34 @@ use Whity\\Sdk\\PluginInterface;
 \$GLOBALS['whity_kill_switch_ran'][] = '{$name}';
 
 final class Plugin implements PluginInterface
+{
+    public function getName(): string    { return '{$name}'; }
+    public function getVersion(): string { return '1.0.0'; }
+    public function getRoutes(): array      { return []; }
+    public function getPermissions(): array { return []; }
+    public function getHooks(): array       { return []; }
+    public function getMigrations(): array  { return []; }
+}
+PHP);
+
+        return $name;
+    }
+
+    /** Write a plugin of one file; returns its name. */
+    private function filePlugin(string $prefix): string
+    {
+        $name = $prefix . bin2hex(random_bytes(4));
+        $this->names[] = $name;
+        file_put_contents($this->dir . '/' . $name . '.php', <<<PHP
+<?php
+declare(strict_types=1);
+namespace Whity\\Plugins;
+
+use Whity\\Sdk\\PluginInterface;
+
+\$GLOBALS['whity_kill_switch_ran'][] = '{$name}';
+
+final class {$name} implements PluginInterface
 {
     public function getName(): string    { return '{$name}'; }
     public function getVersion(): string { return '1.0.0'; }

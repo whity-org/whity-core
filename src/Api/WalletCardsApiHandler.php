@@ -36,7 +36,7 @@ final class WalletCardsApiHandler
     public function answer(Request $request, array $params): \Whity\Sdk\Http\Response
     {
         $ip = ClientIp::fromRequest($request);
-        $limited = $ip === null ? null : RateLimits::walletCardsPerAddress()->take($this->store, 'wallet-cards:ip:' . $ip);
+        $limited = $ip === null ? null : RateLimits::walletCardsPerAddress()->take($this->store, 'wallet-cards:ip:' . ClientIp::countingKey($ip));
         if ($limited !== null) {
             return $limited;
         }

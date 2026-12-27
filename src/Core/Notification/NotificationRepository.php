@@ -254,6 +254,21 @@ final class NotificationRepository
     }
 
     /**
+     * Note that a delivery is being sent now. False when it went already, or
+     * when an earlier run noted it and never said how that ended (WHIT-2033).
+     */
+    public function startDelivery(int $tenantId, int $id): bool
+    {
+        $stmt = $this->pdo->prepare(
+            "UPDATE notification_deliveries SET send_started_at = NOW(), updated_at = NOW()
+              WHERE id = :id AND tenant_id = :tenant_id AND status <> 'sent' AND send_started_at IS NULL"
+        );
+        $stmt->execute([':id' => $id, ':tenant_id' => $tenantId]);
+
+        return $stmt->rowCount() > 0;
+    }
+
+    /**
      * Mark a delivery SENT (clearing any prior error) and store the provider's
      * message id. `attempts` is incremented so the row records how many send
      * attempts occurred.
@@ -280,7 +295,7 @@ final class NotificationRepository
         // @tenant-guard-ignore: the delivery worker marks a delivery failed/bounced BY ID (system infra); the job's origin tenant is restored into TenantContext by JobRunner before the handler runs.
         $stmt = $this->pdo->prepare(
             "UPDATE notification_deliveries
-                SET status = :status, error = :error, attempts = attempts + 1, updated_at = NOW()
+                SET status = :status, error = :error, attempts = attempts + 1, send_started_at = NULL, updated_at = NOW()
               WHERE id = :id"
         );
         $stmt->execute([':status' => $status, ':error' => self::clampError($error), ':id' => $id]);

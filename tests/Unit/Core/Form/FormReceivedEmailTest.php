@@ -76,6 +76,18 @@ final class FormReceivedEmailTest extends TestCase
         self::assertStringContainsString('font-weight:600', (string) $html);
     }
 
+    /** WHIT-1970: when to expect an answer, only when the office said so. */
+    public function testItSaysHowLongAnAnswerUsuallyTakes(): void
+    {
+        $id = (new FormSubmissionRepository($this->pdo))->create(self::TENANT, $this->formId, 1, $this->profileId, null, []);
+        $this->email->send(self::TENANT, $id, $this->profileId, true);
+        self::assertStringNotContainsString('usually', $this->mailer->sent[0][2]);
+
+        $this->pdo->exec("UPDATE forms SET usual_answer_days = 10 WHERE id = {$this->formId}");
+        $this->email->send(self::TENANT, $id, $this->profileId, true);
+        self::assertStringContainsString('An answer usually takes 10 working days.', $this->mailer->sent[1][2]);
+    }
+
     public function testAPublicSubmissionAndAnotherPersonsGetNothing(): void
     {
         $public = (new FormSubmissionRepository($this->pdo))->create(self::TENANT, $this->formId, 1, null, null, []);

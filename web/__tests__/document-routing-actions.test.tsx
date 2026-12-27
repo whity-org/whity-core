@@ -563,6 +563,16 @@ describe('RouteActPanel says where it goes', () => {
 
   afterEach(() => mockWhere.mockReset());
 
+  it.each([
+    [{ stage: null, stand_ins: [{ for: 'Awss Haddad', name: 'Emad Nasser' }] }, /With Awss Haddad, Emad Nasser stands in, since/],
+    [{ stand_ins: [{ for: 'Awss Haddad', name: 'Emad Nasser' }] }, /With Awss Haddad \(Emad Nasser stands in\), Head, since/],
+    [{ stand_ins: [] }, /With Awss Haddad, Head, since/],
+  ])('says who stands in for whoever has it (%#)', async (more, said) => {
+    answer({ now: { ...now, ...more } });
+    show(false);
+    expect(await screen.findByText(said)).toBeInTheDocument();
+  });
+
   it('names the person, and sends only after the confirmation', async () => {
     answer({ next });
     mockApiClient.mockImplementation(() => jsonResponse(201, { data: {}, resolved: 1, delivered: 1 }));
@@ -668,6 +678,12 @@ describe('RouteActPanel says where it goes', () => {
     expect(posted()).toEqual({ action: 'return_asked' });
   });
 
+  it('tells a stand-in why their own request waits', async () => {
+    answer({ now, take_back: null, sent: null, own_request_with: 'Awss Haddad' });
+    show(false);
+    expect(await screen.findByText('You sent this, so you can’t answer it for Awss Haddad. It waits for them until they are back.')).toBeInTheDocument();
+  });
+
   it('says that it was asked for already', async () => {
     const late = { ...mine, can: false, reason: 'acted', by: 'Awss Haddad', at: '2026-08-20T11:00:00Z' };
     answer({ now, take_back: late, sent: null, can_ask_return: false, return_asked: { by: 'Me', at: '2026-08-20T12:00:00Z', mine: true } });
@@ -704,6 +720,27 @@ describe('RouteActPanel says where it goes', () => {
     expect(posted()).toEqual({ action: 'forwarded', note: 'My own words', seen: 41 });
     expect(screen.getByRole('textbox')).toHaveValue('My own words');
     expect(onActed).toHaveBeenCalled();
+  });
+
+  it('says in the reader’s words who decided first, and reads it again', async () => {
+    answer({ next });
+    const onActed = show(true, { route: { ...ROUTE, state: 41 } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to Awss Haddad' }));
+    mockApiClient.mockImplementation(() => jsonResponse(422, { error: 'x', code: 'already_decided', decided_by: 'Ibrahim Mansour' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText('Ibrahim Mansour already decided this. Nothing more is needed from you.')).toBeInTheDocument();
+    expect(onActed).toHaveBeenCalled();
+  });
+
+  it('says which step has nobody, and leaves it where it is', async () => {
+    answer({ next });
+    show(true, { route: { ...ROUTE, state: 41 } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to Awss Haddad' }));
+    mockApiClient.mockImplementation(() => jsonResponse(422, { error: 'x', code: 'nobody_at_step', step: 'Final review' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
+
+    expect(await screen.findByText(/^Nobody can do "Final review" now\. Ask an administrator/)).toBeInTheDocument();
   });
 
   it('has the note ready again after it was taken back', async () => {

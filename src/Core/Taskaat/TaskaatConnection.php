@@ -43,14 +43,22 @@ final class TaskaatConnection
     /** Taskaat's access tokens last 30 days; refresh a day before they lapse. */
     private const REFRESH_AHEAD_SECONDS = 86400;
 
+    /** How often, and how many times, to look for the token another request is just fetching. */
+    private const RACE_WAIT_MICROSECONDS = 100_000;
+    private const RACE_LOOKS = 20;
+
     /** @var Closure(): int */
     private readonly Closure $clock;
+
+    /** @var Closure(int): void */
+    private readonly Closure $sleep;
 
     /**
      * @param Closure(string, array<string, string>): ?array<mixed> $getJson
      * @param Closure(string, array<string, string>): ?array<mixed> $postForm
      * @param Closure(string, array<string, mixed>): ?array<mixed> $postJson
      * @param (Closure(): int)|null $clock
+     * @param (Closure(int): void)|null $sleep waits this many microseconds
      */
     public function __construct(
         private readonly TenantSettingsRepository $settings,
@@ -62,8 +70,12 @@ final class TaskaatConnection
         private readonly Closure $postForm,
         private readonly Closure $postJson,
         ?Closure $clock = null,
+        ?Closure $sleep = null,
     ) {
         $this->clock = $clock ?? static fn (): int => time();
+        $this->sleep = $sleep ?? static function (int $microseconds): void {
+            usleep($microseconds);
+        };
     }
 
     /** Taskaat's origin: `TASKAAT_URL` when it is https, else app.taskaat.dev. */
@@ -287,10 +299,22 @@ final class TaskaatConnection
         $token = is_array($response) ? ($response['access_token'] ?? null) : null;
         if (!is_string($token) || $token === '') {
             if (is_array($response) && ($response['error'] ?? null) === 'invalid_grant') {
-                // Another request may have rotated the refresh token a moment ago: use its result.
-                $now = $this->settings->allForTenant($tenantId);
-                if (($now[self::REFRESH_TOKEN_KEY] ?? null) !== $ciphertext) {
-                    return $this->cachedAccessToken($tenantId)['token'] ?? null;
+                // The refresh token works once. A request that ran at the same moment may have used it,
+                // and is about to keep the new pair: that is no reason to ask a person to connect again.
+                for ($look = 0; $look < self::RACE_LOOKS; $look++) {
+                    if ($look > 0) {
+                        ($this->sleep)(self::RACE_WAIT_MICROSECONDS);
+                    }
+                    $now = $this->settings->allForTenant($tenantId);
+                    if (!isset($now[self::CONNECTION_KEY], $now[self::REFRESH_TOKEN_KEY])) {
+                        return null; // Disconnected meanwhile.
+                    }
+                    if (isset($now[self::ACCESS_TOKEN_KEY]) && $now[self::ACCESS_TOKEN_KEY] !== ($all[self::ACCESS_TOKEN_KEY] ?? null)) {
+                        return $this->cachedAccessToken($tenantId)['token'] ?? null;
+                    }
+                }
+                if ($now[self::REFRESH_TOKEN_KEY] !== $ciphertext) {
+                    return null; // The other one has the new refresh token; the next call uses it.
                 }
                 // Revoked or lapsed in Taskaat: only a person can fix that.
                 $connection['needs_reconnect'] = true;

@@ -263,6 +263,20 @@ final class CalendarWaitlistSecurityRealEngineTest extends TestCase
         self::assertNull($result['booking']);
     }
 
+    public function testACustomerCannotMoveABookingThatHasStarted(): void
+    {
+        // The clock stands at 04:00 UTC; the visit began half an hour ago.
+        $booking = $this->book($this->freeServiceId, '2026-11-15T07:00:00Z', false, 31);
+        $this->pdo->prepare("UPDATE calendar_bookings SET starts_at = '2026-11-15 03:30:00' WHERE id = :id")->execute([':id' => $booking['id']]);
+
+        try {
+            $this->service->moveByCustomer(1, (int) $booking['id'], new DateTimeImmutable('2026-11-15T08:00:00Z'));
+            self::fail('A booking that has started moved.');
+        } catch (CalendarRejectedException $e) {
+            self::assertSame(['code' => 'call_to_move'], $e->extra);
+        }
+    }
+
     public function testPastAttendedOrNoShowBookingCannotBeCancelledToTriggerDepositRefund(): void
     {
         $this->registerPaymentAndRefundStep();

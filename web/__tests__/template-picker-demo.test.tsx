@@ -110,10 +110,66 @@ test('opens nothing without a demo, or in a workspace that is already set up', a
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
 
-test('a workspace that is already set up ignores a waiting demo', async () => {
+test('a workspace that is already set up says once that the demo was not added', async () => {
   offerPicker = false;
   remember({ kind: 'bakery', theme: 'desert' });
   await open();
   expect(await screen.findByText('Bakery')).toBeInTheDocument();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByTestId('demo-setup-notice')).toHaveTextContent('already set up');
+  expect(calls()).toEqual([]);
+});
+
+test('a connection that drops while setting up is said, and it can be done again', async () => {
+  remember({ kind: 'bakery', name: 'Example Bakery' });
+  await open();
+  const usual = (global.fetch as jest.Mock).getMockImplementation()!;
+  let dropped = false;
+  (global.fetch as jest.Mock).mockImplementation(async (url: string) => {
+    if (url.endsWith('/apply') && !dropped) {
+      dropped = true;
+      throw new TypeError('Failed to fetch');
+    }
+    return usual(url);
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'Set it up' }));
+  expect(await screen.findByText(/connection dropped before it finished/)).toBeInTheDocument();
+  expect(push).not.toHaveBeenCalled();
+  expect(window.localStorage.getItem('whity.demoSetup')).not.toBeNull();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Set it up' }));
+  await waitFor(() => expect(push).toHaveBeenCalledWith('/dashboard'));
+  expect(window.localStorage.getItem('whity.demoSetup')).toBeNull();
+});
+
+// WHIT-1956: a sign-in leads here when the server didn't answer, whoever signed in.
+describe('someone who may not set the workspace up', () => {
+  const answer = (status: number) => {
+    global.fetch = jest.fn(async () => ({ ok: false, status, json: async () => ({ error: 'no' }) })) as never;
+  };
+
+  test('is told so, can go home, and is offered nothing to set up', async () => {
+    remember({ kind: 'bakery', theme: 'desert', limit: 40 });
+    answer(403);
+    await open();
+    expect(await screen.findByTestId('template-no-access')).toHaveTextContent('people who manage its settings');
+    expect(screen.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/dashboard');
+    expect(screen.queryByRole('button', { name: 'Set it up' })).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls()).toEqual([]);
+  });
+
+  test('can go home while the server still gives no answer', async () => {
+    remember({ kind: 'bakery' });
+    answer(503);
+    await open();
+    expect(await screen.findByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/dashboard');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(calls()).toEqual([]);
+  });
+});
+
+test('the ready setups always offer the home page', async () => {
+  await open();
+  expect(await screen.findByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/dashboard');
 });

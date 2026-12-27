@@ -325,8 +325,8 @@ export interface RolesAdapter {
    * which is a client bug the page should surface rather than absorb.
    */
   updateRole(id: number, input: RoleUpdateInput): Promise<'ok' | 'not-manageable' | 'private-role' | 'last-report-handler'>;
-  /** DELETE /roles/{id}; a 404 maps to 'not-manageable' (WC-110/WC-222), 'last-report-handler' as for an update. */
-  deleteRole(id: number): Promise<'ok' | 'not-manageable' | 'last-report-handler'>;
+  /** DELETE /roles/{id}; a 404 maps to 'not-manageable' (WC-110/WC-222), 'last-report-handler' as for an update; 'in-use' and 'invited' while somebody has the role or is invited to it. */
+  deleteRole(id: number): Promise<'ok' | 'not-manageable' | 'last-report-handler' | 'in-use' | 'invited'>;
   /** GET /me/capabilities — the caller's effective permission slugs, for building `can`. */
   getCapabilities(): Promise<string[]>;
 }

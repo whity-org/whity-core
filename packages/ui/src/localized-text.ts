@@ -50,6 +50,20 @@ export function localizedText(
   return fallback
 }
 
+/**
+ * Whether a value of unknown shape is such a text: languages only, Arabic or
+ * English among them, each with text or nothing. For screens that show data
+ * whose shape nobody declared, like the arguments of a call.
+ */
+export function isLocalizedText(value: unknown): value is LocalizedText {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false
+  const entries = Object.entries(value)
+  return (
+    entries.some(([code]) => code === "ar" || code === "en") &&
+    entries.every(([code, text]) => /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(code) && (text == null || typeof text === "string"))
+  )
+}
+
 /** Trimmed, with blank languages left out: what the API stores. */
 export function cleanLocalizedText(text: LocalizedTextInput): Record<string, string> {
   const out: Record<string, string> = {}

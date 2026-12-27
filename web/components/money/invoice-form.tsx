@@ -14,6 +14,7 @@
  */
 
 import { useState } from 'react';
+import { AddFirstContact } from '@/components/contacts/add-first-contact';
 import { DatePicker } from '@/components/ui/date-picker';
 import { Input } from '@/components/ui/input';
 import { ItemSearch } from '@/components/sales/quote-form';
@@ -231,9 +232,13 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
             </SelectContent>
           </Select>
           {customers.data !== null && customerList.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              {buying ? t('money.form.noSuppliers', 'No suppliers yet: add one in Contacts first.') : t('money.form.noCustomers', 'No customers yet: add one in Contacts first.')}
-            </p>
+            <AddFirstContact
+              as={buying ? 'supplier' : 'customer'}
+              onAdded={async (contact) => {
+                await customers.refetchSilent();
+                setCustomer(String(contact.id));
+              }}
+            />
           )}
         </div>
         {buying && (

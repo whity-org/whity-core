@@ -463,7 +463,11 @@ final class TwoFactorRecoveryService
         }
 
         $this->clearTwoFactor($profileId, (int) $row['two_factor_backup_codes_version']);
-        $resetToken = $this->passwordResets->issue($profileId);
+        if ($tenantId !== self::SYSTEM_TENANT_ID) {
+            (new ProfileProvisioner($this->db))->typedByAdministrator($profileId, $tenantId);
+        }
+        $email = (string) ($row['email'] ?? '');
+        $resetToken = $this->passwordResets->issue($profileId, email: $email !== '' ? $email : null);
 
         return [
             'stage'       => 'cleared',

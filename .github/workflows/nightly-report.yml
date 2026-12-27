@@ -12,12 +12,14 @@ name: Nightly report
 # adds a comment to the one already open, and the next green nightly closes it.
 # A cancelled or timed-out nightly counts as red: it verified nothing.
 #
+# The weekly Guide walk and Newcomer walk report here too (WHIT-1912, WHIT-1992).
+#
 # Runs from workflow_run rather than as a job inside those workflows because
 # both end in a gate whose self-check requires every job to be in the gate's
 # `needs`, and a reporter after the gate cannot be.
 on:
   workflow_run:
-    workflows: ['Automated Tests', 'E2E']
+    workflows: ['Automated Tests', 'E2E', 'Guide walk', 'Newcomer walk']
     types: [completed]
 
 permissions:
@@ -27,7 +29,7 @@ permissions:
 jobs:
   report:
     name: Open or close the nightly issue
-    # Only the nightly runs; PR, queue and push runs report on their own checks.
+    # Only the scheduled runs; PR, queue and push runs report on their own checks.
     if: github.event.workflow_run.event == 'schedule'
     runs-on: ubuntu-latest
     steps:
@@ -42,6 +44,17 @@ jobs:
         run: |
           set -euo pipefail
           title="Nightly ${WORKFLOW} failed on develop"
+          kind="nightly"
+          about="It runs every job, including the ones PRs into develop skip (the coverage floor, and Playwright for changes outside the frontend and API paths). Whatever broke it merged in the last day."
+          if [ "$WORKFLOW" = "Guide walk" ]; then
+            title="Weekly Guide walk failed"
+            kind="weekly"
+            about="It follows the public install, update and backup guides on a clean machine. Somebody following them now may get stuck at the same step."
+          elif [ "$WORKFLOW" = "Newcomer walk" ]; then
+            title="Weekly Newcomer walk failed"
+            kind="weekly"
+            about="It follows the README, the install page and the first-plugin guides on a clean machine, with the published whity command. Somebody new to Whity may get stuck at the same step."
+          fi
           number=$(gh issue list --state open --search "\"${title}\" in:title" \
             --json number,title --jq ".[] | select(.title == \"${title}\") | .number" | head -n1)
 
@@ -55,9 +68,9 @@ jobs:
             exit 0
           fi
 
-          body="The nightly ${WORKFLOW} run ended \`${CONCLUSION}\` on develop at ${HEAD_SHA:0:8}: ${RUN_URL}
+          body="The ${kind} ${WORKFLOW} run ended \`${CONCLUSION}\` on develop at ${HEAD_SHA:0:8}: ${RUN_URL}
 
-          It runs every job, including the ones PRs into develop skip (the coverage floor, and Playwright for changes outside the frontend and API paths). Whatever broke it merged in the last day."
+          ${about}"
           if [ -n "$number" ]; then
             gh issue comment "$number" --body "Still red: \`${CONCLUSION}\` at ${HEAD_SHA:0:8}, ${RUN_URL}"
             echo "Commented on #${number}."

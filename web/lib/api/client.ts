@@ -15,6 +15,8 @@
  *    never away from billing itself.
  * 4. The reference of the last 5xx is kept for the error page
  *    ({@link latestErrorReference}).
+ * 5. "This needs a workspace" announces {@link WORKSPACE_NEEDED_EVENT}, so the
+ *    plugin's screen can say it instead of showing an error.
  *
  * Responses are never thrown; callers branch on `{ data, error, response }`.
  * {@link apiFetch} is the same path for the few URLs the spec can't name
@@ -38,6 +40,10 @@ export type { paths, components, operations } from '@whity/api-client';
  * `AuthGate` do the redirect it already knows how to do.
  */
 export const SESSION_EXPIRED_EVENT = 'whity:session-expired';
+
+/** Fired when a plugin's route answered that it needs a workspace, and the person is in System (WHIT-1994). */
+export const WORKSPACE_NEEDED_EVENT = 'whity:workspace-needed';
+const WORKSPACE_NEEDED_HEADER = 'X-Whity-Workspace-Needed';
 
 const REFRESH_PATH = '/api/v1/auth/refresh';
 const SWITCH_TENANT_PATH = '/api/v1/auth/switch-tenant';
@@ -125,6 +131,9 @@ function appFetch(send: Transport): Transport {
     if (response.status >= 500) {
       lastErrorReference = response.headers?.get?.('X-Error-Reference') ?? lastErrorReference;
     }
+    if (response.status === 409 && response.headers?.has?.(WORKSPACE_NEEDED_HEADER) && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(WORKSPACE_NEEDED_EVENT));
+    }
     // A refused workspace switch is about the workspace being opened, not the
     // one on screen: the switcher explains it, and the page stays put.
     // The same for My workspaces (WHIT-1365), which names the workspace in the path.
@@ -200,12 +209,27 @@ function scopedFor(url: string): ScopedAuthorization | null {
   return null;
 }
 
+/**
+ * Whether an address holds a `.` or `..` step, written plainly or escaped. The
+ * browser resolves both before sending, so the request would reach another route
+ * than the one the caller wrote. No screen needs one: a step like that can only
+ * come from a value filled into a path, or from a plugin's screen.
+ */
+export function hasDotStep(url: string): boolean {
+  // As the URL parser reads it: tabs and line breaks dropped, `\\` as `/`.
+  const path = (url.replace(/[\t\n\r]/g, '').split(/[?#]/)[0] ?? '').replace(/\\/g, '/');
+  return path.split('/').some((step) => /^(\.|%2e){1,2}$/i.test(step));
+}
+
 /** {@link apiFetch} over an injected transport (tests). */
 export async function requestWith(
   transport: Transport,
   url: string,
   init: RequestInit = {}
 ): Promise<Response> {
+  if (hasDotStep(url)) {
+    return Response.json({ error: 'This address is not allowed.' }, { status: 400 });
+  }
   const send = appFetch(transport);
   const scoped = scopedFor(url);
   if (scoped !== null) {

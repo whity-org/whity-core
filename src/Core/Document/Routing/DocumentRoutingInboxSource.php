@@ -97,8 +97,11 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
         // items wait here too, each saying whom it is for. Merged newest first.
         $rows = $this->recipients->listForProfile($tenantId, $profileId, $openOnly, $limit + $offset, 0);
         foreach ($covered as $awayId) {
-            foreach ($this->recipients->listForProfile($tenantId, $awayId, true, $limit + $offset, 0) as $row) {
-                if (($row['role'] ?? RouteRecipientRepository::ROLE_STEP) === RouteRecipientRepository::ROLE_STEP) {
+            // Not the ones at a step that leaves this person out.
+            $not = $this->recipients->itemsLeavingOut($tenantId, $awayId, $profileId);
+            foreach ($this->recipients->listForProfile($tenantId, $awayId, true, $limit + $offset + count($not), 0) as $row) {
+                if (($row['role'] ?? RouteRecipientRepository::ROLE_STEP) === RouteRecipientRepository::ROLE_STEP
+                    && !in_array((int) $row['id'], $not, true)) {
                     $rows[] = $row;
                 }
             }
@@ -128,7 +131,9 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
         $takeable = $routeIds === [] ? [] : $this->recipients->whereabouts()->takeable($tenantId, $profileId, $routeIds);
 
         $isForm = static fn (array $row): bool => ($row['subject_type'] ?? null) === FormSubmissionRouteSubject::TYPE;
-        $forms = $this->submissions?->forms($tenantId, array_map(static fn (array $row): int => (int) $row['subject_id'], array_values(array_filter($rows, $isForm)))) ?? [];
+        $formIds = array_map(static fn (array $row): int => (int) $row['subject_id'], array_values(array_filter($rows, $isForm)));
+        $forms = $this->submissions?->forms($tenantId, $formIds) ?? [];
+        $sent = $this->submissions?->sentAt($tenantId, $formIds) ?? [];
 
         $for = [];
         $items = [];
@@ -146,6 +151,8 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
                 'can_take_back' => $dealt && ($takeable[$routeId] ?? null) === (int) $row['closed_by_event_id'],
                 'changed_at' => $row['closed_by_event_id'] === null ? ($changed[$routeId] ?? null) : null,
                 'names' => $isForm($row) ? ($forms[(int) $row['subject_id']] ?? []) : [],
+                // WHIT-2151: when the form was first sent, which is what "Oldest first" goes by.
+                'sent_at' => $isForm($row) ? ($sent[(int) $row['subject_id']] ?? null) : null,
             ]);
         }
 
@@ -175,7 +182,8 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
     {
         $count = $this->recipients->countForProfile($tenantId, $profileId, $openOnly);
         foreach ($this->recipients->coveredBy($tenantId, $profileId) as $awayId) {
-            $count += $this->recipients->countOpenStepItems($tenantId, $awayId);
+            $count += $this->recipients->countOpenStepItems($tenantId, $awayId)
+                - count($this->recipients->itemsLeavingOut($tenantId, $awayId, $profileId));
         }
 
         return $count;
@@ -187,7 +195,7 @@ final class DocumentRoutingInboxSource implements InboxSourceInterface
      * @param array<string, mixed> $row A row from {@see RouteRecipientRepository::listForProfile()}.
      * @param array{profile_id: int, name: string}|null $for Merge map A2: the
      *        person who is away, when the reader decides this item for them.
-     * @param array{now: array<string, mixed>|null, sent_on: bool, can_take_back: bool, changed_at: ?string, names: array<string, string>} $after
+     * @param array{now: array<string, mixed>|null, sent_on: bool, can_take_back: bool, changed_at: ?string, names: array<string, string>, sent_at: ?string} $after
      */
     private static function toItem(array $row, bool $showReviewers, ?array $for, array $after): InboxItem
     {

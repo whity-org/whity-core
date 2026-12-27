@@ -25,7 +25,7 @@ final class HostOpeningHours implements SdkOpeningHours
     {
         $tenantId = ($this->workspace)();
         if ($tenantId === null || $tenantId <= 0) {
-            throw new \RuntimeException('Opening hours need a workspace, and this call has none.');
+            throw new \Whity\Core\Plugin\NoWorkspaceInScope('Opening hours need a workspace, and this call has none.');
         }
         try {
             return $this->hours->of($tenantId, $subjectType, $subjectId);

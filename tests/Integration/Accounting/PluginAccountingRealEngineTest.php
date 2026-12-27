@@ -14,22 +14,32 @@ use Whity\Core\Accounting\ChartOfAccounts;
 use Whity\Core\Accounting\Host\HostAccountingGuard;
 use Whity\Core\Accounting\Host\HostAccounts;
 use Whity\Core\Accounting\Host\HostInvoices;
-use Whity\Core\Accounting\Host\HostPayments;
 use Whity\Core\Accounting\Host\HostLedger;
+use Whity\Core\Accounting\Host\HostPayments;
 use Whity\Core\Accounting\Host\HostPeriods;
 use Whity\Core\Accounting\Host\HostReports;
 use Whity\Core\Accounting\Host\HostTaxes;
+use Whity\Core\Accounting\Host\InvoiceRouteGoneNotice;
+use Whity\Core\Accounting\InvoiceRoutes;
 use Whity\Core\Accounting\Invoices;
+use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\Payments;
+use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
+use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
-use Whity\Core\Accounting\Ledger;
-use Whity\Core\Accounting\Periods;
+use Whity\Core\Notification\CoreTransports;
+use Whity\Core\Notification\NotificationDispatcher;
+use Whity\Core\Notification\NotificationRepository;
 use Whity\Core\Plugin\PluginIdentity;
+use Whity\Core\Queue\JobRepository;
+use Whity\Core\Queue\QueueService;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Settings\SettingsRegistry;
 use Whity\Database\SequenceCounters;
 use Whity\Sdk\Accounting\AccountingRejected;
 use Whity\Sdk\Accounting\EntryRequest;
@@ -56,6 +66,7 @@ final class PluginAccountingRealEngineTest extends TestCase
     private HostLedger $ledger;
     private HostPeriods $periods;
     private HostReports $reports;
+    private string $invoiceRoute = '0';
     private HostInvoices $invoices;
     private HostTaxes $taxes;
     private HostPayments $payments;
@@ -104,11 +115,41 @@ final class PluginAccountingRealEngineTest extends TestCase
             null,
             static fn (): ?\Whity\Sdk\Contribute\WorkspaceEInvoicing => null,
         );
-        $this->invoices = new HostInvoices($coreInvoices, $guard);
+        $coreInvoices->useApprovals(new InvoiceRoutes(
+            (new \ReflectionClass(DocumentRouter::class))->newInstanceWithoutConstructor(),
+            new RouteTemplateRepository($this->pdo),
+            fn (int $t): array => [SettingsRegistry::ACCOUNTING_INVOICE_ROUTE_TEMPLATE_ID => $this->invoiceRoute],
+        ));
+        $this->invoices = new HostInvoices($coreInvoices, $guard, routeGone: new InvoiceRouteGoneNotice($this->pdo, new NotificationDispatcher(
+            new NotificationRepository($this->pdo),
+            CoreTransports::make(),
+            new QueueService(new JobRepository($this->pdo)),
+        )));
         $this->taxes = new HostTaxes($coreTaxes, $guard);
         $this->payments = new HostPayments(new Payments($db, $books, $ledger, $coreInvoices, new SequenceCounters($this->pdo)), $guard);
         $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, is_customer, is_supplier) VALUES (41, 1, 'Example Cafe', true, false)");
         $this->today = gmdate('Y-m-d');
+    }
+
+    public function testThePersonIsToldOnceWhenAPluginsInvoicesHaveNoRoute(): void
+    {
+        $billing = self::plugin('Billing');
+        PluginIdentity::bind($billing, 'Billing');
+        $invoices = $this->invoices->for($billing);
+        $this->invoiceRoute = '987654';
+        foreach (['a', 'b'] as $ref) {
+            $draft = $invoices->createDraft(['contactId' => 41, 'lines' => [['description' => 'Monthly plan', 'quantity' => '1', 'unitPriceMinor' => 1000]]], 11, $ref);
+            try {
+                $invoices->issue($draft->id, 11);
+                self::fail('the chosen route is gone');
+            } catch (AccountingRejected $e) {
+                self::assertSame(AccountingRejected::CONFLICT, $e->reason);
+            }
+            self::assertSame('draft', $invoices->get($draft->id)->status);
+        }
+        $told = $this->pdo->query("SELECT recipient_profile_id FROM notifications WHERE type = 'accounting.invoice.route_gone'");
+        self::assertNotFalse($told);
+        self::assertSame([11], array_map('intval', $told->fetchAll(PDO::FETCH_COLUMN)));
     }
 
     public function testAPayrollPluginPostsItsRunUnderItsOwnName(): void

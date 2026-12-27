@@ -79,7 +79,7 @@ final class QuoteFieldProvider extends InventoryPrintFields
         'total' => ['fields.quote.total', 'Total', '$301.60'],
         'total_words_en' => ['fields.quote.totalWordsEn', 'Total in words (English)', 'Three hundred one US dollars and sixty cents'],
         'total_words_ar' => ['fields.quote.totalWordsAr', 'Total in words (Arabic)', 'ثلاثمئة وواحد دولارًا أمريكيًا وستون سنتًا'],
-        'notes' => ['fields.quote.notes', 'Notes', 'Delivered on the morning of the event.'],
+        'notes' => ['fields.quote.notes', 'Notes', '…'],
         'terms' => ['fields.quote.terms', 'Terms', 'Half on acceptance, the rest on delivery.'],
         'prepared_by' => ['fields.quote.preparedBy', 'Prepared by', 'Ahmad Khalil'],
         'link' => ['fields.quote.link', 'Link to accept online', 'https://app.whity.dev/q/…'],
@@ -142,7 +142,7 @@ final class QuoteFieldProvider extends InventoryPrintFields
         }
         $q = $this->one(
             'SELECT q.number, q.revision, q.issue_date, q.valid_until, q.currency, q.subtotal_minor, q.tax_minor, q.total_minor,
-                    q.notes, q.terms, q.created_by_profile_id, q.created_at,
+                    q.terms, q.created_by_profile_id, q.created_at,
                     c.name AS customer, c.address, c.tax_number, c.phone, c.mobile, c.email
                FROM sales_quotes q
                JOIN contacts c ON c.tenant_id = q.tenant_id AND c.id = q.contact_id
@@ -175,7 +175,8 @@ final class QuoteFieldProvider extends InventoryPrintFields
             'quote.total' => self::money($total, $currency),
             'quote.total_words_en' => AmountInWords::write($total, $currency, 'en'),
             'quote.total_words_ar' => AmountInWords::write($total, $currency, 'ar'),
-            'quote.notes' => self::text($q['notes']),
+            // The notes are the team's (the form says so): the customer's paper never gets them. The field stays for templates that name it.
+            'quote.notes' => null,
             'quote.terms' => self::text($q['terms']),
             'quote.prepared_by' => $this->personName($q['created_by_profile_id']),
             'quote.link' => self::$links[$tenantId . ':' . $id] ?? null,

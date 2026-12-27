@@ -24,6 +24,7 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { ConnectWizard } from './connect-wizard';
 import { RevokeAiPrincipalModal } from './revoke-modal';
+import { SignedInApps } from './signed-in-apps';
 import type { AiPrincipal, AiPrincipalListResponse, OwnMcpTokenRow } from './types';
 
 /** Scope entries that don't narrow what an app reaches: capabilities and the agent's grant. */
@@ -52,6 +53,7 @@ export default function AiPrincipalsPage() {
   const [renewing, setRenewing] = useState<AiPrincipal | null>(null);
   const [revoking, setRevoking] = useState<AiPrincipal | null>(null);
   const [query, setQuery] = useState('');
+  const [signedInCount, setSignedInCount] = useState(0);
   // Everyone may see and manage their own connections; the list of everyone's is for `mcp:tokens:manage`.
   const [chosenView, setChosenView] = useState<'mine' | 'everyone'>('mine');
   const view = canManage ? chosenView : 'mine';
@@ -103,9 +105,9 @@ export default function AiPrincipalsPage() {
     return needle === '' ? principals : principals.filter((principal) => principal.name.toLowerCase().includes(needle));
   }, [principals, query]);
 
-  const whoFor = (principal: AiPrincipal): string => {
-    if (user !== null && principal.userId === user.id) return t('aiPrincipals.for.you', 'You');
-    return people.data?.[principal.userId] || t('aiPrincipals.for.other', 'Another person');
+  const whoFor = (personId: number): string => {
+    if (user !== null && personId === user.id) return t('aiPrincipals.for.you', 'You');
+    return people.data?.[personId] || t('aiPrincipals.for.other', 'Another person');
   };
 
   /**
@@ -155,7 +157,7 @@ export default function AiPrincipalsPage() {
       header: t('aiPrincipals.table.for', 'For'),
       cell: (row: AiPrincipal) => (
         <span>
-          {whoFor(row)}
+          {whoFor(row.userId)}
           <TechnicalDetails>
             <span dir="ltr" className="block font-mono text-xs text-muted-foreground">
               {t('aiPrincipals.table.userId', 'User ID')} {row.userId}
@@ -261,7 +263,7 @@ export default function AiPrincipalsPage() {
           headers={[t('aiPrincipals.table.app', 'App'), t('aiPrincipals.table.lastUsed', 'Last used')]}
           label={t('agents.loading', 'Loading…')}
         />
-      ) : principals.length === 0 ? (
+      ) : principals.length === 0 && signedInCount > 0 ? null : principals.length === 0 ? (
         <EmptyFirstTime
           icon="link"
           moment="spot-mcp"
@@ -291,6 +293,8 @@ export default function AiPrincipalsPage() {
           />
         </>
       )}
+
+      {error !== 'forbidden' && <SignedInApps key={view} view={view} whoFor={whoFor} onCount={setSignedInCount} />}
 
       <ConnectWizard
         isOpen={isWizardOpen || renewing !== null}

@@ -14,6 +14,7 @@ use Whity\Core\Document\DocumentKeyFacts;
 use Whity\Core\Document\DocumentPeople;
 use Whity\Core\Document\DocumentPresenter;
 use Whity\Core\Document\DocumentRepository;
+use Whity\Core\Document\DocumentState;
 use Whity\Core\Document\DocumentVisibilityPolicy;
 use Whity\Core\Document\Fields\DocumentFieldRegistry;
 use Whity\Core\Document\Organizer\CoreDocumentViews;
@@ -35,6 +36,7 @@ use Whity\Core\Document\Issuing\IssueInput;
 use Whity\Core\Document\Issuing\TemplateIssuing;
 use Whity\Core\Form\FormRejectedException;
 use Whity\Core\Form\FormUploadPolicy;
+use Whity\Core\Http\PrivateFile;
 use Whity\Core\Ou\OuSubtree;
 use Whity\Core\Ou\PrimaryMembershipOu;
 use Whity\Core\RBAC\CorePermissions;
@@ -751,7 +753,33 @@ final class DocumentsApiHandler
             );
         }
 
-        return $this->streamArtifact($document, $artifact);
+        return $this->streamArtifact($request, $document, $artifact);
+    }
+
+    /**
+     * The current PDF of a document the caller may see, for printing it from
+     * the browser (WHIT-2155). The same rules as {@see content()}.
+     *
+     * @param array<string, string> $params
+     */
+    public function currentPdf(Request $request, array $params): string|Response
+    {
+        $resolved = $this->resolveVisibleDocument($request, $params);
+        if ($resolved instanceof Response) {
+            return $resolved;
+        }
+        [$tenantId, , $document] = $resolved;
+        $artifact = $this->artifacts->findLatestForDocument((int) $document['id'], $tenantId);
+        if ($artifact === null || $artifact['content_type'] !== 'application/pdf') {
+            return Response::error('This document has no PDF yet', 409, ['code' => 'no_pdf']);
+        }
+        try {
+            return $this->store->get((string) $artifact['storage_key']);
+        } catch (StorageException $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[DocumentsApiHandler] reading a stored artifact failed', $e);
+
+            return Response::error('Document content is temporarily unavailable', 503);
+        }
     }
 
     /**
@@ -781,7 +809,7 @@ final class DocumentsApiHandler
             return Response::error('Artifact not found', 404);
         }
 
-        return $this->streamArtifact($document, $artifact);
+        return $this->streamArtifact($request, $document, $artifact);
     }
 
     /**
@@ -815,6 +843,11 @@ final class DocumentsApiHandler
         }
         if (($document['superseded_by'] ?? null) !== null) {
             return Response::error('A later revision replaced this document, so correct that one', 409);
+        }
+        // One that never got its PDF still gets it: nobody has read another.
+        if ($this->artifacts->listForDocument((int) $document['id'], $tenantId) !== []
+            && ($fixed = $this->refuseWhenFixed($tenantId, $document, 'printed again')) !== null) {
+            return $fixed;
         }
 
         $effective = $this->settings->effective($tenantId);
@@ -866,6 +899,24 @@ final class DocumentsApiHandler
     }
 
     /**
+     * A signature or an approval stands for the file that was read, so a
+     * document that has one, or is being read for one, keeps its file.
+     *
+     * @param array<string, mixed> $document
+     */
+    private function refuseWhenFixed(int $tenantId, array $document, string $what): ?Response
+    {
+        if (($this->signatures?->listForDocument($tenantId, (int) $document['id']) ?? []) !== []) {
+            return Response::error("This document is signed, so its file cannot be {$what}", 409, ['code' => 'signed']);
+        }
+        if (($document['state'] ?? null) === DocumentState::IN_REVIEW || ($document['approved'] ?? false) === true) {
+            return Response::error("This document is in review or already approved, so its file cannot be {$what}", 409, ['code' => 'reviewed']);
+        }
+
+        return null;
+    }
+
+    /**
      * POST /api/documents/{id}/files: add a PDF made outside Whity as the
      * document's newest version (WHIT-1610), so the public "Check a file"
      * recognises it. Multipart, one `file` part, a PDF of at most 10 MiB.
@@ -896,8 +947,8 @@ final class DocumentsApiHandler
         if (($document['superseded_by'] ?? null) !== null) {
             return Response::error('A later revision replaced this document, so add the file to that one', 409, ['code' => 'revised']);
         }
-        if (($this->signatures?->listForDocument($tenantId, $documentId) ?? []) !== []) {
-            return Response::error('This document is signed, so its file cannot be changed', 409, ['code' => 'signed']);
+        if (($fixed = $this->refuseWhenFixed($tenantId, $document, 'changed')) !== null) {
+            return $fixed;
         }
         if (($this->settings->effective($tenantId)[SettingsRegistry::DOCUMENTS_PERSIST_ENABLED] ?? 'true') !== 'true') {
             return Response::error('Storing documents is switched off on this instance', 503);
@@ -1343,27 +1394,19 @@ final class DocumentsApiHandler
      * @param array<string, mixed> $document
      * @param array<string, mixed> $artifact
      */
-    private function streamArtifact(array $document, array $artifact): Response
+    private function streamArtifact(Request $request, array $document, array $artifact): Response
     {
+        $filename = DocumentPresenter::slugify((string) $document['title']) . '.pdf';
+
         try {
-            $bytes = $this->store->get((string) $artifact['storage_key']);
+            return PrivateFile::respond($request, (string) $artifact['checksum_sha256'], fn (): string => $this->store->get((string) $artifact['storage_key']), [
+                'Content-Type' => (string) $artifact['content_type'],
+                'Content-Disposition' => 'inline; filename="' . $filename . '"',
+            ]);
         } catch (StorageException $e) {
             error_log('[DocumentsApiHandler] reading a stored artifact failed: ' . $e->getMessage());
             return Response::error('Document content is temporarily unavailable', 503);
         }
-
-        $filename = DocumentPresenter::slugify((string) $document['title']) . '.pdf';
-
-        return new Response(200, $bytes, [
-            'Content-Type' => (string) $artifact['content_type'],
-            'Content-Disposition' => 'inline; filename="' . $filename . '"',
-            // An artifact is immutable, so its ETag is its content hash and it
-            // can be cached hard. `private` because the bytes are RBAC-gated —
-            // a shared cache must never serve them to the next caller.
-            'ETag' => '"' . $artifact['checksum_sha256'] . '"',
-            'Cache-Control' => 'private, max-age=31536000, immutable',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
     }
 
     /**

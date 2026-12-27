@@ -190,7 +190,7 @@ export function ManageBookingScreen({ token: initialToken }: { token: string }) 
     setTaking(true);
     setTakeProblem(null);
     try {
-      const taken = await publicBookingApi.acceptSuggestion(token);
+      const taken = await publicBookingApi.acceptSuggestion(token, booking.starts_at);
       setBooking((current) => ({ ...taken, workspace: taken.workspace ?? current?.workspace, time_zone: taken.time_zone ?? current?.time_zone }));
       if (taken.manage_token) {
         setToken(taken.manage_token);
@@ -198,6 +198,16 @@ export function ManageBookingScreen({ token: initialToken }: { token: string }) 
       }
       setNotice(t('manage.taken', 'Booked. We’ve emailed you the details and a new link; this page now uses it.'));
     } catch (error) {
+      // The business moved it again: show the time it has now, or where the new link is.
+      let gone = error instanceof PublicBookingError && error.status === 404;
+      if (error instanceof PublicBookingError && error.code === 'time_changed') {
+        try {
+          setBooking(await publicBookingApi.show(token));
+        } catch (failed) {
+          gone = failed instanceof PublicBookingError && failed.status === 404;
+        }
+      }
+      if (gone) setPhase('invalid');
       setTakeProblem(words.errorText(error, t('manage.takeError', 'The time could not be taken. Try again, or pick another time.')));
     } finally {
       setTaking(false);

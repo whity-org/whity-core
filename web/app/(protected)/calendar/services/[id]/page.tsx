@@ -32,7 +32,7 @@ import { useToast } from '@/lib/toast-context';
 import { useWorkspaceCurrency } from '@/lib/branding-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
-import { BilingualInput, type BilingualValue } from '@whity/ui/bilingual-input';
+import { BilingualInput, type BilingualValue } from '@/components/bilingual-input';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Checkbox } from '@whity/ui/checkbox';
 import { FieldSelect } from '@/components/field-select';

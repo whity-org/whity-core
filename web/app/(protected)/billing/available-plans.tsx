@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useFetch } from '@/hooks/useFetch';
@@ -10,6 +11,8 @@ import { Button } from '@whity/ui/button';
 import { useTranslation } from '@whity/features/i18n';
 import { navigateExternal } from '@/lib/external-navigate';
 import { localizePlanCards, offersYearly, planCards, type BillingPeriod, type EntitlementValue } from '@/lib/billing/plan-cards';
+import { planFrom, planToChoose } from '@/lib/signup-plan';
+import { ChosenPlanNote } from './chosen-plan-note';
 import { PeriodSwitch, PlanCardGrid } from './plan-card-grid';
 
 /**
@@ -35,6 +38,7 @@ import { PeriodSwitch, PlanCardGrid } from './plan-card-grid';
 interface PurchasablePlan {
   plan_key: string;
   is_addon: boolean;
+  is_current?: boolean;
   name: string;
   description: string | null;
   unit_amount: number;
@@ -59,6 +63,8 @@ export function AvailablePlans({ kind }: { kind: PlanKind }) {
   const { addToast } = useToast();
   const { hasPermission } = useCapabilities();
   const t = useTranslation('admin');
+  // The plan picked on the website, carried through sign-up (WHIT-1983).
+  const asked = planFrom(useSearchParams()?.toString() ?? '');
   const [starting, setStarting] = useState<string | null>(null);
   const [period, setPeriod] = useState<BillingPeriod>('month');
 
@@ -122,6 +128,8 @@ export function AvailablePlans({ kind }: { kind: PlanKind }) {
   // locked, and choosing the plan it is on does nothing (WHIT-1398). It is
   // offered an upgrade instead, and its own card has no button.
   const current = kind === 'tier' ? cards.find((card) => card.is_current) : undefined;
+  const chosenKey = planToChoose(asked, plans);
+  const chosen = cards.find((card) => card.plan_key === chosenKey);
 
   return (
     <section className="space-y-4" data-testid="available-plans">
@@ -155,11 +163,14 @@ export function AvailablePlans({ kind }: { kind: PlanKind }) {
         {offersYearly(plans) && <PeriodSwitch period={period} onChange={setPeriod} />}
       </div>
 
+      {chosen !== undefined && <ChosenPlanNote plan={chosen.name} current={current?.name ?? null} />}
+
       <PlanCardGrid
         cards={cards}
+        chosen={chosen?.plan_key ?? null}
         action={(card) => card.is_current ? null : (
           <Button
-            variant="outline"
+            variant={card === chosen ? 'default' : 'outline'}
             className="w-full"
             onClick={() => void subscribe(card.plan_key, card.price.billing_period)}
             disabled={!canPay || starting !== null}

@@ -23,6 +23,7 @@ use Whity\Core\Loyalty\LoyaltyAccounts;
 use Whity\Core\Loyalty\LoyaltyExpiryJob;
 use Whity\Core\Loyalty\LoyaltyPrograms;
 use Whity\Core\Loyalty\LoyaltyReportSource;
+use Whity\Core\Loyalty\RedeemCheck;
 use Whity\Core\Ou\OuReachResolver;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\RBAC\PermissionRegistry;
@@ -65,6 +66,10 @@ final class LoyaltyRealEngineTest extends TestCase
     private int $tenant = 1;
     /** @var list<string> */
     private array $audited = [];
+    /** @var array<string, array{0: ?int, 1: ?int, 2: array<string, mixed>}> by action, the last time it was kept: who, on what, and what else */
+    private array $kept = [];
+    /** @var array<string, string> what the caller's token says beyond the person */
+    private array $as = ['type' => 'access'];
 
     protected function setUp(): void
     {
@@ -94,15 +99,17 @@ final class LoyaltyRealEngineTest extends TestCase
 
         $db = new InventoryDb($this->pdo);
         $programs = new LoyaltyPrograms($db);
-        $this->accounts = new LoyaltyAccounts($db, $programs, static fn (int $t): string => $t === 1 ? 'Asia/Amman' : 'UTC', fn (): DateTimeImmutable => $this->now);
+        $check = new RedeemCheck(new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)));
+        $this->accounts = new LoyaltyAccounts($db, $programs, static fn (int $t): string => $t === 1 ? 'Asia/Amman' : 'UTC', fn (): DateTimeImmutable => $this->now, null, null, $check->asksName(...));
         $registry = new PermissionRegistry();
         $registry->registerCorePermissions();
         $pdo = $this->pdo;
         $audit = $this->createStub(AuditLoggerInterface::class);
         $audit->method('record')->willReturnCallback(function (string $action, array $context = []): void {
             $this->audited[] = $action . ' ' . ($context['metadata']['name'] ?? '');
+            $this->kept[$action] = [$context['actor_user_id'] ?? null, $context['target_id'] ?? null, $context['metadata'] ?? []];
         });
-        $this->api = new LoyaltyApiHandler($programs, $this->accounts, new RoleChecker(Database::withFactory(static fn (): PDO => $pdo), $registry), $audit);
+        $this->api = new LoyaltyApiHandler($programs, $this->accounts, new RoleChecker(Database::withFactory(static fn (): PDO => $pdo), $registry), $audit, $check);
     }
 
     protected function tearDown(): void
@@ -130,7 +137,7 @@ final class LoyaltyRealEngineTest extends TestCase
         $this->did('earn', ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 1]);
         self::assertTrue($this->ok('contact', [], ['id' => self::EMAD])['programs'][0]['rewards'][0]['ready']);
 
-        $given = $this->did('redeem', ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD]);
+        $given = $this->did('redeem', ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD, 'checked' => 'name']);
         self::assertSame([0, 9, -9, ['en' => 'A free coffee']], [$given['account']['balance'], $given['account']['lifetime'], $given['entry']['points'], $given['entry']['reward_names']]);
         self::assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM loy_entries WHERE subject_id IS NOT NULL'));
 
@@ -139,7 +146,7 @@ final class LoyaltyRealEngineTest extends TestCase
         $member = $this->ok('account', [], ['id' => $given['account']['id']]);
         self::assertSame([['en' => 'A free coffee'], null, null], array_column($member['entries'], 'reward_names'));
         self::assertFalse($member['more']);
-        self::assertSame(['loyalty.program.created Coffee card', 'loyalty.reward.created A free coffee', 'loyalty.reward.changed A large coffee'], $this->audited);
+        self::assertSame(['loyalty.program.created Coffee card', 'loyalty.reward.created A free coffee', 'loyalty.name_check.done ', 'loyalty.reward.changed A large coffee'], $this->audited);
     }
 
     public function testASecondTapOrARetryCountsOnce(): void
@@ -153,6 +160,109 @@ final class LoyaltyRealEngineTest extends TestCase
         $this->refused(409, 'external_ref', 'earn', ['contact_id' => self::AWSS] + $earn);
         $this->refused(409, 'external_ref', 'redeem', ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD, 'external_ref' => 'till-1']);
         self::assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM loy_entries'));
+    }
+
+    // ── the name check before a reward (WHIT-1988) ───────────────────────
+
+    public function testARewardWaitsUntilTheNameIsChecked(): void
+    {
+        [$card, $coffee] = $this->coffeeCard();
+        $redeem = ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD, 'external_ref' => 'till-2'];
+        // Earning never needs it, and nobody is asked their name for a reward they can't have.
+        $this->did('earn', ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 8]);
+        $this->refused(409, 'not_enough', 'redeem', $redeem);
+        $this->did('earn', ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 1]);
+        self::assertSame('name', $this->ok('contact', [], ['id' => self::EMAD])['redeem_check']);
+
+        $asked = $this->refused(409, 'needs_check', 'redeem', $redeem);
+        self::assertSame(['Emad Nasser', '223'], [$asked['name'], $asked['mobile_end']]);
+        foreach (['photo', true, ''] as $other) {
+            self::assertSame(422, $this->call('redeem', $redeem + ['checked' => $other])['status']);
+        }
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM loy_entries WHERE kind = 'redeem'"));
+
+        $given = $this->did('redeem', $redeem + ['checked' => 'name']);
+        self::assertSame(0, $given['account']['balance']);
+        self::assertSame([200, $given['entry']['id']], [($again = $this->call('redeem', $redeem))['status'], $again['body']['data']['entry']['id']], 'a retry answers what was handed over');
+    }
+
+    public function testTheNameCheckIsTurnedOffForOneWorkspaceAndThatIsRecorded(): void
+    {
+        [$card, $coffee] = $this->coffeeCard();
+        $this->did('earn', ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 9]);
+        $this->audited = [];
+        self::assertSame(['redeem_check' => 'name'], $this->ok('settings'), 'on until someone turns it off');
+        foreach ([['redeem_check' => 'never'], []] as $wrong) {
+            self::assertSame(422, $this->call('updateSettings', $wrong)['status']);
+        }
+        $this->ok('updateSettings', ['redeem_check' => 'name']);
+        self::assertSame([], $this->audited, 'nothing changed');
+
+        self::assertSame(['redeem_check' => 'off'], $this->ok('updateSettings', ['redeem_check' => 'off']));
+        self::assertSame('off', $this->ok('contact', [], ['id' => self::EMAD])['redeem_check']);
+        $this->did('redeem', ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD]);
+        $this->ok('updateSettings', ['redeem_check' => 'name']);
+        self::assertSame(['loyalty.name_check.off', 'loyalty.name_check.on'], array_map(trim(...), $this->audited));
+
+        $this->ok('updateSettings', ['redeem_check' => 'off']);
+        $this->tenant = 2;
+        self::assertSame(['redeem_check' => 'name'], $this->ok('settings'));
+    }
+
+    /** An AI app or an API key may hand nothing over on its own word, and never turns the check off or on. */
+    public function testAnAppOrAKeyNeitherChecksTheNameNorTurnsTheCheckOff(): void
+    {
+        [$card, $coffee] = $this->coffeeCard();
+        $this->did('earn', ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 9]);
+        $redeem = ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD];
+        $this->audited = [];
+        foreach ([['type' => 'mcp'], ['type' => 'mcp', 'principal_kind' => 'agent'], ['type' => 'api_key'], ['type' => 'access', 'principal_kind' => 'app'], []] as $machine) {
+            $this->as = $machine;
+            foreach ([$redeem, $redeem + ['checked' => 'name']] as $data) {
+                self::assertArrayNotHasKey('name', $this->refused(403, 'person_only', 'redeem', $data));
+            }
+            foreach (['off', 'name'] as $check) {
+                $answer = $this->call('updateSettings', ['redeem_check' => $check]);
+                self::assertSame([403, 'person_only', LoyaltyApiHandler::PERSON_CHANGES_CHECK], [$answer['status'], $answer['body']['details']['code'], $answer['body']['error']]);
+            }
+        }
+        $this->as = ['type' => 'access'];
+        self::assertSame(['redeem_check' => 'name'], $this->ok('settings'));
+        self::assertSame([], $this->audited);
+
+        $this->did('redeem', $redeem + ['checked' => 'name', 'external_ref' => 'till-9']);
+        self::assertSame(200, $this->call('redeem', $redeem + ['checked' => 'name', 'external_ref' => 'till-9'])['status']);
+        self::assertSame(['loyalty.name_check.done '], $this->audited, 'who checked is kept, once, without the customer\'s name');
+
+        // Where a person turned the check off, an app hands over a reward without claiming that anyone asked.
+        $this->did('earn', ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 9]);
+        $this->ok('updateSettings', ['redeem_check' => 'off']);
+        $this->as = ['type' => 'api_key'];
+        $this->refused(403, 'person_only', 'redeem', $redeem + ['checked' => 'name']);
+        $this->did('redeem', $redeem);
+    }
+
+    public function testAnInstallationWideValueTurnsTheCheckOffForNobody(): void
+    {
+        (new GlobalSettingsRepository($this->pdo))->set(SettingsRegistry::LOYALTY_REDEEM_CHECK, 'off');
+        self::assertSame(['redeem_check' => 'name'], $this->ok('settings'));
+        $this->ok('updateSettings', ['redeem_check' => 'off']);
+        self::assertSame(['redeem_check' => 'off'], $this->ok('settings'), 'this workspace chose it');
+        $this->tenant = 2;
+        self::assertSame(['redeem_check' => 'name'], $this->ok('settings'));
+    }
+
+    /** The routes' own permissions: whoever only hands rewards over can't turn the check off. */
+    public function testTurningTheCheckOffNeedsLoyaltyManage(): void
+    {
+        $needs = [];
+        foreach (\Whity\OpenAPI\LoyaltyApiSchemas::routes() as $route) {
+            $needs[$route['method'] . ' ' . $route['path']] = $route['requiredPermission'];
+        }
+        self::assertSame([CorePermissions::LOYALTY_READ, CorePermissions::LOYALTY_MANAGE], [$needs['GET /api/loyalty/settings'], $needs['PATCH /api/loyalty/settings']]);
+        $index = (string) file_get_contents(dirname(__DIR__, 3) . '/public/index.php');
+        self::assertMatchesRegularExpression('~/api/loyalty/settings\',\s+\[\$loyaltyHandler, \'updateSettings\'\], null, null, CorePermissions::LOYALTY_MANAGE\)~', $index);
+        self::assertTrue(SettingsRegistry::isOwnScreen(SettingsRegistry::LOYALTY_REDEEM_CHECK), 'the general settings page refuses it');
     }
 
     // ── points, tiers and expiry ─────────────────────────────────────────
@@ -211,16 +321,16 @@ final class LoyaltyRealEngineTest extends TestCase
     {
         [$card, $coffee] = $this->coffeeCard();
         $earned = $this->did('earn', ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 9]);
-        $given = $this->did('redeem', ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD]);
+        $given = $this->did('redeem', ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD, 'checked' => 'name']);
         $this->refused(409, 'used', 'reverse', [], ['id' => $earned['entry']['id']]);
 
         $undone = $this->did('reverse', ['note' => 'Wrong customer'], ['id' => $given['entry']['id']]);
         self::assertSame([9, 9, $given['entry']['id']], [$undone['account']['balance'], $undone['entry']['points'], $undone['entry']['reverses_entry_id']]);
         $this->refused(409, 'undone', 'reverse', [], ['id' => $given['entry']['id']]);
         self::assertSame([false, true, false], array_column($this->ok('entries', [], ['id' => $given['account']['id']])['entries'], 'reversed'));
+        self::assertSame([self::AMRO, $undone['account']['id'], ['entry_id' => $undone['entry']['id'], 'points' => 9]], $this->kept['loyalty.entry.undone'], 'ids only: no name, no note');
         $this->did('reverse', [], ['id' => $earned['entry']['id']]);
         self::assertSame([0, 0], array_slice(self::pick($this->ok('account', [], ['id' => $given['account']['id']])), 0, 2));
-        self::assertContains('loyalty.entry.undone Emad Nasser', $this->audited);
     }
 
     public function testStaffUndoTheirOwnForADayAndAManagerAnyones(): void
@@ -248,6 +358,7 @@ final class LoyaltyRealEngineTest extends TestCase
         self::assertSame('points', $this->refused(422, null, 'adjust', ['points' => -4, 'note' => 'x'], ['id' => $id])['field']);
         $up = $this->did('adjust', ['points' => 20, 'note' => 'Lost paper card'], ['id' => $id]);
         self::assertSame([23, 3, 'Lost paper card'], [$up['account']['balance'], $up['account']['lifetime'], $up['entry']['note']]);
+        self::assertSame([self::AMRO, $id, ['entry_id' => $up['entry']['id'], 'points' => 20]], $this->kept['loyalty.balance.corrected'], 'ids only: no name, no note');
         self::assertSame(0, $this->did('adjust', ['points' => -23, 'note' => 'Closed'], ['id' => $id])['account']['balance']);
     }
 
@@ -257,7 +368,7 @@ final class LoyaltyRealEngineTest extends TestCase
     {
         [$card, $coffee] = $this->coffeeCard(['status' => 'draft']);
         $earn = ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 9];
-        $redeem = ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD];
+        $redeem = ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD, 'checked' => 'name'];
         $this->refused(409, 'not_live', 'earn', $earn);
         self::assertSame([], $this->ok('contact', [], ['id' => self::EMAD])['programs']);
 
@@ -441,7 +552,7 @@ final class LoyaltyRealEngineTest extends TestCase
         $earn = ['program_id' => $card['id'], 'contact_id' => self::EMAD];
         $this->did('earn', $earn + ['points' => 9]);
         $at('2026-12-01 21:00:00'); // midnight: 2 December
-        $this->did('redeem', ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD]);
+        $this->did('redeem', ['reward_id' => $coffee['id'], 'contact_id' => self::EMAD, 'checked' => 'name']);
         $this->actor = self::AHMAD;
         $this->did('earn', ['contact_id' => self::AWSS, 'points' => 3] + $earn);
         $mistake = $this->did('earn', ['contact_id' => self::AWSS, 'points' => 7] + $earn);
@@ -672,7 +783,7 @@ final class LoyaltyRealEngineTest extends TestCase
         TenantContext::reset();
         TenantContext::setTenantId($this->tenant);
         $request = new Request($data === [] ? 'GET' : 'POST', '/api/v1/loyalty', ['Content-Type' => 'application/json'], $data === [] ? '' : (string) json_encode($data));
-        $request->user = (object) ['profile_id' => $this->actor];
+        $request->user = (object) (['profile_id' => $this->actor] + $this->as);
         $response = $params === [] ? $this->api->{$method}($request) : $this->api->{$method}($request, array_map(strval(...), $params));
         $body = json_decode($response->getBody(), true);
 

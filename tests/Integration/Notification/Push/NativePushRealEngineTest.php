@@ -83,6 +83,17 @@ final class NativePushRealEngineTest extends TestCase
         self::assertFalse($this->push->reaches(self::IBRAHIM), 'signed out');
     }
 
+    public function testAPhoneFromBeforeAPasswordChangeStopsGettingNotifications(): void
+    {
+        $session = $this->session(self::AMRO, 'jti-before', '+1 day');
+        $this->pdo->prepare('UPDATE sessions SET token_epoch = (SELECT token_epoch FROM profiles WHERE id = ?) WHERE id = ?')->execute([self::AMRO, $session]);
+        $this->devices->register(self::AMRO, $session, 'fcm', 'android', 'tok-old', '', 'Old phone', '1.0.0');
+        self::assertCount(1, $this->devices->forPerson(self::AMRO));
+
+        $this->pdo->prepare('UPDATE profiles SET token_epoch = token_epoch + 1 WHERE id = ?')->execute([self::AMRO]);
+        self::assertSame([], $this->devices->forPerson(self::AMRO));
+    }
+
     public function testOnlyTheNewestTenPhonesAreKept(): void
     {
         for ($i = 1; $i <= 12; $i++) {

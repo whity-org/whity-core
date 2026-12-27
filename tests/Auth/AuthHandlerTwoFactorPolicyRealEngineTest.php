@@ -9,6 +9,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Auth\AuthHandler;
+use Whity\Auth\CookieManager;
 use Whity\Auth\JwtParser;
 use Whity\Auth\TwoFactorPolicyResolver;
 use Whity\Core\Audit\AuditLogger;
@@ -121,6 +122,38 @@ final class AuthHandlerTwoFactorPolicyRealEngineTest extends TestCase
             $response = $this->authHandler->handleMe(new Request('GET', '/api/me', ['Authorization' => 'Bearer ' . $access], ''));
             $this->assertSame(200, $response->getStatusCode(), $response->getBody());
             $this->assertNull(json_decode($response->getBody(), true)['two_factor_enrollment_deadline']);
+        }
+    }
+
+    /**
+     * WHIT-2136: on a shared computer, a set-up somebody left halfway must not wait
+     * for the next person, who could connect their own code app to that account.
+     */
+    public function testASetUpLeftInTheBrowserEndsWithTheNextSignInOrSignOut(): void
+    {
+        $this->seedProfile('nora@example.com', 1, null);
+        $this->seedProfile('omar@example.com', 2, null);
+        $this->insertPolicy(1, 'tenant', null, 0);
+        $left = function (): void {
+            $_COOKIE['two_factor_enrollment_token'] = 'left-by-somebody';
+        };
+        try {
+            $left();
+            $this->assertSame(401, $this->login('omar@example.com', 'wrong')->getStatusCode());
+            $this->assertNotNull(CookieManager::getTwoFactorEnrollmentToken(), 'nobody signed in');
+
+            $this->assertSame(200, $this->login('omar@example.com')->getStatusCode());
+            $this->assertNull(CookieManager::getTwoFactorEnrollmentToken(), 'somebody signed in');
+
+            $left();
+            $this->authHandler->handleLogout(new Request('POST', '/api/v1/auth/logout', [], ''));
+            $this->assertNull(CookieManager::getTwoFactorEnrollmentToken(), 'signed out');
+
+            $left();
+            $this->assertSame(202, $this->login('nora@example.com')->getStatusCode());
+            $this->assertNull(CookieManager::getTwoFactorEnrollmentToken(), 'another set-up began');
+        } finally {
+            unset($_COOKIE['two_factor_enrollment_token']);
         }
     }
 
@@ -318,9 +351,9 @@ final class AuthHandlerTwoFactorPolicyRealEngineTest extends TestCase
             : $token;
     }
 
-    private function login(string $email): \Whity\Core\Response
+    private function login(string $email, string $password = self::PASSWORD): \Whity\Core\Response
     {
-        $body = (string) json_encode(['email' => $email, 'password' => self::PASSWORD]);
+        $body = (string) json_encode(['email' => $email, 'password' => $password]);
         $request = new Request('POST', '/api/login', [], $body);
 
         return $this->authHandler->handle($request);

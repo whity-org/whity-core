@@ -870,18 +870,28 @@ final class BookingService
 
     /**
      * Accept a customer's request: it becomes a confirmed booking, the
-     * customer is told, and the reminder is queued.
+     * customer is told, and the reminder is queued. `$shown` is the start time
+     * the person saw: a request that starts at another time now is refused.
      *
      * @return array<string, mixed>
      */
-    public function accept(int $tenantId, int $bookingId): array
+    public function accept(int $tenantId, int $bookingId, ?DateTimeImmutable $shown = null): array
     {
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
-        if (!$this->bookings->transition($tenantId, $bookingId, [BookingRepository::STATUS_REQUESTED], BookingRepository::STATUS_CONFIRMED)) {
+        if ($row['status'] !== BookingRepository::STATUS_REQUESTED) {
             throw new CalendarRejectedException('Only a request can be accepted.', 422);
         }
-        // The time can't have changed: a request moves only while it is a request.
-        $this->bookings->setReminderDue($tenantId, $bookingId, $this->reminderDue(Interval::fromDb((string) $row['starts_at']), $this->settingsFor($tenantId), $this->now()));
+        $start = Interval::fromDb((string) $row['starts_at']);
+        if ($shown !== null && Interval::toDb($shown) !== Interval::toDb($start)) {
+            throw CalendarRejectedException::timeChanged();
+        }
+        // The write names the time too: a request can move until it is accepted.
+        if (!$this->bookings->transition($tenantId, $bookingId, [BookingRepository::STATUS_REQUESTED], BookingRepository::STATUS_CONFIRMED, startsAt: Interval::toDb($start))) {
+            throw ($this->bookings->find($tenantId, $bookingId)['status'] ?? null) === BookingRepository::STATUS_REQUESTED
+                ? CalendarRejectedException::timeChanged()
+                : new CalendarRejectedException('Only a request can be accepted.', 422);
+        }
+        $this->bookings->setReminderDue($tenantId, $bookingId, $this->reminderDue($start, $this->settingsFor($tenantId), $this->now()));
         $booking = $this->afterWrite($tenantId, $bookingId);
         $this->announceBooking(CalendarEventNames::BOOKING_CONFIRMED, $tenantId, $booking);
         $this->tell('confirmed', $tenantId, $booking);
@@ -912,18 +922,19 @@ final class BookingService
     }
 
     /**
-     * The customer takes the time staff suggested.
+     * The customer takes the time staff suggested; `$shown` as in
+     * {@see self::accept()}.
      *
      * @return array<string, mixed>
      */
-    public function acceptSuggestion(int $tenantId, int $bookingId): array
+    public function acceptSuggestion(int $tenantId, int $bookingId, ?DateTimeImmutable $shown = null): array
     {
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if ($row['status'] !== BookingRepository::STATUS_REQUESTED || $row['suggested_at'] === null) {
             throw new CalendarRejectedException('There is no suggested time to take.', 422);
         }
 
-        return $this->accept($tenantId, $bookingId);
+        return $this->accept($tenantId, $bookingId, $shown);
     }
 
     /**
@@ -1524,6 +1535,15 @@ final class BookingService
     public function moveByCustomer(int $tenantId, int $bookingId, DateTimeImmutable $start): array
     {
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
+        if (($row['attendance'] ?? null) !== null || Interval::fromDb((string) $row['starts_at']) <= $this->now()) {
+            throw new CalendarRejectedException('This booking has already started. To change it, please call us.', 422, ['code' => 'call_to_move']);
+        }
+        // Whoever has it may be suspended or gone: the workspace decides who takes it (WHIT-2113).
+        foreach (is_array($row['items'] ?? null) && $row['items'] !== [] ? array_column($row['items'], 'profile_id') : [$row['profile_id']] as $person) {
+            if (!$this->calendar->isStaff($tenantId, (int) $person)) {
+                throw new CalendarRejectedException('This booking can\'t be moved online right now. To move it, please call us.', 422, ['code' => 'call_to_move']);
+            }
+        }
         $freeUntil = $this->freeUntil($tenantId, $row);
         $late = $row['status'] === BookingRepository::STATUS_CONFIRMED && $freeUntil !== null && $this->now() >= $freeUntil;
         if ($late && ($row['late_moved_at'] ?? null) !== null) {
@@ -1627,6 +1647,30 @@ final class BookingService
     }
 
     /**
+     * A finished visit stays where it was. One with notes or files keeps its
+     * person too: the person a booking belongs to may open its visit record
+     * ({@see VisitRecords::may()}), so handing it over would hand over the record.
+     *
+     * @param array<string, mixed> $current the booking row, with its `items`
+     */
+    private function assertMovable(int $tenantId, array $current, ?int $profileId): void
+    {
+        if (($current['finished_at'] ?? null) !== null) {
+            throw new CalendarRejectedException('This visit is finished and cannot be moved.', 422);
+        }
+        if ($profileId === null) {
+            return;
+        }
+        $people = [(int) $current['profile_id']];
+        foreach (is_array($current['items'] ?? null) ? $current['items'] : [] as $item) {
+            $people[] = (int) $item['profile_id'];
+        }
+        if (array_values(array_unique($people)) !== [$profileId] && $this->visits()->exists($tenantId, (int) $current['id'])) {
+            throw new CalendarRejectedException('This visit already has notes or files, so it stays with the same person. Make a new booking for someone else.', 422, ['code' => 'visit_record']);
+        }
+    }
+
+    /**
      * Move a live booking or request under the lock, without telling anyone.
      *
      * @return array<string, mixed>
@@ -1637,6 +1681,7 @@ final class BookingService
         if (!in_array($current['status'], BookingRepository::LIVE, true)) {
             throw new CalendarRejectedException('Only a booking that is still on can be moved.', 422);
         }
+        $this->assertMovable($tenantId, $current, $profileId);
         if (is_array($current['items'] ?? null) && $current['items'] !== []) {
             return $this->moveManyUnderLock($tenantId, $current, $start, $profileId, $enforceHours, $bookAnyway, $withinHours);
         }
@@ -1835,7 +1880,24 @@ final class BookingService
      */
     public function createEvent(int $tenantId, int $profileId, string $title, string $notes, Interval $when, bool $allDay, bool $busy, ?int $actor, ?string $externalRef = null, ?EventPlace $place = null, ?array $people = null, ?string $kind = null): array
     {
-        $id = $this->underLock([[$tenantId, $profileId]], function () use ($tenantId, $profileId, $title, $notes, $when, $allDay, $busy, $externalRef, $actor, $place, $people, $kind): int {
+        return $this->createEventIf(static fn (): bool => true, $tenantId, $profileId, $title, $notes, $when, $allDay, $busy, $actor, $externalRef, $place, $people, $kind)
+            ?? throw new \LogicException('An event without a condition is always made.');
+    }
+
+    /**
+     * {@see createEvent()}, unless `$fresh` says no. It is asked under the
+     * person's lock, so of two at once only one is made.
+     *
+     * @param callable(): bool $fresh
+     * @param list<int>|null $people who is invited besides the organiser
+     * @return array{event: array<string, mixed>, overlapping_bookings: list<int>}|null null when `$fresh` said no
+     */
+    public function createEventIf(callable $fresh, int $tenantId, int $profileId, string $title, string $notes, Interval $when, bool $allDay, bool $busy, ?int $actor, ?string $externalRef = null, ?EventPlace $place = null, ?array $people = null, ?string $kind = null): ?array
+    {
+        $id = $this->underLock([[$tenantId, $profileId]], function () use ($fresh, $tenantId, $profileId, $title, $notes, $when, $allDay, $busy, $externalRef, $actor, $place, $people, $kind): ?int {
+            if (!$fresh()) {
+                return null;
+            }
             $id = $this->calendar->insertEvent($tenantId, $profileId, $title, $notes, $when, $allDay, $busy, $externalRef, $actor, $place, $kind);
             if ($people !== null) {
                 $this->calendar->setEventPeople($tenantId, $id, $people, $profileId);
@@ -1843,10 +1905,13 @@ final class BookingService
 
             return $id;
         });
+        if ($id === null) {
+            return null;
+        }
         $event = $this->calendar->findEvent($tenantId, $id) ?? throw CalendarRejectedException::notFound('Event');
+        $this->reminders?->schedule($tenantId, $id);
         // ADR 0018: people invited hear about it (in-app, push, email with an .ics).
         $this->invites?->invited($tenantId, $id, array_column($event['people'], 'profile_id'));
-        $this->reminders?->schedule($tenantId, $id);
         $this->announce(CalendarEventNames::EVENT_CREATED, ['id' => $id, 'tenant_id' => $tenantId, 'profile_id' => $profileId]);
 
         return ['event' => $event, 'overlapping_bookings' => $this->overlapping($tenantId, $profileId, $when)];
@@ -1854,13 +1919,17 @@ final class BookingService
 
     /**
      * @param list<int>|null $people who is invited besides the organiser; null keeps the list
+     * @param (callable(): mixed)|null $check run under the person's lock before anything is written; it throws to refuse
      * @return array{event: array<string, mixed>, overlapping_bookings: list<int>}
      */
-    public function updateEvent(int $tenantId, int $eventId, string $title, string $notes, Interval $when, bool $allDay, bool $busy, ?EventPlace $place = null, ?array $people = null): array
+    public function updateEvent(int $tenantId, int $eventId, string $title, string $notes, Interval $when, bool $allDay, bool $busy, ?EventPlace $place = null, ?array $people = null, ?callable $check = null): array
     {
         $existing = $this->calendar->findEvent($tenantId, $eventId) ?? throw CalendarRejectedException::notFound('Event');
         $profileId = (int) $existing['profile_id'];
-        $this->underLock([[$tenantId, $profileId]], function () use ($tenantId, $eventId, $title, $notes, $when, $allDay, $busy, $place, $people, $profileId): bool {
+        $this->underLock([[$tenantId, $profileId]], function () use ($tenantId, $eventId, $title, $notes, $when, $allDay, $busy, $place, $people, $profileId, $check): bool {
+            if ($check !== null) {
+                $check();
+            }
             $this->calendar->updateEvent($tenantId, $eventId, $title, $notes, $when, $allDay, $busy, $place);
             if ($people !== null) {
                 $this->calendar->setEventPeople($tenantId, $eventId, $people, $profileId);
@@ -1890,10 +1959,18 @@ final class BookingService
         ];
     }
 
-    public function cancelEvent(int $tenantId, int $eventId): void
+    /** @param (callable(): mixed)|null $check run under the person's lock before it is cancelled; it throws to refuse */
+    public function cancelEvent(int $tenantId, int $eventId, ?callable $check = null): void
     {
         $existing = $this->calendar->findEvent($tenantId, $eventId) ?? throw CalendarRejectedException::notFound('Event');
-        $this->calendar->cancelEvent($tenantId, $eventId);
+        $this->underLock([[$tenantId, (int) $existing['profile_id']]], function () use ($tenantId, $eventId, $check): bool {
+            if ($check !== null) {
+                $check();
+            }
+            $this->calendar->cancelEvent($tenantId, $eventId);
+
+            return true;
+        });
         if ($existing['people'] !== []) {
             $this->invites?->cancelled($tenantId, $eventId);
         }

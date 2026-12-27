@@ -48,7 +48,11 @@ const OWN = {
   last_used_at: null,
 };
 
-function api(calls: string[]) {
+function signedInApp(more: object = {}) {
+  return { id: 3, name: 'Claude', kind: 'oauth', personId: 7, lastUsedAt: '2026-12-01T00:00:00Z', revokedAt: null, revokedBy: null, isKey: false, canAllow: false, ...more };
+}
+
+function api(calls: string[], apps: object[] = []) {
   mockGet.mockImplementation(async (path: string) => {
     calls.push(`GET ${path}`);
     if (path === '/api/v1/users') {
@@ -61,6 +65,8 @@ function api(calls: string[]) {
   });
   mockApiFetch.mockImplementation(async (path: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? 'GET'} ${path}`);
+    if (/^\/api\/v1\/(admin\/)?mcp\/apps$/.test(path)) return json({ apps });
+    if (path.startsWith('/api/v1/mcp/apps/3')) return json({});
     if (path === '/api/v1/mcp/tokens') return json({ tokens: [OWN] });
     if (path === '/api/v1/mcp/tokens/j-own' && init?.method === 'DELETE') return { ok: true, status: 204, json: async () => ({}) } as Response;
     if (path.startsWith('/api/v1/admin/mcp/tokens')) {
@@ -105,6 +111,31 @@ describe('Connected AI apps', () => {
     await user.click(await screen.findByRole('button', { name: 'Disconnect app' }));
 
     await waitFor(() => expect(calls).toContain('DELETE /api/v1/mcp/tokens/j-own'));
+  });
+
+  it('lets a removed app in again, and asks before removing one', async () => {
+    const calls: string[] = [];
+    api(calls, [signedInApp({ revokedAt: '2026-12-02T00:00:00Z', revokedBy: 'owner', canAllow: true })]);
+    const user = userEvent.setup();
+    const { unmount } = render(<AiPrincipalsPage />);
+    await user.click(await screen.findByRole('button', { name: 'Allow again' }));
+    await waitFor(() => expect(calls).toContain('POST /api/v1/mcp/apps/3/allow'));
+    unmount();
+
+    api(calls, [signedInApp(), signedInApp({ id: 4, name: 'By key', isKey: true })]);
+    render(<AiPrincipalsPage />);
+    await user.click(await screen.findByRole('button', { name: 'Remove access' }));
+    expect(calls).not.toContain('DELETE /api/v1/mcp/apps/3');
+    expect(screen.queryByText('By key')).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Remove access' }));
+    await waitFor(() => expect(calls).toContain('DELETE /api/v1/mcp/apps/3'));
+  });
+
+  it('says who can let in an app an administrator removed', async () => {
+    api([], [signedInApp({ revokedAt: '2026-12-02T00:00:00Z', revokedBy: 'admin' })]);
+    render(<AiPrincipalsPage />);
+    expect(await screen.findByText('Removed by an administrator. Ask them to allow it again.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Allow again' })).not.toBeInTheDocument();
   });
 
   it('gives someone who manages connections a tab for everyone’s, with names', async () => {

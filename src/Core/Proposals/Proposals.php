@@ -123,6 +123,18 @@ final class Proposals
     }
 
     /**
+     * A proposal, or a link to its questions, as this person sees it: without
+     * the title of a deal they don't.
+     *
+     * @param array<string, mixed> $record
+     * @return array<string, mixed>
+     */
+    public function seenBy(int $tenantId, array $record, DealViewer $viewer): array
+    {
+        return array_replace($record, ['deal_title' => $viewer->dealTitle($this->db, $tenantId, $record['deal_id'])]);
+    }
+
+    /**
      * A proposal with its items, prices, contracts, running costs and, for a
      * draft, what still stops it from going out (`problems`) and what has
      * moved on since (`outdated`).
@@ -632,7 +644,7 @@ final class Proposals
             $this->change($tenantId, $id, ['status' => 'draft', 'submitted_at' => null, 'rules' => null, 'running_costs' => null]);
             foreach ($quotes as $q) {
                 if (in_array($q['quote_status'], ['draft', 'waiting_approval', 'ready'], true)) {
-                    $this->quotes->cancel($tenantId, (int) $q['quote_id'], $actor);
+                    $this->quotes->cancel($tenantId, (int) $q['quote_id'], $actor, true);
                 }
             }
             $this->store($tenantId, $id);
@@ -664,7 +676,7 @@ final class Proposals
                 throw ProposalsRejectedException::conflict('The customer has decided every phase', 'decided');
             }
             foreach ($open as $q) {
-                $this->quotes->cancel($tenantId, (int) $q['quote_id'], $actor);
+                $this->quotes->cancel($tenantId, (int) $q['quote_id'], $actor, true);
             }
 
             return true;
@@ -711,7 +723,7 @@ final class Proposals
             'SELECT quote_id FROM prop_phase_quotes WHERE tenant_id = :tenant_id AND proposal_id = :id AND id = :phase_id',
             [':tenant_id' => $tenantId, ':id' => $id, ':phase_id' => $phaseId]
         ) ?? throw ProposalsRejectedException::notFound('Phase');
-        $this->selling(fn (): array => $this->quotes->decide($tenantId, (int) $phase['quote_id'], $accepted, $name, $reason, $actor, $online));
+        $this->selling(fn (): array => $this->quotes->decide($tenantId, (int) $phase['quote_id'], $accepted, $name, $reason, $actor, $online, true));
         $this->sync($tenantId, $id);
 
         return $this->get($tenantId, $id);
@@ -1458,11 +1470,10 @@ final class Proposals
             ];
             $problems = $row['status'] === 'draft' ? $this->problems($row, $items, $costs) : [];
         }
-        $deal = InventoryDb::int($row['deal_id']) === null ? null : $this->db->one('SELECT number, title FROM crm_deals WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => (int) $row['deal_id']]);
 
         return $head + [
             'catalog_name' => (string) $row['catalog_name'], 'catalog_names' => ProposalText::decode($row['catalog_names']),
-            'deal_title' => $deal === null ? null : (string) $deal['title'], 'contact_email' => (string) ($row['contact_email'] ?? ''),
+            'deal_title' => DealViewer::everyone()->dealTitle($this->db, $tenantId, InventoryDb::int($row['deal_id'])), 'contact_email' => (string) ($row['contact_email'] ?? ''),
             'template_id' => InventoryDb::int($row['template_id']), 'cloned_from_id' => InventoryDb::int($row['cloned_from_id']),
             'rate_id' => InventoryDb::int($row['rate_id']), 'rate_minor' => InventoryDb::int($row['rate_minor']), 'rules' => $rules,
             'tax_category' => (string) $row['tax_category'], 'tax_bp' => $taxBp, 'terms' => ProposalText::decode($row['terms']),

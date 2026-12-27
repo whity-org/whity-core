@@ -10,14 +10,16 @@ import { useRouter } from 'next/navigation';
 import type { components } from '@whity/api-client';
 import { useTranslation } from '@whity/features/i18n';
 import type { useRouteOpinions } from '@/components/documents/route-opinions';
-import { useChangedSince, useTakeBack, type RouteWhere } from '@/components/documents/route-where';
-import { EasyButton, EasyButtons, EasyCard, EasyChoices, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
+import { useChangedSince, useTakeBack, withoutNamed, type RouteWhere } from '@/components/documents/route-where';
+import type { ContentLanguage } from '@whity/ui/localized-text';
+import { EasyButton, EasyCard, EasyChoices, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
 import type { GuidedRoute, GuidedView, TrailEvent } from './model';
-import { WhatTheyThink } from './opinions-read';
-import { EmailCard, Fact, Quoted, SentPage, Told, useNames } from './parts';
+import { Buttons, EmailCard, Fact, Quoted, SentPage, Told, useNames } from './parts';
+import { SettledSummary, unsentNotes, type Settled } from './settled';
+import { missingInput, SentValues, StepValues, valuesBody, type StepInputs } from './step-values';
 
 type PassOn = components['schemas']['GuidedReviewPassOnResponse']['data'];
 
@@ -31,6 +33,21 @@ interface Shared {
   nameOf: (id: number | null | undefined) => string;
   /** The return that brought it here, with its question. */
   returned: TrailEvent | null;
+  settled: Settled | null;
+  content: ContentLanguage;
+}
+
+/** What the stage the reader holds asks for before it goes on. */
+export function inputsHere(route: GuidedRoute): StepInputs {
+  return route.steps.find((one) => one.id === route.my_item?.step_id)?.inputs ?? [];
+}
+
+function usePassOn(routeId: number, version: number) {
+  return useFetch<PassOn>(async () => {
+    const { data, response } = await api.GET('/api/v1/routes/{routeId}/pass-on', { params: { path: { routeId } } });
+    if (!response.ok || !data?.data) throw new Error('pass-on');
+    return data.data;
+  }, [routeId, version]);
 }
 
 function Question({ returned, nameOf }: Pick<Shared, 'returned' | 'nameOf'>) {
@@ -44,37 +61,35 @@ function Question({ returned, nameOf }: Pick<Shared, 'returned' | 'nameOf'>) {
   );
 }
 
-export function Choose({ view, route, page, nameOf, returned, where, opinions, last }: Shared & { where: RouteWhere | null; opinions: ReturnType<typeof useRouteOpinions>['data']; last: string }) {
+interface ChooseProps extends Shared {
+  where: RouteWhere | null;
+  opinions: ReturnType<typeof useRouteOpinions>['data'];
+  version: number;
+  /** Whether the applicant gets an email; null while it isn't known. */
+  emailed: boolean | null;
+  last: string;
+}
+
+export function Choose({ view, route, page, nameOf, returned, settled, content, where, opinions, version, emailed, last }: ChooseProps) {
   const t = useTranslation('documents');
   const counted = useCounted();
   const names = useNames();
+  const plan = usePassOn(route.id, version).data;
   const step = route.steps.find((one) => one.id === route.my_item?.step_id);
   const next = where?.next ?? null;
   const who = next === null || next.total === 0 ? (next?.stage ?? null) : names(next.people, next.total);
-  const applicant = nameOf(view.subject.author_profile_id);
+  const applicant = nameOf(view.subject.author_profile_id) || t('easyReview.theApplicant', 'the applicant');
   const waiting = opinions?.opinions.filter((one) => one.status === 'waiting') ?? [];
   const late = waiting.filter((one) => one.late);
-  const undecided = opinions?.undecided ?? 0;
+  const unsent = unsentNotes(settled);
   // Nobody sends it back for somebody who is away.
   const canSendBack = route.my_item?.on_behalf_of == null && (route.can_send_back ?? view.subject.can_send_back) === true && step?.allow_send_back !== false;
-  const told = (line: string, hears: string) => <Told line={line}>{hears}</Told>;
+  const hears = (name: string, byEmail: boolean) => (byEmail ? t('easyReview.chat.emailed', '{who} gets an email.', { who: name }) : t('easyReview.hears', '{who} is told.', { who: name }));
 
   return (
     <EasyPage wide title={t('easyReview.whatNow', 'What should happen now?')}>
       <Question returned={returned} nameOf={nameOf} />
-      {undecided > 0 && (
-        <div className="grid">
-          <EasyNote icon="comment">
-            {counted(undecided, {
-              one: t('easyReview.undecided.one', '1 opinion still needs you.'),
-              two: t('easyReview.undecided.two', '2 opinions still need you.'),
-              few: t('easyReview.undecided.few', '{n} opinions still need you.', { n: undecided }),
-              other: t('easyReview.undecided.other', '{n} opinions still need you.', { n: undecided }),
-            })}
-          </EasyNote>
-          <EasyLink href={page('opinions')} label={t('easyReview.undecided.read', 'Read them')} />
-        </div>
-      )}
+      <SettledSummary settled={settled} content={content} undecided={page('opinions')} />
       {waiting.length > 0 && (
         <div className="grid">
           <EasyNote icon="clock">
@@ -86,25 +101,30 @@ export function Choose({ view, route, page, nameOf, returned, where, opinions, l
           <EasyLink href={page('ask')} label={t('easyReview.stillAsked.takeBack', 'Take a request back')} />
         </div>
       )}
-      <WhatTheyThink opinions={opinions} again={undecided === 0 ? page('opinions.1') : null} />
       <EasyChoices
         label={t('easyReview.whatNow', 'What should happen now?')}
         choices={[
-          ...(opinions?.can_ask === true
-            ? [{
-                key: 'ask',
-                icon: 'users' as const,
-                title: opinions.opinions.length > 0 ? t('easyReview.ask.again', 'Ask somebody else for an opinion') : t('easyReview.ask', 'Ask reviewers for their opinion'),
-                line: told(t('easyReview.ask.line', 'They read it and answer only you. It stays with you.'), t('easyReview.ask.told', 'Told: the reviewers you choose')),
-                href: page('ask'),
-              }]
-            : []),
           ...(canSendBack
             ? [{
                 key: 'back',
                 icon: 'undo' as const,
-                title: t('easyReview.sendBack', 'Send it back to the applicant for changes'),
-                line: told(t('easyReview.sendBack.line', 'You write what to change. It then comes back to you.'), t('easyReview.told', 'Told: {who}', { who: applicant || t('easyReview.theApplicant', 'the applicant') })),
+                title: t('easyReview.sendBack', 'Send it back to the applicant'),
+                line: (
+                  <Told
+                    line={
+                      unsent > 0
+                        ? counted(unsent, {
+                            one: t('easyReview.sendBack.with.one', 'With the note you chose. When it is fixed, it comes back to you.'),
+                            two: t('easyReview.sendBack.with.two', 'With the 2 notes you chose. When it is fixed, it comes back to you.'),
+                            few: t('easyReview.sendBack.with.few', 'With the {n} notes you chose. When it is fixed, it comes back to you.', { n: unsent }),
+                            other: t('easyReview.sendBack.with.other', 'With the {n} notes you chose. When it is fixed, it comes back to you.', { n: unsent }),
+                          })
+                        : t('easyReview.sendBack.line', 'You write what to change. When it is fixed, it comes back to you.')
+                    }
+                  >
+                    {hears(applicant, emailed === true)}
+                  </Told>
+                ),
                 href: page('back'),
               }]
             : []),
@@ -117,51 +137,82 @@ export function Choose({ view, route, page, nameOf, returned, where, opinions, l
                 : next?.asks === 'decide'
                   ? t('easyReview.sendToDecide', 'Send it to {who} for the decision', { who })
                   : t('easyReview.sendTo', 'Send it to {who}', { who }),
-            line: told(
-              t('easyReview.sendOn.line', 'With a short summary from you.'),
-              who === null ? t('easyReview.notApplicant', 'The applicant is not told yet') : t('easyReview.toldNotApplicant', 'Told: {who}. Not the applicant yet', { who }),
+            line: (
+              <span className="grid gap-1.5">
+                <Told line={t('easyReview.sendOn.line', 'You add a short summary.')}>
+                  {who === null ? t('easyReview.notApplicant', 'The applicant is not told yet') : hears(who, plan !== null && plan.people.length > 0 && plan.people.every((one) => one.emailed))}
+                </Told>
+                {unsent > 0 && (
+                  <span className="justify-self-start rounded-control bg-warning-tint px-3 py-1 font-medium">
+                    {counted(unsent, {
+                      one: t('easyReview.unsent.one', '1 note for the applicant is not sent yet.'),
+                      two: t('easyReview.unsent.two', '2 notes for the applicant are not sent yet.'),
+                      few: t('easyReview.unsent.few', '{n} notes for the applicant are not sent yet.', { n: unsent }),
+                      other: t('easyReview.unsent.other', '{n} notes for the applicant are not sent yet.', { n: unsent }),
+                    })}
+                  </span>
+                )}
+              </span>
             ),
             href: page('final'),
           },
+          ...(opinions?.can_ask === true
+            ? [{
+                key: 'ask',
+                icon: 'users' as const,
+                title: opinions.opinions.length > 0 ? t('easyReview.ask.again', 'Ask another reviewer') : t('easyReview.ask', 'Ask a reviewer first'),
+                line: <Told line={t('easyReview.ask.line', 'They read it and answer only you. It stays with you.')}>{t('easyReview.ask.told', 'The reviewer you choose is told.')}</Told>,
+                href: page('ask'),
+              }]
+            : []),
         ]}
       />
-      <p>{t('easyReview.nothingSent', 'Nothing is sent until you check it on the next pages.')}</p>
-      <EasyButtons>
+      <p>{t('easyReview.nothingSent', 'Nothing is sent when you press one of these. You check it first.')}</p>
+      <Buttons>
         <EasyButton icon="chevron-left" label={t('easyReview.toApplication', 'Back to the application')} href={last} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }
 
-export function Final({ page, nameOf, returned, where, summary, onSummary }: Shared & { where: RouteWhere | null; summary: string; onSummary: (text: string) => void }) {
+interface Writing {
+  summary: string;
+  values: Record<string, string>;
+}
+
+export function Final({ route, page, nameOf, returned, settled, content, where, summary, values, onSummary, onValue }: Shared & Writing & { where: RouteWhere | null; onSummary: (text: string) => void; onValue: (key: string, value: string) => void }) {
   const t = useTranslation('documents');
   const names = useNames();
   const router = useRouter();
-  const [empty, setEmpty] = useState(false);
-  const next = where?.next ?? null;
+  const [tried, setTried] = useState(false);
+  const next = where?.next == null ? null : withoutNamed(where.next, values);
+  const inputs = inputsHere(route);
+  const missing = missingInput(inputs, values);
+  const who = next === null || next.total === 0 ? null : names(next.people, next.total);
   return (
     <EasyPage
       wide
       title={
-        next === null || next.total === 0
-          ? t('easyReview.final.titleNobody', 'What should they know?')
-          : next.total === 1
-            ? t('easyReview.final.title', 'What should {who} know?', { who: names(next.people, 1) })
-            : t('easyReview.final.titleNobody', 'What should they know?')
+        who === null
+          ? t('easyReview.final.titleNobody', 'Send it on')
+          : next?.asks === 'decide'
+            ? t('easyReview.sendToDecide', 'Send it to {who} for the decision', { who })
+            : t('easyReview.sendTo', 'Send it to {who}', { who })
       }
     >
-      <p>{t('easyReview.final.line', 'Two or three sentences: what you checked, and what you suggest.')}</p>
       <Question returned={returned} nameOf={nameOf} />
-      <EasyText label={t('easyReview.final.summary', 'Your summary')} value={summary} onChange={onSummary} maxLength={MAX_SUMMARY} rows={6} />
-      {empty && summary.trim() === '' && <EasyProblem>{t('easyReview.final.empty', 'Write at least one sentence.')}</EasyProblem>}
-      <EasyButtons>
+      <SettledSummary settled={settled} content={content} undecided={page('opinions')} />
+      <EasyText label={t('easyReview.final.summary', 'Your summary')} hint={t('easyReview.final.line', 'Two or three sentences: what you checked, and what you suggest.')} value={summary} onChange={onSummary} maxLength={MAX_SUMMARY} rows={5} />
+      {tried && summary.trim() === '' && <EasyProblem>{t('easyReview.final.empty', 'Write at least one sentence.')}</EasyProblem>}
+      <StepValues inputs={inputs} values={values} missing={tried ? missing : null} onChange={onValue} />
+      <Buttons>
         <EasyButton
           main
           label={t('easyReview.final.check', 'Check before sending')}
-          onClick={() => (summary.trim() === '' ? setEmpty(true) : router.push(page('check')))}
+          onClick={() => (summary.trim() === '' || missing !== null ? setTried(true) : router.push(page('check')))}
         />
         <EasyButton icon="chevron-left" label={t('easyReview.toChoices', 'Back to the choices')} href={page('choose')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }
@@ -172,20 +223,21 @@ export interface Sent {
 }
 
 /** Who gets it, the email word for word, and what they can and can't see. */
-export function Check({ route, page, summary, version, onSent, onRefused }: Pick<Shared, 'route' | 'page'> & { summary: string; version: number; onSent: (sent: Sent) => void; onRefused: () => void }) {
+export function Check({ route, page, where, summary, values, version, onSent, onRefused }: Pick<Shared, 'route' | 'page'> & Writing & { where: RouteWhere | null; version: number; onSent: (sent: Sent) => void; onRefused: () => void }) {
   const t = useTranslation('documents');
   const names = useNames();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const changedSince = useChangedSince();
-  const preview = useFetch<PassOn>(async () => {
-    const { data, response } = await api.GET('/api/v1/routes/{routeId}/pass-on', { params: { path: { routeId: route.id } } });
-    if (!response.ok || !data?.data) throw new Error('pass-on');
-    return data.data;
-  }, [route.id, version]);
+  const preview = usePassOn(route.id, version);
+  const inputs = inputsHere(route);
 
   if (preview.data === null) return preview.error ? <EasyFailed onRetry={() => void preview.refetch()} /> : <EasyLoading />;
-  const { people, total, decides, email } = preview.data;
+  const { decides, email } = preview.data;
+  // Somebody just named here, such as the supervisor, is not asked at the next stage.
+  const named = new Set((where?.next?.leaves_out ?? []).map((key) => values[key]).filter(Boolean));
+  const people = preview.data.people.filter((one) => !named.has(String(one.profile_id)));
+  const total = preview.data.total - (preview.data.people.length - people.length);
   const who = names(people, total);
   const blocked = preview.data.problem ?? (total === 0 ? t('where.nobodyNext', 'Nobody is at the next stage yet, so nobody would get it. Ask an administrator to add somebody first.') : null);
   const emailed = people.filter((one) => one.emailed);
@@ -199,7 +251,7 @@ export function Check({ route, page, summary, version, onSent, onRefused }: Pick
       const { response, error } = await api.POST('/api/v1/routes/{routeId}/actions', {
         params: { path: { routeId: route.id } },
         // What it was read as: if its sender changed it since, it is shown first.
-        body: { action: 'forwarded', note: text, ...(route.state === undefined ? {} : { seen: route.state }) },
+        body: { action: 'forwarded', note: text, ...valuesBody(inputs, values), ...(route.state === undefined ? {} : { seen: route.state }) },
       });
       if (response.ok) {
         onSent({ who, decides });
@@ -248,19 +300,20 @@ export function Check({ route, page, summary, version, onSent, onRefused }: Pick
           <p dir="auto" className="break-words whitespace-pre-line">{text}</p>
         </EasyCard>
       )}
+      <SentValues inputs={inputs} values={values} />
       <ul className="grid gap-3">
         {emailed.length < people.length && (
           <Fact icon="mail">{t('easyReview.check.noEmail', 'No email goes to {who}. It waits for them in Whity.', { who: names(people.filter((one) => !one.emailed), people.length - emailed.length) })}</Fact>
         )}
-        <Fact icon="form">{t('easyReview.check.sees', 'They read the application, its files and your summary. Not the reviewers’ opinions.')}</Fact>
+        <Fact icon="form">{t('easyReview.check.sees', 'They read the application, its files and your summary. Not the reviewers’ notes.')}</Fact>
         <Fact icon="user">{t('easyReview.check.applicant', 'The applicant is told nothing yet.')}</Fact>
         <Fact icon="undo">{t('where.canTakeBack', 'You can take it back until somebody there works on it.')}</Fact>
       </ul>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      <EasyButtons>
+      <Buttons>
         {blocked === null && <EasyButton main icon="send" label={t('where.send', 'Send to {who}', { who })} loading={busy} disabled={busy} onClick={() => void send()} />}
         <EasyButton icon="chevron-left" label={t('easyReview.check.change', 'Change the summary')} href={page('final')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }
@@ -286,7 +339,7 @@ export function SentOn({ route, sent, onTakenBack }: { route: GuidedRoute; sent:
 }
 
 /** The first page for whoever got it with a summary. */
-export function Summary({ written, page, nameOf, next }: Pick<Shared, 'page' | 'nameOf'> & { written: TrailEvent; next: { label: string; href: string } }) {
+export function Summary({ written, page, nameOf, settled, content, next }: Pick<Shared, 'page' | 'nameOf' | 'settled' | 'content'> & { written: TrailEvent; next: { label: string; href: string } }) {
   const t = useTranslation('documents');
   const name = nameOf(written.actor_profile_id);
   return (
@@ -295,10 +348,11 @@ export function Summary({ written, page, nameOf, next }: Pick<Shared, 'page' | '
         <h2 className="font-semibold">{t('easyReview.summary.by', 'Summary by {name}', { name })}</h2>
         <p dir="auto" className="break-words whitespace-pre-line">{written.note}</p>
       </EasyCard>
-      <EasyButtons>
-        <EasyButton main label={t('easyReview.summary.read', 'Read the application')} href={page('read.1')} />
-        <EasyButton label={next.label} href={next.href} />
-      </EasyButtons>
+      <SettledSummary decides settled={settled} content={content} />
+      <Buttons>
+        <EasyButton main label={next.label} href={next.href} />
+        <EasyButton label={t('easyReview.summary.read', 'Read the application')} href={page('read.1')} />
+      </Buttons>
     </EasyPage>
   );
 }

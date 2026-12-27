@@ -92,6 +92,7 @@ import { useDateDisplay } from '../datetime';
 import type { RecordFactsFn, RecordResource, RecordSectionSpec } from '../record';
 import { identityTranslate } from '../nav/types';
 import { PermissionAreaGrid } from './permission-area-grid';
+import { useRoleDescription, useRoleLabel } from './use-role-label';
 import type {
   Permission,
   RoleAssignment,
@@ -256,6 +257,8 @@ export function RoleRecordScreen({
   className,
 }: RoleRecordScreenProps) {
   const t: RolesTranslate = injectedT ?? identityTranslate;
+  const roleLabel = useRoleLabel();
+  const roleDescription = useRoleDescription();
   // #1068: the only sanctioned way to put a date on a screen.
   const dates = useDateDisplay();
 
@@ -542,8 +545,8 @@ export function RoleRecordScreen({
   }
 
   const fields: RoleRecordFields = {
-    name: current.name,
-    description: current.description,
+    name: roleLabel(current.name),
+    description: roleDescription(current.description),
     createdAt: current.createdAt ?? null,
     global: current.global === true,
     permissionCount: (current.permissions ?? []).length,

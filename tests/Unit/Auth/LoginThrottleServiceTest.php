@@ -88,6 +88,15 @@ final class LoginThrottleServiceTest extends TestCase
 
     // ── per-IP throttle ──────────────────────────────────────────────────────
 
+    public function testAnIpv6AddressCountsByItsNetwork(): void
+    {
+        for ($i = 1; $i <= 100; $i++) {
+            $this->throttle->recordFailure(null, '2001:db8:1:1::' . dechex($i));
+        }
+        self::assertTrue($this->throttle->isThrottled(null, '2001:db8:1:1:ffff::1'));
+        self::assertFalse($this->throttle->isThrottled(null, '2001:db8:1:2::1'));
+    }
+
     public function testNotThrottledBelowIpThreshold(): void
     {
         for ($i = 0; $i < 19; $i++) {

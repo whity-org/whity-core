@@ -35,6 +35,7 @@ const mockUser = {
 
 // Test component that uses auth context
 function TestComponent() {
+  const [failed, setFailed] = React.useState(false);
   const auth = useAuth();
   return (
     <div>
@@ -44,6 +45,8 @@ function TestComponent() {
       <div data-testid="authenticated">{auth.isAuthenticated() ? 'Authenticated' : 'Not authenticated'}</div>
       <button onClick={() => auth.login('test@example.com', 'password')}>Login</button>
       <button onClick={() => auth.logout()}>Logout</button>
+      <button onClick={() => void auth.logout({ confirmed: true }).catch(() => setFailed(true))}>Confirmed logout</button>
+      <div data-testid="failed">{failed ? 'Failed' : ''}</div>
     </div>
   );
 }
@@ -222,6 +225,25 @@ describe('AuthContext', () => {
         expect.objectContaining({ method: 'POST' })
       );
     });
+  });
+
+  test.each([
+    ['the server refuses', () => mockFetch.mockResolvedValueOnce({ ok: false, status: 503 }), 'test@example.com', 'Failed'],
+    ['there is no connection', () => mockFetch.mockRejectedValueOnce(new Error('offline')), 'test@example.com', 'Failed'],
+    ['it worked', () => mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({}) }), 'No user', ''],
+  ])('a confirmed sign-out only shows signed out when it is: %s', async (_name, answer, user, failed) => {
+    mockFetch.mockResolvedValueOnce({ ok: true, json: async () => ({ user: mockUser }) });
+    render(
+      <AuthProvider>
+        <TestComponent />
+      </AuthProvider>
+    );
+    await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent('test@example.com'));
+    answer();
+    screen.getByText('Confirmed logout').click();
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledWith('/api/v1/auth/logout', expect.objectContaining({ method: 'POST' })));
+    await waitFor(() => expect(screen.getByTestId('failed')).toHaveTextContent(failed));
+    await waitFor(() => expect(screen.getByTestId('user')).toHaveTextContent(user));
   });
 
   // Test 7: Logout clears user state

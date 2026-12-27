@@ -135,6 +135,40 @@ final class TenantNotificationSettingsApiHandlerRealEngineTest extends TestCase
         self::assertFalse($row['has_credentials']);
     }
 
+    public function testCredentialsStayWithTheTransportAndConfigTheyWereTypedFor(): void
+    {
+        $handler = $this->handler(true);
+        $save = fn (array $body): \Whity\Core\Response => $handler->updateChannel(
+            $this->req('PUT', '/api/notification-settings/email', (string) json_encode($body)),
+            ['channel' => 'email']
+        );
+        $credentials = fn (?string $value): \Whity\Core\Response => $handler->setCredentials(
+            $this->req('PUT', '/api/notification-settings/email/credentials', (string) json_encode(['credentials' => $value])),
+            ['channel' => 'email']
+        );
+        $first = ['transport' => 'smtp', 'config' => ['region' => 'north', 'host' => 'mail.northwind.example', 'tls' => ['verify' => true, 'min' => '1.2'], 'hosts' => ['a', 'b']]];
+        $moved = ['transport' => 'smtp', 'config' => ['host' => 'mail.orbit.example']];
+        self::assertSame(200, $save($first)->getStatusCode());
+        self::assertSame(204, $credentials('x')->getStatusCode());
+
+        foreach ([$moved, ['transport' => 'smtp'], ['config' => $first['config']], []] as $change) {
+            $refused = $save($change);
+            self::assertSame(422, $refused->getStatusCode(), (string) json_encode($change));
+            self::assertStringContainsString('"field":"credentials"', $refused->getBody());
+        }
+        self::assertSame(200, $save($first + ['from_name' => 'Northwind'])->getStatusCode(), 'anything else still saves');
+
+        // PostgreSQL gives the keys back in its own order, and a client may send them in any.
+        $reordered = ['transport' => 'smtp', 'config' => ['hosts' => ['a', 'b'], 'tls' => ['min' => '1.2', 'verify' => true], 'host' => 'mail.northwind.example', 'region' => 'north']];
+        self::assertSame(200, $save($reordered)->getStatusCode(), 'the same config in another order is the same config');
+        self::assertTrue($this->repo->findForChannel(self::TENANT_A, 'email')['has_credentials'] ?? null);
+        $reordered['config']['tls']['verify'] = false;
+        self::assertSame(422, $save($reordered)->getStatusCode(), 'a change deeper down still counts');
+
+        self::assertSame(204, $credentials(null)->getStatusCode());
+        self::assertSame(200, $save($moved)->getStatusCode());
+    }
+
     public function testUpdateRejectsInvalidEmail(): void
     {
         $resp = $this->handler(true)->updateChannel(

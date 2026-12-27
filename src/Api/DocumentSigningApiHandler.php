@@ -296,7 +296,7 @@ final class DocumentSigningApiHandler
     /** GET /api/signing-keys — the instance's published public keys. Public. */
     public function publishedKeys(Request $request): Response
     {
-        return Response::json(['data' => $this->keys->published()]);
+        return Response::json(['data' => $this->keys->published()])->withHeaders(['Cache-Control' => 'public, max-age=300']);
     }
 
     private static function refusal(SigningRefusedException $e): Response

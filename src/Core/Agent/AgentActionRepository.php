@@ -22,13 +22,16 @@ final class AgentActionRepository
 
     private const COLUMNS = 'a.id, a.tenant_id, a.agent_principal_id, a.on_behalf_of_profile_id, a.proposal_id, a.tool,
                              a.arguments, a.summary, a.permissions, a.inverse, a.undo_window_seconds, a.undoable_until, a.status,
-                             a.undone_by_profile_id, a.undone_at, a.undo_result, a.created_at, p.display_name AS undone_by_name';
+                             a.undone_by_profile_id, a.undone_at, a.undo_result, a.created_at, a.emptied_at, p.display_name AS undone_by_name';
 
     /** Who undid it. */
     private const JOINS = 'LEFT JOIN profiles p ON p.id = a.undone_by_profile_id';
 
-    public function __construct(private readonly PDO $db)
-    {
+    public function __construct(
+        private readonly PDO $db,
+        // WHIT-2052: the fields an operation's own description marks as secret, by its name.
+        private readonly ?\Closure $secretFields = null,
+    ) {
     }
 
     /**
@@ -52,9 +55,9 @@ final class AgentActionRepository
         $stmt     = $this->db->prepare(
             'INSERT INTO agent_actions
                  (tenant_id, agent_principal_id, on_behalf_of_profile_id, proposal_id, tool, arguments, summary,
-                  permissions, inverse, undo_window_seconds, undoable_until, status, created_at)
+                  permissions, inverse, undo_window_seconds, undoable_until, status, created_at, covered_fields)
              VALUES (:tenant_id, :agent, :profile, :proposal, :tool, :arguments, :summary,
-                  :permissions, :inverse, :window, :until, :status, NOW())'
+                  :permissions, :inverse, :window, :until, :status, NOW(), :covered_fields)'
         );
         $stmt->execute([
             ':tenant_id' => $tenantId,
@@ -69,6 +72,8 @@ final class AgentActionRepository
             ':window'      => $undoable ? $windowSeconds : null,
             ':until'       => $undoable ? gmdate('Y-m-d H:i:s', time() + (int) $windowSeconds) : null,
             ':status'    => self::DONE,
+            // WHIT-2092: for the hourly job, which has no list of operations.
+            ':covered_fields' => self::encode($this->secretFields !== null ? ($this->secretFields)($tool) : []),
         ]);
 
         return (int) $this->db->lastInsertId();
@@ -82,7 +87,7 @@ final class AgentActionRepository
         $stmt->execute([':id' => $id, ':tenant_id' => $tenantId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
-        return is_array($row) ? self::normalize($row) : null;
+        return is_array($row) ? $this->normalize($row) : null;
     }
 
     /**
@@ -127,7 +132,7 @@ final class AgentActionRepository
         /** @var list<array<string, mixed>> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        return array_map(self::normalize(...), $rows);
+        return array_map($this->normalize(...), $rows);
     }
 
     /**
@@ -148,7 +153,7 @@ final class AgentActionRepository
 
         $out = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
-            $action = self::normalize($row);
+            $action = $this->normalize($row);
             $out[(int) $action['proposal_id']] = $action;
         }
         return $out;
@@ -164,7 +169,7 @@ final class AgentActionRepository
         $stmt = $this->db->prepare(
             'UPDATE agent_actions
                 SET status = :undone, undone_by_profile_id = :profile, undone_at = :now, undo_result = :result
-              WHERE id = :id AND tenant_id = :tenant_id AND status = :done AND undoable_until > :now2'
+              WHERE id = :id AND tenant_id = :tenant_id AND status = :done AND undoable_until > :now2 AND emptied_at IS NULL'
         );
         $stmt->execute([
             ':undone' => self::UNDONE, ':profile' => $profileId, ':now' => $now, ':result' => self::encode($result),
@@ -177,7 +182,7 @@ final class AgentActionRepository
      * @param array<string, mixed> $row
      * @return array<string, mixed>
      */
-    private static function normalize(array $row): array
+    private function normalize(array $row): array
     {
         $json = static function (mixed $value, mixed $default): mixed {
             if (!is_string($value) || $value === '') {
@@ -194,6 +199,9 @@ final class AgentActionRepository
             'proposal_id'             => $row['proposal_id'] === null ? null : (int) $row['proposal_id'],
             'tool'                    => (string) $row['tool'],
             'arguments'               => (array) $json($row['arguments'], []),
+            // WHIT-2092: its secret fields were emptied, so it can't be undone.
+            'emptied'                 => isset($row['emptied_at']),
+            'secret_fields'           => $this->secretFields !== null ? ($this->secretFields)((string) $row['tool']) : [],
             'summary'                 => (string) $row['summary'],
             'permissions'             => array_values(array_filter((array) $json($row['permissions'], []), 'is_string')),
             'inverse'                 => $json($row['inverse'], null),

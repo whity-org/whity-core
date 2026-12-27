@@ -63,8 +63,8 @@ docker compose exec -T frankenphp tar -xzf /tmp/storage.tgz -C /app
 docker compose exec -T frankenphp rm /tmp/storage.tgz
 ```
 
-Then sign in and open a document with an attachment. If a workspace had been deleted since the
-backup, delete it again as described [below](#restore--scriptsrestore-dbsh---check-backup-file).
+Then sign in and open a document with an attachment. If a workspace had been deleted, or somebody's
+access ended, since the backup, do that again as described [below](#restore--scriptsrestore-dbsh---check-backup-file).
 
 ## Backup — `scripts/backup-db.sh`
 
@@ -153,6 +153,13 @@ DB_NAME=whity_restore BACKUP_ENCRYPTION_KEY=… bash scripts/restore-db.sh whity
 DB_NAME=whity_restore php public/index.php migrate run     # must be a no-op
 DB_NAME=whity_restore php public/index.php migrate status  # must be clean
 ```
+
+**Then take away again the access that had been taken away.** People removed or
+switched off, roles made smaller, API keys, connected AI apps and devices ended
+since the backup was made are back as they were on that day, and so are old
+passwords. Before the site opens to people, go through the activity log since the
+backup, if it still exists, and repeat each of these. If you can't tell, change
+`JWT_SECRET`, which signs everybody out, and make new API keys.
 
 **Then delete again what had been deleted.** A backup from before a workspace was
 deleted has that workspace in it, so restoring it brings the workspace back.

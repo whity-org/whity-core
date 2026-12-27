@@ -253,6 +253,14 @@ final class RoutingPresenter
      */
     public static function refused(RoutingRejectedException $e): Response
     {
+        if ($e->decidedBy !== null) {
+            // For a client to say in the reader's language.
+            return Response::json(['error' => $e->clientMessage, 'code' => 'already_decided', 'decided_by' => $e->decidedBy], 422);
+        }
+        if ($e->nobodyAt !== null) {
+            return Response::json(['error' => $e->clientMessage, 'code' => 'nobody_at_step', 'step' => $e->nobodyAt], 422);
+        }
+
         return $e->changedAt === null
             ? Response::error($e->clientMessage, 422)
             : Response::json(['error' => $e->clientMessage, 'changed_at' => $e->changedAt], 409);
@@ -324,6 +332,12 @@ final class RoutingPresenter
             'occurred_at' => (string) $event['occurred_at'],
             // Merge map A2: whom the actor decided for while they were away.
             'on_behalf_of_profile_id' => $event['on_behalf_of_profile_id'] ?? null,
+            // WHIT-2118: who a `handed_on` entry gave the step to.
+            'asked_profile_ids' => $event['asked'] ?? [],
+            // WHIT-2133: whose it was, when an administrator moved it from somebody who could answer.
+            'moved_from_profile_ids' => $event['moved_from'] ?? [],
+            // WHIT-2133: whoever did this had moved the step to themselves.
+            'took_over' => $event['took_over'] ?? false,
         ];
     }
 

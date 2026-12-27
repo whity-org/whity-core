@@ -86,7 +86,7 @@ final class PluginRouteLimits
                 }
                 $route = $router->match($request);
                 $who = AuditContext::getActorUserId();
-                $caller = $who !== null ? 'p' . $who : 'ip' . (ClientIp::fromRequest($request) ?? 'unknown');
+                $caller = $who !== null ? 'p' . $who : 'ip' . (ClientIp::limitKey($request) ?? 'unknown');
 
                 return hash('sha256', strtoupper($request->getMethod()) . ' ' . ($route['path'] ?? '')) . ':' . $caller;
             },

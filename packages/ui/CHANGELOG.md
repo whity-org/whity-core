@@ -1,5 +1,17 @@
 # @whity/ui
 
+## 1.2.0
+
+### Minor Changes
+
+- 59c0a4c: `OrderMenu` (`@whity/ui/order-menu`) is a small menu that says the order a list is in and changes it. The Forms screens' Responses tab has it: newest first or oldest first, remembered for the person.
+
+### Patch Changes
+
+- ec1ab52: A skin with numbers in circles centres their labels on a phone also when a note follows. A person’s avatar has a thin edge in the dark.
+- 34e455d: A required name in two languages marks its title only: one language is enough, so the boxes themselves carry no star.
+- 0bd6ca1: Stepper: a step passed without everything it needs keeps its number instead of a tick (`unfinished`).
+
 ## 1.1.0
 
 ### Minor Changes

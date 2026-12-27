@@ -34,7 +34,7 @@ import {
   type SharedEvent,
 } from '@/lib/calendar/shared';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import { BilingualInput, type BilingualValue } from '@whity/ui/bilingual-input';
+import { BilingualInput, type BilingualValue } from '@/components/bilingual-input';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Icon } from '@whity/ui/icon';

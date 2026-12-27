@@ -652,14 +652,7 @@ final class BlockValidator
                 break;
 
             case 'apiPath':
-                if (
-                    !\is_string($value)
-                    || !str_starts_with($value, '/api/')
-                    || str_contains($value, '//')
-                    || str_contains($value, '..')
-                    || str_contains($value, '\\')
-                    || preg_match('/[\s\x00-\x1f\x7f]/', $value) === 1
-                ) {
+                if (!self::isApiPath($value)) {
                     $errors[] = "{$path}: '{$type}.{$prop}' must be a relative API path starting with '/api/' "
                         . '(no scheme, host, "..", backslash, or whitespace), got ' . self::describeScalar($value);
                 }
@@ -892,14 +885,7 @@ final class BlockValidator
         string $path,
         array &$errors,
     ): void {
-        if (
-            !\is_string($value)
-            || !str_starts_with($value, '/api/')
-            || str_contains($value, '//')
-            || str_contains($value, '..')
-            || str_contains($value, '\\')
-            || preg_match('/[\s\x00-\x1f\x7f]/', $value) === 1
-        ) {
+        if (!self::isApiPath($value)) {
             $errors[] = "{$path}: '{$type}.{$prop}' must be a relative API path starting with '/api/' "
                 . '(no scheme, host, "..", backslash, or whitespace), got ' . self::describeScalar($value);
 
@@ -1295,17 +1281,28 @@ final class BlockValidator
                 . self::describeScalar($method);
         }
 
-        if (
-            !\is_string($endpoint)
-            || !str_starts_with($endpoint, '/api/')
-            || str_contains($endpoint, '//')
-            || str_contains($endpoint, '..')
-            || str_contains($endpoint, '\\')
-            || preg_match('/[\s\x00-\x1f\x7f]/', $endpoint) === 1
-        ) {
+        if (!self::isApiPath($endpoint)) {
             $errors[] = "{$path}.endpoint: '{$type}.{$prop}.endpoint' must be a relative API path starting with '/api/' "
                 . '(no scheme, host, "..", backslash, or whitespace), got ' . self::describeScalar($endpoint);
         }
+    }
+
+    /**
+     * The one rule for every path a block may call: relative, under `/api/`, and
+     * naming the same route to this check as to a browser. A URL parser reads an
+     * escaped dot as a dot, so the escaped forms of `.`, `/` and `\` are refused
+     * with the plain ones.
+     *
+     * @phpstan-assert-if-true string $value
+     */
+    private static function isApiPath(mixed $value): bool
+    {
+        return \is_string($value)
+            && str_starts_with($value, '/api/')
+            && !str_contains($value, '//')
+            && !str_contains($value, '\\')
+            && preg_match('#(^|/)\.{1,2}(/|\?|\#|$)|\.\.|%(2e|2f|5c)#i', $value) !== 1
+            && preg_match('/[\s\x00-\x1f\x7f]/', $value) !== 1;
     }
 
     /**
@@ -1580,14 +1577,7 @@ final class BlockValidator
 
             // endpoint + method (+ optional confirm)
             $endpoint = $item['endpoint'];
-            if (
-                !\is_string($endpoint)
-                || !str_starts_with($endpoint, '/api/')
-                || str_contains($endpoint, '//')
-                || str_contains($endpoint, '..')
-                || str_contains($endpoint, '\\')
-                || preg_match('/[\s\x00-\x1f\x7f]/', $endpoint) === 1
-            ) {
+            if (!self::isApiPath($endpoint)) {
                 $errors[] = "{$at}.endpoint: '{$type}.{$prop}' endpoint must be a relative API path starting with '/api/' "
                     . '(no scheme, host, "..", backslash, or whitespace), got ' . self::describeScalar($endpoint);
             }
@@ -1724,14 +1714,7 @@ final class BlockValidator
             }
 
             $endpoint = $item['endpoint'] ?? null;
-            if (
-                !\is_string($endpoint)
-                || !str_starts_with($endpoint, '/api/')
-                || str_contains($endpoint, '//')
-                || str_contains($endpoint, '..')
-                || str_contains($endpoint, '\\')
-                || preg_match('/[\s\x00-\x1f\x7f]/', $endpoint) === 1
-            ) {
+            if (!self::isApiPath($endpoint)) {
                 $errors[] = "{$at}.endpoint: '{$type}.{$prop}' endpoint must be a relative API path starting with '/api/' "
                     . '(no scheme, host, "..", backslash, or whitespace), got ' . self::describeScalar($endpoint);
             }

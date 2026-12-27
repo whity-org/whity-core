@@ -44,6 +44,10 @@ export interface ImportSummary {
   rows?: ImportSummaryRow[];
   fixes?: { row: number; column: string; from: string; to: string }[];
   tags?: string[];
+  /** After an undo: what stayed, up to 200 by name. Left out when everything went back. */
+  kept?: { changed: number; archived: number; rows: { name: string; result: 'changed' | 'archived' | string; reason: string }[] };
+  /** Archived contacts the rows are about: `by_undo` ones come back unless `bring_back` is false, `by_hand` ones stay archived. */
+  archived?: { by_undo: number; by_hand: number; rows: { row: number; name: string; contact_id: number; result: 'by_undo' | 'by_hand' | string }[] };
 }
 
 /** One import, as every kind's endpoints answer it. */

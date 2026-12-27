@@ -140,6 +140,7 @@ final class RoleBelowActorRuleResolver implements RoutingRuleResolverInterface, 
               WHERE tenant_id = :tenant_id
                 AND role_id = :role_id
                 AND status = 'active'
+                AND EXISTS (SELECT 1 FROM profiles p WHERE p.id = memberships.profile_id AND p.status <> 'inactive')
                 AND ou_id IN (" . implode(', ', $placeholders) . ')'
         );
         $stmt->execute($params);

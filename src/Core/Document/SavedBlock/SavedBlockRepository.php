@@ -44,8 +44,10 @@ final class SavedBlockRepository
      *              per_document_parts?: list<array<string, mixed>>, per_document_keys?: list<string>} $rec
      *        `per_document_parts` (E.23a) default to the parts found in the blocks;
      *        `per_document_keys` is ignored (kept for one release, it's the parts' keys).
+     * @param (callable(int, list<array<string, mixed>>): list<array<string, mixed>>)|null $ownFiles Given the new
+     *        id and the blocks, returns them naming the block's own files ({@see \Whity\Core\Document\DocumentContentFiles}).
      */
-    public function create(int $tenantId, array $rec): int
+    public function create(int $tenantId, array $rec, ?callable $ownFiles = null): int
     {
         $parts = $rec['per_document_parts'] ?? PerDocumentParts::fromBlocks($rec['blocks']);
         $own = $this->begin();
@@ -67,7 +69,12 @@ final class SavedBlockRepository
                 ':parts'       => self::encode($parts),
             ]);
             $id = (int) $this->db->lastInsertId();
-            $this->insertVersion($tenantId, $id, 1, $rec['blocks']);
+            $blocks = $ownFiles !== null ? $ownFiles($id, $rec['blocks']) : $rec['blocks'];
+            if ($blocks !== $rec['blocks']) {
+                $this->db->prepare('UPDATE saved_blocks SET blocks = :blocks WHERE id = :id AND tenant_id = :tenant_id')
+                    ->execute([':blocks' => self::encode($blocks), ':id' => $id, ':tenant_id' => $tenantId]);
+            }
+            $this->insertVersion($tenantId, $id, 1, $blocks);
             $this->commit($own);
         } catch (\Throwable $e) {
             $this->rollBack($own);

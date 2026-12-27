@@ -5,10 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use PDO;
-use Whity\Core\Document\Issuing\DocumentIssuing;
-use Whity\Core\Document\Render\DocumentRenderRejectedException;
 use Whity\Core\Document\Render\FlowDocumentRenderer;
-use Whity\Core\Document\Render\RenderServiceUnavailableException;
 use Whity\Core\Document\Theme\DocumentThemeTokens;
 use Whity\Core\Entitlement\MeterService;
 use Whity\Core\Form\Print\FormPrintoutService;
@@ -69,7 +66,7 @@ final class FormPrintoutsApiHandler
         if ($tenantId === null) {
             return Response::error('Tenant context is required', 403);
         }
-        if ($this->isOnlyReviewer !== null && ($this->isOnlyReviewer)($request, $tenantId, (int) ($params['id'] ?? 0))) {
+        if ($this->onlyReviews($request, $tenantId, (int) ($params['id'] ?? 0))) {
             return Response::error('Submission not found', 404);
         }
         $lang = self::query($request)['lang'] ?? null;
@@ -109,9 +106,12 @@ final class FormPrintoutsApiHandler
                 ['required' => 'forms:read']
             );
         }
-        $submissionId = is_int($body['submissionId'] ?? null) ? $body['submissionId'] : $this->latestSubmission($tenantId, is_string($body['formKey'] ?? null) ? $body['formKey'] : null);
+        $submissionId = is_int($body['submissionId'] ?? null) ? $body['submissionId'] : $this->latestSubmission($request, $tenantId, is_string($body['formKey'] ?? null) ? $body['formKey'] : null);
         if ($submissionId === null) {
             return Response::error('There is no form response to preview yet. Send one form first.', 404);
+        }
+        if ($this->onlyReviews($request, $tenantId, $submissionId)) {
+            return Response::error('Submission not found', 404);
         }
         $lang = $body['lang'] ?? null;
         $payload = $this->printouts->payload($tenantId, $submissionId, [
@@ -128,54 +128,40 @@ final class FormPrintoutsApiHandler
     /** @param array<string, mixed> $payload */
     private function pdf(int $tenantId, array $payload): Response
     {
-        if ($this->renderer === null || !$this->renderer->isEnabled($tenantId)) {
-            return Response::error('PDFs are turned off on this workspace', 503);
-        }
-        $metered = false;
-        if ($this->meters !== null) {
-            if (!$this->meters->consume($tenantId, DocumentIssuing::RENDER_METERS)->allowed) {
-                return Response::error('The document render limit has been reached', 429);
-            }
-            $metered = true;
-        }
-        try {
-            $pdf = $this->renderer->render($tenantId, $payload)->bytes;
-        } catch (DocumentRenderRejectedException $e) {
-            $this->refund($tenantId, $metered);
-
-            return Response::error($e->clientMessage, 422);
-        } catch (RenderServiceUnavailableException $e) {
-            $this->refund($tenantId, $metered);
-            error_log('[FormPrintoutsApiHandler] render failed: ' . $e->getMessage());
-
-            return Response::error($this->renderer->failureReason($tenantId), 503);
-        }
-
-        return new Response(200, $pdf, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="printout.pdf"',
-            'Cache-Control' => 'no-store',
-        ]);
+        return (new PdfResponse($this->renderer, $this->meters))->of($tenantId, $payload, 'printout.pdf');
     }
 
-    private function latestSubmission(int $tenantId, ?string $formKey = null): ?int
+    /** WHIT-1712: asked only for an opinion on it, so what the office recorded is not for them. */
+    private function onlyReviews(Request $request, int $tenantId, int $submissionId): bool
+    {
+        return $this->isOnlyReviewer !== null && ($this->isOnlyReviewer)($request, $tenantId, $submissionId);
+    }
+
+    /** How many responses the preview looks through for one the caller may see. */
+    private const LOOKED_AT = 200;
+
+    /** The newest response the caller may see printed. */
+    private function latestSubmission(Request $request, int $tenantId, ?string $formKey = null): ?int
     {
         $stmt = $this->db->prepare(
-            'SELECT id FROM form_submissions WHERE tenant_id = :tenant_id AND withdrawn_at IS NULL'
+            'SELECT id FROM form_submissions WHERE tenant_id = :tenant_id AND withdrawn_at IS NULL AND id < CAST(:before AS BIGINT)'
             . ($formKey === null ? '' : ' AND form_id = (SELECT id FROM forms WHERE tenant_id = :form_tenant AND form_key = :form_key)')
             . ' ORDER BY id DESC LIMIT 1'
         );
-        $stmt->execute([':tenant_id' => $tenantId] + ($formKey === null ? [] : [':form_tenant' => $tenantId, ':form_key' => $formKey]));
-        $id = $stmt->fetchColumn();
-
-        return $id === false ? null : (int) $id;
-    }
-
-    private function refund(int $tenantId, bool $metered): void
-    {
-        if ($metered && $this->meters !== null) {
-            $this->meters->refund($tenantId, DocumentIssuing::RENDER_METERS);
+        $before = PHP_INT_MAX;
+        for ($i = 0; $i < self::LOOKED_AT; $i++) {
+            $stmt->execute([':tenant_id' => $tenantId, ':before' => $before] + ($formKey === null ? [] : [':form_tenant' => $tenantId, ':form_key' => $formKey]));
+            $id = $stmt->fetchColumn();
+            if ($id === false) {
+                return null;
+            }
+            $before = (int) $id;
+            if (!$this->onlyReviews($request, $tenantId, $before)) {
+                return $before;
+            }
         }
+
+        return null;
     }
 
     /** @return array<string, string> */

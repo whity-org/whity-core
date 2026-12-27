@@ -52,10 +52,16 @@ final class ChatGuestPush
         if (!is_array($chat) || $chat['closed_at'] !== null) {
             return 0;
         }
-        $stmt = $this->db->prepare('SELECT profile_id FROM chat_participants
+        $stmt = $this->db->prepare('SELECT profile_id, from_tenant_id FROM chat_participants
             WHERE tenant_id = :tid AND conversation_id = :cid AND left_at IS NULL ORDER BY id');
         $stmt->execute([':tid' => $tenantId, ':cid' => $chatId]);
-        $guests = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        $from = new ChatGuests($this->db, new ChatRepository($this->db));
+        $guests = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $g) {
+            if ($g['from_tenant_id'] === null || $from->standsFor((int) $g['profile_id'], (int) $g['from_tenant_id'])) {
+                $guests[] = (int) $g['profile_id'];
+            }
+        }
         if ($guests === []) {
             return 0;
         }

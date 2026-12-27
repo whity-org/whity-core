@@ -42,6 +42,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import {
   INVENTORY_READ,
+  PURCHASES_READ,
   STOCK_ADJUST,
   inventoryApi,
   nameIn,
@@ -76,6 +77,8 @@ export default function WasteAndAdjustmentsPage() {
   const toast = useToast();
   const { has, loading: accessLoading } = useCapabilities();
   const canAdjust = has(STOCK_ADJUST);
+  // What stock is worth comes with the purchases; without them those figures are left out.
+  const seesWorth = has(PURCHASES_READ);
   const { reasons, reasonName } = useReasons();
   const workspaceCurrency = useWorkspaceCurrency();
   const [recording, setRecording] = useState(false);
@@ -203,7 +206,7 @@ export default function WasteAndAdjustmentsPage() {
             <div>
               <KpiStrip
               items={[
-                { label: t('inventory.waste.kpiWeek', 'This week, at cost'), value: money(numbers.wasteMinor) },
+                ...(seesWorth ? [{ label: t('inventory.waste.kpiWeek', 'This week, at cost'), value: money(numbers.wasteMinor) }] : []),
                 {
                   label: t('inventory.waste.kpiWaiting', 'Waiting for approval'),
                   value: String(numbers.waiting.length),
@@ -214,15 +217,19 @@ export default function WasteAndAdjustmentsPage() {
                           .join(', ')
                       : undefined,
                 },
-                {
-                  label: t('inventory.waste.kpiMost', 'Most wasted'),
-                  value: numbers.most?.[0] ?? '–',
-                  note: numbers.most ? placeName(numbers.most[1].place) : undefined,
-                },
-                {
-                  label: t('inventory.waste.kpiFound', 'Found in counts'),
-                  value: numbers.found > 0 ? `+${money(numbers.found)}` : money(0),
-                },
+                ...(seesWorth
+                  ? [
+                      {
+                        label: t('inventory.waste.kpiMost', 'Most wasted'),
+                        value: numbers.most?.[0] ?? '–',
+                        note: numbers.most ? placeName(numbers.most[1].place) : undefined,
+                      },
+                      {
+                        label: t('inventory.waste.kpiFound', 'Found in counts'),
+                        value: numbers.found > 0 ? `+${money(numbers.found)}` : money(0),
+                      },
+                    ]
+                  : []),
               ]}
               />
             </div>
@@ -302,25 +309,27 @@ export default function WasteAndAdjustmentsPage() {
             </div>
 
             <div className="space-y-6">
-              <section className="space-y-2 rounded-lg border border-border p-5" data-testid="waste-chart">
-                <h2 className="font-semibold">{t('inventory.waste.chart', 'Waste this week')}</h2>
-                <p className="text-sm text-muted-foreground">{t('inventory.waste.chartHint', 'At cost, by reason')}</p>
-                {numbers.byReason.size === 0 ? (
-                  <p className="py-6 text-sm text-muted-foreground">{t('inventory.waste.chartNone', 'Nothing wasted this week.')}</p>
-                ) : (
-                  <Chart
-                    type="bar"
-                    data={[...numbers.byReason.entries()].map(([code, minor]) => ({
-                      label: reasonName(code),
-                      value: minor / 10 ** (numbers.currency ? currencyExponent(numbers.currency) : 2),
-                    }))}
-                    xKey="label"
-                    series={[{ key: 'value', label: t('inventory.waste.chartHint', 'At cost, by reason'), color: 1 }]}
-                    height={160}
-                    legend={false}
-                  />
-                )}
-              </section>
+              {seesWorth && (
+                <section className="space-y-2 rounded-lg border border-border p-5" data-testid="waste-chart">
+                  <h2 className="font-semibold">{t('inventory.waste.chart', 'Waste this week')}</h2>
+                  <p className="text-sm text-muted-foreground">{t('inventory.waste.chartHint', 'At cost, by reason')}</p>
+                  {numbers.byReason.size === 0 ? (
+                    <p className="py-6 text-sm text-muted-foreground">{t('inventory.waste.chartNone', 'Nothing wasted this week.')}</p>
+                  ) : (
+                    <Chart
+                      type="bar"
+                      data={[...numbers.byReason.entries()].map(([code, minor]) => ({
+                        label: reasonName(code),
+                        value: minor / 10 ** (numbers.currency ? currencyExponent(numbers.currency) : 2),
+                      }))}
+                      xKey="label"
+                      series={[{ key: 'value', label: t('inventory.waste.chartHint', 'At cost, by reason'), color: 1 }]}
+                      height={160}
+                      legend={false}
+                    />
+                  )}
+                </section>
+              )}
               <section className="space-y-2 rounded-lg border border-border p-5" data-testid="waste-rules">
                 <h2 className="font-semibold">{t('inventory.waste.rules', 'Rules')}</h2>
                 <dl className="divide-y divide-border text-sm">

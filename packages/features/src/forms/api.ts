@@ -12,6 +12,7 @@ import type {
   FormDraftRow,
   FormsResult,
   GuidedTestResults,
+  ResponsesOrder,
   ResponsesSummary,
   UnfinishedSummary,
   RouteMoveResult,
@@ -138,14 +139,18 @@ export function createFormsApi(transport: Transport) {
       call(transport, "GET", `/api/v1/forms/${formId}/unfinished`, undefined, fallback, (b) => data<UnfinishedSummary>(b)),
     getSummary: (formId: number, fallback: string) =>
       call(transport, "GET", `/api/v1/forms/${formId}/responses/summary`, undefined, fallback, (b) => data<ResponsesSummary>(b)),
-    listSubmissions: (formId: number | null, fallback: string) =>
-      call(
-        transport,
-        "GET",
-        `/api/v1/form-submissions?limit=200${formId === null ? "" : `&form_id=${formId}`}`,
-        undefined,
-        fallback,
-        (b) => data<SubmissionRow[]>(b)
+    /** WHIT-2151: in the order the reader chose, or with `order` in that one. */
+    listResponses: (formId: number, order: ResponsesOrder | null, fallback: string) =>
+      call(transport, "GET", `/api/v1/form-submissions?limit=200&form_id=${formId}&order=${order ?? "chosen"}`, undefined, fallback, (b) => ({
+        rows: data<SubmissionRow[]>(b),
+        order: (b as { order?: unknown }).order === "oldest" ? ("oldest" as const) : ("newest" as const),
+      })),
+    rememberResponsesOrder: (order: ResponsesOrder, fallback: string) =>
+      call(transport, "PUT", "/api/v1/me/display-preferences", { responsesOrder: order }, fallback, () => null),
+    /** WHIT-1970. An older server does not know `late` and sends them all, none marked. */
+    listLateSubmissions: (formId: number, order: ResponsesOrder | null, fallback: string) =>
+      call(transport, "GET", `/api/v1/form-submissions?limit=200&form_id=${formId}&late=1&order=${order ?? "chosen"}`, undefined, fallback, (b) =>
+        data<SubmissionRow[]>(b).filter((row) => row.late === true)
       ),
     listMySubmissions: (fallback: string) =>
       call(transport, "GET", "/api/v1/me/form-submissions?limit=200", undefined, fallback, (b) => data<SubmissionRow[]>(b)),

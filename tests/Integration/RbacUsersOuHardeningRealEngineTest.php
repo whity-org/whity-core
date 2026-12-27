@@ -193,6 +193,12 @@ final class RbacUsersOuHardeningRealEngineTest extends TestCase
         // ...but RoleGrantGuard wired with $baseRoleChecker MUST refuse granting it permanently (#2661).
         $missing = $this->grantGuard->notHeld($mgrId, $this->tenantId, [CorePermissions::SETTINGS_WRITE]);
         self::assertSame([CorePermissions::SETTINGS_WRITE], $missing);
+
+        // ...and so does a guard built from the checker the routes use, which is
+        // how invitations, bulk role changes and resource grants build theirs.
+        $fromRoutes = new RoleGrantGuard($this->roleChecker);
+        self::assertSame([CorePermissions::SETTINGS_WRITE], $fromRoutes->notHeld($mgrId, $this->tenantId, [CorePermissions::SETTINGS_WRITE]));
+        self::assertTrue($this->roleChecker->hasPermissionForProfile($mgrId, CorePermissions::SETTINGS_WRITE, $this->tenantId), 'the person keeps using it');
     }
 
     public function testOuRemoveRoleRefusesOutrankedAndReparentingClearsCache(): void

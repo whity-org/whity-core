@@ -10,12 +10,28 @@
  * (private windows, blocked site data); then the link still creates the
  * workspace, and the plugin waits on Settings › Plugins.
  *
+ * It is only ever for the workspace that sign-up creates. Opening the link
+ * changes nothing in a workspace somebody already has: the page that creates
+ * one says so ({@link continueSignupPlugin} with `created`), and a later
+ * sign-in counts only when it is into the workspace the sign-up made
+ * ({@link signupPluginIsFor}).
+ *
  * Nothing here can grant access the workspace may not have: the trial and
  * enable routes apply every rule the Plugins page applies.
  */
 import { api } from '@/lib/api/client';
 
 const STORAGE_KEY = 'whity.signupPlugin';
+
+/** As long as a confirmation could reasonably take; then it is forgotten. */
+export const SIGNUP_PLUGIN_DAYS = 7;
+
+interface Pending {
+  slug: string;
+  at: number;
+  /** The workspace the sign-up created, once it exists. */
+  workspace: number | null;
+}
 
 /** The query parameter a plugin sign-up link carries. */
 export const SIGNUP_PLUGIN_PARAM = 'plugin';
@@ -30,22 +46,39 @@ export function signupPluginFrom(search: string): string | null {
   return SLUG.test(value) ? value : null;
 }
 
-export function rememberSignupPlugin(slug: string): void {
+function store(pending: Pending): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, slug);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(pending));
   } catch {
     // Storage blocked: the plugin waits on Settings › Plugins instead.
   }
 }
 
-export function pendingSignupPlugin(): string | null {
-  try {
-    const value = window.localStorage.getItem(STORAGE_KEY);
+/** On arrival from the link: kept for the workspace this visit may create. */
+export function rememberSignupPlugin(slug: string, now: number = Date.now()): void {
+  store({ slug, at: now, workspace: null });
+}
 
-    return value !== null && SLUG.test(value) ? value : null;
+/** The sign-up created this workspace: its first sign-in may come later, from the login page. */
+export function signupPluginIsFor(workspace: number, now: number = Date.now()): void {
+  const pending = pendingSignupPlugin(now);
+  if (pending !== null) store({ ...pending, workspace });
+}
+
+export function pendingSignupPlugin(now: number = Date.now()): Pending | null {
+  try {
+    const value = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<Pending> | null;
+    if (value === null) return null;
+    const age = typeof value.at === 'number' ? now - value.at : -1;
+    if (typeof value.slug === 'string' && SLUG.test(value.slug) && age >= 0 && age <= SIGNUP_PLUGIN_DAYS * 86_400_000) {
+      return { slug: value.slug, at: now - age, workspace: typeof value.workspace === 'number' ? value.workspace : null };
+    }
   } catch {
-    return null;
+    // Not something this page wrote, or storage is blocked.
   }
+  forgetSignupPlugin();
+
+  return null;
 }
 
 function forgetSignupPlugin(): void {
@@ -56,17 +89,37 @@ function forgetSignupPlugin(): void {
   }
 }
 
+/** The workspace this session is in, or null. */
+async function currentWorkspace(): Promise<number | null> {
+  try {
+    const { data } = await api.GET('/api/v1/me');
+    const id = (data as { user?: { tenant_id?: unknown } | null } | undefined)?.user?.tenant_id;
+
+    return typeof id === 'number' ? id : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Right after the owner's first sign-in: start the remembered plugin's trial
  * (or turn it on) and say where to go next, its setup or the Plugins page.
- * Null when there was no plugin link, so the caller goes where it always did.
- * Forgotten whatever happens, so a later sign-in never tries again.
+ * Null when there was no plugin link, or it isn't for this workspace, so the
+ * caller goes where it always did. Forgotten once it was tried, so a later
+ * sign-in never tries again.
+ *
+ * `created`: the caller has just created the workspace this session is in.
+ * Otherwise the session must be in the workspace the sign-up created.
  */
-export async function continueSignupPlugin(): Promise<string | null> {
-  const slug = pendingSignupPlugin();
-  if (slug === null) {
+export async function continueSignupPlugin({ created = false }: { created?: boolean } = {}): Promise<string | null> {
+  const pending = pendingSignupPlugin();
+  if (pending === null) {
     return null;
   }
+  if (!created && (pending.workspace === null || pending.workspace !== (await currentWorkspace()))) {
+    return null;
+  }
+  const { slug } = pending;
   forgetSignupPlugin();
 
   try {

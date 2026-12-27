@@ -51,6 +51,32 @@ final class SubmissionNames
     }
 
     /**
+     * When each was first sent (WHIT-2151). Sending one again after changes
+     * doesn't move it.
+     *
+     * @param list<int> $submissionIds
+     * @return array<int, string> by submission
+     */
+    public function sentAt(int $tenantId, array $submissionIds): array
+    {
+        $ids = array_values(array_unique(array_filter($submissionIds, static fn (int $id): bool => $id > 0)));
+        if ($ids === []) {
+            return [];
+        }
+        $stmt = $this->db->prepare(
+            'SELECT id, submitted_at FROM form_submissions
+              WHERE tenant_id = ? AND id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')'
+        );
+        $stmt->execute([$tenantId, ...$ids]);
+        $sent = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $sent[(int) $row['id']] = (string) $row['submitted_at'];
+        }
+
+        return $sent;
+    }
+
+    /**
      * A route's title in Arabic when it is only the form's name, else the title
      * itself: a title somebody chose stays as they wrote it.
      *

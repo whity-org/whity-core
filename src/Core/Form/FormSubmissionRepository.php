@@ -179,6 +179,7 @@ final class FormSubmissionRepository
                             WHERE wd.id = s.document_id AND wd.tenant_id = s.tenant_id
                               AND wd.withdrawn_at IS NOT NULL
                          ) THEN 'withdrawn'
+                         WHEN s.route_waits_since IS NOT NULL THEN 'waiting to start'
                          WHEN NOT EXISTS (
                            SELECT 1 FROM document_routes dr
                             WHERE dr.tenant_id = s.tenant_id
@@ -280,7 +281,7 @@ final class FormSubmissionRepository
     }
 
     /**
-     * A page of the tenant's submissions, newest first, optionally narrowed to
+     * A page of the tenant's submissions, newest first unless asked otherwise, optionally narrowed to
      * one form and/or one submitter.
      *
      * The join to `forms` is what lets a list render "which form was this?"
@@ -288,6 +289,7 @@ final class FormSubmissionRepository
      * sides — a form row is only ever joined to a submission of the same tenant,
      * which is a statement the query makes rather than one it assumes.
      *
+     * @param list<int>|null $onlyIds Only these; null for all.
      * @return list<array<string, mixed>>
      */
     public function listForTenant(
@@ -296,7 +298,12 @@ final class FormSubmissionRepository
         ?int $submittedByProfileId = null,
         int $limit = 50,
         int $offset = 0,
+        ?array $onlyIds = null,
+        bool $oldestFirst = false,
     ): array {
+        if ($onlyIds === []) {
+            return [];
+        }
         $sql = 'SELECT ' . self::COLUMNS . ', f.form_key, f.name AS form_name' . self::ROUTE_STATE . '
                   FROM form_submissions s
                   JOIN forms f ON f.id = s.form_id AND f.tenant_id = s.tenant_id
@@ -313,11 +320,17 @@ final class FormSubmissionRepository
             $params[':submitted_by'] = $submittedByProfileId;
         }
 
+        if ($onlyIds !== null) {
+            $sql .= ' AND s.id IN (' . implode(', ', array_map(intval(...), $onlyIds)) . ')';
+        }
+
         // `s.id DESC` beside the timestamp so two submissions in the same clock
         // tick cannot tie — a tie makes the boundary between two pages
         // non-deterministic, which shows up as a row appearing twice or not at
         // all while somebody pages through.
-        $sql .= ' ORDER BY s.submitted_at DESC, s.id DESC LIMIT :limit OFFSET :offset';
+        $sql .= $oldestFirst
+            ? ' ORDER BY s.submitted_at ASC, s.id ASC LIMIT :limit OFFSET :offset'
+            : ' ORDER BY s.submitted_at DESC, s.id DESC LIMIT :limit OFFSET :offset';
 
         $stmt = $this->db->prepare($sql);
         foreach ($params as $name => $value) {
@@ -380,8 +393,16 @@ final class FormSubmissionRepository
         $params = [':tenant_id' => $tenantId, ':id' => $id];
 
         if ($submittedByProfileId !== null) {
-            $sql .= ' AND s.submitted_by_profile_id = :submitted_by';
+            // WHIT-2132: or whoever an administrator gave it to, while it is theirs to change or once they did.
+            $sql .= " AND (s.submitted_by_profile_id = :submitted_by
+                      OR EXISTS (SELECT 1 FROM document_route_recipients rc
+                                   JOIN document_routes dr ON dr.id = rc.route_id AND dr.tenant_id = rc.tenant_id
+                                   LEFT JOIN document_route_events ev ON ev.id = rc.closed_by_event_id AND ev.tenant_id = rc.tenant_id
+                                  WHERE rc.tenant_id = s.tenant_id AND rc.role = 'author' AND rc.profile_id = :given_to
+                                    AND (rc.closed_by_event_id IS NULL OR ev.actor_profile_id = rc.profile_id)
+                                    AND dr.subject_type = 'form_submission' AND dr.subject_id = s.id))";
             $params[':submitted_by'] = $submittedByProfileId;
+            $params[':given_to'] = $submittedByProfileId;
         }
         $sql .= ' LIMIT 1';
 
@@ -458,6 +479,25 @@ final class FormSubmissionRepository
     }
 
     /**
+     * End one for the workspace, because nobody is left to change it (WHIT-2132). The
+     * caller checks that, and holds the transaction. Changes nobody sent go with it.
+     */
+    public function markEnded(int $tenantId, int $id, int $endedBy): bool
+    {
+        $stmt = $this->db->prepare(
+            'UPDATE form_submissions SET withdrawn_at = NOW(), withdrawn_by_profile_id = :ended_by
+              WHERE tenant_id = :tenant_id AND id = :id AND withdrawn_at IS NULL'
+        );
+        $stmt->execute([':ended_by' => $endedBy, ':tenant_id' => $tenantId, ':id' => $id]);
+        if ($stmt->rowCount() !== 1) {
+            return false;
+        }
+        (new SubmissionChanges($this->db))->delete($tenantId, $id);
+
+        return true;
+    }
+
+    /**
      * How many submissions a form has received.
      *
      * Asked by the builder so an author about to change a published form can see
@@ -506,13 +546,20 @@ final class FormSubmissionRepository
     }
 
     /**
+     * Answers that can't be written are refused, never kept as an empty response.
+     *
      * @param array<string, mixed> $values
+     *
+     * @throws FormRejectedException
      */
     private static function encode(array $values): string
     {
         $json = json_encode($values, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            throw new FormRejectedException('One of the answers has text that can’t be read. Type it again and send.');
+        }
 
-        return $json === false ? '{}' : $json;
+        return $json;
     }
 
     /**
@@ -583,5 +630,12 @@ final class FormSubmissionRepository
         }
 
         return $normalized;
+    }
+
+    /** Nobody could do the first step of its route when it was sent (WHIT-1373). */
+    public function waitsForRoute(int $tenantId, int $id): void
+    {
+        $this->db->prepare('UPDATE form_submissions SET route_waits_since = NOW() WHERE tenant_id = :tenant_id AND id = :id')
+            ->execute([':tenant_id' => $tenantId, ':id' => $id]);
     }
 }

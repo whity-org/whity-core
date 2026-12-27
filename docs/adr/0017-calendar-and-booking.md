@@ -250,7 +250,9 @@ re-queues itself at the 30-day limit.
   `/api/public/calendar/feeds/{token}.ics`, listing their bookings and events
   from 30 days back to the booking window ahead. Token 256-bit, hash stored,
   looked up globally (a reasoned `@tenant-guard-ignore`, as the public form
-  slug), and replaceable from the calendar screen. Customer names appear in
+  slug), and replaceable. Only the person makes the URL of their own feed,
+  because it holds what colleagues read as "Busy"; someone who manages the
+  calendar can turn it off. Customer names appear in
   the feed; the screen says so when the feed is turned on.
 
 ### 7. Tenant isolation

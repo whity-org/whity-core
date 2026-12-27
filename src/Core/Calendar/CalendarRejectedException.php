@@ -36,6 +36,12 @@ final class CalendarRejectedException extends \RuntimeException
         return new self($message, 422, ['field' => $field]);
     }
 
+    /** The booking no longer starts at the time that was shown. */
+    public static function timeChanged(): self
+    {
+        return new self('The time changed. Look at it again.', 409, ['code' => 'time_changed']);
+    }
+
     /** @param array<string, mixed> $extra */
     public static function taken(array $extra = []): self
     {

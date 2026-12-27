@@ -121,6 +121,8 @@ final class DocumentRoutingApiHandler
         private readonly RouteTemplateRepository $templates,
         private readonly ServerLabels $labels,
         private readonly ?DocumentPeople $people = null,
+        // Who may choose which final document template. Without it only the document's own.
+        private readonly ?DocumentSourcesApiHandler $sources = null,
     ) {
     }
 
@@ -191,6 +193,11 @@ final class DocumentRoutingApiHandler
         foreach ($steps as $step) {
             if (!is_array($step)) {
                 return Response::error('Each entry in \'steps\' must be an object', 422);
+            }
+            $final = $step['final_template_id'] ?? null;
+            if (is_int($final) && $final !== ($document['document_source_id'] ?? null)
+                && $this->sources?->mayChooseTemplate($final, $tenantId, $callerId) !== true) {
+                return Response::error('Step ' . (count($declared) + 1) . ": 'final_template_id' must be a document template you can open.", 422);
             }
             $declared[] = $step;
         }

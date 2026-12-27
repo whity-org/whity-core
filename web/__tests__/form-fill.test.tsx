@@ -44,13 +44,17 @@ function Harness({
   sections = SECTIONS,
   submit,
   preferArabic = false,
+  given = {},
+  resuming,
 }: {
   fields?: FillableField[];
   sections?: FormSectionSpec[];
   submit: (answers: Record<string, Answer>) => Promise<RefusalBody | null>;
   preferArabic?: boolean;
+  given?: Record<string, Answer>;
+  resuming?: boolean;
 }) {
-  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [answers, setAnswers] = useState<Record<string, Answer>>(given);
 
   return (
     <FormFill
@@ -61,6 +65,7 @@ function Harness({
       preferArabic={preferArabic}
       submitLabel="Send request"
       submit={submit}
+      resuming={resuming}
     />
   );
 }
@@ -107,6 +112,87 @@ describe('FormFill', () => {
 
     expect(screen.getByRole('alert').textContent).toBe('supplier is required.');
     expect(box('supplier')).toBeTruthy();
+  });
+
+  it('lets them go on past a missing answer, and still asks for it before sending', async () => {
+    const submit = jest.fn().mockResolvedValue(null);
+    render(<Harness submit={submit} />);
+
+    await userEvent.click(button('Continue'));
+    await userEvent.click(button('Go on and answer later'));
+    expect(box('crates')).toBeTruthy();
+    expect(screen.queryByTestId('missing-summary')).toBeNull();
+    // No tick on what is still needed.
+    expect(screen.getAllByRole('listitem')[0]).toHaveAttribute('data-state', 'unfinished');
+
+    await userEvent.click(button('Continue'));
+    await userEvent.click(button('Send request'));
+    expect(submit).not.toHaveBeenCalled();
+    expect(box('supplier')).toBeTruthy();
+
+    await userEvent.type(box('supplier'), 'Example Mill');
+    await userEvent.click(button('Continue'));
+    await userEvent.click(button('Continue'));
+    await userEvent.click(button('Send request'));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith({ supplier: 'Example Mill' }));
+  });
+
+  it('says what is still needed to somebody who comes back, and takes them there', async () => {
+    render(<Harness submit={jest.fn()} resuming given={{ imports: true }} />);
+
+    const needed = within(screen.getByTestId('still-needed'));
+    expect(needed.getByText('Before you can send, 2 questions still need an answer:')).toBeTruthy();
+    await userEvent.click(needed.getByRole('button', { name: 'customs code' }));
+
+    await waitFor(() => expect(document.activeElement).toBe(box('customs code')));
+    expect(screen.queryByTestId('still-needed')).toBeNull();
+  });
+
+  it('tells somebody who comes back with nothing missing that they can send', async () => {
+    render(<Harness submit={jest.fn()} resuming given={{ supplier: 'Example Mill' }} />);
+
+    expect(screen.queryByTestId('still-needed')).toBeNull();
+    expect(screen.getByTestId('nothing-missing')).toBeTruthy();
+    await userEvent.click(button('Go to Review'));
+
+    expect(button('Send request')).toBeTruthy();
+    expect(screen.queryByTestId('nothing-missing')).toBeNull();
+  });
+
+  it('lists what is missing on Review, before Send is pressed', async () => {
+    const submit = jest.fn();
+    render(<Harness submit={submit} />);
+    expect(screen.queryByTestId('still-needed')).toBeNull();
+
+    await userEvent.click(button('Continue'));
+    await userEvent.click(button('Go on and answer later'));
+    await userEvent.click(button('Continue'));
+    const needed = within(screen.getByTestId('still-needed'));
+    expect(needed.getByText('Before you can send, 1 question still needs an answer:')).toBeTruthy();
+
+    await userEvent.click(needed.getByRole('button', { name: 'supplier' }));
+    await userEvent.type(box('supplier'), 'Example Mill');
+    await userEvent.click(button('Continue'));
+    await userEvent.click(button('Continue'));
+    expect(screen.queryByTestId('still-needed')).toBeNull();
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('names five of many and counts the rest', () => {
+    const many = Array.from({ length: 7 }, (_, i) => field(`part_${i + 1}`, { is_required: true, position: i }));
+    render(<Harness submit={jest.fn()} resuming fields={many} sections={[{ key: 'a', field_keys: ['part_1'] }, { key: 'b', field_keys: many.slice(1).map((f) => f.field_key) }]} />);
+
+    const needed = within(screen.getByTestId('still-needed'));
+    expect(needed.getAllByRole('button')).toHaveLength(5);
+    expect(needed.getByText('And 2 more.')).toBeTruthy();
+  });
+
+  it('does not offer to go on when the form is one page', async () => {
+    render(<Harness submit={jest.fn()} sections={[{ key: null, field_keys: FIELDS.map((f) => f.field_key) }]} />);
+
+    await userEvent.click(button('Send request'));
+    expect(screen.getByTestId('missing-summary')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Go on and answer later' })).toBeNull();
   });
 
   it('does not ask a conditional question until its answer matches, and then requires it', async () => {

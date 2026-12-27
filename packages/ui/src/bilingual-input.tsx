@@ -45,10 +45,13 @@ export interface BilingualInputProps {
   /** Backward-compatibility prop for English label text. */
   enLabel?: string
   disabled?: boolean
+  /** Marks the title. One language is enough, so the boxes themselves are not marked. */
   required?: boolean
   /** The words on the badge beside a language that has text, and one that has none. */
   presentLabel?: string
   emptyLabel?: string
+  /** The ids of what describes the field (its help, its error), for both boxes. */
+  describedBy?: string
   className?: string
 }
 
@@ -72,6 +75,7 @@ export function BilingualInput({
   required = false,
   presentLabel = "Set",
   emptyLabel = "Empty",
+  describedBy,
   className,
 }: BilingualInputProps) {
   const pCode = primaryLang?.code ?? "ar"
@@ -130,10 +134,10 @@ export function BilingualInput({
           </div>
           <Input
             id={pId}
+            aria-describedby={describedBy}
             dir={pLang.dir}
             lang={pLang.code}
             disabled={disabled}
-            required={required}
             value={pVal}
             onChange={(event) => {
               const nextVal = { ...value, [pLang.code]: event.target.value }
@@ -158,10 +162,10 @@ export function BilingualInput({
           </div>
           <Input
             id={sId}
+            aria-describedby={describedBy}
             dir={sLang.dir}
             lang={sLang.code}
             disabled={disabled}
-            required={required}
             value={sVal}
             onChange={(event) => {
               const nextVal = { ...value, [sLang.code]: event.target.value }

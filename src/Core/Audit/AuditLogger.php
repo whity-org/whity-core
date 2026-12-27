@@ -69,24 +69,6 @@ final class AuditLogger implements AuditLoggerInterface
      */
     private const SYSTEM_TENANT_ID = 0;
 
-    /**
-     * Metadata keys that must NEVER be persisted (case-insensitive). Any key
-     * containing one of these substrings is dropped by {@see self::sanitizeMetadata()}
-     * so password hashes, TOTP secrets/codes and backup codes can never leak into
-     * the audit trail.
-     *
-     * @var list<string>
-     */
-    private const FORBIDDEN_METADATA_KEYS = [
-        'password',
-        'secret',
-        'token',
-        'code',
-        'hash',
-        'backup_code',
-        'two_factor_secret',
-    ];
-
     private PDO $db;
 
     /**
@@ -132,6 +114,7 @@ final class AuditLogger implements AuditLoggerInterface
      * @param array{
      *     tenant_id?: int|null,
      *     actor_user_id?: int|null,
+     *     actor?: Actor,
      *     target_type?: string|null,
      *     target_id?: int|null,
      *     metadata?: array<string, mixed>,
@@ -143,9 +126,13 @@ final class AuditLogger implements AuditLoggerInterface
     {
         try {
             $tenantId = $this->resolveTenantId($options['tenant_id'] ?? null);
-            $actorUserId = array_key_exists('actor_user_id', $options)
-                ? $options['actor_user_id']
-                : AuditContext::getActorUserId();
+            // An actor stated whole (core only) wins over a bare id and the context.
+            $stated = $options['actor'] ?? null;
+            $actorUserId = match (true) {
+                $stated !== null => $stated->profileId,
+                array_key_exists('actor_user_id', $options) => $options['actor_user_id'],
+                default => AuditContext::getActorUserId(),
+            };
             $ipAddress = array_key_exists('ip_address', $options)
                 ? $options['ip_address']
                 : AuditContext::getIpAddress();
@@ -170,7 +157,8 @@ final class AuditLogger implements AuditLoggerInterface
                 $metadata[AuditOrigin::METADATA_KEY],
                 $metadata[AuditOrigin::COMMAND_METADATA_KEY],
                 $metadata[AuditOrigin::API_KEY_METADATA_KEY],
-                $metadata[AuditOrigin::PLUGIN_METADATA_KEY]
+                $metadata[AuditOrigin::PLUGIN_METADATA_KEY],
+                $metadata[AuditOrigin::PLUGIN_NAME_METADATA_KEY]
             );
             $apiKey = ActiveApiKey::current();
             if ($apiKey !== null) {
@@ -198,7 +186,7 @@ final class AuditLogger implements AuditLoggerInterface
             // WHIT-753: person, agent for person, or system. The context's
             // actor describes this row only when the row's actor id is the
             // context's; a caller naming another actor id is recording a person.
-            $actor = AuditContext::getActor();
+            $actor = $stated ?? AuditContext::getActor();
             if ($actor->profileId !== $actorUserId) {
                 $actor = $actorUserId !== null ? Actor::person((int) $actorUserId) : Actor::system();
             }
@@ -206,6 +194,9 @@ final class AuditLogger implements AuditLoggerInterface
             // service account's id, so the row reads as the plugin's.
             if ($actor->kind === Actor::PLUGIN && $actor->plugin !== null) {
                 $metadata[AuditOrigin::PLUGIN_METADATA_KEY] = $actor->plugin;
+                if ($actor->pluginName !== null) {
+                    $metadata[AuditOrigin::PLUGIN_NAME_METADATA_KEY] = $actor->pluginName;
+                }
             }
 
             $encodedMetadata = json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -267,6 +258,8 @@ final class AuditLogger implements AuditLoggerInterface
             'user.created'    => ['user.created', 'user', 'id'],
             'user.updated'    => ['user.updated', 'user', 'id'],
             'user.deleted'    => ['user.deleted', 'user', 'id'],
+            'user.suspended'  => ['user.suspended', 'user', 'id'],
+            'user.access_given_back' => ['user.access_given_back', 'user', 'id'],
             'tenant.created'  => ['tenant.created', 'tenant', 'id'],
             'tenant.updated'  => ['tenant.updated', 'tenant', 'id'],
             'tenant.deleted'  => ['tenant.deleted', 'tenant', 'id'],
@@ -526,7 +519,7 @@ final class AuditLogger implements AuditLoggerInterface
     /**
      * Strip secret/PII keys from a metadata array before it is stored.
      *
-     * Any key whose (lower-cased) name contains a forbidden substring is dropped,
+     * Any key {@see SecretFields::isSecret()} names is dropped,
      * and the filter recurses into nested arrays so a buried secret is removed
      * too. Non-scalar, non-array values are dropped to keep metadata serializable
      * and small.
@@ -539,18 +532,9 @@ final class AuditLogger implements AuditLoggerInterface
         $clean = [];
 
         foreach ($metadata as $key => $value) {
-            // PHP may surface a numeric-string key as an int; normalise to string
-            // before the case-insensitive forbidden-substring check.
-            $keyName = strtolower((string) $key);
-
-            $forbidden = false;
-            foreach (self::FORBIDDEN_METADATA_KEYS as $needle) {
-                if (str_contains($keyName, $needle)) {
-                    $forbidden = true;
-                    break;
-                }
-            }
-            if ($forbidden) {
+            // PHP may surface a numeric-string key as an int. A bare `code` may be the
+            // one somebody signs in with; a card shows it, the log never keeps it.
+            if ((SecretFields::isSecret((string) $key) && !is_bool($value)) || strtolower((string) $key) === 'code') {
                 continue;
             }
 

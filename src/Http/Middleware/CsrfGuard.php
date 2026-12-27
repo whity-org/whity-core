@@ -58,7 +58,21 @@ final class CsrfGuard
         // WHIT-994: creates a workspace and mints a session from the
         // workspace_setup cookie, which is not in AUTH_COOKIES.
         '/api/v1/auth/sso/workspace',
+        // They sign somebody in, as /login does.
+        '/api/v1/auth/email-code/verify',
+        '/api/v1/auth/operator-link',
+        // WHIT-1980: signs a new person in once their account is made.
+        '/api/v1/invitations/accept',
     ];
+
+    /**
+     * The server's own page with a plain form, which can't send a header. Its
+     * handler asks instead for a random value that only that page and an
+     * HttpOnly, SameSite cookie hold (WHIT-2117).
+     *
+     * @var list<string>
+     */
+    private const OWN_CHECK_POSTS = [\Whity\Api\AppSignInHandler::PAGE];
 
     /**
      * HTTP methods that change state and therefore need the check.
@@ -72,7 +86,7 @@ final class CsrfGuard
      *
      * @var list<string>
      */
-    private const AUTH_COOKIES = ['access_token', 'refresh_token', 'temp_auth_token'];
+    private const AUTH_COOKIES = ['access_token', 'refresh_token', 'temp_auth_token', 'two_factor_enrollment_token'];
 
     /** The custom header cross-site forms cannot set. */
     private const HEADER_NAME = 'X-Requested-With';
@@ -91,6 +105,10 @@ final class CsrfGuard
     {
         $method = $request->getMethod();
         if (!in_array($method, self::STATE_CHANGING_METHODS, true)) {
+            return $next($request);
+        }
+
+        if ($method === 'POST' && in_array($this->pathWithoutQuery($request->getPath()), self::OWN_CHECK_POSTS, true)) {
             return $next($request);
         }
 

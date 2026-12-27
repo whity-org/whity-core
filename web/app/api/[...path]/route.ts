@@ -84,8 +84,10 @@ async function proxyRequest(request: Request, method: string): Promise<Response>
 
     // A call made with an API key (WHIT-1497) is the key's alone: never the
     // browser's session beside it. Keys work over HTTPS only, and the backend
-    // only ever sees plain HTTP from here, so say what the client used.
-    if (/^bearer\s+wak_/i.test(request.headers.get('authorization') ?? '')) {
+    // only ever sees plain HTTP from here, so say what the client used. The
+    // same goes for a computer that prints for a workspace (`wrn_`, WHIT-2155)
+    // and for the one call that connects it.
+    if (pathWithoutApi.startsWith('v1/runner/') || /^bearer\s+wak_/i.test(request.headers.get('authorization') ?? '')) {
       headers.delete('cookie');
       headers.set('X-Forwarded-Proto', trustedForwardedProto(request));
     } else if (cookieHeader) {

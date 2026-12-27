@@ -25,6 +25,18 @@ final class LiveErrorTracker implements ErrorTracker
     {
     }
 
+    /** Whether an error happening now would be kept anywhere. */
+    public function isCollecting(): bool
+    {
+        try {
+            $this->last = ($this->current)();
+        } catch (Throwable) {
+            // The last known ones, as below.
+        }
+
+        return !$this->last instanceof NullErrorTracker;
+    }
+
     /** @param array<string, mixed> $context */
     public function captureException(Throwable $e, array $context = []): void
     {

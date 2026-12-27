@@ -343,6 +343,24 @@ final class RouteOpinionsRealEngineTest extends TestCase
         self::assertSame([OpinionNotifier::REQUESTED], $this->types(Flow::REVIEWER));
     }
 
+    /** WHIT-2104: the coordinator is away, so whoever stands in for them hears that it is late, and that an opinion arrived. */
+    public function testAStandInHearsWhatTheCoordinatorHears(): void
+    {
+        [, $route] = $this->flow->send();
+        $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], 3, null);
+        $this->flow->pdo->prepare(
+            "INSERT INTO away_periods (tenant_id, profile_id, delegate_profile_id, starts_on, back_on, covers) VALUES (1, ?, ?, ?, ?, '[\"flows\"]')"
+        )->execute([Flow::COORDINATOR, Flow::MEMBER, gmdate('Y-m-d', time() - 86400), gmdate('Y-m-d', time() + 172800)]);
+        $this->flow->now = $this->flow->now->modify('+4 days');
+        $this->flow->opinions->sweep();
+        self::assertSame([OpinionNotifier::LATE], $this->types(Flow::MEMBER));
+
+        $this->answer($this->flow->opinionRows->listForRoute((int) $route['id'], Flow::TENANT)[0]['id'], Flow::REVIEWER, 'Shorten it.');
+        self::assertSame([OpinionNotifier::LATE, OpinionNotifier::ANSWERED], $this->types(Flow::MEMBER));
+        self::assertSame($this->types(Flow::MEMBER), $this->types(Flow::COORDINATOR));
+        self::assertSame([], $this->types(Flow::COORDINATOR_TWO));
+    }
+
     public function testTwoSweepsAtOnceSendOneNotice(): void
     {
         [, $route] = $this->flow->send();
@@ -467,6 +485,28 @@ final class RouteOpinionsRealEngineTest extends TestCase
         $status = static fn (int $who): int => $api->submission(Flow::request('GET', '/x', $who), ['id' => (string) $submission])->getStatusCode();
         self::assertSame(404, $status(Flow::REVIEWER));
         self::assertNotSame(404, $status(Flow::COORDINATOR));
+    }
+
+    /** The preview of a printout theme prints a real response, office part included. */
+    public function testAReviewerDoesNotReadThePrintoutThroughTheThemePreview(): void
+    {
+        [$older, $olderRoute] = $this->flow->send();
+        [$newer, $newerRoute] = $this->flow->send();
+        $ask = fn (array $route) => $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], null, null);
+        $api = new FormPrintoutsApiHandler($this->flow->pdo, $this->printouts(), null, null, static fn (): bool => true, fn (Request $request, int $tenantId, int $id): bool
+            => $this->flow->opinions->isOnlyReviewer($tenantId, 'form_submission', $id, (int) ($request->user->profile_id ?? 0)));
+        $status = static fn (int $who, array $body = []): int => $api->themePreview(Flow::request('POST', '/x', $who, $body))->getStatusCode();
+
+        $ask($newerRoute);
+        self::assertSame(404, $status(Flow::REVIEWER, ['submissionId' => $newer]));
+        // 503: let through, and no PDF service is wired here.
+        self::assertSame(503, $status(Flow::REVIEWER, ['submissionId' => $older]));
+        self::assertSame(503, $status(Flow::REVIEWER), 'the newest one they may see');
+        self::assertSame(503, $status(Flow::COORDINATOR, ['submissionId' => $newer]));
+
+        $ask($olderRoute);
+        self::assertSame(404, $status(Flow::REVIEWER), 'none is left for them');
+        self::assertSame(503, $status(Flow::COORDINATOR));
     }
 
     public function testThePrintoutNamesTheHeadAndNobodyWhoPrepared(): void

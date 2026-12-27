@@ -233,6 +233,99 @@ final class OneCalendarRealEngineTest extends TestCase
         }
     }
 
+    /**
+     * An event synced from somebody's own calendar is theirs alone: nobody
+     * else changes it, removes it, invites people to it or reads more than
+     * Busy. Someone who manages the calendar still changes team events.
+     */
+    public function testASyncedEventIsItsOwnersAloneWhateverTheWay(): void
+    {
+        $private = $this->calendar->insertEvent(1, 12, 'Private lunch', 'Somewhere nice', $this->when('2026-11-16T13:00:00+03:00', '2026-11-16T14:00:00+03:00'), false, true, 'google:xyz', 12);
+        $team = $this->event(12, 'Oven service', '2026-11-16T09:00:00+03:00', '2026-11-16T10:00:00+03:00');
+        $call = $this->handlerCalls();
+
+        \Whity\Core\Tenant\TenantContext::reset();
+        \Whity\Core\Tenant\TenantContext::setTenantId(1);
+        try {
+            // Baker 11 manages the calendar.
+            foreach ([[], ['starts_at' => '2026-11-16T15:00:00+03:00', 'ends_at' => '2026-11-16T16:00:00+03:00'], ['people' => [13]]] as $body) {
+                [$status, $answer] = $call('updateEvent', 11, ['id' => (string) $private], $body);
+                self::assertSame(403, $status);
+                self::assertStringNotContainsString('lunch', $answer);
+            }
+            self::assertSame(403, $call('deleteEvent', 11, ['id' => (string) $private])[0]);
+            $kept = $this->calendar->findEvent(1, $private);
+            self::assertSame(['Private lunch', '2026-11-16T10:00:00Z', 'confirmed', []], [$kept['title'] ?? null, $kept['starts_at'] ?? null, $kept['status'] ?? null, $kept['people'] ?? null]);
+            self::assertSame(200, $call('updateEvent', 11, ['id' => (string) $team], ['title' => 'Oven check'])[0], 'a team event');
+
+            // The owner may, and whoever they invite answers without reading the details.
+            [$status, $answer] = $call('updateEvent', 12, ['id' => (string) $private], ['people' => [13]]);
+            self::assertSame(200, $status, $answer);
+            self::assertStringContainsString('Private lunch', $answer);
+            [$status, $answer] = $call('answerEvent', 13, ['id' => (string) $private], ['response' => 'accepted']);
+            self::assertSame(200, $status, $answer);
+            $seen = json_decode($answer, true)['data'];
+            self::assertSame([CalendarItems::BUSY, '', '', null], [$seen['title'], $seen['notes'], $seen['location'], $seen['external_ref']]);
+            $feed = (new \Whity\Core\Calendar\CalendarFeed($this->pdo, $this->calendar, $this->bookings))->render(
+                1, 13, \Whity\Core\Calendar\CalendarSettings::fromSettings([]), $this->at('2026-11-15T07:00:00+03:00'), 'Amro',
+            );
+            self::assertStringContainsString('SUMMARY:' . CalendarItems::BUSY, $feed);
+            self::assertStringNotContainsString('lunch', $feed);
+        } finally {
+            \Whity\Core\Tenant\TenantContext::reset();
+        }
+    }
+
+    public function testOnlyThePersonMakesTheirCalendarLinkAndAManagerMayTurnItOff(): void
+    {
+        $call = $this->handlerCalls();
+
+        \Whity\Core\Tenant\TenantContext::reset();
+        \Whity\Core\Tenant\TenantContext::setTenantId(1);
+        try {
+            [$status, $answer] = $call('enableFeed', 12, ['profileId' => '12']);
+            self::assertSame(201, $status, $answer);
+            $token = basename((string) json_decode($answer, true)['data']['url'], '.ics');
+            $feed = new \Whity\Core\Calendar\CalendarFeed($this->pdo, $this->calendar, $this->bookings);
+
+            [$status, $answer] = $call('enableFeed', 11, ['profileId' => '12']);
+            self::assertSame(403, $status, 'baker 11 manages the calendar');
+            self::assertStringNotContainsString('.ics', $answer);
+            self::assertSame([1, 12], $feed->find($token), 'and their own link keeps working');
+
+            self::assertSame(403, $call('disableFeed', 13, ['profileId' => '12'])[0]);
+            self::assertSame(200, $call('disableFeed', 11, ['profileId' => '12'])[0]);
+            self::assertNull($feed->find($token));
+        } finally {
+            \Whity\Core\Tenant\TenantContext::reset();
+        }
+    }
+
+    /**
+     * Calls the calendar API as somebody; only baker 11 manages the calendar.
+     *
+     * @return \Closure(string, int, array<string, string>, array<string, mixed>=): array{int, string}
+     */
+    private function handlerCalls(): \Closure
+    {
+        $roles = $this->createStub(\Whity\Auth\RoleChecker::class);
+        $roles->method('hasPermissionForProfile')->willReturnCallback(static fn (int $profileId): bool => $profileId === 11);
+        $handler = new \Whity\Api\CalendarApiHandler(
+            $this->calendar, $this->services, $this->bookings, $this->service,
+            new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo)),
+            $roles,
+            new \Whity\Core\Calendar\CalendarFeed($this->pdo, $this->calendar, $this->bookings),
+        );
+
+        return static function (string $method, int $viewer, array $params, array $body = []) use ($handler): array {
+            $request = new \Whity\Core\Request('POST', '/api/calendar', [], (string) json_encode((object) $body));
+            $request->user = (object) ['profile_id' => $viewer];
+            $response = $handler->{$method}($request, $params);
+
+            return [$response->getStatusCode(), $response->getBody()];
+        };
+    }
+
     public function testWhatTheViewerMayChange(): void
     {
         $team = $this->event(12, 'Oven service', '2026-11-16T09:00:00+03:00', '2026-11-16T10:00:00+03:00');

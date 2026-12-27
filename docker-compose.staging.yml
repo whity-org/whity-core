@@ -101,6 +101,9 @@ services:
       DB_CONNECT_TIMEOUT: ${DB_CONNECT_TIMEOUT:-5}
       DB_MAX_LIFETIME: ${DB_MAX_LIFETIME:-1800}
       DB_PING_INTERVAL: ${DB_PING_INTERVAL:-5}
+      # How long one query of a web request may run, and wait for a lock (0 = no limit).
+      WEB_QUERY_TIMEOUT: ${WEB_QUERY_TIMEOUT:-25s}
+      WEB_LOCK_TIMEOUT: ${WEB_LOCK_TIMEOUT:-5s}
       # MUST be >= 32 chars outside development or the worker refuses to boot.
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set (>= 32 chars) for staging}
       # MUST be set outside development (AES-256-CBC key for stored TOTP secrets).
@@ -358,6 +361,8 @@ services:
     # that could disagree with it.
     healthcheck:
       disable: true
+    # Time to finish the job it has when a deploy stops it (WHIT-2033).
+    stop_grace_period: 5m
     command:
       - sh
       - -c
@@ -398,6 +403,7 @@ services:
     # HookManager::dispatchAsync() records events into event_outbox that are
     # never delivered and the table grows without bound. It had reached 90 rows
     # with the oldest 505 hours old before this service existed.
+    stop_grace_period: 30s
     command:
       - sh
       - -c

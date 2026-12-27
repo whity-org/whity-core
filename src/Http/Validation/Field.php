@@ -214,9 +214,13 @@ final class Field
         };
     }
 
-    /** The one place core asks PHP whether a string is an email address. */
-    public static function isEmail(string $value): bool
+    /**
+     * The one place core asks PHP whether a string is an email address.
+     *
+     * @param bool $anyScript also an address whose name is written in Arabic or another script
+     */
+    public static function isEmail(string $value, bool $anyScript = false): bool
     {
-        return filter_var($value, FILTER_VALIDATE_EMAIL) !== false;
+        return filter_var($value, FILTER_VALIDATE_EMAIL, $anyScript ? FILTER_FLAG_EMAIL_UNICODE : 0) !== false;
     }
 }

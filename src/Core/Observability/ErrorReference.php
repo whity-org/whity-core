@@ -24,6 +24,9 @@ final class ErrorReference
 {
     public const HEADER = 'X-Error-Reference';
 
+    /** The `details.reason` of a plugin page that broke. Its sentence is in the person's language. */
+    public const PLUGIN_FAULT = 'plugin_fault';
+
     /** Four bytes, so it reads like `7f3a-91c2` on the phone to support. */
     public static function mint(): string
     {
@@ -58,6 +61,10 @@ final class ErrorReference
         $decoded = json_decode($response->getBody());
         if ($record !== null) {
             $said = $decoded instanceof \stdClass ? ($decoded->error ?? null) : null;
+            // One bug is one entry on the list, whatever language the person reads.
+            if ($decoded instanceof \stdClass && ($decoded->details->reason ?? null) === self::PLUGIN_FAULT) {
+                $said = 'Internal plugin error';
+            }
             try {
                 $record($reference, is_string($said) ? $said : null);
             } catch (\Throwable $e) {

@@ -6,6 +6,8 @@ namespace Whity\Core\Settings;
 
 use Whity\Core\Audit\AuditContext;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Mail\MailerFactory;
+use Whity\Core\Security\SecretAddress;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\PluginNamespace;
 
@@ -177,6 +179,10 @@ final class SettingsService
      * A null value clears the global default (it falls back to the registry
      * default); a non-null value is validated and upserted.
      *
+     * Moving the mail server (another host or port, or no encryption any more)
+     * drops the stored SMTP password in the same transaction: it belongs to the
+     * server it was typed for (WHIT-2060).
+     *
      * @param string      $key   The setting key (must be known).
      * @param string|null $value The value, or null to clear the global default.
      * @throws SettingsValidationException When the key is unknown or the value invalid.
@@ -194,16 +200,45 @@ final class SettingsService
 
         $before = $this->isPluginKey($key) ? ($this->globals->all()[$key] ?? null) : null;
 
-        if ($value === null) {
-            $this->globals->delete($key);
-            $this->announcePluginKey(null, $key, $before, null);
-            return;
+        $stored = null;
+        if ($value !== null) {
+            $this->assertValid($key, $value);
+            $stored = $this->catalog->normalize($key, $value);
         }
 
-        $this->assertValid($key, $value);
-        $stored = $this->catalog->normalize($key, $value);
-        $this->globals->set($key, $stored);
+        if ($this->movesTheMailServer($key, $stored)) {
+            $this->globals->atomically(function () use ($key, $stored): void {
+                $this->globals->delete(MailerFactory::SMTP_PASSWORD_SETTING_KEY);
+                $this->writeGlobal($key, $stored);
+            });
+        } else {
+            $this->writeGlobal($key, $stored);
+        }
         $this->announcePluginKey(null, $key, $before, $stored);
+    }
+
+    private function writeGlobal(string $key, ?string $stored): void
+    {
+        if ($stored === null) {
+            $this->globals->delete($key);
+            return;
+        }
+        $this->globals->set($key, $stored);
+    }
+
+    /** Compares the values that count, so clearing a setting to its default is a change like any other. */
+    private function movesTheMailServer(string $key, ?string $stored): bool
+    {
+        if (!in_array($key, [SettingsRegistry::MAIL_SMTP_HOST, SettingsRegistry::MAIL_SMTP_PORT, SettingsRegistry::MAIL_SMTP_ENCRYPTION], true)) {
+            return false;
+        }
+        $default = $this->catalog->defaultFor($key);
+        $before = $this->globals->get($key) ?? $default;
+        $after = $stored ?? $default;
+
+        return $key === SettingsRegistry::MAIL_SMTP_ENCRYPTION
+            ? SecretAddress::encryptionDropped($before, $after)
+            : SecretAddress::moved([$key => $before], [$key => $after]);
     }
 
     /**

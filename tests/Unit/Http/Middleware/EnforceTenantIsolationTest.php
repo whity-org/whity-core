@@ -10,6 +10,7 @@ use Psr\Log\AbstractLogger;
 use Stringable;
 use Whity\Http\Middleware\EnforceTenantIsolation;
 use Whity\Auth\JwtParser;
+use Whity\Auth\SignedInPerson;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -97,6 +98,39 @@ class EnforceTenantIsolationTest extends TestCase
         $this->assertSame(123, $request->user->user_id);
         $this->assertSame(42, $request->user->tenant_id);
         $this->assertSame('user@example.com', $request->user->email);
+    }
+
+    /**
+     * Only a person's own sign-in counts as that person being here (WHIT-1988).
+     *
+     * @param array<string, string> $claims
+     */
+    #[DataProvider('tokens')]
+    public function testKnowsAPersonsOwnSignIn(array $claims, bool $person): void
+    {
+        SignedInPerson::set(7);
+        $this->mockJwtParser->method('parse')->willReturn($claims + ['profile_id' => 123, 'active_tenant_id' => 42, 'tenant_id' => 42]);
+        $here = [false, false]; // an app's token is refused before any handler
+        $this->middleware->handle(new Request('GET', '/api/resource', ['Authorization' => 'Bearer t']), static function () use (&$here): Response {
+            $here = [SignedInPerson::is(123), SignedInPerson::is(7)];
+
+            return new Response(200, '');
+        });
+
+        self::assertSame([$person, false], $here);
+        SignedInPerson::reset();
+        self::assertFalse(SignedInPerson::is(123));
+    }
+
+    /** @return array<string, array{0: array<string, string>, 1: bool}> */
+    public static function tokens(): array
+    {
+        return [
+            'a person' => [['type' => 'access'], true],
+            'an app' => [['type' => 'mcp'], false],
+            'an agent' => [['type' => 'access', 'principal_kind' => 'agent'], false],
+            'a token that does not say' => [[], false],
+        ];
     }
 
     /**

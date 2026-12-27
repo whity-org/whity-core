@@ -71,6 +71,7 @@ final class SsoWorkspaceSetupRealEngineTest extends TestCase
             new FederatedWorkspaceProvisioner($this->pdo, $this->settings),
             $auth,
             $this->settings,
+            new \Whity\Core\Identity\StartLanguage($this->pdo),
         );
 
         $this->pdo->exec("INSERT INTO tenants (name, slug, created_at) VALUES ('Acme', 'acme', NOW())");
@@ -146,13 +147,14 @@ final class SsoWorkspaceSetupRealEngineTest extends TestCase
     }
 
     /**
-     * @param array<string, mixed> $body
+     * @param array<string, mixed>  $body
+     * @param array<string, string> $headers
      * @return array{status: int, body: array<string, mixed>}
      * @phpstan-impure
      */
-    private function create(array $body): array
+    private function create(array $body, array $headers = []): array
     {
-        $res = $this->handler->create(new Request('POST', '/api/v1/auth/sso/workspace', [], (string) json_encode($body)));
+        $res = $this->handler->create(new Request('POST', '/api/v1/auth/sso/workspace', $headers, (string) json_encode($body)));
         $decoded = json_decode($res->getBody(), true);
         return ['status' => $res->getStatusCode(), 'body' => is_array($decoded) ? $decoded : []];
     }
@@ -301,6 +303,41 @@ final class SsoWorkspaceSetupRealEngineTest extends TestCase
         $tenantSettings = $this->settings->effective((int) $rows[0]['tenant_id']);
         self::assertSame('ar', $tenantSettings[SettingsRegistry::LOCALE]);
         self::assertSame('#b74c05', $tenantSettings[SettingsRegistry::BRANDING_MAIN_COLOR]);
+        // And the owner's own, who had none (WHIT-1890).
+        self::assertSame('ar', $this->languageOf($pid));
+    }
+
+    /** The step goes on from a browser's cookie, so the session comes back in cookies. */
+    public function testTheSessionIsNeverInTheAnswer(): void
+    {
+        $pid = $this->profile('Amro Saleh', 'amro@example.test');
+        $this->signedInWithoutWorkspace($pid, 'amro@example.test');
+
+        $res = $this->create(['name' => 'Example Bakery'], ['X-Auth-Mode' => 'token']);
+
+        self::assertSame(200, $res['status'], json_encode($res['body']) ?: '');
+        self::assertArrayHasKey('user', $res['body']);
+        self::assertArrayNotHasKey('access_token', $res['body']);
+        self::assertArrayNotHasKey('refresh_token', $res['body']);
+    }
+
+    public function testALanguageTheyAlreadyChoseStays(): void
+    {
+        $pid = $this->profile('Amro Saleh', 'amro@example.test');
+        $this->pdo->exec("UPDATE profiles SET language_code = 'en' WHERE id = " . $pid);
+        $this->signedInWithoutWorkspace($pid, 'amro@example.test');
+
+        self::assertSame(200, $this->create(['name' => 'Example Bakery', 'locale' => 'ar'])['status']);
+        self::assertSame('en', $this->languageOf($pid));
+    }
+
+    private function languageOf(int $profileId): ?string
+    {
+        $statement = $this->pdo->prepare('SELECT language_code FROM profiles WHERE id = :id');
+        $statement->execute([':id' => $profileId]);
+        $language = $statement->fetchColumn();
+
+        return is_string($language) ? $language : null;
     }
 
     public function testTheChosenNameIsCleanedAndNumberedWhenTaken(): void

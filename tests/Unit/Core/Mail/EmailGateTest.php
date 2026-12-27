@@ -51,6 +51,8 @@ final class EmailGateTest extends TestCase
             "INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
              VALUES ({$this->profileId}, 'amro@example.test', true, true, CURRENT_TIMESTAMP)"
         );
+        $this->pdo->exec("INSERT INTO roles (id, name, description, tenant_id, created_at) VALUES (901, 'staff', '', 1, CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO memberships (profile_id, tenant_id, role_id, status, kind, created_at) VALUES ({$this->profileId}, 1, 901, 'active', 'member', CURRENT_TIMESTAMP)");
         $this->settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
         $this->gate = new EmailGate($this->settings, $this->pdo);
     }

@@ -9,6 +9,7 @@ use PDOException;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Delegation\AwayService;
 use Whity\Core\Document\Opinion\RouteOpinionRepository;
+use Whity\Core\Form\FormSubmissionRouteSubject;
 
 /**
  * Data-access for `document_route_recipients` (#947 item 3) — THE INBOX.
@@ -79,8 +80,21 @@ final class RouteRecipientRepository
     /** The one item a send-back opens for the subject's author (WHIT-919). */
     public const ROLE_AUTHOR = 'author';
 
-    public function __construct(private readonly PDO $db)
+    private readonly RouteSubjectRegistry $subjects;
+
+    /**
+     * @param ?RouteSubjectRegistry $subjects Who a subject names, for the people a
+     *        step leaves out. Without it core's own subjects are used, so no
+     *        construction can forget the rule.
+     */
+    public function __construct(private readonly PDO $db, ?RouteSubjectRegistry $subjects = null)
     {
+        if ($subjects === null) {
+            $subjects = new RouteSubjectRegistry();
+            $subjects->register(new DocumentRouteSubject($db));
+            $subjects->register(new FormSubmissionRouteSubject($db));
+        }
+        $this->subjects = $subjects;
     }
 
     /**
@@ -95,7 +109,7 @@ final class RouteRecipientRepository
      *
      * @param array{document_id: ?int, route_id: int, step_id: int, profile_id: int,
      *              ou_id?: ?int, parent_recipient_id?: ?int, created_by_event_id: int,
-     *              role?: string} $rec
+     *              asked_by_event_id?: ?int, role?: string} $rec
      *
      * @return int|null The new row's id, or null when an open row already existed.
      */
@@ -114,9 +128,9 @@ final class RouteRecipientRepository
         $stmt = $this->db->prepare(
             'INSERT INTO document_route_recipients
                  (tenant_id, document_id, route_id, step_id, profile_id, ou_id,
-                  parent_recipient_id, created_by_event_id, role, created_at)
+                  parent_recipient_id, created_by_event_id, asked_by_event_id, role, created_at)
              VALUES (:tenant_id, :document_id, :route_id, :step_id, :profile_id, :ou_id,
-                     :parent_recipient_id, :created_by_event_id, :role, NOW())'
+                     :parent_recipient_id, :created_by_event_id, :asked_by_event_id, :role, NOW())'
         );
 
         $useSavepoint = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' && $this->db->inTransaction();
@@ -134,6 +148,8 @@ final class RouteRecipientRepository
                 ':ou_id' => $rec['ou_id'] ?? null,
                 ':parent_recipient_id' => $rec['parent_recipient_id'] ?? null,
                 ':created_by_event_id' => $rec['created_by_event_id'],
+                // WHIT-2118: the entry that gave them a step nobody could answer.
+                ':asked_by_event_id' => $rec['asked_by_event_id'] ?? null,
                 // WHIT-919: `author` only for the item a send-back opens.
                 ':role' => $rec['role'] ?? self::ROLE_STEP,
             ]);
@@ -276,7 +292,8 @@ final class RouteRecipientRepository
         $stmt = $this->db->prepare(
             "SELECT r.id, r.tenant_id, r.document_id, r.route_id, r.step_id, r.profile_id, r.ou_id,
                     r.parent_recipient_id, r.created_by_event_id, r.closed_by_event_id, r.role, r.created_at,
-                    ce.action AS closing_action, ce.verdict AS closing_verdict
+                    r.asked_by_event_id, ce.action AS closing_action, ce.verdict AS closing_verdict,
+                    ce.actor_profile_id AS closing_actor
                FROM document_route_recipients r
                LEFT JOIN document_route_events ce
                  ON ce.id = r.closed_by_event_id AND ce.tenant_id = :tenant_id
@@ -298,6 +315,8 @@ final class RouteRecipientRepository
 
         return array_map(
             static fn (array $row): array => self::normalize($row) + [
+                'asked_by_event_id' => (int) ($row['asked_by_event_id'] ?? 0),
+                'closing_actor' => isset($row['closing_actor']) ? (int) $row['closing_actor'] : null,
                 'closing_action' => isset($row['closing_action'])
                     ? (string) $row['closing_action']
                     : null,
@@ -693,15 +712,16 @@ final class RouteRecipientRepository
             return true;
         }
         $open = $this->db->prepare(
-            'SELECT 1 FROM document_route_recipients
+            'SELECT DISTINCT step_id FROM document_route_recipients
               WHERE tenant_id = :tenant_id AND document_id = :document_id AND profile_id = :away_id
-                AND role = :role AND closed_by_event_id IS NULL
-              LIMIT 1'
+                AND role = :role AND closed_by_event_id IS NULL'
         );
         foreach ($this->coveredBy($tenantId, $profileId) as $awayId) {
             $open->execute([':tenant_id' => $tenantId, ':document_id' => $documentId, ':away_id' => $awayId, ':role' => self::ROLE_STEP]);
-            if ($open->fetchColumn() !== false) {
-                return true;
+            foreach ($open->fetchAll(PDO::FETCH_COLUMN) as $stepId) {
+                if (!$this->leavesOut($tenantId, (int) $stepId, $profileId)) {
+                    return true;
+                }
             }
         }
 
@@ -725,16 +745,17 @@ final class RouteRecipientRepository
             return true;
         }
         $open = $this->db->prepare(
-            'SELECT 1 FROM document_route_recipients r
+            'SELECT DISTINCT r.step_id FROM document_route_recipients r
                JOIN document_routes dr ON dr.id = r.route_id AND dr.tenant_id = :tenant_id
               WHERE r.tenant_id = :tenant_id AND r.profile_id = :away_id AND r.role = :role AND r.closed_by_event_id IS NULL
-                AND dr.subject_type = :subject_type AND dr.subject_id = :subject_id
-              LIMIT 1'
+                AND dr.subject_type = :subject_type AND dr.subject_id = :subject_id'
         );
         foreach ($this->coveredBy($tenantId, $profileId) as $awayId) {
             $open->execute([':tenant_id' => $tenantId, ':away_id' => $awayId, ':role' => self::ROLE_STEP, ':subject_type' => $subjectType, ':subject_id' => $subjectId]);
-            if ($open->fetchColumn() !== false) {
-                return true;
+            foreach ($open->fetchAll(PDO::FETCH_COLUMN) as $stepId) {
+                if (!$this->leavesOut($tenantId, (int) $stepId, $profileId)) {
+                    return true;
+                }
             }
         }
 
@@ -845,6 +866,17 @@ final class RouteRecipientRepository
     /** Whether the newest item a person had on a route was taken back from them (WHIT-1856). */
     public function wasTakenBackFrom(int $tenantId, int $routeId, int $profileId): bool
     {
+        return $this->lastClosedWith($tenantId, $routeId, $profileId) === RouteAction::TAKEN_BACK;
+    }
+
+    /** Whether an administrator moved the newest item a person had on a route to somebody else (WHIT-2133). */
+    public function wasMovedFrom(int $tenantId, int $routeId, int $profileId): bool
+    {
+        return $this->lastClosedWith($tenantId, $routeId, $profileId) === RouteAction::HANDED_ON;
+    }
+
+    private function lastClosedWith(int $tenantId, int $routeId, int $profileId): ?string
+    {
         $stmt = $this->db->prepare(
             'SELECT e.action FROM document_route_recipients r
                LEFT JOIN document_route_events e ON e.id = r.closed_by_event_id AND e.tenant_id = :tenant_id
@@ -855,7 +887,7 @@ final class RouteRecipientRepository
         $action = $stmt->fetchColumn();
         $stmt->closeCursor();
 
-        return $action === RouteAction::TAKEN_BACK;
+        return is_string($action) ? $action : null;
     }
 
     /**
@@ -866,6 +898,282 @@ final class RouteRecipientRepository
     public function coveredBy(int $tenantId, int $profileId): array
     {
         return (new AwayService($this->db))->coveredBy($tenantId, $profileId, AwayService::FLOWS);
+    }
+
+    /**
+     * Who hears of these items instead of the person who has them, because that
+     * person is away (WHIT-2133). Never a stand-in the step leaves out
+     * ({@see leavesOut()}): then the person who is away hears themselves.
+     *
+     * A few queries however many items there are, a few for each person who is
+     * away, and more only for a step that leaves people out by name.
+     *
+     * @param list<array{id: int, route_id: int, step_id: int, profile_id: int}> $items
+     * @param array<int, int> $known stand-ins already looked up, 0 for none; kept for the next page
+     * @return array<int, int> item id => who hears, only where that is not the holder
+     */
+    public function heardByStandIn(int $tenantId, array $items, array &$known = []): array
+    {
+        $service = new AwayService($this->db);
+        $asked = array_values(array_diff(array_unique(array_column($items, 'profile_id')), array_keys($known)));
+        $away = $service->maybeAway($tenantId, $asked);
+        foreach ($asked as $id) {
+            $known[$id] = isset($away[$id]) ? ($service->standInFor($tenantId, $id, AwayService::FLOWS) ?? 0) : 0;
+        }
+        $items = array_values(array_filter($items, static fn (array $item): bool => $known[$item['profile_id']] !== 0));
+        if ($items === []) {
+            return [];
+        }
+        $senders = $this->sendersOf($tenantId, array_column($items, 'route_id'));
+        $steps = array_values(array_unique(array_column($items, 'step_id')));
+        $stmt = $this->db->prepare(
+            'SELECT id FROM document_route_steps WHERE tenant_id = ? AND exclude_named_in IS NOT NULL AND id IN ('
+            . implode(', ', array_fill(0, count($steps), '?')) . ')'
+        );
+        $stmt->execute([$tenantId, ...$steps]);
+        $named = array_fill_keys(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)), true);
+        $out = [];
+        foreach ($items as $item) {
+            $standIn = $known[$item['profile_id']];
+            if (!in_array($standIn, $senders[$item['route_id']] ?? [], true)
+                && !(isset($named[$item['step_id']]) && $this->leavesOut($tenantId, $item['step_id'], $standIn))) {
+                $out[$item['id']] = $standIn;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * The open step items on a route this person answers for somebody who is
+     * away. A step that leaves them out ({@see leavesOut()}) is not theirs to
+     * answer for anybody else either, and neither is their own request. An item
+     * sent back to an author stays with the author.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function coveredItems(int $tenantId, int $routeId, int $profileId): array
+    {
+        return array_values(array_filter(
+            $this->heldByCovered($tenantId, $routeId, $profileId),
+            fn (array $item): bool => !$this->leavesOut($tenantId, (int) $item['step_id'], $profileId),
+        ));
+    }
+
+    /**
+     * Who has this person's own request while they stand in for them, so a
+     * screen can say why it waits (WHIT-2139). Null when that is not the case.
+     */
+    public function ownRequestHeldBy(int $tenantId, int $routeId, int $profileId): ?int
+    {
+        foreach ($this->heldByCovered($tenantId, $routeId, $profileId) as $item) {
+            if ($this->sentBy($tenantId, $routeId, $profileId)) {
+                return (int) $item['profile_id'];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The open step items on a route of everybody this person stands in for.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function heldByCovered(int $tenantId, int $routeId, int $profileId): array
+    {
+        $covered = $this->coveredBy($tenantId, $profileId);
+        if ($covered === []) {
+            return [];
+        }
+        $stmt = $this->db->prepare(
+            'SELECT id, tenant_id, document_id, route_id, step_id, profile_id, ou_id,
+                    parent_recipient_id, created_by_event_id, closed_by_event_id, role, created_at
+               FROM document_route_recipients
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND profile_id = :away_id
+                AND role = :role AND closed_by_event_id IS NULL
+              ORDER BY id ASC'
+        );
+        $items = [];
+        foreach ($covered as $awayId) {
+            $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':away_id' => $awayId, ':role' => self::ROLE_STEP]);
+            foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $items[] = self::normalize($row);
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * Which of a person's open step items their stand-in is left out of, so an
+     * inbox neither lists nor counts them.
+     *
+     * @return list<int> Recipient row ids.
+     */
+    public function itemsLeavingOut(int $tenantId, int $awayId, int $profileId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT r.id, r.step_id FROM document_route_recipients r
+              WHERE r.tenant_id = :tenant_id AND r.profile_id = :away_id AND r.role = :role
+                AND r.closed_by_event_id IS NULL
+              ORDER BY r.id ASC'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':away_id' => $awayId, ':role' => self::ROLE_STEP]);
+        $ids = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($this->leavesOut($tenantId, (int) $row['step_id'], $profileId)) {
+                $ids[] = (int) $row['id'];
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Who finds this person's items at a step on their own list today (WHIT-2104):
+     * the stand-in while they are away, unless the step leaves the stand-in out.
+     * Nobody once the person has decided it, or it moved on: it is on no list then.
+     */
+    public function standInFor(int $tenantId, int $stepId, int $profileId): ?int
+    {
+        $standIn = (new AwayService($this->db))->standInFor($tenantId, $profileId, AwayService::FLOWS);
+        if ($standIn === null || $this->leavesOut($tenantId, $stepId, $standIn)) {
+            return null;
+        }
+        $open = $this->db->prepare(
+            'SELECT 1 FROM document_route_recipients
+              WHERE tenant_id = :tenant_id AND step_id = :step_id AND profile_id = :profile_id
+                AND role = :role AND closed_by_event_id IS NULL LIMIT 1'
+        );
+        $open->execute([':tenant_id' => $tenantId, ':step_id' => $stepId, ':profile_id' => $profileId, ':role' => self::ROLE_STEP]);
+
+        return $open->fetchColumn() !== false ? $standIn : null;
+    }
+
+    /**
+     * Whether a step leaves this person out when they stand in for somebody: it
+     * is their own request (WHIT-2139), or its subject names them, as it reads
+     * now, in one of the step's `exclude_named_in` questions
+     * ({@see RouteStepExclusions}). Asked about standing in only: a sender the
+     * route itself names answers their own item.
+     */
+    public function leavesOut(int $tenantId, int $stepId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT s.exclude_named_in, dr.id, dr.document_id, dr.created_by, dr.subject_type, dr.subject_id
+               FROM document_route_steps s
+               JOIN document_routes dr ON dr.id = s.route_id AND dr.tenant_id = :tenant_id
+              WHERE s.tenant_id = :tenant_id AND s.id = :step_id'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':step_id' => $stepId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+        if (!is_array($row)) {
+            return false;
+        }
+        if (in_array($profileId, $this->senders($tenantId, $row), true)) {
+            return true;
+        }
+        $keys = RouteStepExclusions::decode($row['exclude_named_in']);
+        if ($keys === []) {
+            return false;
+        }
+        $provider = $this->subjects->get((string) $row['subject_type']);
+
+        return $provider instanceof RouteSubjectPeopleInterface
+            && in_array($profileId, $provider->peopleNamedIn($tenantId, (int) $row['subject_id'], $keys), true);
+    }
+
+    private function sentBy(int $tenantId, int $routeId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT id, document_id, created_by, subject_type, subject_id FROM document_routes WHERE tenant_id = :tenant_id AND id = :route_id'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId]);
+        $route = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+
+        return is_array($route) && in_array($profileId, $this->senders($tenantId, $route), true);
+    }
+
+    /**
+     * Whoever sent it: the person who started the route, whoever it is from, and
+     * whoever changed it and sent it again. The one answer for who may take a
+     * step over (WHIT-2132) and who may stand in at one (WHIT-2139).
+     *
+     * @param array<string, mixed> $route its `id`
+     * @return list<int>
+     */
+    public function senders(int $tenantId, array $route): array
+    {
+        return $this->sendersOf($tenantId, [(int) $route['id']])[(int) $route['id']] ?? [];
+    }
+
+    /**
+     * {@see senders()} for many routes at once.
+     *
+     * @param list<int> $routeIds
+     * @return array<int, list<int>> by route id
+     */
+    private function sendersOf(int $tenantId, array $routeIds): array
+    {
+        $routeIds = array_values(array_unique($routeIds));
+        if ($routeIds === []) {
+            return [];
+        }
+        $marks = implode(', ', array_fill(0, count($routeIds), '?'));
+        // The two kinds there are thousands of are read here, any other from its own provider.
+        $stmt = $this->db->prepare(
+            "SELECT dr.id, dr.subject_type, dr.subject_id, dr.created_by, d.created_by AS document_by, fs.submitted_by_profile_id AS form_by
+               FROM document_routes dr
+               LEFT JOIN documents d ON d.id = dr.document_id AND d.tenant_id = dr.tenant_id
+               LEFT JOIN form_submissions fs ON dr.subject_type = 'form_submission' AND fs.id = dr.subject_id AND fs.tenant_id = dr.tenant_id
+              WHERE dr.tenant_id = ? AND dr.id IN ({$marks})"
+        );
+        $stmt->execute([$tenantId, ...$routeIds]);
+        $people = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $type = (string) $row['subject_type'];
+            $people[(int) $row['id']] = [
+                $row['created_by'],
+                $row['document_by'],
+                $row['form_by'],
+                in_array($type, [DocumentRouteSubject::TYPE, FormSubmissionRouteSubject::TYPE], true) || $row['subject_id'] === null
+                    ? null
+                    : $this->subjects->get($type)?->author($tenantId, (int) $row['subject_id']),
+            ];
+        }
+        $stmt = $this->db->prepare(
+            "SELECT DISTINCT route_id, actor_profile_id FROM document_route_events
+              WHERE tenant_id = ? AND action = ? AND actor_profile_id IS NOT NULL AND route_id IN ({$marks})"
+        );
+        $stmt->execute([$tenantId, RouteAction::RESUBMITTED, ...$routeIds]);
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $people[(int) $row['route_id']][] = $row['actor_profile_id'];
+        }
+
+        return array_map(
+            static fn (array $ids): array => array_values(array_unique(array_map(intval(...), array_filter($ids, static fn (mixed $id): bool => $id !== null)))),
+            $people,
+        );
+    }
+
+    /**
+     * Whoever changed it and sent it again on this route, the newest first.
+     *
+     * @return list<int>
+     */
+    public function resubmittedBy(int $tenantId, int $routeId): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT actor_profile_id FROM document_route_events
+              WHERE tenant_id = :tenant_id AND route_id = :route_id AND action = :action AND actor_profile_id IS NOT NULL
+              ORDER BY id DESC'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':action' => RouteAction::RESUBMITTED]);
+
+        return array_values(array_unique(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN))));
     }
 
     /**
@@ -916,13 +1224,7 @@ final class RouteRecipientRepository
             return true;
         }
         // Merge map A2: someone deciding for a person who is away.
-        foreach ($this->coveredBy($tenantId, $profileId) as $awayId) {
-            if ($this->findOpenForProfile($tenantId, $routeId, $awayId) !== null) {
-                return true;
-            }
-        }
-
-        return false;
+        return $this->coveredItems($tenantId, $routeId, $profileId) !== [];
     }
 
     /**
@@ -955,6 +1257,111 @@ final class RouteRecipientRepository
         );
     }
 
+    /**
+     * Whether this person dealt with a step of this route, for themselves or for
+     * somebody they stand in for.
+     */
+    public function hasActedOnRoute(int $tenantId, int $routeId, int $profileId): bool
+    {
+        $stmt = $this->db->prepare(
+            'SELECT 1 FROM document_route_recipients r
+               JOIN document_route_events e ON e.id = r.closed_by_event_id AND e.tenant_id = r.tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.role = :role AND e.actor_profile_id = :profile_id
+                -- Moving it to somebody else is no answer (WHIT-2133).
+                AND e.action <> :handed_on LIMIT 1'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':role' => self::ROLE_STEP, ':profile_id' => $profileId, ':handed_on' => RouteAction::HANDED_ON]);
+        $acted = $stmt->fetchColumn() !== false;
+        $stmt->closeCursor();
+
+        return $acted;
+    }
+
+    /**
+     * The steps this route waits at with nobody left who can answer (WHIT-2118),
+     * each with the send that opened it.
+     *
+     * `sent_back` when it waits for whoever sent it, for changes (WHIT-2132).
+     *
+     * @return list<array{step_id: int, cohort_event_id: int, rule_kind: string, label: string, sent_back: bool}>
+     */
+    public function stuckSteps(int $tenantId, int $routeId): array
+    {
+        return array_values(array_map(
+            static fn (array $one): array => [
+                'step_id' => $one['step_id'],
+                'cohort_event_id' => $one['cohort_event_id'],
+                'rule_kind' => $one['rule_kind'],
+                'label' => $one['label'],
+                'sent_back' => $one['sent_back'],
+            ],
+            array_filter($this->openSteps($tenantId, $routeId), static fn (array $one): bool => !$one['waits']),
+        ));
+    }
+
+    /** Whether the route is open and nobody anywhere on it can answer (WHIT-2118). */
+    public function isStuck(int $tenantId, int $routeId): bool
+    {
+        $open = $this->openSteps($tenantId, $routeId);
+
+        return $open !== [] && !in_array(true, array_column($open, 'waits'), true);
+    }
+
+    /**
+     * Where the route is open, and whether an active person holds it there.
+     *
+     * @return array<string, array{step_id: int, cohort_event_id: int, rule_kind: string, label: string, sent_back: bool, waits: bool}>
+     */
+    private function openSteps(int $tenantId, int $routeId): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT r.step_id, r.created_by_event_id, r.role, s.rule_kind, s.label,
+                    CASE WHEN EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
+                                       WHERE m.tenant_id = r.tenant_id AND m.profile_id = r.profile_id AND m.status = 'active')
+                         THEN 1 ELSE 0 END AS there
+               FROM document_route_recipients r
+               JOIN document_routes dr ON dr.id = r.route_id AND dr.tenant_id = r.tenant_id AND dr.superseded_by_route_id IS NULL
+               JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = r.tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.closed_by_event_id IS NULL
+              ORDER BY s.position ASC, r.id ASC"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId]);
+        $out = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $key = $row['step_id'] . ':' . $row['created_by_event_id'];
+            $out[$key] = [
+                'step_id' => (int) $row['step_id'],
+                'cohort_event_id' => (int) $row['created_by_event_id'],
+                'rule_kind' => (string) $row['rule_kind'],
+                'label' => trim((string) ($row['label'] ?? '')),
+                'sent_back' => $row['role'] === self::ROLE_AUTHOR,
+                'waits' => ($out[$key]['waits'] ?? false) || (int) $row['there'] === 1,
+            ];
+        }
+
+        return $out;
+    }
+
+    /**
+     * The send that first brought this one to its step: something taken back or
+     * returned reopens the same step for whoever had it, and says nothing about
+     * where the step's rule starts from (WHIT-2118).
+     */
+    public function openedStepAt(int $tenantId, int $routeId, int $stepId, int $cohortEventId): ?int
+    {
+        $stmt = $this->db->prepare(
+            "SELECT MAX(r.created_by_event_id) FROM document_route_recipients r
+               JOIN document_route_events e ON e.id = r.created_by_event_id AND e.tenant_id = r.tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.step_id = :step_id
+                AND r.created_by_event_id <= :cohort AND e.action NOT IN ('taken_back', 'returned')"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':step_id' => $stepId, ':cohort' => $cohortEventId]);
+        $id = $stmt->fetchColumn();
+        $stmt->closeCursor();
+
+        return $id === false || $id === null ? null : (int) $id;
+    }
+
     /** Whether anyone still has an open item on this route. */
     public function hasOpenOnRoute(int $tenantId, int $routeId): bool
     {
@@ -971,7 +1378,7 @@ final class RouteRecipientRepository
     /**
      * Whether a person already has an OPEN item at a step. See {@see create()}.
      */
-    private function hasOpen(int $tenantId, int $routeId, int $stepId, int $profileId): bool
+    public function hasOpen(int $tenantId, int $routeId, int $stepId, int $profileId): bool
     {
         $stmt = $this->db->prepare(
             'SELECT 1 FROM document_route_recipients

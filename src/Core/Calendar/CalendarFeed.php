@@ -7,6 +7,7 @@ namespace Whity\Core\Calendar;
 use DateTimeImmutable;
 use PDO;
 use Whity\Core\i18n\LocalizedText;
+use Whity\Core\Identity\MemberStanding;
 use Whity\Core\Security\PublicToken;
 
 /**
@@ -23,6 +24,8 @@ final class CalendarFeed
         private readonly PDO $db,
         private readonly CalendarRepository $calendar,
         private readonly BookingRepository $bookings,
+        /** @var (\Closure(int, string, int): bool)|null (profile, permission, tenant) */
+        private readonly ?\Closure $hasPermission = null,
     ) {
     }
 
@@ -31,7 +34,7 @@ final class CalendarFeed
     {
         $this->calendar->ensureStaff($tenantId, $profileId);
         $raw = PublicToken::make(32);
-        $this->db->prepare('UPDATE calendar_staff SET feed_token_hash = :hash WHERE tenant_id = :tenant_id AND profile_id = :profile_id')
+        $this->db->prepare('UPDATE calendar_staff SET feed_token_hash = :hash, updated_at = NOW() WHERE tenant_id = :tenant_id AND profile_id = :profile_id')
             ->execute([':hash' => PublicToken::hash($raw), ':tenant_id' => $tenantId, ':profile_id' => $profileId]);
 
         return $raw;
@@ -57,20 +60,27 @@ final class CalendarFeed
             return null;
         }
         [$tenantId, $profileId] = [(int) $row['tenant_id'], (int) $row['profile_id']];
-
         // WHIT-1285 (#2215): only while they are active staff here. Someone
         // removed or suspended loses the feed for good: the address is
-        // forgotten, so coming back means turning on a new one.
-        if (!$this->isActiveStaff($tenantId, $profileId)) {
-            $this->revoke($tenantId, $profileId);
+        // forgotten, so coming back means turning on a new one. An account that
+        // is only switched off reads nothing, and its address works again when
+        // it is switched back on, as the person's sign-in does.
+        if (!MemberStanding::activeStaff($this->db, $tenantId, $profileId)) {
+            if (!$this->hasStaffPlace($tenantId, $profileId)) {
+                $this->revoke($tenantId, $profileId);
+            }
 
+            return null;
+        }
+        // A calendar they may no longer open is not read here either.
+        if ($this->hasPermission !== null && !($this->hasPermission)($profileId, \Whity\Core\RBAC\CorePermissions::CALENDAR_READ, $tenantId)) {
             return null;
         }
 
         return [$tenantId, $profileId];
     }
 
-    private function isActiveStaff(int $tenantId, int $profileId): bool
+    private function hasStaffPlace(int $tenantId, int $profileId): bool
     {
         $stmt = $this->db->prepare(
             "SELECT 1 FROM memberships
@@ -110,6 +120,8 @@ final class CalendarFeed
             ];
         }
         foreach ($this->calendar->listEvents($tenantId, [$profileId], $from, $to) as $event) {
+            // A colleague's private event they are invited to reads as it does on the calendar.
+            $event = CalendarItems::redactedFor($event, $profileId);
             $events[] = [
                 'uid' => 'event-' . $event['id'] . '-' . $tenantId . '@whity',
                 'start' => Interval::fromApi($event['starts_at']) ?? $now,

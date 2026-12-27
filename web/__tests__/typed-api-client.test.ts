@@ -16,6 +16,7 @@ import {
   latestErrorReference,
   requestWith,
   SESSION_EXPIRED_EVENT,
+  WORKSPACE_NEEDED_EVENT,
 } from '@/lib/api/client';
 
 /** Build a JSON Response the way the backend shapes it. */
@@ -292,6 +293,23 @@ describe('typed api client — a refused refresh ends the session', () => {
     stop();
   });
 
+  it('announces that a workspace is needed only when the server says so (WHIT-1994)', async () => {
+    const seen = jest.fn();
+    window.addEventListener(WORKSPACE_NEEDED_EVENT, seen);
+    const { fn } = scriptedFetch(
+      jsonResponse(409, { error: 'Taken' }),
+      new Response('{}', { status: 409, headers: { 'X-Whity-Workspace-Needed': '1' } })
+    );
+
+    await requestWith(fn, '/api/v1/acme/items');
+    expect(seen).not.toHaveBeenCalled();
+
+    const answer = await requestWith(fn, '/api/v1/acme/items');
+    expect(answer.status).toBe(409);
+    expect(seen).toHaveBeenCalledTimes(1);
+    window.removeEventListener(WORKSPACE_NEEDED_EVENT, seen);
+  });
+
   it('stays silent when the refresh never reaches the server', async () => {
     // A dropped connection says nothing about whether the session is valid.
     const { seen, stop } = listen();
@@ -369,6 +387,20 @@ describe('apiFetch — the same rules for a URL the spec cannot name', () => {
     expect(calls[0].credentials).toBe('include');
     expect(calls[0].headers.get('X-Requested-With')).toBe('XMLHttpRequest');
     expect(await response.json()).toEqual({ data: [1] });
+  });
+
+  it('sends nothing to an address with a dot step, however it is written', async () => {
+    const { fn, calls } = scriptedFetch(jsonResponse(200, { data: [] }));
+
+    for (const step of ['..', '%2e%2e', '.%2E', '.', '.\t.']) {
+      const response = await requestWith(fn, `/api/v1/x/notes/${step}/${step}/items`, { method: 'POST' });
+      expect(response.status).toBe(400);
+    }
+    expect((await requestWith(fn, '/api/v1/x/notes\\..\\items')).status).toBe(400);
+    expect(calls).toHaveLength(0);
+
+    // Dots inside a step, or in the query, are ordinary text.
+    expect((await requestWith(fn, '/api/v1/files/v1.2..final.pdf?from=../a')).status).toBe(200);
   });
 
   it('refreshes once on a 401 and replays the body', async () => {

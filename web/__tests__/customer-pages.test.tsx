@@ -21,6 +21,7 @@ jest.mock('@/components/customer-area/customer-shell', () => ({
 }));
 jest.mock('@/components/shell/data-table-labels', () => ({ DataTableLabels: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
 jest.mock('@/components/auth/two-step-reminder-banner', () => ({ TwoStepReminderBanner: () => null }));
+jest.mock('@/components/auth/name-question', () => ({ NameQuestion: () => null }));
 
 import { CustomerPages, isCustomerPage } from '@/components/customer-area/customer-pages';
 

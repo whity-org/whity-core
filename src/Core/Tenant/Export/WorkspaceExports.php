@@ -116,6 +116,15 @@ final class WorkspaceExports
         $this->change($tenantId, $id, [self::MAKING], ['heartbeat_at' => $this->at(0)]);
     }
 
+    /**
+     * Where its file is about to be written, noted first: should its worker stop
+     * on the way, {@see leftBehind()} still knows what to remove.
+     */
+    public function storingAt(int $tenantId, int $id, string $storageKey): bool
+    {
+        return $this->change($tenantId, $id, [self::MAKING], ['storage_key' => $storageKey, 'heartbeat_at' => $this->at(0)]);
+    }
+
     /** False when it was given up in the meantime; the file is then nobody's. */
     public function finish(int $tenantId, int $id, string $storageKey, int $bytes, ExportResult $result): bool
     {
@@ -171,6 +180,29 @@ final class WorkspaceExports
             static fn (array $r): array => ['tenant_id' => (int) $r['tenant_id'], 'id' => (int) $r['id'], 'storage_key' => (string) $r['storage_key']],
             array_values($stmt->fetchAll(PDO::FETCH_ASSOC))
         );
+    }
+
+    /**
+     * Files of copies that were never finished, in every workspace.
+     *
+     * @return list<array{tenant_id: int, id: int, storage_key: string}>
+     */
+    public function leftBehind(): array
+    {
+        // @tenant-guard-ignore: the sweep looks across workspaces, and changes each row by its own tenant_id.
+        $stmt = $this->db->prepare("SELECT tenant_id, id, storage_key FROM workspace_exports WHERE status = 'failed' AND storage_key IS NOT NULL ORDER BY id LIMIT 200");
+        $stmt->execute();
+
+        return array_map(
+            static fn (array $r): array => ['tenant_id' => (int) $r['tenant_id'], 'id' => (int) $r['id'], 'storage_key' => (string) $r['storage_key']],
+            array_values($stmt->fetchAll(PDO::FETCH_ASSOC))
+        );
+    }
+
+    /** A copy that failed has no file any more. */
+    public function cleared(int $tenantId, int $id): void
+    {
+        $this->change($tenantId, $id, [self::FAILED], ['storage_key' => null]);
     }
 
     public function expire(int $tenantId, int $id): void

@@ -9,8 +9,9 @@
  * person sees.
  *
  * IT IS DELIBERATELY OUTSIDE `(protected)`. The whole point is that the reader
- * has no account, so nothing here may touch the auth context or any chrome that
- * assumes a session. It sits beside `login` and `verify/[token]` — the other
+ * has no account, so nothing here may need a session. A form that asks for a
+ * sign-in only looks whether this browser already has one (`signed-in-start.tsx`).
+ * It sits beside `login` and `verify/[token]` — the other
  * pages a stranger can open.
  *
  * IT ASKS FOR NOTHING IT DOES NOT NEED. No name, no email, no "who are you";
@@ -28,7 +29,7 @@ import { use, useCallback, useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { Button } from '@whity/ui/button';
 import { Alert, AlertDescription } from '@whity/ui/alert';
-import type { FormBannerValue } from '@whity/features/forms';
+import { useUsualAnswer, type FormBannerValue } from '@whity/features/forms';
 import { BuiltOnWhity } from '@whity/ui/built-on-whity';
 import { OperatorCreditLine } from '@/components/operator-credit';
 import { TenantLogo } from '@whity/ui/tenant-logo';
@@ -49,6 +50,7 @@ import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec
 import { FormHeading } from '@/components/forms/form-heading';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { WHITY_ID_ADDRESSES_HREF } from '@/components/sso-login-buttons';
+import { SignedInStartPanel, useSignedInStart } from '@/components/forms/signed-in-start';
 import { DomainSentence, domainList } from '@/components/auth/domain-sentence';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
 import { useGuidedTest } from '@/components/forms/use-guided-test';
@@ -68,6 +70,8 @@ interface PublicForm {
   fields: FillableField[];
   sections: FormSectionSpec[];
   accepts_submissions: boolean;
+  /** WHIT-1970: how many working days an answer usually takes; null when the office has not said. */
+  usual_answer_days?: number | null;
   opens_at: string | null;
   closes_at: string | null;
   /** WHIT-920: the visitor signs in and fills it in at /forms/{form_id}, under their own name. */
@@ -154,9 +158,10 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
   const preferArabic = dir === 'rtl';
   // Safe with no provider above it — the hook is documented as non-throwing and
   // falls back to "dates are shown", which is what a page a stranger opens has
-  // always done. Nothing here reads a session.
+  // always done.
   const { dateTime } = useDateDisplay();
   const t = useTranslation('forms');
+  const usual = useUsualAnswer();
   const refusalMessage = useRefusalMessage();
 
   const [form, setForm] = useState<PublicForm | null>(null);
@@ -187,6 +192,13 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
   const [kiosk, setKiosk] = useState(false);
   // WHIT-1617: signed in by a code, with something already sent from this form.
   const [hasSent, setHasSent] = useState(false);
+  // Still signed in here, so no new code. Not at the desk's tablet, which many
+  // people use, nor right after a sign-in that was refused.
+  const returning = useSignedInStart(
+    form?.sign_in_required === true && form.accepts_submissions && typeof form.form_id === 'number' && !kiosk && ssoOutcome === null
+      ? form.form_id
+      : null
+  );
   const guidedTest = useGuidedTest(async (report, keepalive) => {
     const { data, response } = await api.POST('/api/v1/public/forms/{slug}/guided-test', {
       params: { path: { slug } },
@@ -441,6 +453,7 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
           {reference !== null && (
             <p className="text-sm font-medium">{t('fill.reference', 'Your reference: {reference}', { reference })}</p>
           )}
+          {!kiosk && usual(form.usual_answer_days) !== null && <p className="text-sm">{usual(form.usual_answer_days)}</p>}
         </CardHeader>
       </Card>
     );
@@ -488,6 +501,10 @@ function PublicFormScreen({ params, onMonths }: { params: Promise<{ slug: string
                   </Button>
                 </div>
               </div>
+            ) : returning.start === null ? (
+              <p className="py-4 text-center text-sm text-muted-foreground" role="status">{t('fill.loading', 'Loading…')}</p>
+            ) : returning.start !== false ? (
+              <SignedInStartPanel formId={form.form_id} start={returning.start} onLeave={returning.leave} />
             ) : form.email_code === true ? (
               ssoOutcome !== 'pending' && (
                 <>

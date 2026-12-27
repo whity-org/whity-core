@@ -68,7 +68,7 @@ final class FormReceivedEmail
             return false;
         }
         $stmt = $this->db->prepare(
-            'SELECT s.reference, s.submitted_at, f.name AS form_name, p.display_name
+            'SELECT s.reference, s.submitted_at, f.name AS form_name, f.usual_answer_days, p.display_name
                FROM form_submissions s
                JOIN forms f ON f.id = s.form_id AND f.tenant_id = s.tenant_id
                LEFT JOIN profiles p ON p.id = s.submitted_by_profile_id
@@ -112,7 +112,8 @@ final class FormReceivedEmail
             $ar ? 'وصلنا ' . $form : 'We received your ' . $form,
             new EmailContent(
                 heading: $ar ? 'وصلنا طلبك' : 'We received it',
-                paragraphs: [$hello],
+                // WHIT-1970: when to expect an answer, if the office said so.
+                paragraphs: $row['usual_answer_days'] === null ? [$hello] : [$hello, UsualAnswerTime::sentence((int) $row['usual_answer_days'], $ar)],
                 ctaLabel: $ar ? 'اعرض ما أرسلته' : 'See what you sent',
                 ctaUrl: rtrim($this->appUrl, '/') . '/admin/x/my-form-submissions',
                 footnote: $reference !== '' ? ($ar ? 'احتفظ بالمرجع: يمكنك ذكره في أي رسالة بهذا الشأن.' : 'Keep the reference: you can quote it in any message about this.') : null,

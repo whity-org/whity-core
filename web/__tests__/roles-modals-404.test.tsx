@@ -122,6 +122,13 @@ describe('RolesScreen surfaces the friendly toast on not-manageable (WC-222)', (
   });
 });
 
+describe('deleting a role somebody has or is invited to', () => {
+  it.each([['role_in_use', 'in-use'], ['role_invited', 'invited']])('is told apart: %s', async (code, result) => {
+    const refused = createRolesAdapter({ request: async () => ({ status: 409, body: { error: 'x', details: { code } } }) });
+    await expect(refused.deleteRole(1)).resolves.toBe(result);
+  });
+});
+
 describe('taking away the last person who handles reports', () => {
   it('is told apart from any other refusal', async () => {
     const refused = createRolesAdapter({

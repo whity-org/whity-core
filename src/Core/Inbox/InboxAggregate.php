@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Inbox;
 
 use Throwable;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Sdk\Inbox\InboxCursor;
 use Whity\Sdk\Inbox\InboxItem;
 use Whity\Sdk\Inbox\InboxOrder;
@@ -98,6 +99,86 @@ final class InboxAggregate
         }
 
         return ['items' => $page, 'next' => $next, 'unavailable' => $unavailable, 'truncated' => $truncated];
+    }
+
+    /**
+     * What still waits, urgent first and then the longest waiting (WHIT-2151,
+     * {@see OldestFirst}), a page at a time.
+     *
+     * Sources list newest first and some items count from an earlier day than the
+     * one they arrived, so each source is read whole. Past {@see MAX_SCAN} items
+     * its first chunk (the urgent ones) and its oldest are read, and the source is
+     * named in `truncated`: then it is newer items that are missing.
+     *
+     * @return array{
+     *     items: list<array{source: string, item: InboxItem}>,
+     *     next: ?string,
+     *     unavailable: list<string>,
+     *     truncated: list<string>
+     * }
+     */
+    public function oldest(int $tenantId, int $profileId, ?OldestFirst $after, int $limit): array
+    {
+        $limit = max(1, min($limit, self::MAX_LIMIT));
+        $found = [];
+        $unavailable = [];
+        $truncated = [];
+        foreach ($this->sources as $key => $source) {
+            try {
+                [$items, $cut] = self::whole($source, $tenantId, $profileId);
+            } catch (Throwable $e) {
+                ScrubbedErrorLog::failure("[InboxAggregate] inbox source {$key} failed", $e);
+                $unavailable[] = $key;
+                continue;
+            }
+            if ($cut) {
+                $truncated[] = $key;
+            }
+            foreach ($items as $item) {
+                $place = OldestFirst::at($key, $item);
+                if ($after === null || $place->compare($after) > 0) {
+                    $found[] = ['source' => $key, 'item' => $item, 'place' => $place];
+                }
+            }
+        }
+        usort($found, static fn (array $a, array $b): int => $a['place']->compare($b['place']));
+        $page = array_slice($found, 0, $limit);
+
+        return [
+            'items' => array_map(static fn (array $row): array => ['source' => $row['source'], 'item' => $row['item']], $page),
+            'next' => count($found) > $limit ? $page[$limit - 1]['place']->encode() : null,
+            'unavailable' => $unavailable,
+            'truncated' => $truncated,
+        ];
+    }
+
+    /**
+     * Everything one source has waiting, and whether some had to be left out.
+     *
+     * @return array{0: array<string, InboxItem>, 1: bool}
+     */
+    private static function whole(InboxSource $source, int $tenantId, int $profileId): array
+    {
+        $items = [];
+        $cut = false;
+        for ($offset = 0, $read = 0; $read <= self::MAX_SCAN; $offset += self::CHUNK, $read += self::CHUNK) {
+            $chunk = $source->list($tenantId, $profileId, true, self::CHUNK, $offset);
+            foreach (self::items($chunk) as $item) {
+                $items[$item->id] = $item;
+            }
+            if (count($chunk) < self::CHUNK) {
+                break;
+            }
+            if ($offset === 0) {
+                $skip = $source->count($tenantId, $profileId, true) - self::MAX_SCAN - self::CHUNK;
+                if ($skip > 0) {
+                    $cut = true;
+                    $offset = $skip;
+                }
+            }
+        }
+
+        return [$items, $cut];
     }
 
     /**

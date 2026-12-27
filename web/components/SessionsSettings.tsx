@@ -56,6 +56,12 @@ export function SessionsSettings() {
   const dates = useDateDisplay();
   const { addToast } = useToast();
   const t = useTranslation('auth');
+  /** "Safari on iOS", as the server says it, in the reader's language. */
+  const deviceWords = (device: string | undefined) => {
+    if (!device || device === 'Unknown device') return t('sessions.unknownDevice', 'Unknown device');
+    const [browser, system] = device.split(' on ');
+    return system ? t('sessions.browserOnSystem', '{browser} on {system}', { browser, system }) : device;
+  };
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -187,7 +193,7 @@ export function SessionsSettings() {
                     className="text-sm font-medium text-foreground truncate"
                     title={session.user_agent || undefined}
                   >
-                    {session.device || t('sessions.unknownDevice', 'Unknown device')}
+                    {deviceWords(session.device)}
                     {session.current && (
                       <Badge className="ms-2 align-middle" data-testid="session-current-badge">
                         {t('sessions.currentBadge', 'This device')}

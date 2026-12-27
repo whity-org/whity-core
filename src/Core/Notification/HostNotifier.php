@@ -209,7 +209,7 @@ final class HostNotifier implements Notifier
     {
         $tenantId = ($this->tenant)();
         if ($tenantId === null || $tenantId === 0) {
-            throw new \RuntimeException('Sending a notification needs a workspace, and none is in scope.');
+            throw new \Whity\Core\Plugin\NoWorkspaceInScope('Sending a notification needs a workspace, and none is in scope.');
         }
 
         return $tenantId;

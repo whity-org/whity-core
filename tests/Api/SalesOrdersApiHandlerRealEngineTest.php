@@ -15,6 +15,9 @@ use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Crm\Deals;
+use Whity\Core\Crm\DealViewer;
+use Whity\Core\Crm\Pipelines;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
@@ -85,7 +88,11 @@ final class SalesOrdersApiHandlerRealEngineTest extends TestCase
         $database->setMaxLifetimeSeconds(86400);
         $database->setPingIntervalSeconds(86400);
         $database->forceConnect();
-        $this->handler = new SalesOrdersApiHandler($orders, new RoleChecker($database, new PermissionRegistry()));
+        $this->handler = new SalesOrdersApiHandler(
+            $orders,
+            new RoleChecker($database, new PermissionRegistry()),
+            static fn (int $t, ?int $p): DealViewer => DealViewer::person((int) $p, true, false),
+        );
         TenantContext::setTenantId(1);
     }
 
@@ -107,6 +114,26 @@ final class SalesOrdersApiHandlerRealEngineTest extends TestCase
         self::assertSame($first['data']['id'], $second['data']['id']);
     }
 
+    public function testAnOrderGoesOnADealThePersonSees(): void
+    {
+        $db = new InventoryDb($this->pdo);
+        $deals = new Deals($db, new Pipelines($db), new SequenceCounters($this->pdo), static fn (int $t): string => 'USD');
+        $deal = $deals->create(1, DealViewer::everyone(), 11, ['title' => 'Wedding catering', 'contact_id' => 41])['deal']['id'];
+        $lines = ['contact_id' => 41, 'lines' => [['description' => 'Catering', 'price_minor' => 15000]]];
+
+        [$status, $out] = $this->send('create', 12, $lines + ['deal_id' => $deal]);
+        self::assertSame([422, 'deal_id'], [$status, $out['details']['field'] ?? null], 'the deal is Amro\'s');
+        $own = $this->send('create', 12, $lines)[1]['data']['id'];
+        self::assertSame(422, $this->send('update', 12, ['deal_id' => $deal], ['id' => (string) $own])[0]);
+
+        [$status, $order] = $this->send('create', 11, $lines + ['deal_id' => $deal]);
+        self::assertSame([201, 'Wedding catering'], [$status, $order['data']['deal_title']]);
+        $id = ['id' => (string) $order['data']['id']];
+        self::assertNull($this->send('show', 12, [], $id)[1]['data']['deal_title']);
+        [$status, $changed] = $this->send('update', 12, ['customer_ref' => 'PO-7', 'deal_id' => $deal], $id);
+        self::assertSame([200, $deal, null], [$status, $changed['data']['deal_id'], $changed['data']['deal_title']], 'the deal it was on stays');
+    }
+
     public function testAMistakeNamesTheField(): void
     {
         [$status, $out] = $this->send('create', 11, ['contact_id' => 41, 'lines' => []]);
@@ -126,6 +153,14 @@ final class SalesOrdersApiHandlerRealEngineTest extends TestCase
         self::assertSame(201, $status);
         self::assertSame('invoiced', $out['data']['status']);
         self::assertSame('draft', $out['invoice']['status']);
+        self::assertNull($out['data']['invoices'], 'he makes invoices but was not given the right to read them');
+
+        $this->pdo->prepare("INSERT INTO permissions (name, description, created_at) VALUES (:name, '', CURRENT_TIMESTAMP) ON CONFLICT (name) DO NOTHING")->execute([':name' => CorePermissions::INVOICES_READ]);
+        $this->pdo->prepare('INSERT INTO role_permissions (role_id, permission_id, created_at) SELECT 901, id, CURRENT_TIMESTAMP FROM permissions WHERE name = :name ON CONFLICT DO NOTHING')->execute([':name' => CorePermissions::INVOICES_READ]);
+        RoleChecker::clearCache();
+        self::assertCount(1, $this->send('show', 11, [], ['id' => (string) $id])[1]['data']['invoices']);
+        $seen = $this->send('show', 12, [], ['id' => (string) $id])[1]['data'];
+        self::assertSame([null, null], [$seen['invoices'], $seen['invoiced_minor']]);
     }
 
     public function testAnOrderInAnotherWorkspaceIsNotFound(): void

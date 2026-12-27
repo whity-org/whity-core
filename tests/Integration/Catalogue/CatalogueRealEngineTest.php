@@ -357,6 +357,13 @@ final class CatalogueRealEngineTest extends TestCase
 
         $bytes = $this->call('photo', null, ['id' => $first]);
         self::assertSame([200, 'image/png', base64_decode(self::PNG)], [$bytes->getStatusCode(), $bytes->getHeaders()['content-type'] ?? null, $bytes->getBody()]);
+        self::assertSame('private, no-cache', $bytes->getHeaders()['cache-control'] ?? null, 'a copy is checked before each use');
+        $plain = (string) base64_decode(self::PNG);
+        $note = 'eXIfplace 31.95N 35.91E';
+        $noted = substr($plain, 0, 33) . pack('N', strlen($note) - 4) . $note . pack('N', crc32($note)) . substr($plain, 33);
+        $third = $this->ok($this->photo($id, $noted), 201)['media'][2]['id'];
+        self::assertSame($plain, $this->call('photo', null, ['id' => $third])->getBody(), 'the camera\'s notes are not kept');
+        $this->ok($this->call('deletePhoto', null, ['id' => $id, 'photo_id' => $third]));
         $this->refused(422, 'file', $this->photo($id, '<svg xmlns="http://www.w3.org/2000/svg"/>'));
         self::assertSame(2, $this->rows('stored_files'));
 

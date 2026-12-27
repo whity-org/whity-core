@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Core\Dashboard\ListOrders;
 use Whity\Core\Form\FieldCondition;
 use Whity\Core\Form\FieldType;
 use Whity\Core\Form\FormFieldRepository;
@@ -17,6 +18,7 @@ use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Form\SubmissionHeadline;
 use Whity\Core\Form\SubmissionIssuer;
 use Whity\Core\Form\SubmissionProgress;
+use Whity\Core\Form\UsualAnswerTime;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -74,6 +76,10 @@ final class FormSubmissionsApiHandler
         // WHIT-921: the final document a submission's route made.
         private readonly ?\Whity\Core\Document\Routing\RouteFinalisationRepository $finalisations = null,
         private readonly ?\Whity\Core\Document\Routing\RouteFinalDocumentFile $finalFile = null,
+        // WHIT-1970: which have waited for the office longer than is usual.
+        private readonly ?UsualAnswerTime $usual = null,
+        // WHIT-2151: the order each reader chose for the responses.
+        private readonly ?ListOrders $orders = null,
     ) {
     }
 
@@ -154,7 +160,8 @@ final class FormSubmissionsApiHandler
     }
 
     /**
-     * GET /api/v1/form-submissions — the tenant's submissions, newest first,
+     * GET /api/v1/form-submissions — the tenant's submissions, newest first
+     * unless `order` says otherwise (`oldest`, or `chosen` for the reader's own),
      * optionally narrowed to one form or one submitter.
      */
     public function list(Request $request): Response
@@ -329,6 +336,12 @@ final class FormSubmissionsApiHandler
                 return Response::error("'note' must be text of 4000 characters or fewer", 422);
             }
 
+            // WHIT-2110: a page that keeps unsent changes says which one it is.
+            $place = isset($body['page']) ? FormSubmissionChangesApiHandler::place($body) : null;
+            if (isset($body['page']) && $place === null) {
+                return Response::error('page must name the open page, and seen the version it read', 422);
+            }
+
             // #2682: filter internal reference fields (profile_ref/ou_ref) so
             // resubmitMine() cannot be used as a membership/OU ID oracle.
             $fields = \Whity\Core\Form\PublicFormView::answerableFields(
@@ -360,6 +373,7 @@ final class FormSubmissionsApiHandler
                 $fields,
                 $answers,
                 is_string($note) && trim($note) !== '' ? trim($note) : null,
+                $place,
             );
 
             return Response::json([
@@ -367,7 +381,7 @@ final class FormSubmissionsApiHandler
                 'meta' => ['ignored_keys' => $result['ignored']],
             ]);
         } catch (FormRejectedException $e) {
-            $status = in_array($e->reason, ['not_sent_back', 'has_document'], true) ? 409 : 422;
+            $status = in_array($e->reason, ['not_sent_back', 'has_document', 'changed_elsewhere'], true) ? 409 : 422;
 
             return Response::error($e->clientMessage, $status, $e->details());
         } catch (\Exception $e) {
@@ -497,7 +511,7 @@ final class FormSubmissionsApiHandler
             $name = is_array($submission['form_name'] ?? null) ? $submission['form_name'] : [];
             $title = LocalizedText::resolve($name);
 
-            return $this->finalFile->forRoute($tenantId, (int) $finalisation['route_id'], $title !== '' ? $title : 'final-document');
+            return $this->finalFile->forRoute($tenantId, (int) $finalisation['route_id'], $title !== '' ? $title : 'final-document', $request);
         } catch (\Exception $e) {
             error_log('[FormSubmissionsApiHandler] myFinalDocument failed: ' . $e->getMessage());
 
@@ -669,19 +683,39 @@ final class FormSubmissionsApiHandler
 
             $profileId = $forcedProfileId ?? self::intQuery($query, 'submitted_by');
 
+            // The late ones are the oldest, so a page of the newest would not have them.
+            $late = $forcedProfileId === null && $this->usual !== null && ($query['late'] ?? '') === '1'
+                ? $this->usual->late($tenantId, $formId)
+                : null;
+            $reader = self::actorProfileId($request);
+            $order = match (true) {
+                ($query['order'] ?? '') === ListOrders::OLDEST => ListOrders::OLDEST,
+                ($query['order'] ?? '') === ListOrders::CHOSEN && $forcedProfileId === null && $reader !== null => $this->orders?->of($tenantId, $reader, ListOrders::RESPONSES),
+                default => null,
+            } ?? ListOrders::NEWEST;
             $rows = $this->submissions->shown($tenantId, $this->submissions->listForTenant(
                 $tenantId,
                 $formId,
                 $profileId,
                 self::intQuery($query, 'limit') ?? 50,
                 self::intQuery($query, 'offset') ?? 0,
+                $late,
+                $order === ListOrders::OLDEST,
             ));
+            if ($forcedProfileId === null && $this->usual !== null) {
+                $waiting = array_values(array_filter($rows, static fn (array $row): bool => ($row['state'] ?? null) === 'in progress'));
+                $longer = $this->usual->longer($tenantId, array_map(static fn (array $row): int => (int) $row['id'], $waiting));
+                $rows = array_map(static fn (array $row): array => $row + ['late' => isset($longer[(int) $row['id']])], $rows);
+                if ($late !== null) {
+                    $rows = array_values(array_filter($rows, static fn (array $row): bool => $row['late']));
+                }
+            }
             if ($forcedProfileId !== null && $this->progress !== null) {
                 $easy = $this->progress->easyOnes($tenantId, array_map(static fn (array $row): int => (int) $row['id'], $rows));
                 $rows = array_map(static fn (array $row): array => $row + ['easy' => isset($easy[(int) $row['id']])], $rows);
             }
 
-            return Response::json(['data' => $rows]);
+            return Response::json(['data' => $rows, 'order' => $order]);
         } catch (\Exception $e) {
             error_log('[FormSubmissionsApiHandler] list failed: ' . $e->getMessage());
 

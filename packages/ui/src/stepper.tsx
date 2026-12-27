@@ -6,7 +6,8 @@ import { cn } from "./utils"
  * Steps aren't links: people move with the form's own Back and Continue.
  */
 export interface StepperProps {
-  steps: { label: string; hint?: string }[]
+  /** `unfinished`: something on it is still needed, so once passed it keeps its number instead of a tick. */
+  steps: { label: string; hint?: string; unfinished?: boolean }[]
   /** Index of the current step. */
   current: number
   orientation?: "horizontal" | "vertical"
@@ -29,14 +30,15 @@ function Stepper({ steps, current, orientation = "horizontal", label, stepOfLabe
       )}
       <ol className={cn("flex", vertical ? "flex-col gap-4" : "gap-0")}>
         {steps.map((step, index) => {
-          const done = index < current
+          const passed = index < current
+          const done = passed && step.unfinished !== true
           const isCurrent = index === current
           const last = index === steps.length - 1
           return (
             <li
               key={step.label}
               data-slot="step"
-              data-state={done ? "done" : isCurrent ? "current" : "next"}
+              data-state={done ? "done" : passed ? "unfinished" : isCurrent ? "current" : "next"}
               aria-current={isCurrent ? "step" : undefined}
               className={cn("relative flex min-w-0 items-start gap-2.5", !vertical && !last && "flex-1")}
             >

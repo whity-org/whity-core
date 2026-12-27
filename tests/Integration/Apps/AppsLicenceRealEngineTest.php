@@ -6,11 +6,16 @@ namespace Tests\Integration\Apps;
 
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\AppsLicenceApiHandler;
+use Whity\Auth\TokenValidator;
 use Whity\Core\Apps\AppsLicence;
 use Whity\Core\Apps\AppsLicenceFacts;
 use Whity\Core\Plugin\Store\WhityStoreConnector;
+use Whity\Core\Request;
+use Whity\Core\Response;
 use Whity\Core\Security\EncryptedSecretStore;
 use Whity\Core\Settings\GlobalSettingsRepository;
+use Whity\Core\Tenant\TenantContext;
 
 /**
  * The Whity Apps licence on a core (whity-desktop ADR 0005, WHIT-1602): fetched from Whity ID,
@@ -211,6 +216,35 @@ final class AppsLicenceRealEngineTest extends TestCase
         $this->now += 201 * 86400;
         $this->answer = null;
         self::assertSame('none', $licence->forWorkspace(1)['source']);
+    }
+
+    /** One file serves every workspace, so a workspace's own administrator can't change it. */
+    public function testOnlyTheOperatorKeepsOrRemovesTheLicenceFile(): void
+    {
+        $licence = $this->licence();
+        $kept = $this->statement(['exp' => $this->now + 200 * 86400]);
+        $licence->storeFile($kept);
+        $handler = new AppsLicenceApiHandler($this->createStub(TokenValidator::class), $licence);
+        $other = $this->statement(['exp' => $this->now + 300 * 86400]);
+        $upload = static fn (): Response => $handler->uploadFile(new Request('POST', '/api/apps/licence-file', [], (string) json_encode(['licence' => $other])));
+        $remove = static fn (): Response => $handler->removeFile(new Request('DELETE', '/api/apps/licence-file'));
+
+        TenantContext::reset();
+        try {
+            TenantContext::setTenantId(5);
+            self::assertSame(403, $upload()->getStatusCode());
+            self::assertSame(403, $remove()->getStatusCode());
+            self::assertSame($kept, $this->globals->get(AppsLicence::FILE_KEY));
+
+            TenantContext::reset();
+            TenantContext::setTenantId(0);
+            self::assertSame(200, $upload()->getStatusCode());
+            self::assertSame($other, $this->globals->get(AppsLicence::FILE_KEY));
+            self::assertSame(204, $remove()->getStatusCode());
+            self::assertNull($this->globals->get(AppsLicence::FILE_KEY));
+        } finally {
+            TenantContext::reset();
+        }
     }
 
     public function testAnExpiredOrForeignFileIsRefused(): void

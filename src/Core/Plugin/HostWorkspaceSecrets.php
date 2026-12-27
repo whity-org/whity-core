@@ -39,7 +39,7 @@ final class HostWorkspaceSecrets implements WorkspaceSecrets
     {
         $workspace = ($this->workspace)();
         if ($workspace === null) {
-            throw new \RuntimeException('Plugin secrets need a workspace, and this call has none.');
+            throw new NoWorkspaceInScope('Plugin secrets need a workspace, and this call has none.');
         }
 
         return $workspace;

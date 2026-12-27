@@ -46,6 +46,9 @@ final class ToolDeriver
     /** @var array<string, array{requiredRole: ?string, requiredPermission: ?string}>|null */
     private static ?array $accessMapCache = null;
 
+    /** @var array<string, array{requiredRole: ?string, requiredPermission: ?string}> "METHOD path" => the live route's gate, kept with the declarations */
+    private static array $liveGates = [];
+
     /** @var array<string, true>|null */
     private static ?array $exposedCache = null;
 
@@ -61,6 +64,7 @@ final class ToolDeriver
     public static function clearCache(): void
     {
         self::$declarationsCache = null;
+        self::$liveGates         = [];
         self::$toolsCache        = null;
         self::$accessMapCache    = null;
         self::$exposedCache      = null;
@@ -168,8 +172,9 @@ final class ToolDeriver
      * Build a map of tool name → access requirements.
      *
      * Keys are the same operationId / derived names produced by deriveTools().
-     * Values carry the requiredRole and requiredPermission read from the route
-     * declaration or router route — both null means the tool is open (no RBAC).
+     * Values carry the requiredRole and requiredPermission of the live Router
+     * route, the gate tools/call enforces; a route the Router doesn't gate keeps
+     * what its declaration says. Both null means the tool is open (no RBAC).
      *
      * @return array<string, array{requiredRole: ?string, requiredPermission: ?string}>
      */
@@ -190,13 +195,28 @@ final class ToolDeriver
                 ? $schema['operationId']
                 : $this->operationId((string) ($decl['method'] ?? ''), $cleanPath);
 
-            $accessMap[$name] = [
-                'requiredRole'       => is_string($decl['requiredRole'] ?? null) ? $decl['requiredRole'] : null,
-                'requiredPermission' => is_string($decl['requiredPermission'] ?? null) ? $decl['requiredPermission'] : null,
-            ];
+            $method = strtoupper((string) ($decl['method'] ?? ''));
+            $path   = (string) ($decl['path'] ?? '');
+            $accessMap[$name] = self::$liveGates["{$method} {$path}"]
+                ?? self::$liveGates[$method . ' ' . ($this->router?->versionedPath($path) ?? $path)]
+                ?? self::gateOf($decl) ?? ['requiredRole' => null, 'requiredPermission' => null];
         }
 
         return self::$accessMapCache = $accessMap;
+    }
+
+    /**
+     * The role and permission a route or declaration asks for, or null for neither.
+     *
+     * @param array<string, mixed> $route
+     * @return array{requiredRole: ?string, requiredPermission: ?string}|null
+     */
+    private static function gateOf(array $route): ?array
+    {
+        $role       = is_string($route['requiredRole'] ?? null) && $route['requiredRole'] !== '' ? $route['requiredRole'] : null;
+        $permission = is_string($route['requiredPermission'] ?? null) && $route['requiredPermission'] !== '' ? $route['requiredPermission'] : null;
+
+        return $role === null && $permission === null ? null : ['requiredRole' => $role, 'requiredPermission' => $permission];
     }
 
     /**
@@ -369,9 +389,14 @@ final class ToolDeriver
         }
 
         $declarations = $this->staticDeclarations;
+        $gates        = [];
 
         if ($this->router !== null) {
             foreach ($this->router->getRoutes() as $route) {
+                $gate = self::gateOf($route);
+                if ($gate !== null) {
+                    $gates[strtoupper((string) $route['method']) . ' ' . $route['path']] ??= $gate;
+                }
                 $schema = $route['schema'] ?? null;
                 if (!is_array($schema) || $schema === []) {
                     continue;
@@ -399,6 +424,8 @@ final class ToolDeriver
                 $declarations[] = $route;
             }
         }
+
+        self::$liveGates = $gates;
 
         return self::$declarationsCache = $declarations;
     }

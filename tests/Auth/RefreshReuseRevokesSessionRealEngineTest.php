@@ -100,13 +100,40 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
         self::assertSame(200, $t2['status']);
         $this->ageLastRotation(31);
 
-        self::assertSame(401, $this->refresh($t1)['status']);
+        // From a browser: a phone's lost answer gets a new pair instead
+        // (WHIT-1981, RefreshLostAnswerRealEngineTest).
+        self::assertSame(401, $this->refreshWithCookie($t1));
         self::assertSame('revoked', $this->lastReuseOutcome());
 
         $row = $this->sessionRow();
         self::assertNotNull($row['revoked_at'], 'the session row is stamped');
         self::assertTrue($this->isRevoked((string) $this->claims($t2['access_token'])['jti']), 'the live access token dies now');
         self::assertSame(401, $this->refresh($t2['refresh_token'])['status'], 'the newest refresh token is dead too');
+    }
+
+    public function testFromAPhoneTheOldTokenAfterItsSuccessorRefreshedEndsEverything(): void
+    {
+        // Token mode keeps this rule (WHIT-1981 only covers a successor that
+        // was never used).
+        $t1 = $this->signIn(bin2hex(random_bytes(16)));
+        $t2 = $this->refresh($t1);
+        $t3 = $this->refresh($t2['refresh_token']);
+        self::assertSame(200, $t3['status']);
+        $this->ageLastRotation(31);
+
+        self::assertSame(401, $this->refresh($t1)['status']);
+        self::assertSame('revoked', $this->lastReuseOutcome());
+        self::assertNotNull($this->sessionRow()['revoked_at']);
+        self::assertTrue($this->isRevoked((string) $this->claims($t3['access_token'])['jti']));
+        self::assertSame(401, $this->refresh($t3['refresh_token'])['status']);
+    }
+
+    public function testFromAPhoneASecondUseOfTheOldTokenWithinThirtySecondsStillAsksToRetry(): void
+    {
+        $t1 = $this->signIn();
+        $this->refresh($t1);
+        self::assertSame(409, $this->refresh($t1)['status'], 'two requests at once, not a lost answer');
+        self::assertNull($this->sessionRow()['revoked_at']);
     }
 
     public function testAnOlderTokenFindsItsSessionByFamilyEvenRightAfterARotation(): void
@@ -134,7 +161,7 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
         self::assertSame(200, $t2['status']);
         $this->ageLastRotation(60);
 
-        self::assertSame(401, $this->refresh($t1)['status']);
+        self::assertSame(401, $this->refreshWithCookie($t1));
         self::assertSame('revoked', $this->lastReuseOutcome());
         self::assertSame(401, $this->refresh($t2['refresh_token'])['status']);
     }
@@ -153,6 +180,67 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
         self::assertSame($jti, $row['previous_refresh_jti']);
     }
 
+    /** A refresh that is under way while the password changes does not outlive the change. */
+    public function testARefreshDuringAPasswordChangeEndsWithIt(): void
+    {
+        $token = $this->signIn();
+        $this->changePasswordAfterTheCheck();
+        $during = $this->refresh($token);
+
+        self::assertNull((new TokenValidator($this->jwt, $this->pdo))->validateAccessTokenFromBearer($during['access_token']));
+        self::assertSame(401, $this->refresh($during['refresh_token'])['status']);
+    }
+
+    /** Switching workspace moves a listed session on; it is not a way to a new one. */
+    public function testAnAccessTokenWithoutALiveSessionDoesNotSwitch(): void
+    {
+        $access = $this->refresh($this->signIn())['access_token'];
+        $next = $this->switchTo($access);
+        self::assertSame(200, $next['status']);
+        self::assertSame(401, $this->switchTo($access)['status'], 'the session has moved on to the new token');
+
+        $this->pdo->exec("UPDATE sessions SET revoked_at = datetime('now')");
+        self::assertSame(401, $this->switchTo($next['access_token'])['status'], 'the session was ended');
+    }
+
+    /** A tab still holding the old token is answered 401, renews as it does for any page, and switches. */
+    public function testASecondTabSwitchesRightAfterTheFirstRenewed(): void
+    {
+        $before = $this->refresh($this->signIn());
+        $first = $this->refresh($before['refresh_token']);
+        self::assertSame(200, $first['status']);
+
+        self::assertSame(401, $this->switchTo($before['access_token'])['status'], 'the old token had ended before this change too');
+        self::assertSame(409, $this->refresh($before['refresh_token'])['status'], 'the browser waits and reads the shared cookie again');
+        self::assertSame(200, $this->switchTo($first['access_token'])['status']);
+    }
+
+    /** Leaving a workspace moves the session on with the state it was checked at. */
+    public function testLeavingDuringAPasswordChangeEndsWithIt(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (77, 'Orbit', 'orbit-77')");
+        (new \Whity\Core\Identity\MembershipRepository($this->pdo))->insert(self::PROFILE_ID, 77, 2);
+        $_COOKIE['access_token'] = $this->refresh($this->signIn())['access_token'];
+        try {
+            $leaving = $this->auth->sessionWhenLeaving(new Request('POST', '/api/v1/workspaces/leave', []), self::TENANT_ID);
+            self::assertTrue($leaving->isHere);
+            $this->pdo->exec('UPDATE profiles SET token_epoch = token_epoch + 1');
+            self::assertSame(77, $leaving->moveOn());
+        } finally {
+            unset($_COOKIE['access_token'], $_COOKIE['refresh_token']);
+        }
+        self::assertSame(0, (int) $this->sessionRow()['token_epoch'], 'the state from before the change');
+    }
+
+    public function testASwitchDuringAPasswordChangeEndsWithIt(): void
+    {
+        $access = $this->refresh($this->signIn())['access_token'];
+        $this->changePasswordAfterTheCheck();
+        $during = $this->switchTo($access);
+
+        self::assertNull((new TokenValidator($this->jwt, $this->pdo))->validateAccessTokenFromBearer($during['access_token']));
+    }
+
     public function testSignOutThenReuseChangesNothingFurther(): void
     {
         $t1 = $this->signIn();
@@ -165,7 +253,73 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
         self::assertFalse($this->isRevoked((string) $this->claims($t2['access_token'])['jti']));
     }
 
+    /** @return array<string, array{?string}> */
+    public static function families(): array
+    {
+        return ['today\'s token' => [bin2hex(random_bytes(16))], 'one from before families' => [null]];
+    }
+
+    /** WHIT-2131: the open browser of somebody who was suspended or signed out tries again. Nobody used its token before. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('families')]
+    public function testTheTokenAClosedSessionStillHeldRaisesNoAlarm(?string $family): void
+    {
+        $token = $this->signIn($family);
+        (new \Whity\Auth\SessionService($this->pdo))->revokeAllForProfile(self::PROFILE_ID);
+
+        self::assertSame([401, 401], [$this->refreshWithCookie($token), $this->refreshWithCookie($token)]);
+        self::assertNull($this->lastReuseOutcome());
+        self::assertSame(['session_ended', 'session_ended'], $this->failures());
+    }
+
+    /** A password change retires the token first and writes the row next: a second tab in between ends nothing. */
+    #[\PHPUnit\Framework\Attributes\DataProvider('families')]
+    public function testALiveSessionsOwnTokenRetiredAMomentAgoEndsNothing(?string $family): void
+    {
+        $token = $this->signIn($family);
+        $jti = (string) $this->claims($token)['jti'];
+        $this->pdo->prepare('INSERT INTO revoked_tokens (jti, expires_at) VALUES (?, ?)')->execute([$jti, gmdate('Y-m-d H:i:s', time() + 3600)]);
+
+        self::assertSame(401, $this->refreshWithCookie($token));
+        self::assertNull($this->sessionRow()['revoked_at'], 'the session goes on');
+        self::assertSame('unknown', $this->lastReuseOutcome());
+    }
+
+    /** Its second tab, a moment behind the first, is no thief either. */
+    public function testASecondTabOfAClosedSessionRaisesNoAlarm(): void
+    {
+        $t1 = $this->signIn(bin2hex(random_bytes(16)));
+        self::assertSame(200, $this->refresh($t1)['status']);
+        (new \Whity\Auth\SessionService($this->pdo))->revokeAllForProfile(self::PROFILE_ID);
+
+        self::assertSame(401, $this->refreshWithCookie($t1));
+        self::assertNull($this->lastReuseOutcome());
+        self::assertSame(['session_ended'], $this->failures());
+    }
+
+    /** A token that really was used before still does, whether the session is closed or not. */
+    public function testAUsedTokenStillRaisesTheAlarmAfterTheSessionWasClosed(): void
+    {
+        $t1 = $this->signIn(bin2hex(random_bytes(16)));
+        $t2 = $this->refresh($t1);
+        self::assertSame(200, $t2['status']);
+        self::assertSame(200, $this->refresh($t2['refresh_token'])['status']);
+        (new \Whity\Auth\SessionService($this->pdo))->revokeAllForProfile(self::PROFILE_ID);
+
+        self::assertSame(401, $this->refreshWithCookie($t1), 'used two renewals ago, so the 30 seconds do not count');
+        self::assertSame('already_revoked', $this->lastReuseOutcome());
+        self::assertSame([], $this->failures());
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────
+
+    /** @return list<string> why sessions could not go on, oldest first */
+    private function failures(): array
+    {
+        $stmt = $this->pdo->query("SELECT metadata FROM audit_log WHERE action = 'auth.refresh.failure' ORDER BY id");
+        self::assertNotFalse($stmt);
+
+        return array_values(array_map(static fn (mixed $m): string => (string) (json_decode((string) $m, true)['reason'] ?? ''), $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
 
     /** A sign-in; with $family, as one made after this change records it. */
     private function signIn(?string $family = null): string
@@ -188,15 +342,64 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
         return $token;
     }
 
+    /** The password changes right after a token was found good, as a request beside this one would do it. */
+    private function changePasswordAfterTheCheck(): void
+    {
+        $validator = new class ($this->jwt, $this->pdo) extends TokenValidator {
+            public function __construct(JwtParser $jwt, private readonly PDO $pdo)
+            {
+                parent::__construct($jwt, $pdo);
+            }
+
+            public function validateRefreshTokenFromString(string $token): ?array
+            {
+                return $this->change(parent::validateRefreshTokenFromString($token));
+            }
+
+            public function validateAccessTokenFromBearer(string $token): ?array
+            {
+                return $this->change(parent::validateAccessTokenFromBearer($token));
+            }
+
+            /**
+             * @param array<string, mixed>|null $claims
+             * @return array<string, mixed>|null
+             */
+            private function change(?array $claims): ?array
+            {
+                $this->pdo->exec('UPDATE profiles SET token_epoch = token_epoch + 1');
+
+                return $claims;
+            }
+        };
+        $this->auth = new AuthHandler($this->pdo, $this->jwt, $validator);
+    }
+
+    /** @return array{status: int, access_token: string, refresh_token: string} */
+    private function switchTo(string $accessToken): array
+    {
+        return self::tokens($this->auth->handleSwitchTenant(new Request(
+            'POST',
+            '/api/v1/auth/switch-tenant',
+            ['X-Auth-Mode' => 'token', 'Content-Type' => 'application/json', 'Authorization' => 'Bearer ' . $accessToken],
+            (string) json_encode(['tenant_id' => self::TENANT_ID])
+        )));
+    }
+
     /** @return array{status: int, access_token: string, refresh_token: string} */
     private function refresh(string $refreshToken): array
     {
-        $response = $this->auth->handleRefresh(new Request(
+        return self::tokens($this->auth->handleRefresh(new Request(
             'POST',
             '/api/v1/auth/refresh',
             ['X-Auth-Mode' => 'token', 'Content-Type' => 'application/json'],
             (string) json_encode(['refresh_token' => $refreshToken])
-        ));
+        )));
+    }
+
+    /** @return array{status: int, access_token: string, refresh_token: string} */
+    private static function tokens(\Whity\Core\Response $response): array
+    {
         $body = json_decode($response->getBody(), true);
 
         return [
@@ -204,6 +407,16 @@ final class RefreshReuseRevokesSessionRealEngineTest extends TestCase
             'access_token'  => is_array($body) && is_string($body['access_token'] ?? null) ? $body['access_token'] : '',
             'refresh_token' => is_array($body) && is_string($body['refresh_token'] ?? null) ? $body['refresh_token'] : '',
         ];
+    }
+
+    private function refreshWithCookie(string $refreshToken): int
+    {
+        $_COOKIE['refresh_token'] = $refreshToken;
+        try {
+            return $this->auth->handleRefresh(new Request('POST', '/api/auth/refresh', []))->getStatusCode();
+        } finally {
+            unset($_COOKIE['refresh_token']);
+        }
     }
 
     /** @return array<string, mixed> */

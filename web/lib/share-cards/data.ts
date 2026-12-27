@@ -1,6 +1,6 @@
 import { headers } from 'next/headers';
 import { backendUrl } from '@/lib/backend-url';
-import { trustedForwardedHostFrom } from '@/lib/trusted-client-ip';
+import { trustedForwardedHostFrom, visitorAddressHeaders } from '@/lib/trusted-client-ip';
 import type { PaperCard, WorkspaceCard } from './card';
 import { artIn } from '@whity/plugin-sdk/skin';
 import { parseSkin } from '@/lib/skin';
@@ -39,7 +39,7 @@ function hostHeader(h: string | null): Record<string, string> {
 async function get<T>(path: string): Promise<T | null> {
   try {
     const res = await fetch(`${backendUrl()}${path}`, {
-      headers: { Accept: 'application/json', ...hostHeader(await host()) },
+      headers: { Accept: 'application/json', ...hostHeader(await host()), ...visitorAddressHeaders(await headers()) },
       cache: 'no-store',
       signal: AbortSignal.timeout(4000),
     });

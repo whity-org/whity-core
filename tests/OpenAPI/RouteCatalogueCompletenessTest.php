@@ -101,6 +101,9 @@ final class RouteCatalogueCompletenessTest extends TestCase
         // start/callback are 302 browser redirects, not JSON APIs.
         'GET /api/auth/sso/{provider}/start',
         'GET /api/auth/sso/{provider}/callback',
+        // WHIT-2117: a page for the browser and its form, not a JSON API.
+        'GET /api/auth/sso/native/confirm',
+        'POST /api/auth/sso/native/confirm',
         // WHIT-1549: a 302 browser redirect to the operator's Whity ID.
         'GET /api/auth/sso/email-addresses',
         // WC-d279a9b3: MCP Streamable-HTTP endpoints — OpenAPI schema not
@@ -147,6 +150,8 @@ final class RouteCatalogueCompletenessTest extends TestCase
         'DELETE /api/mcp/apps/{id}',
         'GET /api/admin/mcp/apps',
         'DELETE /api/admin/mcp/apps/{id}',
+        'POST /api/mcp/apps/{id}/allow',
+        'POST /api/admin/mcp/apps/{id}/allow',
         // WHIT-832: an agent credential's grant. Never declared: a declared
         // route becomes an MCP tool, and an agent must not reach its own grant.
         'GET /api/mcp/tokens/{jti}/grant',

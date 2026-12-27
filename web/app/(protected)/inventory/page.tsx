@@ -634,6 +634,8 @@ export default function InventoryPage() {
             toast.addToast(
               transfer.status === 'cancelled'
                 ? t('inventory.receive.sentBack', '{number} went back to where it left.', { number: transfer.number })
+                : transfer.status === 'waiting_approval'
+                ? t('inventory.receive.waiting', '{number} waits for approval, because a lot is missing. The stock moves once it is approved.', { number: transfer.number })
                 : t('inventory.receive.done', '{number} received.', { number: transfer.number }),
               'success'
             );

@@ -13,6 +13,8 @@
  *   roles.delete.description = Are you sure you want to delete this role? This action cannot be undone.
  *   roles.delete.error = Failed to delete role
  *   roles.delete.globalWarning = This is a global base role: one role shared by every tenant on this deployment. Deleting it removes it from all of them.
+ *   roles.delete.inUse = Somebody still has this role. Give them another one first.
+ *   roles.delete.invited = Somebody is still invited to this role. Open Users › Invitations and revoke the invitation first, or wait until it is answered.
  *   roles.delete.notManageable = This role can't be modified by your tenant — global base roles are managed by the system tenant.
  *   roles.delete.permissionCount = Permissions: {count}
  *   roles.delete.submit = Delete Role
@@ -37,6 +39,7 @@ import { Button } from '@whity/ui/button';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { IconAlertCircle, IconAlertTriangle } from '@tabler/icons-react';
 import type { Role, RolesAdapter, RolesTranslate } from './types';
+import { useRoleDescription, useRoleLabel } from './use-role-label';
 
 interface DeleteRoleModalProps {
   isOpen: boolean;
@@ -61,6 +64,8 @@ export function DeleteRoleModal({
   onNotify,
 }: DeleteRoleModalProps) {
   const [isDeleting, setIsDeleting] = useState(false);
+  const roleLabel = useRoleLabel();
+  const roleDescription = useRoleDescription();
 
   const handleDelete = async () => {
     try {
@@ -79,6 +84,14 @@ export function DeleteRoleModal({
           ),
           'error'
         );
+        return;
+      }
+      if (result === 'in-use') {
+        onNotify?.(t('roles.delete.inUse', 'Somebody still has this role. Give them another one first.'), 'error');
+        return;
+      }
+      if (result === 'invited') {
+        onNotify?.(t('roles.delete.invited', 'Somebody is still invited to this role. Open Users › Invitations and revoke the invitation first, or wait until it is answered.'), 'error');
         return;
       }
       if (result === 'last-report-handler') {
@@ -114,10 +127,10 @@ export function DeleteRoleModal({
         <div className="space-y-3 py-4">
           <div className="rounded-lg bg-muted p-3">
             <div className="text-sm font-medium text-foreground">
-              {role.name}
+              {roleLabel(role.name)}
             </div>
             <div className="text-xs text-muted-foreground">
-              {role.description}
+              {roleDescription(role.description)}
             </div>
             {role.permissionCount && (
               <div className="text-xs text-muted-foreground mt-2">

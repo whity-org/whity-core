@@ -105,7 +105,8 @@ final class InvoiceQuoteConversion implements WorkspaceQuoteConversion
             $lines[] = $line;
         }
         $parts = $this->parts === null ? null : ($this->parts)($tenantId, $quote->id);
-        $parts = $parts === null || $parts === [] ? [['key' => 'accepted', 'share_bp' => 10000, 'note' => $quote->notes]] : $parts;
+        // The quote's notes are the team's and an invoice prints its own, so they aren't copied.
+        $parts = $parts === null || $parts === [] ? [['key' => 'accepted', 'share_bp' => 10000, 'note' => '']] : $parts;
         $ids = [];
         try {
             foreach (self::split($lines, array_column($parts, 'share_bp')) as $i => $share) {

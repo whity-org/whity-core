@@ -101,6 +101,16 @@ final class FormUploadSweeper
     }
 
     /**
+     * What passes would remove, without removing anything (WHIT-1913).
+     *
+     * @return array{files: int, bytes: int, held: int, complete: bool}
+     */
+    public function count(int $ttlSeconds = self::DEFAULT_TTL_SECONDS): array
+    {
+        return $this->uploads->countUnclaimed($ttlSeconds);
+    }
+
+    /**
      * Run one pass.
      *
      * A file that is not there counts as not deleted, and its row stays: a process

@@ -75,10 +75,7 @@ final class CommissionCloses
         if ($found['to'] >= $this->today($tenantId)) {
             throw new CalendarRejectedException('Close a period once it has ended.', 409, ['reason' => 'not_ended']);
         }
-        $overlap = $this->overlapping($tenantId, $found['from'], $found['to']);
-        if ($overlap !== null) {
-            throw new CalendarRejectedException("Some of these days were closed already ({$overlap['period_start']} to {$overlap['period_end']}).", 409, ['reason' => 'already_closed']);
-        }
+        $this->refuseOverlap($tenantId, $found['from'], $found['to']);
         $lines = array_values(array_filter($this->commission->report($tenantId, $period, $language), static fn (array $r): bool => $r['rated'] === true));
         if ($lines === []) {
             throw new CalendarRejectedException('Nothing to close: no done bookings for anyone with a rate in this period.', 409, ['reason' => 'nothing_to_close']);
@@ -87,6 +84,11 @@ final class CommissionCloses
         $now = (new DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d H:i:s');
         $this->db->beginTransaction();
         try {
+            // One close at a time per workspace, and the days are looked at again.
+            if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql') {
+                $this->db->prepare('SELECT id FROM tenants WHERE id = :t FOR NO KEY UPDATE')->execute([':t' => $tenantId]);
+            }
+            $this->refuseOverlap($tenantId, $found['from'], $found['to']);
             $this->db->prepare(
                 'INSERT INTO calendar_commission_closes (tenant_id, period_start, period_end, closed_by_profile_id, closed_at)
                  VALUES (:t, :from, :to, :by, :at)'
@@ -267,6 +269,14 @@ final class CommissionCloses
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return is_array($row) ? ['period_start' => substr((string) $row['period_start'], 0, 10), 'period_end' => substr((string) $row['period_end'], 0, 10)] : null;
+    }
+
+    private function refuseOverlap(int $tenantId, string $from, string $to): void
+    {
+        $overlap = $this->overlapping($tenantId, $from, $to);
+        if ($overlap !== null) {
+            throw new CalendarRejectedException("Some of these days were closed already ({$overlap['period_start']} to {$overlap['period_end']}).", 409, ['reason' => 'already_closed']);
+        }
     }
 
     /** Today's date in the workspace, as Y-m-d. */

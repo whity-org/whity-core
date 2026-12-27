@@ -174,6 +174,12 @@ final class CustomerAreaApiSchemas
                 'request' => 'CustomerAreaLoyaltyWallet',
                 'responses' => [200 => self::json('The address', self::data(SchemaBuilder::ref('CustomerAreaLoyaltyWalletLink')))] + $common + [503 => self::error('The card can\'t be made now')],
             ]),
+            $route('POST', '/loyalty/code', [
+                'summary' => 'Get new codes for the customer\'s loyalty cards',
+                'description' => 'For someone whose code was seen or copied. All their cards here get a new one and the old ones stop at once; what they have stays, and a card saved in a phone\'s wallet is updated. Three times a day. Refused with `no_card` when they don\'t collect here. Takes no body.',
+                'parameters' => [$handle],
+                'responses' => [200 => self::json('The programmes, with the new codes', self::data(SchemaBuilder::ref('CustomerAreaLoyalty')))] + $common + [409 => $refused[409]],
+            ]),
             $route('GET', '/coupons', [
                 'summary' => 'The coupons the workspace gave the customer',
                 'description' => 'The ones they can use first, then those used or ended in the last 90 days. They type the code when they pay (WHIT-1552).',
@@ -185,6 +191,7 @@ final class CustomerAreaApiSchemas
                 'parameters' => [$handle],
                 'responses' => [200 => self::json('Conversations', self::data(self::object([
                     'can_start' => self::bool(),
+                    'takes_request_id' => self::bool() + ['description' => 'The message POSTs take request_id (WHIT-2082).'],
                     'private_chats' => self::bool(),
                     'conversations' => ['type' => 'array', 'items' => self::object([
                         'id' => self::int(), 'subject' => self::str(true), 'status' => self::str(), 'last_message_at' => self::str(),
@@ -424,7 +431,15 @@ final class CustomerAreaApiSchemas
             'CustomerAreaMoveRequest' => self::object(['starts_at' => self::str() + ['description' => 'The new start, with an offset or Z, from the free times.']], ['starts_at']),
             'CustomerAreaCancelRequest' => self::object(['reason' => self::str() + ['maxLength' => 500, 'description' => 'Why, optional.']], []),
             'CustomerAreaQuoteAnswer' => self::object(['reason' => self::str() + ['maxLength' => 1000, 'description' => 'Why, if declining. Optional.']], []),
-            'CustomerAreaMessageRequest' => self::object(['message' => self::str() + ['maxLength' => 4000]], ['message']),
+            'CustomerAreaMessageRequest' => self::object([
+                'message' => self::str() + ['maxLength' => 4000],
+                'request_id' => self::str() + [
+                    'minLength' => 16,
+                    'maxLength' => 64,
+                    'pattern' => '^[A-Za-z0-9-]{16,64}$',
+                    'description' => 'The app\'s own random id for this message (WHIT-2082): sent again with the same words, it answers with the first message and nothing new is filed or told; with other words, 409.',
+                ],
+            ], ['message']),
             'CustomerAreaSettings' => self::object([
                 'enabled' => self::bool(),
                 'hidden_tabs' => ['type' => 'array', 'items' => self::str()],

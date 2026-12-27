@@ -172,6 +172,35 @@ final class PasswordResetServiceTest extends TestCase
         ), 'the staged hash must be cleared once applied');
     }
 
+    public function testApprovingOnePersonsResetLeavesAnothersWaiting(): void
+    {
+        $tenantId = $this->seedTenant('Two');
+        $layla = $this->seedProfile('layla@acme.test', 'old-layla', $tenantId);
+        $omar = $this->seedProfile('omar@acme.test', 'old-omar', $tenantId);
+        $first = $this->service->confirm($this->service->issue($layla), 'new-layla', true);
+        $second = $this->service->confirm($this->service->issue($omar), 'new-omar', true);
+        self::assertNotNull($first);
+        self::assertNotNull($second);
+
+        self::assertNotNull($this->service->approveForTenant($first['request_id'], $tenantId, PHP_INT_MAX));
+
+        self::assertTrue(password_verify('old-omar', (string) $this->col("SELECT password_hash FROM profiles WHERE id = {$omar}")));
+        self::assertSame('awaiting_approval', $this->col("SELECT status FROM password_resets WHERE id = {$second['request_id']}"));
+    }
+
+    public function testAResetThatWaitsCannotBeApprovedOnceThePersonChoseAPassword(): void
+    {
+        $tenantId = $this->seedTenant('Late');
+        $profileId = $this->seedProfile('late@acme.test', 'old-hash', $tenantId);
+        $waiting = $this->service->confirm($this->service->issue($profileId), 'asked-for-earlier', true);
+        self::assertNotNull($waiting);
+
+        (new \Whity\Core\Identity\AuthMethod($this->pdo))->setPasswordHash($profileId, password_hash('chosen-since', PASSWORD_BCRYPT, ['cost' => 4]));
+
+        self::assertNull($this->service->approveForTenant($waiting['request_id'], $tenantId, PHP_INT_MAX));
+        self::assertTrue(password_verify('chosen-since', (string) $this->col("SELECT password_hash FROM profiles WHERE id = {$profileId}")));
+    }
+
     public function testApproveForTenantRejectsCallerFromAnotherTenant(): void
     {
         $tenantA   = $this->seedTenant('TenantA');

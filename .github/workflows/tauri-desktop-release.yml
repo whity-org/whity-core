@@ -112,7 +112,7 @@ jobs:
         run: npm ci
 
       - name: Build, sign and publish
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -126,8 +126,11 @@ jobs:
           prerelease: false
 
       - name: Registering this release
+        env:
+          TAG: ${{ github.ref_name }}
+        shell: bash
         run: |
-          echo "Build published to the GitHub Release for ${{ github.ref_name }}."
+          echo "Build published to the GitHub Release for ${TAG}."
           echo "This workflow does NOT register it against any instance's desktop_app_releases table (self-hosted-per-instance — CI cannot reach a customer's database)."
           echo ""
           echo "An operator with access to a given deployment's database runs, once the .msi + .sig asset URLs are known:"

@@ -60,7 +60,7 @@ function useEasyParts(): EasyPartsValue {
 }
 
 // Takes every prop, because a Button with `asChild` hands its own to it.
-function EasyAnchor(props: { href: string; className?: string; children?: ReactNode }) {
+export function EasyAnchor(props: { href: string; className?: string; children?: ReactNode }) {
   const { link: Anchor } = useEasyParts();
   return <Anchor {...props} />;
 }

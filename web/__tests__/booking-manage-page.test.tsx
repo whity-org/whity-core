@@ -120,6 +120,8 @@ describe('ManageBookingScreen', () => {
     fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (url === `/api/v1/public/bookings/${OLD}`) return respond(200, { data: suggested });
       if (url === `/api/v1/public/bookings/${OLD}/accept` && init?.method === 'POST') {
+        // The time on the page goes with the answer.
+        expect(JSON.parse(String(init.body))).toEqual({ starts_at: suggested.starts_at });
         return respond(200, { data: { ...booking, workspace: undefined, time_zone: undefined, manage_token: NEW } });
       }
       return respond(404, { error: 'This link is invalid or has expired' });
@@ -133,6 +135,42 @@ describe('ManageBookingScreen', () => {
     expect(await screen.findByTestId('manage-notice')).toHaveTextContent('Booked.');
     expect(replaceState).toHaveBeenCalledWith(null, '', `/booking/${NEW}`);
     expect(screen.queryByTestId('manage-take')).toBeNull();
+  });
+
+  it('says that the time changed and shows the new one, and takes that one on the next press', async () => {
+    const suggested = { ...booking, status: 'requested', suggested: true };
+    const later = { ...suggested, starts_at: at(14 * 60), ends_at: at(14 * 60 + 30) };
+    const sent: string[] = [];
+    let shows = 0;
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
+      if (url === `/api/v1/public/bookings/${OLD}`) return respond(200, { data: shows++ === 0 ? suggested : later });
+      if (url === `/api/v1/public/bookings/${OLD}/accept`) {
+        const startsAt = (JSON.parse(String(init?.body)) as { starts_at: string }).starts_at;
+        sent.push(startsAt);
+        return startsAt === later.starts_at
+          ? respond(200, { data: { ...later, status: 'confirmed', manage_token: NEW } })
+          : respond(409, { error: 'The time changed. Look at it again.', details: { code: 'time_changed' } });
+      }
+      return respond(404, {});
+    });
+
+    render(<ManageBookingScreen token={OLD} />);
+    fireEvent.click(await screen.findByTestId('manage-take'));
+    expect(await screen.findByTestId('manage-take-problem')).toHaveTextContent('The time changed. Look at it again.');
+    expect(shows).toBe(2);
+
+    fireEvent.click(screen.getByTestId('manage-take'));
+    expect(await screen.findByTestId('manage-notice')).toHaveTextContent('Booked.');
+    expect(sent).toEqual([suggested.starts_at, later.starts_at]);
+  });
+
+  it('points to the latest email when the link was replaced while the page was open', async () => {
+    fetchMock.mockImplementation((url: string) =>
+      url === `/api/v1/public/bookings/${OLD}` ? respond(200, { data: { ...booking, status: 'requested', suggested: true } }) : respond(404, { error: 'This link is invalid or has expired' })
+    );
+    render(<ManageBookingScreen token={OLD} />);
+    fireEvent.click(await screen.findByTestId('manage-take'));
+    expect(await screen.findByTestId('manage-invalid')).toHaveTextContent('Your latest email from the business has the right link');
   });
 
   it('shows a request that is still waiting without Take this time', async () => {

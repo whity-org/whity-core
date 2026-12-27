@@ -200,7 +200,7 @@ final class CrmApiHandler
                 'external_ref' => is_string($body['external_ref'] ?? null) && $body['external_ref'] !== '' ? $body['external_ref'] : null,
             ]);
 
-            return Response::json(['data' => $result['deal']], $result['repeated'] ? 200 : 201);
+            return $this->made($result['deal'], $result['repeated'], fn (int $id): array => $this->deals->get($tenantId, $this->viewer($tenantId, $actor), $id));
         });
     }
 
@@ -352,7 +352,7 @@ final class CrmApiHandler
                 'source_ref' => is_string($body['source_ref'] ?? null) && $body['source_ref'] !== '' ? $body['source_ref'] : null,
             ]);
 
-            return Response::json(['data' => $result['lead']], $result['repeated'] ? 200 : 201);
+            return $this->made($result['lead'], $result['repeated'], fn (int $id): array => $this->leads()->get($tenantId, $this->viewer($tenantId, $actor), $id));
         });
     }
 
@@ -680,6 +680,29 @@ final class CrmApiHandler
         $raw = self::query($request)['only'] ?? '';
 
         return $raw === '' ? [] : array_values(array_filter(explode(',', $raw), static fn (string $t): bool => preg_match('/^[a-z0-9_.-]{1,40}$/', $t) === 1));
+    }
+
+    /**
+     * A record just made, or the one made before with the same reference:
+     * that one as the caller sees it, and only its id when they don't.
+     *
+     * @param array<string, mixed> $record
+     * @param \Closure(int): array<string, mixed> $read
+     */
+    private function made(array $record, bool $repeated, \Closure $read): Response
+    {
+        if (!$repeated) {
+            return Response::json(['data' => $record], 201);
+        }
+        try {
+            return Response::json(['data' => $read((int) $record['id'])]);
+        } catch (CrmRejectedException $e) {
+            if ($e->status !== 404) {
+                throw $e;
+            }
+
+            return Response::json(['data' => ['id' => (int) $record['id']], 'repeated' => true]);
+        }
     }
 
     private function viewer(int $tenantId, ?int $actor): DealViewer

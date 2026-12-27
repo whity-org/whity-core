@@ -83,6 +83,7 @@ interface WireUser {
   createdAt?: string | null;
   status?: string;
   accountStatus?: string;
+  switchedOffByInstallation?: boolean;
   displayName?: string;
   lastActiveAt?: string | null;
   twoStep?: { enabled: boolean; required: boolean; requiredDirectly: boolean };
@@ -109,6 +110,7 @@ function toUserRecord(row: WireUser): UserRecord {
     createdAt: row.createdAt ?? null,
     status: row.status ?? '',
     accountStatus: row.accountStatus ?? 'active',
+    switchedOffByInstallation: row.switchedOffByInstallation ?? false,
     lastActiveAt: row.lastActiveAt ?? null,
     twoStep: row.twoStep ?? { enabled: false, required: false, requiredDirectly: false },
   };

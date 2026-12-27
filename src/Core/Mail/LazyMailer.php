@@ -31,8 +31,9 @@ final class LazyMailer implements Mailer, ThreadedMailer
 
     /**
      * @param Closure(): Mailer $factory Builds the concrete transport on demand.
+     * @param MailFailures|null $failures Where a send that failed is counted, for the operator (WHIT-2074).
      */
-    public function __construct(Closure $factory)
+    public function __construct(Closure $factory, private readonly ?MailFailures $failures = null)
     {
         $this->factory = $factory;
     }
@@ -52,7 +53,7 @@ final class LazyMailer implements Mailer, ThreadedMailer
     {
         // WHIT-991: no mail from a proposal preview.
         \Whity\Core\Sandbox\SideEffectGuard::assertAllowed('Sending mail');
-        ($this->factory)()->send($toEmail, $subject, $textBody, $htmlBody);
+        $this->counted(fn () => ($this->factory)()->send($toEmail, $subject, $textBody, $htmlBody));
     }
 
     /**
@@ -62,12 +63,26 @@ final class LazyMailer implements Mailer, ThreadedMailer
     public function sendThreaded(OutgoingEmail $email): void
     {
         \Whity\Core\Sandbox\SideEffectGuard::assertAllowed('Sending mail');
-        $mailer = ($this->factory)();
-        if ($mailer instanceof ThreadedMailer) {
-            $mailer->sendThreaded($email);
+        $this->counted(function () use ($email): void {
+            $mailer = ($this->factory)();
+            if ($mailer instanceof ThreadedMailer) {
+                $mailer->sendThreaded($email);
 
-            return;
+                return;
+            }
+            $mailer->send($email->to, $email->subject, $email->textBody, $email->htmlBody);
+        });
+    }
+
+    /** @param Closure(): void $send */
+    private function counted(Closure $send): void
+    {
+        try {
+            $send();
+        } catch (\Throwable $e) {
+            $this->failures?->note();
+
+            throw $e;
         }
-        $mailer->send($email->to, $email->subject, $email->textBody, $email->htmlBody);
     }
 }

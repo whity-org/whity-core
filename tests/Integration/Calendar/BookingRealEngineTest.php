@@ -413,6 +413,37 @@ final class BookingRealEngineTest extends TestCase
         }
     }
 
+    public function testARequestIsAcceptedOnlyAtTheTimeThatWasShown(): void
+    {
+        $this->services->update(1, $this->cake, ['needs_approval' => true] + $this->cakeValues());
+        $id = (int) $this->service->book(1, $this->request('2026-11-16T10:00:00+03:00', 11))['id'];
+        $ten = self::at('2026-11-16T10:00:00+03:00');
+        $eleven = self::at('2026-11-16T11:00:00+03:00');
+        $this->service->suggest(1, $id, $eleven, null);
+
+        foreach ([
+            fn (): array => $this->service->accept(1, $id, $ten),
+            fn (): array => $this->service->acceptSuggestion(1, $id, $ten),
+        ] as $answer) {
+            try {
+                $answer();
+                self::fail('A request was accepted at a time that was not shown.');
+            } catch (CalendarRejectedException $e) {
+                self::assertSame(409, $e->status);
+                self::assertSame('The time changed. Look at it again.', $e->clientMessage);
+                self::assertSame('time_changed', $e->extra['code'] ?? null);
+            }
+            self::assertSame(BookingRepository::STATUS_REQUESTED, $this->bookings->find(1, $id)['status'] ?? null);
+        }
+        // The write itself names the time.
+        self::assertFalse($this->bookings->transition(1, $id, [BookingRepository::STATUS_REQUESTED], BookingRepository::STATUS_CONFIRMED, startsAt: Interval::toDb($ten)));
+
+        // The time it has now, in any offset.
+        $booked = $this->service->acceptSuggestion(1, $id, new DateTimeImmutable('2026-11-16T08:00:00+00:00'));
+        self::assertSame(BookingRepository::STATUS_CONFIRMED, $booked['status']);
+        self::assertSame('2026-11-16T08:00:00Z', $booked['starts_at']);
+    }
+
     public function testInstantBookingOffTurnsBookingPageBookingsIntoRequests(): void
     {
         $this->settings->setTenant(1, 'calendar.instant_booking', 'false');

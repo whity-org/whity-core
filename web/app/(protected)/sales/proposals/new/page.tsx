@@ -16,6 +16,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminHeader } from '@/components/admin/admin-header';
+import { AddFirstContact } from '@/components/contacts/add-first-contact';
 import { useLocalName } from '@/components/crm/deal-bits';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
@@ -92,7 +93,7 @@ export default function NewProposalPage() {
 
 function StartForm({
   catalogs,
-  customers,
+  customers: known,
   earlier,
   dealId,
   customerId,
@@ -111,6 +112,8 @@ function StartForm({
   const toast = useToast();
   const screenLanguage = useLanguageCode();
   const templates = catalogs.flatMap((c) => (c.templates ?? []).filter((x) => x.archived_at === null).map((x) => ({ ...x, catalog: c })));
+  const [added, setAdded] = useState<typeof known>([]);
+  const customers = [...known, ...added];
   const from = earlier.find((p) => p.id === fromId);
   const [start, setStart] = useState<Start>(from ? 'earlier' : templates.length > 0 ? 'template' : 'blank');
   const [customer, setCustomer] = useState(customerId !== undefined && customers.some((c) => c.id === customerId) ? String(customerId) : from ? String(from.contact_id) : '');
@@ -222,7 +225,15 @@ function StartForm({
             ))}
           </SelectContent>
         </Select>
-        {customers.length === 0 && <p className="text-sm text-muted-foreground">{t('sales.form.noCustomers', 'No customers yet: add one in Contacts first.')}</p>}
+        {customers.length === 0 && (
+          <AddFirstContact
+            as="customer"
+            onAdded={(contact) => {
+              setAdded([contact]);
+              setCustomer(String(contact.id));
+            }}
+          />
+        )}
       </Field>
 
       <Input id="proposal-title" dir="auto" maxLength={200} label={t('proposals.title', 'What it is for')} placeholder={t('proposals.titleExample', 'Ordering app')} value={title} onChange={(e) => setTitle(e.target.value)} />

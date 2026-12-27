@@ -37,6 +37,9 @@ namespace Whity\Sdk\Loyalty;
  */
 interface Accounts
 {
+    /** For {@see self::redeem()}: someone asked the customer their name, and it matches (SDK 1.278). */
+    public const CHECKED_NAME = 'name';
+
     /**
      * The account a customer's code belongs to, as they say or show it: any
      * case, spaces and dashes dropped. Null when it is nobody's here.
@@ -81,9 +84,24 @@ interface Accounts
     /**
      * Hand over a reward of the account's programme. No order is needed.
      *
-     * @throws LoyaltyRefused `not_found`, `not_given`, `not_enough`, `external_ref`, `not_allowed`
+     * A code shows whose card it is, not who holds it. Unless the workspace
+     * turned it off ({@see Account::$needsCheck}), someone asks the customer
+     * their name, compares it with {@see Account::$contactName}, and only then
+     * you pass `checked: Accounts::CHECKED_NAME` (SDK 1.278, WHIT-1988). Ask an
+     * open question: showing or saying the name first gives the answer away.
+     * Never pass it when nobody asked. Without it: `needs_check`, and nothing
+     * is handed over.
+     *
+     * Only a person can check a name. While the check is on, or when you pass
+     * `checked`, `$actingProfileId` must be the person signed in to Whity whose
+     * request this is; core keeps who it was. A job, a schedule, an event
+     * listener told later, a public address, an API key and an AI app get
+     * `person_only`.
+     *
+     * @param string|null $checked {@see self::CHECKED_NAME}, or null when nobody asked
+     * @throws LoyaltyRefused `not_found`, `not_given`, `not_enough`, `needs_check`, `person_only`, `external_ref`, `not_allowed`
      */
-    public function redeem(int $accountId, int $rewardId, string $externalRef, ?int $actingProfileId = null, string $note = ''): Entry;
+    public function redeem(int $accountId, int $rewardId, string $externalRef, ?int $actingProfileId = null, string $note = '', ?string $checked = null): Entry;
 
     /**
      * Undo the entry this reference wrote, with a new entry. Null when no

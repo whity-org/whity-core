@@ -13,7 +13,8 @@
  * Anyone can write such a link, so it is untrusted: `kind`, `theme` and `lang`
  * are looked up in fixed lists, the name is cut to plain text of a sane length,
  * and anything else in it is ignored. A link that can't be read, or of a
- * version this Whity doesn't know, is no link at all. It only ever fills a
+ * version this Whity doesn't know, sets nothing, and the page says so in its
+ * own words (WHIT-1956). It only ever fills a
  * field or preselects a choice: the person confirms each one, and the routes
  * behind them apply their usual rules.
  *
@@ -22,7 +23,7 @@
  * Opened on another device, or with storage blocked, the new workspace simply
  * starts with the usual choice of ready setups.
  */
-import { templatePickerPath } from '@/lib/workspace-template';
+import { TEMPLATE_PICKER_PATH, templatePickerOffer } from '@/lib/workspace-template';
 
 const STORAGE_KEY = 'whity.demoSetup';
 const VERSION = 1;
@@ -62,6 +63,14 @@ export interface DemoSetup {
   limit: number | null;
   lang: 'en' | 'ar' | null;
 }
+
+/**
+ * Why what they built is not offered, for the page to say once: kept too long,
+ * a link that can't be read, or a workspace that is already set up.
+ */
+export type DemoNotice = 'expired' | 'unreadable' | 'already-set-up';
+
+let problem: DemoNotice | null = null;
 
 /**
  * Plain text on one line: no control characters, no invisible ones and none
@@ -118,7 +127,12 @@ export function arriveWithDemoSetup(now: number = Date.now()): DemoSetup | null 
 
   const setup = demoSetupFrom(hash);
   window.history.replaceState(window.history.state, '', pathname + search);
-  if (setup === null) return pendingDemoSetup(now);
+  if (setup === null) {
+    const earlier = pendingDemoSetup(now);
+    if (earlier === null) problem = 'unreadable';
+    return earlier;
+  }
+  problem = null;
   try {
     const wire = { ...setup, v: VERSION, theme: setup.theme?.slice('whity.'.length) };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ setup: wire, at: now }));
@@ -132,11 +146,14 @@ export function arriveWithDemoSetup(now: number = Date.now()): DemoSetup | null 
 /** The remembered setup, checked again as if it had just arrived, or null. */
 export function pendingDemoSetup(now: number = Date.now()): DemoSetup | null {
   try {
-    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null') as { setup?: unknown; at?: unknown } | null;
+    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null') as { setup?: unknown; at?: unknown; told?: unknown } | null;
     if (stored === null) return null;
     const age = typeof stored.at === 'number' ? now - stored.at : -1;
     const setup = age >= 0 && age <= DEMO_SETUP_DAYS * 86_400_000 ? readSetup(stored.setup) : null;
-    if (setup === null) forgetDemoSetup();
+    if (setup === null) {
+      if (age > DEMO_SETUP_DAYS * 86_400_000 && stored.told !== true && readSetup(stored.setup) !== null) problem = 'expired';
+      forgetDemoSetup();
+    }
 
     return setup;
   } catch {
@@ -158,11 +175,40 @@ export function demoTemplateKey(setup: DemoSetup): string {
   return TEMPLATE_FOR[setup.kind] ?? 'blank';
 }
 
+/** What went wrong with it since the last time this was asked, or null. */
+export function takeDemoProblem(): DemoNotice | null {
+  const taken = problem;
+  problem = null;
+
+  return taken;
+}
+
 /**
- * Where a first sign-in goes when a setup is waiting: the ready-setup screen,
- * only while this workspace is still offered it. Null otherwise, so an
- * ordinary sign-in goes where it always did and asks the server nothing.
+ * True the first time a workspace that is already set up meets a waiting
+ * setup. It stays kept for a new workspace, but is not brought up again.
  */
-export async function demoSetupPath(): Promise<string | null> {
-  return pendingDemoSetup() === null ? null : templatePickerPath();
+export function tellAlreadySetUp(): boolean {
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? 'null') as { told?: unknown } | null;
+    if (stored === null || stored.told === true) return false;
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...stored, told: true }));
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Where a sign-in goes when a setup is waiting: the ready-setup screen, while
+ * this workspace is still offered it. Otherwise no path, so the sign-in goes
+ * where it always did, and what to say about it, if anything. Nothing waiting
+ * asks the server nothing. When the server doesn't answer, the ready-setup
+ * screen is still the place: it can be tried again there.
+ */
+export async function demoEntry(): Promise<{ path: string | null; notice: DemoNotice | null }> {
+  if (pendingDemoSetup() === null) return { path: null, notice: takeDemoProblem() };
+  if ((await templatePickerOffer()) !== 'not-offered') return { path: TEMPLATE_PICKER_PATH, notice: null };
+
+  return { path: null, notice: tellAlreadySetUp() ? 'already-set-up' : null };
 }

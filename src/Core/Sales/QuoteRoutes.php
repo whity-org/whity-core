@@ -7,6 +7,7 @@ namespace Whity\Core\Sales;
 use Whity\Core\Document\RouteTemplate\RouteTemplateInstantiation;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Settings\SettingsRegistry;
 
 /**
@@ -42,17 +43,22 @@ final class QuoteRoutes implements QuoteApprovals
             $this->templates->edgesFor((int) $template['id'], $tenantId),
         );
         $title = 'Quote ' . ($quote['number'] ?? '') . ($quote['contact_name'] !== '' ? ' for ' . $quote['contact_name'] : '');
-        $issued = $this->router->issueOnSubject(
-            $tenantId,
-            $actor,
-            QuoteRouteSubject::TYPE,
-            (int) $quote['id'],
-            null,
-            trim(preg_replace('/\s+/', ' ', $title) ?? $title),
-            $steps,
-            (int) $template['id'],
-            (string) $template['name'],
-        );
+        try {
+            $issued = $this->router->issueOnSubject(
+                $tenantId,
+                $actor,
+                QuoteRouteSubject::TYPE,
+                (int) $quote['id'],
+                null,
+                trim(preg_replace('/\s+/', ' ', $title) ?? $title),
+                $steps,
+                (int) $template['id'],
+                (string) $template['name'],
+            );
+        } catch (RoutingRejectedException $e) {
+            // Said to whoever sends it, who can then ask for somebody to be put there (WHIT-1373).
+            throw new SalesRejectedException($e->clientMessage, 422, $e->nobodyAt === null ? [] : ['code' => 'nobody_at_step', 'step' => $e->nobodyAt]);
+        }
 
         return (int) $issued['route']['id'];
     }

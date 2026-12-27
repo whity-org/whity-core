@@ -48,6 +48,14 @@ final class DataTypeEntryPointWiringTest extends TestCase
         );
     }
 
+    public function testHttpEntryPointFollowsEachWorkspacesPluginSwitch(): void
+    {
+        $source = $this->read(__DIR__ . '/../../public/index.php');
+
+        self::assertStringContainsString('$gatedDataTypeLifecycle->followPluginState(', $source);
+        self::assertMatchesRegularExpression('/DataTypeSearchSource::fromRegistry\([^;]*?codePluginActivation->isVisible/s', $source);
+    }
+
     public function testHttpEntryPointClaimsCoreTablesBeforePluginsLoad(): void
     {
         $source = $this->read(__DIR__ . '/../../public/index.php');

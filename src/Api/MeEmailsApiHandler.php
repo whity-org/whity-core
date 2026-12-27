@@ -4,17 +4,23 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use PDO;
+use Whity\Auth\LoginThrottleService;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Identity\AuthMethod;
+use Whity\Core\Identity\EmailAddress;
 use Whity\Core\Identity\EmailVerificationProvider;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Identity\WhityIdEmails;
+use Whity\Core\Mail\AccountSecurityMailer;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Store\SharedStoreInterface;
+use Whity\Http\CredentialRefusal;
 use Whity\Http\JsonBody;
 
 /**
@@ -48,12 +54,18 @@ final class MeEmailsApiHandler
 
     private const MAX_EMAIL_LENGTH = 255;
 
+    /** The workspace open in this request, for the look of an email about the account. */
+    private int $workspace = 0;
+
     public function __construct(
         private readonly TokenValidator $tokenValidator,
         private readonly ProfileEmailRepository $emails,
         private readonly EmailVerificationProvider $verificationProvider,
         private readonly SharedStoreInterface $store,
         private readonly AuditLogger $audit,
+        private readonly PDO $db,
+        private readonly ?LoginThrottleService $proofThrottle = null,
+        private readonly ?AccountSecurityMailer $mailer = null,
     ) {
     }
 
@@ -95,6 +107,12 @@ final class MeEmailsApiHandler
             return Response::error('You have reached the maximum number of email addresses', 422);
         }
 
+        // An address signs in and resets the password, so adding one asks for the
+        // password first, as changing it on the profile does.
+        if (($refused = $this->passwordNeeded($request, $profileId, $body)) !== null) {
+            return $refused;
+        }
+
         // profile_emails.email is globally unique (ADR 0005 §2) — this covers
         // both "already yours" and "belongs to another profile" without
         // distinguishing the two in the response (no enumeration of other
@@ -118,6 +136,7 @@ final class MeEmailsApiHandler
             'target_id' => $id,
             'ip_address' => ClientIp::fromRequest($request),
         ]);
+        $this->mailer?->addressAdded($profileId, $this->workspace, $email);
 
         $row = $this->emails->findById($id);
         if ($row === null) {
@@ -185,7 +204,11 @@ final class MeEmailsApiHandler
             return Response::error('Verify this email address before setting it as primary', 400);
         }
 
+        $before = (string) ($this->emails->findPrimaryForProfile($profileId)['email'] ?? '');
         $this->emails->setPrimary($profileId, (int) $row['id']);
+        if ($before !== '' && EmailAddress::normalise($before) !== EmailAddress::normalise((string) $row['email'])) {
+            $this->mailer?->mainAddressChanged($profileId, $this->workspace, $before, (string) $row['email']);
+        }
 
         $this->audit->record('profile_email.primary_set', [
             'target_type' => 'profile_email',
@@ -234,6 +257,10 @@ final class MeEmailsApiHandler
         if ($this->emails->delete((int) $row['id']) === 0) {
             return Response::error('Email address not found', 404);
         }
+        // A reset link that went to it, or to an address not noted, stops working.
+        // Password_resets is a sanctioned GLOBAL identity table (ADR 0005 §2)
+        $this->db->prepare('DELETE FROM password_resets WHERE profile_id = ? AND consumed_at IS NULL AND (email IS NULL OR ' . EmailAddress::MATCH . ')')
+            ->execute([$profileId, EmailAddress::normalise((string) $row['email'])]);
 
         $this->audit->record('profile_email.removed', [
             'target_type' => 'profile_email',
@@ -293,6 +320,36 @@ final class MeEmailsApiHandler
         return ($row['source'] ?? null) === WhityIdEmails::SOURCE ? WhityIdEmails::SOURCE : null;
     }
 
+    /**
+     * The refusal when the current password is missing or wrong; null when it is
+     * right, or the account has none (it signs in with a provider or a code).
+     *
+     * @param array<string, mixed> $body
+     */
+    private function passwordNeeded(Request $request, int $profileId, array $body): ?Response
+    {
+        $password = is_string($body['current_password'] ?? null) ? $body['current_password'] : '';
+        $ip = ClientIp::fromRequest($request);
+        if ($password !== '' && $this->proofThrottle?->isThrottled($profileId, $ip) === true) {
+            return Response::error('Too many attempts', 429, ['reason' => 'throttled']);
+        }
+        $right = (new AuthMethod($this->db))->passwordMatches($profileId, $password);
+        if ($right === null) {
+            return null;
+        }
+        if ($password === '') {
+            return CredentialRefusal::error('Enter your current password to add an address', ['reason' => 'password_needed']);
+        }
+        if (!$right) {
+            $this->proofThrottle?->recordFailure($profileId, $ip);
+
+            return CredentialRefusal::error('Current password is incorrect', ['reason' => 'password_wrong']);
+        }
+        $this->proofThrottle?->clearUser($profileId);
+
+        return null;
+    }
+
     /** Resolve the caller's profile id from a valid access token (cookie or Bearer). */
     private function resolveProfileId(Request $request): ?int
     {
@@ -306,6 +363,7 @@ final class MeEmailsApiHandler
         if ($claims === null) {
             return null;
         }
+        $this->workspace = (int) ($claims['active_tenant_id'] ?? 0);
         $profileId = $claims['profile_id'] ?? null;
         return is_int($profileId) && $profileId > 0 ? $profileId : null;
     }

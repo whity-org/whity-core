@@ -105,6 +105,7 @@ final class ChatLinkPreviewsRealEngineTest extends TestCase
         self::assertMatchesRegularExpression('#^/api/v1/chat/link-pictures/[0-9a-f]{64}$#', $seen['picture']);
         $picture = $this->handler->linkPicture($this->as(self::EMAD), ['hash' => basename($seen['picture'])]);
         self::assertSame([200, 'image/png', 'nosniff'], [$picture->getStatusCode(), $picture->getHeaders()['content-type'] ?? null, $picture->getHeaders()['x-content-type-options'] ?? null]);
+        self::assertSame('private, no-cache', $picture->getHeaders()['cache-control'] ?? null, 'a copy is checked before each use');
         self::assertSame(404, $this->handler->linkPicture($this->as(self::EMAD), ['hash' => str_repeat('0', 64)])->getStatusCode());
 
         // Sent again: nobody looks again.

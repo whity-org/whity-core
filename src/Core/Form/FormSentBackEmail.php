@@ -74,6 +74,15 @@ final class FormSentBackEmail
         return $value !== false && $value !== null && DbBool::of($value);
     }
 
+    /** Whether it goes back to the one who sent the form, rather than to somebody who changes it instead (WHIT-2132). */
+    public static function goesToSender(PDO $db, int $tenantId, int $submissionId, int $profileId): bool
+    {
+        $stmt = $db->prepare('SELECT submitted_by_profile_id FROM form_submissions WHERE tenant_id = :tid AND id = :id');
+        $stmt->execute([':tid' => $tenantId, ':id' => $submissionId]);
+
+        return (int) $stmt->fetchColumn() === $profileId;
+    }
+
     /** @param array<string, mixed> $payload `document.route.acted` */
     public function onActed(array $payload): bool
     {
@@ -84,6 +93,10 @@ final class FormSentBackEmail
         $submissionId = (int) ($payload['subject_id'] ?? 0);
         if ($tenantId <= 0 || $submissionId <= 0
             || !(($this->guided?->sends($payload) ?? false) || self::isOnFor($this->db, $tenantId, $submissionId))) {
+            return false;
+        }
+        $to = (int) ($payload['recipients'][0]['profile_id'] ?? 0);
+        if ($to > 0 && !self::goesToSender($this->db, $tenantId, $submissionId, $to)) {
             return false;
         }
         $letter = $this->letter($tenantId, $submissionId);

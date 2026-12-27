@@ -58,33 +58,27 @@ class PluginsApiHandlerTest extends TestCase
 
         $failed = null;
         foreach ($payload['data'] as $plugin) {
-            if (($plugin['state'] ?? null) === 'failed') {
+            if (($plugin['consecutive_errors'] ?? 0) === 3) {
                 $failed = $plugin;
                 break;
             }
         }
-        $this->assertNotNull($failed, 'Failed plugin should appear in the list with its state');
-        $this->assertSame(3, $failed['consecutive_errors']);
+        $this->assertNotNull($failed, 'The faulty plugin should appear in the list with its errors');
+        $this->assertSame('active', $failed['state'], 'Requests never switch it off.');
         $this->assertIsArray($failed['last_error']);
         $this->assertSame('intentional plugin explosion', $failed['last_error']['message']);
     }
 
-    public function testReEnableTransitionsFailedPluginBackToActive(): void
+    public function testReEnableTransitionsADisabledPluginBackToActive(): void
     {
         $this->writeThrowingPlugin('ReEnablePlugin', '/api/reenable/run');
 
         $loader = new PluginLoader($this->tempDir, $this->router);
         $loader->load();
 
-        $match = $this->router->match(new Request('GET', '/api/reenable/run'));
-        $this->assertNotNull($match);
-        $handler = $match['handler'];
-        for ($i = 0; $i < 3; $i++) {
-            $handler(new Request('GET', '/api/reenable/run'), []);
-        }
-
         $key = 'Whity\\Plugins\\ReEnablePlugin';
-        $this->assertSame(PluginState::Failed, $loader->getLifecycle($key)?->getState());
+        $loader->disablePlugin($key);
+        $this->assertSame(PluginState::Disabled, $loader->getLifecycle($key)?->getState());
 
         $apiHandler = new PluginsApiHandler($this->tempDir, $loader);
         $response = $apiHandler->reEnable(new Request('POST', '/api/plugins/x/re-enable'), ['id' => $key]);
@@ -312,6 +306,7 @@ class PluginsApiHandlerTest extends TestCase
 
         $pdo = new \PDO('sqlite::memory:');
         $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        \Tests\Support\PersonalSwitchTables::create($pdo);
         $pdo->exec('CREATE TABLE core_schema_migrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             migration_name VARCHAR(255) NOT NULL UNIQUE,
@@ -337,6 +332,7 @@ class PluginsApiHandlerTest extends TestCase
 
         $pdo = new \PDO('sqlite::memory:');
         $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        \Tests\Support\PersonalSwitchTables::create($pdo);
         $pdo->exec('CREATE TABLE core_schema_migrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             migration_name VARCHAR(255) NOT NULL UNIQUE,
@@ -374,14 +370,7 @@ class PluginsApiHandlerTest extends TestCase
         $loader = new PluginLoader($this->tempDir, $this->router);
         $loader->load();
 
-        $pdo = new \PDO('sqlite::memory:');
-        $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
-        $pdo->exec('CREATE TABLE core_schema_migrations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            migration_name VARCHAR(255) NOT NULL UNIQUE,
-            executed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            execution_time_ms INTEGER
-        )');
+        $pdo = \Tests\Support\SchemaFromMigrations::make();
 
         $apiHandler = new PluginsApiHandler($this->tempDir, $loader, $pdo);
 
@@ -389,8 +378,9 @@ class PluginsApiHandlerTest extends TestCase
             'POST',
             '/api/plugins/ExecuteUninstallPlugin/uninstall',
             ['Content-Type' => 'application/json'],
-            (string) json_encode(['dry_run' => false, 'force' => false, 'now' => true])
+            (string) json_encode(['dry_run' => false, 'force' => false, 'now' => true, 'confirm' => 'ExecuteUninstallPlugin'])
         );
+        $request->user = (object) ['profile_id' => 1];
 
         $response = $apiHandler->uninstall($request, ['id' => 'ExecuteUninstallPlugin']);
 
@@ -410,6 +400,7 @@ class PluginsApiHandlerTest extends TestCase
         // No loader, no file on disk.
         $pdo = new \PDO('sqlite::memory:');
         $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        \Tests\Support\PersonalSwitchTables::create($pdo);
         $pdo->exec('CREATE TABLE core_schema_migrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             migration_name VARCHAR(255) NOT NULL UNIQUE,
@@ -434,6 +425,7 @@ class PluginsApiHandlerTest extends TestCase
 
         $pdo = new \PDO('sqlite::memory:');
         $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        \Tests\Support\PersonalSwitchTables::create($pdo);
         $pdo->exec('CREATE TABLE core_schema_migrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             migration_name VARCHAR(255) NOT NULL UNIQUE,
@@ -467,6 +459,7 @@ class PluginsApiHandlerTest extends TestCase
     {
         $pdo = new \PDO('sqlite::memory:');
         $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        \Tests\Support\PersonalSwitchTables::create($pdo);
         $pdo->exec('CREATE TABLE core_schema_migrations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             migration_name VARCHAR(255) NOT NULL UNIQUE,
@@ -493,21 +486,13 @@ class PluginsApiHandlerTest extends TestCase
         mkdir($this->tempDir . '/Foo', 0755, true);
         file_put_contents($this->tempDir . '/Foo/keep.txt', "must survive\n");
 
-        $pdo = new \PDO('sqlite::memory:');
-        $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
-        $pdo->exec('CREATE TABLE core_schema_migrations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            migration_name VARCHAR(255) NOT NULL UNIQUE,
-            executed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            execution_time_ms INTEGER
-        )');
+        $pdo = \Tests\Support\SchemaFromMigrations::make();
 
         // No loader: forces the filesystem-fallback path.
         $apiHandler = new PluginsApiHandler($this->tempDir, null, $pdo);
-        $response = $apiHandler->uninstall(
-            new Request('POST', '/api/plugins/Foo/uninstall', [], (string) json_encode(['now' => true])),
-            ['id' => 'Foo']
-        );
+        $request = new Request('POST', '/api/plugins/Foo/uninstall', [], (string) json_encode(['now' => true, 'confirm' => 'Foo']));
+        $request->user = (object) ['profile_id' => 1];
+        $response = $apiHandler->uninstall($request, ['id' => 'Foo']);
 
         $this->assertSame(200, $response->getStatusCode());
         $payload = json_decode($response->getBody(), true);
@@ -586,22 +571,16 @@ class PluginsApiHandlerTest extends TestCase
         $loader = new PluginLoader($this->tempDir, $this->router);
         $loader->load();
 
-        $pdo = new \PDO('sqlite::memory:');
-        $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
-        $pdo->exec('CREATE TABLE core_schema_migrations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            migration_name VARCHAR(255) NOT NULL UNIQUE,
-            executed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            execution_time_ms INTEGER
-        )');
+        $pdo = \Tests\Support\SchemaFromMigrations::make();
 
         $apiHandler = new PluginsApiHandler($this->tempDir, $loader, $pdo);
         $request = new Request(
             'POST',
             '/api/plugins/SignalUninstallPlugin/uninstall',
             ['Content-Type' => 'application/json'],
-            (string) json_encode(['dry_run' => false, 'force' => false, 'now' => true])
+            (string) json_encode(['dry_run' => false, 'force' => false, 'now' => true, 'confirm' => 'SignalUninstallPlugin'])
         );
+        $request->user = (object) ['profile_id' => 1];
 
         $response = $apiHandler->uninstall($request, ['id' => 'SignalUninstallPlugin']);
 
@@ -652,22 +631,16 @@ PHP;
         $loader = new PluginLoader($this->tempDir, $this->router);
         $loader->load();
 
-        $pdo = new \PDO('sqlite::memory:');
-        $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
-        $pdo->exec('CREATE TABLE core_schema_migrations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            migration_name VARCHAR(255) NOT NULL UNIQUE,
-            executed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            execution_time_ms INTEGER
-        )');
+        $pdo = \Tests\Support\SchemaFromMigrations::make();
 
         $apiHandler = new PluginsApiHandler($this->tempDir, $loader, $pdo);
         $request = new Request(
             'POST',
             '/api/plugins/DirUninstallPlugin/uninstall',
             ['Content-Type' => 'application/json'],
-            (string) json_encode(['dry_run' => false, 'now' => true])
+            (string) json_encode(['dry_run' => false, 'now' => true, 'confirm' => 'DirUninstallPlugin'])
         );
+        $request->user = (object) ['profile_id' => 1];
 
         $response = $apiHandler->uninstall($request, ['id' => 'DirUninstallPlugin']);
 

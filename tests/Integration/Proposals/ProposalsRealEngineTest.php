@@ -261,6 +261,19 @@ final class ProposalsRealEngineTest extends TestCase
             self::assertSame('proposal', $e->extra['code'] ?? null);
         }
 
+        foreach ([
+            'a new link' => fn () => $this->quotes->newLink(1, $delivery['id']),
+            'an answer online' => fn () => $this->quotes->decide(1, $delivery['id'], true, 'Ibrahim Mansour', '', null, true),
+            'withdrawing' => fn () => $this->quotes->cancel(1, $delivery['id'], self::AMRO),
+        ] as $what => $change) {
+            try {
+                $change();
+                self::fail($what . ' goes through the proposal');
+            } catch (SalesRejectedException $e) {
+                self::assertSame([409, 'proposal'], [$e->status, $e->extra['code'] ?? null], $what);
+            }
+        }
+
         // The first phase on the proposal, the second on its quote.
         $partly = $this->proposals->decide(1, $id, $p['contracts'][0]['phase_id'], true, 'Ibrahim Mansour', '', null, true);
         self::assertSame('partly_accepted', $partly['status']);
@@ -481,6 +494,26 @@ final class ProposalsRealEngineTest extends TestCase
     {
         $this->pdo->exec("INSERT INTO acc_invoices (tenant_id, kind, contact_id, issue_date, status, currency, quote_id) VALUES (1, 'sale', 41, '2026-12-03', '{$status}', 'JOD', {$quoteId})");
         $this->pdo->exec("INSERT INTO sales_quote_conversions (tenant_id, quote_id, target, target_id) SELECT 1, {$quoteId}, 'invoice', MAX(id) FROM acc_invoices");
+    }
+
+    public function testAProposalsDealTitleIsShownToWhoSeesTheDeal(): void
+    {
+        TenantContext::setTenantId(1);
+        $handler = new ProposalsApiHandler($this->proposals, $this->rates, static fn (int $t, ?int $actor): DealViewer => DealViewer::person((int) $actor, true, false), new ProposalDelivery($this->proposals, 'https://app.example.com/'));
+        $title = static function (int $person, int $id) use ($handler): ?string {
+            $request = new Request('GET', '/api/proposals/' . $id, [], '');
+            $request->user = (object) ['profile_id' => $person];
+
+            return json_decode($handler->show($request, ['id' => (string) $id])->getBody(), true)['data']['deal_title'];
+        };
+        try {
+            $deal = $this->deals->create(1, DealViewer::everyone(), self::AMRO, ['title' => 'Bakery rollout', 'contact_id' => self::OWNER])['deal']['id'];
+            $id = $this->proposals->create(1, self::AMRO, ['catalog_id' => $this->catalogId, 'deal_id' => $deal, 'title' => 'Ordering app'])['proposal']['id'];
+            self::assertSame('Bakery rollout', $title(self::AMRO, $id));
+            self::assertNull($title(12, $id));
+        } finally {
+            TenantContext::reset();
+        }
     }
 
     public function testTheRoutesFromDraftingToAnAcceptedPhase(): void

@@ -28,9 +28,6 @@ final class WorkspaceLeaving
 {
     public const AUDIT_LEFT = 'workspace.left';
 
-    /** Conversations somebody still has to answer. */
-    private const OPEN_CONVERSATIONS = "kind = 'customer' AND status <> 'closed'";
-
     public function __construct(
         private readonly PDO $db,
         private readonly WorkspaceOwnership $ownership,
@@ -76,12 +73,7 @@ final class WorkspaceLeaving
             // Checked again under the lock on the owners.
             $wasOwner = $this->ownership->releaseLeavingOwner($tenantId, $profileId);
             $bookings = $this->upcomingBookings($tenantId, $profileId);
-            $conversations = $this->unassignConversations($tenantId, $profileId);
-            $this->leaveChats($tenantId, $profileId);
-            $this->leaveCalendar($tenantId, $profileId);
-            foreach ($this->assignments($tenantId, $profileId) as $assignment) {
-                $this->agents?->revoke((int) $assignment['id'], $tenantId, $profileId);
-            }
+            $conversations = (new MemberDeparture($this->db, $this->agents))->letGo($tenantId, $profileId);
             $this->endMemberships($tenantId, $profileId);
             $this->db->commit();
         } catch (\Throwable $e) {
@@ -111,22 +103,11 @@ final class WorkspaceLeaving
     private function openConversations(int $tenantId, int $profileId): int
     {
         $stmt = $this->db->prepare(
-            'SELECT COUNT(*) FROM conversations WHERE tenant_id = :t AND assigned_profile_id = :p AND ' . self::OPEN_CONVERSATIONS
+            'SELECT COUNT(*) FROM conversations WHERE tenant_id = :t AND assigned_profile_id = :p AND ' . MemberDeparture::OPEN_CONVERSATIONS
         );
         $stmt->execute([':t' => $tenantId, ':p' => $profileId]);
 
         return (int) $stmt->fetchColumn();
-    }
-
-    private function unassignConversations(int $tenantId, int $profileId): int
-    {
-        $stmt = $this->db->prepare(
-            'UPDATE conversations SET assigned_profile_id = NULL, updated_at = NOW()
-              WHERE tenant_id = :t AND assigned_profile_id = :p AND ' . self::OPEN_CONVERSATIONS
-        );
-        $stmt->execute([':t' => $tenantId, ':p' => $profileId]);
-
-        return $stmt->rowCount();
     }
 
     /** Bookings still to come that they do, or do a part of. */
@@ -143,25 +124,6 @@ final class WorkspaceLeaving
         $stmt->execute([':t' => $tenantId, ':now' => Interval::toDb(new DateTimeImmutable()), ':p' => $profileId, ':p2' => $profileId]);
 
         return (int) $stmt->fetchColumn();
-    }
-
-    /** Out of every chat, with the agents working for them there. Nobody took them out, so coming back isn't barred. */
-    private function leaveChats(int $tenantId, int $profileId): void
-    {
-        $this->db->prepare(
-            'UPDATE chat_members SET removed_at = NOW()
-              WHERE tenant_id = :t AND removed_at IS NULL AND (profile_id = :p OR works_for_profile_id = :p2)'
-        )->execute([':t' => $tenantId, ':p' => $profileId, ':p2' => $profileId]);
-    }
-
-    /** Not bookable any more, and the private calendar link stops working. */
-    private function leaveCalendar(int $tenantId, int $profileId): void
-    {
-        $who = [':t' => $tenantId, ':p' => $profileId];
-        $this->db->prepare('DELETE FROM calendar_service_staff WHERE tenant_id = :t AND profile_id = :p')->execute($who);
-        $this->db->prepare(
-            'UPDATE calendar_staff SET bookable = FALSE, feed_token_hash = NULL, updated_at = NOW() WHERE tenant_id = :t AND profile_id = :p'
-        )->execute($who);
     }
 
     private function endMemberships(int $tenantId, int $profileId): void

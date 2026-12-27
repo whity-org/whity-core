@@ -321,9 +321,12 @@ export const publicBookingApi = {
     return (await send<{ data: PublicBooking & { manage_token?: string | null } }>(`/api/v1/public/waitlist-offers/${encodeURIComponent(token)}/accept`, { method: 'POST', body: '{}' })).data;
   },
 
-  /** Take the time the business suggested for a request (design 3.3). The link changes: the new token comes back. */
-  async acceptSuggestion(token: string): Promise<PublicBooking & { manage_token?: string | null }> {
-    return (await send<{ data: PublicBooking & { manage_token?: string | null } }>(`${LINK(token)}/accept`, { method: 'POST', body: '{}' })).data;
+  /**
+   * Take the time the business suggested for a request (design 3.3): `startsAt` is the one shown, and a
+   * 409 with `code` time_changed says it is another one now. The link changes: the new token comes back.
+   */
+  async acceptSuggestion(token: string, startsAt: string): Promise<PublicBooking & { manage_token?: string | null }> {
+    return (await send<{ data: PublicBooking & { manage_token?: string | null } }>(`${LINK(token)}/accept`, { method: 'POST', body: JSON.stringify({ starts_at: startsAt }) })).data;
   },
 
   async cancel(token: string, reason: string): Promise<PublicBooking> {

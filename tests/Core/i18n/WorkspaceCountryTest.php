@@ -16,6 +16,7 @@ use Whity\Core\i18n\LanguageRepository;
 use Whity\Core\i18n\ServerLabels;
 use Whity\Core\i18n\TranslationRepository;
 use Whity\Core\i18n\WorkspaceCountry;
+use Whity\Core\i18n\WorkspaceTimeZone;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
@@ -72,7 +73,7 @@ final class WorkspaceCountryTest extends TestCase
         $settings = new SettingsService(new GlobalSettingsRepository($pdo), new TenantSettingsRepository($pdo));
         $settings->setTenant(71, SettingsRegistry::TIMEZONE, 'Asia/Amman');
         $settings->setTenant(72, SettingsRegistry::TIMEZONE, 'Africa/Cairo');
-        $dates = new HostWorkspaceDates(new WorkspaceCountry($settings));
+        $dates = new HostWorkspaceDates(new WorkspaceCountry($settings), new WorkspaceTimeZone($settings));
         $day = new \DateTimeImmutable('2026-12-06');
 
         TenantContext::setTenantId(71);

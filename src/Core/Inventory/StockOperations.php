@@ -21,7 +21,9 @@ use Whity\Sdk\Inventory\Quantity;
  *   its route first (IV.14, IV.15). Approved, it posts; turned down, it goes
  *   back to draft and can be sent again or cancelled.
  * - `in_transit`: a transfer sent and not yet received; its stock is in the
- *   virtual "On the way" place (IV.16).
+ *   virtual "On the way" place (IV.16). Received with more missing than the
+ *   workspace's value, it is `waiting_approval` first; turned down, it is on
+ *   the way again.
  * - `done`: its moves are on the ledger, as one batch (`batch_key`), which
  *   the ledger's undo reverses.
  * - `cancelled`.
@@ -46,6 +48,9 @@ final class StockOperations
 
     /** Lines one operation may hold. A count of a whole shop can be long. */
     public const MAX_LINES = 2000;
+
+    /** How long a stock change can be undone (design 31 §3.3). */
+    public const UNDO_SECONDS = 86400;
 
     private const COLUMNS = 'id, kind, number, status, order_id, from_location_id, to_location_id, category_id, reason_code, note, is_blind,
         value_minor, currency, route_id, batch_key, sent_batch_key, idempotency_key, source_plugin, created_by_profile_id, agent_id,
@@ -158,6 +163,116 @@ final class StockOperations
         return $this->post($tenantId, $id, $actor);
     }
 
+    // ── opening stock and undo ───────────────────────────────────────────
+
+    /**
+     * Opening stock, posted at once. It is for stock that is not on the books
+     * yet: a line worth more than the workspace's value, for an item that has
+     * already moved at that place, is an adjustment (IV.14).
+     *
+     * @param list<mixed> $rawLines each `variant_id`, `location_id`, `change` (positive decimal), `unit`, `note`
+     * @return array{batch_key: string, moves: list<array<string, mixed>>, repeated: bool}
+     */
+    public function opening(int $tenantId, ?int $actor, array $rawLines, string $note, ?string $occurredAt, ?string $idempotencyKey): array
+    {
+        return $this->ledger->adjust($tenantId, $actor, 'opening', $rawLines, '', $note, $occurredAt, $idempotencyKey, check: function (array $lines) use ($tenantId): void {
+            $steps = [];
+            foreach ($lines as $l) {
+                $key = $l['variant_id'] . ':' . $l['to_location_id'];
+                $steps[$key] = ($steps[$key] ?? 0) + $l['steps'];
+            }
+            foreach ($steps as $key => $sum) {
+                [$variantId, $place] = array_map('intval', explode(':', $key));
+                if ($this->openingNeedsApproval($tenantId, $variantId, $place, $sum)) {
+                    throw new InventoryRejectedException(
+                        'This item already has stock history at this place, and the amount is worth more than the approval value. Send an adjustment instead; it waits for approval',
+                        409,
+                        ['code' => 'needs_approval']
+                    );
+                }
+            }
+        });
+    }
+
+    /**
+     * Whether an amount of opening stock is worth more than the workspace's
+     * value for an item that already moved at that place. Moves that were
+     * undone do not count.
+     */
+    public function openingNeedsApproval(int $tenantId, int $variantId, int $placeId, int $steps): bool
+    {
+        if (!$this->worthMoreThanTheValue($tenantId, $variantId, $steps)) {
+            return false;
+        }
+
+        return $this->db->one(
+            'SELECT m.id FROM inv_moves m WHERE m.tenant_id = :tenant_id AND m.variant_id = :variant_id
+                AND (m.from_location_id = :place OR m.to_location_id = :place2) AND m.reverses_move_id IS NULL
+                AND NOT EXISTS (SELECT 1 FROM inv_moves u WHERE u.tenant_id = m.tenant_id AND u.reverses_move_id = m.id) LIMIT 1',
+            [':tenant_id' => $tenantId, ':variant_id' => $variantId, ':place' => $placeId, ':place2' => $placeId]
+        ) !== null;
+    }
+
+    /**
+     * Undoes a stock change from the stock history: within 24 hours, never
+     * for goods received or delivered (design 31 §3.3), and only up to the
+     * workspace's value a line when it puts stock on or takes it off a real
+     * place. Above that, an adjustment does it, with approval (IV.14).
+     *
+     * @return array{batch_key: string, moves: list<array<string, mixed>>, repeated: bool}
+     */
+    public function undo(int $tenantId, string $batchKey, ?int $actor, string $note = ''): array
+    {
+        $roles = [];
+        foreach ($this->db->all(
+            "SELECT id, virtual_role FROM inv_locations WHERE tenant_id = :tenant_id AND kind = 'virtual'",
+            [':tenant_id' => $tenantId]
+        ) as $l) {
+            $roles[(int) $l['id']] = (string) $l['virtual_role'];
+        }
+        $steps = [];
+        foreach ($this->batchMoves($tenantId, $batchKey) as $m) {
+            if ($m['reverses_move_id'] !== null) {
+                // The ledger says why an undo is not undone.
+                break;
+            }
+            $from = $roles[(int) $m['from_location_id']] ?? null;
+            $to = $roles[(int) $m['to_location_id']] ?? null;
+            if (array_intersect(['supplier', 'customer'], [$from, $to]) !== []) {
+                throw new InventoryRejectedException('Goods received or delivered can\'t be undone here; adjust the stock instead', 409, ['code' => 'not_undoable']);
+            }
+            $at = strtotime((string) $m['posted_at']);
+            if ($at === false || time() - $at > self::UNDO_SECONDS) {
+                throw new InventoryRejectedException('A stock change can be undone for 24 hours; adjust the stock instead', 409, ['code' => 'too_old']);
+            }
+            if (($from === null) !== ($to === null)) {
+                $key = $m['variant_id'] . ':' . $m['from_location_id'] . ':' . $m['to_location_id'];
+                $steps[$key] = ($steps[$key] ?? 0) + (int) $m['quantity'];
+            }
+        }
+        foreach ($steps as $key => $sum) {
+            if ($this->worthMoreThanTheValue($tenantId, (int) $key, $sum)) {
+                throw new InventoryRejectedException(
+                    'This is worth more than the approval value, so it can\'t be undone here. Send an adjustment instead; it waits for approval',
+                    409,
+                    ['code' => 'needs_approval']
+                );
+            }
+        }
+
+        return $this->ledger->reverse($tenantId, $batchKey, $actor, $note);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function batchMoves(int $tenantId, string $batchKey): array
+    {
+        return $this->db->all(
+            'SELECT variant_id, from_location_id, to_location_id, quantity, reverses_move_id, posted_at
+               FROM inv_moves WHERE tenant_id = :tenant_id AND batch_key = :batch_key ORDER BY id',
+            [':tenant_id' => $tenantId, ':batch_key' => $batchKey]
+        );
+    }
+
     // ── counts ───────────────────────────────────────────────────────────
 
     /**
@@ -214,16 +329,15 @@ final class StockOperations
      */
     public function recordCount(int $tenantId, int $id, ?int $actor, array $rawLines): array
     {
-        $op = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Count');
-        if ($op['kind'] !== 'count' || $op['status'] !== 'draft') {
-            throw new InventoryRejectedException('Only a count still being counted takes quantities', 409);
-        }
         if ($rawLines === [] || count($rawLines) > StockLedger::MAX_LINES) {
             throw InventoryRejectedException::field('lines', 'Send 1 to ' . StockLedger::MAX_LINES . ' lines');
         }
-        $place = (int) $op['from_location_id'];
-
-        $this->db->transaction(function () use ($tenantId, $id, $actor, $rawLines, $place): void {
+        $this->db->transaction(function () use ($tenantId, $id, $actor, $rawLines): void {
+            $op = $this->lockedCount($tenantId, $id);
+            if ($op['kind'] !== 'count' || $op['status'] !== 'draft') {
+                throw new InventoryRejectedException('Only a count still being counted takes quantities', 409);
+            }
+            $place = (int) $op['from_location_id'];
             foreach ($rawLines as $i => $raw) {
                 $field = 'lines[' . $i . ']';
                 if (!is_array($raw)) {
@@ -288,15 +402,38 @@ final class StockOperations
     /**
      * Finishes a count. Lines not counted are left out. Differences post as
      * count corrections, after approval when one is worth more than the
-     * workspace's value.
+     * workspace's value. The count is held from pricing to posting, so what
+     * was weighed against that value is what posts.
      *
      * @return array<string, mixed>
      */
     public function finishCount(int $tenantId, int $id, ?int $actor): array
     {
-        $op = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Count');
+        $result = $this->db->transaction(fn (): array => $this->finishHeldCount($tenantId, $id, $actor));
+        if (($result['nobody_can_approve'] ?? false) === true) {
+            // After the commit: a notice is not part of the operation.
+            $this->approvals?->nobodyCanApprove($tenantId, $actor, $result);
+        }
+
+        return $result;
+    }
+
+    /** @return array<string, mixed> the row, locked until the transaction ends */
+    private function lockedCount(int $tenantId, int $id): array
+    {
+        if ($this->db->isPostgres()) {
+            $this->db->one('SELECT id FROM inv_operations WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $id]);
+        }
+
+        return $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Count');
+    }
+
+    /** @return array<string, mixed> */
+    private function finishHeldCount(int $tenantId, int $id, ?int $actor): array
+    {
+        $op = $this->lockedCount($tenantId, $id);
         if ($op['kind'] === 'count' && self::nobodyToApprove($op)) {
-            return $this->sendForApproval($tenantId, $id, $actor);
+            return $this->route($tenantId, $id, $actor);
         }
         if ($op['kind'] !== 'count' || $op['status'] !== 'draft') {
             throw new InventoryRejectedException('Only a count still being counted can be finished', 409);
@@ -327,9 +464,13 @@ final class StockOperations
             ];
             $this->hooks?->dispatch(Events::INVENTORY_COUNT_DIFFERENCES, $payload);
             $this->async(Events::INVENTORY_COUNT_DIFFERENCES_ASYNC, $payload);
+            // Neither did a listener change it.
+            if ($this->countDifferences($tenantId, $id) !== $differences) {
+                throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409);
+            }
         }
         if ($waiting) {
-            return $this->sendForApproval($tenantId, $id, $actor);
+            return $this->route($tenantId, $id, $actor);
         }
 
         return $this->post($tenantId, $id, $actor);
@@ -431,7 +572,8 @@ final class StockOperations
     /**
      * Receives a transfer on the way. Each line arrives in full unless
      * `received` says less; what did not arrive is written off as lost on
-     * the way.
+     * the way. A line missing more than the workspace's value sends the whole
+     * receipt to approval first, and nothing posts until then (IV.14).
      *
      * @param list<mixed> $rawLines optional, each `line_id` and `received` (decimal in the line's base unit)
      * @return array<string, mixed>
@@ -439,7 +581,7 @@ final class StockOperations
     public function receive(int $tenantId, int $id, ?int $actor, array $rawLines = []): array
     {
         $op = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Transfer');
-        if ($op['kind'] !== 'transfer' || $op['status'] !== 'in_transit') {
+        if (!self::receivable($op)) {
             throw new InventoryRejectedException('Only a transfer on the way can be received', 409);
         }
         $lines = $this->lineRows($tenantId, $id);
@@ -463,6 +605,55 @@ final class StockOperations
             $received[(int) $lineId] = $steps;
         }
 
+        $result = $this->db->transaction(function () use ($tenantId, $id, $actor, $lines, $received): array {
+            if ($this->db->isPostgres()) {
+                $this->db->one('SELECT id FROM inv_operations WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $id]);
+            }
+            $fresh = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Transfer');
+            if (!self::receivable($fresh)) {
+                throw new InventoryRejectedException('Only a transfer on the way can be received', 409);
+            }
+            $short = false;
+            foreach ($lines as $l) {
+                $got = $received[$l['id']] ?? $l['quantity'];
+                $short = $short || $got < $l['quantity'];
+                $this->db->run(
+                    'UPDATE inv_operation_lines SET received_quantity = :received, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id',
+                    [':received' => $got, ':tenant_id' => $tenantId, ':id' => $l['id']]
+                );
+            }
+            if ($short || $fresh['value_minor'] !== null) {
+                $this->priceLines($tenantId, $id, false);
+            }
+            if ($short && $this->needsApproval($tenantId, $id, SettingsRegistry::INVENTORY_APPROVE_ADJUSTMENTS_ABOVE)) {
+                return $this->route($tenantId, $id, $actor);
+            }
+
+            return $this->arrive($tenantId, $fresh, $actor);
+        });
+        if ($result['nobody_can_approve'] === true) {
+            $this->approvals?->nobodyCanApprove($tenantId, $actor, $result);
+        }
+
+        return $result;
+    }
+
+    /** @param array<string, mixed> $op an inv_operations row */
+    private static function receivable(array $op): bool
+    {
+        return $op['kind'] === 'transfer' && ($op['status'] === 'in_transit' || self::nobodyToApprove($op));
+    }
+
+    /**
+     * Posts what arrived of a transfer, as its lines say, and what is missing
+     * as lost on the way.
+     *
+     * @param array<string, mixed> $op an inv_operations row
+     * @return array<string, mixed>
+     */
+    private function arrive(int $tenantId, array $op, ?int $actor): array
+    {
+        $id = (int) $op['id'];
         $transit = $this->workspace->virtualId($tenantId, 'transit');
         $loss = $this->workspace->virtualId($tenantId, 'loss');
         // What went on its way, by line and lot (WHIT-1235): what arrives comes out of the same lots, first sent first.
@@ -474,8 +665,8 @@ final class StockOperations
             $sent[(int) $m['source_line_id']][] = ['lot_id' => InventoryDb::int($m['lot_id']), 'steps' => (int) $m['quantity']];
         }
         $post = [];
-        foreach ($lines as $l) {
-            $got = $received[$l['id']] ?? $l['quantity'];
+        foreach ($this->lineRows($tenantId, $id) as $l) {
+            $got = $l['received'] ?? $l['quantity'];
             foreach ($sent[$l['id']] ?? [['lot_id' => null, 'steps' => $l['quantity']]] as $part) {
                 $arrived = min($got, $part['steps']);
                 $got -= $arrived;
@@ -491,15 +682,9 @@ final class StockOperations
             }
         }
 
-        $this->db->transaction(function () use ($tenantId, $id, $actor, $op, $post, $lines, $received): void {
-            foreach ($lines as $l) {
-                $this->db->run(
-                    'UPDATE inv_operation_lines SET received_quantity = :received, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id',
-                    [':received' => $received[$l['id']] ?? $l['quantity'], ':tenant_id' => $tenantId, ':id' => $l['id']]
-                );
-            }
+        $this->db->transaction(function () use ($tenantId, $id, $actor, $op, $post): void {
             $posted = $this->ledger->postSteps($tenantId, $actor, $post, $this->postMeta($op, 'transfer'));
-            $this->markDone($tenantId, $id, $actor, $posted['batch_key'], 'in_transit');
+            $this->markDone($tenantId, $id, $actor, $posted['batch_key'], (string) $op['status']);
         });
 
         return $this->get($tenantId, $id);
@@ -570,14 +755,19 @@ final class StockOperations
         if ($op['status'] !== 'waiting_approval') {
             throw new InventoryRejectedException('This stock change has already been decided', 409);
         }
+        if ($op['kind'] === 'transfer') {
+            $this->arrive($tenantId, $op, $decidedBy);
+
+            return;
+        }
         $this->post($tenantId, $id, $decidedBy);
     }
 
-    /** The route turned it down or sent it back: back to draft. */
+    /** The route turned it down or sent it back: back to draft; a transfer is on the way again. */
     public function rejected(int $tenantId, int $id): void
     {
         $this->db->run(
-            "UPDATE inv_operations SET status = 'draft', updated_at = CURRENT_TIMESTAMP
+            "UPDATE inv_operations SET status = CASE WHEN kind = 'transfer' THEN 'in_transit' ELSE 'draft' END, updated_at = CURRENT_TIMESTAMP
               WHERE tenant_id = :tenant_id AND id = :id AND status = 'waiting_approval'",
             [':tenant_id' => $tenantId, ':id' => $id]
         );
@@ -612,7 +802,7 @@ final class StockOperations
             if ($updated->rowCount() !== 1) {
                 throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409);
             }
-            if ($fresh['status'] === 'in_transit' && is_string($fresh['sent_batch_key'])) {
+            if (in_array($fresh['status'], ['in_transit', 'waiting_approval'], true) && is_string($fresh['sent_batch_key'])) {
                 $this->ledger->reverse($tenantId, $fresh['sent_batch_key'], $actor, $note !== '' ? $note : 'Transfer ' . $fresh['number'] . ' cancelled', 'transfer');
             }
         });
@@ -709,8 +899,8 @@ final class StockOperations
     private function route(int $tenantId, int $id, ?int $actor): array
     {
         $this->db->run(
-            "UPDATE inv_operations SET status = 'waiting_approval', submitted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
-              WHERE tenant_id = :tenant_id AND id = :id AND status = 'draft'",
+            "UPDATE inv_operations SET status = 'waiting_approval', route_id = NULL, submitted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+              WHERE tenant_id = :tenant_id AND id = :id AND status = CASE WHEN kind = 'transfer' THEN 'in_transit' ELSE 'draft' END",
             [':tenant_id' => $tenantId, ':id' => $id]
         );
         $routeId = $this->approvals?->issue($tenantId, $actor, $this->get($tenantId, $id));
@@ -734,7 +924,7 @@ final class StockOperations
     private static function nobodyToApprove(array $op): bool
     {
         return $op['status'] === 'waiting_approval' && $op['route_id'] === null
-            && in_array($op['kind'], ['adjustment', 'count'], true);
+            && in_array($op['kind'], ['adjustment', 'count', 'transfer'], true);
     }
 
     // ── reading ──────────────────────────────────────────────────────────
@@ -1019,7 +1209,8 @@ final class StockOperations
 
     /**
      * Each line's value at the buying price, and the operation's total when
-     * every line is in one currency. For a count, the value of its difference.
+     * every line is in one currency. For a count, the value of its difference;
+     * for a transfer being received, of what is missing.
      */
     private function priceLines(int $tenantId, int $id, bool $differences): void
     {
@@ -1028,7 +1219,7 @@ final class StockOperations
         foreach ($this->lineRows($tenantId, $id) as $l) {
             $steps = $differences
                 ? ($l['counted_at'] === null ? 0 : ($l['quantity'] ?? 0) - ($l['expected'] ?? 0))
-                : ($l['quantity'] ?? 0);
+                : ($l['quantity'] ?? 0) - ($l['received'] ?? 0);
             [$value, $currency] = $this->value($tenantId, $l, (int) abs($steps));
             $this->db->run(
                 'UPDATE inv_operation_lines SET value_minor = :value WHERE tenant_id = :tenant_id AND id = :id',
@@ -1064,22 +1255,49 @@ final class StockOperations
     private function needsApproval(int $tenantId, int $id, string $settingKey): bool
     {
         $threshold = $this->setting($tenantId, $settingKey);
-        if ($threshold === '' || $threshold === null) {
-            return false;
-        }
         foreach ($this->lineRows($tenantId, $id) as $l) {
-            if ($l['value_minor'] === null || $l['currency'] === null) {
-                continue;
-            }
-            $exponent = Currency::exponentFor($l['currency']);
-            [$whole, $fraction] = array_pad(explode('.', $threshold, 2), 2, '');
-            $minor = (int) $whole * (10 ** $exponent) + (int) str_pad(substr($fraction, 0, $exponent), $exponent, '0');
-            if ($l['value_minor'] > $minor) {
+            if (self::isAbove($threshold, $l['value_minor'], $l['currency'])) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /** Whether so much of a variant is worth more than an adjustment may be without approval. */
+    private function worthMoreThanTheValue(int $tenantId, int $variantId, int $steps): bool
+    {
+        $priced = $this->db->one(
+            'SELECT v.purchase_price_minor AS variant_price, i.purchase_price_minor AS item_price, i.currency, u.decimals
+               FROM inv_variants v
+               JOIN inv_items i ON i.tenant_id = v.tenant_id AND i.id = v.item_id
+               JOIN inv_units u ON u.tenant_id = i.tenant_id AND u.id = i.base_unit_id
+              WHERE v.tenant_id = :tenant_id AND v.id = :id',
+            [':tenant_id' => $tenantId, ':id' => $variantId]
+        );
+        if ($priced === null) {
+            return false;
+        }
+        [$value, $currency] = $this->value($tenantId, [
+            'variant_price' => InventoryDb::int($priced['variant_price']), 'item_price' => InventoryDb::int($priced['item_price']),
+            'currency' => is_string($priced['currency']) && $priced['currency'] !== '' ? $priced['currency'] : null,
+            'decimals' => (int) $priced['decimals'],
+        ], $steps);
+
+        return self::isAbove($this->setting($tenantId, SettingsRegistry::INVENTORY_APPROVE_ADJUSTMENTS_ABOVE), $value, $currency);
+    }
+
+    /** An empty threshold never asks, and a line with no price has no value to compare. */
+    private static function isAbove(?string $threshold, ?int $value, ?string $currency): bool
+    {
+        if ($threshold === '' || $threshold === null || $value === null || $currency === null) {
+            return false;
+        }
+        $exponent = Currency::exponentFor($currency);
+        [$whole, $fraction] = array_pad(explode('.', $threshold, 2), 2, '');
+        $minor = (int) $whole * (10 ** $exponent) + (int) str_pad(substr($fraction, 0, $exponent), $exponent, '0');
+
+        return $value > $minor;
     }
 
     /** @return list<array{variant_id: int, expected: int, counted: int, decimals: int, value_minor: ?int, currency: ?string}> */

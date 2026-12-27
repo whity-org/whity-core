@@ -198,6 +198,49 @@ final class InventoryImportVariantsAndPricesRealEngineTest extends TestCase
         self::assertSame([self::DAIRY, 70, true], [$left[0]['contact_id'], $left[0]['price_minor'], $left[0]['is_preferred']], 'the one it took "preferred" from gets it back');
     }
 
+    public function testUndoLeavesSupplierPricesSomebodyChangedAfterTheImport(): void
+    {
+        $usd = static fn (): string => 'USD';
+        $flour = $this->items->create(1, ['name' => 'Flour', 'sku' => 'FLR', 'unit' => 'kg'], self::AMRO)['variants'][0]['id'];
+        $milk = $this->items->create(1, ['name' => 'Milk', 'sku' => 'MLK', 'unit' => 'kg'], self::AMRO)['variants'][0]['id'];
+        $this->suppliers->set(1, ['variant_id' => $flour, 'contact_id' => self::MILLS, 'price_minor' => 70, 'lead_days' => 5], $usd);
+
+        $import = $this->upload('supplier_prices', "SKU,Price,Lead days\nFLR,0.65,2\nMLK,1.10,2\n");
+        $this->imports->check(1, 'supplier_prices', $import['id'], ['mapping' => ['0' => 'sku', '1' => 'price', '2' => 'lead_days'], 'contact_id' => self::MILLS]);
+        $this->imports->run(1, 'supplier_prices', $import['id'], self::AMRO);
+        // A colleague corrects both prices: the one the import changed and the one it made.
+        $this->suppliers->set(1, ['variant_id' => $flour, 'contact_id' => self::MILLS, 'price_minor' => 68, 'lead_days' => 2], $usd);
+        $this->suppliers->set(1, ['variant_id' => $milk, 'contact_id' => self::MILLS, 'price_minor' => 120, 'lead_days' => 2], $usd);
+
+        $undone = $this->imports->undo(1, 'supplier_prices', $import['id'], self::AMRO);
+
+        $prices = [];
+        foreach ([$flour, $milk] as $variant) {
+            foreach ($this->suppliers->list(1, ['variant_id' => $variant]) as $row) {
+                $prices[] = [$row['sku'], $row['price_minor'], $row['lead_days']];
+            }
+        }
+        self::assertSame([['FLR', 68, 5], ['MLK', 120, 2]], $prices, 'the corrected prices stay; the lead days nobody touched go back');
+        self::assertSame(2, $undone['summary']['kept']['changed']);
+    }
+
+    public function testUndoLeavesThePreferredSupplierSomebodyChoseAfterTheImport(): void
+    {
+        $usd = static fn (): string => 'USD';
+        $flour = $this->items->create(1, ['name' => 'Flour', 'sku' => 'FLR', 'unit' => 'kg'], self::AMRO)['variants'][0]['id'];
+        $this->suppliers->set(1, ['variant_id' => $flour, 'contact_id' => self::MILLS, 'price_minor' => 65, 'is_preferred' => true], $usd);
+        $this->suppliers->set(1, ['variant_id' => $flour, 'contact_id' => self::DAIRY, 'price_minor' => 70], $usd);
+
+        $import = $this->upload('supplier_prices', "SKU,Price,Preferred\nFLR,0.65,no\n");
+        $this->imports->check(1, 'supplier_prices', $import['id'], ['mapping' => ['0' => 'sku', '1' => 'price', '2' => 'preferred'], 'contact_id' => self::MILLS]);
+        $this->imports->run(1, 'supplier_prices', $import['id'], self::AMRO);
+        $this->suppliers->set(1, ['variant_id' => $flour, 'contact_id' => self::DAIRY, 'price_minor' => 70, 'is_preferred' => true], $usd);
+
+        $this->imports->undo(1, 'supplier_prices', $import['id'], self::AMRO);
+
+        self::assertSame([self::DAIRY => true, self::MILLS => false], array_column($this->suppliers->list(1, ['variant_id' => $flour]), 'is_preferred', 'contact_id'));
+    }
+
     public function testSupplierPricesNeedASupplier(): void
     {
         $import = $this->upload('supplier_prices', "SKU,Price\nFLR,1\n");

@@ -56,7 +56,8 @@ final class AgentActivityRepository
                         UNION ALL
                         SELECT 'proposal' AS kind, pr.id, pr.agent_principal_id, pr.on_behalf_of_profile_id, pr.tool, pr.summary, pr.permissions,
                                pr.undo_window_seconds, CAST(NULL AS TIMESTAMP) AS undoable_until,
-                               CASE WHEN pr.status IN (:approved, :undone_proposal) THEN :failed ELSE pr.status END AS status,
+                               CASE WHEN pr.status = :approved_waits AND pr.run_after IS NOT NULL AND pr.result IS NULL THEN :still_waits
+                                    WHEN pr.status IN (:approved, :undone_proposal) THEN :failed ELSE pr.status END AS status,
                                pr.created_at
                           FROM agent_proposals pr
                          WHERE pr.tenant_id = :tenant_proposals
@@ -70,6 +71,9 @@ final class AgentActivityRepository
                  WHERE 1 = 1";
         $params = [
             ':tenant_actions'     => $tenantId,
+            // WHIT-2154: approved, and it hasn't gone yet.
+            ':approved_waits'     => AgentProposalRepository::APPROVED,
+            ':still_waits'        => AgentProposalRepository::WAITING,
             ':approved'           => AgentProposalRepository::APPROVED,
             ':undone_proposal'    => AgentProposalRepository::UNDONE,
             ':failed'             => self::FAILED,

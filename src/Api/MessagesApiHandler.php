@@ -9,6 +9,7 @@ use Whity\Core\Messaging\MessageChannelRegistry;
 use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
+use Whity\Core\Messaging\WebsiteRequests;
 use Whity\Core\Messaging\MessagingSettings;
 use Whity\Core\Messaging\Recipient;
 use Whity\Core\Messaging\SendOptions;
@@ -108,7 +109,9 @@ final class MessagesApiHandler
                 'messages' => array_map([MessagesPresenter::class, 'message'], $this->messaging->messages()->shown($tenantId, $messages)),
                 // C5 (UC.3): what "Send by" offers: the channels this customer
                 // wrote on, the one they last used first.
-                'send_by' => MessagesPresenter::sendBy($addresses),
+                'send_by' => MessagesPresenter::sendBy(array_filter($addresses, static fn (string $a): bool => !WebsiteRequests::is($a))),
+                // WHIT-2115: set when an answer here can't reach the person.
+                'website_request' => WebsiteRequests::forInbox($conversation, $messages),
             ]]);
         });
     }
@@ -211,6 +214,23 @@ final class MessagesApiHandler
             }
 
             return Response::json(['data' => MessagesPresenter::message((array) $this->messaging->messages()->find($tenantId, $id))]);
+        });
+    }
+
+    /** Send a message that failed once more. A person decides it: it may have arrived. */
+    /** @param array<string, string> $params */
+    public function sendAgain(Request $request, array $params = []): Response
+    {
+        return $this->guard($request, function (int $tenantId, int $profileId) use ($request, $params): Response {
+            if ($request->isAgent()) {
+                return Response::error('Only a person can send a message again, because it may have arrived', 403);
+            }
+            $message = $this->messaging->sendAgain($tenantId, (int) ($params['id'] ?? 0), $profileId);
+            if ($message === null) {
+                return Response::error('This message was already sent again, or it did not fail', 409);
+            }
+
+            return Response::json(['data' => MessagesPresenter::message($message)], 201);
         });
     }
 

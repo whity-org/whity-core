@@ -19,6 +19,7 @@ use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
 use Database\Migrations\AddRouteChangedAndReturnAsked;
+use Database\Migrations\AddRouteHandedOn;
 use Database\Migrations\AddRouteTakenBack;
 
 /**
@@ -233,17 +234,21 @@ final class RouteTakeBackRealEngineTest extends TestCase
         self::assertNull($this->flow->opinions->forCoordinator(Flow::TENANT, Flow::HEAD, $id));
     }
 
-    public function testAStageWithNobodyIsSaidBeforeAndCanBeTakenBack(): void
+    public function testAStageThatDecidesWithNobodyIsSaidBeforeAndNothingMoves(): void
     {
         $this->flow->pdo->exec('UPDATE memberships SET role_id = ' . Flow::ROLE_MEMBER . ' WHERE profile_id = ' . Flow::HEAD);
         [, $route] = $this->flow->send();
         $next = $this->where($route)['next'];
         self::assertSame(['Head', 'decide', [], 0], [$next['stage'], $next['asks'], $next['people'], $next['total']]);
 
-        $this->forward($route);
-        self::assertSame('finished', $this->where($route)['now']['state']);
-        $this->takeBack($route);
+        // WHIT-1373: it waits where it is, rather than finishing with no decision.
+        $this->refused(fn () => $this->forward($route), 'Nobody can do “Head” now');
+        self::assertSame('waiting', $this->where($route)['now']['state']);
         self::assertTrue($this->flow->holds($route, Flow::COORDINATOR));
+
+        $this->flow->pdo->exec('UPDATE memberships SET role_id = ' . Flow::ROLE_HEAD . ' WHERE profile_id = ' . Flow::HEAD);
+        $this->forward($route);
+        self::assertTrue($this->flow->holds($route, Flow::HEAD));
     }
 
     public function testWhereItGoesIsSaidWithoutWritingAnything(): void
@@ -371,10 +376,13 @@ final class RouteTakeBackRealEngineTest extends TestCase
         $pdo = $this->flow->pdo;
         $db = Database::withFactory(static fn () => $pdo);
         $db->forceConnect();
-        // The later one first, as a rollback does.
+        // The later ones first, as a rollback does.
+        AddRouteHandedOn::down($db);
         AddRouteChangedAndReturnAsked::down($db);
         AddRouteTakenBack::up($db);
         AddRouteTakenBack::down($db);
+        // What the engine writes now, whatever the trail's words are.
+        $pdo->exec('ALTER TABLE document_route_recipients ADD COLUMN asked_by_event_id INTEGER NULL');
         [, $route] = $this->flow->send();
         $this->forward($route);
         try {

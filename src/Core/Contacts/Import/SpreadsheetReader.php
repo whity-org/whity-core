@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Contacts\Import;
 
 use Whity\Core\Contacts\ContactRejectedException;
+use XMLReader;
 use ZipArchive;
 
 /**
@@ -16,8 +17,10 @@ use ZipArchive;
  *
  * Excel: read with ext-zip and the XML in the package, no library. Shared
  * strings, inline strings, numbers and booleans are read; formulas give their
- * cached value. Entries are size-checked before they are read, so a small zip
- * that unpacks to gigabytes is refused. Older .xls files are not read; the
+ * cached value. Entries are size-checked as they unpack, so a small zip that
+ * unpacks to gigabytes is refused. The sheet and its strings are read as a
+ * stream and only what the first rows need is kept, so the memory used depends
+ * on the rows that come in, not on the file. Older .xls files are not read; the
  * person is asked to save as .xlsx or CSV.
  *
  * Stateless.
@@ -29,6 +32,10 @@ final class SpreadsheetReader
     public const MAX_COLUMNS = 60;
     private const MAX_CELL = 4000;
     private const MAX_UNPACKED = 64 * 1024 * 1024;
+    /** The workbook's own list of sheets, which is always small. */
+    private const MAX_INDEX = 1024 * 1024;
+    /** Pieces of XML read from one part before it counts as too large. */
+    private const MAX_NODES = 6_000_000;
 
     /**
      * @return list<list<string>> every row with at least one value, cells trimmed
@@ -123,7 +130,7 @@ final class SpreadsheetReader
             if ($cells === [null]) {
                 continue;
             }
-            $rows[] = array_map(static fn (?string $c): string => (string) $c, $cells);
+            $rows[] = array_map(static fn (?string $c): string => (string) $c, array_slice($cells, 0, self::MAX_COLUMNS));
             if (count($rows) > self::MAX_ROWS + 50) {
                 break;
             }
@@ -147,14 +154,13 @@ final class SpreadsheetReader
                 throw new ContactRejectedException('The Excel file could not be opened');
             }
             try {
-                $sheetPath = self::firstSheetPath($zip);
-                $strings = self::sharedStrings($zip);
-                $xml = self::entry($zip, $sheetPath);
-                if ($xml === null) {
-                    throw new ContactRejectedException('The Excel file has no sheet');
-                }
+                [$rows, $wanted] = self::sheetRows($zip, self::firstSheetPath($zip));
+                $strings = $wanted === [] ? [] : self::sharedStrings($zip, $wanted);
 
-                return self::sheetRows($xml, $strings);
+                return array_map(
+                    static fn (array $row): array => array_map(static fn (string|int $c): string => is_int($c) ? ($strings[$c] ?? '') : $c, $row),
+                    $rows,
+                );
             } finally {
                 $zip->close();
             }
@@ -186,76 +192,116 @@ final class SpreadsheetReader
         return 'xl/worksheets/sheet1.xml';
     }
 
-    /** @return list<string> */
-    private static function sharedStrings(ZipArchive $zip): array
+    /**
+     * The shared strings the kept rows name, and no others.
+     *
+     * @param array<int, true> $wanted
+     * @return array<int, string>
+     */
+    private static function sharedStrings(ZipArchive $zip, array $wanted): array
     {
-        $xml = self::entry($zip, 'xl/sharedStrings.xml');
-        if ($xml === null) {
-            return [];
-        }
-        $doc = self::xml($xml);
         $out = [];
-        foreach ($doc->si ?? [] as $si) {
-            $out[] = self::text($si);
-        }
+        $at = -1;
+        $last = $wanted === [] ? -1 : max(array_keys($wanted));
+        self::walk($zip, 'xl/sharedStrings.xml', static function (XMLReader $xml) use (&$out, &$at, $last, $wanted): bool {
+            if ($xml->nodeType !== XMLReader::ELEMENT || $xml->localName !== 'si') {
+                return true;
+            }
+            $at++;
+            if (isset($wanted[$at])) {
+                $out[$at] = self::text($xml);
+            }
+
+            return $at < $last;
+        });
 
         return $out;
     }
 
     /**
-     * @param list<string> $strings
-     * @return list<list<string>>
+     * The first rows with a value: a cell is its text, or the number of the
+     * shared string it shows.
+     *
+     * @return array{0: list<list<string|int>>, 1: array<int, true>} the rows, and the shared strings they name
      */
-    private static function sheetRows(string $xml, array $strings): array
+    private static function sheetRows(ZipArchive $zip, string $path): array
     {
-        $doc = self::xml($xml);
-        if ($doc === null) {
+        $rows = [];
+        $wanted = [];
+        $cells = [];
+        $next = 0;
+        $keep = static function () use (&$rows, &$cells): void {
+            /** @var array<int, string|int> $cells filled by the walk below */
+            if ($cells !== []) {
+                $line = array_fill(0, max(array_keys($cells)) + 1, '');
+                foreach ($cells as $i => $v) {
+                    $line[$i] = $v;
+                }
+                $rows[] = array_values($line);
+                $cells = [];
+            }
+        };
+        $read = self::walk($zip, $path, static function (XMLReader $xml) use (&$rows, &$wanted, &$cells, &$next, $keep): bool {
+            /** @var list<list<string|int>> $rows filled by $keep */
+            if ($xml->nodeType !== XMLReader::ELEMENT) {
+                return true;
+            }
+            if ($xml->localName === 'row') {
+                $keep();
+                $next = 0;
+
+                return count($rows) <= self::MAX_ROWS + 50;
+            }
+            if ($xml->localName !== 'c') {
+                return true;
+            }
+            $ref = (string) $xml->getAttribute('r');
+            $index = $ref !== '' ? self::columnIndex($ref) : $next;
+            if ($index >= self::MAX_COLUMNS) {
+                return true;
+            }
+            $next = $index + 1;
+            $type = (string) $xml->getAttribute('t');
+            if ($type === 'inlineStr') {
+                $cells[$index] = self::text($xml);
+
+                return true;
+            }
+            $value = self::value($xml);
+            if ($type === 's') {
+                $cells[$index] = (int) $value;
+                $wanted[(int) $value] = true;
+
+                return true;
+            }
+            if ($type === 'b') {
+                $value = $value === '1' ? 'TRUE' : 'FALSE';
+            } elseif ($type === '' && is_numeric($value) && str_contains($value, 'E')) {
+                // Long numbers (phone numbers, tax numbers) come back in
+                // scientific notation; write them out in full.
+                $value = rtrim(rtrim(number_format((float) $value, 6, '.', ''), '0'), '.');
+            }
+            $cells[$index] = $value;
+
+            return true;
+        });
+        if ($read === null) {
+            throw new ContactRejectedException('The Excel file has no sheet');
+        }
+        if (!$read) {
             throw new ContactRejectedException('The Excel sheet could not be read');
         }
-        $rows = [];
-        foreach ($doc->sheetData->row ?? [] as $row) {
-            $cells = [];
-            $next = 0;
-            foreach ($row->c as $c) {
-                $ref = (string) $c['r'];
-                $index = $ref !== '' ? self::columnIndex($ref) : $next;
-                if ($index >= self::MAX_COLUMNS) {
-                    continue;
-                }
-                $next = $index + 1;
-                $type = (string) $c['t'];
-                $value = match ($type) {
-                    's' => $strings[(int) $c->v] ?? '',
-                    'inlineStr' => self::text($c->is),
-                    'b' => ((string) $c->v) === '1' ? 'TRUE' : 'FALSE',
-                    default => (string) $c->v,
-                };
-                if ($type === '' && is_numeric($value) && str_contains($value, 'E')) {
-                    // Long numbers (phone numbers, tax numbers) come back in
-                    // scientific notation; write them out in full.
-                    $value = rtrim(rtrim(number_format((float) $value, 6, '.', ''), '0'), '.');
-                }
-                $cells[$index] = $value;
-            }
-            if ($cells === []) {
-                continue;
-            }
-            $line = array_fill(0, max(array_keys($cells)) + 1, '');
-            foreach ($cells as $i => $v) {
-                $line[$i] = $v;
-            }
-            $rows[] = array_values($line);
-            if (count($rows) > self::MAX_ROWS + 50) {
-                break;
-            }
-        }
+        $keep();
 
-        return $rows;
+        return [$rows, $wanted];
     }
 
     private static function columnIndex(string $ref): int
     {
         $letters = (string) preg_replace('/[^A-Z]/', '', strtoupper($ref));
+        if (strlen($letters) > 3) {
+            return self::MAX_COLUMNS; // past the last column a sheet can have
+        }
         $n = 0;
         foreach (str_split($letters) as $ch) {
             $n = $n * 26 + (ord($ch) - 64);
@@ -264,49 +310,142 @@ final class SpreadsheetReader
         return max(0, $n - 1);
     }
 
-    private static function text(?\SimpleXMLElement $node): string
+    /** The text in the element the reader is on, without the reading aids Excel keeps beside some Japanese text. */
+    private static function text(XMLReader $xml): string
     {
-        if ($node === null) {
-            return '';
-        }
-        if (isset($node->t)) {
-            $out = (string) $node->t;
-        } else {
-            $out = '';
-        }
-        foreach ($node->r ?? [] as $run) {
-            $out .= (string) $run->t;
-        }
+        $out = '';
+        self::inside($xml, static function (string $name, string $parent) use ($xml, &$out): void {
+            if ($name === 't' && $parent !== 'rPh') {
+                $out .= mb_substr($xml->readString(), 0, max(0, self::MAX_CELL - mb_strlen($out)));
+            }
+        });
 
         return $out;
     }
 
-    private static function entry(ZipArchive $zip, string $name): ?string
+    /** The `v` in the cell the reader is on. */
+    private static function value(XMLReader $xml): string
+    {
+        $out = '';
+        self::inside($xml, static function (string $name) use ($xml, &$out): void {
+            if ($name === 'v') {
+                $out = mb_substr($xml->readString(), 0, self::MAX_CELL);
+            }
+        });
+
+        return $out;
+    }
+
+    /**
+     * Calls back for each element inside the one the reader is on, and leaves
+     * the reader at its end.
+     *
+     * @param callable(string, string): void $each the element's name and its parent's
+     */
+    private static function inside(XMLReader $xml, callable $each): void
+    {
+        if ($xml->isEmptyElement) {
+            return;
+        }
+        $depth = $xml->depth;
+        $names = [$depth => $xml->localName];
+        for ($seen = 0; $xml->read(); $seen++) {
+            if ($xml->nodeType === XMLReader::END_ELEMENT && $xml->depth <= $depth) {
+                return;
+            }
+            if ($seen > self::MAX_CELL * 4) {
+                throw new ContactRejectedException('The Excel file is too large to read');
+            }
+            if ($xml->nodeType === XMLReader::ELEMENT) {
+                $names[$xml->depth] = $xml->localName;
+                $each($xml->localName, $names[$xml->depth - 1] ?? '');
+            }
+        }
+    }
+
+    /**
+     * Reads one part of the package node by node, until `$each` returns false.
+     *
+     * @param callable(XMLReader): bool $each
+     * @return bool|null null when the part is not there, false when it can't be read
+     */
+    private static function walk(ZipArchive $zip, string $name, callable $each): ?bool
+    {
+        $path = tempnam(sys_get_temp_dir(), 'whity-part-');
+        if ($path === false) {
+            throw new \RuntimeException('temp file');
+        }
+        $previous = libxml_use_internal_errors(true);
+        $xml = new XMLReader();
+        try {
+            if (!self::unpack($zip, $name, $path)) {
+                return null;
+            }
+            if ($xml->open($path, null, LIBXML_NONET | LIBXML_COMPACT) !== true) {
+                return false;
+            }
+            for ($nodes = 0; $xml->read(); $nodes++) {
+                if ($xml->nodeType === XMLReader::DOC_TYPE) {
+                    return false;
+                }
+                if ($nodes > self::MAX_NODES) {
+                    throw new ContactRejectedException('The Excel file is too large to read');
+                }
+                if (!$each($xml)) {
+                    return true;
+                }
+            }
+
+            $last = libxml_get_last_error();
+
+            return $last === false || $last->level !== LIBXML_ERR_FATAL;
+        } finally {
+            $xml->close();
+            libxml_clear_errors();
+            libxml_use_internal_errors($previous);
+            @unlink($path);
+        }
+    }
+
+    /** Unpacks one part to a file, piece by piece; false when it is not there. */
+    private static function unpack(ZipArchive $zip, string $name, string $path): bool
     {
         $stat = $zip->statName($name);
         if ($stat === false) {
-            return null;
+            return false;
         }
         if ((int) $stat['size'] > self::MAX_UNPACKED) {
             throw new ContactRejectedException('The Excel file is too large to read');
         }
-        $stream = $zip->getStream($name);
-        if (!is_resource($stream)) {
-            return null;
+        $from = $zip->getStream($name);
+        $to = fopen($path, 'wb');
+        if (!is_resource($from) || $to === false) {
+            return false;
         }
         try {
-            $data = stream_get_contents($stream, self::MAX_UNPACKED + 1);
-            if ($data === false) {
-                return null;
-            }
-            if (strlen($data) > self::MAX_UNPACKED) {
+            if ((int) stream_copy_to_stream($from, $to, self::MAX_UNPACKED + 1) > self::MAX_UNPACKED) {
                 throw new ContactRejectedException('The Excel file is too large to read');
             }
 
-            return $data;
+            return true;
         } finally {
-            fclose($stream);
+            fclose($from);
+            fclose($to);
         }
+    }
+
+    /** A small part, whole. */
+    private static function entry(ZipArchive $zip, string $name): ?string
+    {
+        $data = $zip->getFromName($name, self::MAX_INDEX + 1);
+        if ($data === false) {
+            return null;
+        }
+        if (strlen($data) > self::MAX_INDEX) {
+            throw new ContactRejectedException('The Excel file is too large to read');
+        }
+
+        return $data;
     }
 
     private static function xml(string $xml): ?\SimpleXMLElement

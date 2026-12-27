@@ -14,6 +14,7 @@
  */
 
 import { useState } from 'react';
+import { AddFirstContact } from '@/components/contacts/add-first-contact';
 import { DatePicker } from '@/components/ui/date-picker';
 import { useFetch } from '@/hooks/useFetch';
 import { contactsApi } from '@/lib/contacts/api';
@@ -120,7 +121,13 @@ export function QuoteForm({ quote, currency: workspaceCurrency, customerId, save
             </SelectContent>
           </Select>
           {customers.data !== null && customerList.length === 0 && (
-            <p className="text-sm text-muted-foreground">{t('sales.form.noCustomers', 'No customers yet: add one in Contacts first.')}</p>
+            <AddFirstContact
+              as="customer"
+              onAdded={async (contact) => {
+                await customers.refetchSilent();
+                setCustomer(String(contact.id));
+              }}
+            />
           )}
         </div>
         <DatePicker

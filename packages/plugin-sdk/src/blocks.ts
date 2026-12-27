@@ -77,6 +77,15 @@ export interface LiveDataFacets {
   refreshSeconds?: number;
 }
 
+/**
+ * The line of help under a form field (`BlockContract::HELP_PROPS`, SDK 1.279):
+ * plain text, at most 200 characters, already in the reader's language. Not a
+ * `stat`'s `hint`, which is the small line under a number.
+ */
+export interface FieldHelpFacet {
+  help?: string;
+}
+
 /** Container: a labelled vertical grouping of blocks. */
 export interface SectionBlock {
   type: 'section';
@@ -501,7 +510,7 @@ export interface SecretFieldBlock {
 }
 
 /** Leaf (form only): a single-line text input. */
-export interface TextInputBlock {
+export interface TextInputBlock extends FieldHelpFacet {
   type: 'textInput';
   name: string;
   label: string;
@@ -515,7 +524,7 @@ export interface TextInputBlock {
 }
 
 /** Leaf (form only): a multi-line text area. */
-export interface TextAreaBlock {
+export interface TextAreaBlock extends FieldHelpFacet {
   type: 'textArea';
   name: string;
   label: string;
@@ -531,7 +540,7 @@ export interface TextAreaBlock {
  * plain string) like textArea; the renderer shows a live preview via the
  * XSS-safe renderer.
  */
-export interface RichTextInputBlock {
+export interface RichTextInputBlock extends FieldHelpFacet {
   type: 'richTextInput';
   name: string;
   label: string;
@@ -543,7 +552,7 @@ export interface RichTextInputBlock {
 }
 
 /** Leaf (form only): a numeric input. */
-export interface NumberInputBlock {
+export interface NumberInputBlock extends FieldHelpFacet {
   type: 'numberInput';
   name: string;
   label: string;
@@ -557,7 +566,7 @@ export interface NumberInputBlock {
 }
 
 /** Leaf (form only): a single-select dropdown. */
-export interface SelectBlock {
+export interface SelectBlock extends FieldHelpFacet {
   type: 'select';
   name: string;
   label: string;
@@ -569,7 +578,7 @@ export interface SelectBlock {
 }
 
 /** Leaf (form only): a boolean checkbox. */
-export interface CheckboxBlock {
+export interface CheckboxBlock extends FieldHelpFacet {
   type: 'checkbox';
   name: string;
   label: string;
@@ -579,7 +588,7 @@ export interface CheckboxBlock {
 }
 
 /** Leaf (form only): a range slider. */
-export interface SliderBlock {
+export interface SliderBlock extends FieldHelpFacet {
   type: 'slider';
   name: string;
   label: string;
@@ -592,7 +601,7 @@ export interface SliderBlock {
 }
 
 /** Leaf (form only): a date input. */
-export interface DateInputBlock {
+export interface DateInputBlock extends FieldHelpFacet {
   type: 'dateInput';
   name: string;
   label: string;
@@ -603,7 +612,7 @@ export interface DateInputBlock {
 }
 
 /** Leaf (form only): a file input. Without encoding the content is read as text; with 'base64' it is encoded as a data URI. */
-export interface FileInputBlock {
+export interface FileInputBlock extends FieldHelpFacet {
   type: 'fileInput';
   name: string;
   label: string;
@@ -614,7 +623,7 @@ export interface FileInputBlock {
 }
 
 /** Leaf (form only): a colour picker. */
-export interface ColorInputBlock {
+export interface ColorInputBlock extends FieldHelpFacet {
   type: 'colorInput';
   name: string;
   label: string;
@@ -626,7 +635,7 @@ export interface ColorInputBlock {
 }
 
 /** Leaf (form only, SDK 1.113): a time of day, submitted as `HH:MM`. */
-export interface TimeInputBlock {
+export interface TimeInputBlock extends FieldHelpFacet {
   type: 'timeInput';
   name: string;
   label: string;
@@ -650,7 +659,7 @@ export interface WeeklyHoursRow {
  * Leaf (form only, SDK 1.113): a week of opening or working hours. Submits the
  * calendar's `{weekday, start_time, end_time}` rows; a closed day has none.
  */
-export interface WeeklyHoursBlock {
+export interface WeeklyHoursBlock extends FieldHelpFacet {
   type: 'weeklyHours';
   name: string;
   label: string;
@@ -661,7 +670,7 @@ export interface WeeklyHoursBlock {
 }
 
 /** Leaf (form only, SDK 1.113): several choices as checkboxes; submits the chosen values. */
-export interface CheckboxGroupBlock {
+export interface CheckboxGroupBlock extends FieldHelpFacet {
   type: 'checkboxGroup';
   name: string;
   label: string;
@@ -685,7 +694,7 @@ export interface LocalizedTextValue {
  * RTL/LTR-synced `BilingualInput` and submits a `{ar?, en?}` object under
  * `name` — matching how CRUD screens render `x-whity-localized-text` fields.
  */
-export interface BilingualTextInputBlock {
+export interface BilingualTextInputBlock extends FieldHelpFacet {
   type: 'bilingualText';
   name: string;
   label: string;
@@ -700,7 +709,7 @@ export interface BilingualTextInputBlock {
  * `source` (an ownership-checked, version-rewritten apiPath). Each row's
  * `valueField` is the submitted value; `labelField` is the display text.
  */
-export interface ReferenceSelectBlock {
+export interface ReferenceSelectBlock extends FieldHelpFacet {
   type: 'referenceSelect';
   name: string;
   label: string;
@@ -786,7 +795,7 @@ export function isOuScopeValue(value: unknown): value is OuScopeValue {
  * anywhere else, and could not name core's routes through the loader's
  * `source`-ownership check even if it had one.
  */
-export interface OuScopePickerBlock {
+export interface OuScopePickerBlock extends FieldHelpFacet {
   type: 'ouScopePicker';
   name: string;
   label: string;

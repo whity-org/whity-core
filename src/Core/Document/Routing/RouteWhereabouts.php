@@ -6,6 +6,7 @@ namespace Whity\Core\Document\Routing;
 
 use PDO;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Delegation\AwayService;
 use Whity\Core\Privacy\PrivatePeople;
 
 /**
@@ -23,7 +24,7 @@ use Whity\Core\Privacy\PrivatePeople;
  *
  * Stateless — worker-safe.
  *
- * @phpstan-type Now array{state: string, stage: ?string, position: ?int, people: list<string>, more: int, since: ?string, outcome: ?string}
+ * @phpstan-type Now array{state: string, stage: ?string, position: ?int, people: list<string>, more: int, stand_ins: list<array{for: string, name: string}>, since: ?string, outcome: ?string, instead: bool}
  */
 final class RouteWhereabouts
 {
@@ -62,6 +63,7 @@ final class RouteWhereabouts
         }
         $last = $this->lastMoves($tenantId, $ids);
         $verdicts = $this->verdicts($tenantId, $ids);
+        $away = (new AwayService($this->db))->maybeAway($tenantId, array_map(intval(...), array_column(array_merge(...$items), 'profile_id')));
 
         $found = [];
         foreach ($ids as $id) {
@@ -74,8 +76,10 @@ final class RouteWhereabouts
                     'position' => null,
                     'people' => [],
                     'more' => 0,
+                    'stand_ins' => [],
                     'since' => isset($last[$id]) ? (string) $last[$id]['occurred_at'] : null,
                     'outcome' => $withdrawn ? null : ($verdicts[$id] ?? null),
+                    'instead' => false,
                 ];
                 continue;
             }
@@ -86,16 +90,20 @@ final class RouteWhereabouts
             foreach ($at as $row) {
                 $names[(int) $row['profile_id']] = trim((string) ($row['display_name'] ?? ''));
             }
-            $names = array_values(array_filter(PrivatePeople::names($this->db, $names, $tenantId), static fn (string $name): bool => $name !== ''));
+            $names = array_filter(PrivatePeople::names($this->db, $names, $tenantId), static fn (string $name): bool => $name !== '');
+            $shown = array_slice($names, 0, self::NAMES, true);
             $label = trim((string) ($at[0]['label'] ?? ''));
             $found[$id] = [
                 'state' => $at[0]['role'] === RouteRecipientRepository::ROLE_AUTHOR ? self::WITH_AUTHOR : self::WAITING,
                 'stage' => $label !== '' ? $label : null,
                 'position' => $position,
-                'people' => array_slice($names, 0, self::NAMES),
+                'people' => array_values($shown),
                 'more' => max(0, count(array_unique(array_column($at, 'profile_id'))) - min(self::NAMES, count($names))),
+                'stand_ins' => $this->standIns($tenantId, $at, array_intersect_key($shown, $away)),
                 'since' => min(array_map(static fn (array $row): string => (string) $row['since'], $at)),
                 'outcome' => null,
+                // WHIT-2132: back for changes, with somebody else than whoever sent it.
+                'instead' => $at[0]['role'] === RouteRecipientRepository::ROLE_AUTHOR && $at[0]['asked_by_event_id'] !== null,
             ];
         }
 
@@ -157,7 +165,7 @@ final class RouteWhereabouts
                LEFT JOIN profiles p ON p.id = e.actor_profile_id
                 AND EXISTS (SELECT 1 FROM memberships m WHERE m.profile_id = p.id AND m.tenant_id = :tenant_id)
               WHERE e.tenant_id = :tenant_id AND e.route_id = :route_id AND e.id > :event_id
-                AND (e.action NOT IN ('noted', 'changed', 'return_asked') OR e.withdrawal = TRUE)
+                AND (e.action NOT IN ('noted', 'changed', 'return_asked', 'handed_on') OR e.withdrawal = TRUE)
               ORDER BY e.id ASC LIMIT 1"
         );
         $after->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':event_id' => $answer['event_id']]);
@@ -390,9 +398,12 @@ final class RouteWhereabouts
             return $finished;
         }
         $stmt = $this->db->prepare(
-            'SELECT r.step_id, r.closed_by_event_id, s.satisfied_by FROM document_route_recipients r
+            // One an administrator moved to somebody else was not dealt with (WHIT-2133).
+            "SELECT r.step_id, r.closed_by_event_id, s.satisfied_by FROM document_route_recipients r
                JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = :tenant_id
-              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.created_by_event_id = :event_id'
+               LEFT JOIN document_route_events c ON c.id = r.closed_by_event_id AND c.tenant_id = r.tenant_id
+              WHERE r.tenant_id = :tenant_id AND r.route_id = :route_id AND r.created_by_event_id = :event_id
+                AND (c.id IS NULL OR c.action <> 'handed_on')"
         );
         $stmt->execute([':tenant_id' => $tenantId, ':route_id' => $routeId, ':event_id' => $eventId]);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -476,18 +487,52 @@ final class RouteWhereabouts
     {
         $marks = implode(', ', array_fill(0, count($routeIds), '?'));
         $stmt = $this->db->prepare(
-            "SELECT r.route_id, r.profile_id, r.role, s.label, s.position, e.occurred_at AS since, p.display_name
+            "SELECT r.route_id, r.step_id, r.profile_id, r.role, r.asked_by_event_id, s.label, s.position, COALESCE(a.occurred_at, e.occurred_at) AS since, p.display_name
                FROM document_route_recipients r
                JOIN document_route_steps s ON s.id = r.step_id AND s.tenant_id = r.tenant_id
                JOIN document_route_events e ON e.id = r.created_by_event_id AND e.tenant_id = r.tenant_id
+               LEFT JOIN document_route_events a ON a.id = r.asked_by_event_id AND a.tenant_id = r.tenant_id
                LEFT JOIN profiles p ON p.id = r.profile_id
                 AND EXISTS (SELECT 1 FROM memberships m WHERE m.profile_id = p.id AND m.tenant_id = r.tenant_id)
               WHERE r.tenant_id = ? AND r.route_id IN ({$marks}) AND r.closed_by_event_id IS NULL
+                -- Given to somebody else since (WHIT-2118): it is with them, not with whoever lost access.
+                AND NOT (NOT EXISTS (SELECT 1 FROM memberships m JOIN profiles mp ON mp.id = m.profile_id AND mp.status <> 'inactive'
+                                      WHERE m.tenant_id = r.tenant_id AND m.profile_id = r.profile_id AND m.status = 'active')
+                         AND EXISTS (SELECT 1 FROM document_route_recipients n
+                                      WHERE n.tenant_id = r.tenant_id AND n.route_id = r.route_id AND n.step_id = r.step_id
+                                        AND n.created_by_event_id = r.created_by_event_id AND n.closed_by_event_id IS NULL
+                                        AND n.asked_by_event_id > COALESCE(r.asked_by_event_id, 0)))
               ORDER BY r.id ASC"
         );
         $stmt->execute([$tenantId, ...$routeIds]);
 
         return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Who decides for the people named while they are away (WHIT-2134).
+     *
+     * @param list<array<string, mixed>> $items
+     * @param array<int, string> $people who may be away, by profile id
+     * @return list<array{for: string, name: string}>
+     */
+    private function standIns(int $tenantId, array $items, array $people): array
+    {
+        $recipients = new RouteRecipientRepository($this->db);
+        $found = [];
+        foreach ($items as $item) {
+            $id = (int) $item['profile_id'];
+            if (!isset($people[$id]) || isset($found[$id]) || $item['role'] !== RouteRecipientRepository::ROLE_STEP) {
+                continue;
+            }
+            $standIn = $recipients->standInFor($tenantId, (int) $item['step_id'], $id);
+            $name = $standIn === null ? '' : $recipients->memberName($tenantId, $standIn);
+            if ($name !== '') {
+                $found[$id] = ['for' => $people[$id], 'name' => $name];
+            }
+        }
+
+        return array_values($found);
     }
 
     /**
@@ -508,7 +553,7 @@ final class RouteWhereabouts
                FROM document_route_events e
               WHERE e.tenant_id = ? AND e.id IN (
                     SELECT MAX(l.id) FROM document_route_events l
-                     WHERE l.tenant_id = ? AND l.route_id IN ({$marks}) AND (l.action NOT IN ('noted', 'changed', 'return_asked') OR l.withdrawal = TRUE)
+                     WHERE l.tenant_id = ? AND l.route_id IN ({$marks}) AND (l.action NOT IN ('noted', 'changed', 'return_asked', 'handed_on') OR l.withdrawal = TRUE)
                      GROUP BY l.route_id)"
         );
         $stmt->execute([$tenantId, $tenantId, ...$routeIds]);

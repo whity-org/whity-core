@@ -118,6 +118,15 @@ final class RequestBodyValidator
             && preg_match(self::WEBSITE_CONTACT_PATH, $request->getPath()) === 1;
     }
 
+    /** The answer on the server's own "Sign in to the app?" page ({@see \Whity\Api\AppSignInHandler}, WHIT-2117). */
+    private static function isAppSignInAnswer(Request $request): bool
+    {
+        $mediaType = strtolower(trim(explode(';', (string) $request->getHeader('Content-Type'), 2)[0]));
+
+        return $request->getMethod() === 'POST' && $mediaType === 'application/x-www-form-urlencoded'
+            && parse_url($request->getPath(), PHP_URL_PATH) === \Whity\Api\AppSignInHandler::PAGE;
+    }
+
     /** @return array<string, string> Only top-level text fields; arrays are dropped. */
     private static function flatForm(string $body): array
     {
@@ -179,9 +188,9 @@ final class RequestBodyValidator
         }
 
         // The website's contact form posted with scripts off (section 29): a
-        // plain HTML form, so form-encoded. Only that one path, and only flat
-        // text fields reach the handler.
-        if (self::isWebsiteContactForm($request)) {
+        // plain HTML form, so form-encoded. Only that path and the server's own
+        // page without scripts, and only flat text fields reach the handler.
+        if (self::isWebsiteContactForm($request) || self::isAppSignInAnswer($request)) {
             $request->setAttribute(JsonBody::ATTR_PARSED_BODY, self::flatForm($body));
             return $next($request);
         }

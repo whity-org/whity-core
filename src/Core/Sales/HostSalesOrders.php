@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Sales;
 
+use Whity\Core\Crm\DealViewer;
 use Whity\Core\Db\DbBool;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Tenant\TenantContext;
@@ -26,11 +27,13 @@ final class HostSalesOrders implements SdkSalesOrders
     /**
      * @param \Closure(int, string, int): bool $hasPermission profile, permission, workspace
      * @param (\Closure(): ?int)|null $workspace the call's workspace; {@see TenantContext} by default
+     * @param (\Closure(int, ?int): DealViewer)|null $viewer which deals a person sees
      */
     public function __construct(
         private readonly SalesOrders $orders,
         private readonly \Closure $hasPermission,
         ?\Closure $workspace = null,
+        private readonly ?\Closure $viewer = null,
     ) {
         $this->workspace = $workspace ?? static fn (): ?int => TenantContext::getTenantId();
     }
@@ -100,7 +103,7 @@ final class HostSalesOrders implements SdkSalesOrders
             return $out;
         }, $lines) : $lines;
         return $this->call(function () use ($tenantId, $actingProfileId, $head, $externalRef): SalesOrder {
-            $made = $this->orders->create($tenantId, $actingProfileId, $head, ['idempotency_key' => 'plugin:' . $externalRef]);
+            $made = $this->orders->create($tenantId, $actingProfileId, $head, ['idempotency_key' => 'plugin:' . $externalRef], $this->viewer === null ? null : ($this->viewer)($tenantId, $actingProfileId));
             $o = $this->orders->get($tenantId, (int) $made['order']['id']);
 
             return self::order($o, self::lines($o), (bool) $made['repeated']);

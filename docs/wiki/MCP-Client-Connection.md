@@ -114,12 +114,12 @@ Both endpoints require `mcp:tokens:manage`. Neither is in the OpenAPI catalogue,
 
 ```bash
 # Where to connect, whether it can work yet, and the preset scopes.
-curl -s https://your-whity-host/api/mcp/connect -H "Authorization: Bearer <your-access-token>"
+curl -s https://your-whity-host/api/v1/mcp/connect -H "Authorization: Bearer <your-access-token>"
 # → {"endpoint": "https://your-whity-host/mcp", "serverEnabled": true, "tenantEnabled": true,
 #    "presets": {"everything": [...], "readOnly": [...]}, "areas": [{"area": "users", "permissions": [...]}]}
 
 # The tools a token with this scope would offer you. Refused with 422 exactly where issuing would be.
-curl -s -X POST https://your-whity-host/api/mcp/connect/preview \
+curl -s -X POST https://your-whity-host/api/v1/mcp/connect/preview \
   -H "Authorization: Bearer <your-access-token>" -H "Content-Type: application/json" \
   -d '{"scope": ["tools:call", "users:read"]}'
 # → {"tools": [{"name": "get_api_v1_users", "description": "List users"}, ...]}
@@ -161,7 +161,7 @@ The wizard above does this for you. By hand: MCP tokens are long-lived (90 days)
 **Issue a token:**
 
 ```bash
-curl -s -X POST https://your-whity-host/api/mcp/tokens \
+curl -s -X POST https://your-whity-host/api/v1/mcp/tokens \
   -H "Authorization: Bearer <your-access-token>" \
   -H "Content-Type: application/json" \
   -d '{"name": "my-agent", "scope": ["tools:call"]}'
@@ -189,14 +189,14 @@ never grant more than your own role allows. See the operator runbook's
 **List active tokens:**
 
 ```bash
-curl -s https://your-whity-host/api/mcp/tokens \
+curl -s https://your-whity-host/api/v1/mcp/tokens \
   -H "Authorization: Bearer <your-access-token>"
 ```
 
 **Revoke a token:**
 
 ```bash
-curl -s -X DELETE https://your-whity-host/api/mcp/tokens/<jti> \
+curl -s -X DELETE https://your-whity-host/api/v1/mcp/tokens/<jti> \
   -H "Authorization: Bearer <your-access-token>"
 ```
 

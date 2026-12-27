@@ -20,7 +20,8 @@ import { useParams } from 'next/navigation';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
 import { useDateDisplay } from '@whity/features/datetime';
-import { useTranslation } from '@whity/features/i18n';
+import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
+import { handedOnText } from '@/components/documents/route-stuck';
 import { api } from '@/lib/api/client';
 import {
   SignatureDrawing,
@@ -31,6 +32,11 @@ interface AuditEvent {
   id: number;
   route_id: number;
   actor_profile_id: number | null;
+  /** WHIT-2118: who a `handed_on` entry gave the step to. */
+  asked_profile_ids?: number[];
+  /** WHIT-2133: whose item was moved, and whether the actor had moved it to themselves. */
+  moved_from_profile_ids?: number[];
+  took_over?: boolean;
   action: string;
   note: string | null;
   verdict: string | null;
@@ -176,6 +182,7 @@ export default function Page() {
     }
   };
 
+  const arabic = useFormattingLocale() === 'ar';
   const who = (profileId: number | null): string =>
     profileId === null
       ? t('record.person.gone', 'An account that no longer exists')
@@ -416,8 +423,9 @@ export default function Page() {
                 }`}
                 data-testid="audit-event"
               >
-                <span className="font-medium text-foreground">{actionLabel(e.action, e.withdrawal)}</span>
-                <span className="text-muted-foreground">{who(e.actor_profile_id)}</span>
+                <span className="font-medium text-foreground">{e.action === 'handed_on' ? handedOnText(t, arabic, (e.asked_profile_ids ?? []).map(who), e.note !== null, false, (e.moved_from_profile_ids ?? []).map(who)) : actionLabel(e.action, e.withdrawal && e.action !== 'taken_back')}</span>
+                <span className="text-muted-foreground">{e.action === 'handed_on' && e.note === null ? 'Whity' : who(e.actor_profile_id)}</span>
+                {e.took_over === true && <span className="text-muted-foreground">{t('record.trail.tookOver', 'Had moved it to themselves')}</span>}
                 {!hidden && <span className="text-muted-foreground" dir="ltr">{dateTime(e.occurred_at) ?? '—'}</span>}
                 {e.subject_version !== null && (
                   <span className="text-muted-foreground">

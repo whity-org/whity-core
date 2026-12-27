@@ -8,8 +8,11 @@ use Composer\Semver\Comparator;
 use PDO;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\RateLimit\ClientIp;
+use Whity\Core\RateLimit\RateLimits;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Store\SharedStoreInterface;
 use Whity\Core\Tenant\TenantContext;
 
 /**
@@ -33,7 +36,9 @@ use Whity\Core\Tenant\TenantContext;
  * needs routes of its own anyway.
  *
  * COUNTING. `POST /api/v1/app-messages/{id}/shown` and `/tapped` add one to
- * a total. No person, device or address is kept. Only a live message counts.
+ * a total. No person, device or address is kept with it. Only a live message
+ * counts, and one address counts so many times an hour (the limiter holds a
+ * hash of the address for that hour).
  *
  * WRITING. `settings:write` in a workspace manages its own messages for its
  * own apps (`/api/v1/app-messages/manage`). In the system workspace they are
@@ -65,6 +70,7 @@ final class AppMessagesApiHandler
         private readonly \Closure $tenantFor,
         private readonly ?AuditLogger $audit = null,
         private readonly ?\Closure $clock = null,
+        private readonly ?SharedStoreInterface $store = null,
     ) {
     }
 
@@ -154,6 +160,13 @@ final class AppMessagesApiHandler
         }
         $column = $what === 'shown' ? 'shown_count' : 'tapped_count';
         try {
+            if ($this->store !== null) {
+                $address = ClientIp::countingKey(ClientIp::fromRequest($request)) ?? 'unknown';
+                $limited = RateLimits::appMessageCountsPerAddress()->take($this->store, 'app_messages:' . hash('sha256', $address));
+                if ($limited !== null) {
+                    return $limited;
+                }
+            }
             $now = $this->nowSql();
             // @tenant-guard-ignore: an anonymous total on one message by its id; nothing is read back
             $stmt = $this->pdo->prepare(

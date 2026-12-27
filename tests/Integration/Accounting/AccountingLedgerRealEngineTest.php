@@ -301,6 +301,14 @@ final class AccountingLedgerRealEngineTest extends TestCase
             'journal' => 'GEN', 'date' => $this->today, 'source_type' => 'manual',
             'lines' => [['account_id' => $this->code(1, '6200'), 'debit_minor' => 1], ['account_id' => $this->code(1, '1110'), 'credit_minor' => 1]],
         ]), 'another workspace\'s accounts');
+        // Not on a draft either, which no ledger check has read yet.
+        $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, is_customer, is_supplier) VALUES (71, 2, 'Omar Nasser', true, false)");
+        $this->pdo->exec("INSERT INTO organizational_units (id, tenant_id, parent_id, name, slug, created_at) VALUES (81, 2, NULL, 'Bread', 'bread', CURRENT_TIMESTAMP)");
+        foreach (['contact_id' => 71, 'ou_id' => 81] as $key => $id) {
+            $this->refused(null, fn () => $this->manual->create(1, 11, ['date' => $this->today, 'lines' => [
+                ['account_id' => $this->code(1, '6200'), 'debit' => '1', $key => $id], ['account_id' => $this->code(1, '1110'), 'credit' => '1'],
+            ]]), 'another workspace\'s ' . $key);
+        }
         self::assertSame([], $this->ledger->entries(2, []));
         self::assertSame('USD', $this->books->books(2)['base_currency']);
     }

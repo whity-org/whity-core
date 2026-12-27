@@ -777,6 +777,9 @@ function validateBlocks(content, at) {
   return null;
 }
 
+/** The longest `credit`: a web address, not a sentence. */
+const MAX_CREDIT = 40;
+
 function validateFlowPayload(payload) {
   if (!isPlainObject(payload)) {
     return 'Request body must be a JSON object';
@@ -929,6 +932,12 @@ function validateFlowPayload(payload) {
         return `"frontMatter[${i}].kind" must be one of: ${[...FRONT_MATTER_KINDS].join(', ')}`;
       }
     }
+  }
+
+  // One small word at the foot of every page, cover included (WHIT-2156).
+  if (payload.credit !== undefined
+    && (typeof payload.credit !== 'string' || payload.credit.trim() === '' || payload.credit.length > MAX_CREDIT)) {
+    return `"credit" must be 1-${MAX_CREDIT} characters`;
   }
 
   const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
@@ -1091,6 +1100,7 @@ function normaliseFlowDocument(payload) {
     footer: isPlainObject(payload.footer) ? normaliseRunning(payload.footer) : { center: labels.pageOf },
     theme: isPlainObject(payload.theme) ? normaliseTheme(payload.theme) : null,
     title: typeof payload.title === 'string' ? payload.title : '',
+    credit: typeof payload.credit === 'string' ? payload.credit.trim() : '',
     frontMatter,
     coverPages: Number.isInteger(payload.coverPages) ? Math.min(MAX_COVER_PAGES, Math.max(0, payload.coverPages)) : 0,
     coverHeader: payload.coverPages > 0 && isPlainObject(payload.coverHeader) ? normaliseRunning(payload.coverHeader) : null,

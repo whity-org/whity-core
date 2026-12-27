@@ -12,6 +12,7 @@ use Whity\Core\Chat\ChatCommands;
 use Whity\Core\Chat\ChatInbox;
 use Whity\Core\Chat\ChatLater;
 use Whity\Core\Chat\CustomerBlocks;
+use Whity\Core\Http\PrivateFile;
 use Whity\Core\Messaging\MessagesPresenter;
 use Whity\Core\Messaging\MessagingException;
 use Whity\Core\Messaging\MessagingService;
@@ -920,23 +921,21 @@ final class ChatApiHandler
 
     /**
      * A file's bytes. Photos, videos, voice and PDF show in the browser; the
-     * rest download. Never sniffed by the browser, never cached by others.
+     * rest download. Never sniffed by the browser, and asked for again before
+     * each use ({@see PrivateFile}).
      *
      * @param array<string, string> $params
      */
     public function file(Request $request, array $params = []): Response
     {
-        return $this->guard($request, function (int $t, ChatViewer $v) use ($params): Response {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
             $file = $this->chat->file($t, $v, (int) ($params['id'] ?? 0));
             $name = str_replace(['"', '\\', "\r", "\n"], '', $file['filename']);
 
-            return new Response(200, $file['bytes'], [
+            return PrivateFile::ofBytes($request, $file['bytes'], [
                 'Content-Type' => $file['content_type'],
-                'Content-Length' => (string) strlen($file['bytes']),
                 'Content-Disposition' => ($file['inline'] ? 'inline' : 'attachment') . '; filename="' . (preg_replace('/[^\x20-\x7e]/', '_', $name) ?? 'file')
                     . '"; filename*=UTF-8\'\'' . rawurlencode($name),
-                'X-Content-Type-Options' => 'nosniff',
-                'Cache-Control' => 'private, max-age=3600',
             ]);
         });
     }
@@ -948,15 +947,12 @@ final class ChatApiHandler
      */
     public function linkPicture(Request $request, array $params = []): Response
     {
-        return $this->guard($request, function (int $t, ChatViewer $v) use ($params): Response {
+        return $this->guard($request, function (int $t, ChatViewer $v) use ($request, $params): Response {
             $picture = $this->chat->linkPicture($t, $v, (string) ($params['hash'] ?? ''));
 
-            return new Response(200, $picture['bytes'], [
+            return PrivateFile::ofBytes($request, $picture['bytes'], [
                 'Content-Type' => $picture['type'],
-                'Content-Length' => (string) strlen($picture['bytes']),
                 'Content-Disposition' => 'inline',
-                'X-Content-Type-Options' => 'nosniff',
-                'Cache-Control' => 'private, max-age=86400',
             ]);
         });
     }

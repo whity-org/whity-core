@@ -208,6 +208,7 @@ leak rather than a protection.
 - **A `read` permission is required.** The declaration is refused without one, because a type nobody gates would be readable by everyone through search. A caller without that permission gets nothing from your type, not even that it exists.
 - **Only your declared table is read**, scoped to the caller's tenant through your `tenant_column`. Records in the trashed state are left out.
 - **Matching is loose for Arabic:** أ/إ/آ/ٱ match ا, ة matches ه, ى matches ي, and harakat and tatweel are ignored. Latin text is case-insensitive.
+- **The workspace's switch counts.** Where your plugin is off, its types are not searched and their records can't be read, trashed, restored, retired or deleted through these routes. Where its paid access has ended they can be found and read, and a change answers 409 with the reason `plugin_read_only`.
 - The published entry (`GET /api/data-types`) echoes `search` back as the host accepted it, or `null`.
 
 ## What outlives a record, and what dies with it

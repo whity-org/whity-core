@@ -39,6 +39,15 @@ describe.each(calls)('%s', (_name, call) => {
     expect(sent[0]?.['X-Forwarded-Host']).toBe('bakery.example.com');
   });
 
+  it("sends the visitor's address as the nearest trusted proxy gave it, and none without one", async () => {
+    incoming = { host: 'bakery.example.com', 'x-forwarded-for': '198.51.100.9, 203.0.113.7' };
+    await call();
+    expect(sent[0]).not.toHaveProperty('x-whity-client-ip');
+    process.env.TRUSTED_PROXY_HOPS = '1';
+    await call();
+    expect(sent[1]?.['x-whity-client-ip']).toBe('203.0.113.7');
+  });
+
   it('sends no host at all when Host is not a plain name', async () => {
     incoming = { host: 'a b', 'x-forwarded-host': 'other.example.com' };
     await call();

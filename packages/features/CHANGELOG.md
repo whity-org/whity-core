@@ -1,5 +1,23 @@
 # @whity/features
 
+## 0.5.1
+
+### Patch Changes
+
+- 316a741: `useRoleDescription()` gives a built-in role's description in the reader's language. The Roles screens use it, and one role's page shows its name in the reader's language too.
+- 59c0a4c: `OrderMenu` (`@whity/ui/order-menu`) is a small menu that says the order a list is in and changes it. The Forms screens' Responses tab has it: newest first or oldest first, remembered for the person.
+- d495983: `calendarLabel` and `formatCalendarLabel` take `monthShort`, a month's short name for a chart ("Nov").
+- c8a46b5: Moving responses to another route says that the people they now wait for get one message.
+- 6840192: In a form’s response, a date beside a name in Latin letters stays in one piece in Arabic.
+- b07be4a: My submissions shows what to change, and the button to do it, before the answers of a form that was sent back.
+- 5be3407: In My submissions, where a request is comes before the answers.
+- 4e96339: Forms: how long an answer usually takes, in the settings, after sending and where a request is; the office lists the ones that took longer.
+- Updated dependencies [ec1ab52]
+- Updated dependencies [59c0a4c]
+- Updated dependencies [34e455d]
+- Updated dependencies [0bd6ca1]
+  - @whity/ui@1.2.0
+
 ## 0.5.0
 
 ### Minor Changes

@@ -8,6 +8,7 @@ use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Sdk\Connectors\ApiKeySignIn;
 use Whity\Sdk\Connectors\Connector;
 use Whity\Sdk\Connectors\ConnectorException;
+use Whity\Sdk\Connectors\FindsRecord;
 use Whity\Sdk\Connectors\OAuth2SignIn;
 
 /**
@@ -86,7 +87,7 @@ final class ConnectionService
             $connectionId = $this->store->create($tenantId, $profileId, $provider, $this->connectors->pluginOf($provider), self::name($connector, $name), 'oauth2', $this->now());
         }
         $started = $this->oauth->start($signIn, $this->redirectUri);
-        $this->store->startSignIn($tenantId, $connectionId, $started['state'], $started['verifier'], $this->now());
+        $this->store->startSignIn($tenantId, $connectionId, $profileId, $started['state'], $started['verifier'], $this->now());
         $connection = $this->store->get($tenantId, $connectionId) ?? throw new ConnectionRefused('Not found', 404);
 
         return ['connection' => $connection, 'url' => $started['url']];
@@ -99,7 +100,7 @@ final class ConnectionService
      */
     public function finishOAuth(int $tenantId, int $profileId, string $state, string $code): array
     {
-        $pending = $this->store->finishSignIn($tenantId, $state, $this->now());
+        $pending = $this->store->finishSignIn($tenantId, $profileId, $state, $this->now());
         if ($pending === null) {
             throw new ConnectionRefused('This sign-in has run out or was already used. Start it again from Settings › Connections.', 410);
         }
@@ -173,6 +174,87 @@ final class ConnectionService
         $this->queueAll($tenantId, $id);
 
         return $this->get($tenantId, $id);
+    }
+
+    /**
+     * A person looked and the other product doesn't have it: send the record a
+     * cut-off sync was sending. Or a change that was set aside, once more.
+     *
+     * @return Connection
+     */
+    public function sendAgain(int $tenantId, int $profileId, int $id, int $sendingId): array
+    {
+        $connection = $this->get($tenantId, $id);
+        if (!in_array($connection['status'], [ConnectionStore::ACTIVE, ConnectionStore::FAILING], true)) {
+            throw new ConnectionRefused('Only a working connection syncs.', 409);
+        }
+        $whityId = (new SendingRecords($this->store->pdo()))->askedAgain($tenantId, $id, $sendingId, $this->now());
+        if ($whityId === null) {
+            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409);
+        }
+        $this->record('connection.record_sent_again', $profileId, $connection, ['record' => $whityId]);
+
+        return $this->syncNow($tenantId, $id);
+    }
+
+    /**
+     * A person looked and it is there: link the record a cut-off sync was
+     * sending with the one they saw, once the product says it still exists.
+     *
+     * @return Connection
+     */
+    public function linkFound(int $tenantId, int $profileId, int $id, int $sendingId, string $externalId): array
+    {
+        $connection = $this->get($tenantId, $id);
+        if (!in_array($connection['status'], [ConnectionStore::ACTIVE, ConnectionStore::FAILING], true)) {
+            throw new ConnectionRefused('Only a working connection syncs.', 409);
+        }
+        $sending = new SendingRecords($this->store->pdo());
+        $held = $sending->unsureOne($tenantId, $id, $sendingId);
+        $connector = $this->offered($tenantId, $connection['provider']);
+        $job = $held === null ? null : Connectors::job($connector, $held['job']);
+        if ($held === null || $job === null || $externalId === '' || $held['found_id'] !== $externalId || !$connector instanceof FindsRecord) {
+            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409);
+        }
+        try {
+            $this->sync->take($connector, $id);
+            $there = $connector->find($this->sync->connection($connection, $connector), $job, $externalId);
+        } catch (Waiting) {
+            throw new ConnectionRefused('Whity couldn\'t check: the other product is busy. Try again in a minute.', 409);
+        } catch (ConnectorException $e) {
+            // No answer never means that it is gone: the line stays as it is.
+            throw new ConnectionRefused('Whity couldn\'t check whether it is still there. ' . $e->getMessage(), $e->reason === ConnectorException::SIGN_IN ? 422 : 502);
+        } catch (\Throwable) {
+            // No detail: a message can carry a token.
+            throw new ConnectionRefused('Whity couldn\'t check whether it is still there. Try again.', 502);
+        }
+        if ($there === null || $there->gone || $there->id !== $externalId) {
+            $sending->notFound($tenantId, $id, $held['record_type'], $externalId);
+            throw new ConnectionRefused('The other product doesn\'t have that record any more.', 409);
+        }
+        if (!$this->sync->linkFound($tenantId, $id, $held, $there)) {
+            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409);
+        }
+        $this->record('connection.record_linked', $profileId, $connection, ['record' => $held['whity_id'], 'external' => $externalId]);
+
+        return $this->get($tenantId, $id);
+    }
+
+    /**
+     * A person said not to send it: the line goes, and nothing sends it again.
+     *
+     * @return Connection
+     */
+    public function leaveRecord(int $tenantId, int $profileId, int $id, int $sendingId): array
+    {
+        $connection = $this->get($tenantId, $id);
+        $whityId = (new SendingRecords($this->store->pdo()))->leave($tenantId, $id, $sendingId, $this->now());
+        if ($whityId === null) {
+            throw new ConnectionRefused('This record isn\'t waiting any more. Reload the page.', 409);
+        }
+        $this->record('connection.record_left', $profileId, $connection, ['record' => $whityId]);
+
+        return $connection;
     }
 
     /** @return Connection */
@@ -265,6 +347,9 @@ final class ConnectionService
     }
 
     /**
+     * Ask the product who this sign-in is, then keep it. A refused one leaves
+     * the connection with the sign-in it had.
+     *
      * @param array<string, mixed> $secret
      * @param list<string> $scopes
      * @return Connection
@@ -272,10 +357,9 @@ final class ConnectionService
     private function checkAndSave(int $tenantId, int $profileId, int $id, Connector $connector, array $secret, ?string $expiresAt, array $scopes, bool $first): array
     {
         $now = $this->now();
-        $this->store->saveSecret($tenantId, $id, $secret, $expiresAt, $scopes, $now);
         $connection = $this->get($tenantId, $id);
         try {
-            $account = $connector->account($this->sync->connection($connection, $connector));
+            $account = $connector->account($this->sync->connectionWith($connection, $secret));
         } catch (ConnectorException $e) {
             if (!$first) {
                 $this->store->log($tenantId, $id, null, 'sign_in', 'error', $e->getMessage(), $now);
@@ -291,6 +375,7 @@ final class ConnectionService
         if (!$first && $connection['account_id'] !== null && $connection['account_id'] !== $account->id) {
             throw new ConnectionRefused('That is another account. Sign in to ' . ($connection['account_label'] ?? 'the same account') . ', or connect the other one separately.', 409);
         }
+        $this->store->saveSecret($tenantId, $id, $secret, $expiresAt, $scopes, $now);
         // A new connection shows its first sync before anything is written;
         // one signed in again goes on as it was, unless it needed the sign-in.
         $status = $first ? ConnectionStore::PREVIEW : match ($connection['status']) {

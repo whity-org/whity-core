@@ -28,6 +28,7 @@ export type LoyaltyEntry = Schemas['LoyaltyEntry'];
 export type LoyaltyEntryPage = Schemas['LoyaltyEntryPage'];
 export type LoyaltyContact = Schemas['LoyaltyContact'];
 export type LoyaltyWritten = Schemas['LoyaltyWritten'];
+export type LoyaltySettings = Schemas['LoyaltySettings'];
 export type LoyaltyKind = LoyaltyProgramBase['kind'];
 export type LoyaltyStatus = LoyaltyProgramBase['status'];
 
@@ -107,6 +108,8 @@ export const loyaltyApi = {
     ),
   contact: async (id: number) =>
     read<LoyaltyContact>(await api.GET('/api/v1/loyalty/contacts/{id}', { params: { path: { id } } }), 'The customer could not be loaded'),
+  settings: async () => read<LoyaltySettings>(await api.GET('/api/v1/loyalty/settings'), 'The settings could not be loaded'),
+  updateSettings: async (body: LoyaltySettings) => send<LoyaltySettings>(await api.PATCH('/api/v1/loyalty/settings', { body }), 'That was not saved. Try again.'),
   earn: async (body: Schemas['LoyaltyEarnRequest']) =>
     send<LoyaltyWritten>(await api.POST('/api/v1/loyalty/earn', { body }), 'Nothing was added. Try again.'),
   redeem: async (body: Schemas['LoyaltyRedeemRequest']) =>

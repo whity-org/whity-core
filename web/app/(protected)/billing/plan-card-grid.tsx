@@ -56,10 +56,13 @@ export function PeriodSwitch({
 export function PlanCardGrid({
   cards,
   action,
+  chosen = null,
   testId,
 }: {
   cards: PlanCard[];
   action: (card: PlanCard) => ReactNode;
+  /** The plan somebody came here for: it is the one marked. */
+  chosen?: string | null;
   testId?: string;
 }) {
   const t = useTranslation('admin');
@@ -153,7 +156,7 @@ export function PlanCardGrid({
             data-testid={`plan-card-${card.plan_key}`}
             className={
               'flex flex-col gap-4 rounded-card border bg-card p-5 ' +
-              (card.is_current ? 'border-primary' : 'border-border')
+              ((chosen === null ? card.is_current : card.plan_key === chosen) ? 'border-primary' : 'border-border')
             }
           >
             <div className="space-y-1">
@@ -161,6 +164,9 @@ export function PlanCardGrid({
                 <h3 className="text-lg font-medium">{card.name}</h3>
                 {card.is_current && (
                   <Badge variant="info">{t('billing.plans.current', 'Your plan')}</Badge>
+                )}
+                {card.plan_key === chosen && (
+                  <Badge variant="info">{t('billing.plans.picked', 'Your pick')}</Badge>
                 )}
               </div>
               {card.description !== null && (

@@ -27,6 +27,7 @@
         "error.gone": "This booking page isn’t available any more.",
         "error.network": "We couldn’t reach the booking service. Check your connection and try again.",
         "error.taken": "Someone has just booked that time. Pick another free time; your details are kept.",
+        "error.timeChanged": "The time changed. Look at it again.",
         "error.tooMany": "Too many tries from this connection. Wait a few minutes and try again.",
         "error.unavailable": "Booking is unavailable right now. Try again later.",
         "fact.bookedFor": "Booked for",

@@ -44,7 +44,7 @@ final class AiAppsReadNoValuesRealEngineTest extends TestCase
         }
 
         $this->seed('mcp.tools.call', 'tool', null, ['tool' => 'patch_api_users_id', 'outcome' => 'ok', 'args' => ['name' => 'Value-One', 'phone' => '+962 7 Value-One']], 'teacher-key', self::TEACHER);
-        $this->seed('mcp.tools.call', 'tool', null, ['tool' => 'get_api_me', 'outcome' => 'ok', 'args' => []], 'learner-key', self::LEARNER);
+        $this->seed('mcp.tools.call', 'tool', null, ['tool' => 'get_api_me', 'outcome' => 'ok', 'args' => ['credentials' => 'Old-Login', 'config' => ['host' => 'mail.example.test', 'api_key' => 'Old-Login'], 'body' => '{"client_secret":"Old-Login"}']], 'learner-key', self::LEARNER);
         $this->seed('form.published', 'form', 70, ['title' => 'Value-Two', 'note' => 'Value-Three']);
         $this->seed('role.updated', 'role', 100, ['changes' => ['description' => 'Value-Four'], '_origin' => 'api_key', '_origin_api_key' => 5]);
         // A plugin names its own entries; a key called `tool` there is a value like any other.
@@ -67,6 +67,8 @@ final class AiAppsReadNoValuesRealEngineTest extends TestCase
             $web = $read();
             self::assertStringContainsString('Value-One', $web, "{$what}: the web keeps the values");
             self::assertStringContainsString('192.0.2.7', $web, $what);
+            // WHIT-2052: an entry from before may hold login details; the log is sealed, so they are covered when shown.
+            self::assertStringNotContainsString('Old-Login', $web, $what);
 
             $app = self::asAiApp($read);
             self::assertStringNotContainsString('Value-', $app, $what);

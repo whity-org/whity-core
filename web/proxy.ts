@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { isPathHidden } from '@/lib/routes/hidden';
 import { hiddenIdsForGuard } from '@/lib/routes/hidden-cache';
 import { buildCsp, cspNonce } from '@/lib/csp';
-import { embedWorkspace, frameAncestorsFor } from '@/lib/booking/embed-policy';
+import { embedWorkspace, frameAncestorsFor, isEmbedPage } from '@/lib/booking/embed-policy';
 
 /**
  * The route guard for hidden pages (whity-org/whity-core#2386).
@@ -44,15 +44,39 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     : NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set('Content-Security-Policy-Report-Only', policy);
 
+  // WHIT-2136: opening the sign-in page afresh ends a code app set-up somebody left there.
+  if (opensSignInAfresh(request)) {
+    response.cookies.set('two_factor_enrollment_token', '', {
+      path: '/api', maxAge: 0, httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production',
+    });
+  }
+
   // WHIT-1445 (AP.24): the booking widget's page is the one page another site
   // may frame, and only the sites the workspace listed under Your website.
-  // next.config.ts leaves its framing headers to this.
+  // next.config.ts leaves its framing headers to this, so every such page gets
+  // a policy: nobody, unless its workspace is known and lists somebody.
+  if (isEmbedPage(request.nextUrl.pathname)) {
+    response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+  }
   const embedded = embedWorkspace(request.nextUrl.pathname);
   if (embedded !== null) {
-    response.headers.set('Content-Security-Policy', `frame-ancestors ${await frameAncestorsFor(embedded)}`);
+    response.headers.set('Content-Security-Policy', `frame-ancestors ${await frameAncestorsFor(embedded, request.headers)}`);
   }
 
   return response;
+}
+
+/**
+ * A person opening the sign-in page themselves, not the return from their
+ * provider (`?sso=enroll`), which is where the set-up goes on. Only a page
+ * being opened counts: Next also asks for pages in the background, and a
+ * browser may load one ahead, and neither may end a set-up going on in a tab.
+ */
+export function opensSignInAfresh(request: NextRequest): boolean {
+  return request.nextUrl.pathname === '/login'
+    && request.nextUrl.searchParams.get('sso') !== 'enroll'
+    && request.headers.get('sec-fetch-dest') === 'document'
+    && !(request.headers.get('sec-purpose') ?? '').includes('prefetch');
 }
 
 /**

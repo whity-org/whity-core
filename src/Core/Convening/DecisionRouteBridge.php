@@ -246,18 +246,9 @@ final class DecisionRouteBridge
      */
     private function openItemFor(int $tenantId, int $routeId, int $recorderId): ?array
     {
-        $own = $this->recipients->findOpenForProfile($tenantId, $routeId, $recorderId);
-        if ($own !== null) {
-            return $own;
-        }
-        foreach ($this->recipients->coveredBy($tenantId, $recorderId) as $awayId) {
-            $item = $this->recipients->findOpenForProfile($tenantId, $routeId, $awayId);
-            if ($item !== null && $item['role'] !== RouteRecipientRepository::ROLE_AUTHOR) {
-                return $item;
-            }
-        }
-
-        return null;
+        return $this->recipients->findOpenForProfile($tenantId, $routeId, $recorderId)
+            ?? $this->recipients->coveredItems($tenantId, $routeId, $recorderId)[0]
+            ?? null;
     }
 
     /**

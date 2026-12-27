@@ -55,7 +55,7 @@ type Draft = {
   fields: Record<string, unknown>;
 };
 
-function draftOf(contact: Contact | null): Draft {
+function draftOf(contact: Contact | null, startsAs: 'customer' | 'supplier'): Draft {
   return {
     kind: contact?.kind ?? 'person',
     company_id: contact?.company_id ?? null,
@@ -70,8 +70,8 @@ function draftOf(contact: Contact | null): Draft {
     payment_terms: contact?.payment_terms ?? '',
     address: contact?.address ?? '',
     notes: contact?.notes ?? '',
-    is_customer: contact?.is_customer ?? true,
-    is_supplier: contact?.is_supplier ?? false,
+    is_customer: contact?.is_customer ?? startsAs === 'customer',
+    is_supplier: contact?.is_supplier ?? startsAs === 'supplier',
     tags: (contact?.tags ?? []).map((tag) => tag.name).join(', '),
     fields: { ...((contact?.fields as Record<string, unknown> | undefined) ?? {}) },
   };
@@ -81,6 +81,7 @@ export function ContactFormDialog({
   open,
   onOpenChange,
   contact,
+  startsAs = 'customer',
   fields,
   onSaved,
 }: {
@@ -88,11 +89,13 @@ export function ContactFormDialog({
   onOpenChange: (open: boolean) => void;
   /** The contact to change, or null to add one. */
   contact: Contact | null;
+  /** What a new one is, until the person changes it. */
+  startsAs?: 'customer' | 'supplier';
   fields: CustomField[];
   onSaved: (contact: Contact) => void;
 }) {
   const t = useTranslation('admin');
-  const [draft, setDraft] = useState<Draft>(() => draftOf(contact));
+  const [draft, setDraft] = useState<Draft>(() => draftOf(contact, startsAs));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const editable = fields.filter(isEditableHere);

@@ -84,6 +84,8 @@ export function useBookingWords(): BookingWords {
         case 409:
           return error.code === 'already_sent'
             ? t('error.alreadySent', 'We already have this booking. Check your email for the details.')
+            : error.code === 'time_changed'
+            ? t('error.timeChanged', 'The time changed. Look at it again.')
             : t('error.taken', 'Someone has just booked that time. Pick another free time; your details are kept.');
         case 429:
           return t('error.tooMany', 'Too many tries from this connection. Wait a few minutes and try again.');

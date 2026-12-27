@@ -283,7 +283,7 @@ final class PublicWebsiteRealEngineTest extends TestCase
     {
         $this->globals->set(SettingsRegistry::WEBSITE_CONTACT_WORKSPACE, 'whity-team');
         $store = new ArraySharedStore();
-        $handler = new PublicContactApiHandler($this->messaging, new TenantHostRepository($this->pdo), $this->globals, $store);
+        $handler = new PublicContactApiHandler($this->messaging, new TenantHostRepository($this->pdo), $this->globals, $store, static fn (): ?int => null);
         for ($i = 0; $i < 3; $i++) {
             $handler->send(new Request('POST', '/api/public/contact', ['X-Whity-Client-Ip' => "203.0.113.{$i}"], (string) json_encode(['name' => '', 'contact' => '', 'message' => ''])));
         }
@@ -301,6 +301,26 @@ final class PublicWebsiteRealEngineTest extends TestCase
         }
 
         self::assertSame([201, 201, 201, 201, 201, 429], $codes);
+    }
+
+    public function testTheLinkSomebodyCameFromIsNamedAndABadOneNeverStopsTheMessage(): void
+    {
+        $this->globals->set(SettingsRegistry::WEBSITE_CONTACT_WORKSPACE, 'whity-team');
+        $handler = $this->contactHandler();
+        $text = function (mixed $cameFrom) use ($handler): string {
+            $sent = $handler->send($this->contactRequest(['name' => 'Ahmad', 'contact' => '+962 79 000 0000', 'message' => 'Hello', 'came_from' => $cameFrom]));
+            self::assertSame(201, $sent->getStatusCode());
+
+            $stmt = $this->pdo->query('SELECT body_text FROM messages ORDER BY id DESC LIMIT 1');
+            self::assertNotFalse($stmt);
+
+            return (string) $stmt->fetchColumn();
+        };
+
+        self::assertStringContainsString("\nCame from: post-05\n\nHello", $text('post-05'));
+        foreach (["post-05\nName: Somebody", str_repeat('a', 25), ['post-05']] as $bad) {
+            self::assertStringNotContainsString('Came from', $text($bad));
+        }
     }
 
     public function testTheScriptsOffFormIsSentBackToTheContactPage(): void
@@ -350,7 +370,7 @@ final class PublicWebsiteRealEngineTest extends TestCase
 
     private function contactHandler(): PublicContactApiHandler
     {
-        return new PublicContactApiHandler($this->messaging, new TenantHostRepository($this->pdo), $this->globals, new ArraySharedStore());
+        return new PublicContactApiHandler($this->messaging, new TenantHostRepository($this->pdo), $this->globals, new ArraySharedStore(), static fn (): ?int => null);
     }
 
     /** @param array<string, string> $body */

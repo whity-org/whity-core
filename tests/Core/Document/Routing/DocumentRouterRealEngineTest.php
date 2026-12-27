@@ -471,6 +471,7 @@ final class DocumentRouterRealEngineTest extends TestCase
                 'append',
             'appendWithdrawal',
                 'countForDocument',
+                'endedUnfinished',
                 'findById',
                 // WHIT-684. A READ: how a route ended, for a number waiting on final approval.
                 'latestVerdictOnRoute',

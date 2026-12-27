@@ -21,6 +21,10 @@ import { useToast } from '@/lib/toast-context';
 // about the status badge and the Deactivate/Reactivate action, and the
 // navigation is asserted where it belongs, in user-record-page.test.tsx.
 const mockRouterPush = jest.fn();
+let mockTenant = 0;
+jest.mock('@/lib/auth-context', () => ({
+  useAuth: () => ({ user: { id: 99, tenant_id: mockTenant }, memberships: [] }),
+}));
 jest.mock('next/navigation', () => ({
   useRouter: () => ({ push: mockRouterPush }),
 }));
@@ -206,6 +210,25 @@ describe('UsersPage account status (WC-user-status)', () => {
         10000,
         expect.objectContaining({ label: 'Undo' })
       ));
+  });
+
+  it('offers a workspace Reactivate, unless whoever runs the installation switched the account off', async () => {
+    mockTenant = 1;
+    try {
+      setCapabilities(['users:write', 'users:delete']);
+      mockUsers([INACTIVE_USER]);
+      const { unmount } = render(<UsersPage />);
+      await screen.findByText('bob');
+      expect(within(await openRowMenu('bob')).getByText('Reactivate')).toBeInTheDocument();
+      unmount();
+
+      mockUsers([{ ...INACTIVE_USER, switchedOffByInstallation: true }]);
+      render(<UsersPage />);
+      await screen.findByText('bob');
+      expect(within(await openRowMenu('bob')).queryByText('Reactivate')).toBeNull();
+    } finally {
+      mockTenant = 0;
+    }
   });
 
   it('hides the Deactivate/Reactivate action for a caller without users:write', async () => {

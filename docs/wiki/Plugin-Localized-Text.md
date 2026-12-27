@@ -71,6 +71,31 @@ An empty array is a valid result, so a required field checks for it, as above. L
 
 When a value is empty, return `{}` and not `[]`. PHP encodes an empty array as a JSON list, so cast it: `(object) $value`.
 
+## Name the field itself
+
+The screens make a field's name from its key, so `is_published` reads "Is Published" to everybody. Since SDK 1.276 you can name it in both languages:
+
+```php
+use Whity\Sdk\I18n\FieldLabel;
+
+'is_published' => ['type' => 'boolean'] + FieldLabel::of('Published', 'منشور'),
+'term' => LocalizedText::schema() + FieldLabel::of('Term', 'المصطلح'),
+```
+
+The list, its sorting and filters, a print or an export of it, the forms and the record page all use that name. Declare it on both the row and the request body, as with the translatable marker. With one name only, everybody reads that one. A field without a label keeps the name made from its key, and an older host ignores the label.
+
+## Explain a field
+
+Since SDK 1.279 a field on the create and edit forms can have one line of help under it. Add it to the property in the request body, beside the label:
+
+```php
+'code' => ['type' => 'string']
+    + FieldLabel::of('Code', 'الرمز')
+    + FieldLabel::help('Printed on the label.', 'يُطبع على الملصق.'),
+```
+
+It is plain text, shown as you write it, never as HTML or Markdown, with at most 200 characters in each language. A screen reader reads it with the field, and with the field's error when there is one. On a block screen, write `help` on the input itself: see [Plugin UI blocks](Plugin-UI-Blocks.md#help-under-a-field).
+
 ## What the screens do
 
 With the field declared, a `screen: 'crud'` feature needs nothing more:

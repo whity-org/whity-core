@@ -102,7 +102,7 @@ final class BillingReconcileAccessCommand
 
         // A sweep that could not finish is reported to the CALLER, not only to a
         // log: cron mails a non-zero exit somewhere a human reads, and a sweep
-        // that keeps stopping early never reaches the tail of the tenant list.
+        // that keeps stopping early takes long to get round to everyone.
         return $result['rate_limited'] ? 1 : 0;
     }
 }

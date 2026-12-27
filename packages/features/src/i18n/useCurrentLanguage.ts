@@ -32,7 +32,7 @@ export interface UseCurrentLanguageReturn {
   availableLanguages: Language[]
   isLoading: boolean
   error: Error | null
-  setLanguage: (code: string) => Promise<void>
+  setLanguage: (code: string) => Promise<'signed-out' | void>
 }
 
 /**

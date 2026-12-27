@@ -206,4 +206,21 @@ final class LocalizedTextTest extends TestCase
         $this->expectException(LocalizedTextRejected::class);
         LocalizedText::fromBody(['names' => ['en' => 'University']], 'Old', 'ar', [], 255);
     }
+
+    /** WHIT-1965: a cut through the middle of the object would show as code. */
+    public function testShortenCutsEachLanguageAndKeepsTheTextReadable(): void
+    {
+        $both  = ['ar' => str_repeat('كعك ', 100), 'en' => str_repeat('"cake" ', 100)];
+        $short = LocalizedText::shorten(LocalizedText::encode($both), 200);
+
+        $this->assertLessThanOrEqual(200, mb_strlen($short));
+        $this->assertStringStartsWith('كعك', LocalizedText::decode($short)['ar'] ?? '');
+        $this->assertStringStartsWith('"cake"', LocalizedText::decode($short)['en'] ?? '');
+
+        $fits = LocalizedText::encode(['ar' => 'كعك', 'en' => 'Cake']);
+        $this->assertSame($fits, LocalizedText::shorten($fits, 200));
+        $this->assertSame('Example', LocalizedText::shorten('Example Bakery', 7));
+        $this->assertSame('{"port"', LocalizedText::shorten('{"port": 80, "host": "x"}', 7));
+        $this->assertSame('{not', LocalizedText::shorten('{not json at all}', 4));
+    }
 }

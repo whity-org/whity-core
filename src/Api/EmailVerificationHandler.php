@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Auth\AuthHandler;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Http\AfterResponse;
 use Whity\Core\Identity\EmailVerificationProvider;
 use Whity\Core\Identity\EmailVerificationService;
 use Whity\Core\Identity\ProfileEmailRepository;
@@ -49,6 +51,7 @@ final class EmailVerificationHandler
         private readonly SharedStoreInterface $store,
         private readonly AuditLogger $audit,
         private readonly TenantEmailDomainPolicyService $domainPolicy,
+        private readonly ?AuthHandler $auth = null,
     ) {}
 
     /**
@@ -73,7 +76,7 @@ final class EmailVerificationHandler
 
         $ip       = ClientIp::fromRequest($request);
         $emailKey = 'emailverify:req:email:' . hash('sha256', $email);
-        $ipKey    = $ip !== null ? 'emailverify:req:ip:' . $ip : null;
+        $ipKey    = $ip !== null ? 'emailverify:req:ip:' . ClientIp::countingKey($ip) : null;
 
         $emailRule = RateLimits::emailVerificationPerEmail();
         $ipRule    = RateLimits::emailVerificationPerAddress();
@@ -94,18 +97,22 @@ final class EmailVerificationHandler
 
         $row = $this->emails->findByEmail($email);
         if ($row !== null && $row['verified'] === false) {
-            try {
-                $this->provider->sendVerification((int) $row['profile_id'], $email);
-                $this->audit->record('email.verification.requested', [
-                    'tenant_id'   => self::SYSTEM_TENANT_ID,
-                    'target_type' => 'profile_email',
-                    'target_id'   => (int) $row['id'],
-                    'ip_address'  => $ip,
-                ]);
-            } catch (\Throwable $e) {
-                // Delivery/issuance failure must not change the response shape.
-                error_log('[email-verify] request dispatch failed: ' . $e->getMessage());
-            }
+            // Sent once the answer has gone out, so that how long it took says
+            // nothing about the address.
+            AfterResponse::defer(function () use ($row, $email, $ip): void {
+                try {
+                    $this->provider->sendVerification((int) $row['profile_id'], $email);
+                    $this->audit->record('email.verification.requested', [
+                        'tenant_id'   => self::SYSTEM_TENANT_ID,
+                        'target_type' => 'profile_email',
+                        'target_id'   => (int) $row['id'],
+                        'ip_address'  => $ip,
+                    ]);
+                } catch (\Throwable $e) {
+                    // Delivery/issuance failure must not change the response shape.
+                    error_log('[email-verify] request dispatch failed: ' . $e->getMessage());
+                }
+            });
         }
 
         return Response::json([
@@ -127,7 +134,7 @@ final class EmailVerificationHandler
         // limit of its own before the token is looked at.
         $ip = ClientIp::fromRequest($request);
         if ($ip !== null
-            && ($limited = RateLimits::emailVerificationConfirmPerAddress()->take($this->store, 'emailverify:confirm:ip:' . $ip)) !== null
+            && ($limited = RateLimits::emailVerificationConfirmPerAddress()->take($this->store, 'emailverify:confirm:ip:' . ClientIp::countingKey($ip))) !== null
         ) {
             return $limited;
         }
@@ -140,6 +147,8 @@ final class EmailVerificationHandler
         }
         $token = $checked->value('token');
 
+        // Read before the link is used: a fresh start ends the session it is read from.
+        $session = $this->auth?->browserSession();
         $result = $this->service->confirm($token);
 
         if ($result === null) {
@@ -159,6 +168,12 @@ final class EmailVerificationHandler
             'ip_address'    => ClientIp::fromRequest($request),
         ]);
 
+        // Whoever confirms in the browser they are signed in with stays signed in there.
+        $here = $session !== null && ($session['profile_id'] ?? null) === $result['profile_id'];
+        if ($result['started_fresh'] && $here) {
+            $this->auth->keepBrowserSession($request, $session);
+        }
+
         // Apply the tenant email-domain policy now that the address is genuinely
         // verified (WC-9b87): accept a pending invite or auto-provision a
         // membership for any tenant that owns the domain. Runs AFTER the token
@@ -172,7 +187,12 @@ final class EmailVerificationHandler
         }
 
         return Response::json([
-            'data' => ['verified' => true, 'email' => $result['email']],
+            'data' => [
+                'verified' => true,
+                'email' => $result['email'],
+                // Opened somewhere else: the page says why the sign-in there has ended.
+                'sign_in_again' => $result['started_fresh'] && !$here,
+            ],
         ], 200);
     }
 }

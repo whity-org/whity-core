@@ -505,7 +505,7 @@ function renderBlock(block, direction, hasLook = false) {
       const number = block.number ? `<span class="flow-heading-number"><bdi>${escapeHtml(block.number)}</bdi></span> ` : '';
       const lay = blockLayout(block);
       return (
-        `<h${block.level} class="flow-heading flow-heading-${block.level}${lay.cls}" ` +
+        `<h${block.level} class="flow-heading flow-heading-${block.level}${block.align === 'center' ? ' flow-align-center' : ''}${lay.cls}" ` +
         `data-flow-unit="heading" data-level="${block.level}" data-anchor="${escapeHtml(block.anchorId)}"` +
         `${lay.attrs}${styleAttr(lay.style, '')}>` +
         // In a look, the marker's stroke follows a title's words line by line.
@@ -652,6 +652,7 @@ function buildFlowHtml(doc) {
     direction: doc.direction,
     labels: doc.labels,
     title: doc.title,
+    credit: doc.credit || '',
     header: withQr(doc.header, 'header'),
     footer: withQr(doc.footer, 'footer'),
     frontMatter: doc.frontMatter,

@@ -6,6 +6,7 @@ namespace Whity\Core\Mail;
 
 use PDO;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Identity\MemberStanding;
 use Whity\Core\Notification\NotificationPreferenceRepository;
 use Whity\Core\Notification\NotificationPreferenceResolver;
 use Whity\Core\Notification\TenantNotificationSettingsRepository;
@@ -151,6 +152,20 @@ final class EmailGate
         }
 
         return $this->isOpen($tenantId) && $this->workspace($tenantId, $channel) && $this->person($tenantId, $profileId, $type, $channel);
+    }
+
+    /**
+     * Whether what is written for the workspace's own people may still go to
+     * this person: they are in it, and their account is on. A security kind
+     * always may (it tells them their access ended).
+     */
+    public function isMember(int $tenantId, int $profileId, string $type): bool
+    {
+        if ($this->db === null || $tenantId <= 0 || $this->isSecurity($type)) {
+            return true;
+        }
+
+        return MemberStanding::active($this->db, $tenantId, $profileId);
     }
 
     /** Security and account emails can't be turned off by a workspace or a person. */

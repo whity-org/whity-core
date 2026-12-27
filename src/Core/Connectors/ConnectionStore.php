@@ -88,29 +88,30 @@ final class ConnectionStore
     }
 
     /**
-     * Start an OAuth sign-in: only the hash of `state` is kept, and the PKCE
-     * verifier encrypted.
+     * Start an OAuth sign-in: only the hash of `state`, with who started it, is
+     * kept, and the PKCE verifier encrypted.
      */
-    public function startSignIn(int $tenantId, int $id, string $state, ?string $verifier, string $now): void
+    public function startSignIn(int $tenantId, int $id, int $profileId, string $state, ?string $verifier, string $now): void
     {
         $this->run(
             'UPDATE connections SET oauth_state_hash = :hash, oauth_verifier_encrypted = :verifier, oauth_started_at = :now, updated_at = :now2
               WHERE tenant_id = :tid AND id = :id',
-            [':hash' => self::hash($state), ':verifier' => $verifier === null ? null : ($this->secrets)()->encrypt($verifier), ':now' => $now, ':now2' => $now, ':tid' => $tenantId, ':id' => $id]
+            [':hash' => self::hash($state, $profileId), ':verifier' => $verifier === null ? null : ($this->secrets)()->encrypt($verifier), ':now' => $now, ':now2' => $now, ':tid' => $tenantId, ':id' => $id]
         );
     }
 
     /**
      * The sign-in a `state` belongs to, still fresh, and its verifier. The
-     * `state` is single use: it is cleared here.
+     * `state` is single use: it is cleared here. Only the person who started
+     * the sign-in finishes it; for anyone else there is none.
      *
      * @return array{connection: Connection, verifier: ?string}|null
      */
-    public function finishSignIn(int $tenantId, string $state, string $now): ?array
+    public function finishSignIn(int $tenantId, int $profileId, string $state, string $now): ?array
     {
         // The state's hash is unique across workspaces; the tenant predicate keeps a state from another workspace from matching.
         $stmt = $this->db->prepare('SELECT * FROM connections WHERE tenant_id = :tid AND oauth_state_hash = :hash');
-        $stmt->execute([':tid' => $tenantId, ':hash' => self::hash($state)]);
+        $stmt->execute([':tid' => $tenantId, ':hash' => self::hash($state, $profileId)]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($row)) {
             return null;
@@ -138,13 +139,35 @@ final class ConnectionStore
      */
     public function saveSecret(int $tenantId, int $id, array $secret, ?string $expiresAt, array $scopes, string $now): void
     {
+        $this->writeSecret($tenantId, $id, $secret, $expiresAt, $scopes, $now, '');
+    }
+
+    /**
+     * @param array<string, mixed> $secret
+     * @param list<string> $scopes
+     */
+    private function writeSecret(int $tenantId, int $id, array $secret, ?string $expiresAt, array $scopes, string $now, string $onlyWhere): void
+    {
         $this->run(
-            'UPDATE connections SET secret_encrypted = :secret, token_expires_at = :expires, scopes = :scopes, updated_at = :now WHERE tenant_id = :tid AND id = :id',
+            'UPDATE connections SET secret_encrypted = :secret, token_expires_at = :expires, scopes = :scopes, updated_at = :now WHERE tenant_id = :tid AND id = :id' . $onlyWhere,
             [
                 ':secret' => ($this->secrets)()->encrypt(json_encode($secret, JSON_THROW_ON_ERROR)),
                 ':expires' => $expiresAt, ':scopes' => implode(' ', $scopes), ':now' => $now, ':tid' => $tenantId, ':id' => $id,
             ]
         );
+    }
+
+    /**
+     * Keep the tokens a sync renewed, also when the connection was paused
+     * meanwhile: the old ones may no longer work. Not after a disconnect,
+     * which forgot them.
+     *
+     * @param array<string, mixed> $secret
+     * @param list<string> $scopes
+     */
+    public function saveRenewed(int $tenantId, int $id, array $secret, ?string $expiresAt, array $scopes, string $now): void
+    {
+        $this->writeSecret($tenantId, $id, $secret, $expiresAt, $scopes, $now, " AND status <> 'disconnected'");
     }
 
     /** @return array<string, mixed> the decrypted secret; empty when there is none */
@@ -183,13 +206,27 @@ final class ConnectionStore
         return $id === false ? null : (int) $id;
     }
 
+    /**
+     * What a sync found out. Somebody may have paused or disconnected the
+     * connection while it ran: then it stays so.
+     */
+    public function syncFound(int $tenantId, int $id, string $status, ?string $error, string $now): void
+    {
+        $this->writeStatus($tenantId, $id, $status, $error, $now, " AND status IN ('active', 'failing', 'preview')");
+    }
+
     public function setStatus(int $tenantId, int $id, string $status, ?string $error, string $now): void
+    {
+        $this->writeStatus($tenantId, $id, $status, $error, $now, '');
+    }
+
+    private function writeStatus(int $tenantId, int $id, string $status, ?string $error, string $now, string $onlyWhere): void
     {
         $attention = in_array($status, [self::NEEDS_SIGN_IN, self::FAILING], true);
         $this->run(
             'UPDATE connections SET status = :status, last_error = :error, updated_at = :now,
                     attention_since = ' . ($attention ? 'COALESCE(attention_since, :since)' : 'NULL') . '
-              WHERE tenant_id = :tid AND id = :id',
+              WHERE tenant_id = :tid AND id = :id' . $onlyWhere,
             [':status' => $status, ':error' => $error === null ? null : mb_substr($error, 0, 500), ':now' => $now, ':tid' => $tenantId, ':id' => $id]
                 + ($attention ? [':since' => $now] : [])
         );
@@ -231,12 +268,13 @@ final class ConnectionStore
             [':now' => $now, ':now2' => $now, ':tid' => $tenantId, ':id' => $id]
         );
         $this->run('UPDATE connection_sync_jobs SET next_run_at = NULL WHERE tenant_id = :tid AND connection_id = :id', [':tid' => $tenantId, ':id' => $id]);
+        SendingRecords::forgetFound($this->db, $tenantId, $id);
     }
 
     /** With its links, jobs and log. */
     public function delete(int $tenantId, int $id): void
     {
-        foreach (['external_links', 'connection_sync_jobs', 'connection_sync_log'] as $table) {
+        foreach (['external_links', 'connection_sync_jobs', 'connection_sync_log', 'connection_sync_sending'] as $table) {
             $this->run("DELETE FROM {$table} WHERE tenant_id = :tid AND connection_id = :id", [':tid' => $tenantId, ':id' => $id]);
         }
         $this->run('DELETE FROM connections WHERE tenant_id = :tid AND id = :id', [':tid' => $tenantId, ':id' => $id]);
@@ -435,9 +473,9 @@ final class ConnectionStore
         return gmdate('Y-m-d H:i:s', (int) strtotime($at . ' UTC') + $seconds);
     }
 
-    public static function hash(string $state): string
+    public static function hash(string $state, int $profileId): string
     {
-        return hash('sha256', $state);
+        return hash('sha256', $profileId . ':' . $state);
     }
 
     /** @param array<string, mixed> $params */

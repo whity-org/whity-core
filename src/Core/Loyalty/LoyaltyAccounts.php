@@ -53,6 +53,7 @@ final class LoyaltyAccounts
      * @param (\Closure(): DateTimeImmutable)|null $clock in UTC
      * @param (\Closure(int, int): void)|null $changed told the workspace and the account after what it has changed
      * @param HookManager|null $hooks tells plugins what was written (WHIT-1577)
+     * @param (\Closure(int): bool)|null $asksName whether a workspace's staff ask the customer's name before a reward (WHIT-1988); without it, they do
      */
     public function __construct(
         private readonly InventoryDb $db,
@@ -61,6 +62,7 @@ final class LoyaltyAccounts
         private readonly ?\Closure $clock = null,
         private readonly ?\Closure $changed = null,
         private readonly ?HookManager $hooks = null,
+        private readonly ?\Closure $asksName = null,
     ) {
     }
 
@@ -114,7 +116,7 @@ final class LoyaltyAccounts
      * What one customer has in every programme, each with its rewards: what the
      * person at the counter sees.
      *
-     * @return array{contact: array{id: int, name: string, mobile: string}, programs: list<array<string, mixed>>}
+     * @return array{contact: array{id: int, name: string, mobile: string}, redeem_check: string, programs: list<array<string, mixed>>}
      */
     public function forContact(int $tenantId, int $contactId): array
     {
@@ -122,6 +124,7 @@ final class LoyaltyAccounts
 
         return [
             'contact' => ['id' => $contactId, 'name' => (string) $contact['name'], 'mobile' => (string) $contact['mobile']],
+            'redeem_check' => $this->asksName($tenantId) ? RedeemCheck::NAME : RedeemCheck::OFF,
             'programs' => $this->cards($tenantId, [$contactId], ['live', 'paused', 'ended']),
         ];
     }
@@ -212,6 +215,12 @@ final class LoyaltyAccounts
         );
     }
 
+    /** Whether a reward here needs the customer's name checked first (WHIT-1988). */
+    public function asksName(int $tenantId): bool
+    {
+        return $this->asksName === null || ($this->asksName)($tenantId);
+    }
+
     /**
      * The entry an `external_ref` wrote, with the one that undid it (WHIT-1576).
      *
@@ -288,10 +297,15 @@ final class LoyaltyAccounts
     /**
      * Hand over a reward at the counter. No order is needed (MK.29).
      *
-     * @param array<array-key, mixed> $data `reward_id`, `contact_id`, `note`, `external_ref`
+     * A code shows whose card it is, not who holds it. So whoever hands the
+     * reward over asks the customer their name first and says so with
+     * `checked: name`, unless the workspace turned that off (WHIT-1988). Only a
+     * person can say so (`$byPerson`): `person_only` for a key, an app or a job.
+     *
+     * @param array<array-key, mixed> $data `reward_id`, `contact_id`, `checked`, `note`, `external_ref`
      * @return Written
      */
-    public function redeem(int $tenantId, array $data, ?int $actor): array
+    public function redeem(int $tenantId, array $data, ?int $actor, bool $byPerson = false): array
     {
         $reward = $this->programs->reward($tenantId, self::id($data, 'reward_id', 'Choose a reward'));
         $program = $this->programs->get($tenantId, $reward['program_id']);
@@ -299,12 +313,32 @@ final class LoyaltyAccounts
             throw LoyaltyRejectedException::conflict('not_given', 'This reward isn\'t given any more.');
         }
 
-        return $this->write($tenantId, $program, self::id($data, 'contact_id', 'Choose a customer'), 'redeem', $data, $actor, static function (LoyaltyBalance $has) use ($reward): array {
+        $checked = $data['checked'] ?? null;
+        if ($checked !== null && $checked !== RedeemCheck::NAME) {
+            throw LoyaltyRejectedException::field('checked', 'checked is "name", once you asked the customer their name');
+        }
+        $contactId = self::id($data, 'contact_id', 'Choose a customer');
+        $byPerson = $byPerson && $actor !== null;
+
+        return $this->write($tenantId, $program, $contactId, 'redeem', $data, $actor, function (LoyaltyBalance $has) use ($tenantId, $reward, $checked, $contactId, $byPerson): array {
             if ($has->balance < $reward['cost']) {
                 throw new LoyaltyRejectedException(
                     'They need ' . number_format($reward['cost'] - $has->balance) . ' more for this reward.',
                     409,
                     ['code' => 'not_enough', 'balance' => $has->balance, 'cost' => $reward['cost']]
+                );
+            }
+            // After the retry and the balance: nobody is asked their name for a reward they can't have.
+            $asks = $this->asksName($tenantId);
+            if (!$byPerson && ($asks || $checked !== null)) {
+                throw new LoyaltyRejectedException('Only a person signed in to Whity can ask the customer their name and hand over this reward.', 403, ['code' => 'person_only']);
+            }
+            if ($checked === null && $asks) {
+                $contact = $this->contact($tenantId, $contactId);
+                throw new LoyaltyRejectedException(
+                    'Ask the customer their name first, then hand over the reward.',
+                    409,
+                    ['code' => 'needs_check', 'name' => (string) $contact['name'], 'mobile_end' => RedeemCheck::mobileEnd((string) $contact['mobile'])]
                 );
             }
 
@@ -475,6 +509,49 @@ final class LoyaltyAccounts
         $by = $entry['reversed_by'] ?? throw LoyaltyRejectedException::conflict('undone', 'This was already undone.');
 
         return ['account' => $this->get($tenantId, $entry['account_id']), 'entry' => $this->entry($tenantId, $entry['account_id'], $by), 'repeated' => true];
+    }
+
+    // ── the code ─────────────────────────────────────────────────────────
+
+    /**
+     * New codes for all of one customer's cards (WHIT-1988). The old ones stop
+     * at once; what they have and what happened stay. Saved wallet cards are
+     * told, as after any change.
+     *
+     * @param list<int> $contactIds the customer's own
+     * @return list<int> the accounts that got one
+     */
+    public function newCodes(int $tenantId, array $contactIds): array
+    {
+        $ids = $this->db->transaction(function () use ($tenantId, $contactIds): array {
+            $done = [];
+            foreach ($contactIds as $contactId) {
+                foreach ($this->idsForContact($tenantId, $contactId) as $id) {
+                    $this->row($tenantId, $id, true);
+                    $this->db->run(
+                        'UPDATE loy_accounts SET code = :code WHERE tenant_id = :tenant_id AND id = :id',
+                        [':code' => $this->freeCode($tenantId), ':tenant_id' => $tenantId, ':id' => $id]
+                    );
+                    $done[] = $id;
+                }
+            }
+
+            return $done;
+        });
+        foreach ($ids as $id) {
+            $this->changed($tenantId, $id);
+        }
+
+        return $ids;
+    }
+
+    private function freeCode(int $tenantId): string
+    {
+        do {
+            $code = self::newCode();
+        } while ($this->idForCode($tenantId, $code) !== null);
+
+        return $code;
     }
 
     // ── expiry ───────────────────────────────────────────────────────────

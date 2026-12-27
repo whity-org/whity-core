@@ -25,6 +25,7 @@ import { GUIDED_OPTION_ICONS } from '@whity/features/forms';
 import {
   FormField, type Answer, type FileUploader, type KnownFiles, type ReferenceOption
 } from '@/components/forms/form-fields';
+import { filesElsewhere } from '@/components/forms/use-file-again';
 import { cellId, focusQuestion, isUnanswered, useAnswerChecks } from '@/components/forms/form-checks';
 import { QuickAnswers, SuggestedNote } from '@/components/forms/suggested-answer';
 import { countSuggestions, type SuggestedMarks, type Suggestions } from '@/components/forms/suggestions';
@@ -457,6 +458,7 @@ export function GuidedFill({
               references={references}
               upload={upload}
               knownFiles={knownFiles}
+              filesElsewhere={filesElsewhere(fields, answers, knownFiles, key)}
               labelShown={false}
               onChange={(given) => answer(key, given)}
             />

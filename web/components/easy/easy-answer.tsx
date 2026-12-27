@@ -5,18 +5,24 @@
  * Approvals' own addresses: the list, then one request as one question.
  *
  * An agent's suggestion can be undone, so Yes happens at once and the next page
- * offers Undo. An answer on a document's route can't be taken back: the page
- * says so before the person answers, and No has a page of its own whose filled
- * button is the way back. A request that needs more than yes or no (a signature,
- * a value to fill in) opens on its ordinary page.
+ * offers Undo; one this page can't show in full has no Yes here and is opened.
+ * An answer on a document's route can't be taken back: the page says so before
+ * the person answers, and No has a page of its own whose filled button is the
+ * way back. A request that needs more than yes or no (a signature, a value to
+ * fill in) opens on its ordinary page.
  */
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
-import { useTranslation } from '@whity/features/i18n';
+import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { previewAgain, usePreviewFailedWords } from '@/components/agents/preview-failed';
-import { proposalChanges, type AgentAction, type AgentProposal } from '@/components/agents/proposals';
+import { changesInRow } from '@/components/agents/decide-in-row';
+import { useDateWords } from '@/components/agents/date-words';
+import { OtherLanguages } from '@/components/agents/other-languages';
+import { proposalChanges } from '@/components/agents/proposal-changes';
+import { SentInFull } from '@/components/agents/sent-in-full';
+import type { AgentAction, AgentProposal } from '@/components/agents/proposals';
 import { RouteNewsFor, useChangedSince } from '@/components/documents/route-where';
 import { readDecided, routingHref, type DocumentRoute, type RouteVerdictName } from '@/components/documents/routing-wire';
 import {
@@ -174,11 +180,17 @@ function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; prop
   const t = useTranslation('common');
   const step = useStep();
   const words = usePreviewFailedWords();
+  const language = useFormattingLocale();
+  const dates = useDateWords();
   const [busy, setBusy] = useState<'approve' | 'decline' | 'preview' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const who = row.who ?? t('easy.agent', 'An agent');
-  // Only a change the server previewed has words a person can read; the raw arguments don't.
-  const changes = Array.isArray(proposal.diff) ? proposalChanges(proposal).slice(0, 6) : [];
+  // The record it acts on is named above by its subject, not by its number.
+  const { id, ...args } = (proposal.arguments ?? {}) as Record<string, unknown>;
+  // Every one of them, whether it is answered here or on its own page (WHIT-2008).
+  const changes = proposal.previewFailed ? [] : proposalChanges({ ...proposal, arguments: id !== undefined && !row.line ? { id, ...args } : args }, language, dates);
+  // Yes is here only for what may be approved from a row of the Inbox: small, undoable and shown in full (WHIT-2039).
+  const opens = !proposal.previewFailed && changesInRow(proposal) === null;
 
   const again = async () => {
     setBusy('preview');
@@ -241,16 +253,26 @@ function Suggestion({ row, proposal, onDone, onShown }: { row: EasyWaiting; prop
         <EasyFacts
           facts={[
             { label: t('easy.answer.about', 'About'), value: row.line ? <bdi>{row.line}</bdi> : null },
-            ...changes.map((change) => ({ label: change.label, value: <bdi>{change.after}</bdi> })),
+            ...changes.map((change) => ({ label: change.label, value: (
+                <>
+                  <bdi>{change.after}</bdi>
+                  <OtherLanguages others={change.others} />
+                </>
+              ),
+            })),
           ]}
         />
-        <EasyLink href={`/admin/approvals?${WHOLE_PAGE}`} label={t('easy.answer.wholeRequest', 'See the whole request')} />
+        {!proposal.previewFailed && <SentInFull call={proposal} />}
+        {!opens && <EasyLink href={`/admin/approvals?${WHOLE_PAGE}`} label={t('easy.answer.wholeRequest', 'See the whole request')} />}
       </EasyCard>
       {proposal.previewFailed && problem === null && <EasyNote>{words.failed}</EasyNote>}
+      {opens && <EasyNote>{t('easy.answer.readWhole', 'Read the whole request before you say yes.')}</EasyNote>}
       {problem && <EasyProblem>{problem}</EasyProblem>}
       <EasyButtons>
         {proposal.previewFailed ? (
           <EasyButton main label={words.tryAgain} onClick={() => void again()} loading={busy === 'preview'} />
+        ) : opens ? (
+          <EasyButton main label={t('easy.answer.openRequest', 'Open the request')} href={`/admin/approvals?${WHOLE_PAGE}`} />
         ) : (
           <EasyButton main label={t('easy.answer.yesDo', 'Yes, do it')} onClick={() => void decide('approve')} loading={busy === 'approve'} />
         )}

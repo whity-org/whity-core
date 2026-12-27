@@ -35,6 +35,8 @@ use Whity\Core\Form\FormUploadPolicy;
 use Whity\Core\Form\FormUploadRepository;
 use Whity\Core\Form\FormUploadStore;
 use Whity\Core\Form\FormUploadSweeper;
+use Whity\Core\Form\UnsentUploadsCountJob;
+use Whity\Commands\FormUploadsSweepCommand;
 use Whity\Core\Form\PrefillResolver;
 use Whity\Core\Form\PublicFormLink;
 use Whity\Core\Form\SubmissionIssuer;
@@ -45,6 +47,7 @@ use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Storage\UnusedFiles;
 use Whity\Core\Store\DatabaseSharedStore;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Http\Response;
@@ -183,6 +186,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
             new FormRenderer($this->fields, new PrefillResolver($this->pdo)),
             $submissionRepository,
             new PublicFormLink('https://records.example.test'),
+            $this->storage,
         );
     }
 
@@ -388,6 +392,52 @@ final class FormUploadsApiRealEngineTest extends TestCase
         $response = $this->submit($formId, ['title' => 'Invented', 'paper' => $invented]);
 
         self::assertSame(422, $response->getStatusCode());
+        self::assertSame(0, $this->claimedUploads());
+    }
+
+    /** A form that asks for the same paper twice takes one upload (WHIT-1914). */
+    public function testOneFileMayAnswerTwoQuestionsOfTheSameSubmission(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $this->addField($formId, 'copy', FieldType::FILE, self::TENANT, true);
+        $reference = $this->upload($formId, self::PAPER);
+
+        $response = $this->submit($formId, ['title' => 'On sandstone', 'paper' => $reference, 'copy' => $reference]);
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertSame(1, $this->claimedUploads());
+        /** @var array<string, mixed> $data */
+        $data = json_decode((string) $this->onlySubmission()['data'], true);
+        self::assertSame([$reference, $reference], [$data['paper'], $data['copy']]);
+        // It is spent all the same: the next submission can't have it.
+        self::assertSame(422, $this->submit($formId, ['title' => 'Again', 'paper' => $reference, 'copy' => $reference])->getStatusCode());
+        self::assertSame(1, $this->countRows('form_submissions', self::TENANT));
+    }
+
+    /** A file used again counts like any other in a question that takes only so many. */
+    public function testAReusedFileCountsTowardsHowManyAQuestionTakes(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $this->addField($formId, 'photos', FieldType::FILE, self::TENANT, true, ['maxFiles' => 2]);
+        $paper = $this->upload($formId, self::PAPER);
+        $photos = [$this->upload($formId, self::PAPER . 'a'), $this->upload($formId, self::PAPER . 'b')];
+
+        $tooMany = $this->submit($formId, ['title' => 'x', 'paper' => $paper, 'photos' => [$paper, ...$photos]]);
+        self::assertSame(422, $tooMany->getStatusCode());
+        self::assertSame(0, $this->claimedUploads());
+        self::assertSame(201, $this->submit($formId, ['title' => 'x', 'paper' => $paper, 'photos' => [$paper, $photos[0]]])->getStatusCode());
+        self::assertSame(2, $this->claimedUploads());
+    }
+
+    /** Naming a file twice proves nothing about whose it is. */
+    public function testAFileFromAnotherFormIsRefusedInBothQuestions(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $this->addField($formId, 'copy', FieldType::FILE, self::TENANT, true);
+        $elsewhere = $this->upload($this->publishedFormWithFileField(), self::PAPER);
+
+        self::assertSame(422, $this->submit($formId, ['title' => 'x', 'paper' => $elsewhere, 'copy' => $elsewhere])->getStatusCode());
+        self::assertSame(0, $this->countRows('form_submissions', self::TENANT));
         self::assertSame(0, $this->claimedUploads());
     }
 
@@ -787,6 +837,30 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertSame(1, $this->claimedUploads());
     }
 
+    public function testADeletedFormTakesTheFilesNobodySentWithIt(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $unsent = $this->upload($formId, self::PAPER);
+        $answered = $this->publishedFormWithFileField();
+        $sent = $this->upload($answered, self::PAPER);
+        $this->submit($answered, ['title' => 'Kept', 'paper' => $sent]);
+        $this->forms->transition(self::TENANT, $formId, 'published', 'archived');
+        $this->forms->transition(self::TENANT, $answered, 'published', 'archived');
+
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+        $this->enterTenant(self::TENANT);
+        self::assertSame(200, $this->manage->delete(self::json([]), ['id' => (string) $formId])->getStatusCode());
+        self::assertSame(409, $this->manage->delete(self::json([]), ['id' => (string) $answered])->getStatusCode());
+
+        self::assertTrue($this->storage->exists($unsent), 'the deletion can still be taken back');
+        self::assertSame(['used_again' => 0, 'deleted' => 1, 'kept' => 0], (new UnusedFiles($this->pdo, $this->storage))->clean(new \DateTimeImmutable('+31 days')));
+        self::assertFalse($this->storage->exists($unsent));
+        self::assertTrue($this->storage->exists($sent), 'a form that stays keeps its files');
+        $rows = $this->pdo->prepare('SELECT COUNT(*) FROM stored_files WHERE storage_key = ?');
+        $rows->execute([$unsent]);
+        self::assertSame(0, (int) $rows->fetchColumn());
+    }
+
     /** A fresh upload is not swept out from under somebody still filling the form in. */
     public function testTheSweepSparesAnUploadInsideItsTtl(): void
     {
@@ -811,7 +885,9 @@ final class FormUploadsApiRealEngineTest extends TestCase
         $submitted = $this->upload($formId, self::PAPER);
         $this->submit($formId, ['title' => 'Kept', 'paper' => $submitted]);
         $abandoned = $this->upload($formId, self::PAPER . 'second');
+        $this->deleteSwitch()->set(true);
         $job = new \Whity\Core\Form\FormUploadsSweepJob(
+            $this->deleteSwitch(),
             fn (): FormUploadSweeper => FormUploadSweeper::forInstallation($this->pdo, ['ENCRYPTION_KEY' => bin2hex(random_bytes(32))], $this->storageRoot)
         );
 
@@ -826,6 +902,87 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertTrue($this->storage->exists($submitted), 'the submitted file must survive');
         self::assertSame(self::PAPER, $this->storage->get($submitted));
         self::assertSame(1, $this->claimedUploads());
+    }
+
+    private function deleteSwitch(): \Whity\Core\Form\UnsentUploadsSwitch
+    {
+        return new \Whity\Core\Form\UnsentUploadsSwitch(new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo));
+    }
+
+    /** WHIT-1913: an update must delete nothing. The scheduler's own job, as it is registered, on a server where nobody chose. */
+    public function testNothingIsDeletedByItselfUntilSomebodyTurnsItOn(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $old = $this->upload($formId, self::PAPER);
+        $this->backdateUploads(400 * 86400);
+        self::assertFalse($this->deleteSwitch()->on());
+
+        $built = 0;
+        $job = new \Whity\Core\Form\FormUploadsSweepJob($this->deleteSwitch(), function () use (&$built): FormUploadSweeper {
+            $built++;
+            return new FormUploadSweeper($this->uploadRows, $this->storage);
+        });
+        self::assertSame(['swept' => 0, 'unreachable' => 0], $job->handle(['on' => true, 'delete' => 'on', 'ttl' => 0]));
+        foreach (['true', '1', 'ON', ''] as $value) {
+            (new \Whity\Core\Settings\GlobalSettingsRepository($this->pdo))->set(\Whity\Core\Form\UnsentUploadsSwitch::KEY, $value);
+            self::assertSame(['swept' => 0, 'unreachable' => 0], $job->handle([]), "'{$value}' is not on");
+        }
+        self::assertSame(0, $built);
+        self::assertTrue($this->storage->exists($old));
+
+        $this->deleteSwitch()->set(true);
+        self::assertSame(['swept' => 1, 'unreachable' => 0], $job->handle([]));
+        self::assertFalse($this->storage->exists($old));
+    }
+
+    /** WHIT-1913: only whoever has read today's number turns it on, and turning it on deletes nothing yet. */
+    public function testTurningItOnNeedsTheNumberOfFilesItWouldDelete(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $files = [$this->upload($formId, self::PAPER), $this->upload($formId, self::PAPER . 'second')];
+        $this->backdateUploads(2 * 86400);
+        $command = new FormUploadsSweepCommand(new FormUploadSweeper($this->uploadRows, $this->storage), $this->deleteSwitch());
+        $say = static function (array $arguments) use ($command): array {
+            ob_start();
+            $code = $command->execute($arguments);
+
+            return [$code, (string) ob_get_clean()];
+        };
+
+        self::assertStringContainsString('To turn it on: form-uploads:sweep --hourly=on --files=2', $say(['--dry-run'])[1]);
+        foreach ([
+            ['--hourly=on'], ['--hourly=on', '--files='], ['--hourly=on', '--files=1'], ['--hourly=on', '--files=3'],
+            ['--files=2'], ['--hourly=yes', '--files=2'], ['--hourly=on', '--files=2', '--ttl=60'],
+            ['--hourly=on', '--files=2', '--dry-run'], ['--hourly=off', '--limit=5'],
+        ] as $arguments) {
+            self::assertSame(1, $say($arguments)[0], implode(' ', $arguments));
+            self::assertFalse($this->deleteSwitch()->on(), implode(' ', $arguments));
+        }
+
+        self::assertSame(0, $say(['--hourly=on', '--files=2'])[0]);
+        self::assertTrue($this->deleteSwitch()->on());
+        self::assertStringContainsString('ON', $say(['--dry-run'])[1]);
+        self::assertSame(0, $say(['--hourly=off'])[0]);
+        self::assertFalse($this->deleteSwitch()->on());
+        foreach ($files as $file) {
+            self::assertTrue($this->storage->exists($file), 'none of this deletes a file');
+        }
+    }
+
+    /** WHIT-1913: a draft saved while a pass runs still keeps its file. */
+    public function testADraftSavedDuringAPassKeepsItsFile(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $files = [$this->upload($formId, self::PAPER), $this->upload($formId, self::PAPER . 'second')];
+        $this->backdateUploads(2 * 86400);
+
+        $result = $this->uploadRows->sweepUnclaimed(function (string $key) use ($formId, $files): void {
+            // The other one, whichever goes first.
+            $this->keepDraft($formId, ['paper' => $key === $files[0] ? $files[1] : $files[0]]);
+        }, 86400);
+
+        self::assertSame(['swept' => 1, 'unreachable' => 0], $result);
+        self::assertSame(1, $this->countRows('form_uploads', self::TENANT));
     }
 
     /** WHIT-1913: a worker without the web service's storage must not forget the rows and leave the files. */
@@ -969,6 +1126,36 @@ final class FormUploadsApiRealEngineTest extends TestCase
         self::assertSame(1, $result['swept']);
         self::assertTrue($this->storage->exists($held), 'the file the draft names must survive');
         self::assertFalse($this->storage->exists($orphan), 'a file the draft no longer names goes');
+    }
+
+    /** WHIT-1913: the number is what a sweep then removes, and counting removes nothing. */
+    public function testCountingSaysWhatASweepWouldRemoveAndDeletesNothing(): void
+    {
+        $formId = $this->publishedFormWithFileField();
+        $held = $this->upload($formId, self::PAPER);
+        $orphan = $this->upload($formId, self::PAPER . 'replaced');
+        $this->keepDraft($formId, ['paper' => $held]);
+        $sweeper = new FormUploadSweeper($this->uploadRows, $this->storage);
+        self::assertSame(['files' => 0, 'bytes' => 0, 'held' => 0, 'complete' => true], $sweeper->count(3600), 'attached just now');
+
+        $this->backdateUploads(2 * 86400);
+        $expected = ['files' => 1, 'bytes' => strlen(self::PAPER . 'replaced'), 'held' => 1, 'complete' => true];
+        self::assertSame($expected, (new UnsentUploadsCountJob($this->uploadRows))->handle([]));
+
+        $command = new FormUploadsSweepCommand($sweeper, $this->deleteSwitch());
+        ob_start();
+        $code = $command->execute(['--dry-run']);
+        $said = (string) ob_get_clean();
+        self::assertSame(0, $code);
+        self::assertStringContainsString('1 unclaimed form uploads', $said);
+        self::assertStringContainsString('Nothing was deleted', $said);
+        self::assertSame(1, $command->execute(['--dryrun']), 'a mistyped option deletes nothing');
+        self::assertTrue($this->storage->exists($held));
+        self::assertTrue($this->storage->exists($orphan));
+
+        self::assertSame($expected['files'], $sweeper->sweep()['swept']);
+        self::assertFalse($this->storage->exists($orphan));
+        self::assertSame(['files' => 0, 'bytes' => 0, 'held' => 1, 'complete' => true], $sweeper->count());
     }
 
     public function testTheSweepRemovesADraftsFilesOnceTheDraftIsDeleted(): void
@@ -1193,12 +1380,14 @@ final class FormUploadsApiRealEngineTest extends TestCase
         return $id;
     }
 
+    /** @param array<string, mixed> $validation */
     private function addField(
         int $formId,
         string $key,
         string $type,
         int $tenantId,
         bool $required,
+        array $validation = [],
     ): void {
         $this->fields->create(
             $tenantId,
@@ -1209,7 +1398,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
             null,
             $required,
             [],
-            [],
+            $validation,
             null,
             null,
             null,

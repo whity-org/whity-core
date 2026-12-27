@@ -14,6 +14,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
+use Whity\Sdk\I18n\FieldLabel;
 use Whity\Sdk\I18n\LocalizedText;
 
 $glossaryDir = dirname(__DIR__, 2) . '/plugins/Glossary';
@@ -96,6 +97,29 @@ final class GlossaryPluginRealEngineTest extends TestCase
         self::assertSame(['en' => 'New'], $this->rows($this->handler->list())[0]['term']);
     }
 
+    /** WHIT-1986: the version comes with the list, and an older one is refused. */
+    public function testALaterSaveOfAnOlderVersionIsRefused(): void
+    {
+        TenantContext::setTenantId(self::TENANT_A);
+        $id     = $this->createTerm('A', ['en' => 'First']);
+        $opened = (string) $this->rows($this->handler->list())[0]['_version'];
+        $save   = fn (string $term, ?string $version): Response => $this->handler->update(new Request(
+            'PATCH',
+            '/api/glossary/terms/' . $id,
+            $version === null ? [] : ['If-Match' => '"' . $version . '"'],
+            (string) json_encode(['code' => 'A', 'term' => ['en' => $term]]),
+        ), $id);
+
+        self::assertSame(200, $save('Second', $opened)->getStatusCode());
+        $refused = $save('Third', $opened);
+        self::assertSame(409, $refused->getStatusCode());
+        $current = json_decode($refused->getBody(), true)['current'];
+        self::assertSame(['en' => 'Second'], $current['term']);
+
+        self::assertSame(200, $save('Third', $current['_version'])->getStatusCode());
+        self::assertSame(200, $save('Fourth', null)->getStatusCode(), 'an app that sends no version saves as before');
+    }
+
     /**
      * @return iterable<string, array{array<string, mixed>}>
      */
@@ -167,6 +191,18 @@ final class GlossaryPluginRealEngineTest extends TestCase
                     LocalizedText::isSchema($components[$component]['properties'][$field] ?? []),
                     "{$component}.{$field} must carry the marker"
                 );
+            }
+        }
+    }
+
+    /** WHIT-1985: the list and the form call a field by the same name, in both languages. */
+    public function testTheFieldsHaveNamesInBothLanguages(): void
+    {
+        $components = (new GlossaryPlugin())->getRoutes()[1]['schema']['components'] ?? [];
+
+        foreach (['code' => 'الرمز', 'term' => 'المصطلح', 'definition' => 'التعريف'] as $field => $arabic) {
+            foreach (['GlossaryTerm', 'GlossaryTermRequest'] as $component) {
+                self::assertSame($arabic, FieldLabel::resolve($components[$component]['properties'][$field] ?? [], 'ar'));
             }
         }
     }

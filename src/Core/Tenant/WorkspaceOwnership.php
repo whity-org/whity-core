@@ -241,6 +241,7 @@ final class WorkspaceOwnership
             if ($offer['kind'] === self::KIND_TRANSFER) {
                 $this->owners->remove($tenantId, $fromId);
                 if ($offer['leave_after']) {
+                    (new MemberDeparture($this->db))->letGo($tenantId, $fromId);
                     $memberships = new MembershipRepository($this->db, $this->hooks);
                     $ids = $this->db->prepare('SELECT id FROM memberships WHERE tenant_id = :t AND profile_id = :p');
                     $ids->execute([':t' => $tenantId, ':p' => $fromId]);

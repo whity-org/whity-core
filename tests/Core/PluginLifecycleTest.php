@@ -52,17 +52,16 @@ class PluginLifecycleTest extends TestCase
         $this->assertNotSame('', $error['trace']);
     }
 
-    public function testTransitionsToFailedAfterThreeConsecutiveErrors(): void
+    public function testFailsAfterThreeConsecutiveErrorsWhileLoading(): void
     {
         $lifecycle = new PluginLifecycle('Acme\\Plugin');
         $lifecycle->markLoaded();
-        $lifecycle->markActive();
 
         $this->assertSame(3, PluginLifecycle::MAX_CONSECUTIVE_ERRORS);
 
         $lifecycle->recordError(new \RuntimeException('1'));
         $lifecycle->recordError(new \RuntimeException('2'));
-        $this->assertSame(PluginState::Active, $lifecycle->getState());
+        $this->assertSame(PluginState::Loaded, $lifecycle->getState());
 
         $lifecycle->recordError(new \RuntimeException('3'));
         $this->assertSame(PluginState::Failed, $lifecycle->getState());
@@ -83,18 +82,12 @@ class PluginLifecycleTest extends TestCase
         $lifecycle->recordSuccess();
         $this->assertSame(0, $lifecycle->getConsecutiveErrors());
         $this->assertSame(PluginState::Active, $lifecycle->getState());
-
-        // Counter genuinely reset: it now takes 3 more errors to fail.
-        $lifecycle->recordError(new \RuntimeException('a'));
-        $lifecycle->recordError(new \RuntimeException('b'));
-        $this->assertSame(PluginState::Active, $lifecycle->getState());
     }
 
     public function testReEnableRestoresActiveStateAndClearsErrors(): void
     {
         $lifecycle = new PluginLifecycle('Acme\\Plugin');
         $lifecycle->markLoaded();
-        $lifecycle->markActive();
         $lifecycle->recordError(new \RuntimeException('1'));
         $lifecycle->recordError(new \RuntimeException('2'));
         $lifecycle->recordError(new \RuntimeException('3'));
@@ -111,7 +104,6 @@ class PluginLifecycleTest extends TestCase
     {
         $lifecycle = new PluginLifecycle('Acme\\Plugin');
         $lifecycle->markLoaded();
-        $lifecycle->markActive();
         $lifecycle->recordError(new \RuntimeException('1'));
         $lifecycle->recordError(new \RuntimeException('2'));
         $lifecycle->recordError(new \RuntimeException('3'));

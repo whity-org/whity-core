@@ -65,6 +65,18 @@ export function setClientIpHeaders(headers: Headers, ip: string | null): void {
   if (signature !== null) headers.set(CLIENT_IP_SIGNATURE_HEADER, signature);
 }
 
+/**
+ * The visitor's trusted address (and its signature) for a request this app
+ * makes to the backend while it answers that visitor. Without it the backend
+ * counts every visitor's page under this app's one address, and they all share
+ * one allowance. Empty when the address isn't known.
+ */
+export function visitorAddressHeaders(from: { get(name: string): string | null }): Record<string, string> {
+  const headers = new Headers();
+  setClientIpHeaders(headers, trustedClientIpFrom(from));
+  return Object.fromEntries(headers.entries());
+}
+
 /** IPv6 textual maximum; also the backend audit column width. */
 const MAX_IP_LENGTH = 45;
 
@@ -118,11 +130,19 @@ export function stripClientIpHeaders(headers: Headers): void {
 }
 
 export function trustedClientIp(request: Request, hops: number = trustedProxyHops()): string | null {
+  return trustedClientIpFrom(request.headers, hops);
+}
+
+/** {@link trustedClientIp} for a header set alone, as `headers()` from `next/headers` gives. */
+export function trustedClientIpFrom(
+  headers: { get(name: string): string | null },
+  hops: number = trustedProxyHops(),
+): string | null {
   if (hops < 1) {
     return null;
   }
 
-  const forwardedFor = request.headers.get('x-forwarded-for');
+  const forwardedFor = headers.get('x-forwarded-for');
   if (!forwardedFor) {
     return null;
   }

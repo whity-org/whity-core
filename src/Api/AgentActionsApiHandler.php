@@ -7,6 +7,7 @@ namespace Whity\Api;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Audit\SecretFields;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -94,6 +95,9 @@ final class AgentActionsApiHandler
         if ($action['status'] !== AgentActionRepository::DONE) {
             return Response::error('This was already undone', 409);
         }
+        if ($action['emptied']) {
+            return Response::error('This can no longer be undone: the hidden values it needs were removed when its undo time ended', 409);
+        }
         if ($action['undoable_until'] === null || $action['inverse'] === null) {
             return Response::error('This can\'t be undone', 409);
         }
@@ -161,7 +165,7 @@ final class AgentActionsApiHandler
             // Named as proposals name it: see AgentProposalRepository::agentNames().
             'agent'             => $agentNames[(string) $action['agent_principal_id']] ?? ['name' => null, 'nameAr' => null],
             'permissions'       => $action['permissions'],
-            'arguments'         => $action['arguments'] === [] ? new \stdClass() : $action['arguments'],
+            'arguments'         => SecretFields::cover($action['arguments'], $action['secret_fields'] ?? []) ?: new \stdClass(),
             'proposalId'        => $action['proposal_id'],
             // Null when it can't be undone.
             'undoWindowSeconds' => $action['undo_window_seconds'],

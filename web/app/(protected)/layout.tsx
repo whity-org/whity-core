@@ -11,6 +11,7 @@ import { WebExtensionOverlays } from '@/lib/plugin-web-extensions';
 import { MaintenanceNotice } from '@/components/shell/maintenance-notice';
 import { PlanLimitBanner } from '@/components/billing/plan-limit-banner';
 import { WorkspaceTrialBanner } from '@/components/billing/workspace-trial-banner';
+import { NameQuestion } from '@/components/auth/name-question';
 import { TwoStepReminderBanner } from '@/components/auth/two-step-reminder-banner';
 import { WorkspacePauseBanner, WorkspacePauseGate, WorkspacePauseProvider } from '@/components/billing/workspace-pause';
 import { EASY_PAGE_ID, EasyPhoneBar, EasyTopBar } from '@/components/easy/easy-frame';
@@ -132,14 +133,17 @@ function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
         <WorkspacePauseBanner />
         {/* WC-525: a two-step rule's grace period, with the date and the way to set it up. */}
         <TwoStepReminderBanner />
+        {/* WHIT-1980: what somebody nobody has named wants to be called; on Home, once, and they can skip it. */}
+        <NameQuestion on="/dashboard" />
         </div>
         {/* Gutters 16px on phones, 24 from 640, 32 from 768 (register 4.5).
             A page marked data-full-width (the calendar, CV.1) takes the whole width. */}
         <div data-shell-content="" {...(easy ? { id: EASY_PAGE_ID, tabIndex: -1 } : {})} className="outline-none p-4 sm:p-6 md:p-8 max-w-7xl has-[[data-full-width]]:max-w-none">
           {/* WHIT-1077: the notifications ask, after sign-in on any page, until answered.
               On a phone it waits for a page with room: a screen marked data-fills-phone
-              (Chat) is sized to the screen, and the card would push it below the edge. */}
-          {!easy && <PushOffer className="mb-6 max-sm:[[data-shell-content]:has([data-fills-phone])_&]:hidden print:hidden" />}
+              (Chat) is sized to the screen, and the card would push it below the edge.
+              On an easy review page it waits too: that page asks one thing at a time. */}
+          {!easy && <PushOffer className="mb-6 max-sm:[[data-shell-content]:has([data-fills-phone])_&]:hidden [[data-shell-content]:has([data-easy-sizes])_&]:hidden print:hidden" />}
           {/* People who can't pay a paused workspace see why, and who can (2026-11-22). */}
           {/* Register EZ.10: a page without an easy version says so. globals.css hides it on an easy one. */}
           {easy && pathname !== MORE_PATH && (

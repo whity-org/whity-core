@@ -201,6 +201,55 @@ final class CalendarWaitlistRealEngineTest extends TestCase
         self::assertSame(1, (int) $this->scalar("SELECT COUNT(*) FROM calendar_bookings WHERE tenant_id = 1 AND status = 'confirmed' AND starts_at = '2026-11-16 07:00:00'"));
     }
 
+    public function testAFreedTimeIsOfferedOnceToAnEmailOrPhoneWithSeveralEntries(): void
+    {
+        $booked = $this->book($this->cake, 11, '2026-11-16 07:00:00', 'Rana Haddad');
+        $waitlist = $this->service->waitlist();
+        $days = ['service_id' => $this->cake, 'date_from' => '2026-11-16', 'date_to' => '2026-11-16'];
+        $waitlist->add(1, $days + ['name' => 'Lina Haddad', 'email' => 'lina@example.com', 'phone' => '+962790000000'], null, 'public');
+        $waitlist->add(1, $days + ['name' => 'Lina', 'email' => 'Lina@Example.com'], null, 'public');
+        $waitlist->add(1, $days + ['name' => 'L. Haddad', 'email' => 'other@example.com', 'phone' => '00962 79 000 0000'], 11, 'staff');
+        $waitlist->add(1, $days + ['name' => 'Ahmad Khalil', 'email' => 'ahmad@example.com'], null, 'public');
+        $this->sent = [];
+
+        $this->service->cancel(1, $booked, 'customer', '');
+        self::assertSame(['lina@example.com', 'ahmad@example.com'], array_column($this->offerMails(), 'to'));
+    }
+
+    public function testOneEmailOrPhoneHoldsAtMostThreeOpenEntriesFromThePage(): void
+    {
+        $page = ['workspace' => 'example-bakery'];
+        $join = fn (array $over = []): Response => $this->handler->joinWaitlist(self::request('POST', '/x', $over + $this->joinBody('Lina Haddad', 'lina@example.com')), $page);
+        self::assertSame(201, $join(['phone' => '+962790000000'])->getStatusCode());
+        self::assertSame(201, $join(['phone' => '+962790000000', 'service_id' => $this->tart])->getStatusCode());
+        self::assertSame(201, $join(['email' => 'LINA@example.com', 'phone' => '+962 79 000 0000', 'times' => ['evening']])->getStatusCode());
+
+        $fourth = $join();
+        self::assertSame(422, $fourth->getStatusCode(), (string) $fourth->getBody());
+        self::assertStringContainsString('too_many_waitlist_entries', (string) $fourth->getBody());
+        self::assertSame(422, $join(['email' => 'other@example.com', 'phone' => '00962790000000'])->getStatusCode(), 'the same phone');
+        self::assertSame(201, $join(['email' => 'ahmad@example.com'])->getStatusCode());
+
+        // The desk may still add them, and one taken off leaves room.
+        $waitlist = $this->service->waitlist();
+        $waitlist->add(1, ['service_id' => $this->cake, 'name' => 'Lina Haddad', 'email' => 'lina@example.com'], 11, 'staff');
+        $waitlist->remove(1, (int) $waitlist->list(1)[0]['id']);
+        self::assertSame(201, $join()->getStatusCode());
+    }
+
+    public function testAWorkspacesPageTakesADaysCeilingOfEntries(): void
+    {
+        $page = ['workspace' => 'example-bakery'];
+        $rule = \Whity\Core\RateLimit\RateLimits::publicBookingPerWorkspaceDay();
+        $store = new DatabaseSharedStore($this->pdo);
+        for ($i = 0; $i < $rule->limit; $i++) {
+            $store->increment('cal:wait-day:1', $rule->window);
+        }
+        $full = $this->handler->joinWaitlist(self::request('POST', '/x', $this->joinBody('Lina Haddad', 'lina@example.com')), $page);
+        self::assertSame(429, $full->getStatusCode(), (string) $full->getBody());
+        self::assertSame(0, $this->service->waitlist()->count(1));
+    }
+
     public function testAMoveFreesTheOldTimeAndAnOfferEndsBeforeTheMinimumNotice(): void
     {
         $booked = $this->book($this->cake, 11, '2026-11-16 07:00:00', 'Rana Haddad');

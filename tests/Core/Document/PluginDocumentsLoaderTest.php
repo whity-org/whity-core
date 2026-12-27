@@ -61,6 +61,31 @@ final class PluginDocumentsLoaderTest extends TestCase
         self::assertSame('Invoice 4812', $resolved['label'] ?? null);
     }
 
+    public function testRecordTypesOfAPluginAreOnlyThereWhereItIsOn(): void
+    {
+        $this->load('Invoicing', $this->provider('Invoicing.invoice', "[['id' => '4812', 'label' => 'Invoice 4812']]"), [
+            "new TemplateSlot('invoice', ['en' => 'Invoice', 'ar' => 'فاتورة'], 'Invoicing.invoice')",
+        ]);
+        $on = [1];
+        $this->fields->followPluginSwitch(static function (string $plugin, int $tenantId) use (&$on): bool {
+            return $plugin !== 'Invoicing' || in_array($tenantId, $on, true);
+        });
+        $may = static fn (): bool => true;
+
+        self::assertSame(['Invoicing.invoice'], array_column($this->fields->recordTypes(1), 'key'));
+        self::assertCount(1, $this->fields->records(1, 10, $may, 'Invoicing.invoice', '', 10));
+
+        self::assertSame([], $this->fields->recordTypes(2));
+        self::assertFalse($this->fields->has('Invoicing.invoice', 2));
+        self::assertSame([], $this->fields->records(2, 10, $may, 'Invoicing.invoice', '', 10));
+        self::assertNull($this->fields->resolve(2, 10, $may, 'Invoicing.invoice', '4812'));
+        self::assertArrayNotHasKey('invoice.total', $this->fields->paths(2, 'Invoicing.invoice'));
+
+        // Turned on, it is back at once.
+        $on = [1, 2];
+        self::assertNotNull($this->fields->resolve(2, 10, $may, 'Invoicing.invoice', '4812'));
+    }
+
     public function testARecordTypeOutsideThePluginsNameIsDroppedWithAReason(): void
     {
         $loader = $this->load('Invoicing', $this->provider('document'), [
@@ -93,7 +118,7 @@ final class PluginDocumentsLoaderTest extends TestCase
 
     // ── helpers ─────────────────────────────────────────────────────────────
 
-    private function provider(string $type): string
+    private function provider(string $type, string $records = '[]'): string
     {
         return <<<PHP
         new class implements \\Whity\\Sdk\\Documents\\DocumentFieldProvider {
@@ -101,7 +126,7 @@ final class PluginDocumentsLoaderTest extends TestCase
             public function recordLabel(): string { return 'Invoice'; }
             public function groups(int \$tenantId): array { return [['group' => 'Invoice', 'items' => [['path' => 'invoice.total', 'label' => 'Total']]]]; }
             public function values(int \$tenantId, int \$callerId, callable \$hasPermission, ?string \$recordId): ?array { return ['label' => 'Invoice ' . \$recordId, 'values' => ['invoice.total' => '18.000 JOD']]; }
-            public function records(int \$tenantId, int \$callerId, callable \$hasPermission, string \$query, int \$limit): array { return []; }
+            public function records(int \$tenantId, int \$callerId, callable \$hasPermission, string \$query, int \$limit): array { return {$records}; }
         }
         PHP;
     }

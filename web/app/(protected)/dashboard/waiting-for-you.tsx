@@ -2,8 +2,8 @@
 
 /**
  * Waiting for you (H.2): inbox documents and agent proposals in one list,
- * urgent first and then newest, with the decision inline. It is the start of
- * the Inbox's own list (`/api/me/waiting?order=newest`), in the same order. The
+ * urgent first and then newest, or oldest for who chose that, with the decision
+ * inline. It is the start of the Inbox's own list (`/api/me/waiting?order=chosen`). The
  * server merges the sources, and names any source it couldn't read.
  *
  * Proposals are dashed until a person decides. The home has no filled main
@@ -28,6 +28,7 @@ import { PreviewFailedLine, TryPreviewAgain } from '@/components/agents/preview-
 import { SubjectParts } from '@/components/agents/proposal-subject';
 import { useDecideProposal } from '@/components/agents/use-decide-proposal';
 import { useInboxItemText } from '@/lib/inbox-item-text';
+import { sentAt } from '@/lib/sent-at';
 import { waitingHref } from '@/lib/waiting-href';
 import type { InboxItem } from '@/components/documents/routing-wire';
 
@@ -52,6 +53,7 @@ interface WaitingRow {
 interface WaitingResponse {
   data: Array<{ key: string; kind: 'inbox' | 'proposal'; at: string; item?: InboxItem & { urgent?: boolean }; proposal?: AgentProposal }>;
   counts: { inbox: number; proposals: number; total: number };
+  order?: 'newest' | 'oldest';
   unavailable: string[];
 }
 
@@ -65,7 +67,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
   const failed = t('dashboard.waiting.error', 'What is waiting for you could not be loaded.');
 
   const waiting = useFetch<WaitingResponse>(async () => {
-    const { data: body, response } = await api.GET('/api/v1/me/waiting', { params: { query: { order: 'newest', limit: MAX_ROWS } } });
+    const { data: body, response } = await api.GET('/api/v1/me/waiting', { params: { query: { order: 'chosen', limit: MAX_ROWS } } });
     if (!response.ok) throw new Error(failed);
     return body as unknown as WaitingResponse;
   }, []);
@@ -102,7 +104,8 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
         kind: 'document',
         title: text.title,
         from: text.subtitle ?? '',
-        waited: dates.relative(row.at, ageLabels),
+        // Oldest first goes by when a form was sent, so its age counts from then.
+        waited: dates.relative((data.order === 'oldest' ? sentAt(row.item) : null) ?? row.at, ageLabels),
         href: waitingHref(row.item),
         urgent: row.item.urgent === true,
       }];
@@ -176,7 +179,9 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
           </span>
         </h2>
         <p className="text-sm text-muted-foreground">
-          {t('dashboard.waiting.hint', 'Urgent first, then newest. Agents’ suggestions are dashed until you decide.')}
+          {waiting.data?.order === 'oldest'
+            ? t('dashboard.waiting.hint.oldest', 'Urgent first, then oldest. Agents’ suggestions are dashed until you decide.')
+            : t('dashboard.waiting.hint', 'Urgent first, then newest. Agents’ suggestions are dashed until you decide.')}
         </p>
       </div>
       <ul className="grid gap-3">

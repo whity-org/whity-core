@@ -5,7 +5,7 @@
  * and a signature. Drawn from {@link FormField}, which also draws each cell of a row.
  */
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Button } from '@whity/ui/button';
 import { Input } from '@whity/ui/input';
 import { useTranslation } from '@whity/features/i18n';
@@ -56,6 +56,7 @@ export function SeveralFilesField({
   const [names, setNames] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
 
   if (upload === undefined) {
     return (
@@ -93,13 +94,20 @@ export function SeveralFilesField({
 
   return (
     <div className="space-y-1.5">
+      {/* Out of sight once there are files: the browser writes "No file chosen" in it. */}
       <input
+        ref={input}
         id={id}
         type="file"
         multiple
         accept={accept}
         disabled={busy || value.length >= max}
-        className="block w-full text-sm file:me-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-secondary/80"
+        tabIndex={value.length > 0 ? -1 : undefined}
+        className={
+          value.length > 0
+            ? 'sr-only'
+            : 'block w-full text-sm file:me-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium hover:file:bg-secondary/80'
+        }
         onChange={(event) => {
           const picked = Array.from(event.target.files ?? []);
           event.target.value = '';
@@ -111,8 +119,8 @@ export function SeveralFilesField({
       </p>
       {busy && <p className="text-xs text-muted-foreground">{t('field.uploading', 'Uploading…')}</p>}
       {value.map((reference) => (
-        <div key={reference} className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-          <span className="min-w-0 truncate">
+        <div key={reference} className="flex items-center justify-between gap-3 text-sm">
+          <span className="min-w-0 break-words">
             {names[reference] ??
               (known?.[reference]?.filename
                 ? t('field.attached', 'Attached: {name} ({size})', {
@@ -131,6 +139,11 @@ export function SeveralFilesField({
           </Button>
         </div>
       ))}
+      {value.length > 0 && value.length < max && (
+        <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => input.current?.click()}>
+          {t('files.more', 'Choose more files')}
+        </Button>
+      )}
       {error !== null && (
         <p className="text-xs text-destructive" role="alert">
           {error}

@@ -14,6 +14,7 @@ use Whity\Core\Catalogue\Listings;
 use Whity\Core\Catalogue\ListingSubject;
 use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Hours\OpeningHours;
+use Whity\Core\Http\PrivateFile;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
@@ -187,7 +188,11 @@ final class CatalogueApiHandler
     /** @param array<string, string> $params */
     public function photo(Request $request, array $params): Response
     {
-        return $this->run($request, 'photo', fn (int $tenantId): Response => self::image($this->media->bytes($tenantId, (int) $params['id'], false), 'private, max-age=86400'));
+        return $this->run($request, 'photo', function (int $tenantId) use ($request, $params): Response {
+            $file = $this->media->bytes($tenantId, (int) $params['id'], false);
+
+            return PrivateFile::ofBytes($request, $file['bytes'], ['Content-Type' => $file['content_type']]);
+        });
     }
 
     /** @param array{bytes: string, content_type: string} $file */

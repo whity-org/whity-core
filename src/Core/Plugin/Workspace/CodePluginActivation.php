@@ -108,6 +108,19 @@ final class CodePluginActivation
         $this->clock = $clock ?? static fn (): int => time();
     }
 
+    /**
+     * What {@see \Whity\Core\PluginLoader::setKillSwitch()} takes, for a command
+     * that loads the plugins and has no workspace switches. It reads the list
+     * each time, so a command that runs for days hears of a new one.
+     *
+     * @param \Closure(): ?PDO $db null while the database is away
+     * @return \Closure(string): bool
+     */
+    public static function killSwitch(\Closure $db): \Closure
+    {
+        return static fn (string $plugin): bool => ($pdo = $db()) !== null && (new self($pdo))->isKilled($plugin);
+    }
+
     /** Forget what this request read. */
     public function resetRequest(): void
     {
@@ -321,6 +334,24 @@ final class CodePluginActivation
         return $trialEndsAt !== null && strtotime($trialEndsAt) > ($this->clock)();
     }
 
+    /**
+     * Is it off here only because it is not paid for (WHIT-1960)? The operator
+     * offers it to workspaces, it is a paid plugin, and nothing covers it. A
+     * plugin the operator keeps for the system workspace, or that was
+     * withdrawn or that this installation has no licence for, is not: a
+     * workspace isn't told about those.
+     */
+    public function isOffUnpaid(string $pluginName, int $tenantId): bool
+    {
+        $state = $this->stateFor($pluginName, $tenantId);
+
+        return $state['state'] === self::STATE_OFF
+            && $state['reason'] === null
+            && $this->accessOf($pluginName) === self::CHOOSE
+            && $this->installLicenceOf($pluginName) !== 'unlicensed'
+            && !$this->mayTurnOn($pluginName, $tenantId);
+    }
+
     /** Has this workspace never had a trial of the plugin, and does it offer one? */
     public function trialAvailable(string $pluginName, int $tenantId): bool
     {
@@ -422,6 +453,33 @@ final class CodePluginActivation
         return $this->accessRows()[$pluginName]['access'] ?? self::ALL;
     }
 
+    /** How many workspaces have the plugin switched on, paid up or not. The system workspace isn't counted. */
+    public function workspacesUsing(string $pluginName): int
+    {
+        return count($this->workspacesWith($pluginName));
+    }
+
+    /** @return list<int> the workspaces themselves, for telling their admins */
+    public function workspacesWith(string $pluginName): array
+    {
+        $access = $this->accessOf($pluginName);
+        if ($access === self::OPERATOR) {
+            return [];
+        }
+        if ($access === self::ALL) {
+            $stmt = $this->db->prepare('SELECT id FROM tenants WHERE id <> :system ORDER BY id');
+            $stmt->bindValue(':system', self::SYSTEM_TENANT_ID, PDO::PARAM_INT);
+        } else {
+            // Operator only (PluginOperatorGate): which workspaces, and nothing of any of them
+            $stmt = $this->db->prepare('SELECT tenant_id FROM tenant_code_plugins WHERE plugin_name = :plugin AND enabled AND tenant_id <> :system ORDER BY tenant_id');
+            $stmt->bindValue(':plugin', $pluginName);
+            $stmt->bindValue(':system', self::SYSTEM_TENANT_ID, PDO::PARAM_INT);
+        }
+        $stmt->execute();
+
+        return array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
     /** The operator's "free for all my workspaces" switch for a paid plugin. */
     public function isFreeForAll(string $pluginName): bool
     {
@@ -439,7 +497,33 @@ final class CodePluginActivation
             throw new \InvalidArgumentException('workspace_access must be one of: ' . implode(', ', self::ACCESS));
         }
         $free = $freeForAll ?? $this->isFreeForAll($pluginName);
+        $before = $this->accessOf($pluginName);
 
+        // Together with the core permissions it ends, so a failure leaves both as they were.
+        $owned = !$this->db->inTransaction();
+        if ($owned) {
+            $this->db->beginTransaction();
+        }
+        try {
+            $this->writeAccess($pluginName, $access, $free, $profileId);
+            if ($access !== $before && $access !== self::ALL) {
+                $this->endCoreAccessWhereOff($pluginName, $access);
+            }
+            if ($owned) {
+                $this->db->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($owned && $this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            $this->access = null;
+            $this->states = [];
+            throw $e;
+        }
+    }
+
+    private function writeAccess(string $pluginName, string $access, bool $free, ?int $profileId): void
+    {
         $stmt = $this->db->prepare(
             'INSERT INTO code_plugin_access (plugin_name, workspace_access, free_for_all, updated_by_profile_id, updated_at)
              VALUES (:plugin, :access, :free, :profile, CURRENT_TIMESTAMP)
@@ -456,6 +540,26 @@ final class CodePluginActivation
         $stmt->execute();
         $this->access = null;
         $this->states = [];
+    }
+
+    /**
+     * The operator narrowed who may use the plugin: the core permissions
+     * approved for its roles end where it is off now, as they do when a
+     * workspace turns it off ({@see setEnabled()}).
+     */
+    private function endCoreAccessWhereOff(string $pluginName, string $access): void
+    {
+        $grants = new \Whity\Core\Plugin\PluginCoreGrants($this->db);
+        foreach ($grants->workspacesWithApprovals($pluginName) as $tenantId) {
+            // An approval for every workspace (0) stays while some may use it.
+            $off = $tenantId === self::SYSTEM_TENANT_ID
+                ? $access === self::OPERATOR
+                : !$this->isVisible($pluginName, $tenantId);
+            if ($off) {
+                $grants->removeAll($pluginName, $tenantId);
+            }
+        }
+        \Whity\Auth\RoleChecker::clearCache();
     }
 
     /**

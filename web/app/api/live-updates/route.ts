@@ -17,6 +17,29 @@ import { setClientIpHeaders, trustedClientIp, trustedForwardedHost } from '@/lib
  */
 export const dynamic = 'force-dynamic';
 
+/** Said by the server alone, on the reader's own topic, when they may not come in any more (`RealtimeHub::endLine()`). */
+const ENDED = /(^|\n)data: ?\{"access":"ended"\}\r?\n/;
+
+/** The hub's events, until the reader's access ends: then the line closes, here and at the hub. */
+function untilEnded(events: ReadableStream<Uint8Array>): ReadableStream<Uint8Array> {
+  const decoder = new TextDecoder();
+  let tail = '';
+  return events.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, line) {
+        const text = tail + decoder.decode(chunk, { stream: true });
+        if (ENDED.test(text)) {
+          line.terminate();
+          return;
+        }
+        // An event can arrive in two pieces.
+        tail = text.slice(-64);
+        line.enqueue(chunk);
+      },
+    })
+  );
+}
+
 const unavailable = (status: number) => new Response(null, { status, headers: { 'Cache-Control': 'no-store' } });
 
 export async function GET(request: Request): Promise<Response> {
@@ -45,7 +68,7 @@ export async function GET(request: Request): Promise<Response> {
       return unavailable(503);
     }
 
-    return new Response(hub.body, {
+    return new Response(untilEnded(hub.body), {
       headers: {
         'Content-Type': 'text/event-stream',
         // Nothing on the way may hold events back to compress or batch them.

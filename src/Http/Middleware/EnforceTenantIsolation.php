@@ -89,6 +89,14 @@ class EnforceTenantIsolation
      * @var list<string>
      */
     private const PUBLIC_ROUTES = [
+        // WHIT-2155: a computer that prints for a workspace. Each call carries
+        // that computer's own credential (or, once, a pairing code), which
+        // RunnerApiHandler checks and takes the workspace from.
+        '/api/v1/runner/pair',
+        '/api/v1/runner/me',
+        '/api/v1/runner/printers',
+        '/api/v1/runner/jobs/next',
+        '/api/v1/runner/live',
         // WC-206: versioned auth surface under /api/v1/.
         '/api/v1/login',
         '/api/v1/login/2fa',
@@ -128,6 +136,8 @@ class EnforceTenantIsolation
         // resolve; InvitationAcceptHandler rate-limits per IP and answers one
         // generic message for every way a token can fail.
         '/api/v1/invitations/accept',
+        // WHIT-2025: that page notes it was opened. Rate-limited, one answer for every token.
+        '/api/v1/invitations/opened',
         // WHIT-915: the emailed link of a workspace customer sign-up. Like an
         // invitation, the token names its own tenant.
         '/api/v1/public/signup/confirm',
@@ -262,6 +272,8 @@ class EnforceTenantIsolation
      * @var list<string>
      */
     private const PUBLIC_ROUTE_PATTERNS = [
+        // WHIT-2155: one job of a printing computer, authenticated as above.
+        '#^/api/v1/runner/jobs/\d+/(document|result)$#',
         // i18n: the public translation BUNDLE, /translations/{language_code}/{domain}.
         // Clients fetch it before auth exists, to render the interface in the
         // right language.
@@ -464,7 +476,7 @@ class EnforceTenantIsolation
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/(join|home|bookings|bills|messages|loyalty|coupons|referral|account|leave)$#',
         // WHIT-1551: a friend opening a customer's link; public, limited per address, the same answer for every code.
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/referral/open$#',
-        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/loyalty/([0-9]{1,18}/join|wallet)$#',
+        '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/loyalty/([0-9]{1,18}/join|wallet|code)$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bookings/[0-9]{1,18}(/(slots|move|cancel))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/quotes/[0-9]{1,18}(/(accept|decline))?$#',
         '#^/api/v1/customer-area/[a-z0-9][a-z0-9-]{0,63}/bills/(orders|invoices|receipts)/[0-9]{1,18}$#',
@@ -658,7 +670,7 @@ class EnforceTenantIsolation
                 return $payload;
             }
         } else {
-            $token = $this->extractToken($request);
+            $token = $this->extractToken($request) ?? $this->codeAppSetUpCookie($request, $path);
             $payload = $token === null ? null : $this->jwtParser->parse($token);
             $payload = $this->signedInClaims($payload, $path, $request);
         }
@@ -742,6 +754,10 @@ class EnforceTenantIsolation
         // reading payload['user_id'] inline, so post-cutover tokens that carry
         // only profile_id (no legacy user_id) still stamp a non-null audit actor.
         AuditContext::set($this->userIdFromPayload($payload), $this->clientIp($request));
+        // WHIT-1988: only a person's own sign-in, never an API key's, an agent's or an app's token.
+        \Whity\Auth\SignedInPerson::set(
+            \Whity\Auth\SignedInPerson::ownsToken((object) $payload) ? $this->userIdFromPayload($payload) : null
+        );
 
         // Determine the tenant the request *declares* it is addressing, if any.
         // This is an attacker-suppliable target (path/query/header), NOT the
@@ -1042,6 +1058,18 @@ class EnforceTenantIsolation
         ]);
 
         return null;
+    }
+
+    /**
+     * After a provider signed somebody in who must set up a code app first, the token for
+     * that is in its own cookie (WHIT-2136): read on the two set-up steps only, when the
+     * request carries no other sign-in, and held to its type like any other token.
+     */
+    private function codeAppSetUpCookie(Request $request, string $path): ?string
+    {
+        return $request->getMethod() === 'POST' && preg_match('#^/api(?:/v1)?/auth/2fa/(?:setup|confirm)$#', $path) === 1
+            ? \Whity\Auth\CookieManager::getTwoFactorEnrollmentToken()
+            : null;
     }
 
     private function bearerFromHeader(Request $request): ?string

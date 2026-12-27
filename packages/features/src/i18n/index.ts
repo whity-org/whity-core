@@ -69,6 +69,8 @@ export type {
   TranslationMap,
 } from './types'
 
+export { saveLanguageChoice } from './api'
+
 // Re-export storage utilities for advanced use cases (testing, cache invalidation)
 export {
   getCachedTranslations,
@@ -77,5 +79,7 @@ export {
   clearAllTranslationCaches,
   getRememberedLanguage,
   setRememberedLanguage,
+  rememberLanguageChoice,
+  forgetLanguageChoice,
   LANGUAGE_PREFERENCE_KEY,
 } from './localStorage'

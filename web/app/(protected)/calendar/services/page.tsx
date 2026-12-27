@@ -32,7 +32,7 @@ import { bookingMoney } from '@/components/calendar/booking-sheet';
 import { useFetch } from '@/hooks/useFetch';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
-import { BilingualInput, type BilingualValue } from '@whity/ui/bilingual-input';
+import { BilingualInput, type BilingualValue } from '@/components/bilingual-input';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
 import { EmptyFiltered, ReadOnlyNotice } from '@whity/ui/page-states';

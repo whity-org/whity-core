@@ -55,6 +55,8 @@ final class AgentEmailNotifier
         /** The approvals page in the app. */
         private readonly string $approvalsUrl,
         ?LoggerInterface $logger = null,
+        /** @var (\Closure(string): ?string)|null an operation's name in Arabic, by its tool */
+        private readonly ?\Closure $arabicNameOf = null,
     ) {
         $this->logger = $logger ?? new NullLogger();
     }
@@ -130,6 +132,12 @@ final class AgentEmailNotifier
         $workspace = $this->sender->branding($tenantId)->siteName;
         $summary = trim((string) ($proposal['summary'] ?? ''));
         $title = $summary !== '' ? $summary : $tool;
+        $arabicName = $ar && $this->arabicNameOf !== null ? ($this->arabicNameOf)($tool) : null;
+        if ($arabicName !== null && $arabicName !== '') {
+            // As the card says it: a list says how many.
+            $items = $proposal['item_list']['items'] ?? null;
+            $title = is_array($items) ? $arabicName . ' × ' . count($items) : $arabicName;
+        }
         $more = max(0, $this->proposals->countWaiting($tenantId, $profileId) - 1);
 
         $content = new EmailContent(

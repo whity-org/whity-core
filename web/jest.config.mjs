@@ -1,4 +1,8 @@
+import { fileURLToPath } from 'node:url';
 import nextJest from 'next/jest.js';
+import { warnAboutStaleInstall } from './jest.stale-install.mjs';
+
+warnAboutStaleInstall(fileURLToPath(new URL('..', import.meta.url)));
 
 const createJestConfig = nextJest({
   // Provide the path to your Next.js app to load next.config.js and .env files in your test environment
@@ -8,7 +12,9 @@ const createJestConfig = nextJest({
 // Add any custom config to be passed to Jest
 const customJestConfig = {
   setupFilesAfterEnv: ['<rootDir>/jest.setup.js'],
-  testEnvironment: 'jest-environment-jsdom',
+  testEnvironment: '<rootDir>/jest.environment.js',
+  // Ends a hung run in CI and names the files it hung on.
+  reporters: ['default', '<rootDir>/jest.unfinished-reporter.mjs'],
   moduleNameMapper: {
     '^@/(.*)$': '<rootDir>/$1',
     // The `@whity/*` workspace packages must resolve to THIS checkout —

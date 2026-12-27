@@ -6,6 +6,7 @@ import { useToast } from '@/lib/toast-context';
 import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { AuthCardPage } from '@/components/auth/auth-card-page';
+import { NothingCame } from '@/components/auth/nothing-came';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
@@ -97,12 +98,13 @@ export default function ForgotPasswordPage() {
               )}
             </AlertDescription>
           </Alert>
+          <NothingCame onAgain={() => setSent(false)} />
           <Button asChild className="w-full">
             <Link href="/login">{t('forgotPassword.backToSignIn', 'Back to sign in')}</Link>
           </Button>
         </div>
       ) : (
-        <form onSubmit={handleSubmit} className="space-y-4" data-testid="forgot-password-form">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4" data-testid="forgot-password-form">
           {error && (
             <Alert variant="destructive">
               <AlertDescription>{error}</AlertDescription>
@@ -127,7 +129,7 @@ export default function ForgotPasswordPage() {
               className={error ? 'border-destructive' : ''}
             />
           </div>
-          <Button type="submit" className="w-full" disabled={submitting}>
+          <Button type="submit" disabled={submitting}>
             {submitting
               ? t('forgotPassword.submit.pending', 'Sending…')
               : t('forgotPassword.submit', 'Send reset link')}
@@ -139,7 +141,7 @@ export default function ForgotPasswordPage() {
             </Link>
           </p>
           <p className="text-sm text-center text-muted-foreground">
-            {t('forgotPassword.recovery.prompt', 'Lost your authenticator too?')}{' '}
+            {t('forgotPassword.recovery.prompt', 'Lost your password and your code app?')}{' '}
             <Link href="/account-recovery" className="font-medium text-link hover:underline">
               {t('forgotPassword.recovery.link', 'Recover your account')}
             </Link>

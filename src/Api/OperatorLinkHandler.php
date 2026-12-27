@@ -47,7 +47,7 @@ final class OperatorLinkHandler
         // #2685: throttle operator sign-in link attempts per client IP.
         $ip = ClientIp::fromRequest($request);
         if ($ip !== null && $ip !== '') {
-            $bucket = 'oplink:ip:' . hash('sha256', $ip) . ':' . intdiv(time(), 60);
+            $bucket = 'oplink:ip:' . hash('sha256', (string) ClientIp::countingKey($ip)) . ':' . intdiv(time(), 60);
             if ($this->store->increment($bucket, 120) > 10) {
                 return \Whity\Core\RateLimit\RateLimited::response(60);
             }

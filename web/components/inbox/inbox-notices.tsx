@@ -13,7 +13,7 @@ import { useRouter } from 'next/navigation';
 import { Button } from '@whity/ui/button';
 import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { Pagination } from '@whity/ui/pagination';
-import { useTranslation } from '@whity/features/i18n';
+import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import { api } from '@/lib/api/client';
 import { useFetch } from '@/hooks/useFetch';
@@ -56,10 +56,18 @@ export function noticeHref(notice: Notice): string | null {
   return null;
 }
 
+/** A notice in the reader's language: core's own carry their Arabic beside the English. */
+export function noticeWords(notice: Notice, arabic: boolean): { subject: string; body: string } {
+  const { subjectAr, bodyAr } = notice.data ?? {};
+  if (!arabic || typeof subjectAr !== 'string' || subjectAr.trim() === '') return { subject: notice.subject, body: notice.body };
+  return { subject: subjectAr, body: typeof bodyAr === 'string' ? bodyAr : '' };
+}
+
 export function InboxNotices({ tab, onChanged }: { tab: 'mentions' | 'updates'; onChanged: () => void }) {
   const t = useTranslation('documents');
   const dates = useDateDisplay();
   const router = useRouter();
+  const arabic = useFormattingLocale() === 'ar';
   const [page, setPage] = useState(1);
 
   const notices = useFetch<NoticePage>(async () => {
@@ -139,7 +147,7 @@ export function InboxNotices({ tab, onChanged }: { tab: 'mentions' | 'updates'; 
         <section key={group.day || 'all'} aria-label={group.day || undefined} className="border-b border-border last:border-b-0">
           {group.day !== '' && <h2 className="px-4 pt-3 text-sm font-semibold text-muted-foreground">{group.day}</h2>}
           <ul className="divide-y divide-border">
-            {group.rows.map((notice) => (
+            {group.rows.map((notice) => ({ notice, words: noticeWords(notice, arabic) })).map(({ notice, words }) => (
               <li key={notice.id}>
                 <button
                   type="button"
@@ -153,9 +161,9 @@ export function InboxNotices({ tab, onChanged }: { tab: 'mentions' | 'updates'; 
                   />
                   <span className="min-w-0 flex-1">
                     <span className={cn('block truncate', notice.read ? 'text-foreground' : 'font-semibold text-foreground')}>
-                      {notice.subject}
+                      {words.subject}
                     </span>
-                    {notice.body !== '' && <span className="line-clamp-2 block text-sm text-muted-foreground">{notice.body}</span>}
+                    {words.body !== '' && <span className="line-clamp-2 block text-sm text-muted-foreground">{words.body}</span>}
                   </span>
                   {notice.created_at && dates.dateTime(notice.created_at) !== null && (
                     <span className="shrink-0 text-sm text-muted-foreground">

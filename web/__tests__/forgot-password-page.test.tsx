@@ -56,6 +56,18 @@ test('shows the SAME generic confirmation whether or not the account exists (no 
   expect(screen.getByText(/if that address has an account/i)).toBeInTheDocument();
 });
 
+test('says what to do when nothing comes, and sends again from the same page', async () => {
+  mockPost.mockResolvedValue({ data: undefined, error: undefined, response: new Response(null, { status: 202 }) });
+  render(<ForgotPasswordPage />);
+  submitEmail('known@example.com');
+  await waitFor(() => expect(screen.getByText(/check your spam folder/i)).toBeInTheDocument());
+
+  fireEvent.click(screen.getByRole('button', { name: 'Send it again' }));
+  expect(screen.getByLabelText('Email')).toHaveValue('known@example.com');
+  fireEvent.click(screen.getByRole('button', { name: /send reset link/i }));
+  await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2));
+});
+
 test('surfaces a 422 as a field error, not the generic confirmation', async () => {
   mockPost.mockResolvedValueOnce({ data: undefined, error: {}, response: new Response(null, { status: 422 }) });
 

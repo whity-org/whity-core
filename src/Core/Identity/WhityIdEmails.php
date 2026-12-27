@@ -93,15 +93,32 @@ final class WhityIdEmails
      * Whity ID would look removed, and be taken off their profile (WHIT-1549).
      *
      * @param list<string> $emails
+     * @param int|null $link the linked sign-in the person has just used
      * @return array{added: list<string>, removed: list<string>, skipped: list<string>}
      */
-    public function sync(int $profileId, array $emails, ?string $mainEmail = null): array
+    public function sync(int $profileId, array $emails, ?string $mainEmail = null, ?int $link = null): array
     {
+        // Whity ID has just proved them. First, before any is added: an account
+        // somebody else typed starts afresh, and keeps only what is the person's.
+        $accounts = new ProfileProvisioner($this->db);
+        $main = $mainEmail === null ? '' : strtolower(trim($mainEmail));
+        $hadMain = $main !== '' && $accounts->verifiedOwner($main) === $profileId;
+        foreach ($emails as $email) {
+            if ($accounts->verifiedOwner($email) === $profileId) {
+                $accounts->addressShown($profileId, $email, ProfileProvisioner::SHOWN_BY_PROVIDER, $link);
+            }
+        }
+
+        // The main one is proved by the same sign-in: put back if a fresh start took it.
+        if ($hadMain) {
+            $this->attach($profileId, $main, $link);
+        }
+
         $added = [];
         $skipped = [];
 
         foreach ($emails as $email) {
-            $outcome = $this->attach($profileId, $email);
+            $outcome = $this->attach($profileId, $email, $link);
             if ($outcome === 'added') {
                 $added[] = $email;
             } elseif ($outcome === 'skipped') {
@@ -130,7 +147,7 @@ final class WhityIdEmails
     }
 
     /** @return 'added'|'confirmed'|'kept'|'skipped' */
-    private function attach(int $profileId, string $email): string
+    private function attach(int $profileId, string $email, ?int $link): string
     {
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         // In any case (WHIT-1590); a confirmed row first should duplicates remain.
@@ -146,8 +163,8 @@ final class WhityIdEmails
                 return 'kept';
             }
             // Rule 3: Whity ID has just proved it.
-            $this->db->prepare('UPDATE profile_emails SET verified = TRUE WHERE id = ? AND profile_id = ?')
-                ->execute([(int) $row['id'], $profileId]);
+            $this->db->prepare('UPDATE profile_emails SET verified = TRUE WHERE id = ? AND profile_id = ? AND shown_by IS NOT NULL')->execute([(int) $row['id'], $profileId]);
+            (new ProfileProvisioner($this->db))->addressShown($profileId, $email, ProfileProvisioner::SHOWN_BY_PROVIDER, $link);
 
             return 'confirmed';
         }
@@ -165,13 +182,15 @@ final class WhityIdEmails
 
         try {
             $this->db->prepare(
-                'INSERT INTO profile_emails (profile_id, email, verified, is_primary, source, created_at)
-                 VALUES (?, ?, TRUE, FALSE, ?, NOW())'
+                'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, source, created_at)
+                 VALUES (?, ?, FALSE, FALSE, NULL, ?, NOW())'
             )->execute([$profileId, $email, self::SOURCE]);
         } catch (\PDOException) {
             // Somebody took it between the read and the write: rule 1 again.
             return 'skipped';
         }
+        // Shown the one way every address is, so an account somebody else typed starts afresh here too.
+        (new ProfileProvisioner($this->db))->addressShown($profileId, $email, ProfileProvisioner::SHOWN_BY_PROVIDER, $link);
 
         return 'added';
     }

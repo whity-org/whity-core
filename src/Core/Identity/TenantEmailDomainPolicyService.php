@@ -119,14 +119,17 @@ final class TenantEmailDomainPolicyService
                 }
 
                 // #2663: domain auto-provisioning must respect the workspace's staff seat cap.
-                if ($this->seats !== null && !$this->seats->decide($tenantId, $profileId)->allowed) {
-                    continue;
-                }
-
-                try {
+                $add = function () use ($profileId, $tenantId, $safeRoleId, $email): void {
                     $this->memberships->insert($profileId, $tenantId, $safeRoleId);
                     // WHIT-1547: the workspace knows them by the address that matched.
                     $this->memberships->rememberContactEmail($profileId, $tenantId, $email);
+                };
+                try {
+                    if ($this->seats === null) {
+                        $add();
+                    } else {
+                        $this->seats->takeSeat($tenantId, $profileId, $add);
+                    }
                 } catch (\PDOException $e) {
                     // Check-then-insert race: two verifications of the same email
                     // (or a verification concurrent with a JIT/federated provision)

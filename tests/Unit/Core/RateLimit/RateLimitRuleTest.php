@@ -42,6 +42,15 @@ final class RateLimitRuleTest extends TestCase
         self::assertSame('203.0.113.7', ($rule->resolve)(new Request('GET', '/x', [\Whity\Core\RateLimit\ClientIp::HEADER => '203.0.113.7'])));
     }
 
+    public function testIpRuleCountsAnIpv6AddressByItsNetwork(): void
+    {
+        $rule = RateLimitRule::ip(100, 60);
+        $key = static fn (string $ip): ?string => ($rule->resolve)(new Request('GET', '/x', [\Whity\Core\RateLimit\ClientIp::HEADER => $ip]));
+
+        self::assertSame($key('2001:db8:1:1::1'), $key('2001:db8:1:1:ffff::9'));
+        self::assertNotSame($key('2001:db8:1:1::1'), $key('2001:db8:1:2::1'));
+    }
+
     public function testIpRuleFailsClosedWhenNoClientIp(): void
     {
         // No forwarding headers must NOT skip the dimension — it buckets into a

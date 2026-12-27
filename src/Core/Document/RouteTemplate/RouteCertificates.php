@@ -31,6 +31,7 @@ use Whity\Mcp\Auth\McpCallerScope;
 final class RouteCertificates
 {
     public const MAX_PLACE = 500;
+    public const MAX_NOTE = 300;
 
     public function __construct(
         private readonly PDO $db,
@@ -67,7 +68,7 @@ final class RouteCertificates
      * The page where they print it, and the email they read before it is sent.
      * Null for anybody who may not say it is ready.
      *
-     * @return array{document: string, place: string, told: array{at: string, by: string|null, place: string}|null, emailed: bool, email: array<string, string>|null}|null
+     * @return array{document: string, place: string, told: array{at: string, by: string|null, place: string}|null, paper: array<string, mixed>, emailed: bool, email: array<string, string>|null}|null
      */
     public function page(int $tenantId, int $callerId, int $routeId): ?array
     {
@@ -91,9 +92,44 @@ final class RouteCertificates
                 'by' => $row['told_by'] !== null ? $this->recipients->memberName($tenantId, $row['told_by']) : null,
                 'place' => (string) $row['place'],
             ],
+            'paper' => $this->paper($tenantId, $routeId),
             'emailed' => $letter['emailed'] ?? false,
             'email' => $letter['email'] ?? null,
         ];
+    }
+
+    /**
+     * Whether it is printed and signed, or why not yet. Whoever may tell the
+     * applicant says it, as often as it changes, until the applicant is told.
+     *
+     * @return array<string, mixed>|false|null what stands now; false when the applicant was already told; null when they may not
+     */
+    public function answerPaper(int $tenantId, int $callerId, int $routeId, bool $printed, bool $signed, ?string $reason, ?string $note): array|false|null
+    {
+        $route = $this->routes->findById($routeId, $tenantId);
+        if ($route === null || $this->rows->find($tenantId, $routeId) === null
+            || !$this->approved($tenantId, $route) || !$this->may($tenantId, $callerId, $route)) {
+            return null;
+        }
+        if (!$this->rows->answerPaper($tenantId, $routeId, $callerId, $printed, $signed, $reason, $note)) {
+            return false;
+        }
+        $this->audit->record('forms.certificate_paper', [
+            'tenant_id' => $tenantId,
+            'target_type' => 'form_submission',
+            'target_id' => (int) $route['subject_id'],
+            'metadata' => ['profile_id' => $callerId, 'route_id' => $routeId, 'printed' => $printed, 'signed' => $signed, 'reason' => $reason],
+        ]);
+
+        return $this->paper($tenantId, $routeId);
+    }
+
+    /** @return array<string, mixed> with the name of whoever answered */
+    private function paper(int $tenantId, int $routeId): array
+    {
+        $paper = $this->rows->paper($tenantId, $routeId) ?? throw new \LogicException('a route without a certificate');
+
+        return ['by' => $paper['by'] !== null ? $this->recipients->memberName($tenantId, $paper['by']) : null] + $paper;
     }
 
     /**
@@ -143,8 +179,16 @@ final class RouteCertificates
     /** @param array<string, mixed> $route */
     private function may(int $tenantId, int $callerId, array $route): bool
     {
-        return $this->rows->decides($tenantId, (int) $route['id'], $callerId, ...$this->recipients->coveredBy($tenantId, $callerId))
-            || ($this->roles->hasPermissionForProfile($callerId, CorePermissions::FORMS_MANAGE, $tenantId)
+        if ($this->rows->decidingSteps($tenantId, (int) $route['id'], [$callerId]) !== []) {
+            return true;
+        }
+        foreach ($this->rows->decidingSteps($tenantId, (int) $route['id'], $this->recipients->coveredBy($tenantId, $callerId)) as $stepId) {
+            if (!$this->recipients->leavesOut($tenantId, $stepId, $callerId)) {
+                return true;
+            }
+        }
+
+        return ($this->roles->hasPermissionForProfile($callerId, CorePermissions::FORMS_MANAGE, $tenantId)
                 && McpCallerScope::permits(McpCallerScope::active(), CorePermissions::FORMS_MANAGE, false));
     }
 }

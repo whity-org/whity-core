@@ -11,6 +11,7 @@ use Whity\Api\DocumentEmbedsApiHandler;
 use Whity\Api\DocumentSourcesApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Document\DocumentAccessPolicy;
+use Whity\Core\Document\DocumentContentFiles;
 use Whity\Core\Document\DocumentPeople;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentSourceFileStore;
@@ -26,6 +27,7 @@ use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\RBAC\ResourceRoleAssignmentRepository;
 use Whity\Core\RBAC\ResourceTypeRegistry;
 use Whity\Core\Request;
+use Whity\Core\Storage\UnusedFiles;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
 use Whity\Sdk\Http\Response;
@@ -129,6 +131,20 @@ final class DocumentSourcesApiHandlerRealEngineTest extends TestCase
         self::assertSame('image/png', self::header($read, 'Content-Type'));
         self::assertStringStartsWith('inline;', (string) self::header($read, 'Content-Disposition'));
         self::assertSame('nosniff', self::header($read, 'X-Content-Type-Options'));
+    }
+
+    public function testACopyOfAFileIsCheckedBeforeEachUse(): void
+    {
+        $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note', 'title' => 'Mine']));
+        $fileId = (int) $this->data($this->upload(self::WRITER, $id, self::PNG, 'a.png', 'image/png'))['id'];
+        $read = $this->fileContent(self::WRITER, $id, $fileId);
+        self::assertSame('private, no-cache', self::header($read, 'Cache-Control'));
+
+        $copy = ['If-None-Match' => (string) self::header($read, 'ETag')];
+        $params = ['id' => (string) $id, 'fileId' => (string) $fileId];
+        $again = $this->handler->fileContent($this->request('GET', '/x', self::WRITER, '', self::TENANT, $copy), $params);
+        self::assertSame([304, ''], [$again->getStatusCode(), $again->getBody()]);
+        self::assertSame(404, $this->handler->fileContent($this->request('GET', '/x', self::VIEWER, '', self::TENANT, $copy), $params)->getStatusCode());
     }
 
     public function testAFileIsReadableExactlyWhenItsDocumentIs(): void
@@ -489,6 +505,260 @@ final class DocumentSourcesApiHandlerRealEngineTest extends TestCase
         $res = $this->handler->delete($this->request('DELETE', '/api/document-sources/' . $id, self::WRITER), ['id' => (string) $id]);
         self::assertSame(204, $res->getStatusCode());
         self::assertSame(404, $this->show(self::WRITER, $id)->getStatusCode());
+    }
+
+    public function testADeletedDocumentTakesItsFilesWithIt(): void
+    {
+        $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note']));
+        $other = $this->idOf($this->create(self::WRITER, ['kind' => 'note']));
+        $this->upload(self::WRITER, $id, self::PNG, 'logo.png', 'image/png');
+        $this->upload(self::WRITER, $id, self::PNG . 'receipt', 'receipt.png', 'image/png');
+        $this->upload(self::WRITER, $other, self::PNG . 'other', 'other.png', 'image/png');
+        $files = $this->pdo->query('SELECT filename, id, storage_key FROM stored_files ORDER BY id');
+        self::assertNotFalse($files);
+        $files = array_column($files->fetchAll(PDO::FETCH_ASSOC), null, 'filename');
+        // An item's picture points at one of the files too.
+        $this->pdo->exec('INSERT INTO inv_units (id, tenant_id, code, name) VALUES (1, ' . self::TENANT . ", 'pc', 'Piece')");
+        $this->pdo->exec('INSERT INTO inv_items (tenant_id, name, base_unit_id, image_file_id) VALUES (' . self::TENANT . ", 'Bread', 1, " . (int) $files['receipt.png']['id'] . ')');
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+
+        $this->handler->delete($this->request('DELETE', '/api/document-sources/' . $id, self::WRITER), ['id' => (string) $id]);
+
+        $storage = new LocalStorageDriver($this->storageRoot);
+        self::assertSame(['logo.png'], $this->setAside(), 'another record or document has the others');
+        self::assertTrue($storage->exists((string) $files['logo.png']['storage_key']), 'not at once');
+
+        $this->clean('+29 days');
+        self::assertTrue($storage->exists((string) $files['logo.png']['storage_key']));
+        self::assertSame(['used_again' => 0, 'deleted' => 1, 'kept' => 0], $this->clean('+31 days'));
+        self::assertFalse($storage->exists((string) $files['logo.png']['storage_key']));
+        self::assertTrue($storage->exists((string) $files['receipt.png']['storage_key']), 'another record uses it');
+        self::assertTrue($storage->exists((string) $files['other.png']['storage_key']), 'another document has it');
+        self::assertSame(['receipt.png', 'other.png'], $this->column('SELECT filename FROM stored_files ORDER BY id'));
+    }
+
+    public function testFilesStayWhenTheDocumentDoes(): void
+    {
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+        $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note']));
+        $file = $this->data($this->upload(self::WRITER, $id, self::PNG, 'logo.png', 'image/png'));
+        $files = new DocumentSourceFileStore(new LocalStorageDriver($this->storageRoot), $this->pdo);
+
+        self::assertFalse($files->deleteWith(self::TENANT, $id, static fn (): bool => false, static fn (): bool => true));
+        $this->pdo->beginTransaction();
+        self::assertTrue($files->deleteWith(self::TENANT, $id, fn (): bool => (new DocumentSourceRepository($this->pdo))->delete($id, self::TENANT), static fn (): bool => true));
+        $this->pdo->rollBack();
+
+        self::assertSame([], $this->setAside());
+        self::assertSame(self::PNG, $this->fileContent(self::WRITER, $id, (int) $file['id'])->getBody());
+    }
+
+    /** An undone deletion puts the same rows back: within 30 days the files are still there, and then they stay. */
+    public function testADeletionTakenBackFindsItsFiles(): void
+    {
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+        $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note']));
+        $file = (int) $this->data($this->upload(self::WRITER, $id, self::PNG, 'logo.png', 'image/png'))['id'];
+        $rows = [];
+        foreach (['document_sources' => $id, 'document_source_files' => $file] as $table => $row) {
+            $stmt = $this->pdo->query("SELECT * FROM {$table} WHERE id = {$row}");
+            self::assertNotFalse($stmt);
+            $kept = $stmt->fetch(PDO::FETCH_ASSOC);
+            self::assertIsArray($kept);
+            $rows[$table] = $kept;
+        }
+        $this->remove(self::WRITER, $id);
+        self::assertSame(['logo.png'], $this->setAside());
+
+        foreach ($rows as $table => $row) {
+            $columns = array_keys($row);
+            $this->pdo->prepare("INSERT INTO {$table} (" . implode(', ', $columns) . ') VALUES (' . implode(', ', array_fill(0, count($columns), '?')) . ')')
+                ->execute(array_map(static fn (mixed $v): mixed => is_bool($v) ? (int) $v : $v, array_values($row)));
+        }
+
+        self::assertSame(['used_again' => 1, 'deleted' => 0, 'kept' => 0], $this->clean('+40 days'));
+        self::assertSame([], $this->setAside());
+        self::assertSame(self::PNG, $this->fileContent(self::WRITER, $id, $file)->getBody());
+    }
+
+    public function testACopyHasFilesOfItsOwn(): void
+    {
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+        $id = $this->idOf($this->create(self::OWNER, ['kind' => 'template', 'scope' => 'tenant']));
+        $picture = $this->data($this->upload(self::OWNER, $id, self::PNG, 'logo.png', 'image/png'));
+        $pdf = $this->data($this->upload(self::OWNER, $id, "%PDF-1.7\nprices", 'prices.pdf', 'application/pdf'));
+        $blocks = [
+            ['id' => 'a', 'type' => 'image', 'src' => $picture['url']],
+            ['id' => 'b', 'type' => 'toggle', 'children' => [['id' => 'c', 'type' => 'file', 'fileId' => (string) $pdf['id'], 'name' => 'prices.pdf']]],
+        ];
+        self::assertSame(200, $this->save(self::OWNER, $id, '"1"', ['blocks' => $blocks])->getStatusCode());
+        self::assertEquals($blocks, $this->data($this->show(self::OWNER, $id))['blocks'], 'its own files stay as they are');
+
+        $copy = $this->data($this->copy(self::WRITER, $id, []));
+        $copyId = (int) $copy['id'];
+        $src = (string) $copy['blocks'][0]['src'];
+        $fileId = (string) $copy['blocks'][1]['children'][0]['fileId'];
+        self::assertStringStartsWith("/api/v1/document-sources/{$copyId}/files/", $src);
+        self::assertNotSame((string) $pdf['id'], $fileId);
+        self::assertCount(2, $this->column('SELECT id FROM stored_files'), 'the bytes are kept once');
+
+        $this->remove(self::OWNER, $id);
+        self::assertSame([], $this->setAside());
+        $this->clean('+31 days');
+        self::assertSame(self::PNG, $this->fileContent(self::WRITER, $copyId, self::fileIn($src))->getBody());
+        self::assertSame("%PDF-1.7\nprices", $this->fileContent(self::WRITER, $copyId, (int) $fileId)->getBody());
+
+        // An editor still open with the first address keeps the picture too.
+        $saved = $this->data($this->save(self::WRITER, $copyId, '"1"', ['blocks' => $blocks]));
+        self::assertSame($src, $saved['blocks'][0]['src']);
+
+        $this->remove(self::WRITER, $copyId);
+        self::assertSame(['logo.png', 'prices.pdf'], $this->setAside());
+    }
+
+    public function testNobodyGetsAFileTheyCannotOpen(): void
+    {
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+        $private = $this->idOf($this->create(self::OWNER, ['kind' => 'note']));
+        $url = (string) $this->data($this->upload(self::OWNER, $private, self::PNG, 'logo.png', 'image/png'))['url'];
+        $picture = [['id' => 'a', 'type' => 'image', 'src' => $url]];
+
+        $theirs = $this->data($this->create(self::WRITER, ['kind' => 'note', 'blocks' => $picture]));
+        self::assertSame($url, $theirs['blocks'][0]['src'], 'left as it was written');
+
+        // Named in a shared document by a colleague, it isn't taken over when its owner saves that document.
+        $shared = $this->idOf($this->create(self::OWNER, ['kind' => 'note', 'scope' => 'tenant']));
+        self::assertSame(200, $this->save(self::WRITER, $shared, '"1"', ['blocks' => $picture])->getStatusCode());
+        $saved = $this->data($this->save(self::OWNER, $shared, '"2"', ['title' => 'Prices', 'blocks' => $picture]));
+        self::assertSame($url, $saved['blocks'][0]['src']);
+
+        self::assertSame(200, $this->save(self::WRITER, $shared, '"3"', ['title' => 'Our prices'])->getStatusCode());
+        $this->remove(self::OWNER, $private);
+        foreach ([$theirs['id'], $shared] as $id) {
+            self::assertSame($url, $this->data($this->show(self::WRITER, (int) $id))['blocks'][0]['src'], 'nor when its document is deleted');
+        }
+        // Somebody still names it, so the file itself is not deleted.
+        self::assertSame(['used_again' => 0, 'deleted' => 0, 'kept' => 1], $this->clean('+31 days'));
+    }
+
+    /** Copies from before files were shared name the first document's address. */
+    public function testAnOlderCopyKeepsItsPictureWhenTheFirstDocumentGoes(): void
+    {
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+        $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note']));
+        $file = $this->data($this->upload(self::WRITER, $id, self::PNG, 'logo.png', 'image/png'));
+        $copy = $this->olderCopy([['id' => 'a', 'type' => 'image', 'src' => $file['url']], ['id' => 'b', 'type' => 'file', 'fileId' => (string) $file['id']]]);
+        $this->pdo->exec("INSERT INTO document_source_versions (tenant_id, source_id, version, title, blocks, published_by_profile_id)
+            SELECT tenant_id, id, 1, title, blocks, created_by FROM document_sources WHERE id = {$copy}");
+
+        $this->remove(self::WRITER, $id);
+
+        self::assertSame([], $this->setAside());
+        $blocks = $this->data($this->show(self::WRITER, $copy))['blocks'];
+        self::assertSame(self::PNG, $this->fileContent(self::WRITER, $copy, self::fileIn((string) $blocks[0]['src']))->getBody());
+        self::assertSame((string) self::fileIn((string) $blocks[0]['src']), $blocks[1]['fileId']);
+        self::assertEquals($blocks, (new DocumentSourceVersionRepository($this->pdo))->find($copy, self::TENANT, 1)['blocks'] ?? null);
+    }
+
+    public function testAPictureLostBeforeIsGivenBackWhenItIsCertainWhichItWas(): void
+    {
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+        $copies = $old = [];
+        foreach (['certain' => 2, 'not certain' => 1] as $case => $named) {
+            $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note']));
+            $urls = [];
+            foreach (['one', 'two'] as $name) {
+                $urls[] = (string) $this->data($this->upload(self::WRITER, $id, self::PNG . $case . $name, "{$name}.png", 'image/png'))['url'];
+            }
+            $urls = array_slice($urls, 2 - $named);
+            $copies[$case] = $this->olderCopy(array_map(static fn (string $url, int $i): array => ['id' => "b{$i}", 'type' => 'image', 'src' => $url], $urls, array_keys($urls)));
+            $old[$case] = $urls;
+            (new DocumentSourceRepository($this->pdo))->delete($id, self::TENANT);
+        }
+
+        self::assertSame(1, (new DocumentContentFiles($this->pdo))->repair());
+        self::assertSame(0, (new DocumentContentFiles($this->pdo))->repair(), 'once');
+
+        $blocks = $this->data($this->show(self::WRITER, $copies['certain']))['blocks'];
+        foreach (['one', 'two'] as $i => $name) {
+            self::assertSame(self::PNG . 'certain' . $name, $this->fileContent(self::WRITER, $copies['certain'], self::fileIn((string) $blocks[$i]['src']))->getBody());
+        }
+        self::assertSame($old['not certain'], array_column($this->data($this->show(self::WRITER, $copies['not certain']))['blocks'], 'src'));
+        $this->clean('+31 days');
+        self::assertCount(4, $this->column('SELECT id FROM stored_files'), 'a file nobody set aside is never deleted');
+    }
+
+    /** What a plugin keeps is its own, so its name, address or number of a file is enough to keep the file. */
+    public function testAFileAPluginMayUseStays(): void
+    {
+        $this->pdo->exec('PRAGMA foreign_keys = ON');
+        $this->pdo->exec('CREATE TABLE learnco_lessons (id INTEGER PRIMARY KEY, body TEXT, cover_file INTEGER, attachments JSON)');
+        $keep = $documents = [];
+        foreach (['name', 'address', 'number', 'list', 'none'] as $how) {
+            $id = $this->idOf($this->create(self::WRITER, ['kind' => 'note']));
+            $url = (string) $this->data($this->upload(self::WRITER, $id, self::PNG . $how, "{$how}.png", 'image/png'))['url'];
+            $file = $this->column("SELECT id FROM stored_files WHERE filename = '{$how}.png'")[0];
+            $key = $this->column("SELECT storage_key FROM stored_files WHERE filename = '{$how}.png'")[0];
+            $this->pdo->prepare('INSERT INTO learnco_lessons (id, body, cover_file, attachments) VALUES (?, ?, ?, ?)')->execute([
+                $id,
+                match ($how) {
+                    'name' => (string) $key,
+                    'address' => (string) json_encode(['picture' => $url]),
+                    default => '',
+                },
+                $how === 'number' ? (int) $file : null,
+                $how === 'list' ? (string) json_encode([(int) $file]) : null,
+            ]);
+            $documents[] = $id;
+            $keep[] = "{$how}.png";
+        }
+        // Only now: SQLite gives the number of a deleted document to the next one.
+        foreach ($documents as $id) {
+            $this->remove(self::WRITER, $id);
+        }
+        self::assertSame(['used_again' => 0, 'deleted' => 1, 'kept' => 4], $this->clean('+31 days'));
+        self::assertSame(array_slice($keep, 0, 4), $this->column('SELECT filename FROM stored_files ORDER BY id'));
+    }
+
+    /** @param list<array<string, mixed>> $blocks */
+    private function olderCopy(array $blocks): int
+    {
+        return (new DocumentSourceRepository($this->pdo))->create(self::TENANT, [
+            'kind' => 'note', 'title' => 'Copy', 'lang' => 'en', 'default_view' => 'page', 'blocks' => $blocks, 'created_by' => self::WRITER,
+        ]);
+    }
+
+    private function remove(int $userId, int $id): void
+    {
+        self::assertSame(204, $this->handler->delete($this->request('DELETE', '/api/document-sources/' . $id, $userId), ['id' => (string) $id])->getStatusCode());
+    }
+
+    /** @return array{used_again: int, deleted: int, kept: int} */
+    private function clean(string $when): array
+    {
+        return (new UnusedFiles($this->pdo, new LocalStorageDriver($this->storageRoot)))->clean(new \DateTimeImmutable($when));
+    }
+
+    /** @return list<mixed> */
+    private function setAside(): array
+    {
+        return $this->column('SELECT filename FROM stored_files WHERE unused_since IS NOT NULL ORDER BY id');
+    }
+
+    /** @return list<mixed> */
+    private function column(string $sql): array
+    {
+        $stmt = $this->pdo->query($sql);
+        self::assertNotFalse($stmt);
+
+        return array_values($stmt->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    private static function fileIn(string $address): int
+    {
+        self::assertSame(1, preg_match('#/files/(\d+)/content$#', $address, $m));
+
+        return (int) ($m[1] ?? 0);
     }
 
     // ── the public name (#1627) ─────────────────────────────────────────────

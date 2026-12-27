@@ -71,6 +71,7 @@ final class CurlWebhookTransport implements WebhookTransport
                 return $read > self::READ_BYTES ? 0 : strlen($chunk);
             },
         ]);
+        \Whity\Core\Http\Outcome::done();
         curl_exec($curl);
         $code = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
         $error = curl_errno($curl);

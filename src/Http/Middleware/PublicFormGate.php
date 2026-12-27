@@ -161,7 +161,7 @@ final class PublicFormGate
         $ip = ClientIp::fromRequest($request);
 
         // 2. Per IP, before anything about the key is known.
-        if (($limited = $this->charge('pluginform:ip:' . $form['plugin'] . ':' . $form['form'] . ':' . ($ip ?? 'unknown'), RateLimits::pluginFormPerAddress())) !== null) {
+        if (($limited = $this->charge('pluginform:ip:' . $form['plugin'] . ':' . $form['form'] . ':' . (ClientIp::countingKey($ip) ?? 'unknown'), RateLimits::pluginFormPerAddress())) !== null) {
             return $limited;
         }
 
@@ -248,7 +248,7 @@ final class PublicFormGate
         $request = self::anonymous($request);
         $ip = ClientIp::fromRequest($request);
 
-        if (($limited = $this->charge('pluginread:ip:' . $read['plugin'] . ':' . $read['form'] . ':' . ($ip ?? 'unknown'), RateLimits::pluginReadPerAddress())) !== null) {
+        if (($limited = $this->charge('pluginread:ip:' . $read['plugin'] . ':' . $read['form'] . ':' . (ClientIp::countingKey($ip) ?? 'unknown'), RateLimits::pluginReadPerAddress())) !== null) {
             return $limited;
         }
 
@@ -300,7 +300,7 @@ final class PublicFormGate
         $ip = ClientIp::fromRequest($request);
 
         // Per IP, before anything about the key is known.
-        if (($limited = $this->charge('pluginwebhook:ip:' . $webhook['plugin'] . ':' . $webhook['form'] . ':' . ($ip ?? 'unknown'), RateLimits::pluginWebhookPerAddress())) !== null) {
+        if (($limited = $this->charge('pluginwebhook:ip:' . $webhook['plugin'] . ':' . $webhook['form'] . ':' . (ClientIp::countingKey($ip) ?? 'unknown'), RateLimits::pluginWebhookPerAddress())) !== null) {
             return $limited;
         }
 
@@ -359,7 +359,7 @@ final class PublicFormGate
         }
 
         $ip = ClientIp::fromRequest($request);
-        if (($limited = $this->charge('pluginform:read:ip:' . ($ip ?? 'unknown'), RateLimits::pluginFormReadPerAddress())) !== null) {
+        if (($limited = $this->charge('pluginform:read:ip:' . (ClientIp::countingKey($ip) ?? 'unknown'), RateLimits::pluginFormReadPerAddress())) !== null) {
             return $limited;
         }
 

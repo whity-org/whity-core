@@ -212,6 +212,27 @@ describe('deriveCrudModel', () => {
     ]);
   });
 
+  it('keeps that a field may be null, so it can be emptied', () => {
+    const spec: OpenApiSpec = {
+      paths: {
+        '/api/notes': {
+          post: {
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: { type: 'object', properties: { body: { type: 'string', nullable: true } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    expect(deriveCrudModel(spec, '/api/notes').createFields).toEqual([
+      { name: 'body', label: 'Body', kind: 'text', required: false, nullable: true },
+    ]);
+  });
+
   it('derives edit fields from the PATCH request body', () => {
     expect(model.editFields).toEqual([
       {

@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useAuth } from '@/lib/auth-context';
+import { nameToGreet } from '@/lib/my-name';
 import { useBranding } from '@/lib/branding-context';
 import { SkinArt } from '@/components/skin/skin-art';
 import { useCapabilitiesContext } from '@/lib/capabilities-context';
@@ -52,9 +53,8 @@ export default function DashboardPage() {
 
 function useGreeting(): string {
   const t = useTranslation('common');
-  const { user } = useAuth();
-  // The first name, as the card greets: "Good morning, Rana".
-  const name = user?.display_name?.trim().split(/\s+/)[0];
+  const { user, nameQuestion } = useAuth();
+  const name = nameToGreet(user, nameQuestion);
   return name
     ? {
         morning: t('dashboard.greeting.morningName', 'Good morning, {name}', { name }),

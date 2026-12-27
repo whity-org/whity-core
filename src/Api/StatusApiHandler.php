@@ -54,7 +54,7 @@ final class StatusApiHandler
         }
 
         try {
-            return Response::json($this->report->build($days) + ['maintenance' => $this->maintenance()], 200);
+            return Response::json($this->report->build($days) + ['maintenance' => $this->maintenance()], 200)->withHeaders(['Cache-Control' => 'public, no-cache']);
         } catch (Throwable $e) {
             error_log('[StatusApiHandler] status build failed: ' . $e->getMessage());
 

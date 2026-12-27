@@ -126,4 +126,12 @@ final class Interval
             return null;
         }
     }
+
+    /** The `starts_at` a person was shown, from a request body; null when it was not sent. */
+    public static function shown(mixed $value): ?DateTimeImmutable
+    {
+        return $value === null
+            ? null
+            : self::fromApi($value) ?? throw new CalendarRejectedException('starts_at must be a date and time with an offset', 422);
+    }
 }

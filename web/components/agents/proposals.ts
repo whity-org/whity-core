@@ -1,6 +1,6 @@
 import { parseWireDate } from '@whity/features/datetime';
 import type { components } from '@whity/api-client';
-import type { ActionProposalChange, ActionProposalStatus } from '@whity/ui/action-proposal';
+import type { ActionProposalStatus } from '@whity/ui/action-proposal';
 import type { AgentActivityItem } from '@whity/ui/agent-activity';
 
 /**
@@ -46,14 +46,6 @@ export function proposalStatus(proposal: AgentProposal): ActionProposalStatus {
 export function humanizeKey(key: string): string {
   const words = key.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').trim().toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-function display(value: unknown): string {
-  if (value === null || value === undefined) return '—';
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (Array.isArray(value)) return value.map(display).join(', ');
-  return JSON.stringify(value);
 }
 
 /** One change in an impact plan (WHIT-764 `ManifestImpact`). */
@@ -138,30 +130,6 @@ export function recordsLost(plan: ImpactPlan): number {
 /** Approve waits: the tests failed, or a destructive plan has no tick yet. */
 export function impactPlanBlocks(plan: ImpactPlan, acknowledged: boolean): boolean {
   return (plan.tests?.failed ?? 0) > 0 || (plan.level === 'destructive' && !acknowledged);
-}
-
-/**
- * What will change. A `diff` the operation previewed wins: a list of
- * `{label|field, before, after}`. Without one, the arguments the agent will
- * send are the change: one row per argument, with no "before".
- */
-export function proposalChanges(proposal: AgentProposal): ActionProposalChange[] {
-  // An impact plan has its own rows (ImpactPlanView), never the manifest as text.
-  if (impactPlanOf(proposal) !== null) return [];
-  const diff = proposal.diff as unknown;
-  if (Array.isArray(diff)) {
-    return diff
-      .filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null)
-      .map((row) => ({
-        label: humanizeKey(String(row.label ?? row.field ?? '')),
-        before: row.before === undefined ? undefined : display(row.before),
-        after: display(row.after),
-      }));
-  }
-  return Object.entries((proposal.arguments ?? {}) as Record<string, unknown>).map(([key, value]) => ({
-    label: humanizeKey(key),
-    after: display(value),
-  }));
 }
 
 /** "30 minutes", "2 hours", "1 day": the undo window in words. */

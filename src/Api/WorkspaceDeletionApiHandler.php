@@ -9,7 +9,9 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Security\GatedApproval;
 use Whity\Core\Tenant\Deletion\DeletionPreview;
+use Whity\Core\Tenant\Deletion\DeletionProgress;
 use Whity\Core\Tenant\Deletion\DeletionRefused;
+use Whity\Core\Tenant\Deletion\DeletionWait;
 use Whity\Core\Tenant\Deletion\WorkspaceDeletion;
 use Whity\Core\Tenant\WorkspaceLifecycle;
 use Whity\Core\Tenant\WorkspaceOwners;
@@ -147,6 +149,7 @@ final class WorkspaceDeletionApiHandler
                 'purge_at' => self::utc($until),
                 // Its time has come, and something still stands in the way.
                 'is_late' => $until <= gmdate('Y-m-d H:i:s', time() - 86400),
+                'waits_for_subscription' => in_array(DeletionWait::SUBSCRIPTION, array_column(DeletionProgress::of($this->db, $tenantId)->waits['reasons'] ?? [], 'code'), true),
             ] : null,
             'days' => WorkspaceDeletion::DAYS,
             'backup_days' => $this->deletion->backupDays(),
@@ -168,6 +171,7 @@ final class WorkspaceDeletionApiHandler
             DeletionRefused::ALREADY_CLOSING => ['This workspace is closing already', 409],
             DeletionRefused::NOT_CLOSING => ['This workspace is not closing', 409],
             DeletionRefused::WRONG_HANDLE => ['Type the handle of the workspace to confirm', 422],
+            DeletionRefused::BILLING_OFF => ['Its subscription can not be stopped from here at the moment, so nothing changed. Ask whoever runs this installation.', 409],
             DeletionRefused::COPY_FIRST => ['Download a copy first, or say that you need none', 422],
             default => ['The payment service did not stop the renewal, so nothing changed. Try again in a few minutes.', 503],
         };

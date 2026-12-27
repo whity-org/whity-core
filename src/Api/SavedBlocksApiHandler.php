@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Document\DocumentContentFiles;
 use Whity\Core\Document\SavedBlock\PerDocumentParts;
 use Whity\Core\Document\SavedBlock\SavedBlockRepository;
 use Whity\Core\RBAC\CorePermissions;
@@ -25,6 +26,7 @@ use Whity\Http\JsonBody;
  *   DELETE /api/saved-blocks/{id}[?force=1]           documents:write (same; force needs documents:publish)
  *   GET    /api/saved-blocks/{id}/versions/{version}  documents:read
  *   GET    /api/saved-blocks/{id}/usage               documents:read
+ *   GET    /api/saved-blocks/{id}/files/{fileId}/content  documents:read
  *
  * A person sees their own `me` blocks and every `workspace` block; anyone
  * else's `me` block answers 404. Managing the workspace library (E.22, the
@@ -123,7 +125,7 @@ final class SavedBlocksApiHandler
             'owner_profile_id'  => $callerId,
             'blocks'             => $blocks,
             'per_document_parts' => PerDocumentParts::fromBlocks($blocks, $given ?? []),
-        ]);
+        ], fn (int $id, array $blocks): array => $this->sources->ownFiles($tenantId, DocumentContentFiles::SAVED_BLOCK, $id, $blocks, $callerId));
         $this->audit?->record('documents.saved_block.created', [
             'tenant_id'     => $tenantId,
             'actor_user_id' => $callerId,
@@ -219,6 +221,10 @@ final class SavedBlocksApiHandler
         $id = (int) $row['id'];
         $changed = [];
         $version = (int) $row['version'];
+        if ($blocks !== null) {
+            $before = $row['sharing'] === SavedBlockRepository::SHARING_ME ? null : $row['blocks'];
+            $blocks = $this->sources->ownFiles($tenantId, DocumentContentFiles::SAVED_BLOCK, $id, $blocks, $callerId, $before);
+        }
         // Key order doesn't count: PostgreSQL's JSONB stores objects with its own.
         if ($blocks !== null && self::canonical($blocks) !== self::canonical($row['blocks'])) {
             $next = $this->repo->replaceBlocks($id, $tenantId, $version, $blocks, $parts);
@@ -325,6 +331,18 @@ final class SavedBlocksApiHandler
             'blocks'       => $version['blocks'],
             'createdAt'    => self::iso($version['created_at']),
         ]]);
+    }
+
+    /** @param array<string, string> $params */
+    public function fileContent(Request $request, array $params): Response
+    {
+        $found = $this->visible($request, $params, CorePermissions::DOCUMENTS_READ);
+        if ($found instanceof Response) {
+            return $found;
+        }
+        [$tenantId, $callerId, , $row] = $found;
+
+        return $this->sources->savedBlockFile($request, $tenantId, $callerId, (int) $row['id'], (int) ($params['fileId'] ?? 0));
     }
 
     /**

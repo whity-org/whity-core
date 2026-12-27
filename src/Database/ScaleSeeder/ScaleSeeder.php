@@ -676,8 +676,8 @@ final class ScaleSeeder
             }
 
             $emailStmt = $pdo->prepare(
-                'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
-                 VALUES (:profile_id, :email, :verified, :is_primary, NOW())
+                'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, created_at)
+                 VALUES (:profile_id, :email, :verified, :is_primary, \'operator\', NOW())
                  ON CONFLICT (email) DO NOTHING'
             );
             $emailStmt->execute([

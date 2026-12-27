@@ -28,6 +28,7 @@ jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/client-via-moc
 jest.mock('@/lib/auth-context', () => ({
   useAuth: () => ({ apiClient: mockApiClient }),
 }));
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 
 import AdminStats from '@/app/(protected)/admin/stats/page';
 

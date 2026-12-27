@@ -63,6 +63,7 @@ final class SubmissionProgress
         private readonly SettingsService $settings,
         // WHIT-921: what the route's finalise step did, if it has one.
         private readonly ?RouteFinalisationRepository $finalisations = null,
+        private readonly ?UsualAnswerTime $usual = null,
     ) {
     }
 
@@ -72,7 +73,7 @@ final class SubmissionProgress
      * @return array{state: string, stages: list<array<string, mixed>>, notes: list<array<string, mixed>>,
      *               can_resubmit: bool, resume_from: ?string, shows_reviewers: bool,
      *               final_document: array{status: string, can_open: bool, to_applicant: bool}|null,
-     *               easy: bool, certificate: array{told_at: string, place: string}|null}
+     *               easy: bool, route_id: ?int, certificate: array{told_at: string, place: string}|null, usual_answer_days: ?int, longer_than_usual: bool}
      */
     public function forSubmission(int $tenantId, array $submission, ?int $viewerProfileId): array
     {
@@ -91,7 +92,10 @@ final class SubmissionProgress
                 'shows_reviewers' => $showNames,
                 'final_document' => null,
                 'easy' => false,
+                'route_id' => null,
                 'certificate' => null,
+                'usual_answer_days' => null,
+                'longer_than_usual' => false,
             ];
         }
 
@@ -142,7 +146,8 @@ final class SubmissionProgress
                 continue;
             }
             if ($item['role'] === RouteRecipientRepository::ROLE_AUTHOR) {
-                if ($item['closed_by_event_id'] === null) {
+                // The viewer's own, when somebody else was given it too (WHIT-2132).
+                if ($item['closed_by_event_id'] === null && ($openAuthorItem === null || $openAuthorItem['profile_id'] !== $viewerProfileId)) {
                     $openAuthorItem = $item;
                 }
                 continue;
@@ -280,7 +285,8 @@ final class SubmissionProgress
 
         $notes = [];
         foreach ($noted as $event) {
-            if (!DbBool::of($event['to_author'] ?? false) || $event['note'] === null || ($untold && $event['verdict'] === RouteVerdict::APPROVED)) {
+            // Why it was given to somebody else is for the administrators (WHIT-2132).
+            if (!DbBool::of($event['to_author'] ?? false) || $event['action'] === RouteAction::HANDED_ON || $event['note'] === null || ($untold && $event['verdict'] === RouteVerdict::APPROVED)) {
                 continue;
             }
             $stepId = $event['step_id'];
@@ -315,10 +321,17 @@ final class SubmissionProgress
             'shows_reviewers' => $showNames,
             'final_document' => $finalDocument,
             'easy' => $easy,
+            // Where a question about one of their answers is read and answered.
+            'route_id' => $easy ? $routeId : null,
             // Signed by hand: where to collect it, once somebody said it is ready.
             'certificate' => $certificate !== null && $certificate['told_at'] !== null
                 ? ['told_at' => $certificate['told_at'], 'place' => (string) $certificate['place']]
                 : null,
+            // WHIT-1970: what the office says an answer usually takes, in working days.
+            'usual_answer_days' => $this->usualAnswerDays($tenantId, (int) $submission['form_id']),
+            // Once it is, saying what is usual would be false to the person still waiting.
+            'longer_than_usual' => $state === 'in progress'
+                && ($this->usual ?? new UsualAnswerTime($this->db, $this->settings))->longer($tenantId, [(int) $submission['id']]) !== [],
         ];
     }
 
@@ -347,6 +360,15 @@ final class SubmissionProgress
     }
 
     /** WHIT-921: whether the form lets the person who sent it open its final document. */
+    private function usualAnswerDays(int $tenantId, int $formId): ?int
+    {
+        $stmt = $this->db->prepare('SELECT usual_answer_days FROM forms WHERE id = :id AND tenant_id = :tenant_id');
+        $stmt->execute([':id' => $formId, ':tenant_id' => $tenantId]);
+        $value = $stmt->fetchColumn();
+
+        return $value === false || $value === null ? null : (int) $value;
+    }
+
     private function applicantGetsFinalDocument(int $tenantId, int $formId): bool
     {
         $stmt = $this->db->prepare(

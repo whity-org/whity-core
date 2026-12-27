@@ -42,6 +42,8 @@ final class TenantConfinement
         '#^/api(?:/v1)?/me/identities(?:/|$)#',
         '#^/api(?:/v1)?/me/ownership-offers(?:/|$)#',
         '#^/api(?:/v1)?/me/workspaces(?:/|$)#',
+        // A phone gets the person's notifications from every workspace.
+        '#^/api(?:/v1)?/me/push-devices(?:/|$)#',
         '#^/api(?:/v1)?/me/sessions(?:/|$)#',
         '#^/api(?:/v1)?/me/logout-others$#',
         '#^/api(?:/v1)?/devices(?:/|$)#',
@@ -63,6 +65,9 @@ final class TenantConfinement
         // Creating a workspace spends the person's own owner quota and trial,
         // which a workspace's sign-in provider does not speak for (TM-9).
         '#^/api(?:/v1)?/workspaces$#',
+        // Who owns the open workspace: the same acts as /me/ownership-offers
+        // and /me/workspaces, so the people screen may show it and no more.
+        '#^/api(?:/v1)?/workspace/owners(?:/|$)#',
     ];
 
     /**

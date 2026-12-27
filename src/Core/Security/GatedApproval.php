@@ -60,6 +60,19 @@ final class GatedApproval
         self::ROLE_PEOPLE => 'letting people read visit records',
     ];
 
+    /** What a person decides about a workspace as its owner, whichever workspace is open. */
+    private const OWNERS_ACTS = [self::WORKSPACE_OWNERSHIP, self::WORKSPACE_EXPORT, self::WORKSPACE_DELETION];
+
+    /**
+     * Whether only a sign-in through one of the platform's own providers may
+     * confirm this. A provider a workspace set up itself speaks for that
+     * workspace's staff, not for who owns, exports or deletes a workspace.
+     */
+    public static function needsPlatformSignIn(string $purpose): bool
+    {
+        return in_array(explode(':', $purpose, 2)[0], self::OWNERS_ACTS, true);
+    }
+
     public function __construct(private readonly IdentityCheck $identity)
     {
     }

@@ -3,7 +3,7 @@ import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 import { LOOK_COOKIE, type Look } from './look-cookie';
 import { backendUrl } from '@/lib/backend-url';
-import { trustedForwardedHostFrom } from '@/lib/trusted-client-ip';
+import { trustedForwardedHostFrom, visitorAddressHeaders } from '@/lib/trusted-client-ip';
 import { brandThemeCss } from '@/lib/brand-theme-css';
 import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath, type BackToProduct } from '@/lib/home-path';
 import { parseOperatorCredit, type OperatorCredit } from '@/lib/operator-credit';
@@ -79,6 +79,7 @@ export const fetchBranding = cache(async (): Promise<Record<string, unknown> | n
         cookie: cookieHeader,
         ...(look ? { 'X-Whity-Look': look } : {}),
         ...(host !== null ? { 'X-Forwarded-Host': host } : {}),
+        ...visitorAddressHeaders(h),
       },
       cache: 'no-store',
     });
@@ -105,6 +106,7 @@ export const fetchPublicBranding = cache(async (): Promise<Record<string, unknow
     const res = await fetch(`${backendUrl()}/api/v1/branding`, {
       headers: {
         ...(host !== null ? { 'X-Forwarded-Host': host } : {}),
+        ...visitorAddressHeaders(h),
       },
       cache: 'no-store',
     });

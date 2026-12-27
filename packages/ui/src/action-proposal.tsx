@@ -33,6 +33,8 @@ export interface ActionProposalChange {
   /** The value now; omitted for something new. */
   before?: React.ReactNode
   after: React.ReactNode
+  /** Under the value, such as what it says in another language. */
+  note?: React.ReactNode
 }
 
 export interface ActionProposalLabels {
@@ -139,6 +141,11 @@ const DEFAULT_LABELS: Required<ActionProposalLabels> = {
 }
 
 const NEUTRAL_BADGE = "bg-muted text-muted-foreground"
+
+/** A plain value keeps its own direction: "06 555 0142" reads the same on an Arabic page. */
+function own(value: React.ReactNode): React.ReactNode {
+  return typeof value === "string" ? <bdi>{value}</bdi> : value
+}
 
 function ActionProposal({
   agent,
@@ -263,15 +270,16 @@ function ActionProposal({
                   <>
                     <span className="text-muted-foreground line-through">
                       <span className="sr-only">{L.before}: </span>
-                      {change.before}
+                      {own(change.before)}
                     </span>
                     <Icon name="arrow-right" size={12} className="text-muted-foreground rtl:-scale-x-100" />
                   </>
                 )}
                 <span className="min-w-0 font-semibold break-words">
                   {change.before != null && <span className="sr-only">{L.after}: </span>}
-                  {change.after}
+                  {own(change.after)}
                 </span>
+                {change.note != null && <div className="w-full min-w-0">{change.note}</div>}
               </dd>
             </div>
           ))}

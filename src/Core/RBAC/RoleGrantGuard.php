@@ -66,8 +66,16 @@ final class RoleGrantGuard
     /** The System workspace, where plugins are enabled for the whole install. */
     private const SYSTEM_TENANT_ID = 0;
 
-    public function __construct(private readonly RoleChecker $roleChecker, private readonly bool $confirmed = false)
+    private readonly RoleChecker $roleChecker;
+
+    /**
+     * Whatever checker the caller has, the guard asks what the person holds
+     * themselves (#2661): a permission delegated for a while must not become a
+     * lasting role.
+     */
+    public function __construct(RoleChecker $roleChecker, private readonly bool $confirmed = false)
     {
+        $this->roleChecker = $roleChecker->withoutDelegations();
     }
 
     /**

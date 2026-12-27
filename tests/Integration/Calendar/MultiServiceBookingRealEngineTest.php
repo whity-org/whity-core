@@ -256,6 +256,27 @@ final class MultiServiceBookingRealEngineTest extends TestCase
         self::assertSame([[11], [11]], array_column($awssOnly, 'profile_ids'));
     }
 
+    /** WHIT-2113: one of the two is suspended. The customer calls; the desk still moves it, or gives it to somebody else. */
+    public function testWithOneOfThemSuspendedOnlyTheDeskMovesIt(): void
+    {
+        $booking = $this->book([['service_id' => $this->cut, 'profile_id' => 11], ['service_id' => $this->colour, 'profile_id' => 12]], '2026-11-16T10:00:00+03:00', ['public' => false, 'enforce_hours' => false, 'source' => 'staff']);
+        $id = (int) $booking['id'];
+        foreach ([12, 11] as $who) {
+            $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = {$who}");
+            try {
+                $this->service->moveByCustomer(1, $id, self::at('2026-11-16T13:00:00+03:00'));
+                self::fail('Moved by the customer');
+            } catch (CalendarRejectedException $e) {
+                self::assertSame([422, 'call_to_move'], [$e->status, $e->extra['code'] ?? null]);
+            }
+            $this->pdo->exec("UPDATE memberships SET status = 'active' WHERE profile_id = {$who}");
+        }
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = 11");
+        self::assertSame('2026-11-16T10:00:00Z', $this->service->move(1, $id, self::at('2026-11-16T13:00:00+03:00'), null, false)['starts_at']);
+        self::assertSame([12, 12], array_column($this->service->move(1, $id, self::at('2026-11-16T14:00:00+03:00'), 12, false)['items'], 'profile_id'));
+        self::assertSame('2026-11-16T12:00:00Z', $this->service->moveByCustomer(1, $id, self::at('2026-11-16T15:00:00+03:00'))['starts_at'], 'nobody on it is suspended now');
+    }
+
     public function testMovingShiftsEveryPartTogetherAndCancellingFreesThemAll(): void
     {
         $desk = ['public' => false, 'enforce_hours' => false, 'source' => 'staff'];
