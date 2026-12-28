@@ -114,7 +114,7 @@ final class WebsiteRequestEmails
         return 'website-request:' . $kind . ':' . $messageId . ':' . $attempt;
     }
 
-    /** @param array{topic: string, name: string, company: string, contact: string, message: string, came_from: string, language: string} $request */
+    /** @param array{topic: string, name: string, company: string, contact: string, message: string, language: string, extras: array<string, string>} $request */
     private function alert(int $tenantId, int $conversationId, string $to, array $request): void
     {
         $lang = $this->sender->language($tenantId);
@@ -131,9 +131,7 @@ final class WebsiteRequestEmails
         }
         $rows[] = [$email ? ($ar ? 'البريد' : 'Email') : ($ar ? 'الهاتف' : 'Phone'), $request['contact']];
         $rows[] = [$ar ? 'اللغة' : 'Language', $request['language'] === 'ar' ? ($ar ? 'العربية' : 'Arabic') : ($ar ? 'الإنجليزية' : 'English')];
-        if ($request['came_from'] !== '') {
-            $rows[] = [$ar ? 'جاء من' : 'Came from', $request['came_from']];
-        }
+        array_push($rows, ...WebsiteRequests::extraRows($request['extras'], $ar));
 
         $this->sender->deliver($tenantId, $to, $heading, new EmailContent(
             heading: $heading,
@@ -152,7 +150,7 @@ final class WebsiteRequestEmails
         ), new EmailOptions(replyTo: $email ? $request['contact'] : null));
     }
 
-    /** @param array{topic: string, name: string, company: string, contact: string, message: string, came_from: string, language: string} $request */
+    /** @param array{topic: string, name: string, company: string, contact: string, message: string, language: string, extras: array<string, string>} $request */
     private function confirm(int $tenantId, string $to, array $request): void
     {
         $ar = $request['language'] === 'ar';

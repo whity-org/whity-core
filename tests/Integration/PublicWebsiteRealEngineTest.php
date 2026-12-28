@@ -318,8 +318,42 @@ final class PublicWebsiteRealEngineTest extends TestCase
         };
 
         self::assertStringContainsString("\nCame from: post-05\n\nHello", $text('post-05'));
-        foreach (["post-05\nName: Somebody", str_repeat('a', 25), ['post-05']] as $bad) {
+        foreach (["post-05\nName: Somebody", str_repeat('a', 41), ['post-05']] as $bad) {
             self::assertStringNotContainsString('Came from', $text($bad));
+        }
+    }
+
+    public function testWhoTheyAreAndWhatBroughtThemIsKeptAndABadValueNeverStopsTheMessage(): void
+    {
+        $this->globals->set(SettingsRegistry::WEBSITE_CONTACT_WORKSPACE, 'whity-team');
+        $handler = $this->contactHandler();
+        $send = function (array $more, string $country) use ($handler): string {
+            $request = new Request(
+                'POST',
+                '/api/public/contact',
+                ['Content-Type' => 'application/json', 'X-Whity-Client-Ip' => '198.51.100.7', 'CF-IPCountry' => $country, 'User-Agent' => 'SecretBrowser/9'],
+                (string) json_encode($more + ['name' => 'Ana', 'contact' => 'ana@example.com', 'message' => 'Hello'])
+            );
+            self::assertSame(201, $handler->send($request)->getStatusCode());
+            $stmt = $this->pdo->query('SELECT body_text, chat_meta FROM messages ORDER BY id DESC LIMIT 1');
+            self::assertNotFalse($stmt);
+
+            return implode("\n#", (array) $stmt->fetch(PDO::FETCH_NUM));
+        };
+
+        $kept = $send([
+            'business' => 'A bakery', 'team' => '2-10', 'uses' => "Excel\nName: Somebody", 'heard' => 'ai', 'heard_from' => 'ChatGPT',
+            'came_from' => 'ai-chatgpt', 'page' => '/ar/pricing/', 'device' => 'phone',
+        ], 'JO');
+        foreach (['Business: A bakery', 'Team: 2 to 10 people', 'Uses today: Excel Name: Somebody', 'Found us through: An AI assistant: ChatGPT', 'Came from: ai-chatgpt', 'Page before the form: /ar/pricing/', 'Country: ', 'Device: Phone'] as $line) {
+            self::assertStringContainsString("\n" . $line, $kept);
+        }
+        self::assertStringNotContainsString('198.51.100.7', $kept, 'the address is never kept');
+        self::assertStringNotContainsString('SecretBrowser', $kept, 'nor the browser');
+
+        $dropped = $send(['business' => ['x'], 'team' => '9', 'uses' => 7, 'heard' => 'spy', 'page' => 'https://evil.example/', 'device' => 'fridge'], 'XX');
+        foreach (['Business', 'Team', 'Uses today', 'Found us', 'Page before', 'Country', 'Device'] as $label) {
+            self::assertStringNotContainsString($label . ':', $dropped);
         }
     }
 

@@ -81,9 +81,10 @@ final class WebsiteRequestEmailsRealEngineTest extends TestCase
     {
         self::assertSame(201, $this->ask(['topic' => 'demo', 'company' => 'Example Florist', 'message' => 'We have three shops.']));
         self::assertSame(201, $this->ask(['message' => 'And one question.']));
+        self::assertSame(201, $this->ask(['uses' => 'Excel', 'heard' => 'search', 'came_from' => 'search-google']));
         $this->work();
 
-        self::assertCount(2, $this->sent, 'the second one from the same person within the hour is emailed too');
+        self::assertCount(3, $this->sent, 'the second one from the same person within the hour is emailed too');
         $first = $this->mail(0);
         self::assertSame(self::OWNER, $first->to);
         self::assertSame('ana@example.test', $first->replyTo);
@@ -92,6 +93,9 @@ final class WebsiteRequestEmailsRealEngineTest extends TestCase
             self::assertStringContainsString($words, $first->textBody);
         }
         self::assertStringContainsString('were not checked', $first->textBody);
+        foreach (['Excel', 'A search engine', 'search-google'] as $words) {
+            self::assertStringContainsString($words, $this->mail(2)->textBody);
+        }
     }
 
     public function testAPhoneNumberHasNoReplyAddressAndSaysToCall(): void

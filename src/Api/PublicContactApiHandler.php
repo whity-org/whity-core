@@ -56,10 +56,11 @@ use Whity\Sdk\Messaging\InboundMessage;
  * `website` field people never fill drops the message quietly with the same
  * answer as a real one; and length caps.
  *
- * WHICH LINK. `came_from` is the label of the whity.dev link the visitor
- * followed, such as `post-05` (WHIT-1901). It is optional and typed by anyone,
- * so only a short plain label is kept, and any other value is ignored: it
- * never stops a message.
+ * WHO AND WHY. The form may add who the person is, what they use today and what
+ * brought them: `came_from` is a source label such as `post-05` (WHIT-1901) or
+ * `ai-chatgpt`, and the country is the proxy's `CF-IPCountry` (WHIT-2166). All
+ * optional and unchecked: {@see WebsiteRequests::extras()} keeps what fits and
+ * drops the rest, so none of it ever stops a message.
  *
  * SENT AGAIN. `request_id` is a random id the page makes for one press of Send
  * (WHIT-2072). The page may then send the same request again when no answer
@@ -88,7 +89,6 @@ final class PublicContactApiHandler
     private const MAX_CONTACT = 200;
     private const MAX_MESSAGE = 5000;
     private const REQUEST_ID = '/^[A-Za-z0-9-]{16,64}$/D';
-    private const CAME_FROM = '/^[a-z0-9-]{1,24}$/D';
 
     public function __construct(
         private readonly MessagingService $messaging,
@@ -137,6 +137,7 @@ final class PublicContactApiHandler
                 : $checked->refusal('Please check the form.');
         }
         $fields = self::fields($body, $checked);
+        $extras = WebsiteRequests::extras($body, $request->getHeader('CF-IPCountry'));
 
         $tenantId = $this->inbox();
         if ($tenantId === null) {
@@ -156,7 +157,7 @@ final class PublicContactApiHandler
             $fields['company'] !== '' ? 'Company: ' . $fields['company'] : null,
             'Reply to (as typed, not checked): ' . $fields['contact'],
             'Language: ' . ($lang === 'ar' ? 'Arabic' : 'English'),
-            $fields['came_from'] !== '' ? 'Came from: ' . $fields['came_from'] : null,
+            ...array_map(static fn (array $row): string => $row[0] . ': ' . $row[1], WebsiteRequests::extraRows($extras, false)),
         ])) . "\n\n" . $fields['message'];
 
         try {
@@ -170,7 +171,7 @@ final class PublicContactApiHandler
                     subject: 'Website: ' . self::TOPIC_LABEL[$fields['topic']],
                     externalId: $externalId,
                 ),
-                meta: [WebsiteRequests::META => $fields + ['language' => $lang]],
+                meta: [WebsiteRequests::META => $fields + $extras + ['language' => $lang]],
             );
         } catch (MessagingException $e) {
             error_log('[PublicContact] not filed: ' . $e->getMessage());
@@ -261,19 +262,16 @@ final class PublicContactApiHandler
 
     /**
      * @param array<string, mixed> $body
-     * @return array{topic: string, name: string, company: string, contact: string, message: string, came_from: string}
+     * @return array{topic: string, name: string, company: string, contact: string, message: string}
      */
     private static function fields(array $body, FieldCheck $checked): array
     {
-        $cameFrom = $body['came_from'] ?? null;
-
         return [
             'topic' => is_string($body['topic'] ?? null) && in_array($body['topic'], self::TOPICS, true) ? $body['topic'] : 'other',
             'name' => $checked->value('name'),
             'company' => $checked->value('company'),
             'contact' => $checked->value('contact'),
             'message' => $checked->value('message'),
-            'came_from' => is_string($cameFrom) && preg_match(self::CAME_FROM, $cameFrom) === 1 ? $cameFrom : '',
         ];
     }
 
