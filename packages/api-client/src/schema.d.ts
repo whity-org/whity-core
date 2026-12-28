@@ -44642,6 +44642,13 @@ export interface components {
             lang?: "en" | "ar";
             website?: string;
             came_from?: string;
+            business?: string;
+            team?: string;
+            uses?: string;
+            heard?: string;
+            heard_from?: string;
+            page?: string;
+            device?: string;
             request_id?: string;
         };
         PublicContactResponse: {

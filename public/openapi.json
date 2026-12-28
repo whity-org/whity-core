@@ -247178,6 +247178,27 @@
                     "came_from": {
                         "type": "string"
                     },
+                    "business": {
+                        "type": "string"
+                    },
+                    "team": {
+                        "type": "string"
+                    },
+                    "uses": {
+                        "type": "string"
+                    },
+                    "heard": {
+                        "type": "string"
+                    },
+                    "heard_from": {
+                        "type": "string"
+                    },
+                    "page": {
+                        "type": "string"
+                    },
+                    "device": {
+                        "type": "string"
+                    },
                     "request_id": {
                         "type": "string"
                     }

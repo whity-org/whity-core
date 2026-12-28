@@ -9258,8 +9258,20 @@ final class CoreApiSchemas
                 'lang' => ['type' => 'string', 'enum' => ['en', 'ar']],
                 // Left empty by people. Anything here is treated as a bot.
                 'website' => self::str(),
-                // The label of the link followed, such as post-05; ignored unless ^[a-z0-9-]{1,24}$.
+                // What brought them, such as post-05 or ai-chatgpt; ignored unless ^[a-z0-9-]{1,40}$.
                 'came_from' => self::str(),
+                // Optional answers. A value that doesn't fit is ignored and never refuses the message.
+                'business' => self::str(),
+                // One of 1, 2-10, 11-50, 51-200, 201+.
+                'team' => self::str(),
+                'uses' => self::str(),
+                // One of ai, search, social, person, event, other.
+                'heard' => self::str(),
+                'heard_from' => self::str(),
+                // The page of the site before the form, such as /ar/pricing/.
+                'page' => self::str(),
+                // phone or computer.
+                'device' => self::str(),
                 // Random, 16 to 64 letters, digits or dashes: the same request sent again is stored once.
                 'request_id' => self::str(),
             ], ['name', 'contact', 'message']),
