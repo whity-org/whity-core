@@ -157,6 +157,11 @@
    "mirrorsInRtl": false
   },
   {
+   "name": "paid",
+   "tabler": "coins",
+   "mirrorsInRtl": false
+  },
+  {
    "name": "chart",
    "tabler": "chart-bar",
    "mirrorsInRtl": false

@@ -11,6 +11,7 @@ import { PluginsTabs } from '@/components/plugins/plugins-tabs';
 import { InstallPluginDialog } from '@/components/plugins/install-plugin-dialog';
 import { InstallButton, type CataloguePlugin, usePluginAddsLabels, usePriceLabel, useUsageLabel } from '@/components/plugins/plugin-facts';
 import { Badge } from '@whity/ui/badge';
+import { PaidLabel } from '@whity/ui/paid-label';
 import { Card, CardContent, CardHeader, CardTitle } from '@whity/ui/card';
 import { AreaError, EmptyFirstTime } from '@whity/ui/page-states';
 import { Skeleton } from '@whity/ui/skeleton';
@@ -124,7 +125,10 @@ function PluginDetail() {
             <div className="min-w-0 flex-1 space-y-1">
               <h2 className="text-2xl font-semibold text-heading">{plugin.name}</h2>
               {plugin.author ? <p className="text-sm text-muted-foreground">{plugin.author}</p> : null}
-              <Badge variant="outline">{t('pluginStore.notVerified', 'Not verified')}</Badge>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge variant="outline">{t('pluginStore.notVerified', 'Not verified')}</Badge>
+                {plugin.paid ? <PaidLabel>{t('paidLabel.addon', 'Paid add-on')}</PaidLabel> : null}
+              </div>
               {plugin.description ? <p className="text-sm text-foreground">{plugin.description}</p> : null}
               {usageLabel(plugin) ? <p className="text-sm text-muted-foreground">{usageLabel(plugin)}</p> : null}
               {addsLabels(plugin).length > 0 ? (

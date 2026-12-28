@@ -1410,6 +1410,20 @@ An installation that runs Whity under another product's name (BM.6, BM.10) must 
 | PI.2 | What stays Whity | Strings about Whity itself keep the name: "Built on Whity" and its removal (BM.5), Whity ID, Whity Pay and the other Whity services, Whity's own review and signature of plugins, the Whity theme and Whity Blue, and the store and support pages. Server-written sentences (audit, emails, PDFs) follow in their own stage |
 | PI.3 | Setting it | Only the people who run the installation set the name, as the instance's `site_name`. Workspaces, plugins and themes never change it |
 
+## Showing what is paid (decided 28 December 2026)
+
+Whoever sees a paid feature, in the product or in a picture of it, is told there that it is paid. Adds to 2.1d; the reference component is `PaidLabel` in `packages/ui`.
+
+| # | Decision | Choice |
+| --- | --- | --- |
+| PD.1 | The three labels | "Paid plan: [plan name]" / «باقة مدفوعة: [plan name]», naming the lowest plan that has the feature; "Paid add-on" / «إضافة مدفوعة» for what is bought separately; "Paid service" / «خدمة مدفوعة» for work or hosting done for a company. Nothing else |
+| PD.2 | Never "Paid" alone | On an invoice the same word means the money has arrived |
+| PD.3 | The look | One pill: the card's ground (white in pictures), a thin outline and the words in the text colour, starting with the `paid` icon (Tabler `coins`), never under 14px. It follows the theme inside the product. No lock, crown, star, gold, currency sign or colour of its own. The icon stands alone only where there is no room for words, which are then its tooltip and its name for screen readers |
+| PD.4 | Where and when | On the feature's row or card, before anybody clicks. In a picture beside the feature's name, on the same slide; in a video for as long as the feature is on screen; and in the post's text. Never only in small print, the last slide or the first comment |
+| PD.5 | No price in the label | Prices stay on the pricing and compare pages, and in the product where the person chooses to buy |
+| PD.6 | What is free | Gets no label. When it is free up to a limit, the limit is said where it matters |
+| PD.7 | A company's own server | Plan labels don't appear there, because there are no plans. Add-on and service labels do |
+
 ## Chats with private people (decided 22 December 2026)
 
 People whose role is private (WHIT-1735), such as the learners of a school, stay out of team chat and can still write to the staff who look after them. Specified in section 51 (`51-chats-with-private-people.md`, WHIT-1737). The owner answered with **"Accept all"** on 22 December 2026.

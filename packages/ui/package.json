@@ -147,6 +147,7 @@
     "./tag-input": "./src/tag-input.tsx",
     "./tenant-logo": "./src/tenant-logo.tsx",
     "./built-on-whity": "./src/built-on-whity.tsx",
+    "./paid-label": "./src/paid-label.tsx",
     "./paper-sheet": "./src/paper-sheet.tsx",
     "./lockup": "./src/lockup.tsx",
     "./role-summary": "./src/role-summary.tsx",

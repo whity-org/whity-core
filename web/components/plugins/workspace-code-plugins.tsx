@@ -20,6 +20,7 @@ import { Button } from '@whity/ui/button';
 import { Switch } from '@whity/ui/switch';
 import { Checkbox } from '@whity/ui/checkbox';
 import { AreaError, LoadingRows } from '@whity/ui/page-states';
+import { PaidLabel } from '@whity/ui/paid-label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@whity/ui/sheet';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
@@ -321,7 +322,8 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
                     {!plugin.canSwitch ? (
                       <Badge variant="secondary">{t('plugins.workspaceCode.alwaysOn', 'Always on')}</Badge>
                     ) : null}
-                    {plugin.paid ? <Badge variant="outline">{t('plugins.paid.badge', 'Paid')}</Badge> : null}
+                    {/* PD.6: no label when the platform gives it to every workspace free. */}
+                    {plugin.paid && plugin.reason !== 'free_for_all' ? <PaidLabel>{t('paidLabel.addon', 'Paid add-on')}</PaidLabel> : null}
                     {plugin.state === 'read_only' ? (
                       <Badge variant="secondary">{t('plugins.paid.readOnlyBadge', 'Read-only')}</Badge>
                     ) : null}

@@ -260,6 +260,7 @@ export default function PluginStorePage() {
                   tags={plugin.tags}
                   adds={addsLabels(plugin)}
                   trustLabel={t('pluginStore.notVerified', 'Not verified')}
+                  paidLabel={plugin.paid ? t('paidLabel.addon', 'Paid add-on') : undefined}
                   facts={[priceLabel(plugin), usageLabel(plugin)].filter((fact): fact is string => fact !== null)}
                   onOpen={() => openPlugin(plugin)}
                   action={
