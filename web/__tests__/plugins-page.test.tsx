@@ -674,6 +674,9 @@ describe('PluginsPage rejected screens (#953)', () => {
       expect(screen.queryByRole('switch', { name: 'Use FrontOffice in this workspace' })).not.toBeInTheDocument();
       expect(await screen.findByRole('button', { name: 'Buy' })).toBeInTheDocument();
       expect(screen.getByText(/For this workspace: .*a month/)).toBeInTheDocument();
+      // WHIT-2163: the coins and the words, never "Paid" alone, which reads like a settled invoice.
+      expect(screen.getByText('Paid add-on').querySelector('svg')).toBeInTheDocument();
+      expect(screen.queryByText('Paid')).not.toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Start 14-day trial' }));
       await waitFor(() =>
@@ -681,6 +684,22 @@ describe('PluginsPage rejected screens (#953)', () => {
           params: { path: { plugin: 'FrontOffice' } },
         }),
       );
+    });
+
+    it('does not call a paid plugin paid where the platform gives it to every workspace free (WHIT-2163)', async () => {
+      setCapabilities(['plugins:read']);
+      mockPluginList([ACTIVE_PLUGIN], false, [], [
+        {
+          name: 'FrontOffice', displayName: 'FrontOffice', version: '0.8.0', access: 'choose', canSwitch: true, enabled: true, changedAt: null, changedBy: null,
+          state: 'on', reason: 'free_for_all', graceUntil: null, trialEndsAt: null, paid: true, product: 'plugin.front-office',
+          trialDays: 0, trialAvailable: false, mayTurnOn: true,
+        },
+      ]);
+
+      render(<PluginsPage />);
+
+      expect(await screen.findByText('Free for every workspace on this platform')).toBeInTheDocument();
+      expect(screen.queryByText('Paid add-on')).not.toBeInTheDocument();
     });
 
     it('offers each billing period when a plugin is sold monthly, every 6 months and yearly (WHIT-1149)', async () => {

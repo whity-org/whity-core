@@ -21,4 +21,5 @@ Every post, slide and cover is one white sheet on the grey ground with the plane
 - Technical posts may use the blueprint pattern for a diagram; product posts show a real screen or document on a sheet.
 - No stock photos of robots, servers or handshakes. No emoji. Real names only with permission; otherwise Example Bakery and friends.
 - Slides: 16:9, one idea per slide, the same sheet-on-paper layout; decks are built from the Slides tools with these tokens.
+- A paid feature in a post, slide or video carries its paid label beside its name, on the same slide and for as long as it is shown, and the post's text says it too (PD.4). No price in the label.
 - Files: `og-image-1200x630.png` and `avatar-1000.png` in Social.
