@@ -357,6 +357,11 @@ final class ChatListsRealEngineTest extends TestCase
             {
                 return false;
             }
+
+            public function routeRefusal(?string $namespacePrefix, string $method, ?int $tenantId = null): ?\Whity\Sdk\Http\Response
+            {
+                return null;
+            }
         };
     }
 

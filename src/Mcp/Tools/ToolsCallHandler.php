@@ -147,6 +147,29 @@ final class ToolsCallHandler implements MethodHandler
         $this->assertPaid($tenantId, true, is_string($path) ? $this->router->versionedPath($this->substitutePath($path, $arguments)[0]) : null);
     }
 
+    /**
+     * The same for the plugin whose route the tool runs (WHIT-2162): unknown
+     * where the plugin is off, as its own tools are, and what the route itself
+     * would answer once its paid access ended. Null when it may be asked for.
+     *
+     * @return array{content: list<array<string, mixed>>, isError: true}|null
+     * @throws McpException
+     */
+    private function pluginRefusal(int $tenantId, string $toolName): ?array
+    {
+        $declaration = $this->toolDeriver->findDeclarationByName($toolName);
+        $prefix      = $declaration['namespacePrefix'] ?? null;
+        $refusal     = is_string($prefix) ? $this->workspaceGate?->routeRefusal($prefix, (string) ($declaration['method'] ?? 'GET'), $tenantId) : null;
+        if ($refusal === null) {
+            return null;
+        }
+        if ($refusal->getStatusCode() === 404) {
+            throw new McpException(ErrorCode::METHOD_NOT_FOUND, "Unknown tool: {$toolName}");
+        }
+
+        return ['content' => self::contentOf($refusal, ''), 'isError' => true];
+    }
+
     /** @var (\Closure(string, string, array<string, mixed>): ?string)|null */
     private ?\Closure $argumentPermission = null;
 
@@ -1182,7 +1205,7 @@ final class ToolsCallHandler implements MethodHandler
             $access   = $this->withArgumentPermission($declaration, $arguments, $this->toolDeriver->buildAccessMap()[$toolName] ?? ['requiredRole' => null, 'requiredPermission' => null]);
             $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName), $this->recordPluginOf(is_string($declaration['path'] ?? null) ? $declaration['path'] : null, $arguments));
             if ($proposal !== null) {
-                $end = ['outcome' => 'waiting'];
+                $end = ['outcome' => ($proposal['isError'] ?? false) === true ? 'refused' : 'waiting'];
                 return $proposal;
             }
             $result = $this->withUndo(
@@ -1514,9 +1537,13 @@ final class ToolsCallHandler implements MethodHandler
             throw new McpException(ErrorCode::FORBIDDEN, 'This operation needs a person to approve it, and approvals are not available here.');
         }
 
+        $refused = $this->pluginRefusal($principal->tenantId, $toolName);
         // WHIT-825: nor a call its person could not make. An agent never
         // reaches past the person it acts for; approval checks again anyway.
         $this->assertPersonMay($principal, $access);
+        if ($refused !== null) {
+            return $refused;
+        }
         $this->assertPaidToAsk($principal->tenantId, $toolName, $arguments);
         if ($this->answersPrivately($toolName)) {
             return self::notAsked('Nothing was asked for. ' . self::PRIVATE_ANSWER);
@@ -1670,6 +1697,7 @@ final class ToolsCallHandler implements MethodHandler
             throw new McpException(ErrorCode::METHOD_NOT_FOUND, "Unknown tool: {$toolName}");
         }
         $this->assertInTokenToolsets($principal, $toolset, $tool);
+        $refused = $this->pluginRefusal($principal->tenantId, $toolName);
         if (AgentScopeGrant::appliesTo($principal) && ToolsListHandler::agentModeFor($tool, $access, $principal) === AgentScopeGrant::OFF) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
         }
@@ -1703,6 +1731,9 @@ final class ToolsCallHandler implements MethodHandler
             /** @var array<string, mixed> $arguments */
             $gate = ($declaration !== null ? $this->routeGate($declaration, $arguments) : null) ?? $access;
             $this->assertPersonMayCall($principal, $gate);
+            if ($refused !== null) {
+                return $refused;
+            }
             $this->assertPaidToAsk($principal->tenantId, $toolName, $arguments);
             $permission = is_string($gate['requiredPermission'] ?? null) && $gate['requiredPermission'] !== '' ? $gate['requiredPermission'] : null;
             if ($permission !== null) {

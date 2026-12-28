@@ -8036,6 +8036,43 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         }
     }
 
+    /** The answer of a plugin's route that may not run in this workspace, or null when it may. */
+    private function accessRefusal(string $pluginKey, string $method, ?int $tenantId = null): ?Response
+    {
+        // Off for this workspace (WHIT-1122): it isn't there at all. The
+        // answer is the same as for a route that doesn't exist, so a
+        // workspace can't learn what another workspace has turned on.
+        if ($this->isOffForWorkspace($pluginKey, $tenantId)) {
+            return Response::error('Not Found', 404, ['reason' => 'plugin_off']);
+        }
+
+        // Read-only after paid access ended (WHIT-1125): reads keep
+        // working, nothing can be changed until access is back.
+        if (!in_array(strtoupper($method), ['GET', 'HEAD', 'OPTIONS'], true)
+            && $this->workspaceActivation !== null
+            && ($plugin = $this->registeredPlugins[$pluginKey]['plugin'] ?? null) !== null
+            && $this->workspaceActivation->stateFor($plugin->getName(), $tenantId)['state'] === \Whity\Core\Plugin\Workspace\CodePluginActivation::STATE_READ_ONLY
+        ) {
+            return Response::error('This plugin is read-only until its access is renewed', 402, ['reason' => 'plugin_read_only']);
+        }
+
+        return null;
+    }
+
+    public function routeRefusal(?string $namespacePrefix, string $method, ?int $tenantId = null): ?Response
+    {
+        if ($namespacePrefix === null || $namespacePrefix === '') {
+            return null;
+        }
+        foreach ($this->registeredPlugins as $pluginKey => $info) {
+            if ($info['namespacePrefix'] === $namespacePrefix) {
+                return $this->accessRefusal($pluginKey, $method, $tenantId);
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Wrap a plugin route handler in a per-plugin error boundary.
      *
@@ -8094,21 +8131,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 return Response::error('Plugin temporarily unavailable', 503);
             }
 
-            // Off for this workspace (WHIT-1122): it isn't there at all. The
-            // answer is the same as for a route that doesn't exist, so a
-            // workspace can't learn what another workspace has turned on.
-            if ($this->isOffForWorkspace($pluginKey)) {
-                return Response::error('Not Found', 404, ['reason' => 'plugin_off']);
-            }
-
-            // Read-only after paid access ended (WHIT-1125): reads keep
-            // working, nothing can be changed until access is back.
-            if (!in_array(strtoupper($request->getMethod()), ['GET', 'HEAD', 'OPTIONS'], true)
-                && $this->workspaceActivation !== null
-                && ($plugin = $this->registeredPlugins[$pluginKey]['plugin'] ?? null) !== null
-                && $this->workspaceActivation->stateFor($plugin->getName())['state'] === \Whity\Core\Plugin\Workspace\CodePluginActivation::STATE_READ_ONLY
-            ) {
-                return Response::error('This plugin is read-only until its access is renewed', 402, ['reason' => 'plugin_read_only']);
+            $refused = $this->accessRefusal($pluginKey, $request->getMethod());
+            if ($refused !== null) {
+                return $refused;
             }
 
             try {
