@@ -66,8 +66,8 @@ final class RouteOpinions
     public const GOOD = 'good';
     public const OVERALL = [self::GOOD, 'changes', 'against'];
 
-    /** The reminder goes this long before the due time, or half the time given when that is shorter. */
-    private const REMIND_BEFORE_SECONDS = 172800;
+    /** The reminder goes when one day is left, or after half the time given when that is shorter. */
+    private const REMIND_BEFORE_SECONDS = 86400;
 
     private const SWEEP_BATCH = 500;
 
@@ -925,16 +925,16 @@ final class RouteOpinions
         $easy = $this->easy($tenantId, $route);
         $asReviewer = in_array($type, [OpinionNotifier::REQUESTED, OpinionNotifier::REMINDER, OpinionNotifier::CANCELLED], true);
         foreach ($to as $profileId) {
-            $this->notifier->notify($type, $tenantId, $profileId, $about, !($easy && $asReviewer));
+            $this->notifier->notify($type, $tenantId, $profileId, $about, !($easy && $asReviewer), $easy && $type === OpinionNotifier::LATE);
         }
-        if ($easy && in_array($type, [OpinionNotifier::REQUESTED, OpinionNotifier::LATE], true)) {
+        if ($easy && in_array($type, [OpinionNotifier::REQUESTED, OpinionNotifier::REMINDER, OpinionNotifier::LATE], true)) {
             $reviewer = $opinion['reviewer_profile_id'];
             $about['form'] = $this->formOf($tenantId, $route);
             $language = ReaderLanguage::of($this->db, $reviewer);
             if ($type === OpinionNotifier::LATE) {
                 $this->notifier->overdue($tenantId, $reviewer, $about, $language);
             } else {
-                $this->notifier->emailReviewer($tenantId, $reviewer, false, $about, $language);
+                $this->notifier->emailReviewer($tenantId, $reviewer, $type, $about, $language);
             }
         }
     }

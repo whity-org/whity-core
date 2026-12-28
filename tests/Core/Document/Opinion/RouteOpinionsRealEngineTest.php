@@ -441,7 +441,7 @@ final class RouteOpinionsRealEngineTest extends TestCase
     public function testAStepThatSaysNothingBehavesAsItDid(): void
     {
         $this->flow->formId = $this->flow->form($this->flow->template([
-            'opinion_role_id' => null, 'opinion_days' => 7, 'first_act_closes' => false,
+            'opinion_role_id' => null, 'opinion_days' => 3, 'first_act_closes' => false,
         ], 'Plain'), 'plain');
         [, $route] = $this->flow->send();
         self::assertNull($this->flow->opinions->forCoordinator(Flow::TENANT, Flow::COORDINATOR, (int) $route['id']));

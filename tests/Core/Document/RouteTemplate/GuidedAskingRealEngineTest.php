@@ -142,14 +142,23 @@ final class GuidedAskingRealEngineTest extends TestCase
         self::assertSame([], $this->mails());
     }
 
-    public function testOneReminderByEmailOnceTheDayHasPassed(): void
+    /** An email with one day left, and one to each side once it is late, whatever the routing channels say. */
+    public function testAnEmailWithOneDayLeftAndOneToEachSideOnceItIsLate(): void
     {
+        $this->flow->settings->setGlobal(SettingsRegistry::DOCUMENTS_ROUTING_NOTIFICATION_CHANNELS, 'in_app');
+        $this->flow->pdo->exec('INSERT INTO profile_emails (profile_id, email, verified, is_primary) VALUES (' . Flow::COORDINATOR . ", 'rana@example.test', true, true)");
         [, $route] = $this->flow->send();
         $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], 3, null);
         $this->sent = [];
-        $this->flow->now = $this->flow->now->modify('+2 days');
+        $this->flow->now = $this->flow->now->modify('+47 hours');
+        self::assertSame(['reminded' => 0, 'late' => 0], $this->flow->opinions->sweep(), 'More than a day is left.');
+        $this->flow->now = $this->flow->now->modify('+1 hour');
         self::assertSame(['reminded' => 1, 'late' => 0], $this->flow->opinions->sweep());
-        self::assertSame([], $this->mails(), 'The one before the day is in the app.');
+        self::assertSame(['reminded' => 0, 'late' => 0], $this->flow->opinions->sweep());
+        self::assertSame([['omar@example.test', 'Reminder, your opinion is needed: Grant request']], array_map(static fn (array $mail): array => [$mail['to'], $mail['subject']], $this->mails()));
+        self::assertStringContainsString('The last day is 24 December 2026.', $this->mails()[0]['body']);
+        self::assertStringNotContainsString('Orbit study', $this->mails()[0]['body']);
+        $this->sent = [];
 
         $this->flow->now = $this->flow->now->modify('+2 days');
         self::assertSame(['reminded' => 0, 'late' => 1], $this->flow->opinions->sweep());
@@ -158,6 +167,10 @@ final class GuidedAskingRealEngineTest extends TestCase
         self::assertSame(['Your opinion is still needed: Grant request'], array_column($mails, 'subject'));
         self::assertStringContainsString('The last day was 24 December 2026.', $mails[0]['body']);
         self::assertStringNotContainsString('Orbit study', $mails[0]['subject'] . $mails[0]['body']);
+        $toAsker = array_values(array_filter($this->mails(), static fn (array $mail): bool => $mail['to'] === 'rana@example.test'));
+        self::assertCount(1, $toAsker);
+        self::assertStringStartsWith('An opinion is late: ', $toAsker[0]['subject']);
+        self::assertStringContainsString('Reviewer Omar has not sent an opinion', $toAsker[0]['body']);
 
         // Answered or taken back before the day: no reminder.
         [, $next] = $this->flow->send();

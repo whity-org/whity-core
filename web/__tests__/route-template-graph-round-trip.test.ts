@@ -188,7 +188,7 @@ describe('the route-template graph round trip', () => {
     delete (legacy as Partial<RouteTemplateStepWire>).first_act_closes;
     expect(toGraphRequest(toFlowGraph(graph([legacy]))).steps[0]).toMatchObject({
       opinion_role_id: null,
-      opinion_days: 7,
+      opinion_days: 3,
       first_act_closes: false,
     });
   });
