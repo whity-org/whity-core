@@ -360,6 +360,11 @@ final class PluginSettingsGuardRealEngineTest extends TestCase
             {
                 return false;
             }
+
+            public function routeRefusal(?string $namespacePrefix, string $method, ?int $tenantId = null): ?\Whity\Sdk\Http\Response
+            {
+                return null;
+            }
         });
 
         $response = $this->patch(['settings' => [self::KEY_MODE => 'live']]);
