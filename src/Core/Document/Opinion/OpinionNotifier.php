@@ -29,9 +29,10 @@ use Whity\Core\Settings\SettingsService;
  * card in its language, with one button that opens the submission. An opinion's
  * own words are in neither: they stay behind the sign-in.
  *
- * Where easy review is on (WHIT-1871), a reviewer gets two emails at most, whatever
- * the routing channels say: when they are asked, and once when the day has
- * passed. Both name who asks, the form and the day, in the reader's language.
+ * Where easy review is on (WHIT-1871), a reviewer gets three emails at most, whatever
+ * the routing channels say: when they are asked, when one day is left, and once
+ * the day has passed. Whoever holds the application is emailed then too.
+ * They name who asks, the form and the day, in the reader's language.
  * Never another reviewer, nothing from the answers (the application's own title
  * is one), and not what the asker wrote, which waits on the page.
  */
@@ -56,18 +57,19 @@ final class OpinionNotifier
     /**
      * @param array{opinion_id: int, route_id: int, subject_type: string, subject_id: int, title: string, title_ar?: string, due_at: string, reviewer: string, requested_by: string, message: ?string} $about
      * @param bool $email false where the easy review emails take this one's place
+     * @param bool $always email it even where the workspace's channels leave email out
      */
-    public function notify(string $type, int $tenantId, int $profileId, array $about, bool $email = true): void
+    public function notify(string $type, int $tenantId, int $profileId, array $about, bool $email = true, bool $always = false): void
     {
         $channels = RoutingNotifications::channelsFor($this->settings, $tenantId);
-        if ($channels === []) {
+        if ($channels === [] && !$always) {
             return;
         }
         $path = self::path($about);
         [$subject, $body] = $this->words($type, 'en', $tenantId, $about);
         [$subjectAr, $bodyAr] = $this->words($type, 'ar', $tenantId, $about);
 
-        $email = $email && in_array('email', $channels, true);
+        $email = $always || ($email && in_array('email', $channels, true));
         $others = array_values(array_diff($channels, ['email']));
         if ($others !== []) {
             $this->notifications->dispatch($tenantId, $profileId, $type, [
@@ -101,8 +103,8 @@ final class OpinionNotifier
     {
         $others = array_values(array_diff(RoutingNotifications::channelsFor($this->settings, $tenantId), ['email']));
         if ($others !== []) {
-            $english = $this->easyWords(true, 'en', $tenantId, $about);
-            $arabic = $this->easyWords(true, 'ar', $tenantId, $about);
+            $english = $this->easyWords(self::LATE, 'en', $tenantId, $about);
+            $arabic = $this->easyWords(self::LATE, 'ar', $tenantId, $about);
             $this->notifications->dispatch($tenantId, $profileId, self::REMINDER, [
                 'channels' => $others,
                 'subject' => mb_substr($english['subject'], 0, 250),
@@ -118,7 +120,7 @@ final class OpinionNotifier
                 ],
             ]);
         }
-        $this->emailReviewer($tenantId, $profileId, true, $about, $language);
+        $this->emailReviewer($tenantId, $profileId, self::LATE, $about, $language);
     }
 
     /**
@@ -128,13 +130,13 @@ final class OpinionNotifier
      * @param array{subject_type: string, subject_id: int, form: array<string, string>, due_at: string, requested_by: string, ...} $about
      * @param string|null $language the reader's own; null for the workspace's
      */
-    public function emailReviewer(int $tenantId, int $profileId, bool $late, array $about, ?string $language): void
+    public function emailReviewer(int $tenantId, int $profileId, string $type, array $about, ?string $language): void
     {
-        $address = $this->address($late ? self::REMINDER : self::REQUESTED, $tenantId, $profileId);
+        $address = $this->address($type === self::REQUESTED ? self::REQUESTED : self::REMINDER, $tenantId, $profileId);
         if ($this->sender === null || $address === null) {
             return;
         }
-        $words = $this->easyWords($late, $language ?? $this->sender->language($tenantId), $tenantId, $about);
+        $words = $this->easyWords($type, $language ?? $this->sender->language($tenantId), $tenantId, $about);
         try {
             $this->sender->send($tenantId, $address, $words['subject'], new EmailContent(
                 heading: $words['subject'],
@@ -160,14 +162,14 @@ final class OpinionNotifier
     {
         return $this->sender === null || !$this->sender->canDeliver()
             ? null
-            : $this->easyWords(false, $language ?? $this->sender->language($tenantId), $tenantId, $about);
+            : $this->easyWords(self::REQUESTED, $language ?? $this->sender->language($tenantId), $tenantId, $about);
     }
 
     /**
      * @param array{form: array<string, string>, due_at: string, requested_by: string, ...} $about
      * @return array{language: string, subject: string, body: string, button: string}
      */
-    private function easyWords(bool $late, string $language, int $tenantId, array $about): array
+    private function easyWords(string $type, string $language, int $tenantId, array $about): array
     {
         $ar = $language === 'ar';
         $form = trim(($about['form'][$language] ?? '') !== '' ? $about['form'][$language] : LocalizedText::resolve($about['form']));
@@ -175,8 +177,10 @@ final class OpinionNotifier
         $asker = $about['requested_by'] !== '' ? $about['requested_by'] : ($ar ? 'منسّق الطلب' : 'The coordinator');
         $due = $this->date($tenantId, $about['due_at'], $language);
         [$subject, $body] = match (true) {
-            $late && $ar => ["ما زال رأيك مطلوبًا: {$form}", "ينتظر {$asker} رأيك في طلب من نموذج «{$form}». كان آخر يوم للرد {$due}، وما زال بإمكانك إرساله."],
-            $late => ["Your opinion is still needed: {$form}", "{$asker} is still waiting for your opinion on an application: “{$form}”. The last day was {$due}. You can still send it."],
+            $type === self::REMINDER && $ar => ["تذكير، رأيك مطلوب: {$form}", "ينتظر {$asker} رأيك في طلب من نموذج «{$form}». آخر يوم للرد {$due}."],
+            $type === self::REMINDER => ["Reminder, your opinion is needed: {$form}", "{$asker} is waiting for your opinion on an application: “{$form}”. The last day is {$due}."],
+            $type === self::LATE && $ar => ["ما زال رأيك مطلوبًا: {$form}", "ينتظر {$asker} رأيك في طلب من نموذج «{$form}». كان آخر يوم للرد {$due}، وما زال بإمكانك إرساله."],
+            $type === self::LATE => ["Your opinion is still needed: {$form}", "{$asker} is still waiting for your opinion on an application: “{$form}”. The last day was {$due}. You can still send it."],
             $ar => ["مطلوب رأيك: {$form}", "طلب منك {$asker} رأيك في طلب من نموذج «{$form}». آخر يوم للرد {$due}. لا يقرأ رأيك إلا من يتولى الطلب، ولا يصل إلى مقدّمه."],
             default => ["Your opinion is asked for: {$form}", "{$asker} asks for your opinion on an application: “{$form}”. The last day is {$due}. Only the people handling it read your opinion, never the person who applied."],
         };

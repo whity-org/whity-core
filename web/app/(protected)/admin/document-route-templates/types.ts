@@ -128,7 +128,7 @@ export interface GuidedProblem {
 }
 
 /** WHIT-1712: what the server gives a stage that says nothing. */
-export const DEFAULT_OPINION_DAYS = 7;
+export const DEFAULT_OPINION_DAYS = 3;
 
 /** The wire graph, as the kit editor holds it. */
 export function toFlowGraph(wire: RouteTemplateGraphWire): RouteFlowGraph {

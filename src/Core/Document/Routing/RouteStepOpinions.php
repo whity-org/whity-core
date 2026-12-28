@@ -22,7 +22,7 @@ use Whity\Core\Db\DbBool;
  */
 final class RouteStepOpinions
 {
-    public const DEFAULT_DAYS = 7;
+    public const DEFAULT_DAYS = 3;
     public const MAX_DAYS = 90;
 
     /** What a step that says nothing carries. */
