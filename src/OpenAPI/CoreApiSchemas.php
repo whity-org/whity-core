@@ -6933,6 +6933,7 @@ final class CoreApiSchemas
                 'created_at' => self::str(),
                 // The workspaces a private plan is offered to. One already on it sees it too.
                 'offered_to' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])],
+                'on_it_now' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])],
                 'updated_at' => self::str(),
                 'entitlements' => [
                     'type' => 'object',

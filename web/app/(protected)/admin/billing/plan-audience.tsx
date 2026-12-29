@@ -56,10 +56,16 @@ export function PlanAudienceDialog({
     if (!saved.data || !workspaces.complete) {
       throw new Error(t('billing.audience.loadFailed', 'The workspaces could not be loaded.'));
     }
-    return { offered: (saved.data.data.offered_to ?? []).map((w) => w.id), workspaces: workspaces.items };
+    return {
+      offered: (saved.data.data.offered_to ?? []).map((w) => w.id),
+      onIt: saved.data.data.on_it_now ?? [],
+      workspaces: workspaces.items,
+    };
   }, [plan.id]);
 
   const chosen = picked ?? data?.offered ?? [];
+  const onIt = data?.onIt ?? [];
+  const onItNotChosen = onIt.filter((w) => !chosen.includes(w.id)).map((w) => w.id);
   const shown = (data?.workspaces ?? []).filter((w) => w.name.toLowerCase().includes(search.trim().toLowerCase()));
 
   const save = async () => {
@@ -92,7 +98,10 @@ export function PlanAudienceDialog({
         <DialogHeader>
           <DialogTitle>{t('billing.audience.title', 'Who sees “{plan}”', { plan: plan.name })}</DialogTitle>
           <DialogDescription>
-            {t('billing.audience.description', 'Workspaces already on this plan always see it.')}
+            {t(
+              'billing.audience.description',
+              'A workspace already on this plan keeps seeing it and can renew it, chosen or not.'
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -118,6 +127,23 @@ export function PlanAudienceDialog({
         )}
         {isPrivate && !loading && !error && (
           <div className="space-y-2">
+            {onIt.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm" data-testid="audience-on-it">
+                <p>
+                  {t('billing.audience.onIt', 'On this plan now:')} <bdi>{onIt.map((w) => w.name).join(' · ')}</bdi>
+                </p>
+                {onItNotChosen.length > 0 && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    data-testid="audience-add-on-it"
+                    onClick={() => setPicked([...chosen, ...onItNotChosen])}
+                  >
+                    {t('billing.audience.addOnIt', 'Add them to the list')}
+                  </Button>
+                )}
+              </div>
+            )}
             <Input
               type="search"
               value={search}
@@ -145,7 +171,9 @@ export function PlanAudienceDialog({
             </ul>
             {chosen.length === 0 && (
               <p className="text-sm text-muted-foreground">
-                {t('billing.audience.nobody', 'With none chosen, only workspaces already on this plan see it.')}
+                {onIt.length > 0
+                  ? t('billing.audience.nobodyElse', 'With none chosen, only the workspaces on this plan now and the people who manage plans see it.')
+                  : t('billing.audience.nobody', 'With none chosen, only the people who manage plans see it.')}
               </p>
             )}
           </div>

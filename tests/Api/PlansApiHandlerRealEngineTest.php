@@ -129,6 +129,9 @@ final class PlansApiHandlerRealEngineTest extends TestCase
         $plan = $this->decode($this->op('show', ['id' => $id]))['data'];
         self::assertFalse($plan['is_private']);
         self::assertSame([], $plan['offered_to']);
+        self::assertSame([], $plan['on_it_now']);
+        $this->op('applyToTenant', ['id' => '2'], ['plan_id' => (int) $id]);
+        self::assertSame([['id' => 2, 'name' => 'other']], $this->decode($this->op('show', ['id' => $id]))['data']['on_it_now']);
 
         $saved = $this->op('update', ['id' => $id], ['is_private' => true, 'offered_to' => [2, 1, 2]]);
         self::assertSame(200, $saved->getStatusCode(), $saved->getBody());

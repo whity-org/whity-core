@@ -437,6 +437,7 @@ final class PlanService
         }
         $plan['entitlements'] = $bundle;
         $plan['offered_to'] = $this->plans->offeredTo($planId);
+        $plan['on_it_now'] = $this->plans->workspacesOn($planId);
 
         return $plan;
     }

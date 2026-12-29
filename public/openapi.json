@@ -235533,6 +235533,24 @@
                             ]
                         }
                     },
+                    "on_it_now": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
                     "updated_at": {
                         "type": "string"
                     },

@@ -849,6 +849,9 @@ final class ExternalBillingApiRealEngineTest extends TestCase
         $this->pdo->exec('INSERT INTO tenant_plan_addons (tenant_id, plan_id) VALUES (1, 51)');
 
         self::assertSame(['pro', 'special', 'devices', 'special-pack'], $this->listedPlans());
+        // Its subscription ran out: it can take the same plan again, though nobody offered it.
+        self::assertSame(200, $this->ask('checkout', 'special')[0]);
+        self::assertSame('price_SPECIAL', $this->portal->lastPrice);
     }
 
     /** A tier, a pack and a plugin's plan, all with a price, none offered to anybody. */

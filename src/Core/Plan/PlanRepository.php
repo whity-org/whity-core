@@ -383,6 +383,30 @@ final class PlanRepository
     }
 
     /**
+     * The workspaces on a plan now, as their tier or as an add-on, for the operator
+     * who manages plans.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    public function workspacesOn(int $planId): array
+    {
+        // Across workspaces by design: the operator asks which workspaces are on one plan; the plan is the subject and only the operator's plan screens call this.
+        $stmt = $this->db->prepare(
+            "SELECT t.id, t.name FROM tenants t
+              WHERE t.id <> 0 AND t.lifecycle <> 'deleted'
+                AND (EXISTS (SELECT 1 FROM tenant_plan tp WHERE tp.tenant_id = t.id AND tp.plan_id = :tier)
+                  OR EXISTS (SELECT 1 FROM tenant_plan_addons ta WHERE ta.tenant_id = t.id AND ta.plan_id = :addon))
+              ORDER BY t.name, t.id"
+        );
+        $stmt->execute([':tier' => $planId, ':addon' => $planId]);
+
+        return array_values(array_map(
+            static fn (array $row): array => ['id' => (int) $row['id'], 'name' => (string) $row['name']],
+            $stmt->fetchAll(PDO::FETCH_ASSOC)
+        ));
+    }
+
+    /**
      * Replace the workspaces a plan is offered to.
      *
      * @param list<int> $tenantIds

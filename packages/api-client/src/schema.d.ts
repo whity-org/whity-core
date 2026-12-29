@@ -41221,6 +41221,10 @@ export interface components {
                 id: number;
                 name: string;
             }[];
+            on_it_now?: {
+                id: number;
+                name: string;
+            }[];
             updated_at: string;
             entitlements: {
                 [key: string]: boolean | number;

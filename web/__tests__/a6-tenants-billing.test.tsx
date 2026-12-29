@@ -152,10 +152,11 @@ describe('who sees a plan (WHIT-2186)', () => {
   const plan = { id: 1, plan_key: 'special', name: 'Special', description: null, is_active: true, is_private: false };
   const patches = () => apiClient.mock.calls.filter((c) => c[1]?.method === 'PATCH').map((c) => JSON.parse(c[1].body));
 
-  const answer = (over: { is_private?: boolean; offered_to?: { id: number; name: string }[] } = {}) =>
+  type Named = { id: number; name: string };
+  const answer = (over: { is_private?: boolean; offered_to?: Named[]; on_it_now?: Named[] } = {}) =>
     apiClient.mockImplementation(async (url: string) => {
       if (url === '/api/v1/plans') return ok([{ ...plan, ...over }]);
-      if (url === '/api/v1/plans/1') return ok({ ...plan, offered_to: [], ...over });
+      if (url === '/api/v1/plans/1') return ok({ ...plan, offered_to: [], on_it_now: [], ...over });
       if (url.startsWith('/api/v1/tenants')) return ok([...TENANTS, { ...TENANTS[0], id: 8, name: 'Northwind' }]);
       return ok([]);
     });
@@ -180,5 +181,27 @@ describe('who sees a plan (WHIT-2186)', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Northwind' }));
     await userEvent.click(screen.getByTestId('audience-save'));
     await waitFor(() => expect(patches()).toEqual([{ is_private: true, offered_to: [7, 8] }]));
+  });
+
+  it('says when only the people who manage plans will see it', async () => {
+    answer();
+    render(<BillingPage />);
+    await userEvent.click(await screen.findByTestId('audience-1'));
+    await userEvent.click(screen.getByTestId('audience-chosen'));
+    expect(await screen.findByText('With none chosen, only the people who manage plans see it.')).toBeInTheDocument();
+    expect(screen.queryByTestId('audience-on-it')).not.toBeInTheDocument();
+  });
+
+  it('shows who is on the plan now and adds them when asked', async () => {
+    answer({ on_it_now: [{ id: 7, name: 'Example Bakery' }] });
+    render(<BillingPage />);
+    await userEvent.click(await screen.findByTestId('audience-1'));
+    await userEvent.click(screen.getByTestId('audience-chosen'));
+    expect(await screen.findByTestId('audience-on-it')).toHaveTextContent('On this plan now: Example Bakery');
+    await userEvent.click(screen.getByTestId('audience-add-on-it'));
+    expect(screen.getByRole('checkbox', { name: 'Example Bakery' })).toBeChecked();
+    expect(screen.queryByTestId('audience-add-on-it')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('audience-save'));
+    await waitFor(() => expect(patches()).toEqual([{ is_private: true, offered_to: [7] }]));
   });
 });
