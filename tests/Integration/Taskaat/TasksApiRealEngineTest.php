@@ -830,7 +830,7 @@ final class TasksApiRealEngineTest extends TestCase
             ['hidden' => false, 'id' => 'u2', 'short_id' => 'BAKE-2', 'title' => 'Order flour', 'status' => 'pending', 'enforced' => true],
             ['hidden' => true, 'id' => null, 'short_id' => null, 'title' => null, 'status' => null, 'enforced' => false],
         ];
-        $this->json('get_task_record', ['id' => 'u1', 'blocked_by' => $rows, 'agent_ready' => false]);
+        $this->json('get_task_record', ['id' => 'u1', 'blocked_by' => $rows, 'agent_ready' => false, 'contract' => null]);
         $this->json('get_task_record', ['id' => 'u1']);
 
         $data = self::body($this->api->show($this->request('GET', '/x'), ['task' => 'BAKE-3']))['data'];
@@ -839,7 +839,7 @@ final class TasksApiRealEngineTest extends TestCase
 
         $old = self::body($this->api->show($this->request('GET', '/x'), ['task' => 'BAKE-3']))['data'];
         self::assertArrayNotHasKey('blocked_by', $old);
-        self::assertSame(['links', 'ready'], $old['needs_update']);
+        self::assertSame(['links', 'ready', 'done_means'], $old['needs_update']);
     }
 
     public function testTheTasksItWaitsForAreSetAndClearedTogether(): void
@@ -930,6 +930,78 @@ final class TasksApiRealEngineTest extends TestCase
         $this->json('get_task_record', ['id' => 'u1']);
 
         $response = $this->api->update($this->request('PATCH', '/x', ['agent_ready' => true]), ['task' => 'BAKE-3']);
+
+        self::assertSame(501, $response->getStatusCode());
+        self::assertSame(['code' => 'taskaat_update_needed'], self::body($response)['details']);
+        self::assertSame(['get_task_record'], array_column($this->calls, 'name'));
+    }
+
+    /** WHIT-2200 */
+    public function testAPersonChangesWhatDoneMeansAlsoOnceTheTaskHasStarted(): void
+    {
+        $saved = ['rules' => [['id' => 'r2', 'label' => 'Counted', 'rule' => 'Every shelf is counted.', 'description' => null, 'kind' => 'judgment', 'severity' => 'blocker']], 'confirmed' => false, 'confirmed_by' => null, 'confirmed_at' => null, 'edited_at' => 'T1'];
+        $this->json('get_task_record', ['id' => 'u1', 'status' => 'in_progress', 'contract' => $saved]);
+        $this->json('get_task_record', ['id' => 'u1', 'status' => 'in_progress', 'contract' => ['edited_at' => 'T2'] + $saved]);
+
+        $response = $this->api->doneMeans($this->request('PUT', '/x', ['edited_at' => 'T1', 'rules' => [
+            ['rule' => ' A photo of each shelf. ', 'label' => '', 'kind' => 'check', 'severity' => 'warning'],
+            $saved['rules'][0],
+            ['rule' => 'Signed.'],
+        ]]), ['task' => 'BAKE-3']);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('T2', self::body($response)['data']['contract']['edited_at']);
+        self::assertSame(['task_id' => 'BAKE-3', 'contract' => ['rules' => [
+            ['id' => 'r1', 'rule' => 'A photo of each shelf.', 'kind' => 'check', 'severity' => 'warning'],
+            ['id' => 'r2', 'label' => 'Counted', 'rule' => 'Every shelf is counted.', 'kind' => 'judgment', 'severity' => 'blocker'],
+            ['id' => 'r3', 'rule' => 'Signed.', 'kind' => 'judgment', 'severity' => 'blocker'],
+        ]]], $this->call('set_output_contract')['arguments']);
+    }
+
+    public function testRulesSomebodyElseChangedAreNotWrittenOver(): void
+    {
+        foreach ([[['edited_at' => 'T2', 'rules' => []], 'T1'], [['edited_at' => 'T2', 'rules' => []], null], [null, 'T1']] as [$contract, $read]) {
+            $this->calls = [];
+            $this->json('get_task_record', ['id' => 'u1', 'status' => 'pending', 'contract' => $contract]);
+
+            $response = $this->api->doneMeans($this->request('PUT', '/x', ['rules' => [], 'edited_at' => $read]), ['task' => 'BAKE-3']);
+
+            self::assertSame(409, $response->getStatusCode());
+            self::assertSame(['code' => 'taskaat_rules_changed'], self::body($response)['details']);
+            self::assertSame(['get_task_record'], array_column($this->calls, 'name'));
+        }
+    }
+
+    public function testAKeyCannotChangeTheRulesOfATaskThatStarted(): void
+    {
+        foreach ([[['status' => 'in_progress'], 403], [['status' => 'done'], 403], [['status' => 'pending', 'started_at' => 'T0'], 403], [['status' => 'pending', 'started_at' => null], 200]] as [$state, $status]) {
+            $this->json('get_task_record', ['id' => 'u1', 'contract' => null] + $state);
+            if ($status === 200) {
+                $this->json('get_task_record', ['id' => 'u1', 'contract' => null] + $state);
+            }
+            $request = $this->request('PUT', '/x', ['rules' => [], 'edited_at' => null]);
+            $request->user = (object) ['profile_id' => self::AMRO, 'type' => 'api_key'];
+
+            self::assertSame($status, $this->api->doneMeans($request, ['task' => 'BAKE-3'])->getStatusCode());
+        }
+    }
+
+    public function testMalformedRulesAreRefusedBeforeTaskaat(): void
+    {
+        $rule = ['rule' => 'Signed.'];
+        foreach ([null, 'x', ['a' => $rule], ['x'], [['rule' => ' ']], [['label' => 'x']], [['rule' => 7]], [['rule' => str_repeat('x', 2001)]], [$rule + ['kind' => 'x']],
+            [$rule + ['severity' => null], $rule + ['severity' => 'high']], [$rule + ['id' => 'r1'], $rule + ['id' => 'r1']], array_fill(0, 51, $rule)] as $rules) {
+            self::assertSame(422, $this->api->doneMeans($this->request('PUT', '/x', ['rules' => $rules, 'edited_at' => null]), ['task' => 'BAKE-3'])->getStatusCode());
+        }
+        self::assertSame(422, $this->api->doneMeans($this->request('PUT', '/x', ['rules' => [$rule]]), ['task' => 'BAKE-3'])->getStatusCode());
+        self::assertSame([], $this->calls);
+    }
+
+    public function testAnOlderTaskaatSaysItNeedsAnUpdateForWhatDoneMeans(): void
+    {
+        $this->json('get_task_record', ['id' => 'u1', 'status' => 'pending']);
+
+        $response = $this->api->doneMeans($this->request('PUT', '/x', ['rules' => [], 'edited_at' => null]), ['task' => 'BAKE-3']);
 
         self::assertSame(501, $response->getStatusCode());
         self::assertSame(['code' => 'taskaat_update_needed'], self::body($response)['details']);

@@ -9,6 +9,7 @@ use Whity\Core\Response;
 use Whity\Core\Taskaat\TaskActivityText;
 use Whity\Core\Taskaat\TaskaatClient;
 use Whity\Core\Taskaat\TaskaatException;
+use Whity\Core\Taskaat\TaskaatTools;
 use Whity\Core\Taskaat\TaskPeople;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\SignedInPerson;
@@ -27,6 +28,7 @@ use Whity\Mcp\Auth\SignedInPerson;
  * - GET   /api/tasks                     tasks: view=mine|by_me|agents|all, board, status
  * - GET   /api/tasks/{task}              one task with its checks, evidence and gate
  * - POST  /api/tasks                     a new task, optionally with someone on it and labels
+ * - PUT /api/tasks/{task}/done-means     the rules that say when the task is done
  * - PATCH /api/tasks/{task}              title, due date, priority, who, labels, the tasks it waits for, whether a runner may start it, or the column
  * - DELETE /api/tasks/{task}             to Taskaat's Recycle Bin, restorable there for 7 days
  * - POST  /api/tasks/{task}/review       the gate: accept as done, or send back with a reason
@@ -51,8 +53,9 @@ final class TasksApiHandler
     private const PREFIX = '/^[A-Z0-9]{2,6}$/';
     private const UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
     private const MAX_LINKS = 50;
+    private const MAX_RULES = 50;
     /** What a screen calls it => the key of a task record that an older Taskaat doesn't send. */
-    private const NEWER_PARTS = ['links' => 'blocked_by', 'ready' => 'agent_ready'];
+    private const NEWER_PARTS = ['links' => 'blocked_by', 'ready' => 'agent_ready', 'done_means' => 'contract'];
     private const LABELS_UPDATE_NEEDED = 'Taskaat needs an update before labels can be set here. Set them in Taskaat meanwhile.';
 
     public function __construct(
@@ -441,6 +444,102 @@ final class TasksApiHandler
 
             return $this->record($tenantId, $task);
         });
+    }
+
+    /**
+     * What "done" means for a task: the whole list of rules, saved over the one the person
+     * read. Not `checks`, which Taskaat keeps apart: those are its review's own rules.
+     *
+     * @param array<string, string> $params
+     */
+    public function doneMeans(Request $request, array $params = []): Response
+    {
+        $task = (string) ($params['task'] ?? '');
+        if (preg_match(self::ID, $task) !== 1) {
+            return Response::error('No such task.', 404);
+        }
+
+        return $this->run($request, function (int $tenantId) use ($request, $task): Response {
+            $body = self::body($request);
+            $rules = self::rules($body['rules'] ?? null);
+            if ($rules instanceof Response) {
+                return $rules;
+            }
+            if (!array_key_exists('edited_at', $body) || ($body['edited_at'] !== null && !is_string($body['edited_at']))) {
+                return Response::error('edited_at is the time the rules you read were saved, or null when there were none.', 422);
+            }
+
+            $record = $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task]);
+            if (in_array('done_means', self::missingFrom($record), true)) {
+                throw new TaskaatException('Taskaat needs an update before what "done" means can be changed here.', 501, TaskaatException::UPDATE_NEEDED);
+            }
+            if (TaskaatTools::hasStarted($record) && !SignedInPerson::is($request)) {
+                return Response::error(TaskaatTools::RULES_ARE_SET, 403);
+            }
+            if (($record['contract']['edited_at'] ?? null) !== $body['edited_at']) {
+                return Response::error('Somebody changed these rules since you opened them. Nothing was saved. Look at the new ones and change them again.', 409, ['code' => TaskaatException::RULES_CHANGED]);
+            }
+
+            $this->write($tenantId, 'set_output_contract', ['task_id' => $task, 'contract' => ['rules' => $rules]]);
+
+            return $this->record($tenantId, $task);
+        });
+    }
+
+    /** @return list<array<string, string>>|Response the rules as Taskaat takes them, or what is wrong with them */
+    private static function rules(mixed $sent): array|Response
+    {
+        if (!is_array($sent) || !array_is_list($sent) || count($sent) > self::MAX_RULES) {
+            return Response::error('rules is a list of up to ' . self::MAX_RULES . ' rules.', 422);
+        }
+        $rules = [];
+        $ids = [];
+        foreach ($sent as $i => $rule) {
+            $n = $i + 1;
+            if (!is_array($rule)) {
+                return Response::error("Rule {$n} is not a rule.", 422);
+            }
+            $clean = [];
+            foreach (['id' => 100, 'label' => 200, 'rule' => 2000, 'description' => 2000] as $key => $max) {
+                $value = $rule[$key] ?? null;
+                if ($value !== null && (!is_string($value) || mb_strlen($value) > $max)) {
+                    return Response::error("Rule {$n}: {$key} is text of up to {$max} letters.", 422);
+                }
+                if ($value !== null && trim($value) !== '') {
+                    $clean[$key] = trim($value);
+                }
+            }
+            if (!isset($clean['rule'])) {
+                return Response::error("Rule {$n} says nothing.", 422);
+            }
+            foreach (['kind' => ['judgment', 'check'], 'severity' => ['blocker', 'warning']] as $key => $allowed) {
+                $value = $rule[$key] ?? $allowed[0];
+                if (!in_array($value, $allowed, true)) {
+                    return Response::error("Rule {$n}: {$key} is " . implode(' or ', $allowed) . '.', 422);
+                }
+                $clean[$key] = $value;
+            }
+            if (isset($clean['id'])) {
+                if (isset($ids[$clean['id']])) {
+                    return Response::error("Rule {$n} has the same id as another rule.", 422);
+                }
+                $ids[$clean['id']] = true;
+            }
+            $rules[] = $clean;
+        }
+        // Taskaat numbers a rule with no id by its place, which may be the id of another one here.
+        $next = 1;
+        foreach ($rules as $i => $rule) {
+            if (!isset($rule['id'])) {
+                while (isset($ids['r' . $next])) {
+                    $next++;
+                }
+                $ids['r' . $next] = true;
+                $rules[$i] = ['id' => 'r' . $next] + $rule;
+            }
+        }
+
+        return $rules;
     }
 
     /** @param array<string, string> $params */

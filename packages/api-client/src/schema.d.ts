@@ -23805,6 +23805,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks/{task}/done-means": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set what "done" means for a task
+         * @description Saves the whole list of rules. Once the task has started, only a person signed in to Whity can. An AI app has `taskaat_set_output_contract` for it, before the task starts.
+         */
+        put: operations["put_api_v1_tasks_task_done_means"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks/{task}/move": {
         parameters: {
             query?: never;
@@ -48977,9 +48997,56 @@ export interface components {
                 }[];
                 /** @description Whether a person said a runner may start this task by itself. Left out when Taskaat is too old to say: `needs_update` then has `ready`. */
                 agent_ready?: boolean;
+                /** @description What "done" means for this task, or null when nobody said. Not `checks`: those are the rules of its review. Left out when Taskaat is too old to say: `needs_update` then has `done_means`. */
+                contract?: {
+                    rules: {
+                        /** @description Send it back with a rule you keep, so what was said about it stays with it. Leave it out for a new rule. */
+                        id: string;
+                        label: string | null;
+                        rule: string;
+                        description: string | null;
+                        /**
+                         * @description `check`: something that can be counted or run. `judgment`: somebody has to judge it.
+                         * @enum {string}
+                         */
+                        kind: "check" | "judgment";
+                        /**
+                         * @description `blocker`: the work goes back when it isn't met. `warning`: it is only noted.
+                         * @enum {string}
+                         */
+                        severity: "blocker" | "warning";
+                    }[];
+                    /** @description Whether a person confirmed these rules in Taskaat. Changing them makes it false. */
+                    confirmed: boolean;
+                    confirmed_by: string | null;
+                    confirmed_at: string | null;
+                    edited_at: string | null;
+                } | null;
                 /** @description What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none. */
-                needs_update?: ("links" | "ready")[];
+                needs_update?: ("links" | "ready" | "done_means")[];
             };
+        };
+        TaskDoneMeansRequest: {
+            /** @description The whole list: a rule you leave out is removed. Empty removes them all. */
+            rules: {
+                /** @description Send it back with a rule you keep, so what was said about it stays with it. Leave it out for a new rule. */
+                id?: string;
+                label?: string | null;
+                rule: string;
+                description?: string | null;
+                /**
+                 * @description `check`: something that can be counted or run. `judgment`: somebody has to judge it.
+                 * @enum {string}
+                 */
+                kind?: "check" | "judgment";
+                /**
+                 * @description `blocker`: the work goes back when it isn't met. `warning`: it is only noted.
+                 * @enum {string}
+                 */
+                severity?: "blocker" | "warning";
+            }[];
+            /** @description The `contract.edited_at` you read, or null when `contract` was null. */
+            edited_at: string | null;
         };
         TaskListResponse: {
             data: {
@@ -179308,6 +179375,122 @@ export interface operations {
                 };
             };
             /** @description No comment text */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_tasks_task_done_means: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskDoneMeansRequest"];
+            };
+        };
+        responses: {
+            /** @description The task, with the rules in `contract` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The task has started and no person is asking */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Somebody changed the rules since `edited_at` (code `taskaat_rules_changed`), or the workspace is not connected to Taskaat */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A rule that says nothing or is too long */
             422: {
                 headers: {
                     [name: string]: unknown;
