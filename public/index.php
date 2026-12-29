@@ -7776,7 +7776,7 @@ $router->register('PATCH',  '/api/inventory/items/{id:\d+}',                    
 $router->register('POST',   '/api/inventory/items/{id:\d+}/archive',             [$inventoryHandler, 'archiveItem'],    null, null, CorePermissions::INVENTORY_WRITE);
 $router->register('POST',   '/api/inventory/items/{id:\d+}/restore',             [$inventoryHandler, 'restoreItem'],    null, null, CorePermissions::INVENTORY_WRITE);
 $router->register('GET',    '/api/inventory/locations',                          [$inventoryHandler, 'listLocations'],  null, null, CorePermissions::INVENTORY_READ);
-$router->register('GET',    '/api/inventory/branches',                           [$inventoryHandler, 'branches'],       null, null, CorePermissions::INVENTORY_WRITE);
+$router->register('GET',    '/api/inventory/branches',                           [$inventoryHandler, 'branches'],       null, null, CorePermissions::INVENTORY_READ);
 $router->register('POST',   '/api/inventory/locations',                          [$inventoryHandler, 'createLocation'], null, null, CorePermissions::INVENTORY_WRITE);
 $router->register('GET',    '/api/inventory/locations/{id:\d+}',                 [$inventoryHandler, 'showLocation'],   null, null, CorePermissions::INVENTORY_READ);
 $router->register('PATCH',  '/api/inventory/locations/{id:\d+}',                 [$inventoryHandler, 'updateLocation'], null, null, CorePermissions::INVENTORY_WRITE);

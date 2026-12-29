@@ -11713,7 +11713,7 @@ export interface paths {
         };
         /**
          * The branches a place can belong to
-         * @description The workspace's branches (organisational units) by name. For someone who works with some branches these are theirs, and `limited` is true.
+         * @description The workspace's branches (organisational units) by name. For someone who changes stock in some branches these are theirs, and `limited` is true.
          */
         get: operations["get_api_v1_inventory_branches"];
         put?: never;

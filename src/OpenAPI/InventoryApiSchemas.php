@@ -130,9 +130,9 @@ final class InventoryApiSchemas
                 ],
                 'responses' => [200 => self::json('Places', self::branched('InventoryLocation'))] + self::auth(),
             ]),
-            self::route('GET', '/api/inventory/branches', 'inventory:write', [
+            self::route('GET', '/api/inventory/branches', 'inventory:read', [
                 'summary' => 'The branches a place can belong to',
-                'description' => 'The workspace\'s branches (organisational units) by name. For someone who works with some branches these are theirs, and `limited` is true.',
+                'description' => 'The workspace\'s branches (organisational units) by name. For someone who changes stock in some branches these are theirs, and `limited` is true.',
                 'tags' => $tags,
                 'responses' => [200 => self::json('The branches', self::object(['data' => ['type' => 'array', 'items' => self::object([
                     'id' => self::int(),

@@ -83617,7 +83617,7 @@
                 "tags": [
                     "inventory"
                 ],
-                "description": "The workspace's branches (organisational units) by name. For someone who works with some branches these are theirs, and `limited` is true.",
+                "description": "The workspace's branches (organisational units) by name. For someone who changes stock in some branches these are theirs, and `limited` is true.",
                 "responses": {
                     "200": {
                         "description": "The branches",
