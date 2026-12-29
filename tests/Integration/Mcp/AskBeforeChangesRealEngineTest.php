@@ -990,6 +990,16 @@ final class AskBeforeChangesRealEngineTest extends TestCase
             ], $plugin));
         }
 
+        foreach (['taskaat_update_task', 'taskaat_create_task'] as $name) {
+            self::assertNull($authored->register([
+                'name'               => $name,
+                'description'        => 'Changes a task.',
+                'inputSchema'        => ['type' => 'object', 'properties' => ['task_id' => ['type' => 'string'], 'text' => ['type' => 'string']]],
+                'handler'            => fn (): array => ['ran' => $this->ran[] = $name],
+                'requiredPermission' => 'exams:manage',
+            ], $plugin));
+        }
+
         self::assertNull($authored->register([
             'name'               => 'exams_share',
             'description'        => 'Shares an exam behind a password.',
@@ -1002,6 +1012,42 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         ], $plugin));
 
         return $authored;
+    }
+
+    /** WHIT-2196: a runner starts what is ready, so the free choice for an app doesn't cover it. */
+    public function testMarkingATaskReadyForARunnerAlwaysWaitsForAPerson(): void
+    {
+        self::assertSame(200, $this->setApp(false)->getStatusCode());
+        $call = fn (string $tool, array $arguments): array => ($this->toolsCall)(['name' => $tool, 'arguments' => $arguments], 'bearer');
+
+        $call('taskaat_update_task', ['task_id' => 'BAKE-1', 'agent_ready' => true]);
+        $call('taskaat_update_task', ['task_id' => 'BAKE-2', 'agent_ready' => 'yes']);
+        $call('taskaat_create_task', ['task_id' => 'BAKE-3', 'agent_ready' => true]);
+        self::assertSame([], $this->ran);
+        self::assertCount(3, $this->waiting());
+
+        // Taking it back, and anything else, follows the choice.
+        $call('taskaat_update_task', ['task_id' => 'BAKE-1', 'agent_ready' => false]);
+        $call('taskaat_update_task', ['task_id' => 'BAKE-1', 'text' => 'Count']);
+        self::assertCount(2, $this->ran);
+
+        $first = $this->waiting()[0];
+        self::assertSame(200, $this->approve($first)->getStatusCode());
+        self::assertCount(3, $this->ran);
+
+        // Saying yes once doesn't cover the next one.
+        $call('taskaat_update_task', ['task_id' => 'BAKE-9', 'agent_ready' => true]);
+        self::assertCount(3, $this->ran);
+    }
+
+    public function testAListWithATaskToMarkReadyWaits(): void
+    {
+        self::assertSame(200, $this->setApp(false)->getStatusCode());
+
+        $this->tool('call_operation_for_list', ['operationId' => 'taskaat_update_task', 'items' => [['task_id' => 'BAKE-1', 'text' => 'Count'], ['task_id' => 'BAKE-2', 'agent_ready' => true]]]);
+
+        self::assertSame([], $this->ran);
+        self::assertCount(1, $this->waiting());
     }
 
     private function principal(string $client, string $token = 'token-1'): McpPrincipal
