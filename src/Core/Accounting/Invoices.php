@@ -156,7 +156,7 @@ final class Invoices
      *     `branches`: whose document it is, from a form that can ask; without it the person's own branch, when they have one
      * @return array{invoice: array<string, mixed>, repeated: bool}
      *
-     * @throws BranchRefusedException a line names a branch that is not theirs, or a form has to say which
+     * @throws AccountingRejectedException|BranchRefusedException a line names a branch that is not theirs, or a form has to say which
      */
     public function create(int $tenantId, ?int $actor, array $data, array $meta = []): array
     {
