@@ -118,6 +118,14 @@ describe('brandThemeCss and a dark menu beside light pages (WHIT-1726)', () => {
   });
 });
 
+describe('brandThemeCss and the logo on a menu in the brand colour (WHIT-2201)', () => {
+  it('shows the logo for light ground when the brand colour is light', () => {
+    const light = '[data-sidebar-logo="light"][data-sidebar-logo]{display:block;}';
+    expect(brandThemeCss({ light: { brand: '#ffd84d', 'brand-foreground': '#0a0a0a' }, dark: {} })).toContain(light);
+    expect(brandThemeCss({ light: { brand: '#12284c', 'brand-foreground': '#ffffff' }, dark: {} })).not.toContain(light);
+  });
+});
+
 describe("a theme's light colours stay out of dark mode (WHIT-1726)", () => {
   it('never sets a light colour on plain :root', () => {
     expect(brandThemeCss({ light: { border: '#ebe5df' }, dark: { card: '#1c1814' } })).toBe(

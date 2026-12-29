@@ -100,6 +100,20 @@ const DARK_MENU_CSS =
   ':root:not(.dark) [data-sidebar-logo="dark"]{display:block;}' +
   ':root:not(.dark) [data-sidebar-logo="only"]{background:#ffffff;border-radius:6px;padding:3px 6px;}';
 
+/**
+ * A menu in a light brand colour (issue 3049): its text is dark in both modes,
+ * so it shows the logo drawn for light ground in both. The kit's own rule
+ * (skin.css) takes a menu in the brand colour for a dark one.
+ */
+const LIGHT_BRAND_MENU_CSS =
+  ':root[data-skin-tone="brand"][data-skin-tone] [data-sidebar-logo="light"][data-sidebar-logo]{display:block;}' +
+  ':root[data-skin-tone="brand"][data-skin-tone] [data-sidebar-logo="dark"][data-sidebar-logo]{display:none;}';
+
+function hasLightBrand(light: unknown): boolean {
+  const label = isObject(light) ? light['brand-foreground'] : undefined;
+  return typeof label === 'string' && HEX_COLOR_RE.test(label) && luminance(label) < 0.179;
+}
+
 function hasDarkMenu(light: unknown): boolean {
   const ground = isObject(light) ? light.sidebar : undefined;
   // The luminance where white text and black text read equally well.
@@ -130,6 +144,7 @@ export function brandThemeCss(theme: unknown, high?: unknown): string {
     if (vars !== '') css += `:root{${vars}}`;
     if (dark !== '') css += `.dark{${dark}}`;
     if (hasDarkMenu(theme.light)) css += DARK_MENU_CSS;
+    if (hasLightBrand(theme.light)) css += LIGHT_BRAND_MENU_CSS;
   }
   if (isObject(high)) {
     const highLight = declarations(high.light);
