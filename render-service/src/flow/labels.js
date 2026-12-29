@@ -27,6 +27,7 @@ const {
   THEME_COLOURS,
   HEX_COLOUR,
 } = require('./document');
+const { useSignedNumbers } = require('./bidi');
 const { renderBlock, mm, FLOW_CSS, escapeHtml, DEFAULT_FONT_STACK } = require('./html');
 
 /** Every label of one print; at 65 a sheet that is about 150 sheets. */
@@ -96,6 +97,9 @@ function validateLabelsPayload(payload) {
 
   if (payload.direction !== undefined && payload.direction !== 'rtl' && payload.direction !== 'ltr') {
     return '"direction" must be "rtl" or "ltr"';
+  }
+  if (payload.signedNumbers !== undefined && typeof payload.signedNumbers !== 'boolean') {
+    return '"signedNumbers" must be true or false';
   }
   if (payload.theme !== undefined) {
     if (!isPlainObject(payload.theme)) return '"theme" must be an object of colours';
@@ -167,6 +171,7 @@ function labelBlock(block) {
 }
 
 function buildLabelsHtml(payload) {
+  useSignedNumbers(payload.signedNumbers);
   const direction = payload.direction === 'rtl' ? 'rtl' : 'ltr';
   const lang = typeof payload.lang === 'string' && payload.lang !== '' ? payload.lang : direction === 'rtl' ? 'ar' : 'en';
   const sheet = resolveSheet(payload.sheet);

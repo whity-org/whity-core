@@ -59,7 +59,7 @@ const { FONT_FACES, serifFaces, headingFontFaces } = require('./fonts');
 const DEFAULT_FONT_STACK =
   "'Noto Sans', 'Noto Sans Arabic', 'DejaVu Sans', 'Liberation Sans', Arial, sans-serif";
 
-const { escapeHtml, isolateForeignRuns } = require('./bidi');
+const { escapeHtml, isolateForeignRuns, useSignedNumbers } = require('./bidi');
 const { renderFormBlock } = require('./form');
 const { renderChartBlock } = require('./chart');
 const { BAND_LAYOUT, renderPaperBlock, renderOfficialBand } = require('./paper');
@@ -217,13 +217,13 @@ function renderTable(block, direction) {
   const alignments = Array.isArray(block.align) ? block.align : [];
   const alignAttr = (i) => (alignments[i] === 'end' ? ' class="flow-cell-end"' : '');
   columns.forEach((column, i) => {
-    parts.push(`<th scope="col"${alignAttr(i)}>${isolateForeignRuns(column, direction)}</th>`);
+    parts.push(`<th scope="col"${alignAttr(i)}>${inlineContent({ text: column, runs: block.columnRuns?.[i] }, direction)}</th>`);
   });
   parts.push('</tr></thead><tbody>');
-  for (const row of block.rows) {
+  for (const [r, row] of block.rows.entries()) {
     parts.push('<tr>');
     row.forEach((cell, i) => {
-      parts.push(`<td${alignAttr(i)}>${isolateForeignRuns(cell, direction)}</td>`);
+      parts.push(`<td${alignAttr(i)}>${inlineContent({ text: cell, runs: block.cellRuns?.[r]?.[i] }, direction)}</td>`);
     });
     parts.push('</tr>');
   }
@@ -392,12 +392,31 @@ function renderFields(block, direction) {
   return `${unitOpen(block, 'fields', 'flow-panel flow-panel-outline')}${title}<div class="flow-field-grid">${fields}</div></div>`;
 }
 
+/* The document editor's numbers: 1 2 3, then a b c, then i ii iii, each starting
+ * over at the end of its row (packages/ui/src/editor/behaviour.ts, numberLabel). */
+const NUMBER_SPANS = [Infinity, 26, 12];
+const ROMAN = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii'];
+
+/** An item's level, and the number it prints wherever its list is cut (WHIT-2198). */
+function itemMarker(block, i) {
+  const level = block.levels ? block.levels[i] : 0;
+  const cls = level > 0 ? ` class="flow-item-level-${level}"` : '';
+  if (!block.ordered || !block.numbers) {
+    return cls;
+  }
+  const n = level === 0 ? block.numbers[i] : ((block.numbers[i] - 1) % NUMBER_SPANS[level]) + 1;
+  const marker = level === 0 ? String(n) : level === 1 ? String.fromCharCode(96 + n) : ROMAN[n - 1];
+  return `${cls} value="${n}" data-marker="${marker}"`;
+}
+
 function renderList(block, direction) {
   const tone = block.tone || 'outline';
   const title = block.title ? `<div class="flow-panel-title">${isolateForeignRuns(block.title, direction)}</div>` : '';
   const tag = block.ordered ? 'ol' : 'ul';
-  const items = block.items.map((item) => `<li data-flow-item="1">${isolateForeignRuns(item, direction)}</li>`).join('');
-  return `${unitOpen(block, 'list', `flow-panel flow-panel-${tone}`)}${title}<${tag} class="flow-list-items">${items}</${tag}></div>`;
+  const items = block.items.map((item, i) =>
+    `<li data-flow-item="1"${itemMarker(block, i)}>${inlineContent({ text: item, runs: block.itemRuns?.[i] }, direction)}</li>`
+  ).join('');
+  return `${unitOpen(block, 'list', `flow-panel flow-panel-${tone}`)}${title}<${tag} class="flow-list-items${block.ordered && block.numbers ? ' flow-list-numbered' : ''}">${items}</${tag}></div>`;
 }
 
 function renderAnswer(answer, direction) {
@@ -517,6 +536,13 @@ function renderBlock(block, direction, hasLook = false) {
     case 'paragraph': {
       const align = block.align === 'center' || block.align === 'end' ? ` flow-align-${block.align}` : '';
       const lay = blockLayout(block);
+      if (block.code) {
+        // Code keeps its lines and spaces, and reads left to right in any document.
+        return (
+          `<p class="flow-paragraph flow-code${lay.cls}" dir="ltr" data-flow-unit="paragraph"` +
+          `${lay.attrs}${styleAttr(lay.style, '')}>${inlineContent(block, 'ltr')}</p>`
+        );
+      }
       return (
         `<p class="flow-paragraph${align}${lay.cls}" data-flow-unit="paragraph"` +
         `${lay.attrs}${styleAttr(lay.style, '')}>` +
@@ -593,6 +619,7 @@ function lookVariables(highlight = '#d9d9d9') {
  * @returns {string}
  */
 function buildFlowHtml(doc) {
+  useSignedNumbers(doc.signedNumbers);
   const fontStack = doc.fontFamily || DEFAULT_FONT_STACK;
   const look = (doc.theme && doc.theme.look) || '';
   const body = doc.content.map((block) => renderBlock(block, doc.direction, look !== '')).join('\n');
@@ -650,6 +677,7 @@ function buildFlowHtml(doc) {
   const bootData = {
     page: doc.page,
     direction: doc.direction,
+    signedNumbers: doc.signedNumbers === true,
     labels: doc.labels,
     title: doc.title,
     credit: doc.credit || '',

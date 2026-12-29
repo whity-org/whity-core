@@ -254,6 +254,7 @@ final class DocumentSourcesApiHandler
             'record_type'         => $recordType,
             'blocks'              => $blocks,
             'own_fields'          => $fields['own_fields'] ?? null,
+            'theme'               => $fields['theme'] ?? null,
             'scope'               => $scope,
             'required_permission' => $requiredPermission,
             'created_by'          => $callerId,
@@ -612,7 +613,7 @@ final class DocumentSourcesApiHandler
      * @param array<string, mixed> $body
      * @return array{title?: string, lang?: string, default_view?: string, full_width?: bool,
      *               page?: ?array<string, mixed>, blocks?: list<array<string, mixed>>,
-     *               own_fields?: ?list<array<string, string>>}|Response
+     *               own_fields?: ?list<array<string, string>>, theme?: ?array<string, mixed>}|Response
      */
     private function documentFields(array $body): array|Response
     {
