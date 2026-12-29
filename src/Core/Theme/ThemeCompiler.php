@@ -150,6 +150,16 @@ final class ThemeCompiler
     /** @var array<string, array<string, string>>|null */
     private static ?array $base = null;
 
+    /** @var array<string, array<string, string>> The translucent defaults per mode, as #rrggbbaa. */
+    private static array $translucent = [];
+
+    /** Roles only some themes set, and the role each follows until then (web/app/globals.css). In order. */
+    private const FOLLOWS = [
+        'highlight' => 'primary', 'heading' => 'foreground', 'link' => 'primary',
+        'primary-hover' => 'primary', 'primary-pressed' => 'primary-hover',
+        'highlighter' => 'primary-tint', 'on-highlighter' => 'primary-tint-foreground', 'float-border' => 'border',
+    ];
+
     /**
      * The colour roles a theme or a workspace may set by hand. Status colours
      * are not among them (TH.7).
@@ -855,6 +865,41 @@ final class ThemeCompiler
     }
 
     /**
+     * {@see self::base()} with every role a plugin may ask for: a translucent
+     * default as it looks on its ground, and a role that is optional in a theme
+     * as the role it follows (web/app/globals.css).
+     *
+     * @param array<string, string> $own The theme's own colours in this mode.
+     * @return array<string, string>
+     */
+    public static function complete(string $mode, array $own = []): array
+    {
+        $all = [...self::base($mode), ...$own];
+        foreach (self::$translucent[$mode] ?? [] as $role => $rgba) {
+            $all[$role] ??= self::over($rgba, $all[str_starts_with($role, 'sidebar-') ? 'sidebar' : 'background'] ?? '#ffffff');
+        }
+        foreach (self::FOLLOWS as $role => $followed) {
+            if (!isset($all[$role]) && isset($all[$followed])) {
+                $all[$role] = $all[$followed];
+            }
+        }
+
+        return $all;
+    }
+
+    /** A #rrggbbaa colour as it looks on a ground. */
+    private static function over(string $rgba, string $ground): string
+    {
+        $alpha = hexdec(substr($rgba, 7, 2)) / 255;
+        $out = '#';
+        foreach ([1, 3, 5] as $at) {
+            $out .= sprintf('%02x', (int) round(hexdec(substr($rgba, $at, 2)) * $alpha + hexdec(substr($ground, $at, 2)) * (1 - $alpha)));
+        }
+
+        return $out;
+    }
+
+    /**
      * The Whity default colours as #rrggbb per mode, from the generated
      * colour reference (`theme.json`); translucent ones are left out.
      *
@@ -864,6 +909,7 @@ final class ThemeCompiler
     {
         if (self::$base === null) {
             self::$base = ['light' => [], 'dark' => []];
+            self::$translucent = ['light' => [], 'dark' => []];
             $raw = @file_get_contents(__DIR__ . '/../../design/tokens/generated/theme.json');
             $decoded = is_string($raw) ? json_decode($raw, true) : null;
             foreach (is_array($decoded['colors'] ?? null) ? $decoded['colors'] : [] as $role => $def) {
@@ -871,6 +917,8 @@ final class ThemeCompiler
                     $hex = $def[$m . 'Hex'] ?? null;
                     if (is_string($hex) && preg_match('/^#[0-9a-f]{6}$/', $hex) === 1 && !str_contains((string) ($def[$m] ?? ''), '/')) {
                         self::$base[$m][$role] = $hex;
+                    } elseif (is_string($hex) && preg_match('/^#[0-9a-f]{8}$/', $hex) === 1) {
+                        self::$translucent[$m][$role] = $hex;
                     }
                 }
             }
