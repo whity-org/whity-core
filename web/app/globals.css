@@ -263,7 +263,7 @@
   --shadow-plane-primary: var(--plane-primary-rest);
   --shadow-plane-primary-hover: var(--plane-primary-hover);
   --shadow-float: var(--shadow-float);
-  --ease-out-whity: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out-whity: var(--ease-out, cubic-bezier(0.2, 0, 0, 1));
 }
 
 @utility plane-lift { transition: box-shadow 120ms cubic-bezier(0.2, 0, 0, 1), translate 120ms cubic-bezier(0.2, 0, 0, 1); &:hover { translate: 1px -1px; } }

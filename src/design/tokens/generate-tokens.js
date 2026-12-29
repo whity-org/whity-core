@@ -603,7 +603,8 @@ function generateThemeInlineBlock(base) {
   lines.push('  --shadow-plane-primary: var(--plane-primary-rest);');
   lines.push('  --shadow-plane-primary-hover: var(--plane-primary-hover);');
   lines.push('  --shadow-float: var(--shadow-float);');
-  lines.push(`  --ease-out-whity: ${base.motion['ease-out']};`);
+  // The theme's motion, else Whity's curve.
+  lines.push(`  --ease-out-whity: var(--ease-out, ${base.motion['ease-out']});`);
   lines.push('}');
   lines.push('');
   // The main button lifts 1px up-right while its plane grows from 3 to 5px (4.3).
