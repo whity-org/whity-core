@@ -384,6 +384,32 @@ final class TaskaatConnectionRealEngineTest extends TestCase
         self::assertSame(['task_id' => 'WHIT-1', 'peek' => true], $this->lastCall()[2]['payload']['params']['arguments']);
     }
 
+    /** WHIT-2182: an assistant's work is recorded as an assistant's, whatever the call says. */
+    public function testWhatAnAssistantWritesNamesAnAssistant(): void
+    {
+        $connection = $this->connection();
+        $this->connect($connection);
+        $tools = new TaskaatTools($this->client($connection));
+        $sent = function (string $tool, array $arguments) use ($tools): array {
+            $this->mcpReplies[] = ['jsonrpc' => '2.0', 'id' => 1, 'result' => ['content' => [['type' => 'text', 'text' => 'ok']]]];
+            self::assertSame('ok', $tools->forward($tool, $arguments, new McpToolContext(self::TENANT, 7)));
+
+            return $this->lastCall()[2]['payload']['params']['arguments'];
+        };
+        $review = ['task_id' => 'WHIT-1', 'results' => [['rule_id' => 'r1', 'status' => 'pass']]];
+        foreach ([[], ['validator' => 'human'], ['validator' => 'self']] as $claimed) {
+            self::assertEquals($review + ['validator' => 'ai-reviewer'], $sent('submit_task_review', $claimed + $review));
+        }
+        $decision = ['project_id' => 'WHIT', 'title' => 'Prices', 'content' => 'Why.'];
+        foreach ([[], ['source' => 'user']] as $claimed) {
+            self::assertEquals($decision + ['source' => 'agent'], $sent('create_kb_entry', $claimed + $decision));
+        }
+
+        $registry = new AuthoredToolRegistry();
+        self::assertSame([], $tools->register($registry));
+        self::assertSame(['task_id', 'results'], array_keys($this->tool($registry, 'taskaat_submit_task_review')['inputSchema']['properties']));
+    }
+
     /**
      * Without a route, the label alone says a tool reads, and reading goes on
      * when a workspace's plan has ended. A new tool that reads is added here by hand.
