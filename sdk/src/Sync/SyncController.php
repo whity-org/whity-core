@@ -193,33 +193,35 @@ final class SyncController
         $clientUuid = $this->clientUuid($body);
 
         try {
-            $seq = $this->nextChangeSeq();
+            return $this->together(function () use ($tenantId, $clientUuid, $validated): Response {
+                $seq = $this->nextChangeSeq();
 
-            $cols = array_merge(['tenant_id', 'client_uuid'], $this->domainColumns, ['version', 'change_seq', 'created_at', 'updated_at']);
-            $placeholders = array_merge(
-                [':tenant_id', ':client_uuid'],
-                array_map(static fn (string $c): string => ':' . $c, $this->domainColumns),
-                ['1', ':seq', 'NOW()', 'NOW()'],
-            );
-            $sql = 'INSERT INTO ' . $this->table . ' (' . implode(', ', $cols) . ')'
-                . ' VALUES (' . implode(', ', $placeholders) . ')'
-                . ' ON CONFLICT (tenant_id, client_uuid) DO NOTHING';
+                $cols = array_merge(['tenant_id', 'client_uuid'], $this->domainColumns, ['version', 'change_seq', 'created_at', 'updated_at']);
+                $placeholders = array_merge(
+                    [':tenant_id', ':client_uuid'],
+                    array_map(static fn (string $c): string => ':' . $c, $this->domainColumns),
+                    ['1', ':seq', 'NOW()', 'NOW()'],
+                );
+                $sql = 'INSERT INTO ' . $this->table . ' (' . implode(', ', $cols) . ')'
+                    . ' VALUES (' . implode(', ', $placeholders) . ')'
+                    . ' ON CONFLICT (tenant_id, client_uuid) DO NOTHING';
 
-            $bind = [':tenant_id' => $tenantId, ':client_uuid' => $clientUuid, ':seq' => $seq];
-            foreach ($this->domainColumns as $col) {
-                $bind[':' . $col] = $validated['values'][$col] ?? null;
-            }
+                $bind = [':tenant_id' => $tenantId, ':client_uuid' => $clientUuid, ':seq' => $seq];
+                foreach ($this->domainColumns as $col) {
+                    $bind[':' . $col] = $validated['values'][$col] ?? null;
+                }
 
-            $stmt = $this->db->prepare($sql);
-            $stmt->execute($bind);
-            $created = $stmt->rowCount() === 1;
+                $stmt = $this->db->prepare($sql);
+                $stmt->execute($bind);
+                $created = $stmt->rowCount() === 1;
 
-            $row = $this->findByClientUuid($clientUuid, $tenantId);
-            if ($row === null) {
-                return Response::error('Failed to create item', 500);
-            }
+                $row = $this->findByClientUuid($clientUuid, $tenantId);
+                if ($row === null) {
+                    return Response::error('Failed to create item', 500);
+                }
 
-            return Response::json(['data' => $this->toPublicItem($row)], $created ? 201 : 200);
+                return Response::json(['data' => $this->toPublicItem($row)], $created ? 201 : 200);
+            });
         } catch (\Throwable) {
             return Response::error('Failed to create item', 500);
         }
@@ -240,38 +242,40 @@ final class SyncController
         $baseVersion = $this->baseVersion($request, $body);
 
         try {
-            $seq = $this->nextChangeSeq();
+            return $this->together(function () use ($tenantId, $id, $validated, $baseVersion): Response {
+                $seq = $this->nextChangeSeq();
 
-            $setClause = implode(', ', array_map(static fn (string $c): string => "{$c} = :{$c}", $this->domainColumns))
-                . ', version = version + 1, change_seq = :seq, updated_at = NOW()';
+                $setClause = implode(', ', array_map(static fn (string $c): string => "{$c} = :{$c}", $this->domainColumns))
+                    . ', version = version + 1, change_seq = :seq, updated_at = NOW()';
 
-            $bind = [':seq' => $seq, ':id' => $id];
-            foreach ($this->domainColumns as $col) {
-                $bind[':' . $col] = $validated['values'][$col] ?? null;
-            }
+                $bind = [':seq' => $seq, ':id' => $id];
+                foreach ($this->domainColumns as $col) {
+                    $bind[':' . $col] = $validated['values'][$col] ?? null;
+                }
 
-            $where = 'id = :id';
-            if ($tenantId !== self::SYSTEM_TENANT_ID) {
-                $where .= ' AND tenant_id = :tenant_id';
-                $bind[':tenant_id'] = $tenantId;
-            }
-            if ($baseVersion !== null) {
-                $where .= ' AND version = :base';
-                $bind[':base'] = $baseVersion;
-            }
-            $where .= ' AND deleted_at IS NULL';
+                $where = 'id = :id';
+                if ($tenantId !== self::SYSTEM_TENANT_ID) {
+                    $where .= ' AND tenant_id = :tenant_id';
+                    $bind[':tenant_id'] = $tenantId;
+                }
+                if ($baseVersion !== null) {
+                    $where .= ' AND version = :base';
+                    $bind[':base'] = $baseVersion;
+                }
+                $where .= ' AND deleted_at IS NULL';
 
-            $stmt = $this->db->prepare('UPDATE ' . $this->table . ' SET ' . $setClause . ' WHERE ' . $where);
-            $stmt->execute($bind);
+                $stmt = $this->db->prepare('UPDATE ' . $this->table . ' SET ' . $setClause . ' WHERE ' . $where);
+                $stmt->execute($bind);
 
-            if ($stmt->rowCount() === 1) {
-                $row = $this->findScoped($id, $tenantId);
-                return $row === null
-                    ? Response::error('Item not found', 404)
-                    : Response::json(['data' => $this->toPublicItem($row)], 200);
-            }
+                if ($stmt->rowCount() === 1) {
+                    $row = $this->findScoped($id, $tenantId);
+                    return $row === null
+                        ? Response::error('Item not found', 404)
+                        : Response::json(['data' => $this->toPublicItem($row)], 200);
+                }
 
-            return $this->missingOrConflict($id, $tenantId);
+                return $this->missingOrConflict($id, $tenantId);
+            });
         } catch (\Throwable) {
             return Response::error('Failed to update item', 500);
         }
@@ -287,44 +291,46 @@ final class SyncController
         $baseVersion = $this->baseVersion($request, []);
 
         try {
-            $seq = $this->nextChangeSeq();
-            $bind = [':seq' => $seq, ':id' => $id];
+            return $this->together(function () use ($tenantId, $id, $baseVersion): Response {
+                $seq = $this->nextChangeSeq();
+                $bind = [':seq' => $seq, ':id' => $id];
 
-            $where = 'id = :id';
-            if ($tenantId !== self::SYSTEM_TENANT_ID) {
-                $where .= ' AND tenant_id = :tenant_id';
-                $bind[':tenant_id'] = $tenantId;
-            }
-            if ($baseVersion !== null) {
-                $where .= ' AND version = :base';
-                $bind[':base'] = $baseVersion;
-            }
-            $where .= ' AND deleted_at IS NULL';
+                $where = 'id = :id';
+                if ($tenantId !== self::SYSTEM_TENANT_ID) {
+                    $where .= ' AND tenant_id = :tenant_id';
+                    $bind[':tenant_id'] = $tenantId;
+                }
+                if ($baseVersion !== null) {
+                    $where .= ' AND version = :base';
+                    $bind[':base'] = $baseVersion;
+                }
+                $where .= ' AND deleted_at IS NULL';
 
-            $stmt = $this->db->prepare(
-                'UPDATE ' . $this->table
-                . ' SET deleted_at = NOW(), version = version + 1, change_seq = :seq, updated_at = NOW()'
-                . ' WHERE ' . $where
-            );
-            $stmt->execute($bind);
+                $stmt = $this->db->prepare(
+                    'UPDATE ' . $this->table
+                    . ' SET deleted_at = NOW(), version = version + 1, change_seq = :seq, updated_at = NOW()'
+                    . ' WHERE ' . $where
+                );
+                $stmt->execute($bind);
 
-            if ($stmt->rowCount() === 1) {
-                $row = $this->findScoped($id, $tenantId);
-                return $row === null
-                    ? Response::error('Item not found', 404)
-                    : Response::json(['data' => $this->toPublicItem($row)], 200);
-            }
+                if ($stmt->rowCount() === 1) {
+                    $row = $this->findScoped($id, $tenantId);
+                    return $row === null
+                        ? Response::error('Item not found', 404)
+                        : Response::json(['data' => $this->toPublicItem($row)], 200);
+                }
 
-            // 404 (missing), idempotent 200 (already a tombstone), or 409 (a base
-            // version was given but doesn't match a still-live row).
-            $current = $this->findScoped($id, $tenantId);
-            if ($current === null) {
-                return Response::error('Item not found', 404);
-            }
-            if (($current['deleted_at'] ?? null) !== null) {
-                return Response::json(['data' => $this->toPublicItem($current)], 200);
-            }
-            return Response::json(['error' => 'Version conflict', 'serverItem' => $this->toPublicItem($current)], 409);
+                // 404 (missing), idempotent 200 (already a tombstone), or 409 (a base
+                // version was given but doesn't match a still-live row).
+                $current = $this->findScoped($id, $tenantId);
+                if ($current === null) {
+                    return Response::error('Item not found', 404);
+                }
+                if (($current['deleted_at'] ?? null) !== null) {
+                    return Response::json(['data' => $this->toPublicItem($current)], 200);
+                }
+                return Response::json(['error' => 'Version conflict', 'serverItem' => $this->toPublicItem($current)], 409);
+            });
         } catch (\Throwable) {
             return Response::error('Failed to delete item', 500);
         }
@@ -340,6 +346,32 @@ final class SyncController
         }
 
         return Response::json(['error' => 'Version conflict', 'serverItem' => $this->toPublicItem($current)], 409);
+    }
+
+    /**
+     * One write and the number it takes, saved together. The number's counter stays locked
+     * until then, so changes become visible in the order of their numbers: a client that has
+     * read number 6 can't be handed number 5 later, which it would never ask for.
+     *
+     * @param \Closure(): Response $write
+     */
+    private function together(\Closure $write): Response
+    {
+        if ($this->db->inTransaction()) {
+            return $write();
+        }
+        $this->db->beginTransaction();
+        try {
+            $response = $write();
+            $this->db->commit();
+
+            return $response;
+        } catch (\Throwable $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
+            throw $e;
+        }
     }
 
     private function nextChangeSeq(): int

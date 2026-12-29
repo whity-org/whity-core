@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Search;
 
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Text\SearchText;
 
 /**
@@ -50,7 +51,13 @@ final class SearchService
             if (!$context->can($source->permission())) {
                 continue;
             }
-            $hits = $source->search($context, $pattern, $limit);
+            try {
+                $hits = $source->search($context, $pattern, $limit);
+            } catch (\Throwable $e) {
+                // A plugin's search on a column that isn't there costs its own group, not everybody's search.
+                ScrubbedErrorLog::write('[SearchService] ' . $source->type() . ' could not be searched: ' . $e->getMessage());
+                continue;
+            }
             if ($hits === []) {
                 continue;
             }

@@ -90,19 +90,16 @@ final class HostWorkspaceTables implements WorkspaceTables
         $columns[] = $this->quote(self::TENANT);
         $params[] = $this->workspaceId();
 
-        $this->run(
+        // The row itself says its id. lastInsertId() would answer the last sequence of the
+        // connection, which is another table's when this one's key is no sequence, and fails
+        // (taking the caller's transaction with it) when there is none.
+        $id = $this->run(
             'INSERT INTO ' . $this->quote($table) . ' (' . implode(', ', $columns) . ') VALUES ('
-                . implode(', ', array_fill(0, count($params), '?')) . ')',
+                . implode(', ', array_fill(0, count($params), '?')) . ') RETURNING *',
             $params
-        );
+        )->fetchAll(PDO::FETCH_ASSOC)[0]['id'] ?? null;
 
-        try {
-            $id = ($this->pdo)()->lastInsertId();
-        } catch (\Throwable) {
-            return null;
-        }
-
-        return is_string($id) && $id !== '' && $id !== '0' ? $id : null;
+        return is_scalar($id) && (string) $id !== '' && (string) $id !== '0' ? (string) $id : null;
     }
 
     public function update(string $table, array $set, array $where): int

@@ -398,6 +398,20 @@ final class JobRepository
     }
 
     /**
+     * Give free the key of a plugin's job that has ended: done, out of tries, or stopped
+     * for `$quietSeconds`. A plugin's key holds back a LIVE job only
+     * ({@see \Whity\Sdk\Jobs\JobQueue}). The row stays, so its status can still be read.
+     */
+    public function releaseEnded(int $tenantId, string $key, int $quietSeconds): void
+    {
+        $this->pdo->prepare(
+            "UPDATE jobs SET idempotency_key = NULL
+              WHERE tenant_id = :tenant_id AND idempotency_key = :key AND status IN ('completed', 'dead')"
+        )->execute([':tenant_id' => $tenantId, ':key' => $key]);
+        $this->releaseStopped($tenantId, $key, $quietSeconds);
+    }
+
+    /**
      * Hold a job for as long as this worker works on it, however long that is
      * (WHIT-2033). The lock lives in the worker's own database session: when the
      * worker is gone the database lets go of it, and nothing has to be renewed

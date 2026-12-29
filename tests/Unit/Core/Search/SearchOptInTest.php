@@ -58,6 +58,25 @@ final class SearchOptInTest extends TestCase
         self::assertSame([], $service->search($denied, 'example bakery'));
     }
 
+    public function testATypeWhoseSearchFailsLeavesTheOthersFound(): void
+    {
+        $pdo = new PDO('sqlite::memory:');
+        $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $pdo->exec('CREATE TABLE acme_records (id INTEGER PRIMARY KEY, tenant_id INTEGER, name TEXT)');
+        $pdo->exec("INSERT INTO acme_records VALUES (1, 1, 'Example Bakery flour')");
+        $type = ['table' => 'acme_records', 'permissions' => ['read' => 'acme:read'], 'search' => ['title' => 'name']];
+        $sources = [
+            ...DataTypeSearchSource::fromRegistry($pdo, $this->registry(['search' => ['title' => 'no_such_column']] + $type)),
+            ...DataTypeSearchSource::fromRegistry($pdo, $this->registry($type)),
+        ];
+        $log = ini_set('error_log', '/dev/null');
+        $groups = (new SearchService(static fn (): array => $sources))->search(new SearchContext(1, 9, static fn (string $p): bool => true), 'example');
+        ini_set('error_log', (string) $log);
+
+        self::assertCount(1, $groups);
+        self::assertSame('Example Bakery flour', $groups[0]['results'][0]['title']);
+    }
+
     public function testATypeOfAPluginThatIsOffInTheWorkspaceIsNotSearched(): void
     {
         $registry = $this->registry(['table' => 'acme_records', 'permissions' => ['read' => 'acme:read'], 'search' => ['title' => 'name']]);

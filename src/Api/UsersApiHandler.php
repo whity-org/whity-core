@@ -1478,11 +1478,12 @@ class UsersApiHandler
                     // role/OU in EVERY tenant it belongs to (cross-tenant
                     // corruption + a foreign OU planted across the tenant
                     // boundary). For a normal tenant $ownerTenantId === the
-                    // caller tenant. Either way exactly one membership changes.
+                    // caller tenant. And only the primary row: an extra role is a
+                    // row of its own (addMembership()), changed there.
                     $membershipParams[] = $profileId;
                     $membershipParams[] = $ownerTenantId;
                     $sql = 'UPDATE memberships SET ' . implode(', ', $membershipUpdates)
-                        . ' WHERE profile_id = ? AND tenant_id = ?';
+                        . ' WHERE profile_id = ? AND tenant_id = ? AND is_primary = true';
                     $this->db->prepare($sql)->execute($membershipParams);
                 }
 
