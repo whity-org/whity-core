@@ -12,6 +12,8 @@ use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Notification\NotificationDispatcher;
+use Whity\Core\Notification\NotificationRepository;
+use Whity\Core\Notification\RecordedEmail;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\WorkspaceCountry;
 use Whity\Core\Log\ScrubbedErrorLog;
@@ -35,6 +37,12 @@ use Whity\Core\Settings\SettingsService;
  * They name who asks, the form and the day, in the reader's language.
  * Never another reviewer, nothing from the answers (the application's own title
  * is one), and not what the asker wrote, which waits on the page.
+ *
+ * ASKED ABOUT SEVERAL AT ONCE (WHIT-2173), they are told once: `several` in what
+ * a notice is about says how many applications it stands for, and it opens the
+ * list instead of one of them.
+ *
+ * @phpstan-type About array{opinion_id: int, route_id: int, subject_type: string, subject_id: int, title: string, title_ar?: string, due_at: string, reviewer: string, requested_by: string, message: ?string, form?: array<string, string>, several?: int}
  */
 final class OpinionNotifier
 {
@@ -51,11 +59,13 @@ final class OpinionNotifier
         private readonly ?ProfileEmailRepository $emails = null,
         /** The app's base URL ("https://app.example.com"). */
         private readonly string $appUrl = '',
+        /** Where it is kept whether each email went (WHIT-2173). */
+        private readonly ?NotificationRepository $deliveries = null,
     ) {
     }
 
     /**
-     * @param array{opinion_id: int, route_id: int, subject_type: string, subject_id: int, title: string, title_ar?: string, due_at: string, reviewer: string, requested_by: string, message: ?string} $about
+     * @param About $about
      * @param bool $email false where the easy review emails take this one's place
      * @param bool $always email it even where the workspace's channels leave email out
      */
@@ -81,11 +91,7 @@ final class OpinionNotifier
                     'subjectAr' => $subjectAr,
                     'bodyAr' => $bodyAr,
                     'url' => $path,
-                    'opinion_id' => $about['opinion_id'],
-                    'route_id' => $about['route_id'],
-                    'subject_type' => $about['subject_type'],
-                    'subject_id' => $about['subject_id'],
-                ],
+                ] + self::which($about),
             ]);
         }
         if ($email) {
@@ -97,7 +103,7 @@ final class OpinionNotifier
      * Tell a reviewer on the easy review pages that the day has passed: in the
      * app as the other notices are, and by the one reminder they are emailed.
      *
-     * @param array{opinion_id: int, route_id: int, subject_type: string, subject_id: int, form: array<string, string>, due_at: string, requested_by: string} $about
+     * @param About $about
      */
     public function overdue(int $tenantId, int $profileId, array $about, ?string $language): void
     {
@@ -113,11 +119,7 @@ final class OpinionNotifier
                     'subjectAr' => $arabic['subject'],
                     'bodyAr' => $arabic['body'],
                     'url' => self::path($about),
-                    'opinion_id' => $about['opinion_id'],
-                    'route_id' => $about['route_id'],
-                    'subject_type' => $about['subject_type'],
-                    'subject_id' => $about['subject_id'],
-                ],
+                ] + self::which($about),
             ]);
         }
         $this->emailReviewer($tenantId, $profileId, self::LATE, $about, $language);
@@ -127,7 +129,7 @@ final class OpinionNotifier
      * The easy review email to a reviewer. Best-effort: a mail server that says
      * no never undoes the request, and never sends the coordinator's notice twice.
      *
-     * @param array{subject_type: string, subject_id: int, form: array<string, string>, due_at: string, requested_by: string, ...} $about
+     * @param About $about
      * @param string|null $language the reader's own; null for the workspace's
      */
     public function emailReviewer(int $tenantId, int $profileId, string $type, array $about, ?string $language): void
@@ -138,7 +140,7 @@ final class OpinionNotifier
         }
         $words = $this->easyWords($type, $language ?? $this->sender->language($tenantId), $tenantId, $about);
         try {
-            $this->sender->send($tenantId, $address, $words['subject'], new EmailContent(
+            $this->post($tenantId, $profileId, $type, $address, $words['subject'], new EmailContent(
                 heading: $words['subject'],
                 paragraphs: [$words['body']],
                 ctaLabel: $words['button'],
@@ -155,7 +157,7 @@ final class OpinionNotifier
      * The email a request made now would send on the easy review pages, for
      * whoever is about to make it (WHIT-1863). Made by what sends it.
      *
-     * @param array{form: array<string, string>, due_at: string, requested_by: string} $about
+     * @param array{form: array<string, string>, due_at: string, requested_by: string, several?: int} $about
      * @return array{language: string, subject: string, body: string, button: string}|null null when no email leaves here
      */
     public function requestEmail(int $tenantId, array $about, ?string $language): ?array
@@ -166,16 +168,22 @@ final class OpinionNotifier
     }
 
     /**
-     * @param array{form: array<string, string>, due_at: string, requested_by: string, ...} $about
+     * @param array{form?: array<string, string>, due_at: string, requested_by: string, several?: int, ...} $about
      * @return array{language: string, subject: string, body: string, button: string}
      */
     private function easyWords(string $type, string $language, int $tenantId, array $about): array
     {
         $ar = $language === 'ar';
-        $form = trim(($about['form'][$language] ?? '') !== '' ? $about['form'][$language] : LocalizedText::resolve($about['form']));
+        $names = $about['form'] ?? [];
+        $form = trim(($names[$language] ?? '') !== '' ? $names[$language] : LocalizedText::resolve($names));
         $form = $form !== '' ? $form : ($ar ? 'طلب' : 'An application');
         $asker = $about['requested_by'] !== '' ? $about['requested_by'] : ($ar ? 'منسّق الطلب' : 'The coordinator');
         $due = $this->date($tenantId, $about['due_at'], $language);
+        if (self::isSeveral($about)) {
+            [$subject, $body] = self::severalWords($type, $ar, $about['several'] ?? 0, $asker, $due);
+
+            return ['language' => $ar ? 'ar' : 'en', 'subject' => $subject, 'body' => $body, 'button' => self::listButton($ar)];
+        }
         [$subject, $body] = match (true) {
             $type === self::REMINDER && $ar => ["تذكير، رأيك مطلوب: {$form}", "ينتظر {$asker} رأيك في طلب من نموذج «{$form}». آخر يوم للرد {$due}."],
             $type === self::REMINDER => ["Reminder, your opinion is needed: {$form}", "{$asker} is waiting for your opinion on an application: “{$form}”. The last day is {$due}."],
@@ -189,9 +197,83 @@ final class OpinionNotifier
         return ['language' => $ar ? 'ar' : 'en', 'subject' => mb_substr($subject, 0, 200), 'body' => $body, 'button' => self::button($ar)];
     }
 
-    /** @param array{subject_type: string, subject_id: int, ...} $about */
+    /**
+     * What a reviewer is told about several applications at once.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function severalWords(string $type, bool $ar, int $count, string $asker, string $due): array
+    {
+        $many = self::applications($count, $ar);
+        // Arabic has a form of its own for two.
+        [$them, $theirs] = $count === 2 ? ['الطلبين', 'مقدّميهما'] : ['الطلبات', 'مقدّميها'];
+
+        return match (true) {
+            $type === self::REMINDER && $ar => ["تذكير، رأيك مطلوب في {$many}", "ينتظر {$asker} رأيك في {$many}. آخر يوم للرد {$due}."],
+            $type === self::REMINDER => ["Reminder, your opinion is needed on {$many}", "{$asker} is waiting for your opinion on {$many}. The last day is {$due}."],
+            $type === self::LATE && $ar => ["ما زال رأيك مطلوبًا في {$many}", "ينتظر {$asker} رأيك في {$many}. كان آخر يوم للرد {$due}، وما زال بإمكانك إرساله."],
+            $type === self::LATE => ["Your opinion is still needed on {$many}", "{$asker} is still waiting for your opinion on {$many}. The last day was {$due}. You can still send it."],
+            $ar => ["مطلوب رأيك في {$many}", "طلب منك {$asker} رأيك في {$many}. آخر يوم للرد {$due}. لا يقرأ رأيك إلا من يتولى {$them}، ولا يصل إلى {$theirs}."],
+            default => ["Your opinion is asked for on {$many}", "{$asker} asks for your opinion on {$many}. The last day is {$due}. Only the people handling them read your opinion, never the people who applied."],
+        };
+    }
+
+    /** "5 applications", as it stands after "on" and after "في". */
+    private static function applications(int $count, bool $ar): string
+    {
+        return match (true) {
+            !$ar => $count === 1 ? '1 application' : "{$count} applications",
+            $count === 1 => 'طلب واحد',
+            $count === 2 => 'طلبين',
+            $count % 100 >= 3 && $count % 100 <= 10 => "{$count} طلبات",
+            $count % 100 >= 11 => "{$count} طلبًا",
+            default => "{$count} طلب",
+        };
+    }
+
+    /** @param array{several?: int, ...} $about */
+    private static function isSeveral(array $about): bool
+    {
+        return ($about['several'] ?? 1) > 1;
+    }
+
+    /**
+     * Which application a notice is about; none in particular when it is about several.
+     *
+     * @param About $about
+     * @return array<string, int|string>
+     */
+    private static function which(array $about): array
+    {
+        return self::isSeveral($about)
+            ? ['several' => $about['several'] ?? 0]
+            : ['opinion_id' => $about['opinion_id'], 'route_id' => $about['route_id'], 'subject_type' => $about['subject_type'], 'subject_id' => $about['subject_id']];
+    }
+
+    private static function listButton(bool $ar): string
+    {
+        return $ar ? 'اعرض الطلبات' : 'See the applications';
+    }
+
+    private function post(int $tenantId, int $profileId, string $type, string $address, string $subject, EmailContent $content): void
+    {
+        if ($this->sender === null) {
+            return;
+        }
+        if ($this->deliveries === null) {
+            $this->sender->send($tenantId, $address, $subject, $content);
+        } else {
+            (new RecordedEmail($this->sender, $this->deliveries))->send($tenantId, $profileId, $type, $address, $subject, $content);
+        }
+    }
+
+    /** @param array{subject_type: string, subject_id: int, several?: int, ...} $about */
     private static function path(array $about): string
     {
+        if (self::isSeveral($about)) {
+            return '/admin/reviews';
+        }
+
         return '/admin/routes/' . rawurlencode($about['subject_type']) . '/' . $about['subject_id'];
     }
 
@@ -223,7 +305,7 @@ final class OpinionNotifier
         return $address !== '' ? $address : null;
     }
 
-    /** @param array{opinion_id: int, route_id: int, subject_type: string, subject_id: int, title: string, title_ar?: string, due_at: string, reviewer: string, requested_by: string, message: ?string} $about */
+    /** @param About $about */
     private function email(string $type, int $tenantId, int $profileId, string $path, array $about): void
     {
         $address = $this->address($type, $tenantId, $profileId);
@@ -236,12 +318,13 @@ final class OpinionNotifier
         // What the person who asked wrote is for the reviewer, so it goes with the request.
         $paragraphs = $type === self::REQUESTED && $about['message'] !== null ? [$body, $about['message']] : [$body];
 
-        $this->sender->send($tenantId, $address, $subject, new EmailContent(
+        $this->post($tenantId, $profileId, $type, $address, $subject, new EmailContent(
             heading: $subject,
             paragraphs: $paragraphs,
             // Nothing is left to open once a request was taken back.
             ctaLabel: match ($type) {
                 self::CANCELLED => null,
+                self::LATE => self::isSeveral($about) ? self::listButton($ar) : ($ar ? 'افتح الطلب' : 'Open the application'),
                 self::REQUESTED, self::REMINDER => self::button($ar),
                 default => $ar ? 'افتح الطلب' : 'Open the application',
             },
@@ -252,13 +335,16 @@ final class OpinionNotifier
     }
 
     /**
-     * @param array{title: string, title_ar?: string, due_at: string, reviewer: string, requested_by: string, ...} $about
+     * @param array{title: string, title_ar?: string, due_at: string, reviewer: string, requested_by: string, several?: int, ...} $about
      * @return array{0: string, 1: string} The subject and the body.
      */
     private function words(string $type, string $language, int $tenantId, array $about): array
     {
         $title = trim($language === 'ar' ? ($about['title_ar'] ?? $about['title']) : $about['title']);
         $due = $this->date($tenantId, $about['due_at'], $language);
+        if (self::isSeveral($about)) {
+            return self::severalNotice($type, $language === 'ar', $about['several'] ?? 0, $about['reviewer'], $about['requested_by'], $due);
+        }
         if ($language === 'ar') {
             $title = $title !== '' ? $title : 'طلب';
             $reviewer = $about['reviewer'] !== '' ? $about['reviewer'] : 'أحد المراجعين';
@@ -282,6 +368,27 @@ final class OpinionNotifier
             self::CANCELLED => ["Your opinion is no longer needed: {$title}", "The request for your opinion on “{$title}” was taken back. There is nothing you need to do."],
             self::ANSWERED => ["An opinion came in: {$title}", "{$reviewer} sent an opinion on “{$title}”."],
             default => ["An opinion is late: {$title}", "{$reviewer} has not sent an opinion on “{$title}”. It was due by {$due}. You can wait, ask somebody else or go on without it."],
+        };
+    }
+
+    /**
+     * The same in the app and on the phone, for several applications at once.
+     *
+     * @return array{0: string, 1: string}
+     */
+    private static function severalNotice(string $type, bool $ar, int $count, string $reviewer, string $asker, string $due): array
+    {
+        $many = self::applications($count, $ar);
+        $asker = $asker !== '' ? $asker : ($ar ? 'المنسّق' : 'The coordinator');
+        $reviewer = $reviewer !== '' ? $reviewer : ($ar ? 'أحد المراجعين' : 'A reviewer');
+
+        return match (true) {
+            $type === self::REQUESTED => [self::severalWords($type, $ar, $count, $asker, $due)[0], $ar ? "من {$asker}. آخر يوم للرد {$due}." : "From {$asker}. The last day is {$due}."],
+            $type === self::REMINDER => self::severalWords($type, $ar, $count, $asker, $due),
+            $type === self::CANCELLED && $ar => ["لم يعد رأيك مطلوبًا في {$many}", 'أُلغي طلب رأيك ' . ($count === 2 ? 'فيهما' : 'فيها') . '. لا يلزمك شيء.'],
+            $type === self::CANCELLED => ["Your opinion is no longer needed on {$many}", 'The request was taken back. There is nothing you need to do.'],
+            $ar => ["رأي متأخر في {$many}", "لم يرسل {$reviewer} رأيه في {$many}، وكان آخر يوم للرد {$due}. يمكنك الانتظار أو سؤال شخص آخر أو المتابعة بدونه."],
+            default => ["An opinion is late on {$many}", "{$reviewer} has not sent an opinion on {$many}. The last day was {$due}. You can wait, ask somebody else or go on without it."],
         };
     }
 

@@ -16,6 +16,7 @@ use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Document\Opinion\OpinionNotifier;
 use Whity\Core\Document\RouteTemplate\GuidedAsking;
 use Whity\Core\Document\RouteTemplate\GuidedReview;
+use Whity\Core\Document\RouteTemplate\GuidedReviewList;
 use Whity\Core\Document\Routing\RouteAction;
 use Whity\Core\Document\Routing\RouteEdgeRepository;
 use Whity\Core\Identity\InvitationMailer;
@@ -352,7 +353,7 @@ final class GuidedAskingRealEngineTest extends TestCase
             new DatabaseSharedStore($f->pdo),
             $f->settings,
             new InvitationMailer($this->sender(), 'https://app.example.test/accept-invitation', $f->pdo),
-        ), $roles);
+        ), $roles, new GuidedReviewList($f->pdo, $f->steps, new RouteEdgeRepository($f->pdo), $f->recipients, $f->fields), $f->opinions);
     }
 
     /** @param array<string, mixed> $route */

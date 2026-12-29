@@ -21,6 +21,8 @@ jest.mock('@/lib/api/client', () => ({
   api: { GET: jest.fn(() => new Promise(() => undefined)) },
 }));
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user: { id: 7, profile_id: 7 } }) }));
+const mockNavigation = { items: [{ href: '/chat' }], isLoading: false, isHidden: () => false } as { items: { href: string }[]; isLoading: boolean; isHidden: (href: string) => boolean };
+jest.mock('@/lib/navigation-context', () => ({ useNavigation: () => mockNavigation }));
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ has: () => true, hasPermission: () => true, loading: false }) }));
 jest.mock('@/lib/commands/new-intent', () => ({ useNewIntent: () => undefined }));
@@ -321,6 +323,26 @@ describe('the line', () => {
     expect(lines[0].close).toHaveBeenCalled();
     await pass(3_100);
     expect(lines).toHaveLength(2);
+  });
+
+  test('asks nothing for someone whose menu has no Chat, once the menu is there', async () => {
+    jest.useFakeTimers();
+    const chat = mockNavigation.items;
+    mockNavigation.items = [{ href: '/admin/inbox' }];
+    try {
+      const { rerender } = render(<LiveUpdates />);
+      await pass(200_000);
+      expect(lines).toHaveLength(0);
+      expect(asked('/chat/active')).toBe(0);
+      // Hidden from the menu by the operator: the menu can't tell, so the server says.
+      mockNavigation.isHidden = (href) => href === '/chat';
+      rerender(<LiveUpdates />);
+      await pass(10);
+      expect(asked('/chat/active')).toBe(1);
+    } finally {
+      mockNavigation.items = chat;
+      mockNavigation.isHidden = () => false;
+    }
   });
 
   test('is never opened for someone without team chat', async () => {

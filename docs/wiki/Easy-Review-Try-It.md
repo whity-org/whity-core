@@ -47,6 +47,23 @@ one window.
    is ready and where. The other says what to change. Nobody is named, and
    nothing said "approved" before step 4 was finished.
 
+## Sending several to reviewers together
+
+Before step 1, while both applications still wait for Omar:
+
+1. **Omar** opens **Applications** and presses **Choose applications** under
+   "Send several to reviewers together".
+2. He presses each application to send. A tick means it will be sent. Nothing is
+   sent yet.
+3. He chooses the reviewers, how long they have, and what they should look at.
+4. The last page shows what each reviewer gets and the email word for word.
+   **Send** sends it.
+
+**Huda** gets one email for both, one reminder, and one more if the day passes.
+An application that can't be sent is named with the reason, and the others still
+go. **Take it back** takes all of it back until she answers. Asked about one
+application only, she gets the ordinary email.
+
 ## خمس خطوات
 
 افتح ثلاث نوافذ خاصة، نافذة لكل شخص.
@@ -63,3 +80,16 @@ one window.
 5. تدخل **سارة** (`applicant@review.example.com`) إلى **ما أرسلته**. ينتظرها هناك السؤال لتجيب عنه. أحد الطلبين يقول إن الشهادة جاهزة
    ومن أين تُستلم، والآخر يقول ما المطلوب تعديله. لا يظهر اسم أي مراجع، ولم تظهر كلمة
    «موافقة» قبل انتهاء الخطوة الرابعة.
+
+## إرسال عدة طلبات إلى المراجعين معًا
+
+قبل الخطوة الأولى، والطلبان لا يزالان بانتظار عمر:
+
+1. يفتح **عمر** صفحة الطلبات، ويضغط **اختر الطلبات** تحت «أرسل عدة طلبات إلى المراجعين معًا».
+2. يضغط على كل طلب يريد إرساله. علامة الصح تعني أنه سيُرسل. لم يُرسل شيء بعد.
+3. يختار المراجعين، ومدة الرد، وما ينظرون فيه.
+4. تعرض الصفحة الأخيرة ما يصل إلى كل مراجع ونص الرسالة كما هو. ويرسلها زر **أرسل**.
+
+تصل إلى **هدى** رسالة واحدة عن الطلبين، وتذكير واحد، وآخر إذا مضى اليوم. الطلب الذي لا يمكن
+إرساله يُذكر مع السبب، ويُرسل الباقي. ويسحب زر **اسحب الطلب** ذلك كله ما لم يصل رد. وإذا سُئلت
+عن طلب واحد، تصلها الرسالة المعتادة.
