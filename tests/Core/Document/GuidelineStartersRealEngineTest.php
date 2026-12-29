@@ -173,6 +173,39 @@ final class GuidelineStartersRealEngineTest extends TestCase
         self::assertSame(['start', 'end', 'end', 'end'], $tables[1]['align']);
     }
 
+    /** WHIT-2198: a list prints the numbers the editor shows, and formatting reaches paper everywhere. */
+    public function testListsHeadingsCellsAndCodePrintAsWritten(): void
+    {
+        $text = static fn (string $t, bool $bold = false): array => [['type' => 'text', 'text' => $t] + ($bold ? ['marks' => [['type' => 'bold']]] : [])];
+        $item = static fn (string $t, int $level = 0, string $kind = 'number', bool $bold = false): array => ['type' => $kind, 'level' => $level, 'content' => $text($t, $bold)];
+        $blocks = [
+            $item('One'), $item('Part', 1), $item('', 1), $item('Part', 1), $item('Two', 0, 'number', true),
+            $item('Point', 1, 'bullet'),
+            ...array_map(static fn (int $n): array => $item('Clause ' . $n), range(1, 31)),
+            ['type' => 'heading', 'level' => 1, 'content' => [...$text('Our '), ...$text('terms', true)]],
+            ['type' => 'code', 'text' => "if (a)\n  b"],
+            ['type' => 'table', 'columns' => [], 'rows' => [[$text('Plain'), $text('Bold', true)]]],
+        ];
+        $printer = new WhityDocumentPrinter([], [], static fn (): ?array => null, static fn (): ?array => null, static fn (): ?string => null, new PrintLabels());
+        $content = $printer->payload(['title' => 'Terms', 'lang' => 'en', 'blocks' => $blocks], null, null, null)['content'];
+
+        $lists = array_values(array_filter($content, static fn (array $b): bool => $b['type'] === 'list'));
+        self::assertSame(['One', 'Part', 'Part', 'Two'], $lists[0]['items']);
+        self::assertSame([1, 1, 3, 2], $lists[0]['numbers']);
+        self::assertSame([0, 1, 1, 0], $lists[0]['levels']);
+        self::assertSame([['text' => 'Two', 'bold' => true]], $lists[0]['itemRuns'][3]);
+        self::assertSame([1], $lists[1]['levels']);
+        self::assertArrayNotHasKey('numbers', $lists[1]);
+        self::assertSame([31], $lists[3]['numbers'], 'a list cut in two goes on counting');
+
+        $of = static fn (string $type): array => array_values(array_filter($content, static fn (array $b): bool => $b['type'] === $type));
+        $heading = array_values(array_filter($of('heading'), static fn (array $b): bool => $b['text'] === 'Our terms'))[0];
+        self::assertSame([['text' => 'Our '], ['text' => 'terms', 'bold' => true]], $heading['runs']);
+        self::assertSame("if (a)\n  b", $of('paragraph')[0]['text']);
+        self::assertTrue($of('paragraph')[0]['code']);
+        self::assertSame([[null, [['text' => 'Bold', 'bold' => true]]]], $of('table')[0]['cellRuns']);
+    }
+
     public function testTheTitleFaceAndLargePrintReachWhityRender(): void
     {
         $printer = new WhityDocumentPrinter([], [], static fn (): ?array => null, static fn (): ?array => null, static fn (): ?string => null, new PrintLabels());

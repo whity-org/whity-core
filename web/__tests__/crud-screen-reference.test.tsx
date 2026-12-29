@@ -36,7 +36,7 @@ jest.mock('@/hooks/useCapabilities', () => ({
 }));
 
 import { CrudScreen } from '@/components/plugin/crud-screen';
-import { toPayload } from '@/components/plugin/crud-form';
+import { CrudFields, toPayload } from '@/components/plugin/crud-form';
 
 beforeAll(() => {
   if (!Element.prototype.hasPointerCapture) Element.prototype.hasPointerCapture = () => false;
@@ -151,6 +151,58 @@ describe('CrudScreen — x-whity-reference FK dropdown', () => {
     expect(dialog.querySelector('input[type="number"]')).toBeNull();
   });
 
+});
+
+// WHIT-2197: the first page was shown as the whole list.
+describe('CrudScreen — a list in pages', () => {
+  const things = Array.from({ length: 130 }, (_, n) => ({ id: n + 1, name: `Thing ${n + 1}`, category_id: 5 }));
+  let failLastPage = false;
+
+  beforeEach(() => {
+    mockApiClient.mockImplementation((url: string) => {
+      const asked = new URL(url, 'http://x');
+      if (asked.pathname !== '/api/demo/things') return jsonResponse(404, {});
+      const page = Number(asked.searchParams.get('page') ?? '1');
+      const perPage = Number(asked.searchParams.get('per_page') ?? '25');
+      if (failLastPage && page === 2) return jsonResponse(500, { error: 'no' });
+      return jsonResponse(200, {
+        data: things.slice((page - 1) * perPage, page * perPage),
+        pagination: { page, perPage, total: things.length, totalPages: Math.ceil(things.length / perPage) },
+      });
+    });
+  });
+
+  it('shows every record, and an error with Retry rather than a part of them', async () => {
+    failLastPage = true;
+    render(<CrudScreen feature={FEATURE} />);
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.queryByText('Thing 1')).toBeNull();
+
+    failLastPage = false;
+    fireEvent.click(retry);
+    expect(await screen.findByText('Thing 1')).toBeInTheDocument();
+    // Newest first: the last record of the last page.
+    fireEvent.click(screen.getByRole('button', { name: 'ID' }));
+    fireEvent.click(screen.getByRole('button', { name: 'ID' }));
+    expect(await screen.findByText('Thing 130')).toBeInTheDocument();
+  });
+});
+
+describe('CrudFields — an optional choice', () => {
+  const choice = { name: 'size', label: 'Size', kind: 'select' as const, options: ['S', 'M'] };
+
+  it('can be emptied again, a required one can not', async () => {
+    const onChange = jest.fn();
+    const { rerender } = render(<CrudFields fields={[{ ...choice, required: false }]} values={{ size: 'M' }} errors={{}} onChange={onChange} />);
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+    fireEvent.keyDown(await screen.findByRole('option', { name: 'None' }), { key: 'Enter' });
+    expect(onChange).toHaveBeenCalledWith('size', '');
+
+    rerender(<CrudFields fields={[{ ...choice, required: true }]} values={{ size: 'M' }} errors={{}} onChange={onChange} />);
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' });
+    await screen.findByRole('option', { name: 'S' });
+    expect(screen.queryByRole('option', { name: 'None' })).toBeNull();
+  });
 });
 
 // WHIT-1971: a PATCH reads a missing field as "unchanged".

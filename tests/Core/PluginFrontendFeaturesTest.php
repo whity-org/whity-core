@@ -371,7 +371,14 @@ PHP);
             ['id' => 'act-bad-field', 'label' => 'X', 'screen' => 'action', 'requiredPermission' => 'featact:run',
              'action' => ['method' => 'POST', 'path' => '/api/featact/run',
                           'fields' => [['label' => 'No name', 'kind' => 'text']]]],
-            // the single VALID survivor
+            // a label with no text in either language's shape
+            ['id' => 'act-bad-label', 'label' => 'X', 'screen' => 'action', 'requiredPermission' => 'featact:run',
+             'action' => ['method' => 'POST', 'path' => '/api/featact/run', 'submitLabel' => ['Go']]],
+            // both languages, on the button and a field
+            ['id' => 'act-arabic', 'label' => ['en' => 'Run', 'ar' => 'تشغيل'], 'screen' => 'action', 'requiredPermission' => 'featact:run',
+             'action' => ['method' => 'POST', 'path' => '/api/featact/run', 'submitLabel' => ['en' => 'Go', 'ar' => 'ابدأ'],
+                          'fields' => [['name' => 'note', 'label' => ['en' => 'Note', 'ar' => 'ملاحظة']]]]],
+            // the single plain-text survivor
             ['id' => 'act-valid', 'label' => 'Run It', 'screen' => 'action', 'requiredPermission' => 'featact:run',
              'icon' => 'bolt', 'order' => 7,
              'action' => ['method' => 'POST', 'path' => '/api/featact/run', 'submitLabel' => 'Go',
@@ -671,7 +678,9 @@ PHP);
         $byId = array_column($loader->getFrontendFeatures(), null, 'id');
         $ids = array_keys($byId);
 
-        $this->assertSame(['act-valid'], $ids, 'Only the single valid action descriptor survives');
+        $this->assertEqualsCanonicalizing(['act-arabic', 'act-valid'], $ids, 'Only the valid action descriptors survive');
+        $this->assertSame(['en' => 'Go', 'ar' => 'ابدأ'], $byId['act-arabic']['action']['submitLabel'] ?? null, 'kept as written, resolved per request');
+        $this->assertSame(['en' => 'Note', 'ar' => 'ملاحظة'], $byId['act-arabic']['action']['fields'][0]['label'] ?? null);
         $this->assertNotContains('act-no-action', $ids, "screen='action' without an action object must drop");
         $this->assertNotContains('act-bad-method', $ids, 'action.method must be POST or PUT');
         $this->assertNotContains('act-wrong-method', $ids, 'action.method PUT must not match a POST-only route');

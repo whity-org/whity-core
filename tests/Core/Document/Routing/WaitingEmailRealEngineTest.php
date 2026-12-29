@@ -54,6 +54,8 @@ final class WaitingEmailRealEngineTest extends TestCase
         TenantContext::reset();
     }
 
+    private bool $mailIsDown = false;
+
     public function testOffUntilAnAdminTurnsItOn(): void
     {
         $this->send('2026-12-14 08:00:00');
@@ -101,6 +103,28 @@ final class WaitingEmailRealEngineTest extends TestCase
             $this->clock = $at;
             self::assertSame($expected, $this->hour(), $at);
         }
+    }
+
+    /** WHIT-2199 */
+    public function testOneThatCouldNotBeSentIsTriedAgainThreeTimesAtMost(): void
+    {
+        $this->on();
+        $this->send('2026-12-14 08:00:00');
+        $this->mailIsDown = true;
+        $this->clock = '2026-12-23 09:00:00';
+        self::assertSame(0, $this->hour());
+        $this->mailIsDown = false;
+        $this->clock = '2026-12-23 10:00:00';
+        self::assertSame(2, $this->hour());
+
+        $this->mailIsDown = true;
+        foreach (['09', '10', '11'] as $hour) {
+            $this->clock = "2026-12-24 {$hour}:00:00";
+            self::assertSame(0, $this->hour());
+        }
+        $this->mailIsDown = false;
+        $this->clock = '2026-12-24 12:00:00';
+        self::assertSame(0, $this->hour());
     }
 
     public function testNotWhatCameTodayNorWhatWasDealtWithOrWithdrawn(): void
@@ -300,6 +324,9 @@ final class WaitingEmailRealEngineTest extends TestCase
     private function hour(): int
     {
         $mailer = new class (function (array $mail): void {
+            if ($this->mailIsDown) {
+                throw new \RuntimeException('mail server down');
+            }
             $this->sent[] = $mail;
         }) implements Mailer {
             /** @param \Closure(array{to: string, subject: string, body: string}): void $sink */

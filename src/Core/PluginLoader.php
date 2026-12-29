@@ -110,6 +110,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      */
     private const PERMISSION_PATTERN = '/^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$/';
 
+    /** A route may also stand on one of core's own slugs, and some have a hyphen (`desktop-plugins:read`). */
+    private const ROUTE_PERMISSION_PATTERN = '/^[a-z][a-z0-9_-]*:[a-z][a-z0-9_-]*$/';
+
     /**
      * The kebab-case slug pattern for frontend feature descriptor ids (WC-169).
      */
@@ -5769,7 +5772,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             $requiredPermission = $route['requiredPermission'] ?? null;
             if (
                 $requiredPermission !== null
-                && (!is_string($requiredPermission) || preg_match(self::PERMISSION_PATTERN, $requiredPermission) !== 1) // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+                && (!is_string($requiredPermission) || preg_match(self::ROUTE_PERMISSION_PATTERN, $requiredPermission) !== 1) // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
             ) {
                 $this->logWarning(
                     "Plugin {$pluginKey} route {$method} {$path} declares an invalid requiredPermission; "
@@ -7225,8 +7228,9 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                     return $drop('action.fields[].name must be a non-empty string', $id);
                 }
                 $fieldLabel = $rawField['label'] ?? $fieldName;
-                if (!is_string($fieldLabel) || $fieldLabel === '') {
-                    return $drop("action.fields '{$fieldName}' label must be a non-empty string", $id);
+                // Kept as written and resolved per request, as the screen's own label is.
+                if (!BlockText::isLocalized($fieldLabel) && (!is_string($fieldLabel) || $fieldLabel === '')) {
+                    return $drop("action.fields '{$fieldName}' label must be a non-empty string or {en, ar}", $id);
                 }
                 $fieldKind = $rawField['kind'] ?? 'text';
                 if (!in_array($fieldKind, ['text', 'textarea', 'file'], true)) {
@@ -7250,8 +7254,8 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             }
 
             $submitLabel = $rawAction['submitLabel'] ?? null;
-            if ($submitLabel !== null && !is_string($submitLabel)) {
-                return $drop('action.submitLabel must be a string when present', $id);
+            if ($submitLabel !== null && !is_string($submitLabel) && !BlockText::isLocalized($submitLabel)) {
+                return $drop('action.submitLabel must be a string or {en, ar} when present', $id);
             }
 
             // Same versioning rewrite as for resource.basePath above.

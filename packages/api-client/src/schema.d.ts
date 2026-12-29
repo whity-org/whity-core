@@ -10219,7 +10219,7 @@ export interface paths {
         put?: never;
         /**
          * Issue a revision that replaces this document, from its record as it is now
-         * @description A new document with the same number and the next revision letter, linked by `supersedes_id`. The fields are read again from the record; a template's own fields carry over. The original's state becomes `superseded` and its verification codes stop verifying. `diff` says what changed. Refused for a document with no record (`no_record`), a withdrawn one (`withdrawn`), one already replaced (`already_revised`) and one still in review (`in_review`).
+         * @description A new document with the same number and the next revision letter, linked by `supersedes_id`. The fields are read again from the record; a template's own fields carry over, and so does what was typed where the record is empty (`kept` names those fields; `values` changes them). The original's state becomes `superseded` and its verification codes stop verifying. `diff` says what changed. Refused for a document with no record (`no_record`), a withdrawn one (`withdrawn`), one already replaced (`already_revised`) and one still in review (`in_review`).
          */
         post: operations["post_api_v1_documents_id_revisions"];
         delete?: never;
@@ -33979,6 +33979,10 @@ export interface components {
             template?: "pinned" | "latest";
             /** @description If sent, it must be the record the document was issued from, as `type:id` */
             record?: string;
+            /** @description Field path => text, for the template's own fields and those the record leaves empty, as on POST /api/documents. Without one, what this document says there is kept. */
+            values?: {
+                [key: string]: string;
+            };
         };
         DocumentRevisionResponse: {
             data: components["schemas"]["Document"];
@@ -34001,6 +34005,8 @@ export interface components {
                     };
                 };
             };
+            /** @description Field paths the record leaves empty, where the revision says what the replaced document said */
+            kept: string[];
         };
         DocumentRoute: {
             id: number;
@@ -105233,7 +105239,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `no_record`, `no_source`, a missing or too long reason, or required fields with no value */
+            /** @description `no_record`, `no_source`, `field_conflict`, a missing or too long reason, or required fields with no value */
             422: {
                 headers: {
                     [name: string]: unknown;

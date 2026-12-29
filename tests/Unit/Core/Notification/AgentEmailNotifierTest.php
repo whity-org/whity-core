@@ -203,4 +203,31 @@ final class AgentEmailNotifierTest extends TestCase
         self::assertStringContainsString('Good evening, Amro Saleh', $text);
         self::assertStringContainsString('Waiting for you: 1', $text);
     }
+
+    /** WHIT-2199: marked as sent before it went, one mail fault meant no summary that day. */
+    public function testASummaryThatCouldNotBeSentIsTriedAgainThatEvening(): void
+    {
+        $this->propose('Waiting one');
+        $down = new class () implements \Whity\Core\Mail\Mailer {
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                throw new \RuntimeException('mail server down');
+            }
+        };
+        $run = function (string $utc, ?\Whity\Core\Mail\Mailer $mailer = null): int {
+            $sender = $this->sender;
+            if ($mailer !== null) {
+                $sender = new BrandedEmailSender($mailer, new EmailLayout(), $this->settings);
+                $sender->useGate(new \Whity\Core\Mail\EmailGate($this->settings, $this->pdo));
+            }
+
+            return (int) (new AgentDailySummaryJob($this->pdo, $this->settings, new AgentStatsRepository($this->pdo), new ProfileEmailRepository($this->pdo), new DatabaseSharedStore($this->pdo), $sender, 'https://app.example.test', static fn (): \DateTimeImmutable => new \DateTimeImmutable($utc, new \DateTimeZone('UTC'))))->handle([])['sent'];
+        };
+
+        self::assertSame(0, $run('2026-11-12 18:00:00', $down));
+        self::assertSame(1, $run('2026-11-12 19:00:00'), 'the next hour sends it');
+        self::assertSame(0, $run('2026-11-12 20:00:00'), 'and only once');
+        // The next day nothing failed at 18:00, so a later hour sends nothing of its own.
+        self::assertSame(0, $run('2026-11-13 19:00:00'));
+    }
 }

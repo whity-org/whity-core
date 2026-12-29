@@ -22,7 +22,7 @@
  */
 
 import { apiFetch } from '@/lib/api/client';
-import { MAX_PER_PAGE, walkPages, type FetchAllPagesResult } from '@whity/plugin-sdk';
+import { MAX_PER_PAGE, isPaginationEnvelope, walkPages, type FetchAllPagesResult } from '@whity/plugin-sdk';
 
 /*
  * The walk, the envelope test and the limits live in @whity/plugin-sdk
@@ -32,6 +32,30 @@ import { MAX_PER_PAGE, walkPages, type FetchAllPagesResult } from '@whity/plugin
  */
 export { MAX_PER_PAGE, isPaginationEnvelope } from '@whity/plugin-sdk';
 export type { FetchAllPagesResult, PaginationEnvelope } from '@whity/plugin-sdk';
+
+/**
+ * Whether the response we already have is a page of a larger set.
+ *
+ * Detection keys off the `pagination` block itself — via the same predicate the
+ * walk uses, so the two can never disagree about what "paginated" means — and
+ * off the row count rather than `totalPages`, because the row count is what
+ * `walkPages` treats as the contract when the two disagree.
+ *
+ * Everything else takes the single-request path unchanged, down to the URL
+ * requested: a plugin's own unpaginated route, a `dataStat`'s single object, an
+ * endpoint whose whole set fit in the first page. Only a body that says, in the
+ * platform's own envelope, that it withheld rows triggers a second look.
+ */
+export function hasUnfetchedPages(body: {
+  data: unknown;
+  pagination?: unknown;
+}): boolean {
+  return (
+    Array.isArray(body.data) &&
+    isPaginationEnvelope(body.pagination) &&
+    body.data.length < body.pagination.total
+  );
+}
 
 /** A page requester: `apiFetch`, or a wrapper that adds a signal or a guard. */
 type ApiClient = (url: string, options?: RequestInit) => Promise<Response>;
