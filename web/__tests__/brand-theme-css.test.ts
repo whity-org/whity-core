@@ -56,7 +56,7 @@ describe('brandThemeCss with a theme (WHIT-1225)', () => {
     expect(css).toBe(
       ':root:where(:not(.dark)){--primary:#0b6e74;--plane-rest:0 2px 6px 0 #0b6e7440;}:root{' +
         '--font-sans:var(--font-ibm-plex-sans), var(--font-ibm-plex-sans-arabic), ui-sans-serif, system-ui, sans-serif;' +
-        '--text-sm:1rem;--control-h:44px;--wy-radius-card:16px;--dur-base:260ms;--ease-out:linear(0, 0.5, 1.012, 1);}' +
+        '--text-sm:1rem;--control-h:44px;--wy-radius-card:16px;--dur-base:260ms;--ease-out:linear(0, 0.5, 1.012, 1);--plane-offset:0px;}' +
         '.dark{--primary:#5baeb4;}' +
         ':root:where(:not(.dark))[data-contrast="high"]{--muted-foreground:#484848;}' +
         '.dark[data-contrast="high"]{--muted-foreground:#c8c8c8;}',
@@ -115,6 +115,23 @@ describe('brandThemeCss and a dark menu beside light pages (WHIT-1726)', () => {
   it('leaves a light menu alone, and a menu that is dark only at night', () => {
     expect(brandThemeCss({ light: { sidebar: '#f3faf6' }, dark: { sidebar: '#0f1f19' } })).not.toContain('app-sidebar');
     expect(brandThemeCss({ light: { sidebar: 'black' }, dark: {} })).toBe('');
+  });
+});
+
+describe('brandThemeCss and the elevation styles (WHIT-2202)', () => {
+  const withPlane = (plane: string, float?: string) =>
+    brandThemeCss({ light: { 'plane-rest': plane, ...(float ? { 'shadow-float': float } : {}) }, dark: {} });
+
+  it('keeps room for the offset plane, and none for the other styles', () => {
+    expect(withPlane('-3px 3px 0 0 #1a1a1a')).not.toContain('--plane-offset');
+    expect(withPlane('0 0 0 2px #1a1a1a')).toContain(':root{--plane-offset:0px;}');
+    expect(withPlane('0 2px 6px 0 #1a1a1a40')).toContain(':root{--plane-offset:0px;}');
+    expect(withPlane('0 0 0 2px red')).toBe('');
+  });
+
+  it('takes the plain shadows away in outline only', () => {
+    expect(withPlane('0 0 0 2px #1a1a1a', '0 0 0 1px #e5e5e5')).toContain('.shadow-sm,.hover\\:shadow-sm:hover');
+    expect(withPlane('0 0 0 2px #1a1a1a')).not.toContain('--tw-shadow');
   });
 });
 

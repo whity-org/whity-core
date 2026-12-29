@@ -68,7 +68,7 @@ function AlertDescription({
     <div
       data-slot="alert-description"
       className={cn(
-        "text-xs/relaxed text-balance text-muted-foreground opacity-90 md:text-pretty group-data-[variant=info]/alert:text-blue-900/90 dark:group-data-[variant=info]/alert:text-blue-200/90 group-data-[variant=success]/alert:text-emerald-900/90 dark:group-data-[variant=success]/alert:text-emerald-200/90 group-data-[variant=warning]/alert:text-amber-900/90 dark:group-data-[variant=warning]/alert:text-amber-200/90 group-data-[variant=destructive]/alert:text-red-900/90 dark:group-data-[variant=destructive]/alert:text-red-200/90 [&_a]:underline [&_a]:underline-offset-3 [&_a]:decoration-1 [&_a]:hover:decoration-2 [&_a]:active:decoration-4 [&_a]:hover:opacity-100 [&_p:not(:last-child)]:mb-2 transition-all",
+        "text-xs/relaxed text-balance text-muted-foreground opacity-90 md:text-pretty not-group-data-[variant=default]/alert:text-foreground [&_a]:underline [&_a]:underline-offset-3 [&_a]:decoration-1 [&_a]:hover:decoration-2 [&_a]:active:decoration-4 [&_a]:hover:opacity-100 [&_p:not(:last-child)]:mb-2 transition-all",
         className
       )}
       {...props}

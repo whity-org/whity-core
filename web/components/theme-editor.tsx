@@ -332,14 +332,6 @@ export function ThemeEditor({ start, editable, fonts }: ThemeEditorProps) {
       { value: 'roomy', label: t('theme.editor.scale.roomy', 'Roomy') },
       { value: 'large', label: t('theme.editor.scale.large', 'Large') },
     ],
-    titleWeight: [
-      { value: '500', label: t('theme.editor.titleWeight.medium', 'Medium') },
-      { value: '600', label: t('theme.editor.titleWeight.semibold', 'Semibold') },
-    ],
-    emphasis: [
-      { value: 'quiet', label: t('theme.editor.emphasis.quiet', 'Quiet') },
-      { value: 'expressive', label: t('theme.editor.emphasis.expressive', 'Expressive') },
-    ],
     shape: [
       { value: 'square', label: t('theme.tweak.shape.square', 'Square') },
       { value: 'crisp', label: t('theme.tweak.shape.crisp', 'Crisp') },
@@ -683,16 +675,7 @@ export function ThemeEditor({ start, editable, fonts }: ThemeEditorProps) {
               <Choice id="latinFace" label={t('theme.change.latinFace', 'Latin letters')} value={valueAt(theme, ['type', 'faces', 'latin'])} options={options.latinFace} onChange={(v) => set(['type', 'faces', 'latin'], v)} t={t} />
               <Choice id="arabicFace" label={t('theme.change.arabicFace', 'Arabic letters')} value={valueAt(theme, ['type', 'faces', 'arabic'])} options={options.arabicFace} onChange={(v) => set(['type', 'faces', 'arabic'], v)} t={t} />
               <Choice id="scale" label={t('theme.change.scale', 'Text size')} value={valueAt(theme, ['type', 'scale'])} options={options.scale} fallback="standard" onChange={(v) => set(['type', 'scale'], v)} t={t} />
-              <Choice
-                id="titleWeight"
-                label={t('theme.change.titleWeight', 'Title weight')}
-                value={valueAt(theme, ['type', 'titleWeight'])}
-                options={options.titleWeight}
-                fallback="600"
-                onChange={(v) => set(['type', 'titleWeight'], v === undefined ? undefined : Number(v))}
-                t={t}
-              />
-              <Choice id="emphasis" label={t('theme.editor.emphasis', 'Emphasis')} value={valueAt(theme, ['type', 'emphasis'])} options={options.emphasis} fallback="quiet" onChange={(v) => set(['type', 'emphasis'], v)} t={t} />
+              {/* titleWeight and emphasis are stored but nothing draws them yet (30-themes 12.1), so they aren't offered. */}
             </>,
           )}
           {section(

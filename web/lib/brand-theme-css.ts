@@ -100,6 +100,32 @@ const DARK_MENU_CSS =
   ':root:not(.dark) [data-sidebar-logo="dark"]{display:block;}' +
   ':root:not(.dark) [data-sidebar-logo="only"]{background:#ffffff;border-radius:6px;padding:3px 6px;}';
 
+/**
+ * A theme without the offset plane (elevation soft, flat or outline): the main
+ * button has no shadow to leave room for, so it neither stands 3px in nor moves
+ * (WHIT-2202). Only the plane is drawn down and to the left.
+ */
+function planeOffset(light: unknown): string {
+  const plane = isObject(light) ? light['plane-rest'] : undefined;
+  return typeof plane === 'string' && SHADOW_RE.test(plane) && !plane.startsWith('-') ? '--plane-offset:0px;' : '';
+}
+
+const SHADOW_SIZES = ['2xs', 'xs', 'sm', 'md', 'lg'];
+
+/**
+ * Elevation outline draws no shadows, so the kit's plain ones go too; the
+ * largest, on what floats, become the 1px line `shadow-float` has there.
+ * Fixed text: no theme value is written here.
+ */
+const OUTLINE_CSS =
+  `:is(${SHADOW_SIZES.map((s) => `.shadow-${s},.hover\\:shadow-${s}:hover,.active\\:shadow-${s}:active`).join(',')}){--tw-shadow:0 0 #0000;}` +
+  '.shadow-lg{--tw-shadow:0 0 0 1px var(--border);}';
+
+function isOutline(light: unknown): boolean {
+  const float = isObject(light) ? light['shadow-float'] : undefined;
+  return typeof float === 'string' && SHADOW_RE.test(float) && float.startsWith('0 0 0 1px');
+}
+
 function hasDarkMenu(light: unknown): boolean {
   const ground = isObject(light) ? light.sidebar : undefined;
   // The luminance where white text and black text read equally well.
@@ -124,12 +150,13 @@ export function brandThemeCss(theme: unknown, high?: unknown): string {
   let css = '';
   if (isObject(theme)) {
     const light = declarations(theme.light);
-    const vars = varDeclarations(theme.vars);
+    const vars = varDeclarations(theme.vars) + planeOffset(theme.light);
     const dark = declarations(theme.dark);
     if (light !== '') css += `:root:where(:not(.dark)){${light}}`;
     if (vars !== '') css += `:root{${vars}}`;
     if (dark !== '') css += `.dark{${dark}}`;
     if (hasDarkMenu(theme.light)) css += DARK_MENU_CSS;
+    if (isOutline(theme.light)) css += OUTLINE_CSS;
   }
   if (isObject(high)) {
     const highLight = declarations(high.light);
@@ -151,7 +178,7 @@ export function brandThemeCss(theme: unknown, high?: unknown): string {
 export function previewThemeCss(preview: unknown, scope = ''): string {
   if (!/^[a-z-]*$/.test(scope)) return '';
   if (!isObject(preview)) return '';
-  const vars = varDeclarations(preview.vars);
+  const vars = varDeclarations(preview.vars) + planeOffset(preview.light);
   let css = '';
   for (const mode of ['light', 'dark'] as const) {
     const body = declarations(preview[mode]) + vars;
