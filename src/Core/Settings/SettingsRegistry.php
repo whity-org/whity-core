@@ -233,6 +233,13 @@ final class SettingsRegistry
     // who may join. Default 'false'. See Auth\EmailSignInCodes.
     public const EMAIL_CODE_SIGN_IN = 'auth.email_code_sign_in';
 
+    // Signing in to an app on somebody's device, such as Whity Desktop, through
+    // this server's pages in the browser (WHIT-2175). Global/operator-level.
+    // Default 'true': every server takes its own apps without setting anything
+    // up (ADR 0019). When 'false', /auth/app/start, an app's sign-in through a
+    // provider and the exchange of its code all refuse. See Api\AppStartHandler.
+    public const APP_SIGN_IN = 'auth.app_sign_in';
+
     // Desktop-client login TTL (WC-desktop-ttl). The maximum wall-clock a
     // native/desktop client's cached login (its device credential) stays valid
     // before the app must re-authenticate ONLINE — even offline, the client
@@ -1387,6 +1394,7 @@ final class SettingsRegistry
         self::WORKSPACES_FIRST_TRIAL,
         self::PASSWORD_SIGN_IN,
         self::EMAIL_CODE_SIGN_IN,
+        self::APP_SIGN_IN,
         self::STORAGE_DRIVER,
         self::STORAGE_S3_ENDPOINT,
         self::STORAGE_S3_REGION,
@@ -1495,6 +1503,7 @@ final class SettingsRegistry
         self::WORKSPACES_SELF_CREATE_ENABLED,
         self::PASSWORD_SIGN_IN,
         self::EMAIL_CODE_SIGN_IN,
+        self::APP_SIGN_IN,
         self::STORAGE_S3_PATH_STYLE,
         self::MAIL_EVENT_WELCOME,
         self::MAIL_EVENT_APPROVAL,
@@ -1694,6 +1703,7 @@ final class SettingsRegistry
         self::WORKSPACES_FIRST_TRIAL => 'false',
         self::PASSWORD_SIGN_IN => 'true',
         self::EMAIL_CODE_SIGN_IN => 'false',
+        self::APP_SIGN_IN => 'true',
         // 72 hours (3 days). A native client offline longer than this must
         // re-authenticate online before it will work again.
         self::AUTH_DESKTOP_LOGIN_MAX_HOURS => '72',
@@ -2370,6 +2380,7 @@ final class SettingsRegistry
             self::WORKSPACES_FIRST_TRIAL => self::validateBoolean($value, self::WORKSPACES_FIRST_TRIAL),
             self::PASSWORD_SIGN_IN => self::validateBoolean($value, self::PASSWORD_SIGN_IN),
             self::EMAIL_CODE_SIGN_IN => self::validateBoolean($value, self::EMAIL_CODE_SIGN_IN),
+            self::APP_SIGN_IN => self::validateBoolean($value, self::APP_SIGN_IN),
             self::AUTH_DESKTOP_LOGIN_MAX_HOURS => self::validateDesktopLoginMaxHours($value),
             self::STORAGE_DRIVER => self::validateStorageDriver($value),
             self::STORAGE_S3_PATH_STYLE => self::validateBoolean($value, self::STORAGE_S3_PATH_STYLE),

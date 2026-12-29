@@ -570,6 +570,13 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
         'On: people can sign in with a 6-digit code sent to their email, with no password. A form that asks for sign-in then asks only for an email address, and the workspace’s sign-up rules decide who may join. Customers are not asked to set up an authenticator app.'
       ),
     },
+    'auth.app_sign_in': {
+      label: t('settings.meta.auth.app_sign_in.label', 'Sign in from apps'),
+      help: t(
+        'settings.meta.auth.app_sign_in.help',
+        'On: people sign in to Whity Desktop and other apps on their device through this server’s own sign-in page, and are asked before the app gets in. Off: apps can’t sign anyone in through the browser. Apps already signed in stay signed in.'
+      ),
+    },
     'storage.driver': {
       label: t('settings.meta.storage.driver.label', 'Storage driver'),
       help: t(
@@ -892,7 +899,12 @@ export function settingsSections(t: TranslateFn): readonly SectionDef[] {
         'settings.section.signin.description',
         'Federated sign-in across the whole instance.'
       ),
-      keys: ['auth.sso_enabled', 'auth.password_sign_in', 'auth.email_code_sign_in'],
+      keys: [
+        'auth.sso_enabled',
+        'auth.password_sign_in',
+        'auth.email_code_sign_in',
+        'auth.app_sign_in',
+      ],
     },
     {
       id: 'integrations',

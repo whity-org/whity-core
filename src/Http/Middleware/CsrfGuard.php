@@ -66,13 +66,13 @@ final class CsrfGuard
     ];
 
     /**
-     * The server's own page with a plain form, which can't send a header. Its
-     * handler asks instead for a random value that only that page and an
-     * HttpOnly, SameSite cookie hold (WHIT-2117).
+     * The server's own pages with a plain form, which can't send a header.
+     * Their handlers ask instead for a random value that only the page and an
+     * HttpOnly, SameSite cookie hold (WHIT-2117, WHIT-2175).
      *
      * @var list<string>
      */
-    private const OWN_CHECK_POSTS = [\Whity\Api\AppSignInHandler::PAGE];
+    private const OWN_CHECK_POSTS = \Whity\Api\AppSignInPage::FORMS;
 
     /**
      * HTTP methods that change state and therefore need the check.

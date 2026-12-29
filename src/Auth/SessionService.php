@@ -457,6 +457,34 @@ final class SessionService
         return $stmt->fetchColumn() !== false;
     }
 
+    /**
+     * The live session an access or refresh jti belongs to now, by its id, which
+     * stays the same when the tokens are renewed (WHIT-2175); null: none.
+     */
+    public function liveIdOf(string $jti): ?int
+    {
+        // @tenant-guard-ignore: matched by a jti of the caller's own validated token; jtis are 128-bit random handles unique platform-wide.
+        $stmt = $this->db->prepare(
+            'SELECT id FROM sessions
+              WHERE (access_jti = :jti OR refresh_jti = :jti) AND revoked_at IS NULL AND expires_at > NOW()
+              LIMIT 1'
+        );
+        $stmt->execute([':jti' => $jti]);
+        $id = $stmt->fetchColumn();
+
+        return $id === false ? null : (int) $id;
+    }
+
+    /** Whether this session of this person has not ended since (WHIT-2175). */
+    public function isLive(int $id, int $profileId): bool
+    {
+        // @tenant-guard-ignore: one session by its id, for the person it belongs to, whichever workspace it is in.
+        $stmt = $this->db->prepare('SELECT 1 FROM sessions WHERE id = ? AND profile_id = ? AND revoked_at IS NULL AND expires_at > NOW()');
+        $stmt->execute([$id, $profileId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     /** A sign-in older than this no longer has a moment after it. */
     public const AFTER_SIGN_IN_SECONDS = 600;
 

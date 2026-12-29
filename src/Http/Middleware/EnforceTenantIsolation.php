@@ -123,6 +123,10 @@ class EnforceTenantIsolation
         // the form the person came from names the workspace, never the body.
         '/api/v1/auth/email-code',
         '/api/v1/auth/email-code/verify',
+        // WHIT-2175: the server's own sign-in page for apps. Nobody is signed in
+        // yet; the steps are the ones of /login and /auth/email-code above.
+        '/api/v1/auth/app/start',
+        '/api/v1/auth/app/sign-in',
         // WHIT-1350: the one-time sign-in link `whity-cli auth operator-link`
         // prints. Whoever opens it has no session by definition (it exists for
         // an operator who cannot sign in), so it must be reachable without one.

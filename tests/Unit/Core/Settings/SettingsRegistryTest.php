@@ -34,7 +34,7 @@ final class SettingsRegistryTest extends TestCase
              'auth.self_2fa_recovery_enabled',
              'auth.sso_enabled', 'auth.sso_self_provision_workspace',
              'workspaces.self_create_enabled', 'workspaces.max_owned_per_person', 'workspaces.self_delete', 'workspaces.backup_days', 'handles.reserved',
-             'workspaces.additional_plan', 'workspaces.additional_trial_days', 'workspaces.first_trial', 'auth.password_sign_in', 'auth.email_code_sign_in',
+             'workspaces.additional_plan', 'workspaces.additional_trial_days', 'workspaces.first_trial', 'auth.password_sign_in', 'auth.email_code_sign_in', 'auth.app_sign_in',
              'auth.desktop_login_max_hours',
              'storage.driver', 'storage.s3.endpoint', 'storage.s3.region', 'storage.s3.bucket',
              'storage.s3.access_key', 'storage.s3.path_style', 'storage.s3.public_base_url',
@@ -612,7 +612,8 @@ final class SettingsRegistryTest extends TestCase
         // 220 since WHIT-2133: documents.answer_days.
         // 221 since WHIT-2155: printing.enabled.
         // 222 since WHIT-2156: documents.whity_credit.
-        self::assertCount(222, $describe);
+        // 223 since WHIT-2175: auth.app_sign_in.
+        self::assertCount(223, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

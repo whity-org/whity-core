@@ -43,3 +43,13 @@ The owner asked for app.whity.dev to sign people in and up only with Whity ID. T
 - The operator keeps a way back in: `whity-cli auth password-sign-in on`, or `WHITY_PASSWORD_SIGN_IN=force` in the environment. The setting can't be turned off without an enabled server-wide provider, and an operator can't turn it off before signing in with that provider once.
 
 See `docs/wiki/Whity-ID-Only-Sign-In.md`.
+
+## Addendum: apps sign in with the server's own sign-in (WHIT-2175, 2026-12-29)
+
+The owner asked that Whity Desktop can sign in to every Whity server, with "a native whity-core connection that just works". Until then an app could sign in through the browser only where the server had an identity provider.
+
+- `GET /api/v1/auth/app/start?port=&code_challenge=&state=` opens a page core serves itself, so a site with its own front end has it too. `GET /api/v1/auth/sso/providers` names it in `app_sign_in`.
+- It is on by default. `auth.app_sign_in` turns it off, together with an app's sign-in through a provider (`mode=native`) and the exchange of codes not used yet.
+- There is no second password check. The page hands what was typed to the same handlers as `/login`, `/login/2fa` and `/auth/email-code` (`Auth\AppSignInRequest`), so their limits, lockouts, rules and audit apply. Where they would make a session they only say who it is.
+- Signing in, or being signed in in the browser already, gives the app nothing. The person's Continue on "Sign in to the app?" does. The session then comes from the exchange, with the same workspace choice as an ordinary sign-in, and a session kept to one workspace stays kept to it.
+- The pages run no script. Where emailed codes need a check that a person is asking, that check can't run there, so people sign in on the site first and come back.

@@ -74,10 +74,11 @@ final class SecurityHeaders
      * lost, since no script can run under it. No `form-action`, on purpose:
      * browsers hold every redirect after the form to it, and a phone app sends
      * the person on from 127.0.0.1 to its own link (scheme://signed-in), which
-     * core can't know. The page's one form is written by core and leads to
-     * core; every name on the page is escaped, so nobody adds another.
+     * core can't know. The pages' forms are written by core and lead to
+     * core; every name on them is escaped, so nobody adds another. The one
+     * thing they load is the workspace's logo, from this server (WHIT-2175).
      */
-    public const SCRIPTLESS_FORM_PAGE = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'";
+    public const SCRIPTLESS_FORM_PAGE = "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'";
 
     private const NOT_KEPT = 'private, no-store';
     private const NOSNIFF = 'nosniff';
@@ -183,9 +184,9 @@ final class SecurityHeaders
             return $securityHeaders;
         }
 
-        // By where the page is, not by what it says: core answers that path itself,
+        // By where the page is, not by what it says: core answers those paths itself,
         // so no plugin's page gets out of the sandbox by sending the same words.
-        if ($handlerCsp === self::SCRIPTLESS_FORM_PAGE && parse_url($path, PHP_URL_PATH) === \Whity\Api\AppSignInHandler::PAGE) {
+        if ($handlerCsp === self::SCRIPTLESS_FORM_PAGE && in_array(parse_url($path, PHP_URL_PATH), \Whity\Api\AppSignInPage::PATHS, true)) {
             unset($securityHeaders[self::CSP_HEADER_NAME]);
 
             return $securityHeaders;

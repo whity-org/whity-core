@@ -9534,6 +9534,12 @@ $appSignInHandler = new \Whity\Api\AppSignInHandler(
     (string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: ''),
     static fn (int $profileId): string => $requestLanguage->resolve($profileId),
     $auditLogger,
+    // WHIT-2175: the logo and colour of the site the address stands for.
+    brand: $appSignInBrand = static fn (\Whity\Core\Request $request): array => \Whity\Api\AppSignInPage::brand(
+        $brandingService,
+        $hostResolver->resolveTenantIdByHost(\Whity\Core\Http\RequestHost::fromRequest($request)) ?? 0,
+    ),
+    settings: $settingsService,
 );
 $ssoAuthHandler = new \Whity\Api\SsoAuthHandler(
     $oidcEngine,
@@ -9601,6 +9607,23 @@ $router->register('GET', '/api/auth/sso/{provider:[a-z0-9_]+}/callback', [$ssoAu
 $router->register('POST', '/api/auth/sso/native/exchange', [$ssoAuthHandler, 'exchange'], null);
 $router->register('GET', '/api/auth/sso/native/confirm', [$appSignInHandler, 'show'], null);
 $router->register('POST', '/api/auth/sso/native/confirm', [$appSignInHandler, 'answer'], null);
+// WHIT-2175: this server's own sign-in for its apps, with no provider. The
+// steps go to the same handlers as /login, /login/2fa and /auth/email-code.
+$appStartHandler = new \Whity\Api\AppStartHandler(
+    $jwtParser,
+    $authHandler,
+    \Closure::fromCallable($passwordRoute([$authHandler, 'handle'])),
+    $emailCodeHandler,
+    $ssoAuthHandler,
+    $appSignInHandler,
+    $settingsService,
+    $publicFormBotCheck,
+    $frontendUrls,
+    $appSignInBrand,
+);
+$router->register('GET', '/api/auth/app/start', [$appStartHandler, 'start'], null);
+$router->register('GET', '/api/auth/app/sign-in', [$appStartHandler, 'show'], null);
+$router->register('POST', '/api/auth/app/sign-in', [$appStartHandler, 'answer'], null);
 // WHIT-994: after a sign-in that found no workspace. Public like select-tenant:
 // the caller holds only the short-lived workspace_setup cookie the callback
 // set (no session). The POST creates their workspace only when every gate in

@@ -171,9 +171,11 @@ class SecurityHeadersTest extends TestCase
         // holds that to form-action too, and the person would stay on the page.
         $this->assertStringNotContainsString('form-action', $page);
 
-        $own = SecurityHeaders::respectingHandlerCsp(SecurityHeaders::headers('production'), ['content-security-policy' => $page], \Whity\Api\AppSignInHandler::PAGE);
-        $this->assertArrayNotHasKey('Content-Security-Policy', $own, 'the page\'s own policy is the one sent');
-        $this->assertSame('DENY', $own['X-Frame-Options'] ?? null);
+        foreach (\Whity\Api\AppSignInPage::PATHS as $path) {
+            $own = SecurityHeaders::respectingHandlerCsp(SecurityHeaders::headers('production'), ['content-security-policy' => $page], $path);
+            $this->assertArrayNotHasKey('Content-Security-Policy', $own, 'the page\'s own policy is the one sent');
+            $this->assertSame('DENY', $own['X-Frame-Options'] ?? null);
+        }
 
         $other = SecurityHeaders::respectingHandlerCsp(SecurityHeaders::headers('production'), ['content-security-policy' => $page . "; script-src 'self'"], \Whity\Api\AppSignInHandler::PAGE);
         $this->assertStringContainsString('sandbox', $other['Content-Security-Policy'] ?? '');

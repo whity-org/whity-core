@@ -48199,6 +48199,10 @@ export interface components {
                 provider?: string;
                 site_key?: string;
             } | null;
+            /** @description Whity Desktop and other apps open `start` in the browser with `port`, `code_challenge` and `state` to sign their person in with this server's own pages, and exchange the code at `/auth/sso/native/exchange`. Null where the server takes no apps. */
+            app_sign_in?: {
+                start: string;
+            } | null;
         };
         SsoWorkspaceCreateRequest: {
             name: string;
