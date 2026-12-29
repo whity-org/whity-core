@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import axe from 'axe-core';
 import { BilingualInput, type BilingualValue } from '@whity/ui/bilingual-input';
@@ -30,6 +30,12 @@ describe('BilingualInput a11y', () => {
     const { container } = render(<ControlledBilingualInput initial={{ ar: 'مرحبا', en: 'Hello' }} />);
     const results = await axe.run(container);
     expect(results.violations).toEqual([]);
+  });
+
+  it('says the field\'s name for both boxes', async () => {
+    const { container } = render(<ControlledBilingualInput label="Name of the place" required />);
+    expect(within(screen.getByRole('group', { name: 'Name of the place' })).getAllByRole('textbox')).toHaveLength(2);
+    expect((await axe.run(container)).violations).toEqual([]);
   });
 
   it('renders the AR field as dir="rtl" and the EN field as dir="ltr"', () => {
