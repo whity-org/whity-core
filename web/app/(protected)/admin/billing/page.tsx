@@ -192,8 +192,8 @@ export default function BillingPage() {
         {(data ?? []).map(({ plan, prices }) => (
           <section key={plan.id} className="rounded-lg border border-border p-4" data-testid={`plan-${plan.id}`}>
             <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="flex items-center gap-2 font-medium">
+              <div className="min-w-0">
+                <h2 className="flex flex-wrap items-center gap-2 font-medium">
                   {plan.name}
                   <code className="text-xs text-muted-foreground">{plan.plan_key}</code>
                   {!plan.is_active && (

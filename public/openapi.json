@@ -235930,7 +235930,8 @@
                         "type": "integer"
                     },
                     "is_private": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "Whether only the workspaces in offered_to, and those already on it, can see and buy it."
                     },
                     "offered_to": {
                         "type": "array",

@@ -7492,7 +7492,7 @@ final class CoreApiSchemas
                 'description' => self::str(true),
                 'is_active' => self::bool(),
                 'sort_order' => self::int(),
-                'is_private' => self::bool(),
+                'is_private' => self::bool() + ['description' => 'Whether only the workspaces in offered_to, and those already on it, can see and buy it.'],
                 'offered_to' => ['type' => 'array', 'items' => self::int(), 'description' => 'The workspaces a private plan is offered to: the whole list, replaced.'],
             ], []),
             // A map of entitlement key → value (string/bool/int) or null to remove.

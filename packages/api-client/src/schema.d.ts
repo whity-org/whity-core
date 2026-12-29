@@ -41323,6 +41323,7 @@ export interface components {
             description?: string | null;
             is_active?: boolean;
             sort_order?: number;
+            /** @description Whether only the workspaces in offered_to, and those already on it, can see and buy it. */
             is_private?: boolean;
             /** @description The workspaces a private plan is offered to: the whole list, replaced. */
             offered_to?: number[];
