@@ -251,6 +251,20 @@ final class SubmissionValidatorTest extends TestCase
         SubmissionValidator::validate($fields, ['areas' => ['lighting', 'plumbing', 'heating']]);
     }
 
+    public function testAMultiselectKeepsNumericChoicesAsStrings(): void
+    {
+        $fields = [self::field('year', FieldType::MULTISELECT, [
+            'options' => [
+                ['value' => '2025', 'label' => ['en' => '2025']],
+                ['value' => '2026', 'label' => ['en' => '2026']],
+            ],
+        ])];
+
+        $result = SubmissionValidator::validate($fields, ['year' => ['2025', '2026']]);
+
+        self::assertSame(['2025', '2026'], $result['values']['year']);
+    }
+
     public function testAnAuthorSuppliedPatternIsAppliedWithDelimitersItCannotInfluence(): void
     {
         $fields = [self::field('asset_tag', FieldType::TEXT, [
