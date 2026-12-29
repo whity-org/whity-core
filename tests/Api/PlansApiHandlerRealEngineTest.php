@@ -121,6 +121,43 @@ final class PlansApiHandlerRealEngineTest extends TestCase
         self::assertSame(404, $this->op('show', ['id' => (string) $id])->getStatusCode());
     }
 
+    // ── who a plan is for (WHIT-2186) ───────────────────────────────────────
+
+    public function testAPlanIsForEveryoneUntilItIsMadePrivate(): void
+    {
+        $id = (string) $this->decode($this->op('create', [], ['plan_key' => 'special', 'name' => 'Special']))['data']['id'];
+        $plan = $this->decode($this->op('show', ['id' => $id]))['data'];
+        self::assertFalse($plan['is_private']);
+        self::assertSame([], $plan['offered_to']);
+
+        $saved = $this->op('update', ['id' => $id], ['is_private' => true, 'offered_to' => [2, 1, 2]]);
+        self::assertSame(200, $saved->getStatusCode(), $saved->getBody());
+        $plan = $this->decode($saved)['data'];
+        self::assertTrue($plan['is_private']);
+        self::assertSame([['id' => 2, 'name' => 'other'], ['id' => 1, 'name' => 'target']], $plan['offered_to']);
+
+        // The whole list is replaced; leaving it out keeps it.
+        $plan = $this->decode($this->op('update', ['id' => $id], ['offered_to' => [1]]))['data'];
+        self::assertSame([1], array_column($plan['offered_to'], 'id'));
+        $plan = $this->decode($this->op('update', ['id' => $id], ['is_private' => false]))['data'];
+        self::assertSame([1], array_column($plan['offered_to'], 'id'));
+        self::assertTrue($this->decode($this->op('list', []))['data'][0]['is_private'] === false);
+    }
+
+    public function testAWrongAudienceChangesNothing(): void
+    {
+        $id = (string) $this->decode($this->op('create', [], ['plan_key' => 'special', 'name' => 'Special']))['data']['id'];
+        $this->op('update', ['id' => $id], ['is_private' => true, 'offered_to' => [1]]);
+
+        foreach ([['is_private' => 'false'], ['offered_to' => 'x'], ['offered_to' => ['2']], ['is_private' => false, 'offered_to' => [2, 999]], ['offered_to' => [0]]] as $body) {
+            self::assertSame(422, $this->op('update', ['id' => $id], $body)->getStatusCode(), (string) json_encode($body));
+        }
+        $plan = $this->decode($this->op('show', ['id' => $id]))['data'];
+        self::assertTrue($plan['is_private']);
+        self::assertSame([1], array_column($plan['offered_to'], 'id'));
+        self::assertSame(404, $this->op('update', ['id' => '9999'], ['offered_to' => [1]])->getStatusCode());
+    }
+
     // ── apply to tenant (materialise) ───────────────────────────────────────
 
     public function testApplyPlanToTenantMaterialisesEntitlements(): void

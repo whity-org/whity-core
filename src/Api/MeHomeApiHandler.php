@@ -130,8 +130,8 @@ final class MeHomeApiHandler
             ['key' => 'tax', 'done' => $this->settingSet($tenantId, [SettingsRegistry::COMPANY_TAX_ID])],
         ];
 
-        // Plans is a platform catalogue with no tenant column
-        $plans = $this->db->query('SELECT COUNT(*) FROM plans WHERE is_active');
+        // Only plans this workspace can choose: one kept for others isn't a step for it.
+        $plans = $this->db->query('SELECT COUNT(*) FROM plans p WHERE p.is_active AND ' . \Whity\Core\Plan\PlanVisibility::sql('p', $tenantId));
         if ($plans !== false && (int) $plans->fetchColumn() > 0) {
             $steps[] = ['key' => 'plan', 'done' => $this->count('SELECT COUNT(*) FROM tenant_plan WHERE tenant_id = :tenant_id', $tenantId) > 0];
         }

@@ -7,6 +7,7 @@ namespace Tests\Integration;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Plan\HostPlanCatalogue;
+use Whity\Core\Tenant\TenantContext;
 
 /** A billing plugin prices plans exactly as the host does, read-only (WHIT-1011). */
 final class PlanCatalogueRealEngineTest extends TestCase
@@ -69,5 +70,34 @@ final class PlanCatalogueRealEngineTest extends TestCase
         self::assertTrue($this->plans->isAddon('whity-builder.pro'));
         self::assertFalse($this->plans->isAddon('pro'));
         self::assertFalse($this->plans->isAddon('nope'));
+    }
+
+    /** A plugin sees a private plan only while it works for a workspace the plan is for (WHIT-2186). */
+    public function testAPrivatePlanIsThereOnlyForTheWorkspaceItIsFor(): void
+    {
+        $pdo = SchemaFromMigrations::make();
+        $pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (71, 'Northwind', 'northwind'), (72, 'Orbit', 'orbit')");
+        $pdo->exec("INSERT INTO plans (id, plan_key, name, is_active, is_addon, is_private, created_at, updated_at) VALUES
+            (901, 'plugin.special.monthly', 'Special', true, true, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+        $pdo->exec("INSERT INTO plan_prices (id, plan_id, currency, unit_amount, billing_period, is_per_seat, is_active, created_at, updated_at) VALUES
+            (9001, 901, 'JOD', 49000, 'month', false, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+        $pdo->exec('INSERT INTO plan_offers (tenant_id, plan_id) VALUES (71, 901)');
+        $plans = new HostPlanCatalogue($pdo);
+
+        try {
+            foreach ([71 => true, 72 => false, 0 => false, -1 => false] as $workspace => $sees) {
+                TenantContext::reset();
+                if ($workspace >= 0) {
+                    TenantContext::setTenantId($workspace);
+                }
+                self::assertSame($sees, $plans->activePrice('plugin.special.monthly', 'month', 'JOD') !== null, (string) $workspace);
+                self::assertSame($sees, $plans->isAddon('plugin.special.monthly'), (string) $workspace);
+                self::assertCount($sees ? 1 : 0, $plans->addonPrices(), (string) $workspace);
+                // What was bought still reads back, or a renewal could not be shown.
+                self::assertNotNull($plans->price(9001));
+            }
+        } finally {
+            TenantContext::reset();
+        }
     }
 }

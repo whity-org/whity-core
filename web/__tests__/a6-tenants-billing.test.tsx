@@ -147,3 +147,38 @@ describe('plan prices', () => {
     expect(JSON.parse((apiClient.mock.calls.find((c) => c[1]?.method === 'POST') as [string, { body: string }])[1].body).currency).toBe('USD');
   });
 });
+
+describe('who sees a plan (WHIT-2186)', () => {
+  const plan = { id: 1, plan_key: 'special', name: 'Special', description: null, is_active: true, is_private: false };
+  const patches = () => apiClient.mock.calls.filter((c) => c[1]?.method === 'PATCH').map((c) => JSON.parse(c[1].body));
+
+  const answer = (over: { is_private?: boolean; offered_to?: { id: number; name: string }[] } = {}) =>
+    apiClient.mockImplementation(async (url: string) => {
+      if (url === '/api/v1/plans') return ok([{ ...plan, ...over }]);
+      if (url === '/api/v1/plans/1') return ok({ ...plan, offered_to: [], ...over });
+      if (url.startsWith('/api/v1/tenants')) return ok([...TENANTS, { ...TENANTS[0], id: 8, name: 'Northwind' }]);
+      return ok([]);
+    });
+
+  it('makes a plan private for the workspaces ticked', async () => {
+    answer();
+    render(<BillingPage />);
+    await userEvent.click(await screen.findByTestId('audience-1'));
+    expect(screen.queryByRole('checkbox', { name: 'Northwind' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('audience-chosen'));
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Northwind' }));
+    await userEvent.click(screen.getByTestId('audience-save'));
+    await waitFor(() => expect(patches()).toEqual([{ is_private: true, offered_to: [8] }]));
+  });
+
+  it('keeps who it was offered to, and says a private plan is private', async () => {
+    answer({ is_private: true, offered_to: [{ id: 7, name: 'Example Bakery' }] });
+    render(<BillingPage />);
+    expect(await screen.findByText('Private')).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId('audience-1'));
+    expect(await screen.findByRole('checkbox', { name: 'Example Bakery' })).toBeChecked();
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Northwind' }));
+    await userEvent.click(screen.getByTestId('audience-save'));
+    await waitFor(() => expect(patches()).toEqual([{ is_private: true, offered_to: [7, 8] }]));
+  });
+});

@@ -22,6 +22,7 @@ use Whity\Core\Plan\PlanService;
 use Whity\Sdk\Billing\PlanPriceTerms;
 use Whity\Core\Billing\External\WebhookVerifier;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Plan\PlanVisibility;
 use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Settings\SettingsRegistry;
@@ -136,7 +137,7 @@ final class ExternalBillingApiHandler
         // cannot be reached this refuses, because the cost of a wrong "they have
         // not paid" is a double charge and the cost of a wrong "they have" is a
         // retry.
-        $isAddon = $this->planIsAddon($planKey);
+        $isAddon = $this->planIsAddon($tenantId, $planKey);
         // A PAID PLUGIN (`plugin.<slug>.<plan>`, WHIT-1127) is its own product:
         // a Free workspace may buy one, and it never touches the tier. What
         // must not happen is buying the same plugin twice.
@@ -602,7 +603,7 @@ final class ExternalBillingApiHandler
             return Response::error('Send an idempotency_key of 8 to 64 letters, digits, dashes or underscores.', 422);
         }
 
-        if ($this->planIsAddon($planKey)) {
+        if ($this->planIsAddon($tenantId, $planKey)) {
             return Response::error('An add-on is bought beside a plan, not moved to.', 422);
         }
 
@@ -984,7 +985,7 @@ final class ExternalBillingApiHandler
      * use (WHIT-1010). Core sends its own price row, never a price the caller
      * named, so the amount charged is always the one in plan_prices.
      */
-    private function pluginPriceRef(SdkBillingPortalBridge $bridge, string $planKey, string $currency, string $interval): ?string
+    private function pluginPriceRef(int $tenantId, SdkBillingPortalBridge $bridge, string $planKey, string $currency, string $interval): ?string
     {
         $statement = $this->pdo->prepare(
             'SELECT pp.id, pp.unit_amount, pp.currency, pp.billing_period, pp.is_per_seat, pp.is_per_device,
@@ -992,6 +993,7 @@ final class ExternalBillingApiHandler
                FROM plan_prices pp
                JOIN plans p ON p.id = pp.plan_id
               WHERE p.plan_key = :plan_key
+                AND ' . PlanVisibility::sql('p', $tenantId) . '
                 AND p.is_active = :plan_on
                 AND pp.currency = :currency
                 AND pp.billing_period = :billing_period
@@ -1123,6 +1125,9 @@ final class ExternalBillingApiHandler
      * currency, or a price the billing service does not know a handle for,
      * cannot be checked out — offering it would produce a button that 422s.
      *
+     * A PRIVATE PLAN is listed only for the workspaces it is for, and refused by
+     * checkout and Change plan as a key that doesn't exist ({@see PlanVisibility}).
+     *
      * AMOUNTS STAY IN MINOR UNITS. The dinar has three decimal places, so
      * anything that divides by 100 on the way out is wrong by a factor of ten;
      * the caller formats from the integer and the currency code.
@@ -1143,6 +1148,7 @@ final class ExternalBillingApiHandler
                FROM plan_prices pp
                JOIN plans p ON p.id = pp.plan_id
               WHERE p.is_active = :plan_on
+                AND ' . PlanVisibility::sql('p', $tenantId) . '
                 AND pp.is_active = :price_on
                 AND pp.currency = :currency
                 AND (pp.external_ref IS NOT NULL OR :plugin_resolves = 1)
@@ -1240,7 +1246,7 @@ final class ExternalBillingApiHandler
 
         $bridge = $this->pluginBridge();
         if ($bridge !== null) {
-            return $this->pluginPriceRef($bridge, $planKey, $currency, $interval);
+            return $this->pluginPriceRef($tenantId, $bridge, $planKey, $currency, $interval);
         }
 
         $statement = $this->pdo->prepare(
@@ -1248,6 +1254,7 @@ final class ExternalBillingApiHandler
                FROM plan_prices pp
                JOIN plans p ON p.id = pp.plan_id
               WHERE p.plan_key = :plan_key
+                AND ' . PlanVisibility::sql('p', $tenantId) . '
                 AND p.is_active = :plan_on
                 AND pp.currency = :currency
                 AND pp.billing_period = :billing_period
@@ -1297,9 +1304,9 @@ final class ExternalBillingApiHandler
         return false;
     }
 
-    private function planIsAddon(string $planKey): bool
+    private function planIsAddon(int $tenantId, string $planKey): bool
     {
-        $statement = $this->pdo->prepare('SELECT is_addon FROM plans WHERE plan_key = :plan_key');
+        $statement = $this->pdo->prepare('SELECT p.is_addon FROM plans p WHERE p.plan_key = :plan_key AND ' . PlanVisibility::sql('p', $tenantId));
         $statement->bindValue(':plan_key', $planKey);
         $statement->execute();
         $value = $statement->fetchColumn();

@@ -92,11 +92,13 @@ final class PlanService
     }
 
     /**
-     * Update mutable plan fields (name / description / is_active / sort_order).
+     * Update mutable plan fields (name / description / is_active / sort_order), and
+     * who the plan is for: `is_private`, and `offered_to`, the workspaces a private
+     * plan is offered to (the whole list, replaced).
      *
-     * @param array{name?: string, description?: ?string, is_active?: bool, sort_order?: int} $fields
+     * @param array{name?: string, description?: ?string, is_active?: bool, sort_order?: int, is_private?: bool, offered_to?: list<int>} $fields
      * @return bool True when a row was updated.
-     * @throws PlanValidationException When a supplied name is empty.
+     * @throws PlanValidationException When a supplied name is empty, or a workspace isn't one.
      */
     public function updatePlan(int $id, array $fields): bool
     {
@@ -110,7 +112,34 @@ final class PlanService
             $fields['description'] = $this->trimOrNull($fields['description']);
         }
 
-        return $this->plans->updatePlan($id, $fields) > 0;
+        $offeredTo = $fields['offered_to'] ?? null;
+        unset($fields['offered_to']);
+        if ($offeredTo === null) {
+            return $this->plans->updatePlan($id, $fields) > 0;
+        }
+
+        if ($this->plans->findById($id) === null) {
+            return false;
+        }
+        $offeredTo = array_values(array_unique($offeredTo));
+        foreach ($offeredTo as $tenantId) {
+            if (!$this->plans->canBeOffered($tenantId)) {
+                throw new PlanValidationException('offered_to', "There is no workspace {$tenantId}");
+            }
+        }
+
+        // Together, so a plan is never private with half its list.
+        $this->db->beginTransaction();
+        try {
+            $this->plans->updatePlan($id, $fields);
+            $this->plans->setOfferedTo($id, $offeredTo);
+            $this->db->commit();
+        } catch (\Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+
+        return true;
     }
 
     /**
@@ -407,6 +436,7 @@ final class PlanService
             }
         }
         $plan['entitlements'] = $bundle;
+        $plan['offered_to'] = $this->plans->offeredTo($planId);
 
         return $plan;
     }
