@@ -91,6 +91,35 @@ final class QuotesRealEngineTest extends TestCase
         ], self::AMRO)['variants'][0]['id'];
     }
 
+    /** #3466: just after midnight in Amman it is still yesterday in UTC. */
+    public function testAQuoteIsDatedAndExpiresOnTheWorkspacesOwnDay(): void
+    {
+        $instant = new \DateTimeImmutable('2026-11-20 22:30:00', new \DateTimeZone('UTC'));
+        $db = new InventoryDb($this->pdo);
+        $workspace = new InventoryWorkspace($db);
+        $units = new UnitCatalog($db, $workspace);
+        $quotes = new Quotes(
+            $db, $workspace, new ItemService($db, $workspace, $units, static fn (int $t): string => 'USD'), $units, new SequenceCounters($this->pdo), $this->conversions,
+            fn (int $t): array => $this->settings->effective($t), static fn (int $t): string => 'USD', null, null,
+            static function (int $tenantId) use (&$instant): \DateTimeImmutable {
+                return $instant->setTimezone(new \DateTimeZone($tenantId === 1 ? 'Asia/Amman' : 'UTC'));
+            },
+        );
+        $line = ['lines' => [['description' => 'Cake', 'quantity' => '1', 'price_minor' => 1000]]];
+        $ours = $quotes->create(1, self::AMRO, ['contact_id' => 41] + $line)['quote'];
+        self::assertSame('2026-12-21', $ours['valid_until'], '30 days from the 21st in Amman');
+        $theirs = $quotes->create(2, self::AMRO, ['contact_id' => 43] + $line)['quote'];
+        self::assertSame('2026-12-20', $theirs['valid_until'], 'the 20th in UTC');
+        $ours = $quotes->send(1, $ours['id'], self::AMRO)['quote'];
+        self::assertSame('2026-11-21', $ours['issue_date']);
+        $quotes->send(2, $theirs['id'], self::AMRO);
+
+        $instant = new \DateTimeImmutable('2026-12-20 22:30:00', new \DateTimeZone('UTC'));
+        self::assertSame(0, $quotes->expireDue(), 'the last day of both, each in its own zone');
+        $instant = new \DateTimeImmutable('2026-12-21 22:30:00', new \DateTimeZone('UTC'));
+        self::assertSame(2, $quotes->expireDue());
+    }
+
     public function testAnItemLineTakesTheItemsPriceAndNameAndTheTotalsAddUp(): void
     {
         $quote = $this->draft();

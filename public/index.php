@@ -6991,6 +6991,8 @@ $inventoryPurchases->useApprovals(new \Whity\Core\Inventory\OperationRoutes($inv
 // turns into is a registry the inventory and accounting lanes fill.
 $salesQuoteConversions = new \Whity\Core\Sales\QuoteConversions();
 \Whity\register_service(\Whity\Core\Sales\QuoteConversions::class, $salesQuoteConversions); // @phpstan-ignore-line
+// "Today" on quotes, orders, invoices and payments is the workspace's day (#3466).
+$workspaceClock = (new \Whity\Core\i18n\WorkspaceTimeZone($settingsService))->now(...);
 $salesQuotes = new \Whity\Core\Sales\Quotes(
     $inventoryDb,
     $inventoryWorkspace,
@@ -7001,6 +7003,7 @@ $salesQuotes = new \Whity\Core\Sales\Quotes(
     $inventorySettings,
     $inventoryItems->currencyFor(...),
     $hookManager,
+    clock: $workspaceClock,
 );
 $routeSubjectRegistry->register(new \Whity\Core\Sales\QuoteRouteSubject($inventoryDb, $salesQuotes));
 $salesQuotes->useApprovals(new \Whity\Core\Sales\QuoteRoutes($documentRouter, $routeTemplateRepository, $inventorySettings));
@@ -7071,6 +7074,7 @@ $salesOrders = new \Whity\Core\Sales\SalesOrders(
     new \Whity\Database\SequenceCounters($db->getPdo()),
     $inventoryItems->currencyFor(...),
     $hookManager,
+    $workspaceClock,
 );
 \Whity\register_service(\Whity\Core\Sales\SalesOrders::class, $salesOrders); // @phpstan-ignore-line
 // SDK 1.218: plugins read the workspace's orders and take new ones.
@@ -8018,6 +8022,7 @@ $accountingInvoices = new \Whity\Core\Accounting\Invoices(
     new \Whity\Database\SequenceCounters($db->getPdo()),
     static fn (int $tenantId): array => $settingsService->effective($tenantId),
     $hookManager,
+    clock: $workspaceClock,
 );
 $routeSubjectRegistry->register(new \Whity\Core\Accounting\InvoiceRouteSubject($accountingDb, $accountingInvoices));
 $accountingInvoices->useApprovals(new \Whity\Core\Accounting\InvoiceRoutes(
@@ -8118,7 +8123,7 @@ $router->register('PATCH',  '/api/accounting/invoice-settings',                 
 // WHIT-1318 A2b: payments received, allocations, cheques, transfers, aged
 // receivables and the customer statement. Whity Pay records its payments and
 // payouts through the SDK's Payments (recordReceived, recordTransfer).
-$accountingPayments = new \Whity\Core\Accounting\Payments($accountingDb, $accountingWorkspace, $accountingLedger, $accountingInvoices, new \Whity\Database\SequenceCounters($db->getPdo()), $hookManager);
+$accountingPayments = new \Whity\Core\Accounting\Payments($accountingDb, $accountingWorkspace, $accountingLedger, $accountingInvoices, new \Whity\Database\SequenceCounters($db->getPdo()), $hookManager, $workspaceClock);
 // WHIT-1449 (AP.26, MO.1): a booking's invoice and its deposit; an issued
 // invoice made from a booking takes the booking's applied deposit.
 $calendarBookingInvoices = new \Whity\Core\Calendar\BookingInvoices(
