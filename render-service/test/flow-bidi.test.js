@@ -19,7 +19,7 @@
  * the geometry of a real render.
  */
 
-const { isolateForeignRuns, escapeHtml } = require('../src/flow/bidi');
+const { isolateForeignRuns, useSignedNumbers, escapeHtml } = require('../src/flow/bidi');
 
 describe('escapeHtml', () => {
   test('escapes every character that can change markup', () => {
@@ -217,5 +217,41 @@ describe('a colon inside an Arabic sentence (WHIT-1827)', () => {
   test('a time and a label of its own keep theirs', () => {
     expect(isolateForeignRuns('الساعة 10:30 صباحًا', 'rtl')).toContain('<bdi>10:30</bdi>');
     expect(isolateForeignRuns('Note: نص', 'rtl')).toContain('<bdi>Note:</bdi>');
+  });
+});
+
+// WHIT-2198: what leads a number, or sits inside a name, stays with it.
+describe('isolateForeignRuns with signed numbers', () => {
+  beforeAll(() => useSignedNumbers(true));
+  afterAll(() => useSignedNumbers(false));
+
+  test.each([
+    ['هاتف +962 6 000 0000 هنا', 'هاتف <bdi>+962 6 000 0000</bdi> هنا'],
+    ['هاتف (06) 555 0000 هنا', 'هاتف <bdi>(06) 555 0000</bdi> هنا'],
+    ['الفرق -5 دنانير', 'الفرق <bdi>-5</bdi> دنانير'],
+    ['الفرق (-5) دنانير', 'الفرق (<bdi>-5</bdi>) دنانير'],
+    ['رقم #12 هنا', 'رقم <bdi>#12</bdi> هنا'],
+    ["السيد O'Brien هنا", 'السيد <bdi>O&#39;Brien</bdi> هنا'],
+    ['مطعم Café Rio هنا', 'مطعم <bdi>Café Rio</bdi> هنا'],
+    ['مقاس 5 × 10 سم', 'مقاس <bdi>5 × 10</bdi> سم'],
+    ['حرارة 25° هنا', 'حرارة <bdi>25°</bdi> هنا'],
+    ['مقاومة 5 Ω هنا', 'مقاومة <bdi>5 Ω</bdi> هنا'],
+  ])('keeps %s together', (text, html) => {
+    expect(isolateForeignRuns(text, 'rtl')).toBe(html);
+  });
+
+  test.each([
+    ['البند-5 هنا', 'البند-<bdi>5</bdi> هنا'],
+    ["قال 'Rio' ثم", 'قال &#39;<bdi>Rio</bdi>&#39; ثم'],
+    ['العدد 5 × عدد الأيام', 'العدد <bdi>5</bdi> × عدد الأيام'],
+    ['حوالة (CliQ) بنكية', 'حوالة (<bdi>CliQ</bdi>) بنكية'],
+  ])('leaves what belongs to the Arabic of %s outside', (text, html) => {
+    expect(isolateForeignRuns(text, 'rtl')).toBe(html);
+  });
+
+  test('a document that does not ask prints as before', () => {
+    useSignedNumbers(false);
+    expect(isolateForeignRuns('الفرق -5 دنانير', 'rtl')).toBe('الفرق -<bdi>5</bdi> دنانير');
+    useSignedNumbers(true);
   });
 });

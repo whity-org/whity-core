@@ -64,7 +64,30 @@ const RTL_CLASS = '\\u0590-\\u08FF\\uFB1D-\\uFDFF\\uFE70-\\uFEFF';
  * letterhead printed "example.edu@irb". "?", "=", "&" and "~" keep a query
  * string whole. "%" stays out on purpose: "50%" in Arabic text keeps its sign
  * on the reading side, as before. */
-const LTR_RUN = /[$€£¥−A-Za-z0-9][A-Za-z0-9._,\-–\/+:#()$€£¥@?=&~ ]*/g;
+/* WHIT-2198. A sign that leads a number belongs to it ("+962 6", "-5", "#12"),
+ * and so does an area code in brackets ("(06) 555"): only after a space, an
+ * opening bracket or nothing, so the hyphen in an Arabic compound stays the text's.
+ * Accented letters, µ, Ω and ° are Latin text too. An apostrophe, × and ÷ are
+ * part of a run only when more of it follows, so a closing quote stays outside.
+ * Every piece is one character or bounded, and no two match the same one, so
+ * this is still linear.
+ *
+ * Asked for by the payload (`signedNumbers`, contract 6): an app that doesn't ask
+ * keeps the lines it always printed. */
+const PLAIN_RUN = /[$€£¥−A-Za-z0-9][A-Za-z0-9._,\-–\/+:#()$€£¥@?=&~ ]*/g;
+const LATIN = 'A-Za-z0-9\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u024F\\u1E00-\\u1EFF\\u00B5\\u03A9\\u03BC\\u2126';
+const LTR_RUN = new RegExp(
+  '(?:(?<![^\\s(])(?:[+\\-#\\u00B1](?=[$€£¥' + LATIN + '])|[+\\-]?(?=\\(\\+?\\d{1,5}\\)[ \\-]?\\d)\\()|[$€£¥−' + LATIN + '])' +
+    '(?:[' + LATIN + "._,\\-–\\/+:#()$€£¥@?=&~\\u00B0 ]|['\\u2019](?=[" + LATIN + '])|[\\u00D7\\u00F7](?= ?[' + LATIN + ']))*',
+  'g'
+);
+
+let signedNumbers = false;
+
+/** Which rule the document being built asked for; set before its first line. */
+function useSignedNumbers(on) {
+  signedNumbers = on === true;
+}
 
 /* Also one class, also linear — see the note on LTR_RUN. */
 function rtlRun() {
@@ -117,7 +140,7 @@ function isolateForeignRuns(text, direction) {
     return '';
   }
 
-  const pattern = direction === 'rtl' ? new RegExp(LTR_RUN.source, 'g') : rtlRun();
+  const pattern = direction === 'rtl' ? new RegExp((signedNumbers ? LTR_RUN : PLAIN_RUN).source, 'g') : rtlRun();
 
   let out = '';
   let last = 0;
@@ -163,8 +186,9 @@ function isolateForeignRuns(text, direction) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { escapeHtml, isolateForeignRuns, RTL_CLASS };
+  module.exports = { escapeHtml, isolateForeignRuns, useSignedNumbers, RTL_CLASS };
 }
 if (typeof window !== 'undefined') {
+  useSignedNumbers(Boolean(window.__FLOW_DOC__ && window.__FLOW_DOC__.signedNumbers));
   window.__flowBidi = { escapeHtml: escapeHtml, isolateForeignRuns: isolateForeignRuns };
 }

@@ -254,6 +254,7 @@ final class DocumentSourcesApiHandler
             'record_type'         => $recordType,
             'blocks'              => $blocks,
             'own_fields'          => $fields['own_fields'] ?? null,
+            'theme'               => $fields['theme'] ?? null,
             'scope'               => $scope,
             'required_permission' => $requiredPermission,
             'created_by'          => $callerId,

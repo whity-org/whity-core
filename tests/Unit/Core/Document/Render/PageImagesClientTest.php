@@ -37,7 +37,7 @@ final class PageImagesClientTest extends TestCase
     {
         $health = ['status' => 'ok', 'core_version' => '10.0.0', 'render_contract' => RenderContract::CURRENT, 'render_contract_oldest' => RenderContract::OLDEST_SERVED, 'features' => ['images']];
         self::assertTrue(RenderContract::fromHealth($health)->accepts(RenderContract::CURRENT, self::APP, '10.0.0'));
-        self::assertSame([5, 1], [RenderContract::CURRENT, RenderContract::OLDEST_SERVED], 'pictures are no part of the contract, so they did not move it');
+        self::assertSame([6, 1], [RenderContract::CURRENT, RenderContract::OLDEST_SERVED], 'pictures are no part of the contract, so they did not move it');
     }
 
     public function testItSendsThePdfAndReadsThePictures(): void

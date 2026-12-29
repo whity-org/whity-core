@@ -308,7 +308,8 @@ final class RenderServiceClient implements RenderServiceClientInterface, PageIma
             );
         }
 
-        $body = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        // A sign or an area code stays with its number in an Arabic line (contract 6).
+        $body = json_encode($payload + ['signedNumbers' => true], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if ($body === false) {
             throw new RenderServiceUnavailableException('Failed to encode the render payload as JSON: ' . json_last_error_msg());
         }

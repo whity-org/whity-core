@@ -327,6 +327,13 @@ body {
   font-weight: 600;
 }
 
+.flow-code {
+  font-family: var(--flow-mono);
+  font-size: 0.9em;
+  text-align: left;
+  white-space: pre-wrap;
+}
+
 /* Numbers: end-aligned, in tabular figures. */
 .flow-table .flow-cell-end {
   text-align: end;
@@ -676,6 +683,31 @@ body {
 
 .flow-list-items li {
   margin: 0.6mm 0;
+}
+
+/* Room for a number of three digits, which the page's edge cut off. */
+.flow-list-numbered {
+  padding-inline-start: 9mm;
+}
+
+/* The document editor's levels (WHIT-2198). */
+.flow-list-items li.flow-item-level-1 {
+  margin-inline-start: 6mm;
+}
+.flow-list-items li.flow-item-level-2 {
+  margin-inline-start: 12mm;
+}
+ul.flow-list-items li.flow-item-level-1 {
+  list-style-type: circle;
+}
+ul.flow-list-items li.flow-item-level-2 {
+  list-style-type: square;
+}
+ol.flow-list-items li.flow-item-level-1 {
+  list-style-type: lower-alpha;
+}
+ol.flow-list-items li.flow-item-level-2 {
+  list-style-type: lower-roman;
 }
 
 .flow-question {

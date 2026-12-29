@@ -235,6 +235,44 @@ describe('list', () => {
     expect(html).toContain('Two &lt;b&gt;');
   });
 
+  // WHIT-2198: the editor's numbers, levels and formatting.
+  test('prints the numbers and formatting it is given', () => {
+    const payload = doc([{
+      type: 'list',
+      ordered: true,
+      items: ['One', 'First part', 'Deeper', 'See the terms'],
+      levels: [0, 1, 2, 0],
+      numbers: [31, 27, 4, 32],
+      itemRuns: [null, null, null, [{ text: 'See ' }, { text: 'the terms', bold: true }]],
+    }]);
+    expect(validateFlowPayload(payload)).toBeNull();
+    const html = body(payload);
+    expect(html).toContain('value="31" data-marker="31"');
+    expect(html).toContain('class="flow-item-level-1" value="1" data-marker="a"');
+    expect(html).toContain('class="flow-item-level-2" value="4" data-marker="iv"');
+    expect(html).toContain('See <strong>the terms</strong>');
+  });
+
+  test('refuses levels, numbers and runs that do not fit the items', () => {
+    const list = (extra) => validateFlowPayload(doc([{ type: 'list', ordered: true, items: ['a', 'b'], ...extra }]));
+    expect(list({ levels: [0, 3] })).toMatch(/levels/);
+    expect(list({ numbers: [1] })).toMatch(/numbers/);
+    expect(list({ itemRuns: [null, [{ text: 'c' }]] })).toMatch(/itemRuns/);
+  });
+
+  test('prints formatting in table cells, and code line by line', () => {
+    const payload = doc([
+      { type: 'table', columns: ['Item'], rows: [['Fixed price']], cellRuns: [[[{ text: 'Fixed', bold: true }, { text: ' price' }]]] },
+      { type: 'paragraph', code: true, text: 'if (a)\n  b' },
+    ]);
+    expect(validateFlowPayload(payload)).toBeNull();
+    const html = body(payload);
+    expect(html).toContain('<td><strong>Fixed</strong> price</td>');
+    expect(html).toContain('dir="ltr"');
+    expect(html).toContain('if (a)\n  b</p>');
+    expect(validateFlowPayload(doc([{ type: 'table', rows: [['a']], cellRuns: [] }]))).toMatch(/cellRuns/);
+  });
+
   test('refuses an unknown tone and a non-string item', () => {
     expect(validateFlowPayload(doc([{ type: 'list', tone: 'loud', items: ['a'] }]))).toMatch(/tone/);
     expect(validateFlowPayload(doc([{ type: 'list', items: [1] }]))).toMatch(/items/);

@@ -151,21 +151,31 @@ final class WhityDocumentPrinter
         // Consecutive list items print as one list; a change of kind starts another.
         $ordered = null;
         $items = [];
+        // The numbers the editor shows (`listMarkers`, WHIT-2198): each level counts on its own.
+        $counters = [0, 0, 0];
         foreach ($blocks as $block) {
             if (!is_array($block)) {
                 continue;
             }
             $type = (string) ($block['type'] ?? '');
+            if ($type !== 'number') {
+                $counters = [0, 0, 0];
+            }
             if ($type === 'checklist') {
                 // Its box is its marker: a line of its own, never a bullet beside a box.
-                $text = $this->text($block['content'] ?? []);
-                if ($text !== '') {
+                $line = $this->paragraph($block['content'] ?? []);
+                if ($line !== null && trim($line['text']) !== '') {
                     if ($ordered !== null) {
                         self::list($items, $ordered, $out);
                         $items = [];
                         $ordered = null;
                     }
-                    $out[] = ['type' => 'paragraph', 'text' => ((($block['checked'] ?? false) === true) ? '☑ ' : '☐ ') . $text];
+                    $box = (($block['checked'] ?? false) === true) ? '☑ ' : '☐ ';
+                    $line['text'] = $box . $line['text'];
+                    if (isset($line['runs'])) {
+                        $line['runs'] = [['text' => $box], ...$line['runs']];
+                    }
+                    $out[] = $line;
                 }
                 continue;
             }
@@ -175,10 +185,17 @@ final class WhityDocumentPrinter
                     $items = [];
                 }
                 $ordered = $type === 'number';
-                $indent = str_repeat('  ', max(0, min(2, (int) ($block['level'] ?? 0))));
-                $text = $this->text($block['content'] ?? []);
-                if ($text !== '') {
-                    $items[] = $indent . $text;
+                $level = max(0, min(2, (int) ($block['level'] ?? 0)));
+                if ($ordered) {
+                    $counters[$level]++;
+                    for ($deeper = $level + 1; $deeper <= 2; $deeper++) {
+                        $counters[$deeper] = 0;
+                    }
+                }
+                // An empty item keeps its number, as on the screen, and prints nothing.
+                $line = $this->paragraph($block['content'] ?? []);
+                if ($line !== null && trim($line['text']) !== '') {
+                    $items[] = ['text' => $line['text'], 'runs' => $line['runs'] ?? null, 'level' => $level, 'number' => $counters[$level]];
                 }
                 continue;
             }
@@ -195,13 +212,25 @@ final class WhityDocumentPrinter
     }
 
     /**
-     * @param list<string> $items
+     * @param list<array{text: string, runs: list<array<string, mixed>>|null, level: int, number: int}> $items
      * @param list<array<string, mixed>> $out
      */
     private static function list(array $items, bool $ordered, array &$out): void
     {
         foreach (array_chunk($items, 30) as $chunk) {
-            $out[] = ['type' => 'list', 'ordered' => $ordered, 'tone' => 'plain', 'items' => $chunk];
+            $list = ['type' => 'list', 'ordered' => $ordered, 'tone' => 'plain', 'items' => array_column($chunk, 'text')];
+            $levels = array_column($chunk, 'level');
+            if (max($levels) > 0) {
+                $list['levels'] = $levels;
+            }
+            if ($ordered) {
+                $list['numbers'] = array_column($chunk, 'number');
+            }
+            $runs = array_column($chunk, 'runs');
+            if (array_filter($runs) !== []) {
+                $list['itemRuns'] = $runs;
+            }
+            $out[] = $list;
         }
     }
 
@@ -221,17 +250,17 @@ final class WhityDocumentPrinter
                 }
                 return;
             case 'code':
-                $text = trim((string) ($block['text'] ?? ''));
-                if ($text !== '') {
-                    $out[] = ['type' => 'paragraph', 'text' => $text];
+                $text = trim(str_replace("\r\n", "\n", (string) ($block['text'] ?? '')), "\n");
+                if (trim($text) !== '') {
+                    $out[] = ['type' => 'paragraph', 'text' => $text, 'code' => true];
                 }
                 return;
             case 'heading':
-                $text = $this->text($block['content'] ?? []);
-                if ($text !== '') {
+                $line = $this->paragraph($block['content'] ?? [], false, false, false);
+                if ($line !== null && trim($line['text']) !== '') {
                     // The editor's H1-H3 sit under the document title, which is the page's own heading.
                     $level = max(1, min(3, (int) ($block['level'] ?? 1))) + 1;
-                    $out[] = ['type' => 'heading', 'level' => $level, 'text' => $text, 'unnumbered' => true, 'inContents' => false];
+                    $out[] = ['type' => 'heading', 'level' => $level, 'unnumbered' => true, 'inContents' => false] + $line;
                 }
                 return;
             case 'toggle':
@@ -324,25 +353,40 @@ final class WhityDocumentPrinter
         }
 
         $rows = [];
+        $runs = [];
         foreach ((is_array($block['rows'] ?? null) ? $block['rows'] : []) as $row) {
             // WHIT-1018: a row holding a list field (`route.approvals.*.name`)
             // prints once per item, and not at all when the list is empty.
             foreach ($this->repeated(is_array($row) ? $row : []) as $copy) {
                 $cells = [];
+                $cellRuns = [];
                 foreach ($copy as $cell) {
-                    $cells[] = $this->text(is_array($cell) ? $cell : []);
+                    $line = $this->paragraph(is_array($cell) ? $cell : []);
+                    $cells[] = $line['text'] ?? '';
+                    $cellRuns[] = $line['runs'] ?? null;
                 }
                 $rows[] = $cells;
+                $runs[] = $cellRuns;
             }
         }
         if ($rows === []) {
             return;
         }
         $columns = [];
+        $columnRuns = [];
         if (($block['headerRow'] ?? false) === true) {
             $columns = array_shift($rows);
+            $columnRuns = array_shift($runs);
         }
-        $out[] = ['type' => 'table', 'columns' => $columns, 'rows' => $rows] + (in_array('end', $align, true) ? ['align' => $align] : []);
+        $table = ['type' => 'table', 'columns' => $columns, 'rows' => $rows] + (in_array('end', $align, true) ? ['align' => $align] : []);
+        // What is bold, italic or a link in a cell prints so (WHIT-2198).
+        if (array_filter($columnRuns) !== []) {
+            $table['columnRuns'] = $columnRuns;
+        }
+        if (array_filter(array_merge(...$runs)) !== []) {
+            $table['cellRuns'] = $runs;
+        }
+        $out[] = $table;
     }
 
     /**
@@ -501,9 +545,9 @@ final class WhityDocumentPrinter
 
     /**
      * @param list<mixed>|mixed $content
-     * @return array<string, mixed>|null
+     * @return array{type: string, text: string, runs?: list<array<string, mixed>>}|null
      */
-    private function paragraph(mixed $content, bool $italic = false, bool $bold = false): ?array
+    private function paragraph(mixed $content, bool $italic = false, bool $bold = false, bool $breaks = true): ?array
     {
         $runs = [];
         foreach (is_array($content) ? $content : [] as $run) {
@@ -511,7 +555,7 @@ final class WhityDocumentPrinter
                 continue;
             }
             // A hard break is a line break on paper too: an address, a recipient's lines.
-            if (($run['type'] ?? '') === 'break') {
+            if ($breaks && ($run['type'] ?? '') === 'break') {
                 $runs[] = ['text' => "\n", 'break' => true];
                 continue;
             }
