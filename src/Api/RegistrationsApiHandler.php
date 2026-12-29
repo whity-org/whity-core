@@ -13,6 +13,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Http\PaginationParams;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Http\QueryString;
 
 /**
  * Pending-registration review API (WC-235 admin-approval activation).
@@ -79,9 +80,7 @@ final class RegistrationsApiHandler
             // so one rejected by mistake can be approved after all (#408). Only
             // rows reject() stamped with rejected_at: a member suspended for
             // cause has the same status and must never appear here.
-            $query = [];
-            parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
-            $statusFilter = ($query['status'] ?? '') === 'rejected'
+            $statusFilter = (QueryString::of($request)['status'] ?? '') === 'rejected'
                 ? "m.status = 'suspended' AND m.rejected_at IS NOT NULL"
                 : "m.status = 'invited'";
 

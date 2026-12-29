@@ -17,6 +17,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Http\QueryString;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Mcp\Auth\McpPrincipal;
 
@@ -116,8 +117,7 @@ final class FormSubmissionChangesApiHandler
     public function delete(Request $request, array $params): Response
     {
         return $this->as($request, $params, 'delete', function (int $tenantId, int $profileId, int $id) use ($request): Response {
-            parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
-            $place = self::place($query);
+            $place = self::place(QueryString::of($request));
             if ($place === null) {
                 return Response::error('page must name the open page, and seen the version it read', 422);
             }
