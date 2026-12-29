@@ -31,7 +31,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '@/lib/api/client';
-import { fetchAllPages, isPaginationEnvelope } from '@/lib/api/fetch-all-pages';
+import { fetchAllPages, hasUnfetchedPages } from '@/lib/api/fetch-all-pages';
 
 /**
  * `fetchedAt` (#2862) is when the data on screen was fetched, in ms since the
@@ -55,30 +55,6 @@ type ResolvedResult<T> =
 
 /** How long any single request may take before the hang guard aborts it. */
 const HANG_GUARD_MS = 15_000;
-
-/**
- * Whether the response we already have is a page of a larger set.
- *
- * Detection keys off the `pagination` block itself — via the same predicate the
- * walk uses, so the two can never disagree about what "paginated" means — and
- * off the row count rather than `totalPages`, because the row count is what
- * `walkPages` treats as the contract when the two disagree.
- *
- * Everything else takes the single-request path unchanged, down to the URL
- * requested: a plugin's own unpaginated route, a `dataStat`'s single object, an
- * endpoint whose whole set fit in the first page. Only a body that says, in the
- * platform's own envelope, that it withheld rows triggers a second look.
- */
-function hasUnfetchedPages(body: {
-  data: unknown;
-  pagination?: unknown;
-}): boolean {
-  return (
-    Array.isArray(body.data) &&
-    isPaginationEnvelope(body.pagination) &&
-    body.data.length < body.pagination.total
-  );
-}
 
 /**
  * Fetch `source` via `apiFetch` and map the result into a discriminated
