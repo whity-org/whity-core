@@ -23,6 +23,7 @@ import {
 import { recordHref } from '@/lib/plugin-record-route';
 import type { CapabilityDenial, PluginFeature } from '@/lib/plugin-features';
 import { useCapabilities } from '@/hooks/useCapabilities';
+import { fetchAllPages, hasUnfetchedPages } from '@/lib/api/fetch-all-pages';
 import { usePluginData } from '@/lib/use-plugin-data';
 import type { TranslateFn } from '@whity/features/i18n';
 import { useToast } from '@/lib/toast-context';
@@ -440,6 +441,8 @@ export function CrudScreen({ feature }: { feature: PluginFeature }) {
   const [rows, setRows] = useState<CrudRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isForbidden, setIsForbidden] = useState(false);
+  // Nothing, or only a part, of the list arrived: said so, never shown as the whole (WHIT-2197).
+  const [listFailed, setListFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -482,15 +485,23 @@ export function CrudScreen({ feature }: { feature: PluginFeature }) {
         }
 
         const body: unknown = await listResponse.json();
-        const data =
-          typeof body === 'object' && body !== null && 'data' in body
-            ? (body as { data: unknown }).data
-            : null;
+        const envelope = typeof body === 'object' && body !== null && 'data' in body ? (body as { data: unknown }) : null;
+        let data = envelope?.data;
+        if (envelope !== null && hasUnfetchedPages(envelope)) {
+          const all = await fetchAllPages<unknown>((url) => apiFetch(url), basePath);
+          if (!all.complete) {
+            throw new Error(listErrorText);
+          }
+          data = all.items;
+        }
         if (!Array.isArray(data)) {
           throw new Error(listShapeErrorText);
         }
         setRows(toRows(data));
+        setListFailed(false);
       } catch (error) {
+        setRows([]);
+        setListFailed(true);
         const message = error instanceof Error ? error.message : listErrorText;
         addToast(message, 'error');
       } finally {
@@ -806,6 +817,12 @@ export function CrudScreen({ feature }: { feature: PluginFeature }) {
             </p>
           </div>
         )
+      ) : listFailed && !isLoading ? (
+        <ErrorState
+          title={t('crud.error.list', 'Failed to load records')}
+          description={t('crud.error.list.description', 'Your records are safe. Try again in a moment.')}
+          action={<Button variant="outline" onClick={refetch}>{t('crud.retry', 'Retry')}</Button>}
+        />
       ) : (
         <DataTable
           columns={columns}

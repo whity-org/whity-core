@@ -215,6 +215,14 @@ export function toPayload(
   return payload;
 }
 
+/** Radix selects cannot hold an empty value, so "nothing chosen" has its own. */
+const NO_CHOICE = '__none__';
+
+/** The way back to empty, for a choice nobody has to make (WHIT-2197). */
+function noneItem(field: CrudField, t: TranslateFn) {
+  return field.required ? null : <SelectItem value={NO_CHOICE}>{t('crud.select.none', 'None')}</SelectItem>;
+}
+
 /**
  * A `kind: "reference"` form field: a dropdown populated from the referenced
  * collection (usePluginData over `resource`), each row mapped {value:
@@ -278,7 +286,7 @@ function ReferenceField({
       ) : (
         <Select
           value={value}
-          onValueChange={onChange}
+          onValueChange={(next) => onChange(next === NO_CHOICE ? '' : next)}
           disabled={state.status === 'loading'}
         >
           <SelectTrigger
@@ -298,6 +306,7 @@ function ReferenceField({
             />
           </SelectTrigger>
           <SelectContent>
+            {noneItem(field, t)}
             {options.map((opt) => (
               <SelectItem key={opt.value} value={opt.value}>
                 {opt.label}
@@ -418,7 +427,7 @@ export function CrudFields({
             {field.kind === 'select' ? (
               <Select
                 value={text}
-                onValueChange={(next) => onChange(field.name, next)}
+                onValueChange={(next) => onChange(field.name, next === NO_CHOICE ? '' : next)}
               >
                 <SelectTrigger
                   id={inputId}
@@ -433,6 +442,7 @@ export function CrudFields({
                   />
                 </SelectTrigger>
                 <SelectContent>
+                  {noneItem(field, t)}
                   {(field.options ?? []).map((option) => (
                     <SelectItem key={option} value={option}>
                       {option}
