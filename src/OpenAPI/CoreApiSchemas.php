@@ -5859,6 +5859,7 @@ final class CoreApiSchemas
             ], ['kind', 'id']), ['nullable' => true]),
             'TaskCreateRequest' => self::object([
                 'board' => array_merge(self::str(), ['description' => 'The board: a Taskaat project prefix, slug or id.']),
+                'section' => ['type' => 'string', 'format' => 'uuid', 'description' => 'The section to put the task in: the id of one of the board\'s sections (`sections[].id`). One that is not on the board answers 404 and no task is made. Without it Taskaat chooses.'],
                 'title' => self::str(),
                 'detail' => self::str(),
                 'due_date' => array_merge(self::str(), ['description' => 'YYYY-MM-DD.']),
@@ -5866,7 +5867,10 @@ final class CoreApiSchemas
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
                 'labels' => array_merge(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'maxItems' => 20], ['description' => 'Label ids from the board (`labels[].id`). The new task carries them. A label the board does not have answers 422 with code `taskaat_unknown_label`, and a Taskaat that cannot set labels yet answers 501; neither creates the task.']),
             ], ['board', 'title']),
-            'TaskCreatedResponse' => self::dataEnvelope(self::object(['created' => self::bool()], ['created'])),
+            'TaskCreatedResponse' => self::dataEnvelope(self::object([
+                'created' => self::bool(),
+                'task' => array_merge(self::str(), ['description' => 'The new task\'s short id, like OPS-12. Absent when Taskaat did not name it.']),
+            ], ['created'])),
             'TaskUpdateRequest' => self::object([
                 'title' => self::str(),
                 'description' => array_merge(self::str(), ['description' => 'Replaces the task\'s description (up to 20000 characters).']),
@@ -25604,7 +25608,7 @@ final class CoreApiSchemas
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'request' => 'TaskCreateRequest',
-                'responses' => [201 => self::jsonResponse('Created', 'TaskCreatedResponse'), 404 => self::errorResponse('No such board'), 409 => self::errorResponse('The board already has an open task with that title (code `task_duplicate`, with `existing_task` when known), or the workspace is not connected to Taskaat'), 422 => self::errorResponse('A missing title or board, someone outside the workspace, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+                'responses' => [201 => self::jsonResponse('Created', 'TaskCreatedResponse'), 404 => self::errorResponse('No such board, or no such section on it'), 409 => self::errorResponse('The board already has an open task with that title (code `task_duplicate`, with `existing_task` when known), or the workspace is not connected to Taskaat'), 422 => self::errorResponse('A missing title or board, someone outside the workspace, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/tasks/{task}', 'tasks:read', [
                 'summary' => 'Read a task with its check, evidence and review',

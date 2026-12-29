@@ -168002,7 +168002,7 @@
                         }
                     },
                     "404": {
-                        "description": "No such board",
+                        "description": "No such board, or no such section on it",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -262036,6 +262036,11 @@
                         "type": "string",
                         "description": "The board: a Taskaat project prefix, slug or id."
                     },
+                    "section": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The section to put the task in: the id of one of the board's sections (`sections[].id`). One that is not on the board answers 404 and no task is made. Without it Taskaat chooses."
+                    },
                     "title": {
                         "type": "string"
                     },
@@ -262081,6 +262086,10 @@
                         "properties": {
                             "created": {
                                 "type": "boolean"
+                            },
+                            "task": {
+                                "type": "string",
+                                "description": "The new task's short id, like OPS-12. Absent when Taskaat did not name it."
                             }
                         },
                         "required": [
