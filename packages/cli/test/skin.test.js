@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { main } from '../src/cli.js';
+import { fixedColours, ignoredBy } from '../src/commands/skin.js';
 import { namesFor, newProductFiles, recordNames } from '../src/product.js';
 import { validateSkin } from '../src/skin-tools.generated.js';
 import { fakeDeps } from './support.js';
@@ -202,4 +203,19 @@ test('the skin tools are the SDK as it is now', async (t) => {
   }
   const kept = readFileSync(new URL('../src/skin-tools.generated.js', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
   assert.ok(kept === built, 'Run: npm run skin-tools --workspace packages/cli');
+});
+
+test('what web/.gitignore names is built code, not the product’s own colours', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'whity-cli-ignored-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'app'));
+  mkdirSync(join(dir, 'screens'));
+  for (const file of ['app/bundle.js', 'screens/items.tsx']) writeFileSync(join(dir, file), "const c = '#ff0000';");
+  assert.equal(fixedColours(dir).length, 2);
+  writeFileSync(join(dir, '.gitignore'), '# built\n/app/\n');
+  assert.deepEqual(fixedColours(dir).map((file) => file.path), ['screens/items.tsx']);
+
+  const ignored = ignoredBy('*.min.js\ndist\n/lib/**/made\n!keep.min.js\n');
+  for (const path of ['a.min.js', 'x/a.min.js', 'x/dist/a.ts', 'lib/a/b/made/c.ts', 'lib/made/c.ts']) assert.equal(ignored(path), true, path);
+  for (const path of ['a.js', 'x/keep.min.js', 'distance/a.ts', 'x/lib/made/c.ts', 'aminxjs']) assert.equal(ignored(path), false, path);
 });
