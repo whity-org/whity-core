@@ -15,7 +15,7 @@ export function CoversNote({ covers }: { covers: { id: number; name: string }[] 
   // Each name keeps its own direction inside the sentence.
   const branches = covers.map((branch) => `\u2068${branch.name}\u2069`).join(t('money.covers.comma', ', '));
   return (
-    <p className="m-0 flex items-start gap-2 text-sm text-muted-foreground" data-testid="covers-note">
+    <p className="flex items-start gap-2 text-sm text-muted-foreground" data-testid="covers-note">
       <Icon name="info" size={16} className="mt-0.5 shrink-0" />
       <span>
         {covers.length === 0
