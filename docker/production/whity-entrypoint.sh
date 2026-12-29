@@ -26,7 +26,22 @@
 # as root, exactly as before this change. Files www-data created stay readable
 # by root, so nothing else needs undoing; and the next start without the switch
 # hands over whatever root created meanwhile.
+#
+# An image built from this one, with a plugin inside, can do step 1 for
+# /app/plugins while it is built, so a new container starts without walking it:
+#
+#   RUN whity-entrypoint own-plugins
+#
+# It must come after the last file copied into /app/plugins.
 set -eu
+
+if [ "${1:-}" = "own-plugins" ]; then
+    chown -hR www-data:www-data /app/plugins
+    rm -f /app/plugins/.whity-owner-www-data
+    (umask 077 && : > /app/plugins/.whity-owner-www-data)
+    chown -h www-data:www-data /app/plugins/.whity-owner-www-data
+    exit 0
+fi
 
 # Live updates (WHIT-1495) sign with JWT_SECRET, and Caddy refuses to start
 # without it. An install that gives it in /app/.env only, where Caddy can't see
