@@ -741,7 +741,7 @@ function reachesRightNow(t: ReturnType<typeof useTranslation>, count: number): s
   return count === 1
     ? t('routeTemplates.inspector.reaches.one', 'Reaches 1 person right now')
     : t('routeTemplates.inspector.reaches.other', 'Reaches {count} people right now', {
-        count: count.toLocaleString(),
+        count: count.toLocaleString('en-US'),
       });
 }
 

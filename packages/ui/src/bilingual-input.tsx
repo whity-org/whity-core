@@ -1,6 +1,6 @@
 "use client"
 
-
+import { useId } from "react"
 import { cn } from "./utils"
 import { Input } from "./input"
 import { Badge } from "./badge"
@@ -78,6 +78,7 @@ export function BilingualInput({
   describedBy,
   className,
 }: BilingualInputProps) {
+  const titleId = useId()
   const pCode = primaryLang?.code ?? "ar"
   const sCode = secondaryLang?.code ?? "en"
 
@@ -105,14 +106,19 @@ export function BilingualInput({
   const sVal = value[sLang.code] ?? (sLang.code === "en" ? value.en : undefined) ?? ""
 
   return (
-    <div data-slot="bilingual-input" className={cn("space-y-2", className)}>
+    <div
+      data-slot="bilingual-input"
+      role={label ? "group" : undefined}
+      aria-labelledby={label ? titleId : undefined}
+      className={cn("space-y-2", className)}
+    >
       {/* Field Title & Description */}
       {label && (
         <div className="flex flex-col gap-0.5">
-          <label className="text-xs font-semibold text-foreground">
+          <span id={titleId} className="text-xs font-semibold text-foreground">
             {label}
-            {required && <span className="ms-0.5 text-destructive">*</span>}
-          </label>
+            {required && <span aria-hidden className="ms-0.5 text-destructive">*</span>}
+          </span>
           {description && <p className="text-xs text-muted-foreground">{description}</p>}
         </div>
       )}
