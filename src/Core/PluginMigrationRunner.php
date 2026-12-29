@@ -55,7 +55,7 @@ final class PluginMigrationRunner
      *
      * @param PluginInterface $plugin The (staged/loaded) plugin instance.
      * @return list<string> The tracking names applied during this call.
-     * @throws \RuntimeException When a migration's up() fails (after rollback).
+     * @throws \RuntimeException When a migration's up() fails (after rollback), or one it declares can't be used.
      */
     public function applyForPlugin(PluginInterface $plugin): array
     {
@@ -63,7 +63,7 @@ final class PluginMigrationRunner
             $this->ensureMigrationTable();
 
             $applied = [];
-            foreach ($this->collect($plugin) as $entry) {
+            foreach ($this->collect($plugin, true) as $entry) {
                 if ($this->trackingRowVisible($entry['record'])) {
                     continue;
                 }
@@ -176,10 +176,12 @@ final class PluginMigrationRunner
      * Collect a plugin's valid, de-duplicated migration declarations.
      *
      * @param PluginInterface $plugin The plugin instance.
+     * @param bool $strict Refuse a declaration that can't be used, and name it: skipped, the
+     *                     plugin would run without its table (WHIT-2199). Rolling back skips it.
      * @return list<array{record: string, plugin: string, fqcn: class-string<MigrationInterface>}>
-     * @throws \RuntimeException When getMigrations() throws (malformed plugin).
+     * @throws \RuntimeException When getMigrations() throws (malformed plugin), or on an unusable one when `$strict`.
      */
-    private function collect(PluginInterface $plugin): array
+    private function collect(PluginInterface $plugin, bool $strict = false): array
     {
         $pluginName = $plugin->getName();
 
@@ -195,20 +197,30 @@ final class PluginMigrationRunner
 
         $entries = [];
         $seen = [];
+        $unusable = static function (mixed $class, string $why) use ($pluginName, $strict): void {
+            if ($strict) {
+                throw new \RuntimeException("Plugin {$pluginName} migration " . (is_string($class) ? $class : get_debug_type($class)) . " {$why}");
+            }
+        };
         foreach ($declared as $fqcn) {
             if (!is_string($fqcn) || !class_exists($fqcn)) { // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value; the SDK type is PHPDoc only)
+                $unusable($fqcn, 'was not found');
                 continue;
             }
             if (!is_subclass_of($fqcn, MigrationInterface::class)) {
+                $unusable($fqcn, 'does not implement MigrationInterface');
                 continue;
             }
 
             $short = substr((string) strrchr('\\' . $fqcn, '\\'), 1);
             $record = self::PLUGIN_PREFIX . $pluginName . ':' . $short;
             if (isset($seen[$record])) {
+                if ($seen[$record] !== $fqcn) {
+                    $unusable($fqcn, "has the same short name as {$seen[$record]}");
+                }
                 continue;
             }
-            $seen[$record] = true;
+            $seen[$record] = $fqcn;
             /** @var class-string<MigrationInterface> $fqcn */
             $entries[] = ['record' => $record, 'plugin' => $pluginName, 'fqcn' => $fqcn];
         }
