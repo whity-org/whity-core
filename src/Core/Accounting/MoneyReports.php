@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting;
 
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\i18n\ServerLabels;
 use Whity\Core\Money\Currency;
+use Whity\Core\Report\BranchAwareReports;
 use Whity\Core\Report\InvalidReportQueryException;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Accounting\ReportQuery;
@@ -38,8 +40,9 @@ use Whity\Sdk\Contribute\WorkspaceReports;
  *   money.trialBalance.credit = Credit
  *   money.trialBalance.closingDebit = Closing debit
  *   money.trialBalance.closingCredit = Closing credit
+ *   money.report.onlyBranches = only {branches}
  */
-final class MoneyReports implements WorkspaceReports
+final class MoneyReports implements BranchAwareReports
 {
     public const PROFIT_AND_LOSS = 'profit_and_loss';
     public const BALANCE_SHEET = 'balance_sheet';
@@ -115,12 +118,17 @@ final class MoneyReports implements WorkspaceReports
 
     public function sheet(string $key, ReportQuery $query, string $language): ReportSheet
     {
+        return $this->sheetFor($key, $query, $language, BranchScope::branch($query->ouId));
+    }
+
+    public function sheetFor(string $key, ReportQuery $query, string $language, BranchScope $branches): ReportSheet
+    {
         $tenantId = TenantContext::getTenantId();
         if ($tenantId === null || $tenantId === 0) {
             throw new AccountingRejectedException('A workspace is needed for accounting', 403);
         }
         try {
-            return $this->run($tenantId, $key, $query, $language);
+            return $this->named($this->run($tenantId, $key, $query, $language, $branches), $branches, $language);
         } catch (AccountingRejectedException $e) {
             // A date the books cannot report on (too long a range, a bad
             // basis) is the reader's to fix, so it reads as a bad query.
@@ -132,26 +140,26 @@ final class MoneyReports implements WorkspaceReports
         }
     }
 
-    private function run(int $tenantId, string $key, ReportQuery $query, string $language): ReportSheet
+    private function run(int $tenantId, string $key, ReportQuery $query, string $language, BranchScope $branches): ReportSheet
     {
         $today = gmdate('Y-m-d');
 
         return match ($key) {
-            self::PROFIT_AND_LOSS => $this->profitAndLoss($tenantId, $query->from ?? substr($today, 0, 8) . '01', $query->to ?? $today, $query->ouId, $language),
-            self::BALANCE_SHEET => $this->balanceSheet($tenantId, $query->asOf ?? $today, $query->ouId, $language),
-            self::CASH_FLOW => $this->cashFlow($tenantId, $query->from ?? (new \DateTimeImmutable(substr($today, 0, 8) . '01'))->modify('-5 months')->format('Y-m-d'), $query->to ?? $today, $query->ouId, $language),
-            self::AGED_RECEIVABLES => $this->aged($tenantId, 'sale', $query->asOf ?? $today, $query->basis, $language),
-            self::AGED_PAYABLES => $this->aged($tenantId, 'purchase', $query->asOf ?? $today, $query->basis, $language),
-            self::TRIAL_BALANCE => $this->trialBalance($tenantId, $query->from ?? substr($today, 0, 8) . '01', $query->to ?? $today, $query->ouId, $language),
+            self::PROFIT_AND_LOSS => $this->profitAndLoss($tenantId, $query->from ?? substr($today, 0, 8) . '01', $query->to ?? $today, $branches, $language),
+            self::BALANCE_SHEET => $this->balanceSheet($tenantId, $query->asOf ?? $today, $branches, $language),
+            self::CASH_FLOW => $this->cashFlow($tenantId, $query->from ?? (new \DateTimeImmutable(substr($today, 0, 8) . '01'))->modify('-5 months')->format('Y-m-d'), $query->to ?? $today, $branches, $language),
+            self::AGED_RECEIVABLES => $this->aged($tenantId, 'sale', $query->asOf ?? $today, $query->basis, $branches, $language),
+            self::AGED_PAYABLES => $this->aged($tenantId, 'purchase', $query->asOf ?? $today, $query->basis, $branches, $language),
+            self::TRIAL_BALANCE => $this->trialBalance($tenantId, $query->from ?? substr($today, 0, 8) . '01', $query->to ?? $today, $branches, $language),
             default => throw AccountingRejectedException::notFound('Report'),
         };
     }
 
     // ── the reports ──────────────────────────────────────────────────────
 
-    private function profitAndLoss(int $tenantId, string $from, string $to, ?int $ouId, string $language): ReportSheet
+    private function profitAndLoss(int $tenantId, string $from, string $to, BranchScope $branches, string $language): ReportSheet
     {
-        $d = $this->financial->profitAndLoss($tenantId, $from, $to, $ouId);
+        $d = $this->financial->profitAndLoss($tenantId, $from, $to, $branches);
         $currency = (string) $d['currency'];
         $titles = [
             'income' => $this->t('money.report.income', 'Income'),
@@ -170,9 +178,9 @@ final class MoneyReports implements WorkspaceReports
         return new ReportSheet(self::heading($this->label(self::PROFIT_AND_LOSS, $language), $d['from'] . ' – ' . $d['to'], $language), $this->accountColumns(), $rows, $currency);
     }
 
-    private function balanceSheet(int $tenantId, string $asOf, ?int $ouId, string $language): ReportSheet
+    private function balanceSheet(int $tenantId, string $asOf, BranchScope $branches, string $language): ReportSheet
     {
-        $d = $this->financial->balanceSheet($tenantId, $asOf, $ouId);
+        $d = $this->financial->balanceSheet($tenantId, $asOf, $branches);
         $currency = (string) $d['currency'];
         $titles = [
             'assets' => $this->t('money.accountType.asset', 'What we own'),
@@ -188,9 +196,9 @@ final class MoneyReports implements WorkspaceReports
         return new ReportSheet(self::heading($this->label(self::BALANCE_SHEET, $language), (string) $d['as_of'], $language), $this->accountColumns(), $rows, $currency);
     }
 
-    private function cashFlow(int $tenantId, string $from, string $to, ?int $ouId, string $language): ReportSheet
+    private function cashFlow(int $tenantId, string $from, string $to, BranchScope $branches, string $language): ReportSheet
     {
-        $d = $this->financial->cashFlow($tenantId, $from, $to, $ouId);
+        $d = $this->financial->cashFlow($tenantId, $from, $to, $branches);
         $currency = (string) $d['currency'];
         $rows = [];
         foreach ($d['months'] as $m) {
@@ -219,9 +227,9 @@ final class MoneyReports implements WorkspaceReports
         ], $rows, $currency);
     }
 
-    private function aged(int $tenantId, string $side, string $asOf, string $basis, string $language): ReportSheet
+    private function aged(int $tenantId, string $side, string $asOf, string $basis, BranchScope $branches, string $language): ReportSheet
     {
-        $d = $this->receivables->aged($tenantId, $asOf, null, $side, $basis);
+        $d = $this->receivables->aged($tenantId, $asOf, $branches, null, $side, $basis);
         $currency = (string) $d['currency'];
         $byInvoiceDate = $basis === Receivables::BASIS_INVOICE_DATE;
         $columns = [['key' => 'contact', 'label' => $side === 'sale' ? $this->t('money.column.customer', 'Customer') : $this->t('money.column.supplier', 'Supplier'), 'type' => 'text']];
@@ -253,9 +261,9 @@ final class MoneyReports implements WorkspaceReports
         return new ReportSheet(self::heading($this->label($side === 'sale' ? self::AGED_RECEIVABLES : self::AGED_PAYABLES, $language), (string) $d['as_of'], $language) . ' (' . $basisWords . ')', $columns, $rows, $currency);
     }
 
-    private function trialBalance(int $tenantId, string $from, string $to, ?int $ouId, string $language): ReportSheet
+    private function trialBalance(int $tenantId, string $from, string $to, BranchScope $branches, string $language): ReportSheet
     {
-        $d = $this->reports->trialBalance($tenantId, $from, $to, $ouId);
+        $d = $this->reports->trialBalance($tenantId, $from, $to, $branches);
         $currency = (string) $d['currency'];
         $keys = ['opening_debit', 'opening_credit', 'debit', 'credit', 'closing_debit', 'closing_credit'];
         $rows = [];
@@ -282,6 +290,19 @@ final class MoneyReports implements WorkspaceReports
             ['key' => 'closing_debit', 'label' => $this->t('money.trialBalance.closingDebit', 'Closing debit'), 'type' => 'amount'],
             ['key' => 'closing_credit', 'label' => $this->t('money.trialBalance.closingCredit', 'Closing credit'), 'type' => 'amount'],
         ], $rows, $currency);
+    }
+
+    /** For a reader of some branches, the title says which, on the page and in the workbook. */
+    private function named(ReportSheet $sheet, BranchScope $branches, string $language): ReportSheet
+    {
+        $covers = $branches->covers();
+        if ($covers === null) {
+            return $sheet;
+        }
+        $comma = str_starts_with(strtolower($language), 'ar') ? '، ' : ', ';
+        $only = strtr($this->t('money.report.onlyBranches', 'only {branches}'), ['{branches}' => implode($comma, array_column($covers, 'name'))]);
+
+        return new ReportSheet($sheet->title . ' (' . $only . ')', $sheet->columns, $sheet->rows, $sheet->currency);
     }
 
     // ── the pieces ───────────────────────────────────────────────────────

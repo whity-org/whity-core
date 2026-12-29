@@ -15,12 +15,14 @@ use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\Payments;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Report\BranchedReports;
 use Whity\Core\Report\Feed\FeedCursor;
 use Whity\Core\Report\Feed\FeedDatasetRegistry;
 use Whity\Core\Report\Feed\FeedFilter;
@@ -507,7 +509,7 @@ final class FeedDatasetsRealEngineTest extends TestCase
                 ], 'JOD');
             }
         };
-        self::assertSame([], $this->feed->registerReports($reports, 'Report'));
+        self::assertSame([], $this->feed->registerReports($reports, 'Report', new BranchedReports(new BranchAccess($this->pdo, static fn (): array => [null]))));
         $this->granted = [CorePermissions::INVOICES_READ, CorePermissions::FEED_USE];
         $handler = $this->handler();
 

@@ -29,6 +29,7 @@ import { Button } from '@whity/ui/button';
 import { Card } from '@whity/ui/card';
 import { moneyText } from '@whity/ui/money/currency';
 import { Money } from '@whity/ui/money/money';
+import { AccessDeniedPanel } from '@whity/ui/page-states';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { ACCOUNTING_READ, INVOICES_WRITE, PAYMENTS_WRITE, accountingApi, type Overview } from '@/lib/accounting/api';
@@ -74,7 +75,15 @@ export default function MoneyPage() {
         }
       />
       <MoneyTabs current="overview" />
-      {overview.error ? (
+      {overview.forbidden ? (
+        // They read the books (checked above), so the refusal is about reading only some branches.
+        <AccessDeniedPanel
+          title={t('money.overview.wholeCompany', 'The Overview is about the whole company')}
+          description={t('money.overview.wholeCompanyHint', 'You work with some of its branches. The reports show theirs.')}
+          askLabel={t('money.overview.openReports', 'Open the reports')}
+          onAsk={() => router.push('/money/reports')}
+        />
+      ) : overview.error ? (
         <LoadProblem forbidden={overview.forbidden} message={t('money.error.overview', 'The overview could not be loaded.')} onRetry={overview.refetch} area={t('money.area', 'money')} />
       ) : (
         overview.data && <OverviewBody o={overview.data} />

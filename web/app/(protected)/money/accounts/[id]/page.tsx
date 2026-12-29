@@ -16,6 +16,7 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { UserText } from '@/components/ui/user-text';
+import { CoversNote } from '@/components/money/covers-note';
 import { Amount, Code, DateRange, accountName, thisMonth } from '@/components/money/ledger-bits';
 import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -136,6 +137,7 @@ export default function AccountPage({ params }: { params: Promise<{ id: string }
           ) : undefined
         }
       />
+      <CoversNote covers={s?.covers} />
       <p className="text-sm" data-testid="account-balance">
         {t('money.accounts.balanceToday', 'Balance today')}{' '}
         <Money minor={a.balance_minor} currency={s?.currency ?? 'USD'} className="text-lg font-semibold" />

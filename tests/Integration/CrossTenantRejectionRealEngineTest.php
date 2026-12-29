@@ -22,6 +22,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Auth\SessionService;
 use Whity\Auth\TokenValidator;
 use Whity\Auth\TotpService;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Delegation\DelegationRepository;
 use Whity\Core\Identity\MembershipRepository;
 use Whity\Core\Identity\TenantEmailDomainsRepository;
@@ -3054,8 +3055,8 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
         $month = $periods->periodFor(self::TENANT_A, $today);
 
         self::assertSame([], $ledger->entries(self::TENANT_B, []));
-        self::assertSame([], $manual->list(self::TENANT_B));
-        self::assertSame([], $reports->trialBalance(self::TENANT_B, substr($today, 0, 8) . '01', $today)['rows']);
+        self::assertSame([], $manual->list(self::TENANT_B, BranchScope::whole()));
+        self::assertSame([], $reports->trialBalance(self::TENANT_B, substr($today, 0, 8) . '01', $today, BranchScope::whole())['rows']);
         self::assertNotContains($rent, array_column($chart->list(self::TENANT_B), 'id'));
         self::assertNotContains($month['id'], array_column($periods->list(self::TENANT_B), 'id'));
 
@@ -3068,7 +3069,7 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
             'read a draft' => fn () => $manual->get(self::TENANT_B, $draft['id']),
             'post a draft' => fn () => $manual->post(self::TENANT_B, $draft['id'], null),
             'close a month' => fn () => $periods->close(self::TENANT_B, $month['id'], null),
-            'read a statement' => fn () => $reports->accountStatement(self::TENANT_B, $rent, $today, $today),
+            'read a statement' => fn () => $reports->accountStatement(self::TENANT_B, $rent, $today, $today, BranchScope::whole()),
         ] as $what => $attempt) {
             try {
                 $attempt();
@@ -3268,7 +3269,7 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
             'contact_id' => $customerA, 'amount_minor' => 100, 'method' => 'cheque', 'cheque_number' => '1', 'cheque_due_on' => '2027-06-01',
         ])['payment'];
         self::assertSame([], $payments->list(self::TENANT_B));
-        self::assertSame([], $receivables->aged(self::TENANT_B, gmdate('Y-m-d'))['rows']);
+        self::assertSame([], $receivables->aged(self::TENANT_B, gmdate('Y-m-d'), BranchScope::whole())['rows']);
         foreach ([
             'read a payment' => fn () => $payments->get(self::TENANT_B, $cheque['id']),
             'deposit a cheque' => fn () => $payments->deposit(self::TENANT_B, $cheque['id'], null),
@@ -3300,7 +3301,7 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
             'kind' => 'purchase', 'contact_id' => $supplierA, 'lines' => [['description' => 'Flour', 'unit_price_minor' => 1000]],
         ])['invoice']['id'], null);
         self::assertSame([], $invoices->list(self::TENANT_B, ['side' => 'purchase']));
-        self::assertSame([], $receivables->aged(self::TENANT_B, gmdate('Y-m-d'), null, 'purchase')['rows']);
+        self::assertSame([], $receivables->aged(self::TENANT_B, gmdate('Y-m-d'), BranchScope::whole(), null, 'purchase')['rows']);
         foreach ([
             'read a bill' => fn () => $invoices->get(self::TENANT_B, $bill['id']),
             'credit a bill' => fn () => $invoices->credit(self::TENANT_B, $bill['id'], null, []),

@@ -13,6 +13,7 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
+import { CoversNote } from '@/components/money/covers-note';
 import { Amount, Code, DateRange, accountName, thisMonth } from '@/components/money/ledger-bits';
 import { FigureCell, phoneBody, phoneHead, phoneName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useCapabilities } from '@/hooks/useCapabilities';
@@ -62,11 +63,14 @@ export default function TrialBalancePage() {
 
       <DateRange from={range.from} to={range.to} onChange={setRange} />
 
-      {data && (
+      <CoversNote covers={data?.covers} />
+      {data && (data.balanced || !data.covers) && (
         <Alert variant={data.balanced ? 'default' : 'destructive'} data-testid="tb-health">
           <AlertDescription>
             {data.balanced
-              ? t('money.trialBalance.balanced', 'The books balance.')
+              ? data.covers
+                ? t('money.trialBalance.balancedPart', 'These branches’ debits and credits match.')
+                : t('money.trialBalance.balanced', 'The books balance.')
               : t('money.trialBalance.unbalanced', 'The books don’t balance. Ask your accountant, or Whity support, before closing this month.')}
           </AlertDescription>
         </Alert>

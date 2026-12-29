@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting;
 
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Db\DbBool;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\i18n\LocalizedTextRejected;
@@ -39,17 +40,18 @@ final class ChartOfAccounts
 
     /**
      * Every account in tree order, with its depth and its balance to date
-     * (debits minus credits).
+     * (debits minus credits), in the branches the reader covers.
      *
+     * @param BranchScope|null $branches null for the books' own work
      * @return list<array<string, mixed>>
      */
-    public function list(int $tenantId, bool $includeArchived = false): array
+    public function list(int $tenantId, bool $includeArchived = false, ?BranchScope $branches = null): array
     {
         $this->workspace->ensure($tenantId);
         $rows = $this->db->all(
             'SELECT ' . self::COLUMNS . ',
                     (SELECT COALESCE(SUM(b.debit_minor), 0) - COALESCE(SUM(b.credit_minor), 0) FROM acc_balances b
-                      WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS balance_minor
+                      WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id' . ($branches?->sql('b.ou_id') ?? '') . ') AS balance_minor
                FROM acc_accounts a
               WHERE a.tenant_id = :tenant_id' . ($includeArchived ? '' : ' AND a.archived_at IS NULL') . '
               ORDER BY a.sort_order, a.code',
@@ -89,14 +91,17 @@ final class ChartOfAccounts
         return array_map(static fn (array $a): array => ['balance_minor' => $sums[$a['id']] ?? 0] + $a, $out);
     }
 
-    /** @return array<string, mixed> */
-    public function get(int $tenantId, int $accountId): array
+    /**
+     * @param BranchScope|null $branches what the balance covers; null for the books' own work
+     * @return array<string, mixed>
+     */
+    public function get(int $tenantId, int $accountId, ?BranchScope $branches = null): array
     {
         $this->workspace->ensure($tenantId);
         $row = $this->db->one(
             'SELECT ' . self::COLUMNS . ',
                     (SELECT COALESCE(SUM(b.debit_minor), 0) - COALESCE(SUM(b.credit_minor), 0) FROM acc_balances b
-                      WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id) AS balance_minor
+                      WHERE b.tenant_id = a.tenant_id AND b.account_id = a.id' . ($branches?->sql('b.ou_id') ?? '') . ') AS balance_minor
                FROM acc_accounts a WHERE a.tenant_id = :tenant_id AND a.id = :id',
             [':tenant_id' => $tenantId, ':id' => $accountId]
         );

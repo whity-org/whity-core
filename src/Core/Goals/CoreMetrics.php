@@ -8,6 +8,7 @@ use PDO;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingWorkspace;
 use Whity\Core\Accounting\Receivables;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Calendar\AttendanceReport;
 use Whity\Core\Calendar\CalendarRepository;
 use Whity\Core\Calendar\CalendarSettings;
@@ -84,7 +85,7 @@ final class CoreMetrics
                     $aged = (new Receivables($books, new AccountingWorkspace(
                         $books,
                         static fn (int $tenantId): string => $effective($tenantId)[SettingsRegistry::BILLING_DEFAULT_CURRENCY] ?? 'USD'
-                    )))->aged($r->workspaceId, $r->asOf);
+                    )))->aged($r->workspaceId, $r->asOf, BranchScope::whole());
                     $totals = $aged['totals'];
 
                     return self::onlyCurrency(

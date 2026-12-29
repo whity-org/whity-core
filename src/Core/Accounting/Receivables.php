@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting;
 
+use Whity\Core\Branch\BranchScope;
+
 /**
  * What customers owe (WHIT-1318 A2b, design section 32 §8, register AC.23):
  * aged receivables and a customer's statement.
@@ -46,7 +48,7 @@ final class Receivables
     /**
      * @return array{as_of: string, basis: string, currency: string, rows: list<array<string, mixed>>, totals: array<string, int>}
      */
-    public function aged(int $tenantId, string $asOf, ?int $contactId = null, string $side = 'sale', string $basis = self::BASIS_DUE_DATE): array
+    public function aged(int $tenantId, string $asOf, BranchScope $branches, ?int $contactId = null, string $side = 'sale', string $basis = self::BASIS_DUE_DATE): array
     {
         if (!in_array($basis, self::BASES, true)) {
             throw AccountingRejectedException::field('basis', 'basis is due_date or invoice_date');
@@ -68,7 +70,7 @@ final class Receivables
                          AND (a.reversed_at IS NULL OR a.reversed_at >= :after)), 0) AS owed
                FROM acc_invoices i JOIN contacts c ON c.id = i.contact_id AND c.tenant_id = i.tenant_id
               WHERE i.tenant_id = :tenant_id AND i.kind = :kind AND i.issued_at IS NOT NULL
-                AND i.status IN (\'issued\', \'partly_paid\', \'paid\', \'credited\') AND i.issue_date <= :as_of3' . $onlyOne,
+                AND i.status IN (\'issued\', \'partly_paid\', \'paid\', \'credited\') AND i.issue_date <= :as_of3' . $onlyOne . $branches->recordSql('acc_invoice_lines', 'invoice_id', 'i'),
             $params + [':as_of3' => $asOf, ':kind' => $purchase ? 'purchase' : 'sale']
         );
         $rows = [];
@@ -92,7 +94,7 @@ final class Receivables
             };
             $rows[$cid][$bucket] += $owed;
         }
-        foreach ($this->credits($tenantId, $asOf, $contactId, $purchase) as $cid => [$name, $credit]) {
+        foreach ($this->credits($tenantId, $asOf, $branches, $contactId, $purchase) as $cid => [$name, $credit]) {
             $rows[$cid] ??= ['contact_id' => $cid, 'contact_name' => $name] + array_fill_keys(self::BUCKETS, 0) + ['credit_minor' => 0];
             $rows[$cid]['credit_minor'] = $credit;
         }
@@ -107,15 +109,17 @@ final class Receivables
         $list = array_values($rows);
         usort($list, static fn (array $a, array $b): int => [$b['balance_minor'], $a['contact_name']] <=> [$a['balance_minor'], $b['contact_name']]);
 
-        return ['as_of' => $asOf, 'basis' => $basis, 'currency' => $this->workspace->books($tenantId)['base_currency'], 'rows' => $list, 'totals' => $totals];
+        return $branches->stamp(['as_of' => $asOf, 'basis' => $basis, 'currency' => $this->workspace->books($tenantId)['base_currency'], 'rows' => $list, 'totals' => $totals]);
     }
 
     /**
      * Money a customer paid or was credited that settles nothing yet, as on a date.
+     * A payment that settles nothing has no branch, so it is left out for a
+     * reader of some branches.
      *
      * @return array<int, array{0: string, 1: int}> contact => [name, credit]
      */
-    private function credits(int $tenantId, string $asOf, ?int $contactId, bool $purchase = false): array
+    private function credits(int $tenantId, string $asOf, BranchScope $branches, ?int $contactId, bool $purchase = false): array
     {
         $params = [':tenant_id' => $tenantId, ':as_of' => $asOf, ':after' => self::dayAfter($asOf), ':as_of3' => $asOf];
         $onlyOne = '';
@@ -124,7 +128,7 @@ final class Receivables
             $params[':contact_id'] = $contactId;
         }
         $out = [];
-        foreach ($this->db->all(
+        foreach (!$branches->isWhole() ? [] : $this->db->all(
             'SELECT p.contact_id, c.name AS contact_name,
                     SUM(p.amount_minor - COALESCE((SELECT SUM(a.amount_minor) FROM acc_allocations a
                        WHERE a.tenant_id = p.tenant_id AND a.payment_id = p.id AND a.allocated_on <= :as_of
@@ -143,7 +147,7 @@ final class Receivables
                        WHERE a.tenant_id = n.tenant_id AND a.credit_invoice_id = n.id AND a.allocated_on <= :as_of
                          AND (a.reversed_at IS NULL OR a.reversed_at >= :after)), 0)) AS credit
                FROM acc_invoices n JOIN contacts c ON c.id = n.contact_id AND c.tenant_id = n.tenant_id
-              WHERE n.tenant_id = :tenant_id AND n.kind = :kind AND n.issued_at IS NOT NULL AND n.issue_date <= :as_of3' . $onlyOne . '
+              WHERE n.tenant_id = :tenant_id AND n.kind = :kind AND n.issued_at IS NOT NULL AND n.issue_date <= :as_of3' . $onlyOne . $branches->recordSql('acc_invoice_lines', 'invoice_id', 'n') . '
               GROUP BY n.contact_id, c.name',
             $params + [':kind' => $purchase ? 'purchase_credit' : 'sale_credit']
         ) as $r) {
@@ -163,6 +167,8 @@ final class Receivables
     /**
      * A customer's statement from the ledger: what they owed before `$from`,
      * every line on Customers owe us from `$from` to `$to`, and what they owe.
+     * Those lines have no branch, so it is the whole company's and the caller
+     * asks for whole-company access first.
      *
      * @return array<string, mixed>
      */

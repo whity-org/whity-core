@@ -291,3 +291,34 @@ it('compares with nothing when asked', async () => {
     expect(last?.[1].params.query.compare ?? null).toBeNull();
   });
 });
+
+const COVERS = [{ id: 73, name: 'Kiosk' }, { id: 71, name: 'North shop' }];
+const plain = (el: HTMLElement) => el.textContent?.replace(/[\u2066-\u2069]/g, '');
+
+it('says which branches a report covers for someone who works with some of them', async () => {
+  GET.mockImplementation(async (path: string) =>
+    path.endsWith('/branches')
+      ? { ...ok(COVERS.map((b) => ({ ...b, in_books: true }))), data: { data: COVERS.map((b) => ({ ...b, in_books: true })), limited: true } }
+      : ok({ ...PL, covers: COVERS })
+  );
+  await renderAsync(<ReportsPage />);
+
+  expect(plain(await screen.findByTestId('covers-note'))).toBe('Only Kiosk, North shop, not the whole company. Records without a branch aren’t included.');
+  expect(await screen.findByTestId('report-branch')).toHaveTextContent('Your branches');
+});
+
+it('adds no note for someone who sees the whole company', async () => {
+  GET.mockImplementation(async (path: string) => ok(path.endsWith('/branches') ? COVERS.map((b) => ({ ...b, in_books: true })) : PL));
+  await renderAsync(<ReportsPage />);
+
+  expect(await screen.findByTestId('report-branch')).toHaveTextContent('All branches');
+  expect(screen.queryByTestId('covers-note')).toBeNull();
+});
+
+it('points someone who works with some branches from the Overview to the reports', async () => {
+  GET.mockResolvedValue({ data: undefined, error: { error: 'x', code: 'whole_company' }, response: new Response(null, { status: 403 }) });
+  await renderAsync(<MoneyPage />);
+
+  expect(await screen.findByText('The Overview is about the whole company')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Open the reports' })).toBeInTheDocument();
+});

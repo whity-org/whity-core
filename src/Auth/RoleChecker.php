@@ -6,6 +6,7 @@ namespace Whity\Auth;
 
 use Psr\Log\LoggerInterface;
 use Whity\Core\ApiKeys\ActiveApiKey;
+use Whity\Core\Delegation\DelegationReach;
 use Whity\Core\Identity\CustomerSafeRole;
 use Whity\Database\Database;
 use Whity\Core\RBAC\PermissionRegistry;
@@ -660,6 +661,50 @@ class RoleChecker
         }
 
         return self::$permissionScopeCache[$cacheKey] = array_map(static fn (array $s): array => array_values($s), $scopes);
+    }
+
+    /**
+     * Where a profile may USE a permission (WHIT-2181): the units it is held
+     * at, null for the whole workspace, none when it is not held.
+     *
+     * {@see self::getPermissionScopesForProfile()} answers what a person may
+     * pass on, so it leaves out delegations; what they may read includes
+     * them, each where it was made, and the core permissions an operator
+     * approved for a plugin's role here.
+     *
+     * @return list<int|null>
+     */
+    public function getPermissionReach(int $profileId, int $tenantId, string $permission): array
+    {
+        if (!in_array($permission, $this->getEffectivePermissionsForProfile($profileId, $tenantId), true)) {
+            return [];
+        }
+        $reach = $this->getPermissionScopesForProfile($profileId, $tenantId)[$permission] ?? [];
+        if (in_array(null, $reach, true)) {
+            return [null];
+        }
+        foreach ($this->getActiveMembershipRows($profileId, $tenantId) as $membership) {
+            if ($membership['role_id'] !== null && in_array($permission, $this->workspaceApprovedPermissions([$membership['role_id']], $tenantId), true)) {
+                return [null];
+            }
+            foreach ($membership['ou_id'] === null ? [] : $this->buildOuChainIds($membership['ou_id'], $tenantId) as $ouId) {
+                $roleIds = $this->getRoleIdsAssignedToOu($ouId, $tenantId);
+                if ($roleIds !== [] && in_array($permission, $this->workspaceApprovedPermissions(array_values($roleIds), $tenantId), true)) {
+                    $reach[] = $ouId;
+                }
+            }
+        }
+        if ($this->delegationResolver instanceof DelegationReach) {
+            $delegated = $this->delegationResolver->delegatedReachForUser(
+                $profileId,
+                $tenantId,
+                $this->getEffectiveRoleIdsForProfile($profileId, $tenantId),
+                $this->getOuChainIdsForProfile($profileId, $tenantId),
+            );
+            array_push($reach, ...($delegated[$permission] ?? []));
+        }
+
+        return in_array(null, $reach, true) ? [null] : array_values(array_unique($reach));
     }
 
     /**

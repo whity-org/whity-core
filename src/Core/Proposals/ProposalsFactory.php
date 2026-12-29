@@ -11,6 +11,7 @@ use Whity\Core\Accounting\FinancialReports;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Receivables;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\Pipelines;
 use Whity\Core\Hooks\HookManager;
@@ -58,7 +59,7 @@ final class ProposalsFactory
         $books = new AccountingWorkspace($accounting, $currency);
         $financial = new FinancialReports($accounting, $books, new Periods($accounting, $books), new Receivables($accounting, $books));
 
-        return [$db, new Rates($db, $hooks), new RateWorking($db, $financial->profitAndLoss(...)), new Calibration($db, new Catalog($db, $currency, $hooks), new TimeLog($db))];
+        return [$db, new Rates($db, $hooks), new RateWorking($db, static fn (int $tenantId, string $from, string $to): array => $financial->profitAndLoss($tenantId, $from, $to, BranchScope::whole())), new Calibration($db, new Catalog($db, $currency, $hooks), new TimeLog($db))];
     }
 
     /**

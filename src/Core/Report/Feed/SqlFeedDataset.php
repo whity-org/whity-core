@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Whity\Core\Report\Feed;
 
 use PDO;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Money\Currency;
 use Whity\Core\Report\FeedDataset;
 use Whity\Core\Report\InvalidReportQueryException;
@@ -35,8 +37,14 @@ use Whity\Core\Report\ReportSourceInterface;
  */
 abstract class SqlFeedDataset implements FeedDataset
 {
-    public function __construct(protected readonly PDO $pdo)
+    public function __construct(protected readonly PDO $pdo, private readonly ?BranchAccess $branches = null)
     {
+    }
+
+    /** The branches this dataset covers for its reader; everything when it is made for no reader in particular. */
+    protected function branchesOf(int $tenantId, int $callerId): BranchScope
+    {
+        return $this->branches?->scope($tenantId, $callerId, $this->requiredPermission()) ?? BranchScope::whole();
     }
 
     /**

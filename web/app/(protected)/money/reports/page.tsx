@@ -15,7 +15,8 @@
  * - Every report saves as PDF (the workspace's report layout, needs
  *   `documents:render` too) or Excel, for the choices on screen (WHIT-1461).
  * - A branch picker when the workspace has more than one branch (profit and
- *   loss, balance sheet, cash flow), and the aged reports count from the due
+ *   loss, balance sheet, cash flow). Someone who works with some branches
+ *   picks among theirs, and a note says which the figures cover. The aged reports count from the due
  *   date or from the invoice date (WHIT-1461).
  *
  * One row of controls under Money's tabs (WHIT-1822): the report, its dates, what
@@ -34,6 +35,7 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { DatePicker } from '@/components/ui/date-picker';
 import { UserText } from '@/components/ui/user-text';
+import { CoversNote } from '@/components/money/covers-note';
 import { MoneyTabs } from '@/components/money/money-tabs';
 import { FigureCell, phoneBody, phoneHead, phoneName, phonePair, phonePairName, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { Code, DateRange, accountName, thisMonth } from '@/components/money/ledger-bits';
@@ -75,8 +77,8 @@ export default function ReportsPage() {
   const report: Report = isReport(asked) ? asked : 'pl';
   const [branch, setBranch] = useState<number | null>(null);
   const canRead = !accessLoading && has(ACCOUNTING_READ);
-  const branches = useFetch(() => (canRead ? accountingApi.branches() : Promise.resolve([])), [canRead]);
-  const branchList = branches.data ?? [];
+  const branches = useFetch(() => (canRead ? accountingApi.branches() : Promise.resolve(null)), [canRead]);
+  const branchList = branches.data?.list ?? [];
   if (!accessLoading && !has(ACCOUNTING_READ)) {
     return <NoAccess area={t('money.reports.area', 'the money reports')} permission={ACCOUNTING_READ} />;
   }
@@ -90,7 +92,7 @@ export default function ReportsPage() {
           label={t('money.report.branch', 'Branch')}
           plain
           value={branch === null ? 'all' : String(branch)}
-          options={[{ value: 'all', label: t('money.report.allBranches', 'All branches') }, ...branchList.map((b) => ({ value: String(b.id), label: b.name }))]}
+          options={[{ value: 'all', label: branches.data?.limited ? t('money.report.yourBranches', 'Your branches') : t('money.report.allBranches', 'All branches') }, ...branchList.map((b) => ({ value: String(b.id), label: b.name }))]}
           onChange={(v) => setBranch(v === 'all' ? null : Number(v))}
           narrowed={branch !== null}
           testId="report-branch"
@@ -215,7 +217,7 @@ function ProfitAndLossReport({ ouId, controls }: { ouId: number | null; controls
 
   return (
     <div className="space-y-4">
-      <ReportBar picker={controls.picker} save={<SaveMenu report="profit_and_loss" query={{ ...range, ouId }} books={range} />}>
+      <ReportBar picker={controls.picker} save={<SaveMenu report="profit_and_loss" query={{ ...range, ouId }} books={range} partial={d?.covers !== undefined} />}>
         <RangeButton range={range} onChange={setRange} />
         <ChoiceMenu
           label={t('money.report.compareWith', 'Compare with')}
@@ -234,6 +236,8 @@ function ProfitAndLossReport({ ouId, controls }: { ouId: number | null; controls
         <LoadProblem forbidden={pl.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={pl.refetch} area={t('money.reports.area', 'the money reports')} />
       ) : (
         d && (
+          <>
+          <CoversNote covers={d.covers} />
           <ReportTable compareHeader={withCompare ? compareLabel(t, compare) : null} testId="pl">
             {d.sections.map((s) => (
               <SectionRows key={s.key} title={label[s.key] ?? s.key} section={s} currency={d.currency} withCompare={withCompare} />
@@ -249,6 +253,7 @@ function ProfitAndLossReport({ ouId, controls }: { ouId: number | null; controls
               testId="pl-net"
             />
           </ReportTable>
+          </>
         )
       )}
     </div>
@@ -293,7 +298,9 @@ function BalanceSheetReport({ ouId, controls }: { ouId: number | null; controls:
       ) : (
         d && (
           <>
-            {!d.balanced && (
+            <CoversNote covers={d.covers} />
+            {/* Part of the books needn't balance: an entry's other side can be in another branch or none. */}
+            {!d.balanced && !d.covers && (
               <Alert variant="destructive">
                 <AlertDescription>{t('money.trialBalance.unbalanced', 'The books don’t balance. Ask your accountant, or Whity support, before closing this month.')}</AlertDescription>
               </Alert>
@@ -341,6 +348,8 @@ function CashFlowReport({ ouId, controls }: { ouId: number | null; controls: Con
         <LoadProblem forbidden={cf.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={cf.refetch} area={t('money.reports.area', 'the money reports')} />
       ) : (
         d && (
+          <>
+          <CoversNote covers={d.covers} />
           <div className="overflow-x-auto rounded-lg border border-border">
             <table className={`w-full text-sm ${phoneTable}`} data-testid="cash-flow">
               <thead className={`bg-muted/50 ${phoneHead}`}>
@@ -390,6 +399,7 @@ function CashFlowReport({ ouId, controls }: { ouId: number | null; controls: Con
               </tfoot>
             </table>
           </div>
+          </>
         )
       )}
     </div>
@@ -450,6 +460,7 @@ function AgedReport({ side, picker }: { side: 'sale' | 'purchase'; picker: React
   ) : (
     <div className="space-y-4">
       {controls}
+      <CoversNote covers={d?.covers} />
       {d && (
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className={`w-full text-sm ${phoneTable}`} data-testid={side === 'sale' ? 'aged-receivables' : 'aged-payables'}>
@@ -658,11 +669,13 @@ function Change({ now, then }: { now: number; then: number }) {
  * the same dates. PDF prints through the documents, so it shows only to people
  * who may render documents; the rest needs nothing more than the report.
  */
-function SaveMenu({ report, query, books }: { report: MoneyReportKey; query: MoneyReportQuery; books?: { from: string; to: string } }) {
+function SaveMenu({ report, query, books, partial = false }: { report: MoneyReportKey; query: MoneyReportQuery; books?: { from: string; to: string }; partial?: boolean }) {
   const t = useTranslation('admin');
   const { has } = useCapabilities();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; problem: boolean } | null>(null);
+  // The accountant's files have no title inside, so their names say they are part of the company's.
+  const part = partial ? 'some-branches-' : '';
   const name = `${report.replace(/_/g, '-')}-${query.to ?? query.asOf ?? today()}`;
 
   const save = async (make: () => Promise<void>) => {
@@ -710,14 +723,14 @@ function SaveMenu({ report, query, books }: { report: MoneyReportKey; query: Mon
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className={item}
-                onSelect={() => void save(async () => saveFile(await accountingApi.exportCsv('entries', books), `entries-${books.from}-to-${books.to}.csv`))}
+                onSelect={() => void save(async () => saveFile(await accountingApi.exportCsv('entries', books), `${part}entries-${books.from}-to-${books.to}.csv`))}
                 data-testid="export-entries"
               >
                 {t('money.report.exportEntries', 'Entries for your accountant (CSV)')}
               </DropdownMenuItem>
               <DropdownMenuItem
                 className={item}
-                onSelect={() => void save(async () => saveFile(await accountingApi.exportCsv('trial-balance', books), `trial-balance-${books.from}-to-${books.to}.csv`))}
+                onSelect={() => void save(async () => saveFile(await accountingApi.exportCsv('trial-balance', books), `${part}trial-balance-${books.from}-to-${books.to}.csv`))}
                 data-testid="export-tb"
               >
                 {t('money.report.exportTb', 'Trial balance (CSV)')}

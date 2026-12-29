@@ -60,6 +60,13 @@ final class BranchesDataset extends SqlFeedDataset
                  WHERE o.tenant_id = :tenant_id';
     }
 
+    protected function visibility(int $tenantId, int $callerId, callable $hasPermission): array
+    {
+        unset($hasPermission);
+
+        return [$this->branchesOf($tenantId, $callerId)->sql('o.id'), []];
+    }
+
     protected function present(array $row): array
     {
         return [
