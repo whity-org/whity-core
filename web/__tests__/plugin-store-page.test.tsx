@@ -296,6 +296,18 @@ describe('who may install (Q4, S.3)', () => {
   });
 });
 
+describe('paid plugins (PD.1)', () => {
+  it('labels a paid plugin on its tile, and leaves a free one without a label', async () => {
+    routeGet(allowedResponse(), catalogResponse([{ ...CATALOG[0], paid: true }, CATALOG[1]] as never));
+    render(<PluginStorePage />);
+
+    await screen.findByText('Quote of the Day');
+    const labels = screen.getAllByText('Paid add-on');
+    expect(labels).toHaveLength(1);
+    expect(labels[0].closest('[data-slot="card"]')).toHaveTextContent('Quote of the Day');
+  });
+});
+
 describe('declarative plugins (decision 2)', () => {
   it('lets a workspace install one, and says no publisher code runs', async () => {
     const user = userEvent.setup();

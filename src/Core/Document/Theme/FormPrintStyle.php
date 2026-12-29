@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Document\Theme;
 
+use Whity\Core\Form\Print\PaperTemplate;
+
 /**
  * How form responses print (design 3.4, FP.2-FP.10; `FormPrintoutStyle` in
  * `docs/design/handoff/editor/whity-document.ts`): the `form` key of a
@@ -56,8 +58,8 @@ final class FormPrintStyle
     /**
      * What belongs to one controlled document and never to the next one, so it
      * is set for each (`form.prints`) and nothing carries over: the committee
-     * and the name of its approval number, the document control lines and
-     * whether the "approved document" stamp prints.
+     * and the name of its approval number, the document control lines, whether
+     * the "approved document" stamp prints, and the paper form's own layout.
      */
     public const PRINT_TEXTS = ['committee', 'approvalLabel'];
     public const MAX_PRINTS = 100;
@@ -211,6 +213,8 @@ final class FormPrintStyle
         if (($own['stamp'] ?? false) !== true) {
             $resolved['stamp'] = null;
         }
+        // WHIT-2158: the paper form itself, cell by cell ({@see PaperTemplate}).
+        $resolved['layout'] = is_array($own['layout'] ?? null) ? $own['layout'] : null;
         $resolved['custom'] = $custom !== [];
 
         return $resolved;
@@ -361,8 +365,8 @@ final class FormPrintStyle
                 $errors[$path] = 'form.prints takes form:<form key>, certificate or template:<id>.';
                 continue;
             }
-            if (!is_array($own) || ($own !== [] && array_is_list($own)) || array_diff(array_keys($own), [...self::PRINT_TEXTS, 'control', 'stamp']) !== []) {
-                $errors[$path] = "{$path} may set committee, approvalLabel, control and stamp.";
+            if (!is_array($own) || ($own !== [] && array_is_list($own)) || array_diff(array_keys($own), [...self::PRINT_TEXTS, 'control', 'stamp', 'layout']) !== []) {
+                $errors[$path] = "{$path} may set committee, approvalLabel, control, stamp and layout.";
                 continue;
             }
             foreach (self::PRINT_TEXTS as $key) {
@@ -377,6 +381,10 @@ final class FormPrintStyle
             }
             if (isset($own['stamp']) && !is_bool($own['stamp'])) {
                 $errors["{$path}.stamp"] = "{$path}.stamp must be true or false.";
+            }
+            $layout = isset($own['layout']) ? PaperTemplate::error($own['layout']) : null;
+            if ($layout !== null) {
+                $errors["{$path}.layout"] = "{$path}.layout {$layout}";
             }
         }
 

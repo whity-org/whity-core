@@ -14,6 +14,7 @@ use Whity\Core\Report\Feed\FeedFilter;
 use Whity\Core\Report\Feed\FeedQuery;
 use Whity\Core\Report\FeedDataset;
 use Whity\Core\Settings\SettingsRegistry;
+use Whity\Core\Storage\StoredFiles;
 use Whity\Core\Tenant\WorkspaceData;
 use Whity\Core\Tenant\WorkspaceExportColumns;
 use Whity\Http\CsvCell;
@@ -52,7 +53,7 @@ final class WorkspaceExporter
         'document_routes' => ['created_by'],
         'documents' => ['created_by', 'withdrawn_by'],
         'invitations' => ['invited_by'],
-        'route_certificates' => ['told_by'],
+        'route_certificates' => ['told_by', 'paper_by'],
         'route_opinions' => ['requested_by', 'closed_by'],
         'route_step_values' => ['entered_by'],
         'route_subject_versions' => ['created_by'],
@@ -67,6 +68,7 @@ final class WorkspaceExporter
         'saved_blocks' => ['Saved blocks only their author sees', 'مقاطع محفوظة لا يراها إلا من حفظها'],
         'calendar_events' => ["Events from people's own calendars", 'مواعيد من التقاويم الشخصية'],
         'route_opinion_notes' => ["Reviewers' private notes", 'ملاحظات خاصة كتبها المراجعون'],
+        'route_question_messages' => ['Messages between applicants and whoever handles their application', 'رسائل بين مقدمي الطلبات ومن يتولاها'],
         'tenant_settings' => ['Settings that hold a secret or belong to a plugin', 'إعدادات سرية أو خاصة بإضافة'],
     ];
 
@@ -115,6 +117,7 @@ final class WorkspaceExporter
             $this->table($tenantId, $table, $package);
         }
         $this->leftOut['route_opinion_notes'] = $this->count('SELECT COUNT(*) FROM route_opinion_notes WHERE tenant_id = :t', $tenantId);
+        $this->leftOut['route_question_messages'] = $this->count('SELECT COUNT(*) FROM route_question_messages WHERE tenant_id = :t', $tenantId);
         $this->people($tenantId, $package);
         foreach (FeedDatasetRegistry::core($this->db)->all() as $dataset) {
             $this->sheet($tenantId, $dataset, $package, $language);
@@ -397,7 +400,10 @@ final class WorkspaceExporter
 
         // Logos and form banners are files without a record.
         $prefix = StorageKey::pluginPrefix($tenantId, 'branding');
-        foreach ($this->brandingKeys($prefix) as $key) {
+        // The picture of a deleted form waits there to be deleted, and is counted with the rows left out.
+        $leaving = $this->db->prepare('SELECT storage_key FROM stored_files WHERE tenant_id = :t AND kind = :kind AND unused_since IS NOT NULL');
+        $leaving->execute([':t' => $tenantId, ':kind' => StoredFiles::FORM_BANNER]);
+        foreach (array_diff($this->brandingKeys($prefix), $leaving->fetchAll(PDO::FETCH_COLUMN)) as $key) {
             $path = 'files/branding/' . ExportPackage::safeName(basename($key));
             $written = $this->copy($tenantId, $key, $path, $package, null);
             $written ? $found++ : $missing[] = $path;

@@ -144,6 +144,7 @@ import {
   withoutNamed,
   type OpinionsBeforeSending,
 } from './route-where';
+import { RouteStuck } from '@/components/documents/route-stuck';
 import { Lottie } from '@whity/ui/lottie';
 
 /**
@@ -722,6 +723,7 @@ export function RouteActPanel({
       {myOpenItem === null && where.data !== null && (
         <RouteWhereLine routeId={route.id} where={where.data} steps={route.steps} onChanged={onActed} />
       )}
+      {myOpenItem === null && <RouteStuck routeId={route.id} where={where.data} onChanged={onActed} />}
       {myOpenItem !== null && <RouteNews where={where.data} steps={route.steps} />}
 
       {/*

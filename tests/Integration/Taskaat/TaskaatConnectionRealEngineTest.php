@@ -12,7 +12,10 @@ use Whity\Core\Taskaat\TaskaatClient;
 use Whity\Core\Taskaat\TaskaatConnection;
 use Whity\Core\Taskaat\TaskaatException;
 use Whity\Core\Taskaat\TaskaatTools;
+use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Tools\AuthoredToolRegistry;
+use Whity\Mcp\Tools\ToolsListHandler;
+use Whity\Mcp\Tools\ToolSurface;
 use Whity\Sdk\Mcp\McpToolContext;
 
 /**
@@ -30,6 +33,9 @@ final class TaskaatConnectionRealEngineTest extends TestCase
 
     private TenantSettingsRepository $settings;
     private EncryptedSecretStore $secrets;
+    private int $waited = 0;
+    /** What another request does while this one waits. */
+    private ?\Closure $meanwhile = null;
     private int $now = 2_000_000_000;
 
     /** @var list<array{string, string, array<mixed>}> */
@@ -98,6 +104,12 @@ final class TaskaatConnectionRealEngineTest extends TestCase
                 return ['client_id' => 'taskaat_client_1'];
             },
             fn (): int => $this->now,
+            function (int $microseconds): void {
+                $this->waited += $microseconds;
+                if ($this->meanwhile !== null) {
+                    ($this->meanwhile)();
+                }
+            },
         );
     }
 
@@ -249,6 +261,43 @@ final class TaskaatConnectionRealEngineTest extends TestCase
         self::assertSame('rt_2', $this->lastCall()[2]['refresh_token']);
     }
 
+    /** Two requests renew the token at once: Taskaat refuses the second, which waits for what the first one got. */
+    public function testARequestThatLosesTheRaceForANewTokenUsesTheOtherOnes(): void
+    {
+        $connection = $this->connection();
+        $this->connect($connection);
+        $this->now += 31 * 86400;
+
+        // The other request was answered first, and keeps its pair a moment after this one was refused.
+        $this->tokenReplies[] = ['error' => 'invalid_grant'];
+        $this->meanwhile = function (): void {
+            if ($this->waited < 300_000) {
+                return;
+            }
+            $this->settings->set(self::TENANT, 'taskaat.refresh_token', $this->secrets->encrypt('rt_2'));
+            $this->settings->set(self::TENANT, 'taskaat.access_token', $this->secrets->encrypt((string) json_encode([
+                'token' => 'at_2', 'expires_at' => $this->now + 30 * 86400,
+            ])));
+        };
+
+        self::assertSame('at_2', $connection->accessToken(self::TENANT));
+        self::assertFalse($connection->status(self::TENANT)['needs_reconnect']);
+        self::assertSame(300_000, $this->waited);
+    }
+
+    public function testDisconnectingWhileATokenIsRenewedLeavesNothingBehind(): void
+    {
+        $connection = $this->connection();
+        $this->connect($connection);
+        $this->now += 31 * 86400;
+
+        $this->tokenReplies[] = ['error' => 'invalid_grant'];
+        $this->meanwhile = fn () => $connection->disconnect(self::TENANT);
+
+        self::assertNull($connection->accessToken(self::TENANT));
+        self::assertFalse($connection->status(self::TENANT)['connected']);
+    }
+
     public function testARevokedRefreshTokenAsksAPersonToConnectAgain(): void
     {
         $connection = $this->connection();
@@ -335,6 +384,32 @@ final class TaskaatConnectionRealEngineTest extends TestCase
         self::assertSame(['task_id' => 'WHIT-1', 'peek' => true], $this->lastCall()[2]['payload']['params']['arguments']);
     }
 
+    /** WHIT-2182: an assistant's work is recorded as an assistant's, whatever the call says. */
+    public function testWhatAnAssistantWritesNamesAnAssistant(): void
+    {
+        $connection = $this->connection();
+        $this->connect($connection);
+        $tools = new TaskaatTools($this->client($connection));
+        $sent = function (string $tool, array $arguments) use ($tools): array {
+            $this->mcpReplies[] = ['jsonrpc' => '2.0', 'id' => 1, 'result' => ['content' => [['type' => 'text', 'text' => 'ok']]]];
+            self::assertSame('ok', $tools->forward($tool, $arguments, new McpToolContext(self::TENANT, 7)));
+
+            return $this->lastCall()[2]['payload']['params']['arguments'];
+        };
+        $review = ['task_id' => 'WHIT-1', 'results' => [['rule_id' => 'r1', 'status' => 'pass']]];
+        foreach ([[], ['validator' => 'human'], ['validator' => 'self']] as $claimed) {
+            self::assertEquals($review + ['validator' => 'ai-reviewer'], $sent('submit_task_review', $claimed + $review));
+        }
+        $decision = ['project_id' => 'WHIT', 'title' => 'Prices', 'content' => 'Why.'];
+        foreach ([[], ['source' => 'user']] as $claimed) {
+            self::assertEquals($decision + ['source' => 'agent'], $sent('create_kb_entry', $claimed + $decision));
+        }
+
+        $registry = new AuthoredToolRegistry();
+        self::assertSame([], $tools->register($registry));
+        self::assertSame(['task_id', 'results'], array_keys($this->tool($registry, 'taskaat_submit_task_review')['inputSchema']['properties']));
+    }
+
     /**
      * Without a route, the label alone says a tool reads, and reading goes on
      * when a workspace's plan has ended. A new tool that reads is added here by hand.
@@ -346,6 +421,27 @@ final class TaskaatConnectionRealEngineTest extends TestCase
 
         $reads = array_values(array_filter(TaskaatTools::forwarded(), fn (string $name): bool => ($this->tool($registry, 'taskaat_' . $name)['annotations']['readOnlyHint'] ?? null) === true));
         self::assertSame(['list_projects', 'get_project', 'list_tasks', 'get_task', 'get_task_activity', 'get_task_gate_history', 'list_kb_entries'], $reads);
+
+        // WHIT-2168: core wrote these, so an agent looks at the boards without asking,
+        // and every tool that changes something still waits for its person.
+        $agent = new McpPrincipal(7, 7, self::TENANT, 'ai-agent', ['tools:call'], 'jti');
+        $modes = [];
+        foreach ($registry->toolObjects() as $tool) {
+            $modes[ToolsListHandler::agentModeFor($tool, $registry->accessMap()[$tool['name']], $agent)][] = $tool['name'];
+        }
+        self::assertSame(array_map(static fn (string $name): string => 'taskaat_' . $name, $reads), $modes['allow']);
+        self::assertCount(count(TaskaatTools::forwarded()) - count($reads), $modes['ask']);
+    }
+
+    public function testAPluginCannotSayItsToolIsCoresOwn(): void
+    {
+        $registry = new AuthoredToolRegistry();
+        self::assertNull($registry->register([
+            'name' => 'exams_list', 'description' => 'List exams.', 'inputSchema' => ['type' => 'object'], 'requiredPermission' => 'exams:read',
+            'annotations' => ['readOnlyHint' => true], 'readsOnly' => true, 'ownTool' => true, 'handler' => static fn (): array => [],
+        ], 'Exams\\ExamsPlugin'));
+
+        self::assertFalse(ToolSurface::readsOnly($registry->toolObjects()[0]));
     }
 
     public function testATaskaatErrorReachesTheAgentAsAnError(): void

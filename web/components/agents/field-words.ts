@@ -10,6 +10,7 @@
 export const ARABIC_FIELD_WORDS: Readonly<Record<string, string>> = {
   accent: 'لون التمييز',
   accepted: 'مقبول',
+  access_code: 'رمز الدخول',
   account: 'الحساب',
   account_code: 'رمز الحساب',
   accounts: 'الحسابات',

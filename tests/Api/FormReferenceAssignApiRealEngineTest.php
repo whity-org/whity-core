@@ -27,7 +27,7 @@ final class FormReferenceAssignApiRealEngineTest extends TestCase
 {
     private const TENANT = 1;
 
-    private const IRB = '{ANSWER:subject|human=IRB-AAU|animal=AUB-AAU} {SEQ}/{STEP:meeting_no}/{AY:9}';
+    private const IRB = '{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}';
 
     private FormRepository $forms;
     private FormsApiHandler $formsApi;

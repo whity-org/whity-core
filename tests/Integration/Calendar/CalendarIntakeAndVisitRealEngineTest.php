@@ -166,7 +166,8 @@ final class CalendarIntakeAndVisitRealEngineTest extends TestCase
         $token = substr((string) $first['intake_forms'][0]['url'], -64);
         self::assertNull($intake->resolve($token, 1, 2), 'a token is for its own form');
         self::assertNull($intake->resolve($token, 2, 1), 'and its own workspace');
-        $resolved = $intake->resolve($token, 1, 1);
+        $resolved = $intake->resolve($token, 1, 1, new DateTimeImmutable('2026-11-20 09:00:00'));
+        self::assertNull($intake->resolve($token, 1, 1, new DateTimeImmutable('2027-01-10 09:00:00')), 'long after the visit');
         self::assertSame(['Lina Haddad', 'lina@example.com', (int) $first['id']], [$resolved['name'] ?? null, $resolved['email'] ?? null, $resolved['booking_id'] ?? null]);
         $this->pdo->exec("INSERT INTO form_submissions (id, tenant_id, form_id, form_version, submitted_at, created_at) VALUES (50, 1, 1, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
         $intake->attach(1, 50, $resolved['booking_id'] ?? 0, $resolved['contact_id'] ?? null);

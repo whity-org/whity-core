@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting;
 
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\i18n\LocalizedText;
@@ -548,8 +549,11 @@ final class Ledger
 
     // ── reading ──────────────────────────────────────────────────────────
 
-    /** @return array<string, mixed> */
-    public function entry(int $tenantId, int $entryId): array
+    /**
+     * @param BranchScope|null $branches what the reader covers; null for the ledger's own work
+     * @return array<string, mixed>
+     */
+    public function entry(int $tenantId, int $entryId, ?BranchScope $branches = null): array
     {
         $row = $this->db->one(
             'SELECT e.id, e.journal_id, j.code AS journal_code, e.period_id, e.number, e.entry_date, e.memo, e.source_type, e.source_id,
@@ -557,7 +561,7 @@ final class Ledger
                     e.prev_hash, e.hash, e.posted_at,
                     (SELECT r.id FROM acc_entries r WHERE r.tenant_id = e.tenant_id AND r.reverses_entry_id = e.id) AS reversed_by_entry_id
                FROM acc_entries e JOIN acc_journals j ON j.id = e.journal_id AND j.tenant_id = e.tenant_id
-              WHERE e.tenant_id = :tenant_id AND e.id = :id',
+              WHERE e.tenant_id = :tenant_id AND e.id = :id' . ($branches?->recordSql('acc_lines', 'entry_id', 'e') ?? ''),
             [':tenant_id' => $tenantId, ':id' => $entryId]
         );
         if ($row === null) {
@@ -598,7 +602,7 @@ final class Ledger
      * @param array{journal_id?: ?int, account_id?: ?int, source_type?: ?string, source_id?: ?int, from?: ?string, to?: ?string, before_id?: ?int} $filter
      * @return list<array<string, mixed>>
      */
-    public function entries(int $tenantId, array $filter, int $limit = 50): array
+    public function entries(int $tenantId, array $filter, int $limit = 50, ?BranchScope $branches = null): array
     {
         $this->workspace->ensure($tenantId);
         $limit = max(1, min(self::MAX_PAGE, $limit));
@@ -637,7 +641,7 @@ final class Ledger
                     e.prev_hash, e.hash, e.posted_at,
                     (SELECT r.id FROM acc_entries r WHERE r.tenant_id = e.tenant_id AND r.reverses_entry_id = e.id) AS reversed_by_entry_id
                FROM acc_entries e JOIN acc_journals j ON j.id = e.journal_id AND j.tenant_id = e.tenant_id
-              WHERE ' . implode(' AND ', $where) . '
+              WHERE ' . implode(' AND ', $where) . ($branches?->recordSql('acc_lines', 'entry_id', 'e') ?? '') . '
               ORDER BY e.id DESC
               LIMIT ' . $limit,
             $params

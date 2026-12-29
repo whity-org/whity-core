@@ -57,6 +57,15 @@ function toLanguages(raw: unknown): Language[] {
 }
 
 /**
+ * For an answer whose status says it all. The browser counts a request as open
+ * until its body is read, when the server says `no-store`, so a page with such
+ * an answer never goes idle.
+ */
+function readToTheEnd(response: Response): void {
+  if (!response.bodyUsed) void response.text?.().catch(() => undefined)
+}
+
+/**
  * The outcome of persisting a language preference.
  *
  * Deliberately three-valued rather than `string | null`: a SIGNED-OUT caller
@@ -129,6 +138,7 @@ export async function fetchLanguageSettings(): Promise<LanguageSettings | null> 
     })
 
     if (!response.ok) {
+      readToTheEnd(response)
       // Signed-out callers are the common case, not an error: the provider
       // mounts on /login too. EnforceTenantIsolation answers an unauthenticated
       // caller with 403 (no tenant to resolve), so 403 counts as "not signed
@@ -180,6 +190,7 @@ export async function updateLanguagePreference(
     })
 
     if (response.status === 401 || response.status === 403) {
+      readToTheEnd(response)
       return { status: 'anonymous' }
     }
 
@@ -271,6 +282,7 @@ export async function saveLanguageChoice(): Promise<void> {
       body: JSON.stringify({ language_code: code, only_if_unset: true }),
       signal: gaveUp.signal,
     })
+    readToTheEnd(response)
     if (!response.ok) console.warn('The chosen language was not saved:', response.status)
   } catch (error) {
     console.warn('The chosen language was not saved:', error)

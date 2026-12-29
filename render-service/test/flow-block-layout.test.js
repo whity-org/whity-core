@@ -29,6 +29,12 @@
 const { validateFlowPayload } = require('../src/flow/document');
 const { buildFlowHtml } = require('../src/flow/html');
 
+test('a heading is in the middle only when it asks for it (WHIT-2155)', () => {
+  const title = { type: 'heading', level: 2, text: 'Example Bakery', unnumbered: true };
+  expect(html({ ...title, align: 'center' })).toContain('flow-heading-2 flow-align-center');
+  expect(html(title)).not.toContain('flow-align-center');
+});
+
 const withBlock = (block) => ({ content: [{ type: 'paragraph', text: 'body' }, block] });
 
 /**

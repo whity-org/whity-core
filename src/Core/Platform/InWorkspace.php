@@ -14,6 +14,9 @@ use Whity\Core\Tenant\TenantContext;
  * {@see VendorEvents} uses it, and {@see PlatformSignup} to keep the answers to
  * the owner's form. Both pass the owner of a platform that was just read: a
  * request chooses a platform by its public @handle, never a workspace.
+ *
+ * The daily sweeps use it too (WHIT-2042): they run for the whole installation,
+ * and announce what they changed in the workspace of the row they changed.
  */
 final class InWorkspace
 {

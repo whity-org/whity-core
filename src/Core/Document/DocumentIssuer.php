@@ -287,6 +287,8 @@ final class DocumentIssuer
      * at the right thing.
      *
      * @param array<string, mixed> $document A normalized `documents` row.
+     * @param \Closure(int): void|null $stored called with the artifact's id inside the
+     *        transaction that records it: what it writes stands or falls with the artifact
      *
      * @return array<string, mixed> The new artifact row.
      *
@@ -300,6 +302,7 @@ final class DocumentIssuer
         string $contentType = 'application/pdf',
         string $extension = 'pdf',
         ?int $pages = null,
+        ?\Closure $stored = null,
     ): array {
         $documentId = (int) $document['id'];
 
@@ -311,6 +314,9 @@ final class DocumentIssuer
         try {
             $artifactId = $this->storeArtifact($tenantId, $documentId, $actorId, $bytes, $contentType, $extension, $pages);
             $artifact = $this->artifacts->findById($artifactId, $documentId, $tenantId);
+            if ($stored !== null) {
+                $stored($artifactId);
+            }
 
             if ($ownTransaction) {
                 $this->db->commit();

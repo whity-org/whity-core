@@ -63,8 +63,10 @@ interface Connector
 
     /**
      * Write one Whity record to the other side: make it when `externalId` is
-     * null, else change it. Must be safe to repeat: core may send the same
-     * record again after a crash.
+     * null, else change it. Must be safe to repeat: core sends a new record
+     * again when no answer came. Pass its `reference` on as the other side's key
+     * against repeats where there is one, or look for it there first. Throw
+     * `temporary` only when nobody knows whether it arrived or it surely didn't.
      */
     public function push(Connection $connection, SyncJob $job, OutboundRecord $record): Pushed;
 }

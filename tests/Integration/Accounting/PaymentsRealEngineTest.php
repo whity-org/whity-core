@@ -16,6 +16,7 @@ use Whity\Core\Accounting\Payments;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Receivables;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
@@ -45,6 +46,8 @@ final class PaymentsRealEngineTest extends TestCase
     private Payments $payments;
     private Receivables $receivables;
     private string $today = '2026-11-22';
+    /** What a colleague does after a payment was checked and before anything is written: run when the clock is read. */
+    private ?\Closure $meanwhile = null;
     /** @var list<string> */
     private array $events = [];
 
@@ -77,7 +80,12 @@ final class PaymentsRealEngineTest extends TestCase
         $invDb = new InventoryDb($this->pdo);
         $invWorkspace = new InventoryWorkspace($invDb);
         $units = new UnitCatalog($invDb, $invWorkspace);
-        $clock = fn (): \DateTimeImmutable => new \DateTimeImmutable($this->today);
+        $clock = function (): \DateTimeImmutable {
+            [$meanwhile, $this->meanwhile] = [$this->meanwhile, null];
+            $meanwhile !== null && $meanwhile();
+
+            return new \DateTimeImmutable($this->today);
+        };
         $this->invoices = new Invoices(
             $db,
             $this->books,
@@ -207,6 +215,27 @@ final class PaymentsRealEngineTest extends TestCase
         }
     }
 
+    /** WHIT-2013: one colleague pays the cheque in while another records that it bounced. */
+    public function testACheckDepositedAndBouncedAtTheSameMomentLeavesNoMoneyInTheBank(): void
+    {
+        $cheque = fn (string $number): int => (int) $this->payments->receive(1, self::AMRO, ['contact_id' => 41, 'amount_minor' => 58000, 'method' => 'cheque', 'cheque_number' => $number, 'cheque_due_on' => '2026-12-01'])['payment']['id'];
+
+        $first = $cheque('100');
+        $this->meanwhile = fn () => $this->payments->bounce(1, $first, self::AMRO, $this->today);
+        try {
+            $this->payments->deposit(1, $first, self::AMRO);
+            self::fail('a bounced cheque was paid in');
+        } catch (AccountingRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+        self::assertSame(0, $this->balance('1110'));
+
+        $second = $cheque('101');
+        $this->meanwhile = fn () => $this->payments->deposit(1, $second, self::AMRO, $this->today);
+        $this->payments->bounce(1, $second, self::AMRO);
+        self::assertSame(0, $this->balance('1110'), 'the deposit is taken back with it');
+    }
+
     public function testAgedReceivablesAndTheStatementAgreeWithTheBooks(): void
     {
         $this->today = '2026-08-01';
@@ -217,7 +246,7 @@ final class PaymentsRealEngineTest extends TestCase
         $this->payments->receive(1, self::AMRO, ['contact_id' => 41, 'amount_minor' => 5000, 'invoice_id' => $old['id'], 'paid_on' => '2026-09-01']);
         $this->payments->receive(1, self::AMRO, ['contact_id' => 44, 'amount_minor' => 3000, 'paid_on' => '2026-11-01']);
 
-        $aged = $this->receivables->aged(1, '2026-11-22');
+        $aged = $this->receivables->aged(1, '2026-11-22', BranchScope::whole());
         $byName = array_column($aged['rows'], null, 'contact_name');
         // Old: issued 1 Aug, due 31 Aug, 83 days late; recent: due 14 Nov, 8 days late.
         self::assertSame(6600, $byName['Example Cafe']['days_61_90']);
@@ -227,7 +256,7 @@ final class PaymentsRealEngineTest extends TestCase
         self::assertSame(-3000, $byName['Example Hotel']['balance_minor']);
         self::assertSame($this->balance('1200'), $aged['totals']['balance_minor'], 'the report adds up to the ledger');
 
-        $before = $this->receivables->aged(1, '2026-10-01');
+        $before = $this->receivables->aged(1, '2026-10-01', BranchScope::whole());
         $earlier = array_column($before['rows'], null, 'contact_name');
         self::assertSame(6600, $earlier['Example Cafe']['days_31_60'], 'what was owed on 1 October, 31 days late');
         self::assertArrayNotHasKey('Example Hotel', $earlier, 'a payment after the date is not counted');
@@ -248,7 +277,7 @@ final class PaymentsRealEngineTest extends TestCase
         $this->today = '2026-11-22';
         $this->payments->receive(1, self::AMRO, ['contact_id' => 41, 'amount_minor' => 5000, 'invoice_id' => $old['id'], 'paid_on' => '2026-09-01']);
 
-        $aged = $this->receivables->aged(1, '2026-11-22', null, 'sale', 'invoice_date');
+        $aged = $this->receivables->aged(1, '2026-11-22', BranchScope::whole(), null, 'sale', 'invoice_date');
         self::assertSame('invoice_date', $aged['basis']);
         $cafe = array_column($aged['rows'], null, 'contact_name')['Example Cafe'];
         // Issued 1 Aug: 113 days old; issued 15 Oct: 38 days old. By due date
@@ -258,12 +287,12 @@ final class PaymentsRealEngineTest extends TestCase
         self::assertSame(0, $cafe['not_due'], 'nothing is "not due" by invoice date');
         self::assertSame(29800, $cafe['balance_minor'], 'the same total either way');
 
-        $byDue = $this->receivables->aged(1, '2026-11-22');
+        $byDue = $this->receivables->aged(1, '2026-11-22', BranchScope::whole());
         self::assertSame('due_date', $byDue['basis']);
         self::assertSame($byDue['totals']['balance_minor'], $aged['totals']['balance_minor']);
 
         $this->expectException(AccountingRejectedException::class);
-        $this->receivables->aged(1, '2026-11-22', null, 'sale', 'paid_date');
+        $this->receivables->aged(1, '2026-11-22', BranchScope::whole(), null, 'sale', 'paid_date');
     }
 
     public function testRefusals(): void

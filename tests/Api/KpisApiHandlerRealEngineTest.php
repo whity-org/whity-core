@@ -11,6 +11,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Api\KpisApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\ApiKeys\ActiveApiKey;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Goals\KpiCounter;
 use Whity\Core\Goals\Kpis;
 use Whity\Core\Goals\MetricRegistry;
@@ -64,6 +65,7 @@ final class KpisApiHandlerRealEngineTest extends TestCase
             new KpiCounter($db, $kpis, $metrics, $now),
             new RoleChecker(Database::withFactory(static fn (): PDO => $pdo), $permissions),
             static fn (int $tenantId, int $profileId): \Closure => static fn (int $ou): bool => false,
+            new BranchAccess($pdo, static fn (): array => [null]),
         );
         TenantContext::reset();
         TenantContext::setTenantId(1);

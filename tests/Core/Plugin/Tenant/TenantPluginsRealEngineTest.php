@@ -10,6 +10,7 @@ use Tests\Sdk\Manifest\ManifestValidatorTest;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\FrontendFeaturesApiHandler;
 use Whity\Api\PermissionsApiHandler;
+use Whity\Api\RolesApiHandler;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\i18n\LanguageRegistry;
@@ -208,6 +209,59 @@ final class TenantPluginsRealEngineTest extends TestCase
         $hidden = $this->repository->permissionsOfOtherTenants(self::B);
         self::assertNotContains('users:write', $hidden);
         self::assertContains('cakeorders:read', $hidden, 'a real plugin slug is still hidden');
+    }
+
+    /**
+     * A workspace used the name before the plugin was installed for every
+     * workspace: the others still see its permissions, and a role saved with
+     * them keeps them.
+     */
+    public function testAnInstallWidePluginsPermissionIsNeverHidden(): void
+    {
+        $this->publisher->publish(self::A, self::workspaceManifest(), 7);
+        $this->installForEveryone(['cakeorders:read']);
+
+        self::assertSame(['cakeorders:manage'], $this->repository->permissionsOfOtherTenants(self::B));
+
+        $this->pdo->exec("INSERT INTO roles (id, name, tenant_id, created_at) VALUES (900, 'cashier', 2, CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO role_permissions (role_id, permission_id) SELECT 900, id FROM permissions WHERE name = 'cakeorders:read'");
+        TenantContext::reset();
+        TenantContext::setTenantId(self::B);
+        $saved = (new RolesApiHandler($this->pdo, new HookManager(), tenantPlugins: $this->repository))->update(
+            new Request('PATCH', '/api/roles/900', ['Content-Type' => 'application/json'], (string) json_encode(['permissions' => ['cakeorders:read']])),
+            ['id' => '900'],
+        );
+        self::assertSame(200, $saved->getStatusCode(), $saved->getBody());
+        self::assertSame(['cakeorders:read'], $this->column('SELECT p.name FROM role_permissions rp JOIN permissions p ON p.id = rp.permission_id WHERE rp.role_id = 900'));
+    }
+
+    /** One copied into the plugins folder by hand has no install record; the loader answers for it. */
+    public function testALoadedPluginsPermissionIsNeverHiddenWithoutAnInstallRecord(): void
+    {
+        $this->publisher->publish(self::A, self::workspaceManifest(), 7);
+        $this->repository->setInstallWidePermissions(static fn (): array => ['cakeorders:manage']);
+
+        self::assertSame(['cakeorders:read'], $this->repository->permissionsOfOtherTenants(self::B));
+    }
+
+    /** Installed but switched off, so not loaded: the name is taken all the same. */
+    public function testAnInstalledPluginThatIsOffKeepsItsName(): void
+    {
+        $this->installForEveryone([]);
+
+        try {
+            $this->publisher->publish(self::A, self::workspaceManifest(), 7);
+            self::fail('the name was given away');
+        } catch (InvalidManifestException $e) {
+            self::assertStringContainsString('is taken by a plugin installed for every workspace', implode(' ', $e->getErrors()));
+        }
+    }
+
+    /** @param list<string> $permissions */
+    private function installForEveryone(array $permissions): void
+    {
+        $this->pdo->prepare("INSERT INTO plugin_installs (plugin_name, source, version, permissions) VALUES ('CakeOrders', 'upload', '1.0.0', ?)")
+            ->execute([json_encode($permissions)]);
     }
 
     public function testTheFeaturesEndpointServesTheWorkspacesScreensThroughThePermissionFilter(): void

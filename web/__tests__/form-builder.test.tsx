@@ -540,6 +540,45 @@ describe('Responses that take longer than usual (WHIT-1970)', () => {
   });
 });
 
+describe('Responses in the order people applied (WHIT-2151)', () => {
+  const row = (id: number) => ({ id, form_id: 7, form_version: 1, submitted_by_profile_id: 3, submitted_by_name: 'Sam Reed', document_id: null, reference: `R-${id}`, data: {}, submitted_at: `2026-12-0${id} 09:00:00`, state: 'in progress', current_step: 'Review' });
+  const screenWith = (saved = 200) => {
+    const asked: string[] = [];
+    const notify = jest.fn();
+    const request = async (method: string, path: string, body?: unknown) => {
+      asked.push(`${method} ${path}${body ? ` ${JSON.stringify(body)}` : ''}`);
+      if (path === '/api/v1/me/display-preferences') return { status: saved, body: {} };
+      if (!path.startsWith('/api/v1/form-submissions') || path.includes('late=1')) return { status: 404, body: {} };
+      const oldest = path.includes('order=oldest');
+      return { status: 200, body: { data: oldest ? [row(1), row(2)] : [row(2), row(1)], order: oldest ? 'oldest' : 'newest' } };
+    };
+    render(<ResponsesTab env={{ notify, navigate: jest.fn(), transport: { request } } as unknown as Parameters<typeof ResponsesTab>[0]['env']} formId={7} />);
+    return { asked, notify };
+  };
+  const shown = () => screen.getAllByText(/^R-\d$/).map((cell) => cell.textContent);
+  const oldestFirst = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'Order: Newest first' }));
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Oldest first' }));
+  };
+
+  it('starts as the person or their workspace chose, and keeps a new choice', async () => {
+    const { asked, notify } = screenWith();
+    await oldestFirst();
+    await waitFor(() => expect(shown()).toEqual(['R-1', 'R-2']));
+    expect(screen.getByRole('button', { name: 'Order: Oldest first' })).toBeInTheDocument();
+    expect(asked).toContain('GET /api/v1/form-submissions?limit=200&form_id=7&order=chosen');
+    expect(asked).toContain('PUT /api/v1/me/display-preferences {"responsesOrder":"oldest"}');
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it('still shows the order asked for when it could not be kept, and says so', async () => {
+    const { notify } = screenWith(500);
+    await oldestFirst();
+    await waitFor(() => expect(shown()).toEqual(['R-1', 'R-2']));
+    expect(notify).toHaveBeenCalledWith('The order could not be saved for next time.', 'error');
+  });
+});
+
 describe('Moving responses to another route (WHIT-1714)', () => {
   const ROW = { id: 41, form_id: 7, form_version: 1, submitted_by_profile_id: 3, submitted_by_name: 'Sam Reed', document_id: null, reference: 'R-41', data: {}, submitted_at: '2026-12-01 09:00:00', state: 'in progress', current_step: 'Review' };
   const item = (id: number, over: object) => ({ submission_id: id, reference: `R-${id}`, from: 'Old', from_step: 'Review', to_step: 'Coordinator', people: 2, waits_for_sender: false, can_move: true, reason: null, message: null, ...over });

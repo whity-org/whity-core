@@ -79,7 +79,7 @@ final class NavigationApiHandler
      */
     public function hidden(Request $request): Response
     {
-        return Response::json(['data' => HiddenNavIds::split(HiddenNavIds::all($this->settings))], 200);
+        return Response::json(['data' => HiddenNavIds::split(HiddenNavIds::all($this->settings))], 200)->withHeaders(['Cache-Control' => 'public, no-cache']);
     }
 
     /**

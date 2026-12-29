@@ -151,6 +151,8 @@ final class ProposalList
                     default => $status,
                 },
                 'message'   => $item['message'] ?? null,
+                'links'     => $item['links'] ?? [],
+                'answerLost' => ($item['answerLost'] ?? false) === true,
             ];
         }
 

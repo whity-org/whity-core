@@ -111,14 +111,14 @@ final class WhityIdEmails
 
         // The main one is proved by the same sign-in: put back if a fresh start took it.
         if ($hadMain) {
-            $this->attach($profileId, $main);
+            $this->attach($profileId, $main, $link);
         }
 
         $added = [];
         $skipped = [];
 
         foreach ($emails as $email) {
-            $outcome = $this->attach($profileId, $email);
+            $outcome = $this->attach($profileId, $email, $link);
             if ($outcome === 'added') {
                 $added[] = $email;
             } elseif ($outcome === 'skipped') {
@@ -147,7 +147,7 @@ final class WhityIdEmails
     }
 
     /** @return 'added'|'confirmed'|'kept'|'skipped' */
-    private function attach(int $profileId, string $email): string
+    private function attach(int $profileId, string $email, ?int $link): string
     {
         // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2)
         // In any case (WHIT-1590); a confirmed row first should duplicates remain.
@@ -163,8 +163,8 @@ final class WhityIdEmails
                 return 'kept';
             }
             // Rule 3: Whity ID has just proved it.
-            $this->db->prepare('UPDATE profile_emails SET verified = TRUE, shown_by = ?, vouched_by_tenant_id = NULL, vouched_at = NULL, vouched_second_step = NULL WHERE id = ? AND profile_id = ?')
-                ->execute([ProfileProvisioner::SHOWN_BY_PROVIDER, (int) $row['id'], $profileId]);
+            $this->db->prepare('UPDATE profile_emails SET verified = TRUE WHERE id = ? AND profile_id = ? AND shown_by IS NOT NULL')->execute([(int) $row['id'], $profileId]);
+            (new ProfileProvisioner($this->db))->addressShown($profileId, $email, ProfileProvisioner::SHOWN_BY_PROVIDER, $link);
 
             return 'confirmed';
         }
@@ -183,12 +183,14 @@ final class WhityIdEmails
         try {
             $this->db->prepare(
                 'INSERT INTO profile_emails (profile_id, email, verified, is_primary, shown_by, source, created_at)
-                 VALUES (?, ?, TRUE, FALSE, ?, ?, NOW())'
-            )->execute([$profileId, $email, ProfileProvisioner::SHOWN_BY_PROVIDER, self::SOURCE]);
+                 VALUES (?, ?, FALSE, FALSE, NULL, ?, NOW())'
+            )->execute([$profileId, $email, self::SOURCE]);
         } catch (\PDOException) {
             // Somebody took it between the read and the write: rule 1 again.
             return 'skipped';
         }
+        // Shown the one way every address is, so an account somebody else typed starts afresh here too.
+        (new ProfileProvisioner($this->db))->addressShown($profileId, $email, ProfileProvisioner::SHOWN_BY_PROVIDER, $link);
 
         return 'added';
     }

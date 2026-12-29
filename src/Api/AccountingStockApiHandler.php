@@ -6,6 +6,9 @@ namespace Whity\Api;
 
 use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\StockBooks;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchRefusedException;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -19,24 +22,27 @@ use Whity\Http\JsonBody;
  * Reading on `accounting:read`; the switch, bringing stock in and giving
  * stock with no cost its cost on `accounting:settings`.
  *
+ * Stock in the books is one switch and one value for the whole company, so
+ * both ask for the permission across all of it.
+ *
  * AGENTS
  * The routes are MCP tools in `core.accounting`. No write declares an undo,
  * so whatever an agent changes is a proposal its person approves (AC.25).
  */
 final class AccountingStockApiHandler
 {
-    public function __construct(private readonly StockBooks $stock)
+    public function __construct(private readonly StockBooks $stock, private readonly BranchAccess $branches)
     {
     }
 
     public function show(Request $request): Response
     {
-        return $this->run($request, 'stock in the books', fn (int $tenantId): Response => Response::json(['data' => $this->stock->status($tenantId)]));
+        return $this->run($request, 'stock in the books', CorePermissions::ACCOUNTING_READ, fn (int $tenantId): Response => Response::json(['data' => $this->stock->status($tenantId)]));
     }
 
     public function update(Request $request): Response
     {
-        return $this->run($request, 'stock switch', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'stock switch', CorePermissions::ACCOUNTING_SETTINGS, function (int $tenantId) use ($request): Response {
             $body = JsonBody::parsed($request);
             $on = $body['stock_in_books'] ?? null;
             if (!is_bool($on)) {
@@ -49,7 +55,7 @@ final class AccountingStockApiHandler
 
     public function open(Request $request): Response
     {
-        return $this->run($request, 'stock opening', function (int $tenantId, ?int $actor) use ($request): Response {
+        return $this->run($request, 'stock opening', CorePermissions::ACCOUNTING_SETTINGS, function (int $tenantId, ?int $actor) use ($request): Response {
             $date = JsonBody::parsed($request)['date'] ?? null;
             if ($date !== null && !is_string($date)) {
                 throw AccountingRejectedException::field('date', 'date is YYYY-MM-DD');
@@ -61,7 +67,7 @@ final class AccountingStockApiHandler
 
     public function cost(Request $request): Response
     {
-        return $this->run($request, 'stock cost', function (int $tenantId, ?int $actor) use ($request): Response {
+        return $this->run($request, 'stock cost', CorePermissions::ACCOUNTING_SETTINGS, function (int $tenantId, ?int $actor) use ($request): Response {
             $body = JsonBody::parsed($request);
             $variant = $body['variant_id'] ?? null;
             $cost = $body['unit_cost_minor'] ?? null;
@@ -82,11 +88,11 @@ final class AccountingStockApiHandler
 
     public function waiting(Request $request): Response
     {
-        return $this->run($request, 'stock waiting', fn (int $tenantId): Response => Response::json(['data' => $this->stock->waitingAll($tenantId)]));
+        return $this->run($request, 'stock waiting', CorePermissions::ACCOUNTING_READ, fn (int $tenantId): Response => Response::json(['data' => $this->stock->waitingAll($tenantId)]));
     }
 
     /** @param callable(int, ?int): Response $work */
-    private function run(Request $request, string $area, callable $work): Response
+    private function run(Request $request, string $area, string $permission, callable $work): Response
     {
         try {
             $tenantId = TenantContext::getTenantId();
@@ -95,9 +101,10 @@ final class AccountingStockApiHandler
             }
             $user = $request->user;
             $actor = is_object($user) && isset($user->profile_id) && is_int($user->profile_id) ? $user->profile_id : null;
+            $this->branches->requireAll($tenantId, $actor, $permission);
 
             return $work($tenantId, $actor);
-        } catch (AccountingRejectedException $e) {
+        } catch (AccountingRejectedException | BranchRefusedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {
             \Whity\Core\Log\ScrubbedErrorLog::failure('[AccountingStockApiHandler] ' . $area . ' failed', $e);

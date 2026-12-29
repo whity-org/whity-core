@@ -46,7 +46,10 @@ final class AgentActivityRepository
     {
         $sql = "SELECT u.kind, u.id, u.agent_principal_id, u.on_behalf_of_profile_id, u.tool, u.summary, u.permissions,
                        u.undo_window_seconds, u.undoable_until, u.status, u.created_at,
-                       asg.agent_id, COALESCE(g.name, t.name) AS agent_name, g.name_ar AS agent_name_ar,
+                       asg.agent_id,
+                       COALESCE(g.name, t.name, (SELECT c.name FROM mcp_connected_apps c
+                                                  WHERE c.tenant_id = :tenant_apps AND c.profile_id = u.on_behalf_of_profile_id
+                                                    AND u.agent_principal_id = 'oauth-app:' || SUBSTR(c.app_key, 8))) AS agent_name, g.name_ar AS agent_name_ar,
                        p.display_name AS person_name
                   FROM (
                         SELECT 'action' AS kind, a.id, a.agent_principal_id, a.on_behalf_of_profile_id, a.tool, a.summary, a.permissions,
@@ -56,7 +59,8 @@ final class AgentActivityRepository
                         UNION ALL
                         SELECT 'proposal' AS kind, pr.id, pr.agent_principal_id, pr.on_behalf_of_profile_id, pr.tool, pr.summary, pr.permissions,
                                pr.undo_window_seconds, CAST(NULL AS TIMESTAMP) AS undoable_until,
-                               CASE WHEN pr.status IN (:approved, :undone_proposal) THEN :failed ELSE pr.status END AS status,
+                               CASE WHEN pr.status = :approved_waits AND pr.run_after IS NOT NULL AND pr.result IS NULL THEN :still_waits
+                                    WHEN pr.status IN (:approved, :undone_proposal) THEN :failed ELSE pr.status END AS status,
                                pr.created_at
                           FROM agent_proposals pr
                          WHERE pr.tenant_id = :tenant_proposals
@@ -69,7 +73,11 @@ final class AgentActivityRepository
                   LEFT JOIN profiles p ON p.id = u.on_behalf_of_profile_id
                  WHERE 1 = 1";
         $params = [
+            ':tenant_apps'        => $tenantId,
             ':tenant_actions'     => $tenantId,
+            // WHIT-2154: approved, and it hasn't gone yet.
+            ':approved_waits'     => AgentProposalRepository::APPROVED,
+            ':still_waits'        => AgentProposalRepository::WAITING,
             ':approved'           => AgentProposalRepository::APPROVED,
             ':undone_proposal'    => AgentProposalRepository::UNDONE,
             ':failed'             => self::FAILED,

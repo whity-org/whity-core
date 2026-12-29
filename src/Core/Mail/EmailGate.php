@@ -6,6 +6,7 @@ namespace Whity\Core\Mail;
 
 use PDO;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Identity\MemberStanding;
 use Whity\Core\Notification\NotificationPreferenceRepository;
 use Whity\Core\Notification\NotificationPreferenceResolver;
 use Whity\Core\Notification\TenantNotificationSettingsRepository;
@@ -163,13 +164,8 @@ final class EmailGate
         if ($this->db === null || $tenantId <= 0 || $this->isSecurity($type)) {
             return true;
         }
-        $stmt = $this->db->prepare(
-            "SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id
-              WHERE m.tenant_id = :tenant_id AND m.profile_id = :profile_id AND m.status = 'active' AND p.status <> 'inactive' LIMIT 1"
-        );
-        $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);
 
-        return $stmt->fetchColumn() !== false;
+        return MemberStanding::active($this->db, $tenantId, $profileId);
     }
 
     /** Security and account emails can't be turned off by a workspace or a person. */

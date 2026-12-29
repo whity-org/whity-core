@@ -11,6 +11,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Api\TwoFactorRecoveryHandler;
 use Whity\Auth\BackupCodesService;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Http\AfterResponse;
 use Whity\Core\Identity\PasswordResetService;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Identity\TwoFactorRecoveryMailer;
@@ -45,6 +46,7 @@ final class TwoFactorRecoveryHandlerRealEngineTest extends TestCase
 
     protected function setUp(): void
     {
+        AfterResponse::reset();
         $this->pdo = SchemaFromMigrations::make(true);
         $dbWrapper = new class ($this->pdo) {
             public function __construct(private readonly PDO $pdo) {}
@@ -111,6 +113,21 @@ final class TwoFactorRecoveryHandlerRealEngineTest extends TestCase
         self::assertSame('known@acme.test', $this->mailer->sent[0]['to']);
         self::assertStringContainsString('https://app.test/account-recovery?token=', $this->mailer->sent[0]['body']);
         self::assertSame(1, $this->auditCount('auth.2fa_recovery.requested'));
+    }
+
+    /** The email leaves after the answer, so the time an answer takes is the same for every address. */
+    public function testTheEmailIsSentOnlyOnceTheAnswerHasGoneOut(): void
+    {
+        $this->seedProfileWithTwoFactor('later@acme.test');
+
+        $answer = $this->handler->request(
+            new Request('POST', '/api/auth/2fa-recovery/request', [], (string) json_encode(['email' => 'later@acme.test']))
+        );
+        self::assertSame(202, $answer->getStatusCode());
+        self::assertSame([], $this->mailer->sent, 'nothing is sent while the person waits');
+
+        AfterResponse::run(false);
+        self::assertSame(['later@acme.test'], array_column($this->mailer->sent, 'to'));
     }
 
     public function testRequestForUnknownEmailIsGenericAndSendsNothing(): void
@@ -261,9 +278,12 @@ final class TwoFactorRecoveryHandlerRealEngineTest extends TestCase
 
     private function request(string $email): \Whity\Sdk\Http\Response
     {
-        return $this->handler->request(
+        $answer = $this->handler->request(
             new Request('POST', '/api/auth/2fa-recovery/request', [], (string) json_encode(['email' => $email]))
         );
+        AfterResponse::run(false);
+
+        return $answer;
     }
 
     private function confirm(string $token): \Whity\Sdk\Http\Response

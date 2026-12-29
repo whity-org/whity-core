@@ -131,6 +131,24 @@ final class AuthoredToolSurfaceKeysTest extends TestCase
         self::assertNull($toolsets['period-close.notes']['toolListLimit']);
     }
 
+    public function testEverydayWordsAreKeptAndABadSayingCostsOnlyItself(): void
+    {
+        $registry = new AuthoredToolRegistry();
+        $toolset  = ['title' => 'T', 'description' => 'D.'];
+        $refused  = $registry->registerToolsets([
+            ['id' => '', 'everydayWords' => ['en' => ['close the month', 'the', '', 7, str_repeat('long ', 13)], 'ar' => ['إقفال الشهر']]] + $toolset,
+            ['id' => 'flat', 'everydayWords' => ['close the month']] + $toolset,
+            ['id' => 'many', 'everydayWords' => ['en' => array_fill(0, 41, 'close books')]] + $toolset,
+            ['id' => 'none'] + $toolset,
+        ], self::PLUGIN);
+
+        self::assertCount(6, $refused);
+        self::assertSame(
+            ['period-close' => ['close the month', 'إقفال الشهر'], 'period-close.flat' => [], 'period-close.many' => [], 'period-close.none' => []],
+            array_map(static fn (array $t): array => $t['everydayWords'], $registry->toolsets()),
+        );
+    }
+
     /**
      * @param array<string, mixed> $extra
      * @return array<string, mixed>

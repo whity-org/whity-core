@@ -65,7 +65,12 @@ final class AiAppsReadNoValuesRealEngineTest extends TestCase
     {
         foreach ($this->reads() as $what => $read) {
             $web = $read();
-            self::assertStringContainsString('Value-One', $web, "{$what}: the web keeps the values");
+            if ($what === 'export') {
+                // WHIT-2159: a file that leaves Whity never holds them, whoever asked for it.
+                self::assertStringNotContainsString('Value-', $web, $what);
+            } else {
+                self::assertStringContainsString('Value-One', $web, "{$what}: the web keeps the values");
+            }
             self::assertStringContainsString('192.0.2.7', $web, $what);
             // WHIT-2052: an entry from before may hold login details; the log is sealed, so they are covered when shown.
             self::assertStringNotContainsString('Old-Login', $web, $what);

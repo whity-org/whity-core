@@ -33,30 +33,63 @@ Keep three private windows open, one for each person. On a local copy,
 `omar.localhost`, `huda.localhost` and `sara.localhost` keep the three apart in
 one window.
 
-1. **Omar** signs in, opens **Inbox** and an application, reads it, and asks
-   Huda for an opinion.
-2. **Huda** signs in, opens the same application from **Inbox**, and answers
-   in a sentence.
-3. **Omar** opens it again and passes it on for the final decision. On the other
+1. **Omar** signs in, opens **Inbox** and an application, reads it, asks Sara
+   about one answer (**Ask the applicant**), and asks Huda for an opinion.
+2. **Huda** signs in, opens the same application from **Inbox**, writes a
+   note on one answer, and sends an opinion.
+3. **Omar** opens it again, goes from note to note, decides about each, and
+   passes it on for the final decision. **All applications** shows where both are. On the other
    application, Omar sends it back and says what to change.
 4. **Huda** approves the first one, prints the certificate, signs it, and tells
    the applicant where to collect it.
-5. **Sara** signs in and opens **My submissions**. One says that the certificate
+5. **Sara** signs in and opens **My submissions**. The question waits there to be
+   answered. One says that the certificate
    is ready and where. The other says what to change. Nobody is named, and
    nothing said "approved" before step 4 was finished.
+
+## Sending several to reviewers together
+
+Before step 1, while both applications still wait for Omar:
+
+1. **Omar** opens **Applications** and presses **Choose applications** under
+   "Send several to reviewers together".
+2. He presses each application to send. A tick means it will be sent. Nothing is
+   sent yet.
+3. He chooses the reviewers, how long they have, and what they should look at.
+4. The last page shows what each reviewer gets and the email word for word.
+   **Send** sends it.
+
+**Huda** gets one email for both, one reminder, and one more if the day passes.
+An application that can't be sent is named with the reason, and the others still
+go. **Take it back** takes all of it back until she answers. Asked about one
+application only, she gets the ordinary email.
 
 ## خمس خطوات
 
 افتح ثلاث نوافذ خاصة، نافذة لكل شخص.
 
 1. يدخل **عمر** (`coordinator@review.example.com`) إلى **الوارد**، ويفتح أحد الطلبين
-   ويقرؤه، ثم يطلب رأي هدى.
+   ويقرؤه، ويسأل سارة عن إحدى الإجابات (**اسأل مقدم الطلب**)، ثم يطلب رأي هدى.
 2. تدخل **هدى** (`head@review.example.com`)، وتفتح الطلب نفسه من **الوارد**،
-   وتجيب بجملة.
-3. يفتح **عمر** الطلب مرة أخرى ويحيله إلى القرار النهائي. أما الطلب الآخر فيعيده
+   وتكتب ملاحظة على إحدى الإجابات، ثم ترسل رأيها.
+3. يفتح **عمر** الطلب مرة أخرى، وينتقل من ملاحظة إلى أخرى ويقرر بشأن كل منها، ثم يحيله
+   إلى القرار النهائي. وتعرض **كل الطلبات** مكان الطلبين. أما الطلب الآخر فيعيده
    ويكتب المطلوب تعديله.
 4. توافق **هدى** على الطلب الأول، وتطبع الشهادة وتوقّعها، ثم تخبر مقدّمة الطلب بمكان
    استلامها.
-5. تدخل **سارة** (`applicant@review.example.com`) إلى **ما أرسلته**. أحد الطلبين يقول إن الشهادة جاهزة
+5. تدخل **سارة** (`applicant@review.example.com`) إلى **ما أرسلته**. ينتظرها هناك السؤال لتجيب عنه. أحد الطلبين يقول إن الشهادة جاهزة
    ومن أين تُستلم، والآخر يقول ما المطلوب تعديله. لا يظهر اسم أي مراجع، ولم تظهر كلمة
    «موافقة» قبل انتهاء الخطوة الرابعة.
+
+## إرسال عدة طلبات إلى المراجعين معًا
+
+قبل الخطوة الأولى، والطلبان لا يزالان بانتظار عمر:
+
+1. يفتح **عمر** صفحة الطلبات، ويضغط **اختر الطلبات** تحت «أرسل عدة طلبات إلى المراجعين معًا».
+2. يضغط على كل طلب يريد إرساله. علامة الصح تعني أنه سيُرسل. لم يُرسل شيء بعد.
+3. يختار المراجعين، ومدة الرد، وما ينظرون فيه.
+4. تعرض الصفحة الأخيرة ما يصل إلى كل مراجع ونص الرسالة كما هو. ويرسلها زر **أرسل**.
+
+تصل إلى **هدى** رسالة واحدة عن الطلبين، وتذكير واحد، وآخر إذا مضى اليوم. الطلب الذي لا يمكن
+إرساله يُذكر مع السبب، ويُرسل الباقي. ويسحب زر **اسحب الطلب** ذلك كله ما لم يصل رد. وإذا سُئلت
+عن طلب واحد، تصلها الرسالة المعتادة.

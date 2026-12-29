@@ -132,6 +132,19 @@ final class CalendarInvitesRealEngineTest extends TestCase
         self::assertStringContainsString('p11@examplebakery.test', $ics);
     }
 
+    /** WHIT-2032: the person tries again, so nobody may have been invited yet. */
+    public function testNobodyIsInvitedToAnEventWhoseReminderCouldNotBeSaved(): void
+    {
+        \Tests\Support\RefusedStatement::on($this->pdo, 'SET reminder_due_at');
+        try {
+            $this->create([11, 12]);
+            self::fail('The reminder was not saved.');
+        } catch (\PDOException) {
+        }
+
+        self::assertSame([], $this->sent);
+    }
+
     public function testAMoveTellsThoseStillComingWithTheSameUidAndAHigherSequence(): void
     {
         $id = $this->create([11, 12]);
@@ -226,6 +239,11 @@ final class CalendarInvitesRealEngineTest extends TestCase
         $sent = array_slice($this->notices(), $before);
         self::assertSame([[11, 'calendar.event.reminder'], [13, 'calendar.event.reminder']], $sent, 'baker 11 and the organiser; baker 12 declined');
         self::assertSame('already', $this->reminders->send(1, $id, '2026-11-16T07:00:00Z'), 'never twice');
+        $this->pdo->exec("UPDATE calendar_events SET reminder_sent_at = NULL WHERE id = {$id}");
+        $now = $this->now;
+        $this->now = new DateTimeImmutable('2026-11-16T07:01:00Z');
+        self::assertSame('too late', $this->reminders->send(1, $id, '2026-11-16T07:00:00Z'), 'nor once it has begun');
+        $this->now = $now;
     }
 
     public function testAMovedEventRemindsAtItsNewTimeOnly(): void

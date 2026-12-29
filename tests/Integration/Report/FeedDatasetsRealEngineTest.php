@@ -15,12 +15,14 @@ use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\Payments;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Report\BranchedReports;
 use Whity\Core\Report\Feed\FeedCursor;
 use Whity\Core\Report\Feed\FeedDatasetRegistry;
 use Whity\Core\Report\Feed\FeedFilter;
@@ -373,7 +375,7 @@ final class FeedDatasetsRealEngineTest extends TestCase
         $this->invoices->update(1, $bill['id'], ['lines' => [['description' => 'Sugar', 'unit_price_minor' => 4000, 'ou_id' => 10]]]);
         $this->granted = array_merge($this->granted, [
             CorePermissions::BILLS_READ, CorePermissions::DEALS_READ, CorePermissions::LEADS_READ, CorePermissions::CALENDAR_READ,
-            CorePermissions::QUOTES_READ, CorePermissions::INVENTORY_READ, CorePermissions::USERS_READ,
+            CorePermissions::QUOTES_READ, CorePermissions::INVENTORY_READ, CorePermissions::PURCHASES_READ, CorePermissions::USERS_READ,
         ]);
 
         $bills = $this->rows('Bills');
@@ -419,6 +421,15 @@ final class FeedDatasetsRealEngineTest extends TestCase
         self::assertSame(['Q-1'], array_column($this->rows('Quotes'), 'quote_number'));
         $item = $this->rows('Items')[0];
         self::assertSame(['LOAF', 'Loaf', '0.250'], [$item['sku'], $item['item_name'], $item['sale_price']]);
+        $this->pdo->exec("UPDATE inv_items SET purchase_price_minor = 120");
+        self::assertSame('0.120', $this->rows('Items')[0]['purchase_price']);
+        $everything = $this->granted;
+        $this->granted = [CorePermissions::INVENTORY_READ];
+        $clerk = $this->rows('Items')[0];
+        self::assertArrayHasKey('purchase_price', $clerk);
+        self::assertNull($clerk['purchase_price'], 'a buying price needs purchases:read');
+        self::assertSame('0.250', $clerk['sale_price']);
+        $this->granted = $everything;
         self::assertSame([[11, 'Amro Saleh']], array_map(static fn (array $r): array => [$r['id'], $r['name']], $this->rows('Staff')));
     }
 
@@ -498,7 +509,7 @@ final class FeedDatasetsRealEngineTest extends TestCase
                 ], 'JOD');
             }
         };
-        self::assertSame([], $this->feed->registerReports($reports, 'Report'));
+        self::assertSame([], $this->feed->registerReports($reports, 'Report', new BranchedReports(new BranchAccess($this->pdo, static fn (): array => [null]))));
         $this->granted = [CorePermissions::INVOICES_READ, CorePermissions::FEED_USE];
         $handler = $this->handler();
 
@@ -640,7 +651,10 @@ final class FeedDatasetsRealEngineTest extends TestCase
         return $this->invoices->issue(1, $draft['id'], self::AMRO);
     }
 
-    /** @return list<array<string, mixed>> */
+    /**
+     * @phpstan-impure what they may see changes between reads
+     * @return list<array<string, mixed>>
+     */
     private function rows(string $set): array
     {
         return $this->dataset($set)->page(1, self::AMRO, $this->can(), static fn (int $o): bool => true, new FeedQuery())->rows;

@@ -74,8 +74,8 @@ final class SourceImportApiHandler
     /** @param array<string, string> $params */
     public function undo(Request $request, array $params): Response
     {
-        return $this->run($request, $params, fn (int $tenantId, SourceFile $file): Response => Response::json([
-            'data' => $this->imports->undo($tenantId, $file, (int) $params['id']),
+        return $this->run($request, $params, fn (int $tenantId, SourceFile $file, ?int $actor): Response => Response::json([
+            'data' => $this->imports->undo($tenantId, $file, (int) $params['id'], $this->mayEnterBills($tenantId, $actor)),
         ]));
     }
 

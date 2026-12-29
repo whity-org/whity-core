@@ -19,6 +19,7 @@ use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\ManualEntries;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Receivables;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Hooks\HookManager;
 use Whity\Database\SequenceCounters;
 use Whity\Sdk\Hooks\Events;
@@ -93,7 +94,7 @@ final class MoneyReportsRealEngineTest extends TestCase
     {
         $this->year2025();
 
-        $pl = $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31', null, null, true);
+        $pl = $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31', BranchScope::whole(), null, true);
         self::assertSame([
             'income_minor' => 1000000,
             'cost_of_sales_minor' => 200000,
@@ -107,19 +108,19 @@ final class MoneyReportsRealEngineTest extends TestCase
         self::assertSame(1000000, $pl['months'][2]['income_minor'], 'March');
 
         // The first half against the same months a year later: nothing then.
-        $compared = $this->reports->profitAndLoss(1, '2026-01-01', '2026-06-30', null, 'previous_year');
+        $compared = $this->reports->profitAndLoss(1, '2026-01-01', '2026-06-30', BranchScope::whole(), 'previous_year');
         self::assertSame('2025-01-01', $compared['compare']['from']);
         self::assertSame(1000000, $compared['compare']['totals']['income_minor']);
         self::assertSame(1000000, $compared['sections'][0]['rows'][0]['compare_minor']);
         self::assertSame(0, $compared['sections'][0]['rows'][0]['amount_minor']);
 
-        $sheet = $this->reports->balanceSheet(1, '2025-12-31');
+        $sheet = $this->reports->balanceSheet(1, '2025-12-31', BranchScope::whole());
         self::assertTrue($sheet['balanced']);
         self::assertSame(1000000, $sheet['totals']['assets'], 'bank 800 + cash 400 - stock 200');
         $equity = $sheet['sections'][2]['rows'];
         self::assertSame(['line' => 'profit_this_year', 'amount_minor' => 500000], array_intersect_key(end($equity) ?: [], ['line' => 1, 'amount_minor' => 1]));
 
-        $flow = $this->reports->cashFlow(1, '2025-01-01', '2025-12-31');
+        $flow = $this->reports->cashFlow(1, '2025-01-01', '2025-12-31', BranchScope::whole());
         self::assertSame(1500000, $flow['in_minor'], 'the sale and the capital');
         self::assertSame(300000, $flow['out_minor'], 'the rent; cash to the bank is neither');
         self::assertSame(1200000, $flow['closing_minor']);
@@ -183,8 +184,8 @@ final class MoneyReportsRealEngineTest extends TestCase
         self::assertSame(500000, $retained['credit_minor']);
 
         // Profit and loss still shows the year; the balance sheet keeps it in retained earnings.
-        self::assertSame(500000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31')['totals']['net_profit_minor']);
-        $sheet = $this->reports->balanceSheet(1, '2025-12-31');
+        self::assertSame(500000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31', BranchScope::whole())['totals']['net_profit_minor']);
+        $sheet = $this->reports->balanceSheet(1, '2025-12-31', BranchScope::whole());
         self::assertTrue($sheet['balanced']);
         self::assertSame([], array_values(array_filter($sheet['sections'][2]['rows'], static fn (array $r): bool => isset($r['line']))));
         self::assertSame(500000, array_values(array_filter($sheet['sections'][2]['rows'], static fn (array $r): bool => ($r['code'] ?? '') === '3300'))[0]['amount_minor']);
@@ -213,7 +214,7 @@ final class MoneyReportsRealEngineTest extends TestCase
 
         // The next year starts from retained earnings, with no profit carried as open.
         $this->post('2026-01-10', '1110', '4100', 50000);
-        $next = $this->reports->balanceSheet(1, '2026-01-31');
+        $next = $this->reports->balanceSheet(1, '2026-01-31', BranchScope::whole());
         self::assertTrue($next['balanced']);
         $lines = array_column(array_filter($next['sections'][2]['rows'], static fn (array $r): bool => isset($r['line'])), 'amount_minor', 'line');
         self::assertSame(['profit_this_year' => 50000], $lines);
@@ -257,8 +258,8 @@ final class MoneyReportsRealEngineTest extends TestCase
             self::assertSame('closed', $month['status'], 'months go from locked to closed, not open');
         }
         // The year reads as before it was closed: profit this year again, and P&L unchanged.
-        self::assertSame(500000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31')['totals']['net_profit_minor']);
-        $sheet = $this->reports->balanceSheet(1, '2025-12-31');
+        self::assertSame(500000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31', BranchScope::whole())['totals']['net_profit_minor']);
+        $sheet = $this->reports->balanceSheet(1, '2025-12-31', BranchScope::whole());
         self::assertTrue($sheet['balanced']);
         $lines = array_column(array_filter($sheet['sections'][2]['rows'], static fn (array $r): bool => isset($r['line'])), 'amount_minor', 'line');
         self::assertSame(['profit_this_year' => 500000], $lines);
@@ -280,8 +281,8 @@ final class MoneyReportsRealEngineTest extends TestCase
         $second = $this->ledger->entry(1, (int) $again['closing_entry_id']);
         $retained = array_values(array_filter($second['lines'], static fn (array $l): bool => $l['account_code'] === '3300'))[0];
         self::assertSame(600000, $retained['credit_minor'], 'the corrected profit');
-        self::assertSame(600000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31')['totals']['net_profit_minor']);
-        self::assertSame([], array_values(array_filter($this->reports->balanceSheet(1, '2025-12-31')['sections'][2]['rows'], static fn (array $r): bool => isset($r['line']))));
+        self::assertSame(600000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31', BranchScope::whole())['totals']['net_profit_minor']);
+        self::assertSame([], array_values(array_filter($this->reports->balanceSheet(1, '2025-12-31', BranchScope::whole())['sections'][2]['rows'], static fn (array $r): bool => isset($r['line']))));
         foreach ($this->periods->list(1, 2025) as $month) {
             self::assertSame('locked', $month['status']);
         }
@@ -318,9 +319,9 @@ final class MoneyReportsRealEngineTest extends TestCase
         $august = $this->periods->periodFor(1, '2025-08-10');
         $year = $this->closing->years(1)[0];
 
-        self::assertSame(0, $this->reports->profitAndLoss(2, '2025-01-01', '2025-12-31')['totals']['income_minor']);
-        self::assertSame(0, $this->reports->balanceSheet(2, '2025-12-31')['totals']['assets']);
-        self::assertSame(0, $this->reports->cashFlow(2, '2025-01-01', '2025-12-31')['in_minor']);
+        self::assertSame(0, $this->reports->profitAndLoss(2, '2025-01-01', '2025-12-31', BranchScope::whole())['totals']['income_minor']);
+        self::assertSame(0, $this->reports->balanceSheet(2, '2025-12-31', BranchScope::whole())['totals']['assets']);
+        self::assertSame(0, $this->reports->cashFlow(2, '2025-01-01', '2025-12-31', BranchScope::whole())['in_minor']);
         self::assertSame(0, $this->reports->overview(2, '2026-02-01')['money']['bank_minor']);
         self::assertNotContains($year['id'], array_column($this->closing->years(2), 'id'));
 
@@ -349,6 +350,83 @@ final class MoneyReportsRealEngineTest extends TestCase
         self::assertSame(0, $overview['to_collect']['total_minor']);
         self::assertSame('2025-07-01', $overview['this_month']['from']);
         self::assertCount(6, $overview['cash_flow']);
+    }
+
+    /** WHIT-2146: this month beside the whole month before, and null when that one is empty. */
+    public function testTheOverviewSetsTheWholeMonthBeforeBesideThisOne(): void
+    {
+        $this->year2025();
+
+        $april = $this->reports->overview(1, '2025-04-20');
+        self::assertSame(-300000, $april['this_month']['net_profit_minor']);
+        self::assertSame(
+            ['from' => '2025-03-01', 'to' => '2025-03-31', 'income_minor' => 1000000, 'net_profit_minor' => 1000000],
+            array_intersect_key($april['last_month'], ['from' => 1, 'to' => 1, 'income_minor' => 1, 'net_profit_minor' => 1])
+        );
+        self::assertNull($this->reports->overview(1, '2025-03-15')['last_month'], 'nothing was posted in February');
+        self::assertNull($this->reports->overview(2, '2025-04-20')['last_month'], 'nor anything in another workspace');
+    }
+
+    /**
+     * WHIT-2146: who to ask first and what to pay next are the documents due
+     * first, three at most, only what is still owed, and only for someone who
+     * may read them.
+     */
+    public function testTheOverviewNamesWhatIsDueFirst(): void
+    {
+        $this->documents();
+        $all = $this->reports->overview(1, '2025-07-20', true, true);
+
+        self::assertSame(['INV-3', 'INV-1', 'INV-2'], array_column($all['ask_first'], 'number'), 'the oldest late first, then due soonest');
+        self::assertSame([-18, -6, 4], array_column($all['ask_first'], 'due_in_days'));
+        self::assertSame([1420000, 600000, 1640000], array_column($all['ask_first'], 'owed_minor'), 'less what was paid and credited');
+        self::assertSame('Fernlight Clinic', $all['ask_first'][0]['contact_name']);
+        self::assertSame('JOD', $all['ask_first'][0]['currency']);
+        self::assertSame(['SUP-9', 'BILL-2'], array_column($all['pay_next'], 'number'), 'the supplier\'s own number when there is one');
+        self::assertSame([0, 9], array_column($all['pay_next'], 'due_in_days'));
+
+        self::assertSame(2, $all['to_collect']['late_count']);
+        self::assertSame($all['to_collect']['total_minor'], $all['to_collect']['late_minor'] + $all['to_collect']['not_due_minor'] - $all['to_collect']['credit_minor']);
+
+        $nobody = $this->reports->overview(1, '2025-07-20');
+        self::assertNull($nobody['ask_first']);
+        self::assertNull($nobody['pay_next']);
+        $billsOnly = $this->reports->overview(1, '2025-07-20', false, true);
+        self::assertNull($billsOnly['ask_first']);
+        self::assertCount(2, $billsOnly['pay_next']);
+
+        $other = $this->reports->overview(2, '2025-07-20', true, true);
+        self::assertSame(['OTHER-1'], array_column($other['ask_first'], 'number'), 'only its own');
+        self::assertSame([], $other['pay_next'], 'none is an empty list, not null');
+    }
+
+    /** Invoices and bills of two workspaces, as on 20 July 2025. */
+    private function documents(): void
+    {
+        $this->pdo->exec(
+            "INSERT INTO contacts (id, tenant_id, name, is_customer, is_supplier) VALUES
+             (41, 1, 'Example Cafe', true, false), (42, 1, 'Fernlight Clinic', true, false),
+             (43, 1, 'Northwind Flour', false, true), (51, 2, 'Orbit Packaging', true, false)"
+        );
+        $insert = $this->pdo->prepare(
+            'INSERT INTO acc_invoices (tenant_id, kind, number, supplier_number, contact_id, issue_date, due_date, status, currency, total_minor, paid_minor, credited_minor, issued_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'JOD\', ?, ?, ?, ?)'
+        );
+        foreach ([
+            [1, 'sale', 'INV-1', null, 41, '2025-06-14', '2025-07-14', 'partly_paid', 918000, 300000, 18000],
+            [1, 'sale', 'INV-2', null, 41, '2025-06-24', '2025-07-24', 'issued', 1640000, 0, 0],
+            [1, 'sale', 'INV-3', null, 42, '2025-06-02', '2025-07-02', 'issued', 1420000, 0, 0],
+            [1, 'sale', 'INV-4', null, 42, '2025-06-25', '2025-07-25', 'issued', 100000, 0, 0],
+            [1, 'sale', 'INV-5', null, 42, '2025-05-01', '2025-05-31', 'paid', 500000, 500000, 0],
+            [1, 'sale', null, null, 42, '2025-05-01', '2025-05-31', 'draft', 500000, 0, 0],
+            [1, 'sale', 'INV-6', null, 42, '2025-07-21', '2025-07-21', 'issued', 100000, 0, 0],
+            [1, 'sale_credit', 'CN-1', null, 42, '2025-05-01', '2025-05-31', 'issued', 100000, 0, 0],
+            [1, 'purchase', 'BILL-1', 'SUP-9', 43, '2025-06-20', '2025-07-20', 'issued', 208800, 0, 0],
+            [1, 'purchase', 'BILL-2', null, 43, '2025-06-29', '2025-07-29', 'issued', 278400, 0, 0],
+            [2, 'sale', 'OTHER-1', null, 51, '2025-01-01', '2025-01-31', 'issued', 900000, 0, 0],
+        ] as $d) {
+            $insert->execute([...$d, $d[7] === 'draft' ? null : $d[5] . ' 09:00:00']);
+        }
     }
 
     /**

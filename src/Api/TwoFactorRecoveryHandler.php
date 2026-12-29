@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Http\AfterResponse;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Identity\RequestReason;
 use Whity\Core\Identity\TwoFactorRecoveryMailer;
@@ -101,24 +102,29 @@ final class TwoFactorRecoveryHandler
             // unconfirmed one may be a typo or somebody else's address, and the
             // link would hand them this account. The answer stays the same.
             if ($row !== null && ($row['verified'] ?? false) === true) {
-                try {
-                    $profileId = (int) $row['profile_id'];
-                    // AG.1: the admins see where the request came from.
-                    $token = $this->service->issue(
-                        $profileId,
-                        TwoFactorRecoveryService::DEFAULT_TTL_SECONDS,
-                        \Whity\Core\Http\DeviceLabel::fromUserAgent($request->getHeader('User-Agent')),
-                    );
-                    $this->mailer->sendConfirmationLink($email, $token);
-                    $this->audit->record('auth.2fa_recovery.requested', [
-                        'tenant_id'   => self::SYSTEM_TENANT_ID,
-                        'target_type' => 'profile',
-                        'target_id'   => $profileId,
-                        'ip_address'  => $ip,
-                    ]);
-                } catch (\Throwable $e) {
-                    error_log('[2fa-recovery] request dispatch failed: ' . $e->getMessage());
-                }
+                // Sent once the answer has gone out, so that how long it took says
+                // nothing about the address.
+                $device = \Whity\Core\Http\DeviceLabel::fromUserAgent($request->getHeader('User-Agent'));
+                AfterResponse::defer(function () use ($row, $email, $ip, $device): void {
+                    try {
+                        $profileId = (int) $row['profile_id'];
+                        // AG.1: the admins see where the request came from.
+                        $token = $this->service->issue(
+                            $profileId,
+                            TwoFactorRecoveryService::DEFAULT_TTL_SECONDS,
+                            $device,
+                        );
+                        $this->mailer->sendConfirmationLink($email, $token);
+                        $this->audit->record('auth.2fa_recovery.requested', [
+                            'tenant_id'   => self::SYSTEM_TENANT_ID,
+                            'target_type' => 'profile',
+                            'target_id'   => $profileId,
+                            'ip_address'  => $ip,
+                        ]);
+                    } catch (\Throwable $e) {
+                        error_log('[2fa-recovery] request dispatch failed: ' . $e->getMessage());
+                    }
+                });
             }
         }
 

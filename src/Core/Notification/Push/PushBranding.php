@@ -18,7 +18,7 @@ use Whity\Core\Settings\TenantSettingsRepository;
  *
  * NAME. The workspace's own site name when it set one, else its name: the one
  * a visitor sees on its public pages ({@see BrandingService::forPublicPage()}),
- * so "AAU IRB · Application waiting for pre-check", never the instance's name.
+ * so "Learnco IRB · Application waiting for pre-check", never the instance's name.
  *
  * ICON. Its square logo (the public branding asset URL, the same image its
  * public pages show) when it has one; otherwise a tile the web app draws,

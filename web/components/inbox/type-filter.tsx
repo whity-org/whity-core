@@ -39,7 +39,7 @@ export function TypeFilter({ types, value, onChange, className }: { types: Inbox
       className={cn(
         'inline-flex min-w-0 shrink-0 items-center rounded-control border text-sm font-medium',
         chosen === null ? 'border-transparent text-foreground hover:bg-muted' : 'border-transparent bg-primary-tint text-primary-tint-foreground',
-        chosen === null ? '' : 'max-sm:order-last max-sm:col-span-2 max-sm:mx-2 max-sm:my-2 max-sm:justify-self-start',
+        chosen === null ? '' : 'max-sm:order-last max-sm:col-span-3 max-sm:mx-2 max-sm:my-2 max-sm:justify-self-start',
         className
       )}
     >

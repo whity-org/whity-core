@@ -23,29 +23,33 @@ final class HostReports implements Reports
     public function trialBalance(string $from, string $to, ?int $ouId = null): TrialBalance
     {
         $tenantId = $this->guard->workspace();
+        $branches = $this->guard->reports($tenantId, $ouId);
 
-        return TrialBalance::fromArray(HostAccountingGuard::run(fn (): array => $this->reports->trialBalance($tenantId, $from, $to, $ouId)));
+        return TrialBalance::fromArray(HostAccountingGuard::run(fn (): array => $this->reports->trialBalance($tenantId, $from, $to, $branches)));
     }
 
     public function profitAndLoss(string $from, string $to, ?int $ouId = null): ReportTable
     {
         $tenantId = $this->guard->workspace();
+        $branches = $this->guard->reports($tenantId, $ouId);
 
-        return ReportTable::fromArray('profit_and_loss', HostAccountingGuard::run(fn (): array => $this->financial()->profitAndLoss($tenantId, $from, $to, $ouId)));
+        return ReportTable::fromArray('profit_and_loss', HostAccountingGuard::run(fn (): array => $this->financial()->profitAndLoss($tenantId, $from, $to, $branches)));
     }
 
     public function balanceSheet(string $asOf, ?int $ouId = null): ReportTable
     {
         $tenantId = $this->guard->workspace();
+        $branches = $this->guard->reports($tenantId, $ouId);
 
-        return ReportTable::fromArray('balance_sheet', HostAccountingGuard::run(fn (): array => $this->financial()->balanceSheet($tenantId, $asOf, $ouId)));
+        return ReportTable::fromArray('balance_sheet', HostAccountingGuard::run(fn (): array => $this->financial()->balanceSheet($tenantId, $asOf, $branches)));
     }
 
     public function cashFlow(string $from, string $to): ReportTable
     {
         $tenantId = $this->guard->workspace();
+        $branches = $this->guard->reports($tenantId, null);
 
-        return ReportTable::fromArray('cash_flow', HostAccountingGuard::run(fn (): array => $this->financial()->cashFlow($tenantId, $from, $to)));
+        return ReportTable::fromArray('cash_flow', HostAccountingGuard::run(fn (): array => $this->financial()->cashFlow($tenantId, $from, $to, $branches)));
     }
 
     private function financial(): FinancialReports

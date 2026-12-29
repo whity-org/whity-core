@@ -204,7 +204,7 @@ final class FormPrintoutTest extends TestCase
     }
 
     /**
-     * WHIT-1370: AAU IRB's application was refused whole because one question
+     * WHIT-1370: An application was refused whole because one question
      * was taller than a page. What core sends for an answer longer than a page,
      * a table row taller than a page and a signature drawn far taller than it
      * is wide must reach Whity Render whole and in the shape it splits or
@@ -460,7 +460,7 @@ final class FormPrintoutTest extends TestCase
     {
         $payload = (new FormPrintout())->build([
             'lang' => 'en', 'style' => FormPrintStyle::resolve(null, true), 'workspace' => ['name' => 'W'],
-            'form' => ['title' => 'F', 'fields' => []], 'answers' => [], 'submission' => ['reference' => 'IRB-AAU 1/3/2026-2027'],
+            'form' => ['title' => 'F', 'fields' => []], 'answers' => [], 'submission' => ['reference' => 'IRB-LRN 1/3/2026-2027'],
             'office' => [
                 ['label' => ['en' => 'Recommendation'], 'value' => 'Recommend approval', 'by' => 'Prof. Awss Qasem', 'at' => '2026-11-18 10:00:00', 'stage' => 'Faculty committee'],
                 ['label' => ['en' => 'Meeting number'], 'value' => '3', 'by' => 'Prof. Amro Saleh', 'at' => '2026-11-24 12:00:00', 'stage' => 'IRB'],

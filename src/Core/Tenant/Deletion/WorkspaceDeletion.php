@@ -284,6 +284,9 @@ final class WorkspaceDeletion
         if ($blocks !== []) {
             throw new DeletionRefused(DeletionRefused::BLOCKED, $blocks);
         }
+        if ($this->renewal?->isOutOfReach($this->db, $tenantId) === true) {
+            throw new DeletionRefused(DeletionRefused::BILLING_OFF);
+        }
     }
 
     /** @throws DeletionRefused when it renews and could not be stopped */

@@ -22,6 +22,10 @@ use Whity\Sdk\Mcp\McpToolContext;
  * accepts (CLAUDE.md: agents never change anything directly). `get_task` is always a peek: in
  * Taskaat, opening a task starts it, and reading through Whity must not change anything.
  *
+ * Taskaat records who graded a review and who wrote a decision. Everything here comes from an
+ * assistant, so core says that itself (WHIT-2182); a person's own review is sent by
+ * {@see \Whity\Api\TasksApiHandler}.
+ *
  * Registered under the key of this class, so the toolset is `taskaat` and the names start with
  * `taskaat_`. Registered again whenever the plugin tools are collected (the registry is reset
  * then), see public/index.php.
@@ -95,9 +99,8 @@ final class TaskaatTools
             'content' => ['type' => 'string'],
             'format' => ['type' => 'string', 'enum' => ['text', 'markdown', 'code', 'json']],
         ], ['task_id', 'content'], true],
-        'submit_task_review' => ['The review gate: a verdict per done-when rule (pass or fail, with a note on any fail). A blocker failure sends the task back.', [
+        'submit_task_review' => ['The review gate: a verdict per done-when rule (pass or fail, with a note on any fail). A blocker failure sends the task back. Recorded as an assistant\'s review.', [
             'task_id' => self::ID,
-            'validator' => ['type' => 'string', 'description' => 'self, human or ai-reviewer.'],
             'results' => ['type' => 'array', 'items' => ['type' => 'object']],
         ], ['task_id', 'results'], true],
         'create_kb_entry' => ['Record a decision in a Taskaat project, with the reasons, so later people and agents see why.', [
@@ -105,6 +108,13 @@ final class TaskaatTools
             'title' => ['type' => 'string'],
             'content' => ['type' => 'string'],
         ], ['project_id', 'title', 'content'], true],
+    ];
+
+    /** Arguments core sets, over whatever the call says: Taskaat tool => name => value. */
+    private const SET_BY_CORE = [
+        'get_task' => ['peek' => true],
+        'submit_task_review' => ['validator' => 'ai-reviewer'],
+        'create_kb_entry' => ['source' => 'agent'],
     ];
 
     public function __construct(private readonly TaskaatClient $client)
@@ -146,7 +156,7 @@ final class TaskaatTools
                 'requiredPermission' => $writes ? CorePermissions::TASKS_WRITE : CorePermissions::TASKS_READ,
                 'agentPolicy' => $writes ? ToolSurface::AGENT_PROPOSE : ToolSurface::AGENT_ALLOW,
                 'handler' => fn (array $arguments, McpToolContext $context): array|string => $this->forward($tool, $arguments, $context),
-            ], self::KEY);
+            ], self::KEY, true);
             if ($reason !== null) {
                 $refused[] = $reason;
             }
@@ -161,9 +171,7 @@ final class TaskaatTools
      */
     public function forward(string $tool, array $arguments, McpToolContext $context): array|string
     {
-        if ($tool === 'get_task') {
-            $arguments['peek'] = true;
-        }
+        $arguments = array_replace($arguments, self::SET_BY_CORE[$tool] ?? []);
 
         try {
             $result = $this->client->callTool($context->tenantId, $tool, $arguments);

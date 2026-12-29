@@ -359,7 +359,8 @@ final class PublicFormsApiHandler
                 'bot_check' => $this->bot !== null && $this->bot->isRequired() && $this->bot->isReady()
                     ? ['provider' => $this->bot->provider(), 'site_key' => $this->bot->siteKey()]
                     : null,
-            ]]);
+            // The form is everybody's; what a booking's link fills in is one customer's.
+            ]])->withHeaders(['Cache-Control' => $intake === null ? 'public, no-cache' : 'private, no-store']);
         } catch (\Throwable $e) {
             // The generic sentence, never the exception's. A public endpoint that
             // echoed a driver message would leak schema to the audience that

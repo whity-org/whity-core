@@ -123,6 +123,15 @@ function read<T>(result: Result, fallback: string): T {
   return (result.data as { data: T }).data;
 }
 
+/** A list, with the branches it covers for someone who works with some of them. */
+export type Covered<T> = T[] & { covers?: { id: number; name: string }[] };
+
+function readCovered<T>(result: Result, fallback: string): Covered<T> {
+  const rows = read<T[]>(result, fallback);
+  const covers = (result.data as { covers?: { id: number; name: string }[] }).covers;
+  return covers ? Object.assign(rows, { covers }) : rows;
+}
+
 function send<T>(result: Result, fallback: string): T {
   if (!result.response.ok) throw refused(result, fallback);
   return (result.data as { data: T }).data;
@@ -147,7 +156,7 @@ export const accountingApi = {
       offset?: number;
     } = {}
   ) =>
-    read<Invoice[]>(
+    readCovered<Invoice>(
       await api.GET('/api/v1/accounting/invoices', {
         params: {
           query: {
@@ -222,7 +231,7 @@ export const accountingApi = {
       limit?: number;
     } = {}
   ) =>
-    read<Payment[]>(
+    readCovered<Payment>(
       await api.GET('/api/v1/accounting/payments', {
         params: {
           query: {
@@ -276,7 +285,7 @@ export const accountingApi = {
 
   // ── Supplier bills and payments made (A3a) ──────────────────────────────
   bills: async (p: { status?: InvoiceFilter | null; kind?: 'purchase' | 'purchase_credit'; contactId?: number; q?: string; limit?: number } = {}) =>
-    read<Invoice[]>(
+    readCovered<Invoice>(
       await api.GET('/api/v1/accounting/bills', {
         params: {
           query: {
@@ -322,7 +331,7 @@ export const accountingApi = {
 
   // ── Expense claims and petty cash (A3b) ─────────────────────────────────
   expenseClaims: async (p: { all?: boolean; limit?: number } = {}) =>
-    read<Invoice[]>(
+    readCovered<Invoice>(
       await api.GET('/api/v1/accounting/expense-claims', { params: { query: { ...(p.all ? { all: 'true' } : {}), limit: p.limit ?? 100 } } }),
       'The expense claims could not be loaded'
     ),
@@ -427,7 +436,11 @@ export const accountingApi = {
 
   // ── Reports and closing (A5) ────────────────────────────────────────────
   overview: async () => read<Overview>(await api.GET('/api/v1/accounting/overview', {}), 'The overview could not be loaded'),
-  branches: async () => read<Branch[]>(await api.GET('/api/v1/accounting/branches', {}), 'The branches could not be loaded'),
+  /** The branches to report on; `limited` for someone who works with those and not the whole company. */
+  branches: async (): Promise<{ list: Branch[]; limited: boolean }> => {
+    const result = await api.GET('/api/v1/accounting/branches', {});
+    return { list: read<Branch[]>(result, 'The branches could not be loaded'), limited: result.data?.limited === true };
+  },
   profitAndLoss: async (p: { from: string; to: string; compare?: 'previous_period' | 'previous_year' | null; months?: boolean; ouId?: number | null }) =>
     read<ProfitAndLoss>(
       await api.GET('/api/v1/accounting/reports/profit-and-loss', {

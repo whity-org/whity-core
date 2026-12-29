@@ -63,7 +63,7 @@ final class KpiView
         }
         $permission = $row['data_permission'];
 
-        return is_string($permission) && $permission !== '' && $viewer->may($permission);
+        return is_string($permission) && $permission !== '' && $viewer->reads($permission, InventoryDb::int($row['ou_id'] ?? null));
     }
 
     /** @param array<string, mixed> $row */

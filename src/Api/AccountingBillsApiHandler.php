@@ -8,6 +8,10 @@ use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Payments;
 use Whity\Core\Accounting\Receivables;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchRefusedException;
+use Whity\Core\Branch\BranchScope;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
@@ -44,12 +48,13 @@ final class AccountingBillsApiHandler
         private readonly Payments $payments,
         private readonly Receivables $receivables,
         private readonly SettingsService $settings,
+        private readonly BranchAccess $branches,
     ) {
     }
 
     public function list(Request $request): Response
     {
-        return $this->run($request, 'bills', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'bills', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             $kind = $q['kind'] ?? null;
             if ($kind !== null && !in_array($kind, Invoices::PURCHASE_KINDS, true)) {
@@ -67,7 +72,7 @@ final class AccountingBillsApiHandler
             $limit = isset($q['limit']) && ctype_digit($q['limit']) ? (int) $q['limit'] : 50;
             $offset = isset($q['offset']) && ctype_digit($q['offset']) ? (int) $q['offset'] : 0;
 
-            return Response::json(['data' => $this->invoices->list($tenantId, $filter, $limit, $offset)]);
+            return Response::json($this->reads($tenantId, $actor)->stamp(['data' => $this->invoices->list($tenantId, $filter, $limit, $offset, $this->reads($tenantId, $actor))]));
         });
     }
 
@@ -78,27 +83,35 @@ final class AccountingBillsApiHandler
             $key = $body['idempotency_key'] ?? null;
             $result = $this->invoices->create($tenantId, $actor, ['kind' => 'purchase'] + $body, [
                 'external_ref' => is_string($key) && $key !== '' ? 'api:' . $key : null,
+                'branches' => $this->writes($tenantId, $actor),
             ]);
 
-            return Response::json(['data' => $result['invoice']], $result['repeated'] ? 200 : 201);
+            return $this->made($tenantId, $actor, $result);
         });
     }
 
     /** @param array<string, string> $params */
     public function show(Request $request, array $params): Response
     {
-        return $this->run($request, 'bill', fn (int $tenantId): Response => Response::json(['data' => $this->bill($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'bill', function (int $tenantId, ?int $actor) use ($params): Response {
+            $id = (int) $params['id'];
+            $bill = $this->bill($tenantId, $id, BranchScope::whole());
+
+            // Their own claim is theirs to see, whatever its branch.
+            return Response::json(['data' => $actor !== null && ($bill['claimant_profile_id'] ?? null) === $actor ? $bill : $this->bill($tenantId, $id, $this->reads($tenantId, $actor))]);
+        });
     }
 
     /** @param array<string, string> $params */
     public function update(Request $request, array $params): Response
     {
-        return $this->run($request, 'update bill', function (int $tenantId) use ($request, $params): Response {
-            $this->bill($tenantId, (int) $params['id']);
+        return $this->run($request, 'update bill', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $theirs = $this->writes($tenantId, $actor);
+            $this->bill($tenantId, (int) $params['id'], $theirs);
             $changes = JsonBody::parsed($request);
             unset($changes['kind']);
 
-            return Response::json(['data' => $this->invoices->update($tenantId, (int) $params['id'], $changes)]);
+            return Response::json(['data' => $this->invoices->update($tenantId, (int) $params['id'], $changes, $theirs)]);
         });
     }
 
@@ -106,7 +119,7 @@ final class AccountingBillsApiHandler
     public function post(Request $request, array $params): Response
     {
         return $this->run($request, 'post bill', function (int $tenantId, ?int $actor) use ($params): Response {
-            $this->bill($tenantId, (int) $params['id']);
+            $this->bill($tenantId, (int) $params['id'], $this->writes($tenantId, $actor));
 
             return Response::json(['data' => $this->invoices->issue($tenantId, (int) $params['id'], $actor)]);
         });
@@ -116,7 +129,7 @@ final class AccountingBillsApiHandler
     public function cancel(Request $request, array $params): Response
     {
         return $this->run($request, 'cancel bill', function (int $tenantId, ?int $actor) use ($params): Response {
-            $this->bill($tenantId, (int) $params['id']);
+            $this->bill($tenantId, (int) $params['id'], $this->writes($tenantId, $actor));
 
             return Response::json(['data' => $this->invoices->cancel($tenantId, (int) $params['id'], $actor)]);
         });
@@ -126,14 +139,14 @@ final class AccountingBillsApiHandler
     public function credit(Request $request, array $params): Response
     {
         return $this->run($request, 'supplier credit', function (int $tenantId, ?int $actor) use ($request, $params): Response {
-            $this->bill($tenantId, (int) $params['id']);
+            $this->bill($tenantId, (int) $params['id'], $this->writes($tenantId, $actor));
             $body = JsonBody::parsed($request);
             $key = $body['idempotency_key'] ?? null;
             $result = $this->invoices->credit($tenantId, (int) $params['id'], $actor, $body, [
                 'external_ref' => is_string($key) && $key !== '' ? 'api:' . $key : null,
             ]);
 
-            return Response::json(['data' => $result['invoice']], $result['repeated'] ? 200 : 201);
+            return $this->made($tenantId, $actor, $result);
         });
     }
 
@@ -142,22 +155,25 @@ final class AccountingBillsApiHandler
         return $this->run($request, 'pay supplier', function (int $tenantId, ?int $actor) use ($request): Response {
             $body = JsonBody::parsed($request);
             $key = $body['idempotency_key'] ?? null;
+            $theirs = $this->branches->scope($tenantId, $actor, CorePermissions::PAYMENTS_WRITE);
             $result = $this->payments->pay($tenantId, $actor, $body, [
                 'external_ref' => is_string($key) && $key !== '' ? 'api:' . $key : null,
+                'branches' => $theirs,
             ]);
 
-            return Response::json(['data' => $result['payment']], $result['repeated'] ? 200 : 201);
+            return Response::json(['data' => $this->payments->get($tenantId, (int) $result['payment']['id'], $theirs)], $result['repeated'] ? 200 : 201);
         });
     }
 
     public function aged(Request $request): Response
     {
-        return $this->run($request, 'aged payables', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'aged payables', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
 
             return Response::json(['data' => $this->receivables->aged(
                 $tenantId,
                 $q['as_of'] ?? gmdate('Y-m-d'),
+                $this->branches->scope($tenantId, $actor, CorePermissions::BILLS_READ),
                 isset($q['contact_id']) && ctype_digit($q['contact_id']) ? (int) $q['contact_id'] : null,
                 'purchase',
                 $q['basis'] ?? \Whity\Core\Accounting\Receivables::BASIS_DUE_DATE,
@@ -168,7 +184,8 @@ final class AccountingBillsApiHandler
     /** @param array<string, string> $params */
     public function statement(Request $request, array $params): Response
     {
-        return $this->run($request, 'supplier statement', function (int $tenantId) use ($request, $params): Response {
+        return $this->run($request, 'supplier statement', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $this->branches->requireAll($tenantId, $actor, CorePermissions::BILLS_READ);
             $q = self::query($request);
 
             return Response::json(['data' => $this->receivables->statement(
@@ -183,7 +200,7 @@ final class AccountingBillsApiHandler
 
     public function showSettings(Request $request): Response
     {
-        return $this->run($request, 'bill settings', fn (int $tenantId): Response => Response::json(['data' => $this->settingsFor($tenantId)]));
+        return $this->run($request, 'bill settings', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->settingsFor($tenantId) + $this->writes($tenantId, $actor)->choices()]));
     }
 
     public function updateSettings(Request $request): Response
@@ -218,10 +235,32 @@ final class AccountingBillsApiHandler
         return ['bill_route_template_id' => $route === 0 ? null : $route];
     }
 
-    /** @return array<string, mixed> a bill or supplier credit; anything else is not found */
-    private function bill(int $tenantId, int $id): array
+    private function reads(int $tenantId, ?int $actor): BranchScope
     {
-        $doc = $this->invoices->get($tenantId, $id);
+        return $this->branches->scope($tenantId, $actor, CorePermissions::BILLS_READ);
+    }
+
+    private function writes(int $tenantId, ?int $actor): BranchScope
+    {
+        return $this->branches->scope($tenantId, $actor, CorePermissions::BILLS_WRITE);
+    }
+
+    /**
+     * What was made; asked for a second time, it is read again as this person.
+     *
+     * @param array{invoice: array<string, mixed>, repeated: bool} $result
+     */
+    private function made(int $tenantId, ?int $actor, array $result): Response
+    {
+        return $result['repeated']
+            ? Response::json(['data' => $this->bill($tenantId, (int) $result['invoice']['id'], $this->writes($tenantId, $actor))])
+            : Response::json(['data' => $result['invoice']], 201);
+    }
+
+    /** @return array<string, mixed> a bill or supplier credit; anything else, or another branch's, is not found */
+    private function bill(int $tenantId, int $id, BranchScope $branches): array
+    {
+        $doc = $this->invoices->get($tenantId, $id, $branches);
         if (!in_array($doc['kind'], Invoices::PURCHASE_KINDS, true)) {
             throw AccountingRejectedException::notFound('Bill');
         }
@@ -241,7 +280,7 @@ final class AccountingBillsApiHandler
             $actor = is_object($user) && isset($user->profile_id) && is_int($user->profile_id) ? $user->profile_id : null;
 
             return $work($tenantId, $actor);
-        } catch (AccountingRejectedException $e) {
+        } catch (AccountingRejectedException | BranchRefusedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {
             error_log('[AccountingBillsApiHandler] ' . $area . ' failed: ' . $e->getMessage());

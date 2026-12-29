@@ -429,13 +429,13 @@ final class SalesApiSchemas
             ], ['id', 'order_id', 'number', 'delivered_on', 'lines']),
             'SalesOrder' => self::object($orderView + [
                 'contact_email' => self::str(), 'location_name' => self::str(true), 'quote_number' => self::str(true), 'deal_title' => self::str(true),
-                'delivered_percent' => self::int(true), 'invoiced_minor' => self::int(),
+                'delivered_percent' => self::int(true), 'invoiced_minor' => self::int(true),
                 'can_change' => self::bool() + ['description' => 'Whether it can still be changed or cancelled.'],
                 'lines' => ['type' => 'array', 'items' => SchemaBuilder::ref('SalesOrderLine')],
                 'deliveries' => ['type' => 'array', 'items' => SchemaBuilder::ref('SalesDelivery')],
                 'invoices' => ['type' => 'array', 'items' => self::object([
                     'id' => self::int(), 'number' => self::str(true), 'status' => self::str(), 'issue_date' => self::str(true), 'currency' => self::str(), 'total_minor' => self::int(),
-                ], ['id', 'status', 'currency', 'total_minor'])],
+                ], ['id', 'status', 'currency', 'total_minor']), 'nullable' => true, 'description' => 'Null, like `invoiced_minor`, for somebody without `invoices:read`.'],
             ], ['id', 'number', 'status', 'contact_id', 'contact_name', 'order_date', 'currency', 'subtotal_minor', 'tax_minor', 'total_minor', 'lines', 'deliveries', 'invoices']),
             'PublicSalesQuoteAnswer' => self::object([
                 'name' => self::str() + ['description' => 'Your name. Required to accept.'],

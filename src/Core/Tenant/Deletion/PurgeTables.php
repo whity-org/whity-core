@@ -67,6 +67,31 @@ final class PurgeTables
     }
 
     /**
+     * The columns of tables with a `tenant_id` that hold the id of a row of
+     * another table: by a foreign key, or by the name (`contact_id`) it has
+     * where the number is kept without one.
+     *
+     * @return list<array{0: string, 1: string}> table and column
+     */
+    public function pointingTo(string $parent, ?string $named = null): array
+    {
+        $out = [];
+        foreach ($this->foreignKeys() as [$child, $of, , , $pairs]) {
+            $column = $of === $parent ? array_search('id', $pairs, true) : false;
+            if (is_string($column)) {
+                $out[$child . '.' . $column] = [$child, $column];
+            }
+        }
+        foreach ($named === null ? [] : $this->columnsLike('%' . str_replace('_', '\\_', $named), true, true) as $pair) {
+            [$table, $column] = explode('.', $pair, 2);
+            $out[$pair] = [$table, $column];
+        }
+        ksort($out);
+
+        return array_values(array_filter($out, fn (array $c): bool => in_array($c[0], $this->withTenantId(), true)));
+    }
+
+    /**
      * Every table the plugins have described, in lower case.
      *
      * @param iterable<PluginInterface> $plugins
@@ -340,18 +365,18 @@ final class PurgeTables
         return array_values(array_map('strval', $stmt === false ? [] : $stmt->fetchAll(PDO::FETCH_COLUMN)));
     }
 
-    /** @return list<string> table names, or `table.column` */
-    private function columnsLike(string $pattern, bool $withColumn): array
+    /** @return list<string> table names, or `table.column`; `$numbers`: only columns that hold a whole number */
+    private function columnsLike(string $pattern, bool $withColumn, bool $numbers = false): array
     {
         $what = static fn (string $table, string $column): string => $withColumn ? "{$table} || '.' || {$column}" : $table;
         $stmt = $this->db->prepare($this->isPostgres()
             ? 'SELECT ' . $what('c.table_name::text', 'c.column_name::text') . "
                  FROM information_schema.columns c
                  JOIN information_schema.tables t ON t.table_schema = c.table_schema AND t.table_name = c.table_name AND t.table_type = 'BASE TABLE'
-                WHERE c.table_schema = current_schema() AND c.column_name LIKE :pattern ESCAPE '\\' ORDER BY 1"
+                WHERE c.table_schema = current_schema() AND c.column_name LIKE :pattern ESCAPE '\\'" . ($numbers ? " AND c.data_type IN ('integer', 'bigint')" : '') . ' ORDER BY 1'
             : 'SELECT ' . $what('m.name', 'c.name') . "
                  FROM sqlite_master m JOIN pragma_table_info(m.name) c
-                WHERE m.type = 'table' AND c.name LIKE :pattern ESCAPE '\\' ORDER BY 1");
+                WHERE m.type = 'table' AND c.name LIKE :pattern ESCAPE '\\'" . ($numbers ? " AND UPPER(c.type) LIKE '%INT%'" : '') . ' ORDER BY 1');
         $stmt->execute([':pattern' => $withColumn ? $pattern : str_replace('_', '\\_', $pattern)]);
 
         return array_values(array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN)));

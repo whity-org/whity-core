@@ -37,6 +37,8 @@ final class RouteStepOpinionsTest extends TestCase
             'no days' => [['opinion_days' => 0], false, 'act', null],
             'too many days' => [['opinion_days' => 91], false, 'act', null],
             'days in words' => [['opinion_days' => '7'], false, 'act', null],
+            'no days to answer' => [['answer_days' => 0], false, 'act', null],
+            'days to answer where people only read' => [['answer_days' => 3], false, 'delivery', null],
             'first act not yes or no' => [['first_act_closes' => 'yes'], false, 'act', null],
             'opinions where people decide' => [['opinion_role_id' => 5], true, 'act', null],
             'opinions where people only read' => [['opinion_role_id' => 5], false, 'delivery', null],
@@ -48,9 +50,9 @@ final class RouteStepOpinionsTest extends TestCase
     public function testTheOptionsTravelFromTheTemplateToTheRoute(): void
     {
         $flow = new Flow();
-        $stages = $flow->templates->stepsFor($flow->template(['opinion_days' => 12], 'Twelve days'), Flow::TENANT);
+        $stages = $flow->templates->stepsFor($flow->template(['opinion_days' => 12, 'answer_days' => 5], 'Twelve days'), Flow::TENANT);
         self::assertSame(
-            ['opinion_role_id' => Flow::ROLE_REVIEWER, 'opinion_days' => 12, 'first_act_closes' => true],
+            ['opinion_role_id' => Flow::ROLE_REVIEWER, 'opinion_days' => 12, 'first_act_closes' => true, 'answer_days' => 5],
             RouteStepOpinions::of($stages[0])
         );
         self::assertSame(RouteStepOpinions::NONE, RouteStepOpinions::of($stages[1]));

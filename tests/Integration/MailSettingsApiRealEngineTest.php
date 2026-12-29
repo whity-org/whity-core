@@ -98,6 +98,54 @@ final class MailSettingsApiRealEngineTest extends TestCase
         self::assertFalse($data['has_smtp_password']);
     }
 
+    /**
+     * @phpstan-impure it is asked again after each email
+     * @return array<string, mixed>|null
+     */
+    private function failures(): ?array
+    {
+        return $this->decode($this->handler->status(
+            $this->req('GET', '/api/settings/mail/status', null, self::USER_FULL, self::SYSTEM_TENANT)
+        ))['data']['failures'];
+    }
+
+    /** WHIT-2074: a count and a time, for a day; never who it was for. */
+    public function testStatusSaysHowManyEmailsCouldNotBeSent(): void
+    {
+        TenantContext::setTenantId(self::SYSTEM_TENANT);
+        $works = new \ArrayObject();
+        $transport = $this->createStub(\Whity\Core\Mail\Mailer::class);
+        $transport->method('send')->willReturnCallback(static function () use ($works): void {
+            if (count($works) === 0) {
+                throw new \Whity\Core\Mail\MailException('refused someone@example.com');
+            }
+        });
+        $now = time() - 3600;
+        $mailer = new \Whity\Core\Mail\LazyMailer(
+            static fn (): \Whity\Core\Mail\Mailer => $transport,
+            new \Whity\Core\Mail\MailFailures($this->globals, static function () use (&$now): int {
+                return $now;
+            })
+        );
+        self::assertNull($this->failures());
+
+        foreach ([1, 2] as $count) {
+            $now += 60;
+            try {
+                $mailer->send('someone@example.com', 'Your code', 'text');
+                self::fail('the caller still hears of it');
+            } catch (\Whity\Core\Mail\MailException) {
+            }
+            self::assertSame(['count' => $count, 'last_at' => gmdate('Y-m-d\TH:i:s\Z', $now)], $this->failures());
+        }
+        self::assertStringNotContainsString('@', (string) $this->globals->get(\Whity\Core\Mail\MailFailures::KEY));
+
+        $works->append(true);
+        $mailer->send('someone@example.com', 'Your code', 'text');
+        self::assertSame(2, $this->failures()['count'] ?? null, 'one that goes out hides none');
+        self::assertNull((new \Whity\Core\Mail\MailFailures($this->globals, static fn (): int => $now + 86400))->recent(), 'a day later it is gone');
+    }
+
     // ==================== oauth-credentials (WHIT-901) ====================
 
     public function testOAuthCredentialsRejectACallerWithoutManage(): void

@@ -8,8 +8,14 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Auth\AuthHandler;
+use Whity\Auth\JwtParser;
+use Whity\Auth\SessionService;
+use Whity\Auth\TokenValidator;
+use Whity\Core\Identity\ProfileProvisioner;
 use Whity\Api\EmailVerificationHandler;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Http\AfterResponse;
 use Whity\Core\Identity\AssignableRole;
 use Whity\Core\Identity\EmailVerificationService;
 use Whity\Core\Identity\MembershipRepository;
@@ -41,6 +47,7 @@ final class EmailVerificationHandlerRealEngineTest extends TestCase
 
     protected function setUp(): void
     {
+        AfterResponse::reset();
         $this->pdo = SchemaFromMigrations::make(true);
         $this->service = new EmailVerificationService($this->pdo);
         $this->emails = new ProfileEmailRepository($this->pdo);
@@ -98,6 +105,75 @@ final class EmailVerificationHandlerRealEngineTest extends TestCase
     }
 
     /**
+     * The first proven address on an account whose own was typed ends every session;
+     * whoever confirms it in the browser they are signed in with goes on there.
+     */
+    public function testTheBrowserTheLinkIsOpenedInStaysSignedIn(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (7, 'Northwind', 'northwind')");
+        $jwt = new JwtParser('test-secret-key-for-a-kept-session-padded-to-32-bytes');
+        foreach (['here' => 1, 'another browser' => 0] as $where => $left) {
+            $person = (new ProfileProvisioner($this->pdo))->findOrCreate("typed{$left}@example.test", 'typed-hash', 'Emad Nasser', 7);
+            (new MembershipRepository($this->pdo))->insert($person, 7, 2);
+            $claims = ['profile_id' => $person, 'active_tenant_id' => 7, 'email' => "typed{$left}@example.test", 'role' => 'user', 'token_epoch' => 0];
+            $access = $jwt->create($claims, 900, 'access');
+            $jti = (string) ($jwt->parse($access)['jti'] ?? '');
+            (new SessionService($this->pdo))->start($person, 7, $jti, 'refresh-' . $left, '2099-01-01 00:00:00', 'Test browser', '127.0.0.1');
+            (new SessionService($this->pdo))->start($person, 7, 'elsewhere-' . $left, 'elsewhere-refresh-' . $left, '2099-01-01 00:00:00', 'Test browser', '127.0.0.1');
+            $handler = new EmailVerificationHandler(
+                $this->service,
+                $this->emails,
+                $this->createStub(\Whity\Core\Identity\EmailVerificationProvider::class),
+                new DatabaseSharedStore($this->pdo),
+                new AuditLogger($this->pdo, new NullLogger()),
+                new TenantEmailDomainPolicyService(new TenantEmailDomainsRepository($this->pdo), new MembershipRepository($this->pdo), new AssignableRole($this->pdo)),
+                new AuthHandler($this->pdo, $jwt, new TokenValidator($jwt, $this->pdo)),
+            );
+            $token = $this->service->issue($this->emails->insert($person, "added{$left}@example.test"));
+
+            if ($where === 'here') {
+                $_COOKIE['access_token'] = $access;
+            }
+            try {
+                $answer = $handler->confirm(new Request('POST', '/api/email/verify', [], (string) json_encode(['token' => $token])));
+                self::assertSame(200, $answer->getStatusCode());
+                self::assertSame($where !== 'here', json_decode($answer->getBody(), true)['data']['sign_in_again'], $where);
+            } finally {
+                unset($_COOKIE['access_token'], $_COOKIE['refresh_token']);
+            }
+
+            $live = $this->pdo->query("SELECT access_jti FROM sessions WHERE revoked_at IS NULL AND profile_id = {$person}");
+            self::assertNotFalse($live);
+            $live = $live->fetchAll(PDO::FETCH_COLUMN);
+            self::assertCount($left, $live, $where);
+            self::assertNotContains($jti, $live, 'the old session itself ended');
+        }
+    }
+
+    /** A sign-out everywhere made while the link is being confirmed ends the kept session too. */
+    public function testASignOutInTheSameMomentStillCounts(): void
+    {
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (7, 'Northwind', 'northwind')");
+        $person = (new ProfileProvisioner($this->pdo))->findOrCreate('typed@example.test', 'typed-hash', 'Emad Nasser', 7);
+        (new MembershipRepository($this->pdo))->insert($person, 7, 2);
+        $jwt = new JwtParser('test-secret-key-for-a-kept-session-padded-to-32-bytes');
+        $auth = new AuthHandler($this->pdo, $jwt, new TokenValidator($jwt, $this->pdo));
+        // The fresh start added one, the sign-out another.
+        $this->pdo->exec("UPDATE profiles SET token_epoch = 2 WHERE id = {$person}");
+        try {
+            $auth->keepBrowserSession(
+                new Request('POST', '/api/email/verify', [], ''),
+                ['profile_id' => $person, 'active_tenant_id' => 7, 'email' => 'typed@example.test', 'token_epoch' => 0]
+            );
+        } finally {
+            unset($_COOKIE['access_token'], $_COOKIE['refresh_token']);
+        }
+        $kept = $this->pdo->query("SELECT token_epoch FROM sessions WHERE profile_id = {$person}");
+        self::assertNotFalse($kept);
+        self::assertSame([1], array_map('intval', $kept->fetchAll(PDO::FETCH_COLUMN)), 'an epoch that has ended');
+    }
+
+    /**
      * #2174 part 2: a token that is not a string is missing (it was read as
      * "Array" or its digits before); the sentences and statuses are unchanged.
      */
@@ -120,9 +196,12 @@ final class EmailVerificationHandlerRealEngineTest extends TestCase
 
     private function request(string $email): \Whity\Sdk\Http\Response
     {
-        return $this->handler->request(
+        $answer = $this->handler->request(
             new Request('POST', '/api/email/request-verification', [], (string) json_encode(['email' => $email]))
         );
+        AfterResponse::run(false);
+
+        return $answer;
     }
 
     private function confirm(string $token): \Whity\Sdk\Http\Response
@@ -172,6 +251,21 @@ final class EmailVerificationHandlerRealEngineTest extends TestCase
         ));
 
         self::assertSame(1, $this->auditCount('email.verification.requested'));
+    }
+
+    /** The email leaves after the answer, so the time an answer takes is the same for every address. */
+    public function testTheEmailIsSentOnlyOnceTheAnswerHasGoneOut(): void
+    {
+        $this->seedEmail('later@acme.test', false);
+
+        $answer = $this->handler->request(
+            new Request('POST', '/api/email/request-verification', [], (string) json_encode(['email' => 'later@acme.test']))
+        );
+        self::assertSame(202, $answer->getStatusCode());
+        self::assertSame([], $this->mailer->sent, 'nothing is sent while the person waits');
+
+        AfterResponse::run(false);
+        self::assertSame(['later@acme.test'], array_column($this->mailer->sent, 'to'));
     }
 
     public function testRequestForUnknownEmailIsGeneric202AndSendsNothing(): void

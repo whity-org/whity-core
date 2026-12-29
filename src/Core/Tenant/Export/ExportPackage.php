@@ -13,6 +13,9 @@ use ZipArchive;
  */
 final class ExportPackage
 {
+    /** No copy is still being made after this long: its owner was told it failed within hours. */
+    private const LEFT_BEHIND_AFTER = 86400;
+
     private readonly string $directory;
 
     private int $next = 0;
@@ -33,6 +36,19 @@ final class ExportPackage
             throw new \RuntimeException('No temporary directory for the export');
         }
         $this->directory = $directory;
+    }
+
+    /**
+     * What earlier copies left here when their worker was stopped in the middle,
+     * for its memory or by a restart: {@see self::discard()} never ran (WHIT-2076).
+     */
+    public static function clearLeftBehind(?string $parent = null): void
+    {
+        foreach (glob(($parent ?? sys_get_temp_dir()) . '/whity-export-*', GLOB_ONLYDIR) ?: [] as $directory) {
+            if (!is_link($directory) && time() - (int) @filemtime($directory) > self::LEFT_BEHIND_AFTER) {
+                self::empty($directory);
+            }
+        }
     }
 
     /** Free bytes where the export is being made. */
@@ -127,10 +143,15 @@ final class ExportPackage
 
     public function discard(): void
     {
-        foreach (glob($this->directory . '/*') ?: [] as $file) {
-            @unlink($file);
+        self::empty($this->directory);
+    }
+
+    private static function empty(string $directory): void
+    {
+        foreach (array_diff(@scandir($directory) ?: [], ['.', '..']) as $file) {
+            @unlink($directory . '/' . $file);
         }
-        @rmdir($this->directory);
+        @rmdir($directory);
     }
 
     /** @param resource $stream */

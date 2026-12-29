@@ -16,11 +16,14 @@ use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\MoneyReports;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Receivables;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\i18n\LanguageRegistry;
 use Whity\Core\i18n\LanguageRepository;
 use Whity\Core\i18n\TranslationRepository;
 use Whity\Core\i18n\ServerLabels;
+use Whity\Core\Report\BranchedReports;
 use Whity\Core\Report\InvalidReportQueryException;
 use Whity\Core\Report\ReportSourceRegistry;
 use Whity\Core\Report\SpreadsheetWriter;
@@ -86,21 +89,21 @@ final class MoneyReportsExportRealEngineTest extends TestCase
         self::assertSame([
             ['id' => self::AMMAN, 'name' => 'Amman', 'in_books' => true],
             ['id' => self::IRBID, 'name' => 'Irbid', 'in_books' => true],
-        ], $this->financial->branches(1));
+        ], $this->financial->branches(1, BranchScope::whole()));
         self::assertTrue($this->financial->isBranch(1, self::AMMAN));
         self::assertFalse($this->financial->isBranch(1, self::OTHER_WORKSPACES_BRANCH));
     }
 
     public function testABranchNarrowsProfitAndLossAndCashFlow(): void
     {
-        self::assertSame(700000, $this->financial->profitAndLoss(1, '2025-01-01', '2025-12-31')['totals']['net_profit_minor']);
-        self::assertSame(1000000, $this->financial->profitAndLoss(1, '2025-01-01', '2025-12-31', self::AMMAN)['totals']['net_profit_minor']);
-        self::assertSame(-300000, $this->financial->profitAndLoss(1, '2025-01-01', '2025-12-31', self::IRBID)['totals']['net_profit_minor']);
+        self::assertSame(700000, $this->financial->profitAndLoss(1, '2025-01-01', '2025-12-31', BranchScope::whole())['totals']['net_profit_minor']);
+        self::assertSame(1000000, $this->financial->profitAndLoss(1, '2025-01-01', '2025-12-31', BranchScope::branch(self::AMMAN))['totals']['net_profit_minor']);
+        self::assertSame(-300000, $this->financial->profitAndLoss(1, '2025-01-01', '2025-12-31', BranchScope::branch(self::IRBID))['totals']['net_profit_minor']);
 
-        $amman = $this->financial->cashFlow(1, '2025-01-01', '2025-12-31', self::AMMAN);
+        $amman = $this->financial->cashFlow(1, '2025-01-01', '2025-12-31', BranchScope::branch(self::AMMAN));
         self::assertSame([1000000, 0], [$amman['in_minor'], $amman['out_minor']]);
         self::assertSame(self::AMMAN, $amman['ou_id']);
-        $irbid = $this->financial->cashFlow(1, '2025-01-01', '2025-12-31', self::IRBID);
+        $irbid = $this->financial->cashFlow(1, '2025-01-01', '2025-12-31', BranchScope::branch(self::IRBID));
         self::assertSame([0, 300000], [$irbid['in_minor'], $irbid['out_minor']]);
     }
 
@@ -187,7 +190,7 @@ final class MoneyReportsExportRealEngineTest extends TestCase
     {
         $registry = new ReportSourceRegistry();
         foreach ($this->money->keys() as $key) {
-            $registry->registerCoreSource('money_' . $key, new WorkspaceReportSource($this->money, $key, 'money_' . $key));
+            $registry->registerCoreSource('money_' . $key, new WorkspaceReportSource($this->money, $key, 'money_' . $key, $this->branched()));
         }
         $catalogue = array_column($registry->catalogue('en'), null, 'key');
         self::assertSame(['from', 'to', 'ou_id'], $catalogue['money_profit_and_loss']['query']);
@@ -217,11 +220,18 @@ final class MoneyReportsExportRealEngineTest extends TestCase
             $this->money,
             $key,
             'money_' . $key,
+            $this->branched(),
             fn (int $tenantId, int $ouId): bool => $this->financial->isBranch($tenantId, $ouId),
         ))->withQuery($query, 'en');
         self::assertInstanceOf(WorkspaceReportSource::class, $source);
 
         return $source;
+    }
+
+    /** Amro reads the whole company. */
+    private function branched(): BranchedReports
+    {
+        return new BranchedReports(new BranchAccess($this->pdo, static fn (): array => [null]));
     }
 
     private function post(string $date, string $debit, string $credit, int $minor, int $ouId): void

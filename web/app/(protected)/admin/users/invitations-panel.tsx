@@ -33,13 +33,15 @@ import {
   CorrectAddressDialog,
   InviteLinkDialog,
   InviteModal,
-  InviteRefused,
-  useInviteRefusal,
   useReportDelivery,
   type InvitationDelivery,
+} from "@/components/invitations/invite-dialogs";
+import {
+  InviteRefused,
+  useInviteRefusal,
   type InvitePlaces,
   type InviteRefusal,
-} from "@/components/invitations/invite-dialogs";
+} from "@/components/invitations/invite-refusals";
 
 /**
  * Pending invitations, on the Users screen rather than a page of its own
@@ -102,11 +104,14 @@ export function InvitationsPanel({
   inviteOpen,
   onInviteOpenChange,
   inviteEmail,
+  leftOut,
 }: {
   inviteOpen?: boolean;
   onInviteOpenChange?: (open: boolean) => void;
   /** Filled into the invite form when it opens (⌘K `/invite`, WHIT-1069). */
   inviteEmail?: string;
+  /** What the quick command held besides addresses. */
+  leftOut?: string[];
 } = {}) {
   const { addToast } = useToast();
   const { hasPermission } = useCapabilities();
@@ -174,6 +179,8 @@ export function InvitationsPanel({
       });
       if (error !== undefined || body === undefined || !response.ok) {
         setRefusal(refusalOf(error, response));
+        // Somebody else was quicker: the list shows what became of it.
+        if (response.status === 404) refetch();
         return;
       }
       reportDelivery(
@@ -196,10 +203,16 @@ export function InvitationsPanel({
 
   const handleRevoke = async (invitation: Invitation) => {
     setBusyId(invitation.id);
+    setRefusal(null);
     try {
       const { error, response } = await api.DELETE("/api/v1/invitations/{id}", {
         params: { path: { id: invitation.id } },
       });
+      if (response.status === 404) {
+        setRefusal(refusalOf(error, response));
+        refetch();
+        return;
+      }
       if (error !== undefined || !response.ok) {
         throw new Error();
       }
@@ -224,12 +237,42 @@ export function InvitationsPanel({
   const statusLabel = (status: Invitation["status"]): string =>
     t(STATUS_LABELS[status].key, STATUS_LABELS[status].english);
 
+  // Only what the server knows (WHIT-2025): the mail service took the email, and
+  // the link was opened. Not that it arrived, nor who opened it, and never that
+  // it was not opened: an opening can be missed.
+  const emailLine = (invitation: Invitation): string | null => {
+    if (invitation.status !== "pending") return null;
+    if (invitation.email_result === "failed") {
+      return t("invitations.email.failed", "The mail service refused the email. Choose Resend, or tell them another way.");
+    }
+    if (invitation.email_result !== "sent") return null;
+    if (invitation.opened_at) {
+      const date = dates.dateTime(invitation.opened_at);
+      return date === null
+        ? t("invitations.email.opened", "The link was opened.")
+        : t("invitations.email.openedOn", "The link was opened on {date}.", { date });
+    }
+    const date = dates.date(invitation.emailed_at);
+    return date === null
+      ? t("invitations.email.sent", "Email sent.")
+      : t("invitations.email.sentOn", "Email sent on {date}.", { date });
+  };
+
   const columns: DataTableColumn<Invitation>[] = [
     {
       accessorKey: "email",
       header: t("invitations.table.email", "Email"),
       enableSorting: true,
       enableColumnFilter: true,
+      cell: (invitation) => {
+        const line = emailLine(invitation);
+        return (
+          <>
+            <bdi dir="ltr">{invitation.email}</bdi>
+            {line !== null && <span className="block whitespace-normal text-sm font-normal text-muted-foreground">{line}</span>}
+          </>
+        );
+      },
     },
     {
       accessorKey: "role_name", phone: "second",
@@ -263,7 +306,7 @@ export function InvitationsPanel({
       },
       {
         id: "created_at",
-        header: t("invitations.table.createdAt", "Sent"),
+        header: t("invitations.table.createdAt", "Invited"),
         value: (invitation) => invitation.created_at,
         enableSorting: true,
       },
@@ -394,6 +437,9 @@ export function InvitationsPanel({
         roleOptions={roleOptions}
         isLoadingRoles={isLoadingRoles}
         send={(body) => api.POST("/api/v1/invitations", { body })}
+        check={(emails) => api.POST("/api/v1/invitations/check", { body: { emails } })}
+        onListSent={refetch}
+        leftOut={leftOut}
         onSuccess={(sent) => {
           setIsInviteOpen(false);
           reportDelivery(

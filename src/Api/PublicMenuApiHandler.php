@@ -58,7 +58,7 @@ final class PublicMenuApiHandler
             return Response::json(['data' => [
                 'workspace' => ['name' => $workspace['name'], 'slug' => $workspace['slug']],
                 'brand' => $this->branding->forPublicPage($workspace['id'], $workspace['name']),
-            ] + $this->menu->read($workspace['id'], new \DateTimeImmutable())]);
+            ] + $this->menu->read($workspace['id'], new \DateTimeImmutable())])->withHeaders(['Cache-Control' => 'public, no-cache']);
         });
     }
 

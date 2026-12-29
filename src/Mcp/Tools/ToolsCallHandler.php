@@ -32,6 +32,8 @@ use Whity\Mcp\Tools\Undo\UndoSpec;
 use Whity\Mcp\Tools\Undo\UndoConflictException;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Mcp\Auth\AgentScopeGrant;
+use Whity\Mcp\Auth\AskFirst;
+use Whity\Mcp\Auth\ConnectedApps;
 use Whity\Mcp\Auth\McpCallerScope;
 use Whity\Mcp\Auth\McpScope;
 use Whity\Http\Middleware\PaymentWall;
@@ -93,12 +95,15 @@ final class ToolsCallHandler implements MethodHandler
         private readonly ?\Whity\Core\Usage\McpUsage $usage = null,
         // WHIT-1729: which connected app is calling, for a plugin's handler.
         // Null: handlers are told no app.
-        private readonly ?\Whity\Mcp\Auth\ConnectedApps $connectedApps = null,
+        private readonly ?ConnectedApps $connectedApps = null,
         // WHIT-1670: holds an authored tool on a guided toolset to its
         // read-only label. Null: labels are trusted, as before.
         private readonly ?ReadLabelGuard $readLabels = null,
         // WHIT-1766: where a person opens Approvals, told to an app that asked for a list.
         private readonly string $approvalsUrl = '/admin/approvals',
+        // WHIT-1892: whether a person's own app asks before it changes anything.
+        // Null: it doesn't, as before.
+        private readonly ?AskFirst $askFirst = null,
     ) {}
 
     /**
@@ -129,6 +134,42 @@ final class ToolsCallHandler implements MethodHandler
         }
     }
 
+    /**
+     * The same wall before a change is asked for (WHIT-1892): nobody is asked to
+     * approve what could not run. It is asked again when the approved call runs.
+     *
+     * @param array<string, mixed> $arguments
+     * @throws McpException
+     */
+    private function assertPaidToAsk(int $tenantId, string $toolName, array $arguments): void
+    {
+        $path = $this->toolDeriver->findDeclarationByName($toolName)['path'] ?? null;
+        $this->assertPaid($tenantId, true, is_string($path) ? $this->router->versionedPath($this->substitutePath($path, $arguments)[0]) : null);
+    }
+
+    /**
+     * The same for the plugin whose route the tool runs (WHIT-2162): unknown
+     * where the plugin is off, as its own tools are, and what the route itself
+     * would answer once its paid access ended. Null when it may be asked for.
+     *
+     * @return array{content: list<array<string, mixed>>, isError: true}|null
+     * @throws McpException
+     */
+    private function pluginRefusal(int $tenantId, string $toolName): ?array
+    {
+        $declaration = $this->toolDeriver->findDeclarationByName($toolName);
+        $prefix      = $declaration['namespacePrefix'] ?? null;
+        $refusal     = is_string($prefix) ? $this->workspaceGate?->routeRefusal($prefix, (string) ($declaration['method'] ?? 'GET'), $tenantId) : null;
+        if ($refusal === null) {
+            return null;
+        }
+        if ($refusal->getStatusCode() === 404) {
+            throw new McpException(ErrorCode::METHOD_NOT_FOUND, "Unknown tool: {$toolName}");
+        }
+
+        return ['content' => self::contentOf($refusal, ''), 'isError' => true];
+    }
+
     /** @var (\Closure(string, string, array<string, mixed>): ?string)|null */
     private ?\Closure $argumentPermission = null;
 
@@ -145,6 +186,9 @@ final class ToolsCallHandler implements MethodHandler
         $this->argumentPermission = $permission;
     }
 
+    /** Why a call with a private answer is not asked for, and not run after an approval. */
+    private const PRIVATE_ANSWER = 'Its answer is private, and there is no way to hand it over once a person has approved the call. The person can do it themselves in the workspace.';
+
     /** @var (\Closure(string, array<string, mixed>): ?string)|null */
     private ?\Closure $recordPlugin = null;
 
@@ -158,6 +202,106 @@ final class ToolsCallHandler implements MethodHandler
     public function setRecordPlugin(\Closure $plugin): void
     {
         $this->recordPlugin = $plugin;
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private function recordPluginOf(?string $path, array $arguments): ?string
+    {
+        return $this->recordPlugin === null || $path === null ? null : ($this->recordPlugin)($path, $arguments);
+    }
+
+    /** @var (\Closure(string, array<string, mixed>, int): ?string)|null */
+    private ?\Closure $recordVersion = null;
+
+    /**
+     * Gives the version of the record a call to a core route hands over or
+     * changes, from the route's path, the call's arguments and the workspace,
+     * so an approved call is refused when somebody changed it meanwhile
+     * (WHIT-2055, WHIT-1986).
+     *
+     * @param \Closure(string, array<string, mixed>, int): ?string $version
+     */
+    public function setRecordVersion(\Closure $version): void
+    {
+        $this->recordVersion = $version;
+    }
+
+    /**
+     * The version of what a call acts on: the one its plugin names, else that
+     * of the record a core route changes, else the one a plugin's own address
+     * answers with. Null when there is none to compare.
+     *
+     * @param array<string, mixed> $arguments
+     * @throws \RuntimeException when there is one and it can't be read
+     */
+    private function versionFor(string $toolName, array $arguments, McpPrincipal $principal): ?string
+    {
+        $named = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
+        if ($named !== null) {
+            return $named;
+        }
+        $declaration = $this->toolDeriver->findDeclarationByName($toolName);
+        if ($declaration === null) {
+            return null;
+        }
+        $version = $this->recordVersion === null ? null : ($this->recordVersion)((string) ($declaration['path'] ?? ''), $arguments, $principal->tenantId);
+
+        return $version ?? $this->versionAtAddress($declaration, $arguments, $principal);
+    }
+
+    /**
+     * The version a plugin's own address gives for the record a PUT, PATCH or
+     * DELETE there changes: `_version`, or a sync table's numeric `version`.
+     * Read as the caller, and only where they may read it.
+     *
+     * @param array<string, mixed> $declaration
+     * @param array<string, mixed> $arguments
+     * @throws \RuntimeException when it can't be read just now
+     */
+    private function versionAtAddress(array $declaration, array $arguments, McpPrincipal $principal): ?string
+    {
+        $plugin = $declaration['namespacePrefix'] ?? null;
+        $path   = (string) ($declaration['path'] ?? '');
+        if (!is_string($plugin) || $plugin === '' || !str_ends_with($path, '}')
+            || !in_array(strtoupper((string) ($declaration['method'] ?? '')), ['PUT', 'PATCH', 'DELETE'], true)) {
+            return null;
+        }
+        [$concrete, $names] = $this->substitutePath($path, $arguments);
+        $matched = $this->router->match(new Request('GET', $concrete));
+        if ($matched === null || $matched['namespacePrefix'] !== $plugin) {
+            return null;
+        }
+        $permission = $matched['requiredPermission'] ?? null;
+        $role       = $matched['requiredRole'] ?? null;
+        if (is_string($permission) && $permission !== '') {
+            $may = $this->roleChecker->hasPermissionForProfile($principal->userId, $permission, $principal->tenantId);
+        } else {
+            $may = !is_string($role) || $role === '' || $this->roleChecker->hasRoleForProfile($principal->userId, $role, $principal->tenantId);
+        }
+        if (!$may) {
+            return null;
+        }
+
+        $request = $this->buildRequest('GET', $concrete, array_intersect_key($arguments, array_flip($names)), $names, [], $principal);
+        try {
+            $response = \Whity\Mcp\Auth\McpCallerScope::runAs($request->user, static fn () => ($matched['handler'])($request, $matched['params']));
+        } catch (\Throwable $e) {
+            throw new \RuntimeException('The record could not be read.', 0, $e);
+        }
+        if ($response->getStatusCode() >= 500) {
+            throw new \RuntimeException('The record could not be read.');
+        }
+        $answer = $response->getStatusCode() === 200 ? json_decode($response->getBody(), true) : null;
+        $record = is_array($answer) && is_array($answer['data'] ?? null) ? $answer['data'] : $answer;
+        if (!is_array($record)) {
+            return null;
+        }
+        $version = $record['_version'] ?? null;
+        if (!is_string($version) || $version === '') {
+            $version = is_int($record['version'] ?? null) ? (string) $record['version'] : null;
+        }
+
+        return $version === null ? null : hash('sha256', $version);
     }
 
     /** WHIT-812: on an agent's result, the action to undo and until when. */
@@ -187,13 +331,24 @@ final class ToolsCallHandler implements MethodHandler
      */
     public function runApproved(McpPrincipal $principal, string $toolName, array $arguments, ?int $proposalId = null, string $which = ''): mixed
     {
+        // Also a card from before the tool said so: it does not run.
+        if ($this->answersPrivately($toolName)) {
+            throw new McpException(ErrorCode::FORBIDDEN, 'It was not done. ' . self::PRIVATE_ANSWER);
+        }
         $result = $this->run($principal, $toolName, $arguments, true, proposalId: $proposalId, which: $which);
         if (!self::isPrivate($result)) {
             return $result;
         }
 
         // WHIT-1734: what this returns is kept on the proposal and read back by
-        // the agent, so a private answer stops here.
+        // the agent, so a private answer stops here. Had the tool said so
+        // beforehand, it would not have run (WHIT-1892).
+        $this->warn(sprintf(
+            "[mcp] %s'%s' ran after a person approved it, and its private answer was given to nobody (tenant %d). Declare 'answersPrivately' => true on it (SDK 1.292), so that it is refused before it runs.",
+            ($plugin = $this->pluginOf($toolName)) !== null ? "plugin '{$plugin}' tool " : 'operation ',
+            $toolName,
+            $principal->tenantId,
+        ));
         return self::notKept(
             'The approved call ran. Its answer is private, so no copy was kept and it can not be shown here.',
             is_array($result) && ($result['isError'] ?? false) === true,
@@ -203,7 +358,7 @@ final class ToolsCallHandler implements MethodHandler
     /**
      * What an approved call acts on is still as it was when it was asked for
      * (SDK 1.249): the person approved what the card showed, not what the record
-     * became. Nothing to compare when the plugin named no version then.
+     * became. Nothing to compare when no version was named then.
      *
      * @param array<string, mixed> $arguments
      * @throws McpException
@@ -214,13 +369,29 @@ final class ToolsCallHandler implements MethodHandler
             return;
         }
         try {
-            $now = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
+            $now = $this->versionFor($toolName, $arguments, $principal);
         } catch (\RuntimeException) {
             $now = null;
         }
         if ($now !== $version) {
             throw new McpException(ErrorCode::FORBIDDEN, 'It changed after this was asked for, so nothing was done. Ask again to see it as it is now.');
         }
+    }
+
+    /**
+     * Whether the person has every permission a call needs, now (WHIT-2154).
+     *
+     * @param list<string> $permissions
+     */
+    public function personMay(int $profileId, int $tenantId, array $permissions): bool
+    {
+        foreach ($permissions as $permission) {
+            if (!$this->roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -239,10 +410,8 @@ final class ToolsCallHandler implements MethodHandler
             && $this->workspaceGate?->isToolsetOffForWorkspace($this->authoredTools->toolsetOf($toolName), $principal->tenantId) === true) {
             return null;
         }
-        foreach ($permissions as $permission) {
-            if (!$this->roleChecker->hasPermissionForProfile($principal->userId, $permission, $principal->tenantId)) {
-                return null;
-            }
+        if (!$this->personMay($principal->userId, $principal->tenantId, $permissions)) {
+            return null;
         }
         $diff = $this->proposalDiffs?->diffFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
 
@@ -297,7 +466,9 @@ final class ToolsCallHandler implements MethodHandler
         }
 
         if (is_string($inverse['operation'] ?? null)) {
-            return $this->run($person, $inverse['operation'], is_array($inverse['arguments'] ?? null) ? $inverse['arguments'] : [], false);
+            // Approved: the person pressed Undo themselves, so it never becomes a
+            // request that waits for them while the action reads as undone.
+            return $this->run($person, $inverse['operation'], is_array($inverse['arguments'] ?? null) ? $inverse['arguments'] : [], true);
         }
 
         if (($inverse['handler'] ?? false) === true) {
@@ -736,9 +907,10 @@ final class ToolsCallHandler implements MethodHandler
             if ($mode === AgentScopeGrant::OFF) {
                 throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
             }
-            if ($mode === AgentScopeGrant::ASK && !self::isProposalResult($stored)) {
-                throw new McpException(ErrorCode::FORBIDDEN, 'This operation now needs a person to approve it. Call it again with a new idempotency key.');
-            }
+        }
+        // Also for a person's own app that asks since (WHIT-1892).
+        if ((($mode ?? null) === AgentScopeGrant::ASK || $this->asksFirst($principal, $tool)) && !self::isProposalResult($stored)) {
+            throw new McpException(ErrorCode::FORBIDDEN, 'This operation now needs a person to approve it. Call it again with a new idempotency key.');
         }
         $this->assertPersonMayCall($principal, $access);
     }
@@ -1031,9 +1203,9 @@ final class ToolsCallHandler implements MethodHandler
                 return self::notAsked($declaration['personOnlyReason']);
             }
             $access   = $this->withArgumentPermission($declaration, $arguments, $this->toolDeriver->buildAccessMap()[$toolName] ?? ['requiredRole' => null, 'requiredPermission' => null]);
-            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName), $this->recordPlugin === null ? null : ($this->recordPlugin)((string) ($declaration['path'] ?? ''), $arguments));
+            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName), $this->recordPluginOf(is_string($declaration['path'] ?? null) ? $declaration['path'] : null, $arguments));
             if ($proposal !== null) {
-                $end = ['outcome' => 'waiting'];
+                $end = ['outcome' => ($proposal['isError'] ?? false) === true ? 'refused' : 'waiting'];
                 return $proposal;
             }
             $result = $this->withUndo(
@@ -1041,7 +1213,8 @@ final class ToolsCallHandler implements MethodHandler
                 $toolName,
                 $arguments,
                 $proposalId,
-                $this->toolDeriver->undoFor($toolName),
+                // WHIT-2154: what waited before it went has had its time to be taken back.
+                \Whity\Core\Agent\HeldRun::active() ? null : $this->toolDeriver->undoFor($toolName),
                 ($this->toolDeriver->toolFor($toolName)['description'] ?? $toolName) . $which,
                 $access['requiredPermission'],
                 function () use ($toolName, $arguments, $declaration, $principal, &$status): mixed {
@@ -1136,7 +1309,8 @@ final class ToolsCallHandler implements MethodHandler
      */
     private function withUndo(McpPrincipal $principal, string $toolName, array $arguments, ?int $proposalId, ?UndoSpec $spec, string $summary, ?string $permission, \Closure $execute): mixed
     {
-        if ($this->actions === null || !AgentScopeGrant::appliesTo($principal) || ($spec === null && $proposalId === null)) {
+        // A person's own app is recorded only for what they approved (WHIT-1892).
+        if ($this->actions === null || ($proposalId === null && (!AgentScopeGrant::appliesTo($principal) || $spec === null))) {
             return $execute();
         }
         $permissions = $permission !== null && $permission !== '' ? [$permission] : [];
@@ -1295,16 +1469,38 @@ final class ToolsCallHandler implements MethodHandler
         // write an AI app asks for into a proposal, whoever's app it is.
         $areaApproval = $this->writeNeedsApproval($toolset, $tool, $recordPlugin);
         if (!AgentScopeGrant::appliesTo($principal)) {
-            return $areaApproval && !$approved ? $this->propose($principal, $toolName, $arguments, $tool, $access) : null;
+            if ($approved) {
+                return null;
+            }
+            // One question, whichever of the two asks for it. What an area
+            // holds for approval keeps running as it did; what the connection
+            // holds runs as the person's own app (WHIT-1892).
+            if ($areaApproval) {
+                return $this->propose($principal, $toolName, $arguments, $tool, $access);
+            }
+            return $this->asksFirst($principal, $tool)
+                ? $this->propose($principal, $toolName, $arguments, $tool, $access, $principal->principalKind)
+                : null;
         }
         $mode = ToolsListHandler::agentModeFor($tool, $access, $principal);
         if ($mode === AgentScopeGrant::OFF) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
         }
-        if ($approved || ($mode === AgentScopeGrant::ALLOW && !$areaApproval)) {
+        if ($approved || ($mode === AgentScopeGrant::ALLOW && !$areaApproval && !$this->asksFirst($principal, $tool))) {
             return null;
         }
         return $this->propose($principal, $toolName, $arguments, $tool, $access);
+    }
+
+    /**
+     * Whether this call waits because of who asks: the person's choice for the
+     * app, or the workspace's for all of them (WHIT-1892). Reads never wait.
+     *
+     * @param array<string, mixed> $tool
+     */
+    private function asksFirst(McpPrincipal $principal, array $tool): bool
+    {
+        return $this->askFirst !== null && AskFirst::changes($tool) && $this->askFirst->asks($principal);
     }
 
     /**
@@ -1320,8 +1516,7 @@ final class ToolsCallHandler implements MethodHandler
         if ($this->authoredTools === null) {
             return false;
         }
-        $readOnly = is_array($tool['annotations'] ?? null) && ($tool['annotations']['readOnlyHint'] ?? false) === true;
-        return !$readOnly && (($toolset !== null && $this->authoredTools->writesNeedApproval($toolset))
+        return AskFirst::changes($tool) && (($toolset !== null && $this->authoredTools->writesNeedApproval($toolset))
             || ($recordPlugin !== null && $this->authoredTools->recordsNeedApproval($recordPlugin)));
     }
 
@@ -1332,18 +1527,27 @@ final class ToolsCallHandler implements MethodHandler
      * @param array<string, mixed> $arguments
      * @param array<string, mixed> $tool
      * @param array<string, mixed> $access
+     * @param string|null          $runsAs the kind of the person's own app the approved call runs as; null: an agent
      * @return array<string, mixed>
      * @throws McpException
      */
-    private function propose(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access): array
+    private function propose(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, ?string $runsAs = null): array
     {
         if ($this->proposals === null) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This operation needs a person to approve it, and approvals are not available here.');
         }
 
+        $refused = $this->pluginRefusal($principal->tenantId, $toolName);
         // WHIT-825: nor a call its person could not make. An agent never
         // reaches past the person it acts for; approval checks again anyway.
         $this->assertPersonMay($principal, $access);
+        if ($refused !== null) {
+            return $refused;
+        }
+        $this->assertPaidToAsk($principal->tenantId, $toolName, $arguments);
+        if ($this->answersPrivately($toolName)) {
+            return self::notAsked('Nothing was asked for. ' . self::PRIVATE_ANSWER);
+        }
 
         // The schema is checked now, so a person is never asked to approve a
         // call that could not run.
@@ -1360,22 +1564,23 @@ final class ToolsCallHandler implements MethodHandler
         // first is still waiting is that proposal, not a second card.
         // Read before the preview: a change between the two is then caught, not missed.
         try {
-            $version = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
+            $version = $this->versionFor($toolName, $arguments, $principal);
         } catch (\RuntimeException) {
             return self::notAsked('What this would change could not be read just now, so nothing was asked for. Try again.');
         }
 
         // A card for what the record was before is another card.
         $hash    = McpCallKeys::hashArguments($version === null ? $arguments : ['call' => $arguments, 'version' => $version]);
-        $waiting = $this->proposals->findWaitingCall($principal->tenantId, $principal->agentPrincipalId(), $principal->userId, $toolName, $hash);
+        $asker   = ConnectedApps::askerOf($principal);
+        $waiting = $this->proposals->findWaitingCall($principal->tenantId, $asker, $principal->userId, $toolName, $hash);
         if ($waiting !== null) {
-            return self::proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
+            return $this->proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
         }
 
         $preview = $this->proposalDiffs?->preview($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
         $id = $this->proposals->create(
             $principal->tenantId,
-            $principal->agentPrincipalId(),
+            $asker,
             $principal->userId,
             $toolName,
             $arguments,
@@ -1388,17 +1593,18 @@ final class ToolsCallHandler implements MethodHandler
             undoWindowSeconds: is_int($tool['_meta'][ToolSurface::META_UNDO_WINDOW] ?? null) ? $tool['_meta'][ToolSurface::META_UNDO_WINDOW] : null,
             argumentsHash: $hash,
             itemVersion: $version,
+            principalKind: $runsAs,
         );
         if ($id === 0) {
             // An identical call stored its proposal between the lookup and now.
-            $waiting = $this->proposals->findWaitingCall($principal->tenantId, $principal->agentPrincipalId(), $principal->userId, $toolName, $hash);
+            $waiting = $this->proposals->findWaitingCall($principal->tenantId, $asker, $principal->userId, $toolName, $hash);
             if ($waiting === null) {
                 throw new McpException(ErrorCode::INTERNAL_ERROR, 'The proposal could not be stored.');
             }
-            return self::proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
+            return $this->proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
         }
 
-        return self::proposalResult($id, $summary, $permission !== null ? [$permission] : [], false);
+        return $this->proposalResult($id, $summary, $permission !== null ? [$permission] : [], false);
     }
 
     /**
@@ -1408,13 +1614,14 @@ final class ToolsCallHandler implements MethodHandler
      * @param list<string> $permissions
      * @return array<string, mixed>
      */
-    private static function proposalResult(int $id, string $summary, array $permissions, bool $alreadyWaiting): array
+    private function proposalResult(int $id, string $summary, array $permissions, bool $alreadyWaiting): array
     {
         $proposal = [
             'id'            => $id,
             'status'        => AgentProposalRepository::WAITING,
             'summary'       => $summary,
             'permissions'   => $permissions,
+            'approveAt'     => $this->approvalsUrl,
             'expiresInDays' => intdiv(AgentProposalRepository::LIFETIME_SECONDS, 86400),
         ];
         if ($alreadyWaiting) {
@@ -1426,9 +1633,13 @@ final class ToolsCallHandler implements MethodHandler
                 'type' => 'text',
                 'text' => (string) json_encode([
                     'proposal' => $proposal,
-                    'message'  => $alreadyWaiting
-                        ? 'Not done yet: you asked for this already and it is still waiting for the person you act for to approve it. Nothing new was added to their approvals.'
-                        : 'Not done yet: this needs the person you act for to approve it. They will see it in their approvals.',
+                    'message'  => ($alreadyWaiting
+                        ? 'Not done yet: you asked for this already and it is still waiting. Nothing new was added. '
+                        : 'Not done yet: nothing has changed. ')
+                        . "The person you act for approves or declines it in Whity, under Approvals: {$this->approvalsUrl} . "
+                        . 'Tell them it is waiting, and wait: do not call it again and do not try another way. '
+                        . "Afterwards get_proposal with id {$id} says what they decided. "
+                        . 'For the same change to several items, ask once with call_operation_for_list.',
                 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             ]],
         ];
@@ -1486,6 +1697,7 @@ final class ToolsCallHandler implements MethodHandler
             throw new McpException(ErrorCode::METHOD_NOT_FOUND, "Unknown tool: {$toolName}");
         }
         $this->assertInTokenToolsets($principal, $toolset, $tool);
+        $refused = $this->pluginRefusal($principal->tenantId, $toolName);
         if (AgentScopeGrant::appliesTo($principal) && ToolsListHandler::agentModeFor($tool, $access, $principal) === AgentScopeGrant::OFF) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
         }
@@ -1494,6 +1706,9 @@ final class ToolsCallHandler implements MethodHandler
         }
         if (ToolSurface::readsOnly($tool) || ($tool['annotations']['readOnlyHint'] ?? false) === true) {
             return self::notAsked("{$toolName} only reads, so it needs no approval. Call it directly.");
+        }
+        if ($this->answersPrivately($toolName)) {
+            return self::notAsked('Nothing was asked for. ' . self::PRIVATE_ANSWER);
         }
         $limit = AgentProposalsApiHandler::BULK_LIMIT;
         if ($items === [] || !array_is_list($items) || count($items) > $limit) {
@@ -1516,6 +1731,10 @@ final class ToolsCallHandler implements MethodHandler
             /** @var array<string, mixed> $arguments */
             $gate = ($declaration !== null ? $this->routeGate($declaration, $arguments) : null) ?? $access;
             $this->assertPersonMayCall($principal, $gate);
+            if ($refused !== null) {
+                return $refused;
+            }
+            $this->assertPaidToAsk($principal->tenantId, $toolName, $arguments);
             $permission = is_string($gate['requiredPermission'] ?? null) && $gate['requiredPermission'] !== '' ? $gate['requiredPermission'] : null;
             if ($permission !== null) {
                 $permissions[$permission] = true;
@@ -1543,15 +1762,20 @@ final class ToolsCallHandler implements MethodHandler
             return self::notAsked("Nothing was asked for. Fix these and send the whole list again.\n" . implode("\n", $problems));
         }
 
-        $app     = \Whity\Mcp\Auth\ConnectedApps::namedKeyOf($principal);
-        $agentId = $principal->agentPrincipalId();
+        // Another plugin's records in the same list don't change who it runs as: one area that waits is enough.
+        $held    = $checked !== [] && array_filter($checked, fn (array $arguments): bool => $this->writeNeedsApproval($toolset, $tool, $this->recordPluginOf($path, $arguments))) !== [];
+        $runsAs  = !AgentScopeGrant::appliesTo($principal) && !$held && $this->asksFirst($principal, $tool)
+            ? $principal->principalKind
+            : null;
+        $app     = ConnectedApps::namedKeyOf($principal);
+        $agentId = ConnectedApps::askerOf($principal);
         $context = $this->contextFor($principal, $principal->tenantId);
         // Read before the previews: a change between the two is then caught, not missed.
         $versions = [];
         $caller   = $this->callerOf($principal);
         foreach ($checked as $i => $arguments) {
             try {
-                $versions[] = $this->proposalDiffs?->versionFor($toolName, $arguments, $principal->tenantId, $context, $caller);
+                $versions[] = $this->versionFor($toolName, $arguments, $principal);
             } catch (\RuntimeException) {
                 return self::notAsked('Nothing was asked for: item ' . ($i + 1) . ' could not be read just now. Try again.');
             }
@@ -1590,6 +1814,7 @@ final class ToolsCallHandler implements MethodHandler
             undoWindowSeconds: $undoWindow,
             argumentsHash: $hash,
             itemList: ['app' => $app, 'appName' => $context->app?->name, 'items' => $rows],
+            principalKind: $runsAs,
         );
         if ($id === 0) {
             // The same list was stored between the lookup and now.
@@ -1610,6 +1835,30 @@ final class ToolsCallHandler implements MethodHandler
         return $this->toolDeriver->findDeclarationByName($toolName) !== null
             ? $this->toolDeriver->answersInFull($toolName)
             : $this->authoredTools?->answersInFull($toolName) === true;
+    }
+
+    /** The plugin whose own tool this is; null for a route's. */
+    private function pluginOf(string $toolName): ?string
+    {
+        return $this->toolDeriver->findDeclarationByName($toolName) === null ? ($this->authoredTools?->get($toolName)['plugin'] ?? null) : null;
+    }
+
+    /** Whether what an approved call left behind is only that its answer was private (WHIT-1734). */
+    public static function answerLost(mixed $result): bool
+    {
+        return self::isPrivate($result) && ($result['isError'] ?? false) !== true;
+    }
+
+    /**
+     * Whether the operation says beforehand that its answer is private: core
+     * keeps no copy of one, so after an approval neither the person nor the app
+     * would get it. A route wins over a plugin's tool of the same name.
+     */
+    private function answersPrivately(string $toolName): bool
+    {
+        return $this->toolDeriver->findDeclarationByName($toolName) !== null
+            ? $this->toolDeriver->answersPrivately($toolName)
+            : $this->authoredTools?->answersPrivately($toolName) === true;
     }
 
     /**
@@ -1653,6 +1902,12 @@ final class ToolsCallHandler implements MethodHandler
                 . 'Tell them, and stop here: do not make these calls one by one. They can leave items out. '
                 . "Afterwards get_proposal with id {$id} says what happened to each item.",
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]]];
+    }
+
+    /** Where a person decides on what was asked for. */
+    public function approvalsUrl(): string
+    {
+        return $this->approvalsUrl;
     }
 
     /** Who is calling, for a plugin's handler or preview (SDK 1.46, 1.59). */
@@ -1804,6 +2059,8 @@ final class ToolsCallHandler implements MethodHandler
         );
 
         // 8. Invoke the route handler.
+        \Whity\Database\QueryLimits::takeStopped();
+        \Whity\Core\Http\Outcome::start();
         try {
             $response = \Whity\Mcp\Auth\McpCallerScope::runAs(
                 $httpRequest->user,
@@ -1813,10 +2070,17 @@ final class ToolsCallHandler implements MethodHandler
             // The caller is told nothing more, so this line is the only trace of it.
             \Whity\Core\Log\ScrubbedErrorLog::write(sprintf('[mcp] %s failed (tenant %d): %s at %s:%d', $toolName, $tenantId, $e::class, $e->getFile(), $e->getLine()));
             $status = 500;
+            $stopped = \Whity\Database\QueryLimits::stopped();
             return [
                 'isError' => true,
-                'content' => [['type' => 'text', 'text' => 'Internal error']],
+                'content' => $stopped !== null
+                    ? self::contentOf($stopped->answer($httpRequest), $versionedPath)
+                    : [['type' => 'text', 'text' => 'Internal error']],
             ];
+        }
+        $stopped = $response->getStatusCode() >= 500 ? \Whity\Database\QueryLimits::stopped() : null;
+        if ($stopped !== null) {
+            $response = $stopped->answer($httpRequest);
         }
 
         // 9. Wrap in the MCP result shape.

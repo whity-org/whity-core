@@ -12,14 +12,15 @@ name: Nightly report
 # adds a comment to the one already open, and the next green nightly closes it.
 # A cancelled or timed-out nightly counts as red: it verified nothing.
 #
-# The weekly Guide walk and Newcomer walk report here too (WHIT-1912, WHIT-1992).
+# The weekly Guide walk and Newcomer walk report here too (WHIT-1912, WHIT-1992),
+# and so does the scheduled mutation run (WHIT-2167).
 #
 # Runs from workflow_run rather than as a job inside those workflows because
 # both end in a gate whose self-check requires every job to be in the gate's
 # `needs`, and a reporter after the gate cannot be.
 on:
   workflow_run:
-    workflows: ['Automated Tests', 'E2E', 'Guide walk', 'Newcomer walk']
+    workflows: ['Automated Tests', 'E2E', 'Guide walk', 'Newcomer walk', 'Mutation Testing (scheduled)']
     types: [completed]
 
 permissions:
@@ -50,6 +51,9 @@ jobs:
             title="Weekly Guide walk failed"
             kind="weekly"
             about="It follows the public install, update and backup guides on a clean machine. Somebody following them now may get stuck at the same step."
+          elif [ "$WORKFLOW" = "Mutation Testing (scheduled)" ]; then
+            title="Mutation testing failed on develop"
+            about="It changes the sign-in, workspace and delegation code on purpose and expects the tests to notice. It is red when they notice too little, or when it could not start."
           elif [ "$WORKFLOW" = "Newcomer walk" ]; then
             title="Weekly Newcomer walk failed"
             kind="weekly"

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting;
 
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchRefusedException;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\UnitCatalog;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Report\Feed\FeedDeletions;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Sdk\Accounting\EInvoiceResult;
@@ -88,6 +92,8 @@ final class Invoices
 
     private ?InvoiceApprovals $billApprovals = null;
 
+    private ?BranchAccess $branches = null;
+
     /** @var \Closure(): ?WorkspaceEInvoicing */
     private readonly \Closure $einvoicing;
 
@@ -116,6 +122,12 @@ final class Invoices
         };
     }
 
+    /** Whose branch a new document goes to; without it, documents name a branch only when told. */
+    public function useBranches(BranchAccess $branches): void
+    {
+        $this->branches = $branches;
+    }
+
     /** Wired after construction: the routes need the route subject, which needs this. */
     public function useApprovals(InvoiceApprovals $approvals, string $side = 'sale'): void
     {
@@ -140,8 +152,11 @@ final class Invoices
      * @param array<string, mixed> $data `contact_id`, `issue_date`, `supply_date`, `due_date` or `payment_terms_days`,
      *     `prices_include_tax`, `notes`, `lines` (each `variant_id` or `description`, `quantity`, `unit`, `unit_price_minor`,
      *     `discount_bp`, `tax_code` (id or code) or `tax_category`, `account_id` or `account_code`, `ou_id`)
-     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string, quote_id?: ?int} $meta
+     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string, quote_id?: ?int, branches?: ?BranchScope} $meta
+     *     `branches`: whose document it is, from a form that can ask; without it the person's own branch, when they have one
      * @return array{invoice: array<string, mixed>, repeated: bool}
+     *
+     * @throws AccountingRejectedException|BranchRefusedException a line names a branch that is not theirs, or a form has to say which
      */
     public function create(int $tenantId, ?int $actor, array $data, array $meta = []): array
     {
@@ -156,6 +171,7 @@ final class Invoices
         }
         $head = $this->head($tenantId, $data, null, $kind);
         $lines = $this->lines($tenantId, $data['lines'] ?? null, $head['issue_date'], $head['prices_include_tax'], $kind);
+        $lines = ($meta['branches'] ?? null)?->place($lines) ?? $this->placed($tenantId, $actor, $kind, $lines);
         $supplierNumber = $kind === 'purchase' ? self::supplierNumber($data['supplier_number'] ?? null) : null;
 
         try {
@@ -196,9 +212,9 @@ final class Invoices
      * @param array<string, mixed> $changes as {@see self::create()}
      * @return array<string, mixed>
      */
-    public function update(int $tenantId, int $id, array $changes): array
+    public function update(int $tenantId, int $id, array $changes, ?BranchScope $branches = null): array
     {
-        $invoice = $this->row($tenantId, $id) ?? throw AccountingRejectedException::notFound('Invoice');
+        $invoice = $this->row($tenantId, $id, $branches) ?? throw AccountingRejectedException::notFound('Invoice');
         if ($invoice['status'] !== 'draft' || !in_array($invoice['kind'], ['sale', 'purchase'], true)) {
             throw new AccountingRejectedException(
                 $invoice['status'] === 'waiting_approval' ? 'This invoice is waiting for approval' : 'Only a draft invoice can be changed; credit an issued one instead',
@@ -219,6 +235,10 @@ final class Invoices
         $lines = array_key_exists('lines', $changes)
             ? $this->lines($tenantId, $changes['lines'], $head['issue_date'], $head['prices_include_tax'], $kind)
             : $this->linesAgain($tenantId, $id, $head['issue_date'], $head['prices_include_tax']);
+        if (array_key_exists('lines', $changes)) {
+            $lines = $this->keepBranch($tenantId, $id, $changes['lines'], $lines);
+            $lines = $branches?->place($lines) ?? $lines;
+        }
         $supplierNumber = $kind === 'purchase'
             ? (array_key_exists('supplier_number', $changes) ? self::supplierNumber($changes['supplier_number']) : (is_string($invoice['supplier_number']) ? $invoice['supplier_number'] : null))
             : null;
@@ -295,15 +315,31 @@ final class Invoices
         $this->ready($tenantId, $id);
         $approvals = !$route ? null : (self::sideOf((string) $invoice['kind']) === 'purchase' ? $this->billApprovals : $this->approvals);
         if ($approvals !== null) {
-            $view = $this->get($tenantId, $id);
-            $routeId = $approvals->issue($tenantId, $actor, $view);
-            if ($routeId !== null) {
-                $this->db->run(
-                    'UPDATE acc_invoices SET status = \'waiting_approval\', route_id = :route_id, updated_at = CURRENT_TIMESTAMP
+            // Held first: what the route records and people approve is what is issued.
+            $routed = $this->db->transaction(function () use ($tenantId, $id, $actor, $approvals): bool {
+                $held = $this->db->run(
+                    'UPDATE acc_invoices SET status = \'waiting_approval\', updated_at = CURRENT_TIMESTAMP
                       WHERE tenant_id = :tenant_id AND id = :id AND status = \'draft\'',
+                    [':tenant_id' => $tenantId, ':id' => $id]
+                );
+                if ($held->rowCount() !== 1) {
+                    throw new AccountingRejectedException('This invoice is no longer a draft', 409);
+                }
+                $routeId = $approvals->issue($tenantId, $actor, $this->get($tenantId, $id));
+                if ($routeId === null) {
+                    $this->rejected($tenantId, $id);
+
+                    return false;
+                }
+                // Not where the route already sent it back.
+                $this->db->run(
+                    'UPDATE acc_invoices SET route_id = :route_id WHERE tenant_id = :tenant_id AND id = :id AND status <> \'draft\'',
                     [':route_id' => $routeId, ':tenant_id' => $tenantId, ':id' => $id]
                 );
 
+                return true;
+            });
+            if ($routed) {
                 return $this->get($tenantId, $id);
             }
         }
@@ -437,6 +473,10 @@ final class Invoices
             if ($claimed !== 1) {
                 throw new AccountingRejectedException('This invoice was issued or changed at the same moment; open it again', 409, ['code' => 'conflict']);
             }
+            // WHIT-2013: the row is ours from here. What was checked above has to be what is posted.
+            if (self::content($this->get($tenantId, $id)) !== self::content($view)) {
+                throw new AccountingRejectedException('This invoice was issued or changed at the same moment; open it again', 409, ['code' => 'conflict']);
+            }
             $posted = $this->ledger->post($tenantId, $actor, [
                 'journal' => $side['journal'],
                 'date' => (string) $view['issue_date'],
@@ -468,6 +508,20 @@ final class Invoices
         }
 
         return $this->get($tenantId, $id);
+    }
+
+    /**
+     * What an invoice says, for telling whether it changed.
+     *
+     * @param array<string, mixed> $view
+     * @return array<string, mixed>
+     */
+    private static function content(array $view): array
+    {
+        return array_intersect_key($view, array_flip([
+            'contact_id', 'issue_date', 'supply_date', 'due_date', 'currency', 'prices_include_tax', 'notes', 'supplier_number',
+            'credits_invoice_id', 'net_minor', 'tax_minor', 'total_minor', 'lines',
+        ]));
     }
 
     /**
@@ -637,9 +691,10 @@ final class Invoices
 
     /**
      * @param array{side?: string, kind?: string, status?: string, contact_id?: int, q?: string, from?: string, to?: string} $filter
+     * @param ?BranchScope $branches what the reader covers; null for work with no reader
      * @return list<array<string, mixed>>
      */
-    public function list(int $tenantId, array $filter = [], int $limit = 50, int $offset = 0): array
+    public function list(int $tenantId, array $filter = [], int $limit = 50, int $offset = 0, ?BranchScope $branches = null): array
     {
         $this->workspace->ensure($tenantId);
         $where = ['i.tenant_id = :tenant_id'];
@@ -685,7 +740,7 @@ final class Invoices
         $rows = $this->db->all(
             'SELECT ' . self::COLUMNS . ', c.name AS contact_name
                FROM acc_invoices i JOIN contacts c ON c.id = i.contact_id AND c.tenant_id = i.tenant_id
-              WHERE ' . implode(' AND ', $where) . '
+              WHERE ' . implode(' AND ', $where) . BranchedInvoices::sql($branches ?? BranchScope::whole(), 'i') . '
               ORDER BY i.issue_date DESC, i.id DESC
               LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset),
             $params
@@ -694,14 +749,17 @@ final class Invoices
         return array_map(fn (array $r): array => $this->present($r), $rows);
     }
 
-    /** @return array<string, mixed> */
-    public function get(int $tenantId, int $id): array
+    /**
+     * @param ?BranchScope $branches what the reader covers: another branch's is not found; null for work with no reader
+     * @return array<string, mixed>
+     */
+    public function get(int $tenantId, int $id, ?BranchScope $branches = null): array
     {
         $this->workspace->ensure($tenantId);
         $row = $this->db->one(
             'SELECT ' . self::COLUMNS . ', c.name AS contact_name
                FROM acc_invoices i JOIN contacts c ON c.id = i.contact_id AND c.tenant_id = i.tenant_id
-              WHERE i.tenant_id = :tenant_id AND i.id = :id',
+              WHERE i.tenant_id = :tenant_id AND i.id = :id' . BranchedInvoices::sql($branches ?? BranchScope::whole(), 'i'),
             [':tenant_id' => $tenantId, ':id' => $id]
         ) ?? throw AccountingRejectedException::notFound('Invoice');
         $lines = $this->db->all(
@@ -762,10 +820,10 @@ final class Invoices
     }
 
     /** @return array<string, mixed>|null the stored row */
-    public function row(int $tenantId, int $id): ?array
+    public function row(int $tenantId, int $id, ?BranchScope $branches = null): ?array
     {
         return $this->db->one(
-            'SELECT ' . self::COLUMNS . ' FROM acc_invoices i WHERE i.tenant_id = :tenant_id AND i.id = :id',
+            'SELECT ' . self::COLUMNS . ' FROM acc_invoices i WHERE i.tenant_id = :tenant_id AND i.id = :id' . BranchedInvoices::sql($branches ?? BranchScope::whole(), 'i'),
             [':tenant_id' => $tenantId, ':id' => $id]
         );
     }
@@ -796,6 +854,59 @@ final class Invoices
              LIMIT 1',
             [':tenant_id' => $tenantId, ':contact_id' => $contactId, ':tenant_id2' => $tenantId, ':contact_id2' => $contactId]
         ) !== null;
+    }
+
+    // ── branches (WHIT-2184) ───────────────────────────────────────────────
+
+    /**
+     * The lines of a document somebody makes in passing (from an order, a
+     * quote, a booking, an import): in their own branch when they write these
+     * for one. Lines that already name a branch keep it. For somebody with
+     * several, or who doesn't write these at all, the document has none.
+     *
+     * @template L of array{ou_id: ?int, ...}
+     * @param list<L> $lines
+     * @return list<L>
+     */
+    private function placed(int $tenantId, ?int $actor, string $kind, array $lines): array
+    {
+        if ($this->branches === null || $actor === null) {
+            return $lines;
+        }
+        $theirs = $this->branches->scope($tenantId, $actor, $kind === 'purchase' ? CorePermissions::BILLS_WRITE : CorePermissions::INVOICES_WRITE);
+        if ($theirs->covers() === []) {
+            return $lines;
+        }
+
+        return $theirs->home() === null || array_filter(array_column($lines, 'ou_id'), 'is_int') !== [] ? $lines : $theirs->place($lines);
+    }
+
+    /**
+     * New lines for a document whose lines were all in one branch stay in it
+     * when whoever wrote them said nothing about branches.
+     *
+     * @template L of array{ou_id: ?int, ...}
+     * @param list<L> $lines
+     * @return list<L>
+     */
+    private function keepBranch(int $tenantId, int $id, mixed $raw, array $lines): array
+    {
+        foreach (is_array($raw) ? $raw : [] as $line) {
+            if (is_array($line) && array_key_exists('ou_id', $line)) {
+                return $lines;
+            }
+        }
+        $was = $this->db->all('SELECT DISTINCT ou_id FROM acc_invoice_lines WHERE tenant_id = :tenant_id AND invoice_id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
+        $branch = count($was) === 1 ? AccountingDb::int($was[0]['ou_id']) : null;
+        if ($branch !== null) {
+            foreach ($lines as &$line) {
+                $line['ou_id'] = $branch;
+            }
+            unset($line);
+        }
+        /** @var list<L> $lines */
+
+        return $lines;
     }
 
     // ── checking ─────────────────────────────────────────────────────────
@@ -856,7 +967,7 @@ final class Invoices
     /**
      * Lines as given, checked, priced and taxed.
      *
-     * @return list<array<string, mixed>>
+     * @return list<array{ou_id: ?int, ...}>
      */
     private function lines(int $tenantId, mixed $raw, string $date, bool $inclusive, string $kind = 'sale'): array
     {
@@ -878,7 +989,7 @@ final class Invoices
 
     /**
      * @param array<string, mixed> $line
-     * @return array<string, mixed>
+     * @return array{ou_id: ?int, ...}
      */
     private function line(int $tenantId, string $field, array $line, string $date, bool $inclusive, string $sideName = 'sale'): array
     {
@@ -1083,7 +1194,7 @@ final class Invoices
     /**
      * A draft's stored lines, priced again (the date or the tax switch changed).
      *
-     * @return list<array<string, mixed>>
+     * @return list<array{ou_id: ?int, ...}>
      */
     private function linesAgain(int $tenantId, int $id, string $date, bool $inclusive): array
     {

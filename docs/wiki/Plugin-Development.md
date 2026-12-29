@@ -1,5 +1,7 @@
 # Plugin Development
 
+[العربية](Plugin-Development-ar.md)
+
 This is a step-by-step tutorial for building a complete Whity Core plugin from
 scratch. By the end you will have a working plugin, `HelloWorld`, that:
 
@@ -508,9 +510,25 @@ Conditions are equals, `null` (IS NULL) or a list (IN). For joins, ranges and
 aggregates write your own SQL as before, with its own `tenant_id` predicate.
 
 A plugin that doesn't implement the interface keeps every service until 2.0,
-which makes the declaration required. It is least privilege inside the host,
+which makes the declaration required. People's calendars (1.285) and documents (1.285) need it today. It is least privilege inside the host,
 not a sandbox: plugin PHP runs in the host's process, and store review is what
 checks a plugin keeps to its declaration.
+
+### A query has a time limit in a web request
+
+In a web request one query may run for 25 seconds and wait 5 seconds for a lock. Then Postgres
+stops it and you get a `PDOException` with SQLSTATE `57014` (too long) or `55P03` (lock). You
+don't have to catch it: the person reads "This took too long, so we stopped it. Try again in a
+moment." in their language, and the server's log names your route and the limit. If you do catch
+it and answer with a 5xx, they read the same sentence.
+
+If you answer with a file, read everything from the database before you return the response. A
+query that is stopped while a `StreamedResponse` is being sent leaves a file that looks complete.
+
+Work that takes longer belongs in a [background job](#step-10--run-work-in-the-background-async-jobs-sdk-128),
+which these limits don't touch. Your migrations have the command line's limits: 30 minutes for a
+statement, 5 seconds for a lock. Whoever runs the server sets both with `WEB_QUERY_TIMEOUT` and
+`WEB_LOCK_TIMEOUT`.
 
 ### Logs, errors, route limits and install callbacks (SDK 1.152)
 
@@ -621,7 +639,8 @@ try {
 Since SDK 1.70 `user.creating` is **read-only**. Listeners receive `email` and
 `role_id` plus the execution context. The core ignores what they return, so a
 listener cannot change the new user's email or role; the role was already
-checked against the person creating the user. To refuse the create, throw
+checked against the person creating the user. So the email change in our example has no
+effect: it only shows what a hook looks like. To refuse the create, throw
 `Whity\Sdk\Hooks\HookVetoException`: nothing is written and the caller gets
 `409 Conflict` with your `reason()`. The password is never in any hook payload.
 Our plugin subscribes to it:
@@ -666,7 +685,7 @@ Key points (all enforced by the real
 > **Other lifecycle events.** `user.created` (sync, after insert),
 > `user.created.async` (queued), and the equivalent `role.*`, `tenant.*`, and
 > `ou.*` events are all dispatched by the core API handlers. The full list is in
-> [HOOK_SYSTEM.md](./HOOK_SYSTEM.md#lifecycle-when-hooks-fire). If you need a
+> [HOOK_SYSTEM.md](./HOOK_SYSTEM.md#events-fired-by-the-core). If you need a
 > hook point that the core does not yet dispatch, that dispatch call must be
 > added in core first — do not subscribe to an event name that is never fired.
 
@@ -729,6 +748,28 @@ final class CreateHelloGreetingsTable implements MigrationInterface
 
 Keep statements idempotent (`IF NOT EXISTS` / `IF EXISTS`) so the migration is
 safe to re-run, and always scope tenant data with a `tenant_id` column.
+
+### When `down()` should not lose records (SDK 1.285)
+
+`down()` runs for two reasons: an operator goes back a version, or the plugin was
+uninstalled and the 30 days Whity keeps its data are over. You may refuse the first
+while there are records. Never refuse the second: the person chose to remove the
+plugin, and a refusal leaves its data behind. `removingData()` tells them apart:
+
+```php
+public function down(\PDO $pdo): void
+{
+    $ctx = \Whity\app(\Whity\Sdk\PluginContext::class)->for(new \HelloWorld\HelloWorldPlugin());
+    $kept = (int) $pdo->query('SELECT COUNT(*) FROM hello_greetings')->fetchColumn();
+    if ($kept > 0 && !$ctx->removingData()) {
+        throw new \RuntimeException("{$kept} greetings would be lost. Nothing was removed.");
+    }
+    $pdo->exec('DROP TABLE IF EXISTS hello_greetings');
+}
+```
+
+Each migration's `down()` is its own transaction. If a clean-up stops halfway, the
+next run carries on with the steps that are left.
 
 ### See it work
 
@@ -1398,6 +1439,7 @@ Since SDK 1.52 an MCP client doesn't see every tool up front. It sees a handful 
 - **`agentPolicy`:** caps what an AI agent may do with the tool, on top of the person's scope grant. Use `propose` for anything with effects a person should approve.
 - **`undo`:** the tool that reverses this one, and for how long. A write without undo is always Ask first for agents.
 - **`resultAfterApproval`** (SDK 1.261): once a person approved the call, the app that asked reads that it is done and a reference, not what your tool answered. Return the record's number under `id` and the app gets it. `'full'` hands over the whole answer: use it only when the answer never holds anything about a person. A route says the same with `'mcp' => ['resultAfterApproval' => 'full']` in its schema.
+- **`answersPrivately`** (SDK 1.292): set it to `true` on a tool that returns a `PrivateAnswer`, or under `mcp` in a route's schema, and the host refuses a call that needs a person's approval before it runs, because no copy is kept to hand over afterwards. Without the key core can't know in advance, so an approved call runs and its answer is lost; and since an AI agent always asks first for a tool with no `undo`, an agent can't use such a tool at all: offer a read that hands the answer over.
 
 Implement `PluginMcpToolsetsInterface` to give your toolsets a title (English and Arabic) and a one-line description. Search shows these before any tool:
 
@@ -1405,11 +1447,14 @@ Implement `PluginMcpToolsetsInterface` to give your toolsets a title (English an
 public function getMcpToolsets(): array
 {
     return [
-        ['id' => '', 'title' => 'Period close', 'titleAr' => 'إقفال الفترة', 'description' => 'Close accounting periods and lock them.'],
+        ['id' => '', 'title' => 'Period close', 'titleAr' => 'إقفال الفترة', 'description' => 'Close accounting periods and lock them.',
+            'everydayWords' => ['en' => ['close the month', 'finish the books'], 'ar' => ['إقفال الشهر']]],
         ['id' => 'locks', 'title' => 'Locks', 'titleAr' => 'الأقفال', 'description' => 'Lock and unlock closed periods.'],
     ];
 }
 ```
+
+`everydayWords` (SDK 1.281) holds what a person says when they need the toolset, in both languages. "I want to close the month" has all the words of `close the month`, so the search answers this area and its operations even though no operation is called that. Write what people really say, two to four words each. A single common word (`customers`) would bring your area up in searches that are about something else.
 
 The host refuses a name outside `[A-Za-z0-9_-]{1,64}`, a description over 500 characters, a toolset outside yours, an always-on tool that isn't read-only, and unknown visibility, policy or undo values. Each refusal is logged against your plugin, which still loads. An unprefixed name loads with a deprecation warning.
 
@@ -1483,10 +1528,15 @@ connection recycling.
 [`JobInterface`](../../sdk/src/JobInterface.php) is the full contract; the two
 obligations that bite hardest:
 
-- **Be idempotent.** Delivery is at-least-once. A worker killed after your side
-  effect but before the completion write re-runs your handler.
+- **Be idempotent.** Your handler runs again after it threw. A job whose worker
+  was killed in the middle is not run again by itself: it stays stopped until
+  whoever runs the installation chooses Run again, and then your handler gets
+  the same payload a second time.
 - **Signal failure by throwing.** A return value is the job's result; an
-  exception is a retry (then a dead-letter).
+  exception is a retry. The last try comes at least five minutes after the one
+  before it. When that fails too, whoever runs the installation sees it in their
+  Inbox and under System statistics, with Run again and Leave it. The message of
+  your exception isn't shown there; it is in the worker's log.
 
 The host restores the enqueuing tenant's `TenantContext` before calling, so
 scope your queries to it — and note that the tenant-isolation conformance kit
@@ -1887,7 +1937,9 @@ $status = $documents->batch($batch->batchId); // status, counts, a result per it
 - **Nothing is issued in the call.** The batch is recorded and queued, and
   `queue:work` issues it a chunk at a time. `status` is `queued`, `running`,
   then `done`; `done` means every item has a result, so count `refused` and
-  `failed` or read `items`.
+  `failed` or read `items`. `failed` (SDK 1.282) means the worker gave up: nothing
+  is running, and the items without a result wait until the operator runs it
+  again. The person who sent the batch sees that in their Inbox.
 - **Each item is checked when it runs**, as the caller who sent the batch:
   a person needs `documents:issue` and is read with the permissions they hold
   then; a background plugin issues only from its own slots, where allowed.
@@ -2056,6 +2108,7 @@ Without such a row, or when every item would get the same name, the card shows t
 
 - `peopleOnly` keeps a row from the agent: `get_proposal` answers `shownToPersonOnly: true` and not what the row says. Any value but `false` counts. An older host doesn't know the mark and would hand the row over, so require `^1.249` when you use it.
 - `version` is read when the call is asked for and again just before it runs. When it differs, that call is refused and the person is told that the record changed. Your handler still decides on its own checks: the host can't stop a change in the instant between the two.
+- **Without a `version`, nothing is compared**, and an approved call runs over what somebody saved while it waited. Give one to every tool that changes something that exists. For the tools core makes from your own routes you write nothing: from SDK 1.285 a `PUT`, `PATCH` or `DELETE` whose address ends in the record's id is compared when a `GET` of the same address answers with `_version` (see `RecordVersion`) or a sync table's `version`. A `POST` that acts on a record is not.
 
 `Events::AGENT_PROPOSAL_CREATED`, `AGENT_PROPOSAL_DECIDED` and `AGENT_ACTION_UNDONE` tell you a proposal was filed, stopped waiting (`decision` is `approved`, `declined` or `expired`) or what an agent did was undone. The payloads carry ids and the tool's name, never the arguments. They fire after the change, and nothing a listener returns or throws changes it. **Only the person who granted the agent decides a proposal.** No plugin can approve or decline one.
 
@@ -2198,10 +2251,85 @@ to take payments in general, write a gateway ([Payments](Payments.md), SDK 1.193
 and return `BusyInterval`s in UTC. Core asks when it lists free times and again
 inside the person's lock before saving a booking, so answer from a cache. A
 throw is read as "not busy" and logged; an answer slower than 1.5 seconds is
-logged. Keep outside events on a person's calendar with
-`\Whity\app(\Whity\Sdk\Calendar\CalendarEvents::class)->upsertExternal(...)`
-keyed by your own reference, and write outwards from `Events::BOOKING_*` and
-`Events::CALENDAR_EVENT_*` (ids only).
+logged.
+
+**Keep a calendar in step with an outside one (SDK 1.285).** Use
+`$ctx->calendar()`; every call names the person and acts for that person alone.
+Call `switchOn($request)` when they connect: only the person themself can, and
+until then their calendar reads as empty. Declare `calendar` in `getServices()`,
+also when you declare nothing else yet: the page that turns the plugin on says it. Call `switchOff()` when they leave.
+Bookings come as a service and a time, without the customer.
+`keepOutside($profileId, new OutsideEvent(...))` keeps an outside event keyed by
+your own reference and answers whether anything changed. `Events::BOOKING_*` and
+`Events::CALENDAR_EVENT_*` (ids only) say when something changed here: read it
+with `find()` or `between()` and write it out. Keep each item's `version`, so
+your own writes don't come back as changes. When the person changed their own
+event outside, `changeOwn()` and `cancelOwn()` do it here as that person; they
+throw `CalendarRefused` with `CHANGED` if it changed here too, and
+`NOT_CHANGEABLE` for a booking or a meeting.
+
+`$ctx->documentFiles()` (SDK 1.285) works the same way for finished documents:
+declare `documentFiles`, call `switchOn($request)` when the person connects and
+`switchOff()` when they leave. Until they switch it on themselves, `list()` is
+empty and `find()` and `pdf()` give null, whoever you name, an administrator
+too. After that you get only the documents that person may see, asked again at
+every call. The activity log names your plugin as the one who read, for that
+person.
+
+## Step 12g-2 — Print a receipt or a label (SDK 1.291)
+
+`$ctx->printing()` prints on a printer in the shop, without the browser's print
+window. Declare `printing` in `getServices()`, also when you declare nothing
+else yet. An admin then sees your plugin in Settings › Printers and chooses the
+printers it may use. There is none until they do.
+
+```php
+use Whity\Sdk\Printing\{Printing, PrintRefused, Receipt};
+
+$receipt = Receipt::make()                       // rightToLeft() for Arabic
+    ->title('Example Bakery')
+    ->text('Receipt 1042, 27 Dec 2026, 09:42')
+    ->line()
+    ->pair('2 × Bread', '$3.00')
+    ->pair('1 × Cappuccino', '$2.80')
+    ->total('Total', '$5.80')
+    ->text('Thank you!', Receipt::CENTER, bold: true)
+    ->qr('https://example.com/r/1042');
+
+try {
+    $print = $ctx->printing()->receipt($request, $receipt, 'sale-1042', printer: $chosen);
+} catch (PrintRefused $refused) {
+    if ($refused->reason === PrintRefused::CHOOSE) {
+        $printers = $ctx->printing()->printers($request, Printing::RECEIPT);   // id, name, online, maxCopies
+        // Show their names, and ask again with the id the person chose.
+    }
+}
+```
+
+- **You never name a computer or an address**, and can't send a printer's own
+  commands: only lines, codes and, on a label, parts with a place.
+- **It prints with the rights of the person whose request you pass.** They need
+  `printers:print` and a role the printer was given to. Whity asks again when the
+  computer takes the print. An AI app and an API key are refused.
+- **In a job** there is no person. Pass null inside
+  `PluginActor::act()`, and it prints as your plugin's own role: ask for
+  `printers:print` for that role (`CorePermissionRequestsInterface`), and an
+  admin chooses the role for the printer.
+- **The key is your name for this one print.** The same key never prints twice in
+  a workspace, whoever asks: you get the print it already made, with `already`
+  true. Whity remembers a key until 30 days after its print ended, and always
+  while it can still print. When somebody else asked for it, you hear its state
+  and nothing more. With anything else on it, it is `KEY_REUSED`.
+- **A key is used up whatever became of its print**, also when it failed, expired
+  or was cancelled. Asking again with the same key prints nothing: you get the
+  old answer, with `already` true. For "Print again", use a new key, such as
+  `sale-1042-again-1`. After `UNKNOWN` it may be on paper already, so ask the
+  person to look at the printer first.
+- **`status($request, 'sale-1042')`** says how it went. "Sent" means that the printer took
+  it. Never print again by yourself.
+- **Labels** go the same way with `labels($request, [$label, …], $key)`. A
+  `Label::ofSize(50, 30)` must be the size the printer is set up for: nothing is
+  scaled. See [Printers](Printers.md) for its parts.
 
 ## Step 12h — Keep your customers or suppliers as core contacts (SDK 1.119)
 

@@ -58,11 +58,12 @@ jest.mock('@/lib/auth-context', () => ({
 
 const apiGet = jest.fn();
 const apiPatch = jest.fn();
+const apiPost = jest.fn();
 jest.mock('@/lib/api/client', () => ({
   api: {
     GET: (...args: unknown[]) => apiGet(...args),
     PATCH: (...args: unknown[]) => apiPatch(...args),
-    POST: jest.fn(),
+    POST: (...args: unknown[]) => apiPost(...args),
     DELETE: jest.fn(),
   },
   apiFetch: (...args: unknown[]) => rawApiClient(...args),
@@ -196,6 +197,35 @@ describe('/admin/tenants/[id] — the workspace record', () => {
     expect(screen.getByRole('heading', { name: 'Acme' })).toBeInTheDocument();
     expect(screen.getByTestId('tenant-record-stat-users')).toHaveTextContent('12');
     expect(screen.getByTestId('tenant-record-stat-slug')).toHaveTextContent('acme');
+  });
+
+  it('lets the operator say that the subscription was ended at the provider, after asking (WHIT-2130)', async () => {
+    params = { id: '7' };
+    grant(TENANTS_WRITE);
+    const billing = { tenant_id: 7, status: 'active', plan: null, effective_enforcement_mode: 'warn', current_period_end: null };
+    mockTenantBackend({ subscription: typedOk({ data: { ...billing, out_of_reach: true } }) });
+    apiPost.mockResolvedValue(typedOk({ data: { ...billing, status: 'canceled', out_of_reach: false } }));
+    const user = userEvent.setup();
+    render(<TenantRecordPage />);
+
+    await user.click(await screen.findByRole('button', { name: 'I ended it at the provider' }));
+    expect(apiPost).not.toHaveBeenCalled();
+    mockTenantBackend({ subscription: typedOk({ data: { ...billing, status: 'canceled', out_of_reach: false } }) });
+    await user.click(await screen.findByRole('button', { name: 'Yes, it is ended' }));
+
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('can be deleted now'), 'success'));
+    expect(apiPost).toHaveBeenCalledWith('/api/v1/tenants/{id}/subscription/ended', { params: { path: { id: 7 } } });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'I ended it at the provider' })).toBeNull());
+  });
+
+  it('offers no such button while a payment plugin is on', async () => {
+    params = { id: '7' };
+    grant(TENANTS_WRITE);
+    mockTenantBackend();
+    render(<TenantRecordPage />);
+    await screen.findByTestId('tenant-record');
+    await waitFor(() => expect(screen.getByText('Growth')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'I ended it at the provider' })).toBeNull();
   });
 
   it('saves the name and slug the operator typed', async () => {

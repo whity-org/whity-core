@@ -81,7 +81,7 @@ function api(info: McpConnectInfo = INFO, toolCount: number | null = null) {
   return state;
 }
 
-function renderWizard(renew: { jti: string; name: string; scope: string[] } | null = null, initialApp: 'gemini' | null = null) {
+function renderWizard(renew: { jti: string; name: string; scope: string[]; asksFirst?: boolean } | null = null, initialApp: 'gemini' | null = null) {
   const onConnected = jest.fn();
   const { unmount } = render(<ConnectWizard isOpen onOpenChange={jest.fn()} onConnected={onConnected} renew={renew} initialApp={initialApp} />);
   return { onConnected, unmount };
@@ -107,7 +107,7 @@ describe('ConnectWizard', () => {
 
     await user.click(screen.getByRole('button', { name: 'Create connection' }));
 
-    expect(state.issued).toEqual([{ name: 'Claude Code', scope: INFO.presets.readOnly }]);
+    expect(state.issued).toEqual([{ name: 'Claude Code', scope: INFO.presets.readOnly, asksFirst: true }]);
     expect(onConnected).toHaveBeenCalled();
     expect(
       await screen.findByText(
@@ -120,6 +120,41 @@ describe('ConnectWizard', () => {
     expect(await screen.findByText('Connected', {}, { timeout: 5000 })).toBeInTheDocument();
   }, 15_000);
 
+  it('asks before changing anything unless the person chooses otherwise', async () => {
+    const state = api();
+    const user = userEvent.setup();
+    renderWizard();
+
+    await user.click(await screen.findByRole('button', { name: 'Claude Code' }));
+    expect(await screen.findByRole('radio', { name: /Ask me before changing anything/ })).toBeChecked();
+    await user.click(screen.getByRole('radio', { name: /Change things without asking me/ }));
+    await user.click(screen.getByRole('button', { name: 'Create connection' }));
+
+    await waitFor(() => expect(state.issued).toEqual([{ name: 'Claude Code', scope: INFO.presets.everything, asksFirst: false }]));
+  });
+
+  it('offers no choice where the workspace makes every app ask', async () => {
+    const state = api({ ...INFO, askFirstRequired: true });
+    const user = userEvent.setup();
+    renderWizard();
+
+    await user.click(await screen.findByRole('button', { name: 'Claude Code' }));
+    expect(await screen.findByText(/This workspace requires that of every AI app/)).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /without asking me/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Create connection' }));
+
+    await waitFor(() => expect(state.issued).toEqual([{ name: 'Claude Code', scope: INFO.presets.everything, asksFirst: true }]));
+  });
+
+  it('keeps the choice of a connection it renews', async () => {
+    const state = api();
+    const user = userEvent.setup();
+    renderWizard({ jti: 'old-jti', name: 'Work laptop', scope: ['tools:call'], asksFirst: false });
+
+    await user.click(await screen.findByRole('button', { name: 'Cursor' }));
+    await waitFor(() => expect(state.issued).toEqual([{ name: 'Work laptop', scope: ['tools:call'], asksFirst: false }]));
+  });
+
   it('renews with the same name and scope, and revokes the old key only once the new one connects', async () => {
     const state = api();
     const user = userEvent.setup();
@@ -128,7 +163,7 @@ describe('ConnectWizard', () => {
     expect(await screen.findByText('Renew Work laptop')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cursor' }));
 
-    await waitFor(() => expect(state.issued).toEqual([{ name: 'Work laptop', scope: ['tools:call', 'users:read'] }]));
+    await waitFor(() => expect(state.issued).toEqual([{ name: 'Work laptop', scope: ['tools:call', 'users:read'], asksFirst: true }]));
     expect(state.previews).toEqual([]);
     expect(await screen.findByText('Waiting for Cursor to connect…')).toBeInTheDocument();
     // Let a poll see the new key still unused: nothing may be revoked yet.

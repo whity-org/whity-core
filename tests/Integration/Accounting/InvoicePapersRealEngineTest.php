@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\EditorTemplateFixture;
 use Tests\Support\FakeRenderServiceClient;
+use Tests\Support\RefusedStatement;
 use Tests\Support\SchemaFromMigrations;
 use Tests\Unit\Core\Mail\CapturingMailer;
 use Whity\Api\AccountingInvoicePapersApiHandler;
@@ -23,6 +24,7 @@ use Whity\Core\Accounting\Print\InvoiceDocuments;
 use Whity\Core\Accounting\Print\InvoiceFieldProvider;
 use Whity\Core\Accounting\Print\InvoiceStarter;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Document\DocumentArtifactRepository;
 use Whity\Core\Document\DocumentArtifactStore;
 use Whity\Core\Document\DocumentIssuer;
@@ -378,6 +380,40 @@ final class InvoicePapersRealEngineTest extends TestCase
         self::assertSame([], $this->sending->sends(2, $this->invoiceId), 'another workspace sees none');
     }
 
+    /** WHIT-2032: a second try must not send a second email, so the send is written down first. */
+    public function testNoEmailGoesOutThatCannotBeWrittenDown(): void
+    {
+        RefusedStatement::on($this->pdo, 'INSERT INTO acc_invoice_sends');
+        try {
+            $this->sending->send(self::actor(1), $this->invoiceId, 'orders@example.com', 'en');
+            self::fail('The send was not written down.');
+        } catch (\PDOException) {
+        }
+
+        self::assertSame([], $this->mailer->sent);
+    }
+
+    public function testAnEmailThatDidNotGoOutIsNotInTheList(): void
+    {
+        $down = new class () implements \Whity\Core\Mail\Mailer {
+            public function send(string $toEmail, string $subject, string $textBody, ?string $htmlBody = null): void
+            {
+                throw new \RuntimeException('The mail server is away.');
+            }
+        };
+        $sender = new BrandedEmailSender($down, new EmailLayout(), $this->settings);
+        $sender->useGate(new EmailGate($this->settings, $this->pdo));
+        $sending = new InvoiceSending($this->pdo, null, new TradingEmails($sender, $this->settings), static fn (): string => '');
+        try {
+            $sending->send(self::actor(1), $this->invoiceId, 'orders@example.com', 'en');
+            self::fail('The email went out.');
+        } catch (AccountingRejectedException $e) {
+            self::assertSame(503, $e->status);
+        }
+
+        self::assertSame([], $sending->sends(1, $this->invoiceId));
+    }
+
     public function testSendingIsRefusedForADraftACreditNoteABadAddressAndAnotherWorkspace(): void
     {
         $refusals = [
@@ -400,7 +436,7 @@ final class InvoicePapersRealEngineTest extends TestCase
 
     public function testTheHandlerAnswersAnotherWorkspacesInvoiceAsNotFound(): void
     {
-        $handler = new AccountingInvoicePapersApiHandler($this->documents, $this->sending, $this->settings);
+        $handler = new AccountingInvoicePapersApiHandler($this->documents, $this->sending, $this->settings, $this->invoices, new BranchAccess($this->pdo, static fn (): array => [null]));
         TenantContext::setTenantId(2);
         $request = new Request('POST', '/api/v1/accounting/invoices/' . $this->invoiceId . '/send', ['Content-Type' => 'application/json'], (string) json_encode(['to' => 'orders@example.com']));
         $request->user = (object) ['profile_id' => self::AMRO];

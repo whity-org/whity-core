@@ -16,6 +16,7 @@ use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\ManualEntries;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Receivables;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Crm\Deals;
 use Whity\Core\Crm\Pipelines;
 use Whity\Core\Hooks\HookManager;
@@ -115,7 +116,7 @@ final class RatesAndCalibrationRealEngineTest extends TestCase
         $this->chart = new ChartOfAccounts($books, $workspace);
         $this->catalog = new Catalog($this->db, $jod, $this->hooks, $clock);
         $this->rates = new Rates($this->db, $this->hooks, $clock);
-        $this->working = new RateWorking($this->db, (new FinancialReports($books, $workspace, $periods, new Receivables($books, $workspace)))->profitAndLoss(...), $clock);
+        $this->working = new RateWorking($this->db, static fn (int $tenantId, string $from, string $to): array => (new FinancialReports($books, $workspace, $periods, new Receivables($books, $workspace)))->profitAndLoss($tenantId, $from, $to, BranchScope::whole()), $clock);
         $this->time = new TimeLog($this->db, null, $clock);
         $this->calibration = new Calibration($this->db, $this->catalog, $this->time, $clock);
 
@@ -222,7 +223,21 @@ final class RatesAndCalibrationRealEngineTest extends TestCase
         self::assertSame(0, $this->monthly()['rates'], '33.500 is within 5% of 33.000');
         $this->rates->approve(1, $this->catalogId, ['rate_minor' => 30000], self::AMRO);
         $this->takeEvents();
-        self::assertSame(1, $this->monthly()['rates']);
+        $where = [];
+        $this->hooks->listen(Events::PROPOSALS_RATE_PROPOSED, static function (array $data, array $context) use (&$where): array {
+            $where[] = $context['tenant_id'];
+
+            return $data;
+        });
+        TenantContext::reset();
+        TenantContext::setTenantId(0);
+        try {
+            self::assertSame(1, $this->monthly()['rates']);
+            self::assertSame(0, TenantContext::getTenantId(), 'the sweep goes on where it was');
+        } finally {
+            TenantContext::reset();
+        }
+        self::assertSame([1], $where, 'announced in the workspace whose catalog it is');
         self::assertSame(0, $this->monthly()['rates'], 'once for the same months');
         $events = $this->takeEvents();
         self::assertSame([Events::PROPOSALS_RATE_PROPOSED], array_column($events, 0));

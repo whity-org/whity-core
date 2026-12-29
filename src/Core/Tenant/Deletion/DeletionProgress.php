@@ -15,6 +15,8 @@ final class DeletionProgress
     /** When the first look found nothing left. */
     public ?int $cleanAt = null;
     public int $files = 0;
+    /** How many were left when that was noted; null before they were listed. */
+    public ?int $filesLeft = null;
     /** When somebody first looked at it after its date. */
     public ?int $lookedAt = null;
     /** @var array<string, int> table => rows deleted */
@@ -49,6 +51,7 @@ final class DeletionProgress
         $it = new self();
         $it->cleanAt = is_int($kept['cleanAt'] ?? null) ? $kept['cleanAt'] : null;
         $it->files = (int) ($kept['files'] ?? 0);
+        $it->filesLeft = is_int($kept['filesLeft'] ?? null) ? $kept['filesLeft'] : null;
         $it->lookedAt = is_int($kept['lookedAt'] ?? null) ? $kept['lookedAt'] : null;
         $it->rows = is_array($kept['rows'] ?? null) ? array_map('intval', $kept['rows']) : [];
         $it->said = is_string($kept['said'] ?? null) ? $kept['said'] : null;

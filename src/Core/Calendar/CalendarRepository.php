@@ -103,6 +103,21 @@ final class CalendarRepository
         ], $stmt->fetchAll(PDO::FETCH_ASSOC)));
     }
 
+    /**
+     * Who can be booked right now: bookable, and active staff. Somebody
+     * suspended keeps their calendar settings and is not offered (WHIT-2113).
+     *
+     * @return list<array{profile_id: int, display_name: string, bookable: bool, sort_order: int, feed_enabled: bool, unit_id: int|null, time_zone: string|null}>
+     */
+    public function listBookable(int $tenantId): array
+    {
+        $stmt = $this->db->prepare("SELECT profile_id FROM memberships WHERE tenant_id = :tenant_id AND kind = 'member' AND status = 'active'");
+        $stmt->execute([':tenant_id' => $tenantId]);
+        $here = array_flip(array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN)));
+
+        return array_values(array_filter($this->listStaff($tenantId), static fn (array $s): bool => $s['bookable'] && isset($here[$s['profile_id']])));
+    }
+
     /** Make sure a calendar row exists for this person (idempotent). */
     public function ensureStaff(int $tenantId, int $profileId): void
     {

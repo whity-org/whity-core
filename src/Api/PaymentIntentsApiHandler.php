@@ -11,6 +11,8 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchRefusedException;
 use Whity\Core\Contacts\ContactRepository;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Payments\CashGateway;
@@ -55,6 +57,7 @@ final class PaymentIntentsApiHandler
         private readonly RoleChecker $roles,
         private readonly string $base,
         private readonly ?AuditLoggerInterface $audit = null,
+        private readonly ?BranchAccess $branches = null,
     ) {
     }
 
@@ -494,8 +497,18 @@ final class PaymentIntentsApiHandler
         }
         $user = $request->user;
         try {
-            return $work($tenantId, is_object($user) ? AccountingDb::int($user->profile_id ?? null) : null);
-        } catch (PaymentRejectedException $e) {
+            $actor = is_object($user) ? AccountingDb::int($user->profile_id ?? null) : null;
+            // A payment online is the company's, with no branch; how customers can pay is not a payment.
+            if ($actor !== null && !str_starts_with($what, 'gateway')) {
+                $this->branches?->requireAll($tenantId, $actor, match (true) {
+                    str_contains($what, 'refund') => CorePermissions::PAYMENTS_REFUND,
+                    $change => CorePermissions::PAYMENTS_WRITE,
+                    default => CorePermissions::PAYMENTS_READ,
+                });
+            }
+
+            return $work($tenantId, $actor);
+        } catch (PaymentRejectedException | BranchRefusedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (Throwable $e) {
             ScrubbedErrorLog::failure('[payments] ' . $what . ' failed', $e);

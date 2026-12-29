@@ -302,6 +302,9 @@ For a compose-based deployment (the per-product deployment anatomy in
 
    (`--build` matters when the Dockerfile or PHP dependencies changed.)
 
+   Do the same for `queue-worker`. It finishes the job it has first, so this can
+   take up to five minutes (its `stop_grace_period`); without a job it is at once.
+
 7. **Verify BOTH tiers.** `/api/health` alone is not a success criterion —
    it reports the backend only, and has passed while the UI was hundreds of
    commits stale:
@@ -465,12 +468,17 @@ every workspace that turned the plugin on. One of `--tenant` or
 keep working; take one back with `--all-workspaces`.
 
 The same list, with Approve and Take back, is in Plugins, in the plugin's
-details. An approval grants exactly what the plugin asked for that role and
-only what you hold yourself. It is recorded in `plugin_core_grants` with who
+details. An approval names the permissions it approves (the API refuses one
+without them, `permissions_required`), grants exactly those and only what you hold yourself. It is recorded in `plugin_core_grants` with who
 approved it and written to the audit log as `plugin.core_grant_approve` (and
-`plugin.core_grant_revoke`). Turning the plugin off in a workspace, or
-uninstalling it, removes the approvals and the grants there; turning it on
-again does not bring them back.
+`plugin.core_grant_revoke`). Turning the plugin off in a workspace removes the
+approvals and the grants there. Turning it off or uninstalling it for the
+installation, or its withdrawal by a signed revocation list, removes them in
+every workspace; limiting who may use it removes them where it is off now.
+Turning it on again does not bring them back: approve again. If removing them
+fails, the answer carries a `warning` and the next plugin load tries again.
+Updating a plugin keeps its approvals. An approval can also be taken back while
+the plugin isn't loaded.
 
 Separately, every member of staff can now put time off on their own calendar
 without any calendar permission; someone else's still needs `calendar:write`

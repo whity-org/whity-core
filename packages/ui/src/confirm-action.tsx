@@ -30,6 +30,8 @@ export interface ConfirmActionProps {
   /** The consequence for people and data. */
   description: React.ReactNode
   /** The verb: "Delete role". */
+  /** What else they decide with it, under the consequence. */
+  children?: React.ReactNode
   confirmLabel: string
   cancelLabel: string
   onConfirm: () => void | Promise<void>
@@ -46,6 +48,7 @@ function ConfirmAction({
   onOpenChange,
   title,
   description,
+  children,
   confirmLabel,
   cancelLabel,
   onConfirm,
@@ -81,6 +84,7 @@ function ConfirmAction({
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {children}
         {typeToConfirm && (
           <Input
             label={typeToConfirm.label}

@@ -17,7 +17,11 @@ use Whity\Sdk\JobInterface;
  * step is still waiting it fails, so the queue tries again with a longer pause
  * each time; once the document is made (or can never be) it succeeds. Safe to
  * run twice: a finished step is left as it is, and an attempt in progress
- * holds the step so a second one does not render it again.
+ * holds the step so a second one does not render it again. Cut off itself, it
+ * runs again and goes on where it was (WHIT-2033).
+ *
+ * With `watch` it looks after an attempt made outside the queue: it only does
+ * something when that one was cut off.
  */
 final class FinaliseRouteJob implements JobInterface
 {
@@ -44,8 +48,13 @@ final class FinaliseRouteJob implements JobInterface
             return ['outcome' => 'ignored'];
         }
 
+        $finaliser = ($this->finaliser)();
+        if (($payload['watch'] ?? false) === true && $finaliser instanceof RouteFinaliser && !$finaliser->wasCutOff($tenantId, $routeId)) {
+            return ['outcome' => 'looked'];
+        }
+
         // The queue retries this job itself, so it schedules nothing more.
-        $outcome = ($this->finaliser)()->finalise($tenantId, $routeId, false);
+        $outcome = $finaliser->finalise($tenantId, $routeId, false);
         if ($outcome === RouteFinaliser::WAITING || $outcome === RouteFinaliser::BUSY) {
             throw new \RuntimeException('The final document is still waiting; trying again later.');
         }

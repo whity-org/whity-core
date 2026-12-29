@@ -17,6 +17,15 @@ const SIGNUP_OPEN: Record<string, string> = {
  * through the real Next.js proxy → backend path.
  */
 test.describe('Self-service registration (WC-235)', () => {
+  test('the page names one address for search engines, and preview pictures use the real one', async ({ page, baseURL }) => {
+    const origin = new URL(baseURL!).origin;
+    const signUp = await (await page.request.get('/register?plan=team')).text();
+    expect(signUp).toContain(`<link rel="canonical" href="${origin}/register"/>`);
+
+    const signIn = await (await page.request.get('/login')).text();
+    expect(signIn).toContain(`property="og:image" content="${origin}/login/opengraph-image`);
+  });
+
   test('the login page links to registration and back', async ({ page, baseURL }) => {
     // WHIT-1539: the sign-in page offers "Create a workspace" only while the
     // operator keeps workspace sign-up open, so open it for this test.

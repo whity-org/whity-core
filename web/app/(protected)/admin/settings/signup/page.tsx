@@ -7,6 +7,7 @@ import { useToast } from '@/lib/toast-context';
 import { useAuth } from '@/lib/auth-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
+import { invalidateWorkspaceCreateState } from '@/lib/use-workspace-create';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
@@ -166,6 +167,8 @@ function SignupSettingsForm({ addToast }: { addToast: AddToast }) {
       addToast(t('settings.signup.saved', 'Sign-up settings saved.'), 'success');
       setDraft({});
       refetch();
+      // The workspace menu and Ctrl+K ask again whether to offer "Create workspace".
+      invalidateWorkspaceCreateState();
     } catch (err) {
       addToast(
         err instanceof Error

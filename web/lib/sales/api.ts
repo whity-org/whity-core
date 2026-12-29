@@ -192,7 +192,7 @@ export type SalesOrderRequest = Schemas['SalesOrderRequest'];
 export type SalesOrderUpdateRequest = Schemas['SalesOrderUpdateRequest'];
 export type SalesDelivery = Schemas['SalesDelivery'];
 export type OrderStatus = SalesOrder['status'];
-export type SalesOrderInvoice = SalesOrder['invoices'][number];
+export type SalesOrderInvoice = NonNullable<SalesOrder['invoices']>[number];
 
 export const SALES_ORDERS_READ = 'sales_orders:read';
 export const SALES_ORDERS_WRITE = 'sales_orders:write';

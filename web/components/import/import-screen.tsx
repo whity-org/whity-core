@@ -13,7 +13,9 @@
  *    skipped. The kind's own choices (the place, the supplier, how contacts
  *    are found) sit under the matching.
  * 3. Check: "What will happen" updates as the matching changes: new, updated,
- *    skipped with reasons (downloadable). Nothing changes until Import.
+ *    skipped with reasons (downloadable), and archived contacts the rows are
+ *    about: brought back when undoing an import archived them, only named when
+ *    somebody did. Nothing changes until Import.
  * 4. Import, then Undo for the whole import for 24 hours.
  */
 
@@ -24,6 +26,7 @@ import { Input } from '@/components/ui/input';
 import { NoAccess } from '@/components/no-access';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
+import { Checkbox } from '@whity/ui/checkbox';
 import { ColumnMatcher, type ColumnMatchRow, type ColumnMatchStatus } from '@whity/ui/column-matcher';
 import { Icon } from '@whity/ui/icon';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
@@ -76,6 +79,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
   const [checked, setChecked] = useState<ImportJob | null>(null);
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [options, setOptions] = useState<Record<string, OptionValue>>({});
+  const [bringBack, setBringBack] = useState(true);
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -148,6 +152,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
           const value = options[option.key] ?? null;
           body[option.key] = typeof value === 'string' && value.trim() === '' ? null : typeof value === 'string' ? value.trim() : value;
         }
+        if (!bringBack) body.bring_back = false;
         const result = await importApi.check(kind, upload.id, body);
         if (run === checkRun.current) {
           setChecked(result);
@@ -163,7 +168,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [step, upload, kind, mapping, options, missing, t]);
+  }, [step, upload, kind, mapping, options, bringBack, missing, t]);
 
   if (loadProblem === 'forbidden') {
     return <NoAccess area={t('import.area', 'importing')} />;
@@ -177,6 +182,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
     setUpload(null);
     setChecked(null);
     setMapping({});
+    setBringBack(true);
     setProblem(null);
     setCheckProblem(null);
   };
@@ -194,6 +200,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
       setUpload(result);
       setChecked(null);
       setMapping(initial);
+      setBringBack(true);
       setStep('match');
     } catch (e) {
       setProblem(importProblem(e) ?? t('import.readFailed', '{product} couldn’t read the file. Check it is Excel or CSV and try again.'));
@@ -286,6 +293,30 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
   });
   const toImport = (summary?.create ?? 0) + (summary?.update ?? 0);
   const skipped = (summary?.rows ?? []).filter((r) => r.action === 'skip');
+  const kept = checked?.summary?.kept;
+  const keptGroups = [
+    { result: 'changed', count: kept?.changed ?? 0, label: t('import.kept.changed', 'Changed after the import, so the newer values stay: {count}', { count: kept?.changed ?? 0 }) },
+    {
+      result: 'archived',
+      count: kept?.archived ?? 0,
+      label: t('import.kept.archived', 'Archived, not deleted, because something was added after the import: {count}', { count: kept?.archived ?? 0 }),
+    },
+  ]
+    .filter((group) => group.count > 0)
+    .map((group) => ({ ...group, names: (kept?.rows ?? []).filter((r) => r.result === group.result).map((r) => r.name) }));
+  const archived = summary?.archived;
+  /** The archived contacts of one sort by name, and how many more there are. */
+  const archivedNames = (result: 'by_undo' | 'by_hand', count: number) => {
+    const names = (archived?.rows ?? []).filter((r) => r.result === result).map((r) => r.name);
+    return (
+      <ul className="max-h-40 list-inside list-disc space-y-1 overflow-y-auto text-muted-foreground">
+        {names.map((name, i) => (
+          <li key={i}>{name}</li>
+        ))}
+        {count > names.length && <li className="list-none">{t('import.kept.more', 'And {count} more', { count: count - names.length })}</li>}
+      </ul>
+    );
+  };
   const offered = kinds ?? [];
   const showPicker = offered.length > 1;
   const stepNames: [Step, string][] = [
@@ -526,6 +557,31 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
               ) : (
                 <p className="text-sm text-muted-foreground">{t('import.working', 'Working it out…')}</p>
               )}
+              {archived && archived.by_undo > 0 && (
+                <div className="space-y-1 text-sm" data-testid="import-archived-by-undo">
+                  <label className="flex items-start gap-2">
+                    <Checkbox className="mt-0.5" checked={bringBack} onCheckedChange={(value) => setBringBack(value === true)} data-testid="import-bring-back" />
+                    <span className="font-medium">
+                      {archived.by_undo === 1
+                        ? t('import.archived.bringBack', 'Bring back the archived contact')
+                        : t('import.archived.bringBackMany', 'Bring back the archived contacts: {count}', { count: archived.by_undo })}
+                    </span>
+                  </label>
+                  <p className="text-muted-foreground">
+                    {t('import.archived.bringBackHint', 'Archived when an earlier import was undone. Clear this to add new contacts instead.')}
+                  </p>
+                  {archivedNames('by_undo', archived.by_undo)}
+                </div>
+              )}
+              {archived && archived.by_hand > 0 && (
+                <div className="space-y-1 text-sm" data-testid="import-archived-by-hand">
+                  <p className="font-medium">{t('import.archived.byHand', 'Archived by somebody, so not brought back: {count}', { count: archived.by_hand })}</p>
+                  <p className="text-muted-foreground">
+                    {t('import.archived.byHandHint', 'New contacts are added. To keep the old ones, bring them back in your contacts first.')}
+                  </p>
+                  {archivedNames('by_hand', archived.by_hand)}
+                </div>
+              )}
               {skipped.length > 0 && checked && (
                 <>
                   <ul className="max-h-40 space-y-1 overflow-y-auto text-sm text-muted-foreground">
@@ -566,7 +622,26 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
       {kind && step === 'done' && checked && (
         <section className="max-w-xl space-y-4 rounded-lg border border-border p-5">
           {checked.status === 'undone' ? (
-            <p data-testid="import-undone">{t('import.undone', 'The import is undone. Everything is as it was before it.')}</p>
+            <>
+              <p data-testid="import-undone">
+                {checked.summary?.kept
+                  ? t('import.undoneExcept', 'The import is undone, except where something was done after it.')
+                  : t('import.undone', 'The import is undone. Everything is as it was before it.')}
+              </p>
+              {keptGroups.map((group) => (
+                <div key={group.result} data-testid={`import-kept-${group.result}`}>
+                  <p>{group.label}</p>
+                  <ul className="mt-1 max-h-40 list-inside list-disc space-y-1 overflow-y-auto text-sm text-muted-foreground">
+                    {group.names.map((name, i) => (
+                      <li key={i}>{name}</li>
+                    ))}
+                    {group.count > group.names.length && (
+                      <li className="list-none">{t('import.kept.more', 'And {count} more', { count: group.count - group.names.length })}</li>
+                    )}
+                  </ul>
+                </div>
+              ))}
+            </>
           ) : (
             <>
               <p>

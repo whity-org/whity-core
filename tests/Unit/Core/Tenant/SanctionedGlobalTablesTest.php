@@ -87,8 +87,11 @@ final class SanctionedGlobalTablesTest extends TestCase
         // 13 (WHIT-1635): identity_account_events — the ids of account events the
         // trusted issuer pushed, so each applies once; an event is about a
         // person, not a workspace (rows hold only an id, a name and a time).
+        // 14 (WHIT-2159): sign_in_limits — sign-ins refused by a limit, counted
+        // beside shared_store until the limit ends; nobody is signed in yet, so
+        // there is no workspace, and a row is gone minutes after its limit.
         self::assertLessThanOrEqual(
-            13,
+            14,
             count(SanctionedGlobalTables::all()),
             'The sanctioned global-table allowlist should stay minimal; review any growth.'
         );

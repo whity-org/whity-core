@@ -50,19 +50,34 @@ use Whity\Core\Mail\ReaderLanguage;
  * Requests end with the step: passing it on, sending it back or withdrawing it
  * closes the ones nobody answered ({@see RouteOpinionRepository::closeOvertaken()}).
  *
+ * @phpstan-import-type About from OpinionNotifier
  * @phpstan-type OpinionStep array{id: int, opinion_role_id: int, opinion_days: int, exclude_named_in: list<string>}
  */
 final class RouteOpinions
 {
     public const MAX_TEXT = 4000;
     public const MAX_AT_ONCE = 20;
+    /** Applications in one go (WHIT-2173). */
+    public const MAX_APPLICATIONS = 50;
+
+    /** Why nobody, or this person, was asked about one of them. */
+    public const SKIPPED_WITHDRAWN = 'withdrawn';
+    public const SKIPPED_GONE = 'gone';
+    public const SKIPPED_ASKED = 'asked';
+    public const SKIPPED_LEFT_OUT = 'left_out';
+    public const SKIPPED_FAILED = 'failed';
+
+    /** Before a question's key, where a note is about one question rather than a section (WHIT-2156). */
+    public const FIELD = 'field:';
+    /** The column's own limit. */
+    private const MAX_PART = 255;
 
     /** What a reviewer thinks of the whole application, in one word (WHIT-1864). */
     public const GOOD = 'good';
     public const OVERALL = [self::GOOD, 'changes', 'against'];
 
-    /** The reminder goes this long before the due time, or half the time given when that is shorter. */
-    private const REMIND_BEFORE_SECONDS = 172800;
+    /** The reminder goes when one day is left, or after half the time given when that is shorter. */
+    private const REMIND_BEFORE_SECONDS = 86400;
 
     private const SWEEP_BATCH = 500;
 
@@ -251,6 +266,26 @@ final class RouteOpinions
     }
 
     /**
+     * The same about several applications asked in one go (WHIT-2173).
+     *
+     * @param int $count two or more; about one it is {@see requestEmail()}
+     * @return array{language: string, subject: string, body: string, button: string}|null
+     */
+    public function severalEmail(int $tenantId, int $callerId, int $count, int $days, int $reviewerId): ?array
+    {
+        if ($this->notifier === null || !$this->notifier->emailsReviewer($tenantId, $reviewerId)) {
+            return null;
+        }
+
+        return $this->notifier->requestEmail($tenantId, [
+            'form' => [],
+            'several' => $count,
+            'due_at' => $this->now()->modify("+{$days} days")->format('Y-m-d H:i:s'),
+            'requested_by' => $this->opinions->namesShown($tenantId, [$callerId])[$callerId] ?? '',
+        ], ReaderLanguage::of($this->db, $reviewerId));
+    }
+
+    /**
      * How the last request to somebody ended without an answer, on the easy
      * review pages (WHIT-1871), for the page their email still opens. Null when
      * one is open or answered, or when nobody asked them.
@@ -365,6 +400,151 @@ final class RouteOpinions
     }
 
     /**
+     * Ask the same people about several applications in one go, on the easy
+     * review pages (WHIT-2173). Each person is told once, whatever the number.
+     *
+     * Every application is asked about by itself, so one that can't be, or one
+     * somebody was already asked about, is left out and named, and stops none of
+     * the others. All of them get the same two times, which is how the reminder
+     * and the late notice find what belongs together ({@see sweep()}).
+     *
+     * @param list<int> $routeIds
+     * @param list<int> $reviewerIds
+     * @return array{asked: list<array{id: int, route_id: int, reviewer_profile_id: int}>, skipped: list<array{route_id: int, reviewer_profile_id: int|null, reason: string}>}
+     *         `reviewer_profile_id` is null where nobody was asked about that application
+     *
+     * @throws RoutingRejectedException when nothing could be asked as it stands
+     */
+    public function askSeveral(int $tenantId, int $callerId, array $routeIds, array $reviewerIds, int $days, ?string $message): array
+    {
+        $routeIds = array_values(array_unique($routeIds));
+        $reviewerIds = array_values(array_unique($reviewerIds));
+        if ($routeIds === []) {
+            throw RoutingRejectedException::because('Choose at least one application.');
+        }
+        if (count($routeIds) > self::MAX_APPLICATIONS) {
+            throw RoutingRejectedException::because('Choose at most ' . self::MAX_APPLICATIONS . ' applications at once.');
+        }
+        if ($reviewerIds === []) {
+            throw RoutingRejectedException::because('Choose at least one person to ask.');
+        }
+        if (count($reviewerIds) > self::MAX_AT_ONCE) {
+            throw RoutingRejectedException::because('Ask at most ' . self::MAX_AT_ONCE . ' people at once.');
+        }
+        $message = self::text($message, 'The message', false);
+        try {
+            RouteStepOpinions::assertDays($days);
+        } catch (InvalidArgumentException $e) {
+            throw RoutingRejectedException::because($e->getMessage());
+        }
+        $now = $this->now();
+        $at = $now->format('Y-m-d H:i:s');
+        $dueAt = $now->modify("+{$days} days")->format('Y-m-d H:i:s');
+
+        $asked = [];
+        $skipped = [];
+        foreach ($routeIds as $routeId) {
+            try {
+                [$made, $left] = $this->locked($tenantId, $routeId, function (array $route) use ($tenantId, $callerId, $reviewerIds, $message, $at, $dueAt): array {
+                    $step = $this->requireStep($tenantId, $callerId, $route, null);
+                    if (!$this->easy($tenantId, $route)) {
+                        throw RoutingRejectedException::because('This application is not on the easy review pages.');
+                    }
+                    $eligible = $this->eligible($tenantId, $callerId, $route, $step, true);
+                    $made = [];
+                    $left = [];
+                    foreach ($reviewerIds as $reviewerId) {
+                        $id = isset($eligible[$reviewerId])
+                            ? $this->opinions->create($tenantId, (int) $route['id'], $step['id'], $reviewerId, $callerId, $message, $at, $dueAt)
+                            : null;
+                        if ($id !== null) {
+                            $made[] = ['id' => $id, 'route_id' => (int) $route['id'], 'reviewer_profile_id' => $reviewerId];
+                        } else {
+                            $left[] = ['route_id' => (int) $route['id'], 'reviewer_profile_id' => $reviewerId, 'reason' => isset($eligible[$reviewerId]) ? self::SKIPPED_ASKED : self::SKIPPED_LEFT_OUT];
+                        }
+                    }
+
+                    return [$made, $left];
+                });
+                array_push($asked, ...$made);
+                array_push($skipped, ...$left);
+            } catch (RoutingRejectedException) {
+                $skipped[] = ['route_id' => $routeId, 'reviewer_profile_id' => null, 'reason' => $this->wasWithdrawn($tenantId, $callerId, $routeId) ? self::SKIPPED_WITHDRAWN : self::SKIPPED_GONE];
+            } catch (Throwable $e) {
+                // The ones before it are asked and have to be told, so this one is only left out.
+                ScrubbedErrorLog::failure('[opinions] one of several applications could not be asked about', $e);
+                $skipped[] = ['route_id' => $routeId, 'reviewer_profile_id' => null, 'reason' => self::SKIPPED_FAILED];
+            }
+        }
+
+        $this->tellEach($tenantId, $asked, OpinionNotifier::REQUESTED);
+        foreach ($asked as $one) {
+            $this->record($tenantId, $callerId, 'route.opinion_requested', $one['id']);
+        }
+
+        return ['asked' => $asked, 'skipped' => $skipped];
+    }
+
+    /** Whether its sender took it back, said only to somebody it had reached. */
+    private function wasWithdrawn(int $tenantId, int $callerId, int $routeId): bool
+    {
+        $route = $this->route($tenantId, $routeId);
+        if ($route === null || !$this->mayRead($tenantId, $callerId, $route)) {
+            return false;
+        }
+        $stmt = $this->db->prepare('SELECT 1 FROM form_submissions WHERE tenant_id = :tenant_id AND id = :id AND withdrawn_at IS NOT NULL');
+        $stmt->execute([':tenant_id' => $tenantId, ':id' => (int) $route['subject_id']]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /**
+     * Take several requests back at once, and tell each reviewer once (WHIT-2173).
+     *
+     * @param list<int> $opinionIds
+     * @return array{taken_back: list<int>, left: list<int>} `left` were answered, ended or aren't the caller's
+     */
+    public function cancelSeveral(int $tenantId, int $callerId, array $opinionIds): array
+    {
+        $done = [];
+        $left = [];
+        foreach (array_values(array_unique($opinionIds)) as $id) {
+            $opinion = $this->readable($tenantId, $callerId, $id);
+            try {
+                if ($opinion !== null && $this->close($tenantId, $callerId, $opinion)) {
+                    $done[] = ['id' => $id, 'route_id' => $opinion['route_id'], 'reviewer_profile_id' => $opinion['reviewer_profile_id']];
+                    continue;
+                }
+            } catch (RoutingRejectedException) {
+                // It moved on, or was answered a moment ago.
+            } catch (Throwable $e) {
+                ScrubbedErrorLog::failure('[opinions] one of several requests could not be taken back', $e);
+            }
+            $left[] = $id;
+        }
+        $this->tellEach($tenantId, $done, OpinionNotifier::CANCELLED);
+        foreach ($done as $one) {
+            $this->record($tenantId, $callerId, 'route.opinion_cancelled', $one['id']);
+        }
+
+        return ['taken_back' => array_column($done, 'id'), 'left' => $left];
+    }
+
+    /**
+     * @param array<string, mixed> $opinion
+     *
+     * @throws RoutingRejectedException
+     */
+    private function close(int $tenantId, int $callerId, array $opinion): bool
+    {
+        return $this->locked($tenantId, $opinion['route_id'], function (array $route) use ($tenantId, $callerId, $opinion): bool {
+            $this->requireStep($tenantId, $callerId, $route, $opinion['step_id']);
+
+            return $this->opinions->close($tenantId, $opinion['id'], RouteOpinionRepository::CANCELLED, $callerId, $this->stamp());
+        });
+    }
+
+    /**
      * Take a request back before it is answered.
      *
      * @return bool False when it is not the caller's business.
@@ -377,12 +557,9 @@ final class RouteOpinions
         if ($opinion === null) {
             return false;
         }
-        $this->locked($tenantId, $opinion['route_id'], function (array $route) use ($tenantId, $callerId, $opinion): void {
-            $this->requireStep($tenantId, $callerId, $route, $opinion['step_id']);
-            if (!$this->opinions->close($tenantId, $opinion['id'], RouteOpinionRepository::CANCELLED, $callerId, $this->stamp())) {
-                throw RoutingRejectedException::because('This request has already ended.');
-            }
-        });
+        if (!$this->close($tenantId, $callerId, $opinion)) {
+            throw RoutingRejectedException::because('This request has already ended.');
+        }
         $this->tell($tenantId, $opinionId, OpinionNotifier::CANCELLED);
         $this->record($tenantId, $callerId, 'route.opinion_cancelled', $opinionId);
 
@@ -423,7 +600,7 @@ final class RouteOpinions
             $texts = [];
             foreach ($written as ['part' => $part, 'text' => $text]) {
                 if (!array_key_exists($part, $sections) || isset($texts[$part])) {
-                    throw RoutingRejectedException::because('One of your notes is about a section this application does not have. Open the application again.');
+                    throw RoutingRejectedException::because('One of your notes is about something this application does not have. Open the application again.');
                 }
                 $texts[$part] = self::text($text, 'A note', false);
             }
@@ -475,8 +652,8 @@ final class RouteOpinions
     }
 
     /**
-     * What an opinion on this application can be about: its form's sections by
-     * key with their titles, then the application as a whole.
+     * What an opinion on this application can be about, in the order of the
+     * form: each question, the section it is in, then the application as a whole.
      *
      * @param array<string, mixed> $route
      * @return array<string, array<string, string>|null>
@@ -494,7 +671,14 @@ final class RouteOpinions
             $stmt->closeCursor();
             if (is_array($form)) {
                 $meta = FormRenderer::sectionMeta(['sections' => json_decode((string) ($form['sections'] ?? ''), true)]);
-                foreach (FormRenderer::sectionsOf((new FormFieldRepository($this->db))->listForForm($tenantId, (int) $form['id']), $meta) as $section) {
+                $fields = (new FormFieldRepository($this->db))->listForForm($tenantId, (int) $form['id']);
+                $labels = array_column($fields, 'label', 'field_key');
+                foreach (FormRenderer::sectionsOf($fields, $meta) as $section) {
+                    foreach ($section['field_keys'] as $key) {
+                        if (strlen(self::FIELD . $key) <= self::MAX_PART) {
+                            $sections[self::FIELD . $key] = $labels[$key] ?? null;
+                        }
+                    }
                     if ($section['key'] !== null) {
                         $sections[$section['key']] = $section['title'];
                     }
@@ -609,9 +793,10 @@ final class RouteOpinions
     }
 
     /**
-     * The reminders and late notices that are due, each sent once.
+     * The reminders and late notices that are due, each sent once. What one
+     * person was asked in one go is one notice (WHIT-2173).
      *
-     * @return array{reminded: int, late: int}
+     * @return array{reminded: int, late: int} requests, not notices
      */
     public function sweep(): array
     {
@@ -620,32 +805,52 @@ final class RouteOpinions
         $before = $now->modify('+' . self::REMIND_BEFORE_SECONDS . ' seconds')->format('Y-m-d H:i:s');
         $done = ['reminded' => 0, 'late' => 0];
 
-        foreach ($this->opinions->openDueBefore($before, $stamp, self::SWEEP_BATCH) as $row) {
+        foreach (self::together($this->opinions->openDueBefore($before, $stamp, self::SWEEP_BATCH)) as $rows) {
+            $row = $rows[0];
             $late = $this->isLate($row);
             if (!$late && $now->getTimestamp() < self::remindAt($row)) {
                 continue;
             }
             try {
                 // The claim and the notice stand or fall together.
-                $sent = $this->transaction(function () use ($row, $late, $stamp): bool {
-                    $claimed = $late
-                        ? $this->opinions->claimLateNotice($row['tenant_id'], $row['id'], $stamp)
-                        : $this->opinions->claimReminder($row['tenant_id'], $row['id'], $stamp);
-                    if ($claimed) {
-                        $this->deliver($row['tenant_id'], $row['id'], $late ? OpinionNotifier::LATE : OpinionNotifier::REMINDER);
+                $done[$late ? 'late' : 'reminded'] += $this->transaction(function () use ($rows, $row, $late, $stamp): int {
+                    $claimed = array_values(array_filter(array_column($rows, 'id'), fn (int $id): bool => $late
+                        ? $this->opinions->claimLateNotice($row['tenant_id'], $id, $stamp)
+                        : $this->opinions->claimReminder($row['tenant_id'], $id, $stamp)));
+                    if ($claimed !== []) {
+                        $this->deliver($row['tenant_id'], $claimed, $late ? OpinionNotifier::LATE : OpinionNotifier::REMINDER);
                     }
 
-                    return $claimed;
+                    return count($claimed);
                 });
-                if ($sent) {
-                    $done[$late ? 'late' : 'reminded']++;
-                }
             } catch (Throwable $e) {
                 ScrubbedErrorLog::failure('[opinions] a notice could not be sent; the next run tries again', $e);
             }
         }
 
         return $done;
+    }
+
+    /**
+     * Requests to one person, by one person, made and due at the same times.
+     *
+     * @param list<array<string, mixed>> $rows the soonest due first
+     * @return list<non-empty-list<array<string, mixed>>>
+     */
+    private static function together(array $rows): array
+    {
+        if (count($rows) >= self::SWEEP_BATCH) {
+            // There are more. What is due last here may go on beyond it, so it waits for the next run, whole.
+            $last = $rows[count($rows) - 1]['due_at'];
+            $whole = array_values(array_filter($rows, static fn (array $row): bool => $row['due_at'] !== $last));
+            $rows = $whole === [] ? $rows : $whole;
+        }
+        $groups = [];
+        foreach ($rows as $row) {
+            $groups[implode('|', [$row['tenant_id'], $row['reviewer_profile_id'], $row['requested_by'] ?? '', $row['requested_at'], $row['due_at']])][] = $row;
+        }
+
+        return array_values($groups);
     }
 
     /** @param array<string, mixed> $row */
@@ -868,58 +1073,133 @@ final class RouteOpinions
     private function tell(int $tenantId, int $opinionId, string $type): void
     {
         try {
-            $this->deliver($tenantId, $opinionId, $type);
+            $this->deliver($tenantId, [$opinionId], $type);
         } catch (Throwable $e) {
             ScrubbedErrorLog::failure('[opinions] a notice could not be sent', $e);
         }
     }
 
-    private function deliver(int $tenantId, int $opinionId, string $type): void
+    /**
+     * The same about several, once for each reviewer.
+     *
+     * @param list<array{id: int, route_id: int, reviewer_profile_id: int}> $requests
+     */
+    private function tellEach(int $tenantId, array $requests, string $type): void
     {
-        $opinion = $this->notifier === null ? null : $this->opinions->findById($opinionId, $tenantId);
-        $route = $opinion === null ? null : $this->routes->findById($opinion['route_id'], $tenantId);
-        if ($this->notifier === null || $opinion === null || $route === null) {
+        $by = [];
+        foreach ($requests as $one) {
+            $by[$one['reviewer_profile_id']][] = $one['id'];
+        }
+        foreach ($by as $ids) {
+            try {
+                $this->deliver($tenantId, $ids, $type);
+            } catch (Throwable $e) {
+                ScrubbedErrorLog::failure('[opinions] a notice could not be sent', $e);
+            }
+        }
+    }
+
+    /**
+     * Tell whoever has to hear about these requests to one reviewer. On the easy
+     * review pages several are one notice and one email (WHIT-2173).
+     *
+     * @param non-empty-list<int> $opinionIds
+     */
+    private function deliver(int $tenantId, array $opinionIds, string $type): void
+    {
+        if ($this->notifier === null) {
             return;
         }
+        $asReviewer = in_array($type, [OpinionNotifier::REQUESTED, OpinionNotifier::REMINDER, OpinionNotifier::CANCELLED], true);
+        $easy = [];
+        $notices = [];
+        $reviewer = null;
+        foreach ($opinionIds as $opinionId) {
+            $opinion = $this->opinions->findById($opinionId, $tenantId);
+            $route = $opinion === null ? null : $this->routes->findById($opinion['route_id'], $tenantId);
+            if ($opinion === null || $route === null) {
+                continue;
+            }
+            $about = $this->about($tenantId, $opinion, $route);
+            // WHIT-1871: on the easy review pages the reviewer has emails of their own.
+            if ($this->easy($tenantId, $route)) {
+                $reviewer = $opinion['reviewer_profile_id'];
+                $about['form'] = $this->formOf($tenantId, $route);
+                $easy[] = $about;
+                foreach ($this->toldOf($tenantId, $opinion, $type) as $profileId) {
+                    $notices[$profileId][] = $about;
+                }
+                continue;
+            }
+            foreach ($this->toldOf($tenantId, $opinion, $type) as $profileId) {
+                $this->notifier->notify($type, $tenantId, $profileId, $about);
+            }
+        }
+        foreach ($notices as $profileId => $abouts) {
+            $this->notifier->notify($type, $tenantId, $profileId, self::asOne($abouts), !$asReviewer, $type === OpinionNotifier::LATE);
+        }
+        if ($reviewer !== null && $easy !== [] && in_array($type, [OpinionNotifier::REQUESTED, OpinionNotifier::REMINDER, OpinionNotifier::LATE], true)) {
+            $language = ReaderLanguage::of($this->db, $reviewer);
+            if ($type === OpinionNotifier::LATE) {
+                $this->notifier->overdue($tenantId, $reviewer, self::asOne($easy), $language);
+            } else {
+                $this->notifier->emailReviewer($tenantId, $reviewer, $type, self::asOne($easy), $language);
+            }
+        }
+    }
+
+    /**
+     * @param non-empty-list<About> $abouts
+     * @return About
+     */
+    private static function asOne(array $abouts): array
+    {
+        return count($abouts) === 1 ? $abouts[0] : ['several' => count($abouts)] + $abouts[0];
+    }
+
+    /**
+     * Who hears of it: the reviewer, or for an answer and a late one whoever waits for it.
+     *
+     * @param array<string, mixed> $opinion
+     * @return list<int>
+     */
+    private function toldOf(int $tenantId, array $opinion, string $type): array
+    {
+        if ($type !== OpinionNotifier::ANSWERED && $type !== OpinionNotifier::LATE) {
+            return [$opinion['reviewer_profile_id']];
+        }
+        // Who asked, while they still hold it; otherwise whoever holds it now.
+        $holders = $this->opinions->openHolders($tenantId, $opinion['route_id'], $opinion['step_id']);
+        $to = in_array($opinion['requested_by'], $holders, true) ? [(int) $opinion['requested_by']] : $holders;
+        // WHIT-2104: while they are away it is on their stand-in's list, so the stand-in hears too.
+        foreach ($to as $holder) {
+            $to[] = $this->recipients->standInFor($tenantId, $opinion['step_id'], $holder);
+        }
+
+        return array_values(array_unique(array_filter($to, static fn (?int $id): bool => $id !== null && $id !== $opinion['reviewer_profile_id'])));
+    }
+
+    /**
+     * @param array<string, mixed> $opinion
+     * @param array<string, mixed> $route
+     * @return About
+     */
+    private function about(int $tenantId, array $opinion, array $route): array
+    {
         $names = $this->opinions->names($tenantId, array_values(array_filter([$opinion['reviewer_profile_id'], $opinion['requested_by']])));
 
-        $title = $this->titleOf($tenantId, $route);
-        $titleAr = $this->titleOf($tenantId, $route, true);
-
-        $to = [$opinion['reviewer_profile_id']];
-        if ($type === OpinionNotifier::ANSWERED || $type === OpinionNotifier::LATE) {
-            // Who asked, while they still hold it; otherwise whoever holds it now.
-            $holders = $this->opinions->openHolders($tenantId, $opinion['route_id'], $opinion['step_id']);
-            $to = in_array($opinion['requested_by'], $holders, true) ? [(int) $opinion['requested_by']] : $holders;
-        }
-        $about = [
+        return [
             'opinion_id' => $opinion['id'],
             'route_id' => $opinion['route_id'],
             'subject_type' => (string) $route['subject_type'],
             'subject_id' => (int) $route['subject_id'],
-            'title' => $title,
-            'title_ar' => $titleAr,
+            'title' => $this->titleOf($tenantId, $route),
+            'title_ar' => $this->titleOf($tenantId, $route, true),
             'due_at' => $opinion['due_at'],
             'reviewer' => $names[$opinion['reviewer_profile_id']] ?? '',
             'requested_by' => $names[(int) $opinion['requested_by']] ?? '',
             'message' => $opinion['message'],
         ];
-        // WHIT-1871: on the easy review pages the reviewer has emails of their own.
-        $easy = $this->easy($tenantId, $route);
-        $asReviewer = in_array($type, [OpinionNotifier::REQUESTED, OpinionNotifier::REMINDER, OpinionNotifier::CANCELLED], true);
-        foreach ($to as $profileId) {
-            $this->notifier->notify($type, $tenantId, $profileId, $about, !($easy && $asReviewer));
-        }
-        if ($easy && in_array($type, [OpinionNotifier::REQUESTED, OpinionNotifier::LATE], true)) {
-            $reviewer = $opinion['reviewer_profile_id'];
-            $about['form'] = $this->formOf($tenantId, $route);
-            $language = ReaderLanguage::of($this->db, $reviewer);
-            if ($type === OpinionNotifier::LATE) {
-                $this->notifier->overdue($tenantId, $reviewer, $about, $language);
-            } else {
-                $this->notifier->emailReviewer($tenantId, $reviewer, false, $about, $language);
-            }
-        }
     }
 
     /**

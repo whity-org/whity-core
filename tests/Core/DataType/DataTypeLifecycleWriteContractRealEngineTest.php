@@ -126,6 +126,31 @@ final class DataTypeLifecycleWriteContractRealEngineTest extends TestCase
         self::assertInstanceOf(LifecycleResult::class, $outcome);
     }
 
+    public function testAPluginThatIsOffInTheWorkspaceHasNoRecordsThere(): void
+    {
+        $id = $this->seedRecord(self::TENANT_A, 'active');
+        $gate = $this->gate();
+        $gate->followPluginState(static fn (string $plugin, int $tenantId): string => $plugin === 'Acme' && $tenantId === self::TENANT_A ? 'off' : 'on');
+
+        self::assertSame('unknown_data_type', $gate->authorize(self::TYPE, 'read', self::TENANT_A, self::MANAGER)?->reason());
+        self::assertSame(404, $gate->trash(self::TYPE, self::TENANT_A, $id, self::MANAGER)->httpStatus());
+
+        $gate->followPluginState(static fn (): string => 'on');
+        self::assertTrue($gate->trash(self::TYPE, self::TENANT_A, $id, self::MANAGER)->isOk());
+    }
+
+    public function testAPluginWhosePaidAccessEndedIsReadOnlyHereToo(): void
+    {
+        $id = $this->seedRecord(self::TENANT_A, 'active');
+        $gate = $this->gate();
+        $gate->followPluginState(static fn (): string => 'read_only');
+
+        self::assertNull($gate->authorize(self::TYPE, 'read', self::TENANT_A, self::MANAGER));
+        $refusal = $gate->trash(self::TYPE, self::TENANT_A, $id, self::MANAGER);
+        self::assertSame(409, $refusal->httpStatus());
+        self::assertSame('plugin_read_only', $refusal->reason());
+    }
+
     // ==================== 2. Both paths gate identically ====================
 
     /**

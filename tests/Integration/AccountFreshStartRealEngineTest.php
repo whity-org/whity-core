@@ -107,6 +107,72 @@ final class AccountFreshStartRealEngineTest extends TestCase
         self::assertSame('her own', $this->scalar('SELECT password_hash FROM profiles WHERE id = ' . $this->person));
     }
 
+    /**
+     * The first address somebody proves on an account whose own address was typed and never shown
+     * starts it afresh too. The typed one stays as it was: it still resets the password, and once
+     * it is shown the account starts afresh again, the added address included.
+     *
+     * @return array<string, array{bool}>
+     */
+    public static function addedHow(): array
+    {
+        return ['a link' => [false], 'Whity ID' => [true]];
+    }
+
+    #[DataProvider('addedHow')]
+    public function testTheFirstProvenAddressBesideATypedOneStartsAfreshAndTheTypedOneStillCan(bool $byProvider): void
+    {
+        $this->pdo->exec("DELETE FROM profile_emails WHERE email = 'typist@example.test'");
+        $this->addAddress('added@example.test', $byProvider);
+
+        self::assertSame($byProvider ? ['mine', 'added@example.test'] : ['added@example.test'], $this->whatWorks());
+        self::assertSame('', $this->scalar('SELECT password_hash FROM profiles WHERE id = ' . $this->person));
+        self::assertFalse((bool) $this->scalar('SELECT two_factor_enabled FROM profiles WHERE id = ' . $this->person));
+        self::assertStringContainsString('that you added', $this->notice());
+        $accounts = new ProfileProvisioner($this->pdo);
+        self::assertSame($this->person, $accounts->provenOwner(self::EMAIL, self::HOME), 'the typed address is as it was');
+        self::assertNull($accounts->provenOwner(self::EMAIL, self::OTHER));
+        self::assertSame(self::EMAIL, $this->scalar('SELECT email FROM profile_emails WHERE is_primary = TRUE AND profile_id = ' . $this->person));
+
+        // Once: what is set up after it stays when another address is added.
+        (new AuthMethod($this->pdo))->setPasswordHash($this->person, 'chosen since', override: true);
+        $this->addAddress('third@example.test', false);
+        self::assertSame('chosen since', $this->scalar('SELECT password_hash FROM profiles WHERE id = ' . $this->person));
+
+        $this->showByResetLink();
+        self::assertSame([], $this->whatWorks(), 'whoever holds the typed address has the account to themselves');
+        self::assertSame($this->person, $accounts->provenOwner(self::EMAIL, self::OTHER));
+    }
+
+    /** The same after an administrator set a password in between: the added address is shown once more, the typed one stays. */
+    public function testTheTypedAddressStaysWhenTheAddedOneIsShownAgain(): void
+    {
+        $this->pdo->exec("DELETE FROM profile_emails WHERE email = 'typist@example.test'");
+        $this->addAddress('added@example.test', false);
+        $this->administratorSets(password: true);
+        $accounts = new ProfileProvisioner($this->pdo);
+
+        self::assertNull($accounts->provenOwner('added@example.test'));
+        self::assertTrue($accounts->addressShown($this->person, 'added@example.test', ProfileProvisioner::SHOWN_BY_CODE));
+        self::assertSame('', $this->scalar('SELECT password_hash FROM profiles WHERE id = ' . $this->person));
+        self::assertSame($this->person, $accounts->provenOwner(self::EMAIL, self::HOME));
+
+        $this->administratorSets(password: true);
+        $this->showByResetLink();
+        self::assertSame([], $this->whatWorks());
+    }
+
+    /** The email about it goes to the address they proved, not to the one somebody else typed. */
+    public function testTheAddedAddressIsToldWhy(): void
+    {
+        $this->pdo->exec("DELETE FROM profile_emails WHERE email = 'typist@example.test'");
+        $this->addAddress('added@example.test', false);
+
+        [$to, , $text] = $this->mailed()[0];
+        self::assertSame('added@example.test', $to);
+        self::assertStringContainsString('an email address that you added', $text);
+    }
+
     public function testAnAddressThePersonAddedThemselvesEndsNothing(): void
     {
         $accounts = new ProfileProvisioner($this->pdo);
@@ -270,6 +336,15 @@ final class AccountFreshStartRealEngineTest extends TestCase
         $this->pdo->exec("UPDATE profiles SET language_code = 'ar' WHERE id = {$this->person}");
         $this->show('code');
 
+        [$to, $subject, $text] = $this->mailed()[0];
+        self::assertSame(self::EMAIL, $to);
+        self::assertSame(AccountFreshStart::words(true, false)[0], $subject);
+        self::assertStringContainsString('أكّدت أن هذا البريد لك', $text);
+    }
+
+    /** @return list<array{string, string, string}> what the one waiting job sends */
+    private function mailed(): array
+    {
         $jobs = $this->pdo->query("SELECT payload FROM jobs WHERE name = '" . AccountFreshStartEmailJob::NAME . "'");
         self::assertNotFalse($jobs);
         $payloads = $jobs->fetchAll(PDO::FETCH_COLUMN);
@@ -291,9 +366,8 @@ final class AccountFreshStartRealEngineTest extends TestCase
             'https://app.example.test/settings',
         ));
         self::assertSame(['sent' => true], $job->handle((array) json_decode((string) $payloads[0], true)));
-        self::assertSame(self::EMAIL, $sent->mails[0][0]);
-        self::assertSame(AccountFreshStart::words(true, false)[0], $sent->mails[0][1]);
-        self::assertStringContainsString('أكّدت أن هذا البريد لك', $sent->mails[0][2]);
+
+        return $sent->mails;
     }
 
     /** The request the person used stays on record as used, though their other open ones go. */
@@ -410,6 +484,18 @@ final class AccountFreshStartRealEngineTest extends TestCase
         }
         (new ExternalIdentityRepository($this->pdo))->link($p, 'operator', 'https://id.example.test', 'typist', 'typist@example.test');
         (new ProfileEmailRepository($this->pdo))->insert($p, 'typist@example.test', true, false, ProfileProvisioner::SHOWN_BY_LINK);
+    }
+
+    private function addAddress(string $email, bool $byProvider): void
+    {
+        if ($byProvider) {
+            $link = (new ExternalIdentityRepository($this->pdo))->link($this->person, 'operator', 'https://id.example.test', 'mine', $email);
+            (new WhityIdEmails($this->pdo))->sync($this->person, [$email], null, $link);
+
+            return;
+        }
+        $links = new EmailVerificationService($this->pdo);
+        self::assertNotNull($links->confirm($links->issue((new ProfileEmailRepository($this->pdo))->insert($this->person, $email))));
     }
 
     /** A person whose account has long been their own: two shown addresses, a second step, keys. */

@@ -49,6 +49,8 @@ import InvoicePage from '@/app/(protected)/money/invoices/[id]/page';
 import PaymentsPage from '@/app/(protected)/money/payments/page';
 import PaymentPage from '@/app/(protected)/money/payments/[id]/page';
 import { ContactMoney } from '@/components/money/contact-money';
+import { InvoiceForm } from '@/components/money/invoice-form';
+import { RecordPaymentDialog } from '@/components/money/payment-dialogs';
 
 const ok = (data: unknown, status = 200) => ({
   data,
@@ -351,4 +353,64 @@ it('shows nothing about money on a contact to someone with no money permission',
   const { container } = render(<ContactMoney contactId={41} />);
   expect(container).toBeEmptyDOMElement();
   expect(GET).not.toHaveBeenCalled();
+});
+
+it('says which branches a list covers, and only to someone who works with some', async () => {
+  const covers = [{ id: 71, name: 'North shop' }];
+  GET.mockResolvedValue(ok({ data: [invoice({ number: 'INV-2026-0002' })], covers }));
+  const { unmount } = render(<InvoicesPage />);
+  expect(await screen.findByTestId('covers-note')).toHaveTextContent('North shop');
+  unmount();
+
+  GET.mockResolvedValue(ok({ data: [payment()], covers }));
+  const payments = render(<PaymentsPage />);
+  expect(await screen.findByTestId('covers-note')).toBeInTheDocument();
+  expect(screen.queryByTestId('transfer-new')).toBeNull();
+  payments.unmount();
+
+  GET.mockResolvedValue(ok({ data: [invoice({ number: 'INV-2026-0002' })] }));
+  render(<InvoicesPage />);
+  expect(await screen.findByText('INV-2026-0002')).toBeInTheDocument();
+  expect(screen.queryByTestId('covers-note')).toBeNull();
+});
+
+it('asks someone who works with some branches which invoice a payment is for', async () => {
+  GET.mockResolvedValue(ok({ data: [invoice({ status: 'issued', number: 'INV-2026-0001' })], covers: [{ id: 71, name: 'North shop' }] }));
+  await renderAsync(<RecordPaymentDialog currency="JOD" customerId={41} onOpenChange={() => {}} onRecorded={() => {}} />);
+  expect(await screen.findByTestId('payment-settles')).toBeInTheDocument();
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('payment-record-confirm'));
+  });
+  expect(screen.getByText('Choose the invoice this pays.')).toBeInTheDocument();
+  expect(POST).not.toHaveBeenCalled();
+});
+
+it('asks someone who writes for several branches which one an invoice is for', async () => {
+  const save = jest.fn().mockResolvedValue(undefined);
+  const branches = [
+    { id: 71, name: 'North shop' },
+    { id: 72, name: 'South shop' },
+  ];
+  GET.mockImplementation((path: string) => Promise.resolve(ok({ data: path.endsWith('invoice-settings') ? { branches } : [] })));
+  const form = (ouId: number | null) => (
+    <InvoiceForm
+      invoice={invoice({ lines: invoice().lines.map((l) => ({ ...l, ou_id: ouId })) }) as never}
+      currency="JOD"
+      saveLabel="Save"
+      onSave={save}
+      onCancel={() => {}}
+    />
+  );
+  const first = render(form(null));
+  expect(await screen.findByTestId('invoice-branch')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('invoice-save'));
+  expect(await screen.findByText('Choose the branch.')).toBeInTheDocument();
+  expect(save).not.toHaveBeenCalled();
+  first.unmount();
+
+  render(form(72));
+  expect(await screen.findByTestId('invoice-branch')).toHaveTextContent('South shop');
+  fireEvent.click(screen.getByTestId('invoice-save'));
+  await waitFor(() => expect(save).toHaveBeenCalled());
+  expect(save.mock.calls[0][0].lines[0].ou_id).toBe(72);
 });

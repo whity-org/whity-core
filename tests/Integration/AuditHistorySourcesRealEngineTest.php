@@ -57,6 +57,39 @@ final class AuditHistorySourcesRealEngineTest extends TestCase
         self::assertSame(2, $history->count(1, [], $scope), 'a plain note is not a decision; the florist is not ours');
     }
 
+    /** WHIT-2049: a far page reads only the rows it can hold, and the pages together still show each row once. */
+    public function testThePagesTogetherShowEveryRowOnceInOrder(): void
+    {
+        for ($i = 0; $i < 23; $i++) {
+            $at = sprintf('2026-11-16 %02d:%02d:00', 7 + intdiv($i, 8), ($i % 8) * 7);
+            $this->pdo->exec("INSERT INTO audit_log (tenant_id, actor_user_id, action, metadata, created_at) VALUES (1, 10, 'contact.created', '{}', '{$at}')");
+        }
+        $roles = $this->createStub(\Whity\Auth\RoleChecker::class);
+        $roles->method('hasPermissionForProfile')->willReturn(true);
+        $handler = new \Whity\Api\AuditLogApiHandler($this->pdo, $roles);
+        $page = static function (int $page, int $size) use ($handler): array {
+            \Whity\Core\Tenant\TenantContext::reset();
+            \Whity\Core\Tenant\TenantContext::setTenantId(1);
+            $request = new \Whity\Core\Request('GET', "/api/audit-logs?page={$page}&per_page={$size}");
+            $request->user = (object) ['profile_id' => 10];
+            $body = json_decode($handler->list($request)->getBody(), true);
+            self::assertSame(25, $body['pagination']['total']);
+
+            return array_map(static fn (array $row): string => $row['source'] . ' ' . $row['id'], $body['data']);
+        };
+        try {
+            $all = $page(1, 100);
+            self::assertCount(25, array_unique($all));
+            $walked = [];
+            for ($n = 1; $n <= 9; $n++) {
+                $walked = [...$walked, ...$page($n, 3)];
+            }
+            self::assertSame($all, $walked);
+        } finally {
+            \Whity\Core\Tenant\TenantContext::reset();
+        }
+    }
+
     public function testFiltersOnlyTheLogHasLeaveThemOut(): void
     {
         $history = new AuditHistorySources($this->pdo);

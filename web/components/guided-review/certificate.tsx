@@ -9,20 +9,19 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Button } from '@whity/ui/button';
-import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { useChangedSince } from '@/components/documents/route-where';
-import { EasyButton, EasyButtons, EasyCard, EasyFailed, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
+import { EasyButton, EasyCard, EasyFailed, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api, apiFetch } from '@/lib/api/client';
-import { REVIEWS_PATH } from '@/lib/guided-reviews';
+import { REVIEWS_PATH, usePaperWords } from '@/lib/guided-reviews';
 import { printPdf, readsPdfHere } from '@/lib/print-pdf';
 import { saidBy } from './asking';
-import { FileAnswer } from './file-answer';
 import type { GuidedRoute } from './model';
-import { EmailCard, Fact, Quoted } from './parts';
+import { AskAboutPaper, type PaperState, type Stands } from './paper-state';
+import { Buttons } from './parts';
 
 type Certificate = components['schemas']['RouteCertificateResponse']['data'];
 
@@ -43,107 +42,84 @@ interface Pages {
   page: (to: string) => string;
 }
 
-export function Paper({ route, version, page, signed, onSigned }: Pages & { signed: boolean; onSigned: (signed: boolean) => void }) {
+export function Paper({
+  route,
+  version,
+  fresh,
+  applicant,
+  place,
+  onPlace,
+  onTold,
+  onRefused,
+}: Omit<Pages, 'page'> & {
+  /** Approved a moment ago: they print it first. Later, what became of it is asked at once. */
+  fresh: boolean;
+  applicant: string;
+  /** Null until somebody wrote here. */
+  place: string | null;
+  onPlace: (place: string) => void;
+  onTold: () => void;
+  onRefused: () => void;
+}) {
   const t = useTranslation('documents');
-  const router = useRouter();
+  const changedSince = useChangedSince();
   const certificate = useCertificate(route.id, version);
-  const [printed, setPrinted] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const paperWords = usePaperWords();
+  const { dateTime } = useDateDisplay();
+  const [asking, setAsking] = useState<boolean | null>(null);
+  const [start, setStart] = useState<Stands | null | undefined>(undefined);
+  const [answered, setAnswered] = useState<PaperState | null>(null);
+  const [busy, setBusy] = useState<'print' | 'tell' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   if (certificate.data === null) return certificate.error ? <EasyFailed onRetry={() => void certificate.refetch()} /> : <EasyLoading />;
-  const { document } = certificate.data;
+  const { document, emailed } = certificate.data;
+  const paper = answered ?? certificate.data.paper;
+  // Opens with what the button says, never with an older answer that contradicts it.
+  const printed = () => (paper.printed ? undefined : null);
+  const ask = (from?: Stands | null) => {
+    setStart(from);
+    setAsking(true);
+  };
+  const { signed } = paper;
+  const asks = asking ?? (!fresh && paper.at === null);
+  const state = paper.at === null ? null : paperWords(paper);
   const address = `/api/v1/routes/${route.id}/final-document`;
+  // Where the last one was collected, until they write something else.
+  const where = place ?? certificate.data.place;
 
   async function print() {
     // Opened by the press itself, or the browser would stop it as a pop-up.
     if (!readsPdfHere()) {
       window.open(address, '_blank');
-      setPrinted(true);
+      ask(printed());
       return;
     }
-    setBusy(true);
+    setBusy('print');
     setProblem(null);
     try {
       const response = await apiFetch(address);
       if (!response.ok) throw new Error('certificate');
       printPdf(new Blob([await response.arrayBuffer()], { type: 'application/pdf' }));
-      setPrinted(true);
+      ask(printed());
     } catch {
       setProblem(t('easyReview.paper.printFailed', 'The certificate did not open. Try again.'));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  if (document === 'waiting') {
-    return (
-      <EasyPage wide title={t('easyReview.paper.waiting', 'The certificate is being made')}>
-        <p>{t('easyReview.paper.waiting.line', 'It is approved. The certificate takes a few minutes. You find it on your list too.')}</p>
-        <EasyButtons>
-          <EasyButton main label={t('easyReview.paper.look', 'Look again')} loading={certificate.loading} onClick={() => void certificate.refetch()} />
-          <EasyButton label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />
-        </EasyButtons>
-      </EasyPage>
-    );
-  }
-
-  return (
-    <EasyPage wide title={t('easyReview.paper.title', 'Print the certificate and sign it')}>
-      {document === 'ready' ? (
-        <>
-          <FileAnswer address={address} file={{ id: 0, field_key: '', filename: t('easyReview.paper.name', 'Certificate'), content_type: 'application/pdf' }} />
-          <EasyButtons>
-            <EasyButton icon="print" label={printed ? t('easyReview.paper.again', 'Print it again') : t('easyReview.paper.print', 'Print')} loading={busy} disabled={busy} onClick={() => void print()} />
-          </EasyButtons>
-        </>
-      ) : (
-        <EasyNote icon="alert">{t('easyReview.paper.failed', 'Whity could not make the certificate. An administrator can try again under “Show everything”. If you have a certificate on paper, you can sign that one.')}</EasyNote>
-      )}
-      <label className="relative flex min-h-16 cursor-pointer items-center gap-4 rounded-card border border-input bg-card px-5 py-3.5 hover:bg-muted has-checked:border-primary has-checked:ring-2 has-checked:ring-primary has-checked:ring-inset has-focus-visible:outline-2 has-focus-visible:outline-offset-4 has-focus-visible:outline-ring">
-        <input
-          type="checkbox"
-          className="peer sr-only"
-          checked={signed}
-          onChange={(event) => {
-            setProblem(null);
-            onSigned(event.target.checked);
-          }}
-        />
-        <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-control border-2 border-input text-primary-foreground peer-checked:border-primary peer-checked:bg-primary peer-checked:[&>svg]:block">
-          <Icon name="check" size={20} className="hidden" />
-        </span>
-        <span className="min-w-0 font-semibold">{t('easyReview.paper.signed', 'I signed the printed certificate by hand')}</span>
-      </label>
-      {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      <EasyButtons>
-        <EasyButton
-          main
-          label={t('easyReview.paper.tell', 'Tell the applicant it’s ready')}
-          onClick={() => (signed ? router.push(page('tell')) : setProblem(t('easyReview.paper.missing', 'Print it, sign it, then tick the box.')))}
-        />
-        <EasyButton label={t('easyReview.paper.later', 'Do this later')} href={REVIEWS_PATH} />
-      </EasyButtons>
-    </EasyPage>
-  );
-}
-
-export function TellReady({ route, version, page, applicant, place, onPlace, onTold, onRefused }: Pages & { applicant: string; place: string | null; onPlace: (place: string) => void; onTold: () => void; onRefused: () => void }) {
-  const t = useTranslation('documents');
-  const changedSince = useChangedSince();
-  const certificate = useCertificate(route.id, version);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
-  if (certificate.data === null) return certificate.error ? <EasyFailed onRetry={() => void certificate.refetch()} /> : <EasyLoading />;
-  const { emailed, email } = certificate.data;
-  // Where the last one was collected, until they write something else.
-  const where = place ?? certificate.data.place;
-
-  async function send() {
+  async function tell() {
+    if (!signed) {
+      setProblem(null);
+      ask('signed');
+      return;
+    }
     if (where.trim() === '') {
       setProblem(t('easyReview.tell.missing', 'Write where it can be collected.'));
       return;
     }
-    setBusy(true);
+    setBusy('tell');
     setProblem(null);
     const failed = t('easyReview.check.failed', 'It was not sent. Try again.');
     try {
@@ -160,39 +136,79 @@ export function TellReady({ route, version, page, applicant, place, onPlace, onT
     } catch {
       setProblem(failed);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
+  if (document === 'waiting') {
+    return (
+      <EasyPage wide title={t('easyReview.paper.waiting', 'The certificate is being made')}>
+        <p>{t('easyReview.paper.waiting.line', 'It is approved. The certificate takes a few minutes. You find it on your list too.')}</p>
+        <Buttons>
+          <EasyButton main label={t('easyReview.paper.look', 'Look again')} loading={certificate.loading} onClick={() => void certificate.refetch()} />
+          <EasyButton label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />
+        </Buttons>
+      </EasyPage>
+    );
+  }
+
   return (
-    <EasyPage wide title={t('easyReview.tell.title', 'Tell {who} the certificate is ready?', { who: applicant })}>
-      <EasyText label={t('easyReview.tell.where', 'Where can it be collected?')} hint={t('easyReview.tell.hint', 'The place, the days and the hours.')} value={where} onChange={onPlace} maxLength={MAX_PLACE} rows={3} />
-      {emailed && email !== null && (
-        <EmailCard to={applicant} language={email.language} subject={email.subject} button={email.button}>
-          <p className="font-semibold">{email.heading}</p>
-          <p className="break-words">
-            {email.before}
-            <strong className="font-semibold">
-              <bdi>{email.title}</bdi>
-            </strong>
-            {email.after}
-          </p>
-          {where.trim() !== '' && <Quoted>{where.trim()}</Quoted>}
-        </EmailCard>
+    <EasyPage wide title={t('easyReview.paper.title', 'Print the certificate and sign it')}>
+      {document === 'ready' ? (
+        <EasyCard>
+          <h2 className="font-semibold">{t('easyReview.paper.first', '1. Print it')}</h2>
+          <div className="sm:justify-self-start">
+            <Buttons>
+              <EasyButton main={!paper.printed && !signed} icon="print" label={paper.printed ? t('easyReview.paper.again', 'Print it again') : t('easyReview.paper.print', 'Print the certificate')} loading={busy === 'print'} disabled={busy !== null} onClick={() => void print()} />
+            </Buttons>
+          </div>
+        </EasyCard>
+      ) : (
+        <EasyNote icon="alert">{t('easyReview.paper.failed', 'Whity could not make the certificate. An administrator can try again under “Show everything”. If you have a certificate on paper, you can sign that one.')}</EasyNote>
       )}
-      <ul className="grid gap-3">
-        {emailed ? (
-          <Fact icon="mail">{t('easyReview.tell.notInside', 'The certificate itself is not in the email.')}</Fact>
-        ) : (
-          <Fact icon="mail">{t('easyReview.backcheck.noEmail', 'No email goes to {who}. They find it when they open Whity.', { who: applicant })}</Fact>
+      <EasyCard>
+        <h2 className="font-semibold">{t('easyReview.paper.second', '2. Sign it by hand')}</h2>
+        {state !== null && (
+          <div className="grid gap-0.5">
+            <p dir="auto" className="font-medium break-words">{state}</p>
+            <p className="text-sm">{t('easyReview.paper.saidBy', '{name}, {when}', { name: paper.by ?? t('where.somebody', 'Somebody'), when: dateTime(paper.at ?? '') ?? '' })}</p>
+          </div>
         )}
-        <Fact icon="alert">{t('easyReview.tell.once', 'This can’t be taken back.')}</Fact>
-      </ul>
+        <div className="sm:justify-self-start">
+          <Buttons>
+            <EasyButton icon={signed ? 'edit' : 'check'} label={signed ? t('easyReview.paper.change', 'Change this') : t('easyReview.paper.sign', 'It is printed and signed')} onClick={() => ask(signed ? undefined : 'signed')} />
+          </Buttons>
+        </div>
+      </EasyCard>
+      <EasyCard>
+        <EasyText
+          label={t('easyReview.tell.where', '3. Where can the applicant collect it?')}
+          hint={emailed ? t('easyReview.tell.hint', 'The place, the days and the hours. {who} gets this in an email. The certificate itself is not in the email.', { who: applicant }) : t('easyReview.backcheck.noEmail', 'No email goes to {who}. They find it when they open Whity.', { who: applicant })}
+          value={where}
+          onChange={onPlace}
+          maxLength={MAX_PLACE}
+          rows={3}
+        />
+      </EasyCard>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      <EasyButtons>
-        <EasyButton main icon="mail" label={t('easyReview.tell.send', 'Tell {who}', { who: applicant })} loading={busy} disabled={busy} onClick={() => void send()} />
-        <EasyButton icon="chevron-left" label={t('easyReview.tell.back', 'Back to the certificate')} href={page('paper')} />
-      </EasyButtons>
+      <Buttons>
+        <EasyButton main={paper.printed || signed || document !== 'ready'} icon="mail" label={t('easyReview.paper.tell', 'Tell {who} it is ready', { who: applicant })} loading={busy === 'tell'} disabled={busy !== null} onClick={() => void tell()} />
+        {signed ? <EasyButton label={t('easyReview.paper.later', 'Do this later')} href={REVIEWS_PATH} /> : <EasyButton label={t('easyReview.paper.later', 'Do this later')} onClick={() => ask()} />}
+      </Buttons>
+      <AskAboutPaper
+        open={asks}
+        routeId={route.id}
+        paper={paper}
+        start={start}
+        print={document === 'ready' ? { busy: busy === 'print', problem, onPrint: () => void print() } : null}
+        onAnswered={(now) => {
+          setAnswered(now);
+          setAsking(false);
+          setProblem(null);
+          if (!now.signed) router.push(REVIEWS_PATH);
+        }}
+        onRefused={onRefused}
+      />
     </EasyPage>
   );
 }
@@ -208,10 +224,10 @@ export function ToldReady({ route, page, nameOf }: { route: GuidedRoute; page: (
         <h2 className="font-semibold">{t('easyReview.toldReady.where', 'Where it can be collected')}</h2>
         <p dir="auto" className="break-words whitespace-pre-line">{route.certificate?.place}</p>
       </EasyCard>
-      <EasyButtons>
+      <Buttons>
         <EasyButton main label={t('easyReview.toList', 'Back to the list')} href={REVIEWS_PATH} />
         <EasyButton label={t('easyReview.readAgain', 'Read it again')} href={page('read.1')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }

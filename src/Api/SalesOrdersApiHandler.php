@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
+use Whity\Core\Accounting\BranchedInvoices;
 use Whity\Core\Crm\DealViewer;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Log\ScrubbedErrorLog;
@@ -34,6 +35,7 @@ final class SalesOrdersApiHandler
         private readonly SalesOrders $orders,
         private readonly ?RoleChecker $roleChecker = null,
         private readonly ?\Closure $viewer = null,
+        private readonly ?BranchedInvoices $branched = null,
     ) {
     }
 
@@ -155,17 +157,31 @@ final class SalesOrdersApiHandler
      */
     private function seen(int $tenantId, ?int $actor, array $order): array
     {
-        return $this->orders->seenBy($tenantId, $order, $this->viewer($tenantId, $actor));
+        $order = $this->orders->seenBy($tenantId, $order, $this->viewer($tenantId, $actor));
+
+        // The order's invoices are the books': null, not none, for somebody who doesn't read invoices.
+        if ($actor !== null && !$this->may($tenantId, $actor, CorePermissions::INVOICES_READ, true)) {
+            return ['invoices' => null, 'invoiced_minor' => null] + $order;
+        }
+        if ($actor === null || $this->branched === null || !is_array($order['invoices'] ?? null)) {
+            return $order;
+        }
+        $theirs = array_values(array_filter($order['invoices'], fn (array $i): bool => !$this->branched->hidden($tenantId, $actor, 'invoice', (int) $i['id'])));
+
+        return count($theirs) === count($order['invoices']) ? $order : [
+            'invoices' => $theirs,
+            'invoiced_minor' => array_sum(array_map(static fn (array $i): int => $i['status'] === 'cancelled' ? 0 : (int) $i['total_minor'], $theirs)),
+        ] + $order;
     }
 
-    private function may(int $tenantId, int $profileId, string $permission): bool
+    private function may(int $tenantId, int $profileId, string $permission, bool $readOnly = false): bool
     {
         if ($this->roleChecker === null) {
             return true;
         }
 
         return $this->roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)
-            && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, false);
+            && \Whity\Mcp\Auth\McpCallerScope::permits(\Whity\Mcp\Auth\McpCallerScope::active(), $permission, $readOnly);
     }
 
     /** @param array<string, mixed> $body */

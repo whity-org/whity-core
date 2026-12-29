@@ -64,6 +64,7 @@ final class DeviceQuantitySyncRun
      * ONE REQUEST PER TENANT, AGAINST A SHARED BUDGET — the same allowance the
      * access sweep, checkouts and returns all spend from. A batch sized at the
      * whole limit would starve the requests a customer is actually waiting on.
+     * Each sweep goes on where the last one stopped ({@see SweepPosition}).
      */
     public const DEFAULT_BATCH = 100;
 
@@ -110,11 +111,13 @@ final class DeviceQuantitySyncRun
             return $result;
         }
 
-        foreach ($this->candidates($limit) as $tenantId) {
+        $position = new SweepPosition($this->pdo, 'device_quantity');
+        foreach ($position->next($limit, $this->candidates(...)) as $tenantId => $_) {
             try {
                 $lines = $this->portal->subscriptionsFor(BillingSubject::forTenant($tenantId));
             } catch (BillingPortalException $e) {
                 if ($this->stopOrCount($e, $tenantId, 'read subscriptions', $result)) {
+                    $position->askAgain();
                     break;
                 }
                 continue;
@@ -182,6 +185,7 @@ final class DeviceQuantitySyncRun
                 );
             } catch (BillingPortalException $e) {
                 if ($this->stopOrCount($e, $tenantId, 'change a quantity', $result)) {
+                    $position->askAgain();
                     break;
                 }
                 continue;
@@ -328,19 +332,19 @@ final class DeviceQuantitySyncRun
      * their whole fleet still has the rows, so they are still asked about — and
      * they are precisely the over-billed case worth finding.
      *
-     * @return list<int>
+     * @return array<int, ?string> By tenant id: those above $after and up to $upTo, lowest first.
      *
      * This sweep has no tenant context by design — it is
      * the job that FINDS which tenants to check, exactly as the billing run's
      * dueSubscriptions() does. Every read and write that follows binds the
      * tenant id this returns.
      */
-    private function candidates(int $limit): array
+    private function candidates(int $after, int $upTo, int $limit): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT tp.tenant_id
+            'SELECT tp.tenant_id, tp.status
                FROM tenant_plan tp
-              WHERE tp.tenant_id <> 0
+              WHERE tp.tenant_id > :after AND tp.tenant_id <= :up_to AND tp.tenant_id <> 0
                 AND (tp.status IS NOT NULL OR tp.external_ref IS NOT NULL)
                 AND EXISTS (
                       SELECT 1 FROM licensed_devices ld WHERE ld.tenant_id = tp.tenant_id
@@ -348,14 +352,14 @@ final class DeviceQuantitySyncRun
               ORDER BY tp.tenant_id ASC
               LIMIT :limit'
         );
-        $statement->bindValue(':limit', max(1, $limit), PDO::PARAM_INT);
+        $statement->bindValue(':after', $after, PDO::PARAM_INT);
+        $statement->bindValue(':up_to', $upTo, PDO::PARAM_INT);
+        $statement->bindValue(':limit', $limit, PDO::PARAM_INT);
         $statement->execute();
 
-        $ids = [];
-        foreach ($statement->fetchAll(PDO::FETCH_COLUMN) as $id) {
-            $ids[] = (int) $id;
-        }
+        /** @var array<int, ?string> $rows */
+        $rows = $statement->fetchAll(PDO::FETCH_KEY_PAIR);
 
-        return $ids;
+        return $rows;
     }
 }

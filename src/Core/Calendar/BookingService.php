@@ -1538,6 +1538,12 @@ final class BookingService
         if (($row['attendance'] ?? null) !== null || Interval::fromDb((string) $row['starts_at']) <= $this->now()) {
             throw new CalendarRejectedException('This booking has already started. To change it, please call us.', 422, ['code' => 'call_to_move']);
         }
+        // Whoever has it may be suspended or gone: the workspace decides who takes it (WHIT-2113).
+        foreach (is_array($row['items'] ?? null) && $row['items'] !== [] ? array_column($row['items'], 'profile_id') : [$row['profile_id']] as $person) {
+            if (!$this->calendar->isStaff($tenantId, (int) $person)) {
+                throw new CalendarRejectedException('This booking can\'t be moved online right now. To move it, please call us.', 422, ['code' => 'call_to_move']);
+            }
+        }
         $freeUntil = $this->freeUntil($tenantId, $row);
         $late = $row['status'] === BookingRepository::STATUS_CONFIRMED && $freeUntil !== null && $this->now() >= $freeUntil;
         if ($late && ($row['late_moved_at'] ?? null) !== null) {
@@ -1874,7 +1880,24 @@ final class BookingService
      */
     public function createEvent(int $tenantId, int $profileId, string $title, string $notes, Interval $when, bool $allDay, bool $busy, ?int $actor, ?string $externalRef = null, ?EventPlace $place = null, ?array $people = null, ?string $kind = null): array
     {
-        $id = $this->underLock([[$tenantId, $profileId]], function () use ($tenantId, $profileId, $title, $notes, $when, $allDay, $busy, $externalRef, $actor, $place, $people, $kind): int {
+        return $this->createEventIf(static fn (): bool => true, $tenantId, $profileId, $title, $notes, $when, $allDay, $busy, $actor, $externalRef, $place, $people, $kind)
+            ?? throw new \LogicException('An event without a condition is always made.');
+    }
+
+    /**
+     * {@see createEvent()}, unless `$fresh` says no. It is asked under the
+     * person's lock, so of two at once only one is made.
+     *
+     * @param callable(): bool $fresh
+     * @param list<int>|null $people who is invited besides the organiser
+     * @return array{event: array<string, mixed>, overlapping_bookings: list<int>}|null null when `$fresh` said no
+     */
+    public function createEventIf(callable $fresh, int $tenantId, int $profileId, string $title, string $notes, Interval $when, bool $allDay, bool $busy, ?int $actor, ?string $externalRef = null, ?EventPlace $place = null, ?array $people = null, ?string $kind = null): ?array
+    {
+        $id = $this->underLock([[$tenantId, $profileId]], function () use ($fresh, $tenantId, $profileId, $title, $notes, $when, $allDay, $busy, $externalRef, $actor, $place, $people, $kind): ?int {
+            if (!$fresh()) {
+                return null;
+            }
             $id = $this->calendar->insertEvent($tenantId, $profileId, $title, $notes, $when, $allDay, $busy, $externalRef, $actor, $place, $kind);
             if ($people !== null) {
                 $this->calendar->setEventPeople($tenantId, $id, $people, $profileId);
@@ -1882,10 +1905,13 @@ final class BookingService
 
             return $id;
         });
+        if ($id === null) {
+            return null;
+        }
         $event = $this->calendar->findEvent($tenantId, $id) ?? throw CalendarRejectedException::notFound('Event');
+        $this->reminders?->schedule($tenantId, $id);
         // ADR 0018: people invited hear about it (in-app, push, email with an .ics).
         $this->invites?->invited($tenantId, $id, array_column($event['people'], 'profile_id'));
-        $this->reminders?->schedule($tenantId, $id);
         $this->announce(CalendarEventNames::EVENT_CREATED, ['id' => $id, 'tenant_id' => $tenantId, 'profile_id' => $profileId]);
 
         return ['event' => $event, 'overlapping_bookings' => $this->overlapping($tenantId, $profileId, $when)];
@@ -1893,13 +1919,17 @@ final class BookingService
 
     /**
      * @param list<int>|null $people who is invited besides the organiser; null keeps the list
+     * @param (callable(): mixed)|null $check run under the person's lock before anything is written; it throws to refuse
      * @return array{event: array<string, mixed>, overlapping_bookings: list<int>}
      */
-    public function updateEvent(int $tenantId, int $eventId, string $title, string $notes, Interval $when, bool $allDay, bool $busy, ?EventPlace $place = null, ?array $people = null): array
+    public function updateEvent(int $tenantId, int $eventId, string $title, string $notes, Interval $when, bool $allDay, bool $busy, ?EventPlace $place = null, ?array $people = null, ?callable $check = null): array
     {
         $existing = $this->calendar->findEvent($tenantId, $eventId) ?? throw CalendarRejectedException::notFound('Event');
         $profileId = (int) $existing['profile_id'];
-        $this->underLock([[$tenantId, $profileId]], function () use ($tenantId, $eventId, $title, $notes, $when, $allDay, $busy, $place, $people, $profileId): bool {
+        $this->underLock([[$tenantId, $profileId]], function () use ($tenantId, $eventId, $title, $notes, $when, $allDay, $busy, $place, $people, $profileId, $check): bool {
+            if ($check !== null) {
+                $check();
+            }
             $this->calendar->updateEvent($tenantId, $eventId, $title, $notes, $when, $allDay, $busy, $place);
             if ($people !== null) {
                 $this->calendar->setEventPeople($tenantId, $eventId, $people, $profileId);
@@ -1929,10 +1959,18 @@ final class BookingService
         ];
     }
 
-    public function cancelEvent(int $tenantId, int $eventId): void
+    /** @param (callable(): mixed)|null $check run under the person's lock before it is cancelled; it throws to refuse */
+    public function cancelEvent(int $tenantId, int $eventId, ?callable $check = null): void
     {
         $existing = $this->calendar->findEvent($tenantId, $eventId) ?? throw CalendarRejectedException::notFound('Event');
-        $this->calendar->cancelEvent($tenantId, $eventId);
+        $this->underLock([[$tenantId, (int) $existing['profile_id']]], function () use ($tenantId, $eventId, $check): bool {
+            if ($check !== null) {
+                $check();
+            }
+            $this->calendar->cancelEvent($tenantId, $eventId);
+
+            return true;
+        });
         if ($existing['people'] !== []) {
             $this->invites?->cancelled($tenantId, $eventId);
         }

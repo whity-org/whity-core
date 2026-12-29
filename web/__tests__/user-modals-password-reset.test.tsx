@@ -19,6 +19,10 @@ jest.mock('@/lib/api/client', () => ({
   },
 }));
 
+jest.mock('@/hooks/useCapabilities', () => ({
+  useCapabilities: () => ({ hasPermission: () => false }),
+}));
+
 const addToast = jest.fn();
 jest.mock('@/lib/toast-context', () => ({
   useToast: () => ({ addToast }),

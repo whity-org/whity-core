@@ -1077,6 +1077,8 @@ class MigrationsCommand implements CommandHelp, CliCommand
                 null,
                 new HookManager()
             );
+            // WHIT-1338: a blocked plugin's code doesn't run here either, its migrations included.
+            $this->pluginLoader->setKillSwitch(\Whity\Core\Plugin\Workspace\CodePluginActivation::killSwitch(fn (): \PDO => $this->db->getPdo()));
         }
 
         if (!$this->pluginsLoaded) {

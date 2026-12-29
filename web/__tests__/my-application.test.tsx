@@ -1,6 +1,7 @@
 /** The applicant's own easy page (WHIT-1867): one thing to do at a time, and nobody named. */
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 let mockSearch = 'id=14';
 jest.mock('next/navigation', () => ({ usePathname: () => '/admin/x/my-form-submissions', useSearchParams: () => new URLSearchParams(mockSearch), useRouter: () => ({ push: jest.fn(), replace: jest.fn() }) }));
@@ -99,10 +100,56 @@ it('shows what was sent, section by section, with its files from their own addre
   await heading('Files');
   expect(screen.getByRole('link', { name: 'Download q.pdf' })).toHaveAttribute('href', '/api/v1/me/form-submissions/14/files/3');
   expect(screen.getByRole('link', { name: 'Previous section' })).toHaveAttribute('href', `${BASE}&at=read.1`);
-  expect(screen.queryByRole('button', { name: 'Write a note' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Add a note' })).not.toBeInTheDocument();
 });
 
 it('is the page they always had where easy review is off', async () => {
   show({ easy: false }, { reading: null });
   expect(await screen.findByText('The page they always had')).toBeInTheDocument();
+});
+
+describe('a question about one answer (WHIT-2156)', () => {
+  const message = (id: number, mine: boolean, text: string) => ({ id, mine, from_applicant: mine, name: mine ? 'Huda Saleh' : null, text, at: '2026-12-27 10:12:00' });
+  let questions: unknown[];
+  let refuse = false;
+  beforeEach(() => {
+    refuse = false;
+    questions = [{ id: 3, field: 'title', title: { en: '1.1 Title' }, open: true, answered: false, waits_for_applicant: true, messages: [message(1, false, 'Is this its full title?')] }];
+    show({ route_id: 5 });
+    const application = mockFetch.getMockImplementation()!;
+    mockFetch.mockReset();
+    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/routes/5/questions')) return { ok: true, status: 200, headers: new Headers(), json: async () => ({ data: { can_ask: false, applicant: 'Huda Saleh', emailed: true, questions } }) };
+      if (url.endsWith('/route-questions/3/messages') && init?.method === 'POST') {
+        if (refuse) return { ok: false, status: 409, headers: new Headers(), json: async () => ({ error: 'This question is closed.' }) };
+        questions = [{ ...(questions[0] as object), answered: true, waits_for_applicant: false, messages: [message(1, false, 'Is this its full title?'), message(2, true, 'Yes, it is.')] }];
+        return { ok: true, status: 201, headers: new Headers(), json: async () => ({ data: { id: 2 } }) };
+      }
+      return application(url, init);
+    });
+  });
+
+  it('is answered on their own page, without sending the application again', async () => {
+    const user = userEvent.setup();
+    expect(await screen.findByRole('heading', { name: 'You have a question to answer' })).toBeInTheDocument();
+    expect(screen.getByText('Is this its full title?')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See your answer in the form' })).toHaveAttribute('href', `${BASE}&at=read.1`);
+    expect(screen.queryByRole('button', { name: 'Close the question' })).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Your answer'), 'Yes, it is.');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('Yes, it is.', { selector: 'li span' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Your answer')).toHaveValue('');
+    expect(screen.getByRole('heading', { name: 'Questions about your answers' })).toBeInTheDocument();
+    const sent = mockFetch.mock.calls.filter(([url]) => String(url).endsWith('/route-questions/3/messages'));
+    expect(sent.map(([, init]) => JSON.parse(String((init as RequestInit).body)))).toEqual([{ text: 'Yes, it is.' }]);
+  });
+
+  it('keeps the words when it could not be sent', async () => {
+    refuse = true;
+    const user = userEvent.setup();
+    await user.type(await screen.findByLabelText('Your answer'), 'Yes, it is.');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('This question is closed.');
+    await waitFor(() => expect(screen.getByLabelText('Your answer')).toHaveValue('Yes, it is.'));
+  });
 });

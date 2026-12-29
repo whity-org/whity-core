@@ -50,11 +50,14 @@ final class OpinionServices
                     null,
                     $logger,
                     new NotificationPreferenceResolver(new NotificationPreferenceRepository($pdo)),
+                    null,
+                    $sender->gate(),
                 ),
                 $settings,
                 $sender,
                 new ProfileEmailRepository($pdo),
                 $appUrl,
+                new NotificationRepository($pdo),
             ),
         );
     }

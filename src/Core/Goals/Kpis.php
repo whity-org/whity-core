@@ -127,7 +127,8 @@ final class Kpis
     {
         $metrics = [];
         foreach ($this->metrics->availableIn($tenantId) as $key => $metric) {
-            if ($viewer->may($metric->permission())) {
+            // One that is only for the whole company needs the whole company's numbers.
+            if ($viewer->may($metric->permission()) && ($metric->byBranch() || self::byOu($metric) || $viewer->reads($metric->permission(), null))) {
                 $metrics[] = [
                     'key' => $key, 'label' => $metric->label(), 'description' => $metric->description(), 'unit' => $metric->unit(),
                     'direction' => $metric->direction(), 'cadences' => $metric->cadences(), 'by_branch' => $metric->byBranch(), 'by_ou' => self::byOu($metric), 'counts_past' => $metric->countsPast(),
@@ -210,6 +211,9 @@ final class Kpis
         }
         if ($ou !== null && $metric !== null && !self::byOu($metric)) {
             throw GoalsRejectedException::field('ou_id', 'This can\'t be counted for a unit and the units beneath it');
+        }
+        if ($metric !== null && !$viewer->reads($metric->permission(), $branch ?? $ou)) {
+            throw GoalsRejectedException::field('branch_id', 'Choose a branch whose numbers you can see');
         }
         $name = self::name($data['name'] ?? null);
         $shown = self::flag($data['shown_to_all'] ?? ($metric === null), 'shown_to_all');

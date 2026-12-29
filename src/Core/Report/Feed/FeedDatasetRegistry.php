@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Whity\Core\Report\Feed;
 
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Container\HostWiredService;
+use Whity\Core\Report\BranchedReports;
 use Whity\Core\Report\FeedDataset;
 
 /**
@@ -122,7 +124,7 @@ final class FeedDatasetRegistry implements HostWiredService
      * @param (\Closure(int, int): bool)|null $branchExists
      * @return list<string> why each left-out report was left out
      */
-    public function registerReports(\Whity\Sdk\Contribute\WorkspaceReports $reports, string $prefix, ?\Closure $branchExists = null): array
+    public function registerReports(\Whity\Sdk\Contribute\WorkspaceReports $reports, string $prefix, BranchedReports $branched, ?\Closure $branchExists = null): array
     {
         $refused = [];
         try {
@@ -135,7 +137,7 @@ final class FeedDatasetRegistry implements HostWiredService
                 if (preg_match('/^[a-z][a-z0-9_]*$/', $key) !== 1) {
                     throw new \InvalidArgumentException('not a slug');
                 }
-                $this->register(new ReportFeedDataset($reports, $key, $prefix . ReportFeedDataset::pascal($key), $branchExists));
+                $this->register(new ReportFeedDataset($reports, $key, $prefix . ReportFeedDataset::pascal($key), $branched, $branchExists));
             } catch (\Throwable $e) {
                 $refused[] = $key . ': ' . $e->getMessage();
             }
@@ -144,20 +146,25 @@ final class FeedDatasetRegistry implements HostWiredService
         return $refused;
     }
 
-    /** The core datasets of milestones F1 and F3 (design section 43 §4.2, DF.19). */
-    public static function core(\PDO $pdo): self
+    /**
+     * The core datasets of milestones F1 and F3 (design section 43 §4.2, DF.19).
+     *
+     * @param BranchAccess|null $branches which branches each reader of the money datasets gets; null for an export
+     *                                    of the whole workspace, which has no reader
+     */
+    public static function core(\PDO $pdo, ?BranchAccess $branches = null): self
     {
         $registry = new self();
-        $registry->register(new Datasets\InvoicesDataset($pdo));
-        $registry->register(new Datasets\InvoiceLinesDataset($pdo));
-        $registry->register(new Datasets\PaymentsDataset($pdo));
+        $registry->register(new Datasets\InvoicesDataset($pdo, $branches));
+        $registry->register(new Datasets\InvoiceLinesDataset($pdo, $branches));
+        $registry->register(new Datasets\PaymentsDataset($pdo, $branches));
         $registry->register(new Datasets\ContactsDataset($pdo));
-        $registry->register(new Datasets\BranchesDataset($pdo));
+        $registry->register(new Datasets\BranchesDataset($pdo, $branches));
         $registry->register(new Datasets\AccountsDataset($pdo));
         // F3 (WHIT-1554): the rest of section 43 §4.2.
-        $registry->register(new Datasets\BillsDataset($pdo));
-        $registry->register(new Datasets\BillLinesDataset($pdo));
-        $registry->register(new Datasets\JournalLinesDataset($pdo));
+        $registry->register(new Datasets\BillsDataset($pdo, $branches));
+        $registry->register(new Datasets\BillLinesDataset($pdo, $branches));
+        $registry->register(new Datasets\JournalLinesDataset($pdo, $branches));
         $registry->register(new Datasets\DealsDataset($pdo));
         $registry->register(new Datasets\DealMovesDataset($pdo));
         $registry->register(new Datasets\LeadsDataset($pdo));

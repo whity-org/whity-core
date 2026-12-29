@@ -56,7 +56,7 @@ final class AssistantTasks
      * @param Closure(int, int, string): bool                       $may        tenant, profile, permission
      * @param Closure(McpPrincipal, string, array<string, mixed>): mixed $call  ToolsCallHandler::callAsAgent
      * @param Closure(string, string): ?string                      $toolName   method, path => tool name
-     * @param Closure(int): list<array<string, mixed>>               $overdue    tenant => overdue sale invoices
+     * @param Closure(int, int): list<array<string, mixed>>          $overdue    tenant, profile => the overdue sale invoices they may send
      * @param Closure(int, int): ?string                            $address    tenant, invoice => customer email
      * @param Closure(int): string                                  $language   tenant => 'en' | 'ar'
      */
@@ -225,7 +225,7 @@ final class AssistantTasks
         }
         $lang = ($this->language)($tenantId);
         $steps = [];
-        foreach (array_slice(($this->overdue)($tenantId), 0, self::MAX_STEPS) as $invoice) {
+        foreach (array_slice(($this->overdue)($tenantId, $agent->profileId), 0, self::MAX_STEPS) as $invoice) {
             $invoiceId = (int) $invoice['id'];
             $to = ($this->address)($tenantId, $invoiceId);
             $ref = (string) ($invoice['number'] ?? $invoiceId);
@@ -292,7 +292,9 @@ final class AssistantTasks
                 continue;
             }
             $proposal = $this->proposals->find($step['proposal_id'], (int) $row['tenant_id']);
-            $next = match ($proposal['status'] ?? null) {
+            // WHIT-2154: approved, and it hasn't gone yet.
+            $goesLater = ($proposal['run_after'] ?? null) !== null && ($proposal['result'] ?? null) === null;
+            $next = $goesLater ? 'waiting' : match ($proposal['status'] ?? null) {
                 AgentProposalRepository::APPROVED, AgentProposalRepository::UNDONE => is_array($proposal['result'] ?? null) && ($proposal['result']['isError'] ?? false) === true ? 'failed' : 'done',
                 AgentProposalRepository::DECLINED, AgentProposalRepository::EXPIRED => 'declined',
                 default => 'waiting',

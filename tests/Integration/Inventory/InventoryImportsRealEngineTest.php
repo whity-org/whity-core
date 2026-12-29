@@ -105,6 +105,45 @@ final class InventoryImportsRealEngineTest extends TestCase
         self::assertSame('Sugar', $sugar['name'] ?? null);
     }
 
+    /** WHIT-2066: neither a stored buying price nor one in somebody else's file, and no writing over one unseen. */
+    public function testBuyingPricesAreOnlyForThoseWhoSeePurchases(): void
+    {
+        $item = $this->items->create(1, ['name' => 'Sugar', 'sku' => 'SUG', 'purchase_price_minor' => 90], self::AMRO)['id'];
+        $csv = "SKU,Purchase price,Name\nSUG,0.90,Sugar\n,0.77,No code\n";
+        $import = $this->upload('items', $csv);
+        self::assertSame('purchase_price', $import['columns'][1]['suggestion']['target'] ?? null);
+        $prices = ['mapping' => ['0' => 'sku', '1' => 'purchase_price']];
+        $this->imports->check(1, 'items', $import['id'], $prices);
+
+        $shown = $this->imports->show(1, 'items', $import['id'], false);
+        self::assertStringNotContainsString('0.90', (string) json_encode($shown));
+        self::assertNull($shown['columns'][1]['suggestion']);
+        self::assertSame('Purchase price', $shown['columns'][1]['header']);
+        self::assertNotContains('purchase_price', array_column($shown['targets'], 'key'));
+        $skipped = $this->imports->skippedCsv(1, 'items', $import['id'], false);
+        self::assertStringNotContainsString('0.77', $skipped);
+        self::assertStringContainsString('No code', $skipped);
+        self::assertStringContainsString('0.77', $this->imports->skippedCsv(1, 'items', $import['id']));
+
+        foreach ([
+            fn () => $this->imports->check(1, 'items', $import['id'], $prices, false),
+            fn () => $this->imports->run(1, 'items', $import['id'], self::AMRO, false),
+        ] as $try) {
+            try {
+                $try();
+                self::fail('a buying price came in');
+            } catch (InventoryRejectedException $e) {
+                self::assertSame(422, $e->status);
+                self::assertStringContainsString('Leave that column out', $e->clientMessage);
+            }
+        }
+
+        $own = $this->imports->upload(1, 'items', self::AMRO, 'items.csv', "SKU,Purchase price,Name\nSUG,0.10,Brown sugar\n", false);
+        $this->imports->check(1, 'items', $own['id'], ['mapping' => ['0' => 'sku', '2' => 'name']], false);
+        $this->imports->run(1, 'items', $own['id'], self::AMRO, false);
+        self::assertSame(['Brown sugar', 90], [$this->items->show(1, $item)['name'], $this->items->show(1, $item)['purchase_price_minor']]);
+    }
+
     public function testUndoArchivesWhatItMadeAndPutsBackWhatItChanged(): void
     {
         $this->items->create(1, ['name' => 'Sugar', 'sku' => 'SUG', 'sale_price_minor' => 90], self::AMRO);
@@ -117,6 +156,23 @@ final class InventoryImportsRealEngineTest extends TestCase
         self::assertSame('undone', $undone['status']);
         self::assertNotNull($this->items->row(1, (int) $this->items->itemIdBySku(1, 'FLR'))['archived_at'] ?? null);
         self::assertSame(90, (int) ($this->items->row(1, (int) $this->items->itemIdBySku(1, 'SUG'))['sale_price_minor'] ?? 0));
+    }
+
+    public function testUndoLeavesAnItemsPriceSomebodyChangedAfterTheImport(): void
+    {
+        $sugar = $this->items->create(1, ['name' => 'Sugar', 'sku' => 'SUG', 'sale_price_minor' => 90, 'tax_category' => 'standard'], self::AMRO)['id'];
+        $import = $this->upload('items', "SKU,Sale price,Tax category\nSUG,0.95,zero\n");
+        $this->imports->check(1, 'items', $import['id'], ['mapping' => ['0' => 'sku', '1' => 'sale_price', '2' => 'tax_category']]);
+        $this->imports->run(1, 'items', $import['id'], self::AMRO);
+        $this->items->update(1, $sugar, ['sale_price_minor' => 99], self::AMRO);
+
+        $undone = $this->imports->undo(1, 'items', $import['id'], self::AMRO);
+
+        $row = $this->items->row(1, $sugar);
+        self::assertSame(99, (int) ($row['sale_price_minor'] ?? 0), 'the newer price stays');
+        self::assertSame('standard', $row['tax_category'] ?? null, 'what nobody touched goes back');
+        self::assertSame(1, $undone['summary']['kept']['changed']);
+        self::assertSame(['Sugar'], array_column($undone['summary']['kept']['rows'], 'name'));
     }
 
     public function testOpeningStockGoesIntoTheNamedPlaceAtItsCostAndCanBeUndone(): void

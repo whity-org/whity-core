@@ -7,6 +7,8 @@ namespace Whity\Core\Tenant;
 use PDO;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Agent\AgentAssignmentRepository;
+use Whity\Core\Identity\InvitationService;
+use Whity\Core\Identity\ProfileProvisioner;
 
 /**
  * What a person lets go of when they are no longer in a workspace, whichever
@@ -43,6 +45,10 @@ final class MemberDeparture
         }
         $this->endKeys($tenantId, $profileId);
         $this->endGrants($tenantId, $profileId);
+        // Before the memberships go, because accepting takes the invitation first
+        // too: somebody accepting in this moment either finds it withdrawn, or is
+        // in already and goes with the rest, and neither waits for the other for ever.
+        (new InvitationService($this->db, new ProfileProvisioner($this->db)))->revokeWaitingFor($profileId, $tenantId);
 
         return $conversations;
     }

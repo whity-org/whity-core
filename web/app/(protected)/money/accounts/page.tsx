@@ -17,6 +17,7 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { CoversNote } from '@/components/money/covers-note';
 import { MoneyTabs } from '@/components/money/money-tabs';
 import { Code, accountName, useAccountTypeLabel } from '@/components/money/ledger-bits';
 import { phoneBody, phonePair, phonePairName, phoneTable } from '@/components/money/phone-figures';
@@ -44,6 +45,7 @@ export default function AccountsPage() {
   const [adding, setAdding] = useState(false);
   const allowed = !accessLoading && has(ACCOUNTING_READ);
   const accounts = useFetch(() => (allowed ? accountingApi.accounts({ archived }) : Promise.resolve(null)), [allowed, archived]);
+  const branches = useFetch(() => (allowed ? accountingApi.branches() : Promise.resolve(null)), [allowed]);
   const books = useFetch(() => (allowed ? accountingApi.books() : Promise.resolve(null)), [allowed]);
 
   if (!accessLoading && !has(ACCOUNTING_READ)) {
@@ -78,6 +80,7 @@ export default function AccountsPage() {
       />
 
       <MoneyTabs current="accounts" />
+      {branches.data?.limited && <CoversNote covers={branches.data.list} />}
 
       <label className="flex items-center gap-2 text-sm">
         <Checkbox checked={archived} onCheckedChange={(v) => setArchived(v === true)} />

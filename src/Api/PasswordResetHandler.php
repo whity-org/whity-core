@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Http\AfterResponse;
 use Whity\Core\Identity\LocalPasswordRefusedException;
 use Whity\Core\Identity\PasswordResetMailer;
 use Whity\Core\Identity\PasswordResetService;
@@ -112,34 +113,38 @@ final class PasswordResetHandler
             // unconfirmed one may be a typo or somebody else's address, and the
             // link would hand them this account. The answer stays the same.
             if ($row !== null && ($row['verified'] ?? false) === true) {
-                try {
-                    $profileId = (int) $row['profile_id'];
+                // Sent once the answer has gone out, so that how long it took says
+                // nothing about the address.
+                AfterResponse::defer(function () use ($row, $email, $ip, $emailKey, $emailCount): void {
+                    try {
+                        $profileId = (int) $row['profile_id'];
 
-                    if ($this->service->findPendingApprovalForProfile($profileId) !== null) {
-                        $this->notifyAwaitingApproval($email, $profileId, $ip, $emailKey, $emailCount);
-                    } else {
-                        $token = $this->service->issue($profileId, email: $email);
-                        $this->mailer->sendResetLink($email, $token);
-                        $this->audit->record('auth.password_reset.requested', [
-                            'tenant_id'   => self::SYSTEM_TENANT_ID,
-                            'target_type' => 'profile',
-                            'target_id'   => $profileId,
-                            'ip_address'  => $ip,
-                        ]);
+                        if ($this->service->findPendingApprovalForProfile($profileId) !== null) {
+                            $this->notifyAwaitingApproval($email, $profileId, $ip, $emailKey, $emailCount);
+                        } else {
+                            $token = $this->service->issue($profileId, email: $email);
+                            $this->mailer->sendResetLink($email, $token);
+                            $this->audit->record('auth.password_reset.requested', [
+                                'tenant_id'   => self::SYSTEM_TENANT_ID,
+                                'target_type' => 'profile',
+                                'target_id'   => $profileId,
+                                'ip_address'  => $ip,
+                            ]);
+                        }
+                    } catch (LocalPasswordRefusedException $e) {
+                        // #917: the address belongs to an IdP-backed account, which
+                        // holds no local password to reset. Caught separately from
+                        // the failure below only so the log says what happened —
+                        // the RESPONSE is deliberately identical to every other
+                        // outcome here, including an unknown address, because a
+                        // different one would turn this endpoint into an oracle for
+                        // which of an organisation's accounts are federated.
+                        error_log('[password-reset] forgot refused (IdP-backed account): ' . $e->getMessage());
+                    } catch (\Throwable $e) {
+                        // Delivery/issuance failure must not change the response shape.
+                        error_log('[password-reset] forgot dispatch failed: ' . $e->getMessage());
                     }
-                } catch (LocalPasswordRefusedException $e) {
-                    // #917: the address belongs to an IdP-backed account, which
-                    // holds no local password to reset. Caught separately from
-                    // the failure below only so the log says what happened —
-                    // the RESPONSE is deliberately identical to every other
-                    // outcome here, including an unknown address, because a
-                    // different one would turn this endpoint into an oracle for
-                    // which of an organisation's accounts are federated.
-                    error_log('[password-reset] forgot refused (IdP-backed account): ' . $e->getMessage());
-                } catch (\Throwable $e) {
-                    // Delivery/issuance failure must not change the response shape.
-                    error_log('[password-reset] forgot dispatch failed: ' . $e->getMessage());
-                }
+                });
             }
         }
 

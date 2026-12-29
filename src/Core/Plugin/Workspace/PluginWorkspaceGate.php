@@ -34,4 +34,12 @@ interface PluginWorkspaceGate
      * plugin's name.
      */
     public function isClassOffForWorkspace(string $class, ?int $tenantId = null): bool;
+
+    /**
+     * What a route of a plugin answers instead of running, from the namespace
+     * the route is registered under and its method: 404 where the plugin is
+     * off, 402 for a change once its paid access ended. Null when it runs, and
+     * for a core route.
+     */
+    public function routeRefusal(?string $namespacePrefix, string $method, ?int $tenantId = null): ?\Whity\Sdk\Http\Response;
 }

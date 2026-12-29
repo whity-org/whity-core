@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Chat;
 
 use PDO;
+use Whity\Core\Accounting\BranchedInvoices;
 use Whity\Core\Crm\DealViewer;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Settings\SettingsRegistry;
@@ -48,7 +49,7 @@ final class ChatRecordLinks
     ];
 
     /** @param string $base this Whity's own address; empty when nobody has set it, and then no link is one of its records */
-    public function __construct(private readonly PDO $db, private readonly ChatRecordAccess $access, private readonly string $base)
+    public function __construct(private readonly PDO $db, private readonly ChatRecordAccess $access, private readonly string $base, private readonly ?BranchedInvoices $invoices = null)
     {
     }
 
@@ -152,7 +153,8 @@ final class ChatRecordLinks
             'invoice', 'bill' => "SELECT c.name AS title, COALESCE(i.number, i.supplier_number) AS number, i.status, i.total_minor AS amount, i.currency, i.due_date AS at,
                        CASE WHEN i.status IN ('issued', 'partly_paid') AND i.due_date < CURRENT_DATE THEN 1 ELSE 0 END AS overdue
                   FROM acc_invoices i LEFT JOIN contacts c ON c.tenant_id = i.tenant_id AND c.id = i.contact_id
-                 WHERE i.tenant_id = :tid AND i.id = :id AND i.kind LIKE " . ($kind === 'bill' ? "'purchase%'" : "'sale%'"),
+                 WHERE i.tenant_id = :tid AND i.id = :id AND i.kind LIKE " . ($kind === 'bill' ? "'purchase%'" : "'sale%'")
+                 . ($this->invoices?->readable($tenantId, $profileId, 'i', $kind === 'bill') ?? ''),
             'item' => 'SELECT i.name AS title FROM inv_items i WHERE i.tenant_id = :tid AND i.id = :id',
             'purchase_order' => "SELECT c.name AS title, o.number, o.status, o.total_minor AS amount, o.currency, o.expected_on AS at
                   FROM inv_orders o LEFT JOIN contacts c ON c.tenant_id = o.tenant_id AND c.id = o.contact_id

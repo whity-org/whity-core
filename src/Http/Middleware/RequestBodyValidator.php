@@ -118,6 +118,31 @@ final class RequestBodyValidator
             && preg_match(self::WEBSITE_CONTACT_PATH, $request->getPath()) === 1;
     }
 
+    /** The form on one of the server's own sign-in pages for apps ({@see \Whity\Api\AppSignInPage}, WHIT-2117, WHIT-2175). */
+    private static function isAppSignInAnswer(Request $request): bool
+    {
+        $mediaType = strtolower(trim(explode(';', (string) $request->getHeader('Content-Type'), 2)[0]));
+
+        return $request->getMethod() === 'POST' && $mediaType === 'application/x-www-form-urlencoded'
+            && in_array(parse_url($request->getPath(), PHP_URL_PATH), \Whity\Api\AppSignInPage::FORMS, true);
+    }
+
+    /**
+     * Whity ID's signed account event (RFC 8935): the body is the token itself,
+     * not JSON. Only this path and this media type; the handler checks the
+     * signature ({@see \Whity\Core\Identity\AccountEventsHandler}, WHIT-1635).
+     */
+    private static function isAccountEvent(Request $request): bool
+    {
+        $mediaType = strtolower(trim(explode(';', (string) $request->getHeader('Content-Type'), 2)[0]));
+
+        return $request->getMethod() === 'POST' && $mediaType === 'application/secevent+jwt'
+            && in_array(parse_url($request->getPath(), PHP_URL_PATH), [
+                \Whity\Core\Identity\AccountEventsHandler::PATH,
+                \Whity\Core\Identity\AccountEventsHandler::VERSIONED_PATH,
+            ], true);
+    }
+
     /** @return array<string, string> Only top-level text fields; arrays are dropped. */
     private static function flatForm(string $body): array
     {
@@ -178,10 +203,16 @@ final class RequestBodyValidator
             return $this->reject();
         }
 
+        // Whity ID's account event: a signed token, read raw by its handler.
+        if (self::isAccountEvent($request)) {
+            $request->setAttribute(JsonBody::ATTR_PARSED_BODY, []);
+            return $next($request);
+        }
+
         // The website's contact form posted with scripts off (section 29): a
-        // plain HTML form, so form-encoded. Only that one path, and only flat
-        // text fields reach the handler.
-        if (self::isWebsiteContactForm($request)) {
+        // plain HTML form, so form-encoded. Only that path and the server's own
+        // pages without scripts, and only flat text fields reach the handler.
+        if (self::isWebsiteContactForm($request) || self::isAppSignInAnswer($request)) {
             $request->setAttribute(JsonBody::ATTR_PARSED_BODY, self::flatForm($body));
             return $next($request);
         }

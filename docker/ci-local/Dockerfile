@@ -25,6 +25,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Postgres drivers, mbstring and zip need adding.
 RUN docker-php-ext-install -j"$(nproc)" \
         mbstring \
+        pcntl \
         pdo_pgsql \
         pgsql \
         zip

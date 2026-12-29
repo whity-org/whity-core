@@ -49,6 +49,8 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 async function attempt(send: () => Promise<Response>, retries = 1): Promise<RefreshOutcome> {
   try {
     const response = await send();
+    // Only the status counts here. An unread `no-store` body leaves the request open in the browser's books.
+    if (!response.bodyUsed) void response.text?.().catch(() => undefined);
     if (response.ok) return 'renewed';
 
     // Another request renewed the session first: try again with its cookie.

@@ -6,6 +6,7 @@ namespace Whity\Core\Proposals;
 
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Log\ScrubbedErrorLog;
+use Whity\Core\Platform\InWorkspace;
 use Whity\Sdk\JobInterface;
 
 /**
@@ -42,7 +43,8 @@ final class ProposalsMonthlyJob implements JobInterface
         // Every workspace's catalogs with an approved rate; each is then worked out with its own tenant_id bound
         foreach ($db->all("SELECT r.tenant_id, r.catalog_id FROM prop_rates r JOIN prop_catalogs c ON c.tenant_id = r.tenant_id AND c.id = r.catalog_id WHERE r.status = 'approved' AND c.archived_at IS NULL AND c.rate_margin_bp IS NOT NULL ORDER BY r.id") as $r) {
             try {
-                $done['rates'] += self::rate($rates, $working, (int) $r['tenant_id'], (int) $r['catalog_id']) ? 1 : 0;
+                // In the catalog's own workspace, so its proposed rate is announced there.
+                $done['rates'] += InWorkspace::run((int) $r['tenant_id'], static fn (): bool => self::rate($rates, $working, (int) $r['tenant_id'], (int) $r['catalog_id'])) ? 1 : 0;
             } catch (\Throwable $e) {
                 ScrubbedErrorLog::failure('[proposals] the monthly rate could not be worked out', $e);
             }

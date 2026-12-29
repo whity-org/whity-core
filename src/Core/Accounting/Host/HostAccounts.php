@@ -34,14 +34,14 @@ final class HostAccounts implements Accounts
     {
         $tenantId = $this->guard->workspace();
 
-        return array_map(static fn (array $row): Account => Account::fromArray($row), $this->chart->list($tenantId, $includeArchived));
+        return array_map(static fn (array $row): Account => Account::fromArray($row), $this->chart->list($tenantId, $includeArchived, $this->guard->reads($tenantId)));
     }
 
     public function get(int $accountId): Account
     {
         $tenantId = $this->guard->workspace();
 
-        return Account::fromArray(HostAccountingGuard::run(fn (): array => $this->chart->get($tenantId, $accountId)));
+        return Account::fromArray(HostAccountingGuard::run(fn (): array => $this->chart->get($tenantId, $accountId, $this->guard->reads($tenantId))));
     }
 
     public function byCode(string $code): ?Account
@@ -49,7 +49,7 @@ final class HostAccounts implements Accounts
         $tenantId = $this->guard->workspace();
         $row = $this->chart->byCode($tenantId, $code);
 
-        return $row === null ? null : Account::fromArray($row);
+        return $row === null ? null : $this->get((int) $row['id']);
     }
 
     public function byRole(string $role): ?Account
@@ -57,7 +57,7 @@ final class HostAccounts implements Accounts
         $tenantId = $this->guard->workspace();
         $row = $this->chart->byRole($tenantId, $role);
 
-        return $row === null ? null : Account::fromArray($row);
+        return $row === null ? null : $this->get((int) $row['id']);
     }
 
     public function create(int $actingProfileId, string $code, string|array $name, ?int $parentId = null, ?string $type = null, string $subtype = 'other'): Account

@@ -15,6 +15,8 @@ final class DeletionRefused extends \RuntimeException
     public const COPY_FIRST = 'copy_first';
     /** The payment service didn't stop the renewal. */
     public const BILLING = 'billing_unavailable';
+    /** It has a subscription, and no payment plugin is on that could stop it (WHIT-2130). */
+    public const BILLING_OFF = 'billing_off';
 
     /** @param list<string> $blocks codes of {@see DeletionBlocks} */
     public function __construct(public readonly string $reason, public readonly array $blocks = [])

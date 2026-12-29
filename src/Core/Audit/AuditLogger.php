@@ -114,6 +114,7 @@ final class AuditLogger implements AuditLoggerInterface
      * @param array{
      *     tenant_id?: int|null,
      *     actor_user_id?: int|null,
+     *     actor?: Actor,
      *     target_type?: string|null,
      *     target_id?: int|null,
      *     metadata?: array<string, mixed>,
@@ -125,9 +126,13 @@ final class AuditLogger implements AuditLoggerInterface
     {
         try {
             $tenantId = $this->resolveTenantId($options['tenant_id'] ?? null);
-            $actorUserId = array_key_exists('actor_user_id', $options)
-                ? $options['actor_user_id']
-                : AuditContext::getActorUserId();
+            // An actor stated whole (core only) wins over a bare id and the context.
+            $stated = $options['actor'] ?? null;
+            $actorUserId = match (true) {
+                $stated !== null => $stated->profileId,
+                array_key_exists('actor_user_id', $options) => $options['actor_user_id'],
+                default => AuditContext::getActorUserId(),
+            };
             $ipAddress = array_key_exists('ip_address', $options)
                 ? $options['ip_address']
                 : AuditContext::getIpAddress();
@@ -152,7 +157,8 @@ final class AuditLogger implements AuditLoggerInterface
                 $metadata[AuditOrigin::METADATA_KEY],
                 $metadata[AuditOrigin::COMMAND_METADATA_KEY],
                 $metadata[AuditOrigin::API_KEY_METADATA_KEY],
-                $metadata[AuditOrigin::PLUGIN_METADATA_KEY]
+                $metadata[AuditOrigin::PLUGIN_METADATA_KEY],
+                $metadata[AuditOrigin::PLUGIN_NAME_METADATA_KEY]
             );
             $apiKey = ActiveApiKey::current();
             if ($apiKey !== null) {
@@ -180,7 +186,7 @@ final class AuditLogger implements AuditLoggerInterface
             // WHIT-753: person, agent for person, or system. The context's
             // actor describes this row only when the row's actor id is the
             // context's; a caller naming another actor id is recording a person.
-            $actor = AuditContext::getActor();
+            $actor = $stated ?? AuditContext::getActor();
             if ($actor->profileId !== $actorUserId) {
                 $actor = $actorUserId !== null ? Actor::person((int) $actorUserId) : Actor::system();
             }
@@ -188,6 +194,9 @@ final class AuditLogger implements AuditLoggerInterface
             // service account's id, so the row reads as the plugin's.
             if ($actor->kind === Actor::PLUGIN && $actor->plugin !== null) {
                 $metadata[AuditOrigin::PLUGIN_METADATA_KEY] = $actor->plugin;
+                if ($actor->pluginName !== null) {
+                    $metadata[AuditOrigin::PLUGIN_NAME_METADATA_KEY] = $actor->pluginName;
+                }
             }
 
             $encodedMetadata = json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -249,6 +258,8 @@ final class AuditLogger implements AuditLoggerInterface
             'user.created'    => ['user.created', 'user', 'id'],
             'user.updated'    => ['user.updated', 'user', 'id'],
             'user.deleted'    => ['user.deleted', 'user', 'id'],
+            'user.suspended'  => ['user.suspended', 'user', 'id'],
+            'user.access_given_back' => ['user.access_given_back', 'user', 'id'],
             'tenant.created'  => ['tenant.created', 'tenant', 'id'],
             'tenant.updated'  => ['tenant.updated', 'tenant', 'id'],
             'tenant.deleted'  => ['tenant.deleted', 'tenant', 'id'],

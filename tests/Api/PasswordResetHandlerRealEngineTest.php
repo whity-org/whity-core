@@ -10,6 +10,7 @@ use Psr\Log\NullLogger;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\PasswordResetHandler;
 use Whity\Core\Audit\AuditLogger;
+use Whity\Core\Http\AfterResponse;
 use Whity\Core\Identity\PasswordResetMailer;
 use Whity\Core\Identity\PasswordResetService;
 use Whity\Core\Identity\ProfileEmailRepository;
@@ -47,6 +48,7 @@ final class PasswordResetHandlerRealEngineTest extends TestCase
 
     protected function setUp(): void
     {
+        AfterResponse::reset();
         $this->pdo = SchemaFromMigrations::make(true);
         $this->service = new PasswordResetService($this->pdo);
         $this->emails = new ProfileEmailRepository($this->pdo);
@@ -97,6 +99,21 @@ final class PasswordResetHandlerRealEngineTest extends TestCase
         self::assertSame('known@acme.test', $this->mailer->sent[0]['to']);
         self::assertStringContainsString('https://app.test/reset-password?token=', $this->mailer->sent[0]['body']);
         self::assertSame(1, $this->auditCount('auth.password_reset.requested'));
+    }
+
+    /** The email leaves after the answer, so the time an answer takes is the same for every address. */
+    public function testTheEmailIsSentOnlyOnceTheAnswerHasGoneOut(): void
+    {
+        $this->seedProfile('later@acme.test', 'old-password');
+
+        $answer = $this->handler->forgot(
+            new Request('POST', '/api/auth/password/forgot', [], (string) json_encode(['email' => 'later@acme.test']))
+        );
+        self::assertSame(202, $answer->getStatusCode());
+        self::assertSame([], $this->mailer->sent, 'nothing is sent while the person waits');
+
+        AfterResponse::run(false);
+        self::assertSame(['later@acme.test'], array_column($this->mailer->sent, 'to'));
     }
 
     public function testForgotForUnknownEmailIsGenericAndSendsNothing(): void
@@ -452,9 +469,12 @@ final class PasswordResetHandlerRealEngineTest extends TestCase
 
     private function forgot(string $email): \Whity\Sdk\Http\Response
     {
-        return $this->handler->forgot(
+        $answer = $this->handler->forgot(
             new Request('POST', '/api/auth/password/forgot', [], (string) json_encode(['email' => $email]))
         );
+        AfterResponse::run(false);
+
+        return $answer;
     }
 
     private function reset(string $token, string $password): \Whity\Sdk\Http\Response

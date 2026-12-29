@@ -33,6 +33,7 @@ use Whity\Http\RbacMiddleware;
  *  GET    /api/users        → users:read
  *  POST   /api/users        → users:write
  *  PATCH  /api/users/{id}   → users:write
+ *  POST   /api/users/{id}/suspend → users:write
  *  DELETE /api/users/{id}   → users:delete
  */
 final class UsersApiRbacTest extends TestCase
@@ -69,6 +70,7 @@ final class UsersApiRbacTest extends TestCase
         $this->router->register('GET',    '/api/users',       [$usersHandler, 'list'],   null, null, CorePermissions::USERS_READ);
         $this->router->register('POST',   '/api/users',       [$usersHandler, 'create'], null, null, CorePermissions::USERS_WRITE);
         $this->router->register('PATCH',  '/api/users/{id}',  [$usersHandler, 'update'], null, null, CorePermissions::USERS_WRITE);
+        $this->router->register('POST',   '/api/users/{id}/suspend', [$usersHandler, 'suspend'], null, null, CorePermissions::USERS_WRITE);
         $this->router->register('DELETE', '/api/users/{id}',  [$usersHandler, 'delete'], null, null, CorePermissions::USERS_DELETE);
     }
 
@@ -211,6 +213,11 @@ final class UsersApiRbacTest extends TestCase
         );
     }
 
+    /**
+     * The permission lets the request through to the handler, which has its own
+     * rule: a workspace suspends people, and only whoever runs the installation
+     * switches off a whole account (WHIT-2091).
+     */
     public function testDeactivateAccountWithUsersWriteReachesHandler(): void
     {
         $target = $this->seedUserWithPermissions(1, []);
@@ -224,11 +231,27 @@ final class UsersApiRbacTest extends TestCase
             (string) json_encode(['accountStatus' => 'inactive'])
         ));
 
-        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame(403, $response->getStatusCode());
+        $this->assertSame('whole_account', json_decode($response->getBody(), true)['reason'] ?? json_decode($response->getBody(), true)['details']['reason'] ?? null, $response->getBody());
         $this->assertSame(
-            'inactive',
+            'active',
             (string) $this->pdo->query("SELECT status FROM profiles WHERE id = {$target}")->fetchColumn()
         );
+    }
+
+    /** What the same administrator does instead: pauses the person's access here, and leaves the account alone. */
+    public function testSuspendWithUsersWritePausesAccessHereOnly(): void
+    {
+        $target = $this->seedUserWithPermissions(1, []);
+        $caller = $this->seedUserWithPermissions(1, [CorePermissions::USERS_WRITE]);
+        TenantContext::setTenantId(1);
+
+        $response = $this->dispatch(new Request('POST', "/api/users/{$target}/suspend", $this->auth($caller, 1)));
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getBody());
+        $standing = $this->pdo->query("SELECT m.status, p.status FROM memberships m JOIN profiles p ON p.id = m.profile_id WHERE m.tenant_id = 1 AND p.id = {$target}");
+        $this->assertNotFalse($standing);
+        $this->assertSame(['suspended', 'active'], $standing->fetch(PDO::FETCH_NUM));
     }
 
     // ==================== users:delete gating ====================

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting;
 
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Db\DbBool;
 use Whity\Core\i18n\LocalizedText;
 
@@ -39,7 +40,7 @@ final class AccountingReports
      *
      * @return array{from: string, to: string, currency: string, ou_id: ?int, rows: list<array<string, mixed>>, totals: array{opening_debit_minor: int, opening_credit_minor: int, debit_minor: int, credit_minor: int, closing_debit_minor: int, closing_credit_minor: int}, balanced: bool}
      */
-    public function trialBalance(int $tenantId, string $from, string $to, ?int $ouId = null): array
+    public function trialBalance(int $tenantId, string $from, string $to, BranchScope $branches): array
     {
         $from = Periods::date($from, 'from');
         $to = Periods::date($to, 'to');
@@ -48,9 +49,9 @@ final class AccountingReports
         }
         $this->workspace->ensure($tenantId);
         $yearStart = $this->periods->yearStart($tenantId, $from);
-        $before = $this->sums($tenantId, '0001-01-01', self::dayBefore($from), $ouId);
-        $beforeInYear = $yearStart < $from ? $this->sums($tenantId, $yearStart, self::dayBefore($from), $ouId) : [];
-        $during = $this->sums($tenantId, $from, $to, $ouId);
+        $before = $this->sums($tenantId, '0001-01-01', self::dayBefore($from), $branches);
+        $beforeInYear = $yearStart < $from ? $this->sums($tenantId, $yearStart, self::dayBefore($from), $branches) : [];
+        $during = $this->sums($tenantId, $from, $to, $branches);
 
         $accounts = $this->db->all(
             'SELECT id, parent_id, code, name, names, type, is_group, archived_at, sort_order FROM acc_accounts
@@ -92,16 +93,16 @@ final class AccountingReports
             $rows[] = $row;
         }
 
-        return [
+        return $branches->stamp([
             'from' => $from,
             'to' => $to,
             'currency' => $this->workspace->books($tenantId)['base_currency'],
-            'ou_id' => $ouId,
+            'ou_id' => $branches->ouId(),
             'rows' => $rows,
             'totals' => $totals,
             'balanced' => $totals['debit_minor'] === $totals['credit_minor']
                 && $totals['closing_debit_minor'] === $totals['closing_credit_minor'],
-        ];
+        ]);
     }
 
     /**
@@ -111,7 +112,7 @@ final class AccountingReports
      *
      * @return array{account: array<string, mixed>, from: string, to: string, currency: string, opening_minor: int, closing_minor: int, lines: list<array<string, mixed>>, next: ?array{after_date: string, after_line: int}}
      */
-    public function accountStatement(int $tenantId, int $accountId, string $from, string $to, ?string $afterDate = null, ?int $afterLine = null, int $limit = 200): array
+    public function accountStatement(int $tenantId, int $accountId, string $from, string $to, BranchScope $branches, ?string $afterDate = null, ?int $afterLine = null, int $limit = 200): array
     {
         $from = Periods::date($from, 'from');
         $to = Periods::date($to, 'to');
@@ -127,8 +128,8 @@ final class AccountingReports
 
         $resets = in_array($account['type'], ['income', 'expense'], true);
         $openingFrom = $resets ? $this->periods->yearStart($tenantId, $from) : '0001-01-01';
-        $opening = $this->net($tenantId, $accountId, $openingFrom, self::dayBefore($from));
-        $closing = $opening + $this->net($tenantId, $accountId, $from, $to);
+        $opening = $this->net($tenantId, $accountId, $openingFrom, self::dayBefore($from), $branches);
+        $closing = $opening + $this->net($tenantId, $accountId, $from, $to, $branches);
 
         $params = [':tenant_id' => $tenantId, ':account_id' => $accountId, ':from' => $from, ':to' => $to];
         $cursor = '';
@@ -141,7 +142,7 @@ final class AccountingReports
             $earlier = $this->db->one(
                 'SELECT COALESCE(SUM(debit_minor), 0) - COALESCE(SUM(credit_minor), 0) AS net FROM acc_lines
                   WHERE tenant_id = :tenant_id AND account_id = :account_id AND entry_date >= :from
-                    AND (entry_date < :after_date OR (entry_date = :after_date AND id <= :after_line))',
+                    AND (entry_date < :after_date OR (entry_date = :after_date AND id <= :after_line))' . $branches->sql('ou_id'),
                 [':tenant_id' => $tenantId, ':account_id' => $accountId, ':from' => $from, ':after_date' => $afterDate, ':after_line' => $afterLine]
             );
             $running += (int) ($earlier['net'] ?? 0);
@@ -150,7 +151,7 @@ final class AccountingReports
             'SELECT l.id, l.entry_id, e.number, l.entry_date, e.memo, l.description, l.debit_minor, l.credit_minor, l.contact_id, l.ou_id,
                     e.source_type, e.source_id
                FROM acc_lines l JOIN acc_entries e ON e.id = l.entry_id AND e.tenant_id = l.tenant_id
-              WHERE l.tenant_id = :tenant_id AND l.account_id = :account_id AND l.entry_date >= :from AND l.entry_date <= :to' . $cursor . '
+              WHERE l.tenant_id = :tenant_id AND l.account_id = :account_id AND l.entry_date >= :from AND l.entry_date <= :to' . $branches->sql('l.ou_id') . $cursor . '
               ORDER BY l.entry_date, l.id
               LIMIT ' . ($limit + 1),
             $params
@@ -178,7 +179,7 @@ final class AccountingReports
         }
         $last = $lines === [] ? null : $lines[count($lines) - 1];
 
-        return [
+        return $branches->stamp([
             'account' => [
                 'id' => (int) $account['id'], 'code' => (string) $account['code'], 'name' => (string) $account['name'],
                 'names' => LocalizedText::decode($account['names']), 'type' => (string) $account['type'],
@@ -190,7 +191,7 @@ final class AccountingReports
             'closing_minor' => $closing,
             'lines' => $lines,
             'next' => $more && $last !== null ? ['after_date' => $last['date'], 'after_line' => $last['line_id']] : null,
-        ];
+        ]);
     }
 
     /**
@@ -198,7 +199,7 @@ final class AccountingReports
      *
      * @return array<int, array{0: int, 1: int}>
      */
-    private function sums(int $tenantId, string $from, string $to, ?int $ouId): array
+    private function sums(int $tenantId, string $from, string $to, BranchScope $branches): array
     {
         if ($from > $to) {
             return [];
@@ -210,26 +211,21 @@ final class AccountingReports
                 $out[$id] = [($out[$id][0] ?? 0) + (int) $r['debit'], ($out[$id][1] ?? 0) + (int) $r['credit']];
             }
         };
-        $ou = $ouId === null ? '' : ' AND b.ou_id = :ou_id';
         $params = [':tenant_id' => $tenantId, ':from' => $from, ':to' => $to];
-        if ($ouId !== null) {
-            $params[':ou_id'] = $ouId;
-        }
         // Whole months inside the range, from the balances.
         $add($this->db->all(
             'SELECT b.account_id, SUM(b.debit_minor) AS debit, SUM(b.credit_minor) AS credit
                FROM acc_balances b JOIN acc_periods p ON p.id = b.period_id AND p.tenant_id = b.tenant_id
-              WHERE b.tenant_id = :tenant_id AND p.starts_on >= :from AND p.ends_on <= :to' . $ou . '
+              WHERE b.tenant_id = :tenant_id AND p.starts_on >= :from AND p.ends_on <= :to' . $branches->sql('b.ou_id') . '
               GROUP BY b.account_id',
             $params
         ));
         // The parts of months the range cuts, from the lines.
-        $lineOu = str_replace('b.ou_id', 'l.ou_id', $ou);
         $add($this->db->all(
             'SELECT l.account_id, SUM(l.debit_minor) AS debit, SUM(l.credit_minor) AS credit
                FROM acc_lines l JOIN acc_periods p ON p.id = l.period_id AND p.tenant_id = l.tenant_id
               WHERE l.tenant_id = :tenant_id AND l.entry_date >= :from AND l.entry_date <= :to
-                AND (p.starts_on < :from OR p.ends_on > :to)' . $lineOu . '
+                AND (p.starts_on < :from OR p.ends_on > :to)' . $branches->sql('l.ou_id') . '
               GROUP BY l.account_id',
             $params
         ));
@@ -237,9 +233,9 @@ final class AccountingReports
         return $out;
     }
 
-    private function net(int $tenantId, int $accountId, string $from, string $to): int
+    private function net(int $tenantId, int $accountId, string $from, string $to, BranchScope $branches): int
     {
-        $sums = $this->sums($tenantId, $from, $to, null);
+        $sums = $this->sums($tenantId, $from, $to, $branches);
 
         return ($sums[$accountId][0] ?? 0) - ($sums[$accountId][1] ?? 0);
     }

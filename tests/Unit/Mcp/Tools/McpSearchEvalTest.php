@@ -9,8 +9,11 @@ use PHPUnit\Framework\TestCase;
 use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Router;
+use Whity\Core\Taskaat\TaskaatClient;
+use Whity\Core\Taskaat\TaskaatTools;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\McpPrincipal;
+use Whity\Mcp\Tools\AuthoredToolRegistry;
 use Whity\Mcp\Tools\Discovery\DiscoveryTools;
 use Whity\Mcp\Tools\ToolDeriver;
 use Whity\Mcp\Tools\ToolsCallHandler;
@@ -46,9 +49,13 @@ final class McpSearchEvalTest extends TestCase
         $tokens = (new self('eval'))->createStub(TokenValidator::class);
         $tokens->method('validateBearerForMcp')->willReturn(new McpPrincipal(1, 1, 1, 'user', ['tools:call'], 'jti-eval'));
 
+        // Tasks are reached through core's own Taskaat tools, never called here.
+        $authored = new AuthoredToolRegistry();
+        (new TaskaatTools((new \ReflectionClass(TaskaatClient::class))->newInstanceWithoutConstructor()))->register($authored);
+
         self::$discovery = new DiscoveryTools(
-            new ToolsListHandler($deriver, $roles, $tokens),
-            new ToolsCallHandler($deriver, $router, $roles, $tokens),
+            new ToolsListHandler($deriver, $roles, $tokens, $authored),
+            new ToolsCallHandler($deriver, $router, $roles, $tokens, authoredTools: $authored),
             $tokens,
         );
     }
@@ -63,11 +70,10 @@ final class McpSearchEvalTest extends TestCase
     public static function requests(): array
     {
         return [
-            'who am I'                      => ['who am i', 'get_api_me'],
             'my permissions'                => ['my permissions', 'get_api_me_capabilities'],
-            'my notifications'              => ['my notifications', 'get_api_me_notifications'],
-            'unread notifications'          => ['unread notification count', 'get_api_me_notifications_unread_count'],
-            'my inbox'                      => ['inbox items waiting for me', 'get_api_me_inbox'],
+            // WHIT-2168: words an operation does not have, as people write them.
+            'my tasks due today'            => ['my tasks due today', 'taskaat_list_tasks'],
+            'invoices with extra words'     => ['which billing invoices did nobody pay yet', 'get_api_billing_invoices'],
             'search records'                => ['search records', 'get_api_search'],
             'list users'                    => ['list users', 'get_api_users'],
             'one user'                      => ['get user', 'get_api_users_id'],

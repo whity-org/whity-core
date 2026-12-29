@@ -41,6 +41,7 @@ describe('the route-template graph round trip', () => {
     opinion_role_id: null,
     opinion_days: 7,
     first_act_closes: false,
+    answer_days: null,
     canvas_x: 120,
     canvas_y: 40,
     ...overrides,
@@ -59,7 +60,7 @@ describe('the route-template graph round trip', () => {
     // that dropped one and let the server re-supply it would still fail here.
     const steps = [
       step({ position: 1, satisfied_by: 'delivery', label: 'Circulate' }),
-      step({ position: 3, opinion_role_id: 9, opinion_days: 12, first_act_closes: true }),
+      step({ position: 3, opinion_role_id: 9, opinion_days: 12, first_act_closes: true, answer_days: 5 }),
       step({
         position: 2,
         rule_kind: 'role_below_actor',
@@ -187,7 +188,7 @@ describe('the route-template graph round trip', () => {
     delete (legacy as Partial<RouteTemplateStepWire>).first_act_closes;
     expect(toGraphRequest(toFlowGraph(graph([legacy]))).steps[0]).toMatchObject({
       opinion_role_id: null,
-      opinion_days: 7,
+      opinion_days: 3,
       first_act_closes: false,
     });
   });

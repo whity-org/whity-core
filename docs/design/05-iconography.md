@@ -32,5 +32,6 @@ An agent is always Tabler's **robot face**, in the main colour on the tint (deci
 - An icon beside a word repeats it; an icon alone needs a label (`IconButton` takes `label`, which is also its tooltip).
 - Don't mix in other libraries. A missing icon comes from Tabler's outline set first; anything drawn new follows the same grid, stroke and corners.
 - Icons are never coloured for decoration: they take the text colour, or a status colour when they show a status.
+- `paid` (two stacks of coins) means "this costs money" and always comes with the words of the paid label (PD.3). Money and invoice screens keep `money` and `invoice`.
 
 Files: `handoff/icons/ink/*.svg` (for light grounds), `handoff/icons/paper/*.svg` (for dark grounds), `icons.json`, and Tabler's licence.

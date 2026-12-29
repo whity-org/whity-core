@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting;
 
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Money\Currency;
 use Whity\Core\Money\MoneyException;
 
@@ -39,7 +40,7 @@ final class ManualEntries
      * @param array{status?: ?string, before_id?: ?int} $filter
      * @return list<array<string, mixed>>
      */
-    public function list(int $tenantId, array $filter = [], int $limit = 50): array
+    public function list(int $tenantId, BranchScope $branches, array $filter = [], int $limit = 50): array
     {
         $this->workspace->ensure($tenantId);
         $where = ['m.tenant_id = :tenant_id'];
@@ -58,7 +59,7 @@ final class ManualEntries
                     (SELECT COALESCE(SUM(l.debit_minor), 0) FROM acc_manual_entry_lines l WHERE l.tenant_id = m.tenant_id AND l.manual_entry_id = m.id) AS debit_minor,
                     (SELECT COALESCE(SUM(l.credit_minor), 0) FROM acc_manual_entry_lines l WHERE l.tenant_id = m.tenant_id AND l.manual_entry_id = m.id) AS credit_minor
                FROM acc_manual_entries m JOIN acc_journals j ON j.id = m.journal_id AND j.tenant_id = m.tenant_id
-              WHERE ' . implode(' AND ', $where) . '
+              WHERE ' . implode(' AND ', $where) . $branches->recordSql('acc_manual_entry_lines', 'manual_entry_id', 'm') . '
               ORDER BY m.id DESC LIMIT ' . max(1, min(Ledger::MAX_PAGE, $limit)),
             $params
         );
@@ -67,14 +68,14 @@ final class ManualEntries
     }
 
     /** @return array<string, mixed> */
-    public function get(int $tenantId, int $id): array
+    public function get(int $tenantId, int $id, ?BranchScope $branches = null): array
     {
         $this->workspace->ensure($tenantId);
         $row = $this->db->one(
             'SELECT m.id, m.journal_id, j.code AS journal_code, m.entry_date, m.memo, m.status, m.entry_id, m.created_by_profile_id,
                     m.agent_id, m.on_behalf_of_profile_id, m.created_at, m.updated_at
                FROM acc_manual_entries m JOIN acc_journals j ON j.id = m.journal_id AND j.tenant_id = m.tenant_id
-              WHERE m.tenant_id = :tenant_id AND m.id = :id',
+              WHERE m.tenant_id = :tenant_id AND m.id = :id' . ($branches?->recordSql('acc_manual_entry_lines', 'manual_entry_id', 'm') ?? ''),
             [':tenant_id' => $tenantId, ':id' => $id]
         );
         if ($row === null) {
@@ -97,13 +98,13 @@ final class ManualEntries
      * @param array<string, mixed> $body `journal` (code, default GEN), `date`, `memo`, `lines` (each `account_id`, `debit` or `credit` as a decimal, `contact_id`, `ou_id`, `description`)
      * @return array<string, mixed>
      */
-    public function create(int $tenantId, ?int $actor, array $body, ?int $agentId = null, ?int $onBehalfOf = null): array
+    public function create(int $tenantId, ?int $actor, array $body, ?int $agentId = null, ?int $onBehalfOf = null, ?BranchScope $branches = null): array
     {
         $this->workspace->ensure($tenantId);
         $journalId = $this->journalId($tenantId, $body['journal'] ?? 'GEN');
         $date = Periods::date($body['date'] ?? null);
         $memo = self::memo($body['memo'] ?? '');
-        $lines = $this->lines($tenantId, $body['lines'] ?? null);
+        $lines = $this->lines($tenantId, $body['lines'] ?? null, $branches);
 
         return $this->db->transaction(function () use ($tenantId, $actor, $journalId, $date, $memo, $lines, $agentId, $onBehalfOf): array {
             $id = $this->db->insert(
@@ -122,9 +123,9 @@ final class ManualEntries
      * @param array<string, mixed> $changes any of `journal`, `date`, `memo`, `lines` (replaces them all)
      * @return array<string, mixed>
      */
-    public function update(int $tenantId, int $id, array $changes): array
+    public function update(int $tenantId, int $id, array $changes, ?BranchScope $branches = null): array
     {
-        $this->draft($tenantId, $id);
+        $this->draft($tenantId, $id, $branches);
         $set = [];
         $params = [':tenant_id' => $tenantId, ':id' => $id];
         if (array_key_exists('journal', $changes)) {
@@ -139,7 +140,7 @@ final class ManualEntries
             $set[] = 'memo = :memo';
             $params[':memo'] = self::memo($changes['memo']);
         }
-        $lines = array_key_exists('lines', $changes) ? $this->lines($tenantId, $changes['lines']) : null;
+        $lines = array_key_exists('lines', $changes) ? $this->lines($tenantId, $changes['lines'], $branches) : null;
 
         return $this->db->transaction(function () use ($tenantId, $id, $set, $params, $lines): array {
             $updated = $this->db->run(
@@ -163,9 +164,9 @@ final class ManualEntries
      *
      * @return array<string, mixed> the draft, now `posted`, with its `entry`
      */
-    public function post(int $tenantId, int $id, ?int $actor): array
+    public function post(int $tenantId, int $id, ?int $actor, ?BranchScope $branches = null): array
     {
-        $draft = $this->draft($tenantId, $id);
+        $draft = $this->draft($tenantId, $id, $branches);
         $lines = array_values(array_map(static fn (array $l): array => [
             'account_id' => $l['account_id'],
             'debit_minor' => $l['debit_minor'],
@@ -209,9 +210,9 @@ final class ManualEntries
     }
 
     /** @return array<string, mixed> */
-    public function cancel(int $tenantId, int $id): array
+    public function cancel(int $tenantId, int $id, ?BranchScope $branches = null): array
     {
-        $this->draft($tenantId, $id);
+        $this->draft($tenantId, $id, $branches);
         $this->db->run(
             "UPDATE acc_manual_entries SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id AND status = 'draft'",
             [':tenant_id' => $tenantId, ':id' => $id]
@@ -221,9 +222,9 @@ final class ManualEntries
     }
 
     /** @return array<string, mixed> */
-    private function draft(int $tenantId, int $id): array
+    private function draft(int $tenantId, int $id, ?BranchScope $branches): array
     {
-        $entry = $this->get($tenantId, $id);
+        $entry = $this->get($tenantId, $id, $branches);
         if ($entry['status'] !== 'draft') {
             throw new AccountingRejectedException('Only a draft can change; this one is ' . $entry['status'], 409);
         }
@@ -252,7 +253,7 @@ final class ManualEntries
      *
      * @return list<array{account_id: int, debit_minor: int, credit_minor: int, contact_id: ?int, ou_id: ?int, description: string}>
      */
-    private function lines(int $tenantId, mixed $raw): array
+    private function lines(int $tenantId, mixed $raw, ?BranchScope $branches): array
     {
         if (!is_array($raw) || !array_is_list($raw) || count($raw) < 2 || count($raw) > Ledger::MAX_LINES) {
             throw AccountingRejectedException::field('lines', 'An entry has 2 to ' . Ledger::MAX_LINES . ' lines');
@@ -301,7 +302,7 @@ final class ManualEntries
             ];
         }
 
-        return $out;
+        return $branches?->place($out) ?? $out;
     }
 
     /** @param list<array{account_id: int, debit_minor: int, credit_minor: int, contact_id: ?int, ou_id: ?int, description: string}> $lines */

@@ -25,6 +25,7 @@ import type {
   LocalizedTextValue,
   ReferenceConfig,
 } from '@/lib/plugin-crud-schema';
+import { keepMine } from '@/lib/record-version';
 import { usePluginData } from '@/lib/use-plugin-data';
 import { fieldHelp } from '@/components/plugin/field-help';
 import { Button } from '@whity/ui/button';
@@ -167,13 +168,18 @@ export function validateFormValues(
 
 /**
  * Convert form values to the JSON payload; empty optional fields are omitted.
+ * On an edit, a field that `row` had a value for and is now empty is sent
+ * emptied: the server reads a missing field as "unchanged", so leaving it out
+ * kept the old value under a "saved" message (WHIT-1971).
  * Exported for unit testing (the reference-id coercion in particular).
  */
 export function toPayload(
   fields: CrudField[],
-  values: FormValues
+  values: FormValues,
+  row: CrudRow | null = null
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {};
+  const before = initialFormValues(fields, row);
   for (const field of fields) {
     const value = values[field.name];
     if (field.kind === 'checkbox') {
@@ -184,6 +190,10 @@ export function toPayload(
       const localized = typeof value === 'object' ? value : {};
       const isEmpty = !localized.ar?.trim() && !localized.en?.trim();
       if (isEmpty && !field.required) {
+        const had = before[field.name];
+        if (typeof had === 'object' && (had.ar?.trim() || had.en?.trim())) {
+          payload[field.name] = field.nullable ? null : { ar: '', en: '' };
+        }
         continue;
       }
       payload[field.name] = { ar: localized.ar ?? '', en: localized.en ?? '' };
@@ -191,6 +201,10 @@ export function toPayload(
     }
     const text = typeof value === 'string' ? value : '';
     if (text === '' && !field.required) {
+      if (before[field.name] !== '') {
+        const isText = field.kind === 'text' || field.kind === 'textarea';
+        payload[field.name] = isText && !field.nullable ? '' : null;
+      }
       continue;
     }
     // A reference submits its chosen value; coerce a numeric id (the common
@@ -465,8 +479,11 @@ export function CrudFields({
  * shell's header action slot, and a component owning both would have to grow a
  * prop to say which.
  */
-export function useCrudForm(fields: CrudField[], row: CrudRow | null) {
+export function useCrudForm(fields: CrudField[], opened: CrudRow | null) {
   const t = useTranslation('plugin');
+  // The record the values are compared with: the one that was opened, or the
+  // newer one after somebody else saved it.
+  const [row, setRow] = useState(opened);
   const [values, setValues] = useState<FormValues>(() =>
     initialFormValues(fields, row)
   );
@@ -486,7 +503,7 @@ export function useCrudForm(fields: CrudField[], row: CrudRow | null) {
    * "submitted and the server said no".
    */
   const submit = async (
-    onSubmit: (payload: Record<string, unknown>) => Promise<boolean>
+    onSubmit: (payload: Record<string, unknown>, row: CrudRow | null) => Promise<boolean>
   ): Promise<boolean> => {
     const validationErrors = validateFormValues(fields, values, t);
     setErrors(validationErrors);
@@ -496,11 +513,24 @@ export function useCrudForm(fields: CrudField[], row: CrudRow | null) {
 
     try {
       setIsSubmitting(true);
-      return await onSubmit(toPayload(fields, values));
+      return await onSubmit(toPayload(fields, values, row), row);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  return { values, errors, isSubmitting, setValue, submit };
+  /**
+   * Go on from a newer version of the record: with what was typed kept, or
+   * with that version as it is.
+   */
+  const continueFrom = (current: CrudRow, keepTyped: boolean): void => {
+    const theirs = initialFormValues(fields, current);
+    setValues((mine) =>
+      keepTyped ? keepMine(mine, initialFormValues(fields, row), theirs) : theirs
+    );
+    setErrors({});
+    setRow(current);
+  };
+
+  return { values, errors, isSubmitting, row, setValue, submit, continueFrom };
 }

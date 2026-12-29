@@ -220,7 +220,7 @@ final class CalendarResourcesRealEngineTest extends TestCase
     /**
      * A workspace with rooms, services, bookings of one and of several
      * services, and an event in a room, as it is before migration 365 (the
-     * shape of the AAU IRB demo), carries over intact: same ids, same
+     * shape of the Learnco IRB demo), carries over intact: same ids, same
      * bookings, the rooms still guarded; both migrations run twice and
      * roll back.
      */

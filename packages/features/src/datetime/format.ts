@@ -199,9 +199,10 @@ export function formatDateTime(value: string | null | undefined, locale: DateLoc
  *  - `monthYear`: "November 2026" / "تشرين الثاني 2026", for a page title;
  *  - `dayNumber`: "14", for a month cell;
  *  - `dayMonthLong`: "14 November" / "14 تشرين الثاني", for a range title;
- *  - `month`: "November" / "تشرين الثاني", for a month in a year.
+ *  - `month`: "November" / "تشرين الثاني", for a month in a year;
+ *  - `monthShort`: "Nov" / "تشرين الثاني", under a column of a chart.
  */
-export type CalendarLabelStyle = 'weekday' | 'weekdayLong' | 'weekdayDay' | 'dayMonth' | 'dayMonthLong' | 'month' | 'monthYear' | 'dayNumber' | 'fullDate'
+export type CalendarLabelStyle = 'weekday' | 'weekdayLong' | 'weekdayDay' | 'dayMonth' | 'dayMonthLong' | 'month' | 'monthShort' | 'monthYear' | 'dayNumber' | 'fullDate'
 
 const CALENDAR_LABELS: Record<CalendarLabelStyle, Intl.DateTimeFormatOptions> = {
   weekday: { weekday: 'short' },
@@ -210,6 +211,7 @@ const CALENDAR_LABELS: Record<CalendarLabelStyle, Intl.DateTimeFormatOptions> = 
   dayMonth: { day: 'numeric', month: 'short' },
   dayMonthLong: { day: 'numeric', month: 'long' },
   month: { month: 'long' },
+  monthShort: { month: 'short' },
   monthYear: { month: 'long', year: 'numeric' },
   dayNumber: { day: 'numeric' },
   fullDate: { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' },

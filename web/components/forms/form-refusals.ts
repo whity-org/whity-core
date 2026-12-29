@@ -45,6 +45,10 @@ export function useRefusalMessage(): RefusalMessage {
     switch (details.reason) {
       case 'required':
         return t('refusal.required', '{label} is required.', vars);
+      case 'changed_elsewhere':
+        return t('refusal.changedElsewhere', 'You also changed this on another page or device. Choose which one to keep, then send.');
+      case 'not_sent_back':
+        return t('fill.notSentBack', 'This submission is not waiting for your changes, so it cannot be edited now.');
       case 'must_be_ticked':
         return t('refusal.mustBeTicked', '{label} must be ticked.', vars);
       case 'blank_left':

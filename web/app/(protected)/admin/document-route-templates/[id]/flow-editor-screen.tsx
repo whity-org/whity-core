@@ -1555,7 +1555,7 @@ function StageInspector({
           onCheckedChange={(checked) =>
             onChange({
               satisfiedBy: checked ? 'delivery' : 'act',
-              ...(checked ? { opinionRoleId: null, firstActCloses: false } : {}),
+              ...(checked ? { opinionRoleId: null, firstActCloses: false, answerDays: null } : {}),
             })
           }
         />
@@ -1573,6 +1573,31 @@ function StageInspector({
           onCheckedChange={(checked) => onChange({ allowSendBack: checked })}
         />
       </label>
+
+      {/* WHIT-2133: after these working days it is late; empty follows the workspace's setting. */}
+      {step.satisfiedBy !== 'delivery' && (
+        <label className="block space-y-1">
+          <span className="text-sm font-medium">{t('routeTemplates.inspector.answerDays', 'Working days to answer')}</span>
+          <span className="block max-w-40">
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={MAX_OPINION_DAYS}
+              dir="ltr"
+              disabled={readOnly}
+              value={step.answerDays ?? ''}
+              onChange={(e) => {
+                const days = Math.trunc(Number(e.target.value));
+                onChange({ answerDays: e.target.value.trim() === '' || !Number.isFinite(days) ? null : Math.min(MAX_OPINION_DAYS, Math.max(1, days)) });
+              }}
+            />
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            {t('routeTemplates.inspector.answerDaysHelp', 'After that it is shown as late, and people are told once. Empty: as in the workspace settings.')}
+          </span>
+        </label>
+      )}
 
       {/* WHIT-1712: a stage that prepares the decision: whose opinion may be asked. */}
       {!step.decision && step.satisfiedBy !== 'delivery' && (

@@ -107,6 +107,13 @@ permissions:
 # length, and 15 minutes more, because GitHub once took 10 minutes over a checkout (WHIT-2096).
 # The ones that run test suites stop earlier by themselves, counting only the tests, and name the
 # tests they hung on: scripts/ci-paratest.sh and web/jest.unfinished-reporter.mjs.
+# GitHub sometimes sends the repository at a crawl: 23 minutes instead of seconds.
+# Under 1 MB a second for a whole minute, git gives up and checkout tries again,
+# three times in all (WHIT-2096).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   # Detect which side of the codebase changed so single-sided PRs skip the jobs
   # they can't affect: a backend-only PR skips the ~2-min `web` job, and a
@@ -347,7 +354,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring, pdo, pdo_sqlite
@@ -447,7 +454,7 @@ jobs:
       # instance; installing the extension costs seconds and removes any
       # question of unserialising into an environment the object came from.
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring, pdo, pdo_sqlite
@@ -529,7 +536,7 @@ jobs:
       # Same extension set as the test shards: the OpenAPI generator and the
       # plugin/guard scripts boot the app's CLI, which expects a PDO driver.
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring, pdo, pdo_sqlite
@@ -793,7 +800,7 @@ jobs:
           fetch-depth: 0
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring
@@ -881,7 +888,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           coverage: none
@@ -901,7 +908,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring
@@ -946,7 +953,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring
@@ -998,7 +1005,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring, pdo, pdo_pgsql, pgsql
@@ -1178,7 +1185,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring, pdo, pdo_pgsql, pgsql
@@ -1369,7 +1376,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           extensions: mbstring, pdo, pdo_pgsql, pgsql
@@ -1485,7 +1492,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup PHP
-        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         with:
           php-version: '8.4'
           coverage: none
@@ -1977,7 +1984,7 @@ jobs:
           grep -q '"unit":"heading"' /tmp/flow-toolong.out
           grep -q 'taller than a page' /tmp/flow-toolong.out
 
-      # WHIT-1370: AAU IRB's application was refused whole because one question
+      # WHIT-1370: An application was refused whole because one question
       # (twenty Yes / No rows) was taller than a page. A long answer, a tall
       # table row, long lists and a tall image must print, in both directions.
       - name: Flowing render splits blocks taller than a page (RTL and LTR)
@@ -2033,6 +2040,11 @@ jobs:
           # /app/scripts/scripts rather than merging.
           docker cp render-service/scripts/. whity_render_ci:/app/scripts
           docker exec whity_render_ci node scripts/check-flow-rtl-geometry.js
+
+      # Printing from the browser (WHIT-2155): a PDF this image makes, and the
+      # pictures it makes of its pages.
+      - name: Pictures of a PDF's pages
+        run: docker exec whity_render_ci node scripts/check-images.js
 
       - name: Container logs (always, for debugging)
         if: always()

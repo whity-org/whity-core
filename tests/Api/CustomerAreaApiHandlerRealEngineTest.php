@@ -1003,6 +1003,58 @@ final class CustomerAreaApiHandlerRealEngineTest extends TestCase
     }
 
     /**
+     * WHIT-2082: the phone sends a message again after a lost answer with the
+     * same `request_id`; it is one message, the first comes back, and the id
+     * is never shown. Other words under it are refused; a bad id is refused.
+     */
+    public function testAMessageSentAgainWithItsRequestIdIsOneMessage(): void
+    {
+        (new \Whity\Core\Messaging\MessagingSettings($this->pdo, new \Whity\Core\Security\EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1')))->save(1, true, null, null);
+        $this->as(31);
+        $list = $this->call('conversations', 'example-bakery');
+        self::assertTrue($list['body']['data']['takes_request_id'] ?? null, 'the phone learns it may send again safely');
+
+        $id = 'f0e1d2c3-b4a5-4968-8776-655443322110';
+        $first = $this->call('startConversation', 'example-bakery', [], 'POST', ['message' => 'A reward was used and it was not me.', 'request_id' => $id]);
+        $again = $this->call('startConversation', 'example-bakery', [], 'POST', ['message' => 'A reward was used and it was not me.', 'request_id' => $id]);
+        self::assertSame([201, 201], [$first['status'], $again['status']]);
+        self::assertSame($first['body']['data'], $again['body']['data']);
+        self::assertStringNotContainsString($id, (string) json_encode([$first, $again]));
+        self::assertSame(1, (int) $this->scalar('SELECT COUNT(*) FROM messages'));
+
+        self::assertSame(409, $this->call('startConversation', 'example-bakery', [], 'POST', ['message' => 'Other words', 'request_id' => $id])['status']);
+        self::assertSame(422, $this->call('startConversation', 'example-bakery', [], 'POST', ['message' => 'Hi', 'request_id' => 'short'])['status']);
+        self::assertSame(422, $this->call('startConversation', 'example-bakery', [], 'POST', ['message' => 'Hi', 'request_id' => 'has_underscore_0123456789'])['status']);
+
+        $conversation = (string) $first['body']['data']['conversation_id'];
+        $reply = ['message' => 'Are you open today?', 'request_id' => 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'];
+        $r1 = $this->call('sendMessage', 'example-bakery', ['id' => $conversation], 'POST', $reply);
+        $r2 = $this->call('sendMessage', 'example-bakery', ['id' => $conversation], 'POST', $reply);
+        self::assertSame([201, 201], [$r1['status'], $r2['status']]);
+        self::assertSame($r1['body']['data']['id'], $r2['body']['data']['id']);
+        self::assertSame(2, (int) $this->scalar('SELECT COUNT(*) FROM messages'));
+
+        // The same id and words sent to another conversation of Ahmad's is
+        // not the first message: refused, nothing filed there.
+        $other = (new \Whity\Core\Messaging\ConversationRepository($this->pdo))->create(1, 'webchat', 'profile:31', 'Ahmad Khalil', 'Another chat', 31);
+        $elsewhere = $this->call('sendMessage', 'example-bakery', ['id' => (string) $other], 'POST', $reply);
+        self::assertSame(409, $elsewhere['status']);
+        self::assertSame(0, (int) $this->scalar("SELECT COUNT(*) FROM messages WHERE conversation_id = {$other}"));
+        // Writing to the workspace names no conversation: the same press is
+        // the message it filed, wherever that went.
+        $start = $this->call('startConversation', 'example-bakery', [], 'POST', $reply);
+        self::assertSame(201, $start['status']);
+        self::assertSame($r1['body']['data']['id'], $start['body']['data']['message']['id']);
+        self::assertSame((int) $conversation, $start['body']['data']['conversation_id']);
+        self::assertSame(2, (int) $this->scalar('SELECT COUNT(*) FROM messages'));
+
+        $shown = $this->call('conversation', 'example-bakery', ['id' => $conversation]);
+        self::assertSame(200, $shown['status']);
+        self::assertStringNotContainsString('aaaaaaaa-bbbb', (string) json_encode($shown));
+        self::assertStringNotContainsString($id, (string) json_encode($shown));
+    }
+
+    /**
      * @param array<string, string> $params
      * @param array<string, mixed>|null $body
      * @return array{status: int, body: array<string, mixed>}

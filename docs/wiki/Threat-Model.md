@@ -281,11 +281,11 @@ Three operator-supplied secrets share a documented "≥32 chars outside developm
 
 **Authority.** An agent's authority is the intersection of the person's live role permissions on the resolved route and its grant (`AgentScopeGrant`); both are re-read on every call.
 
-**Ask first.** The call is stored as a proposal with its exact arguments and their hash (`ToolsCallHandler`). Approval is one atomic update (`AgentProposalRepository`), limited to the person asked, and re-runs every check (`AgentProposalsApiHandler`). The approval routes are not MCP tools, so an agent cannot approve itself.
+**Ask first.** The call is stored as a proposal with its exact arguments and their hash (`ToolsCallHandler`). Approval is one atomic update (`AgentProposalRepository`), limited to the person asked, and re-runs every check (`AgentProposalsApiHandler`). The approval routes are not MCP tools, so an agent cannot approve itself, and they refuse any caller that is not a signed-in person (`SignedInPerson`), including another app of the same person. An app connected in a person's own name asks first too unless that person turned it off (`AskFirst`); a workspace can require it for every app and agent (WHIT-1892).
 
 **OAuth.** The OAuth server for MCP is Whity ID: exact redirect_uri (loopback exception only), PKCE S256, and a consent screen for self-registered clients.
 
-**Threats.** E: prompt injection driving writes through clients not marked as agents (TM-5). T/E: tool-to-route confusion through unencoded path values (TM-6). E: a revoked key's waiting proposals can still be approved (TM-7). S: OAuth token lifetime after revocation (TM-8). D: no cap on waiting proposals per agent (TM-25).
+**Threats.** E: prompt injection driving writes through clients not marked as agents (TM-5): new connections ask first since WHIT-1892; one made before, or one whose person turned asking off, still writes at once unless the workspace requires asking. T/E: tool-to-route confusion through unencoded path values (TM-6). E: a revoked key's waiting proposals can still be approved (TM-7). S: OAuth token lifetime after revocation (TM-8). D: no cap on waiting proposals per agent (TM-25).
 
 ## 10. Usage meters and quotas
 

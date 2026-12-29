@@ -73,7 +73,7 @@ final class SubmissionProgress
      * @return array{state: string, stages: list<array<string, mixed>>, notes: list<array<string, mixed>>,
      *               can_resubmit: bool, resume_from: ?string, shows_reviewers: bool,
      *               final_document: array{status: string, can_open: bool, to_applicant: bool}|null,
-     *               easy: bool, certificate: array{told_at: string, place: string}|null, usual_answer_days: ?int, longer_than_usual: bool}
+     *               easy: bool, route_id: ?int, certificate: array{told_at: string, place: string}|null, usual_answer_days: ?int, longer_than_usual: bool}
      */
     public function forSubmission(int $tenantId, array $submission, ?int $viewerProfileId): array
     {
@@ -92,6 +92,7 @@ final class SubmissionProgress
                 'shows_reviewers' => $showNames,
                 'final_document' => null,
                 'easy' => false,
+                'route_id' => null,
                 'certificate' => null,
                 'usual_answer_days' => null,
                 'longer_than_usual' => false,
@@ -145,7 +146,8 @@ final class SubmissionProgress
                 continue;
             }
             if ($item['role'] === RouteRecipientRepository::ROLE_AUTHOR) {
-                if ($item['closed_by_event_id'] === null) {
+                // The viewer's own, when somebody else was given it too (WHIT-2132).
+                if ($item['closed_by_event_id'] === null && ($openAuthorItem === null || $openAuthorItem['profile_id'] !== $viewerProfileId)) {
                     $openAuthorItem = $item;
                 }
                 continue;
@@ -283,7 +285,8 @@ final class SubmissionProgress
 
         $notes = [];
         foreach ($noted as $event) {
-            if (!DbBool::of($event['to_author'] ?? false) || $event['note'] === null || ($untold && $event['verdict'] === RouteVerdict::APPROVED)) {
+            // Why it was given to somebody else is for the administrators (WHIT-2132).
+            if (!DbBool::of($event['to_author'] ?? false) || $event['action'] === RouteAction::HANDED_ON || $event['note'] === null || ($untold && $event['verdict'] === RouteVerdict::APPROVED)) {
                 continue;
             }
             $stepId = $event['step_id'];
@@ -318,6 +321,8 @@ final class SubmissionProgress
             'shows_reviewers' => $showNames,
             'final_document' => $finalDocument,
             'easy' => $easy,
+            // Where a question about one of their answers is read and answered.
+            'route_id' => $easy ? $routeId : null,
             // Signed by hand: where to collect it, once somebody said it is ready.
             'certificate' => $certificate !== null && $certificate['told_at'] !== null
                 ? ['told_at' => $certificate['told_at'], 'place' => (string) $certificate['place']]

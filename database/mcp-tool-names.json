@@ -2430,6 +2430,10 @@
     "en": "Invite someone to your workspace by email",
     "ar": "دعوة شخص إلى مساحة العمل"
   },
+  "post_api_invitations_check": {
+    "en": "Check a list of addresses before inviting them",
+    "ar": "فحص قائمة عناوين قبل دعوتها"
+  },
   "post_api_invitations_id_resend": {
     "en": "Resend an invitation; the old link stops working",
     "ar": "إعادة إرسال دعوة"
@@ -2613,6 +2617,26 @@
   "post_api_routes_routeid_actions": {
     "en": "Act on your item on a route",
     "ar": "اتخاذ إجراء على عنصرك في مسار"
+  },
+  "get_api_routes_waiting": {
+    "en": "See everything that waits for an approval",
+    "ar": "عرض كل ما ينتظر الموافقة"
+  },
+  "post_api_routes_routeid_remind": {
+    "en": "Remind somebody of what waits for them",
+    "ar": "تذكير شخص بما ينتظره"
+  },
+  "get_api_routes_routeid_move_to": {
+    "en": "See who can take over a step nobody can answer",
+    "ar": "عرض من يستطيع تولي خطوة لا يستطيع أحد الرد عليها"
+  },
+  "post_api_routes_routeid_move_to": {
+    "en": "Move an approval to somebody else",
+    "ar": "نقل موافقة إلى شخص آخر"
+  },
+  "post_api_routes_routeid_end": {
+    "en": "End what was sent back to somebody who is gone",
+    "ar": "إنهاء ما أُعيد إلى شخص لم يعد موجودًا"
   },
   "post_api_saved_blocks": {
     "en": "Save blocks as one saved block",
@@ -4039,6 +4063,14 @@
   "post_api_users_id_make_staff": {
     "en": "Make a customer staff, with a role",
     "ar": "نقل عميل إلى الفريق بدور محدد"
+  },
+  "post_api_users_id_suspend": {
+    "en": "Suspend somebody in this workspace",
+    "ar": "إيقاف وصول شخص إلى مساحة العمل هذه"
+  },
+  "post_api_users_id_give_access_back": {
+    "en": "Give a suspended person their access back",
+    "ar": "إعادة وصول شخص موقوف إلى مساحة العمل"
   },
   "get_api_calendar_shared_calendars": {
     "en": "List the shared calendars you see",

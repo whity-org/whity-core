@@ -79,6 +79,13 @@ final class InvoiceLinesDataset extends SqlFeedDataset
                  WHERE l.tenant_id = :tenant_id AND i.kind IN ('sale', 'sale_credit')";
     }
 
+    protected function visibility(int $tenantId, int $callerId, callable $hasPermission): array
+    {
+        unset($hasPermission);
+
+        return [$this->branchesOf($tenantId, $callerId)->recordSql('acc_invoice_lines', 'invoice_id', 'i'), []];
+    }
+
     protected function present(array $row): array
     {
         $currency = $row['currency'];

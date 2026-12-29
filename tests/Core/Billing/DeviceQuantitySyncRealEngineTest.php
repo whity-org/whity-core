@@ -424,6 +424,32 @@ final class DeviceQuantitySyncRealEngineTest extends TestCase
         self::assertSame(0, $result['skipped']);
     }
 
+    /** More workspaces than one sweep asks about: everybody gets their turn, also when a rate limit stops one. */
+    #[\PHPUnit\Framework\Attributes\TestWith([101, 2])]
+    #[\PHPUnit\Framework\Attributes\TestWith([250, 3])]
+    public function testEveryWorkspaceIsReached(int $workspaces, int $sweeps): void
+    {
+        $this->devices(1, activated: 2);
+        for ($id = 2; $id <= $workspaces; $id++) {
+            $this->pdo->exec("INSERT OR IGNORE INTO tenants (id, name, slug) VALUES ({$id}, 'w{$id}', 'w{$id}')");
+            $this->billed($id);
+            $this->devices($id, activated: 2);
+        }
+        $this->portal->subscriptions = [$this->deviceSubscription(quantity: 3)];
+        $this->portal->failResizeWith = BillingPortalException::rateLimited('slow down');
+        self::assertTrue($this->sweeper()->run($this->now())['rate_limited']);
+        $this->portal->failResizeWith = null;
+        $before = count($this->portal->asked);
+
+        for ($i = 0; $i < $sweeps; $i++) {
+            $this->sweeper()->run($this->now());
+        }
+
+        $asked = array_slice($this->portal->asked, $before);
+        self::assertSame('tenant-1', $asked[0] ?? null, 'The one the rate limit stopped at comes first.');
+        self::assertCount($workspaces, array_unique($asked));
+    }
+
     // ── Fixtures ────────────────────────────────────────────────────────────
 
     private function sweeper(): DeviceQuantitySyncRun

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Mcp\Tools;
 
 use Whity\Core\Container\HostWiredService;
+use Whity\Mcp\Tools\Discovery\DiscoveryTools;
 
 /**
  * The hand-authored MCP tools plugins contribute (SDK 1.43,
@@ -55,11 +56,13 @@ final class AuthoredToolRegistry implements HostWiredService
      *     toolset: string,
      *     visibility: string,
      *     agentPolicy: string,
+     *     readsOnly: bool,
      *     undo: array{windowSeconds: int, operation: ?string, handler: ?callable, arguments: array<string, mixed>, read: ?array<string, mixed>}|null,
      *     preview: ?callable,
      *     version: ?callable,
      *     titles: array{en?: string, ar?: string},
-     *     answersInFull: bool
+     *     answersInFull: bool,
+     *     answersPrivately: bool
      * }>
      */
     private array $tools = [];
@@ -72,7 +75,7 @@ final class AuthoredToolRegistry implements HostWiredService
      */
     private array $suppressedPlugins = [];
 
-    /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int}> */
+    /** @var array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int, everydayWords: list<string>}> */
     private array $toolsets = [];
 
     /** @var array<string, true> plugin name => one of its toolsets declared `writesNeedApproval` */
@@ -96,9 +99,14 @@ final class AuthoredToolRegistry implements HostWiredService
      * on a request, and a non-callable discovered then would surface as a
      * dispatcher crash rather than a load-time warning.
      *
+     * $ownTool is core saying that core wrote the handler (WHIT-2168): only then
+     * does the tool's `readOnlyHint` count as core's own word that it reads, so an
+     * agent isn't held for a person's approval to look something up. It is an
+     * argument and not a descriptor key, so a plugin can't say it about itself.
+     *
      * @param array<string, mixed> $descriptor
      */
-    public function register(array $descriptor, string $pluginKey): ?string
+    public function register(array $descriptor, string $pluginKey, bool $ownTool = false): ?string
     {
         $name = $descriptor['name'] ?? null;
         if (!is_string($name) || trim($name) === '') {
@@ -210,6 +218,14 @@ final class AuthoredToolRegistry implements HostWiredService
         if ($answer !== null && !ToolSurface::answersInFull($answer)) {
             return "tool '{$name}' has resultAfterApproval " . json_encode($answer) . "; use '" . ToolSurface::RESULT_FULL . "', or leave it out";
         }
+        // WHIT-1892: its answer can't be handed over after an approval, so it is never asked for.
+        $private = $descriptor['answersPrivately'] ?? false;
+        if (!is_bool($private)) {
+            return "tool '{$name}' has answersPrivately " . json_encode($private) . '; use true, or leave it out';
+        }
+        if ($private && $answer !== null) {
+            return "tool '{$name}' has both answersPrivately and resultAfterApproval; a private answer is not kept for the app, so choose one";
+        }
         // SDK 1.249: the tool in plain words for the person, in both languages.
         $titles = [];
         foreach (['en' => 'title', 'ar' => 'titleAr'] as $language => $key) {
@@ -239,11 +255,13 @@ final class AuthoredToolRegistry implements HostWiredService
             'toolset'            => $toolset,
             'visibility'         => $visibility,
             'agentPolicy'        => $agentPolicy,
+            'readsOnly'          => $ownTool && ($annotations['readOnlyHint'] ?? false) === true,
             'undo'               => $undo,
             'preview'            => $preview,
             'version'            => $version,
             'titles'             => $titles,
             'answersInFull'      => $answer !== null,
+            'answersPrivately'   => $private,
         ];
 
         return null;
@@ -263,6 +281,12 @@ final class AuthoredToolRegistry implements HostWiredService
     public function answersInFull(string $name): bool
     {
         return $this->tools[$name]['answersInFull'] ?? false;
+    }
+
+    /** Whether the tool says its answer is private, so nobody can be given it after an approval. */
+    public function answersPrivately(string $name): bool
+    {
+        return $this->tools[$name]['answersPrivately'] ?? false;
     }
 
     /**
@@ -290,6 +314,9 @@ final class AuthoredToolRegistry implements HostWiredService
             $summary  = $declaration['description'] ?? null;
             if (!is_string($relative) || !ToolSurface::isToolsetId($id)) {
                 $refused[] = 'toolset id ' . json_encode($relative) . ' is malformed';
+            } elseif (isset($this->toolsets[$id]) && $this->toolsets[$id]['plugin'] !== $pluginKey) {
+                // Two namespaces can end in the same name; the area stays with the plugin that has it.
+                $refused[] = "toolset '{$id}' belongs to another plugin";
             } elseif (!is_string($title) || trim($title) === '' || mb_strlen($title) > 40) {
                 $refused[] = "toolset '{$id}' needs a title of at most 40 characters";
             } elseif (!is_string($summary) || trim($summary) === '' || mb_strlen($summary) > 160) {
@@ -315,6 +342,8 @@ final class AuthoredToolRegistry implements HostWiredService
                     'writesNeedApproval'  => ($declaration['writesNeedApproval'] ?? false) === true,
                     // How many operations its split lists; the rest are found with search.
                     'toolListLimit'       => self::toolListLimit($declaration['toolListLimit'] ?? null),
+                    // What people say when they need it; search matches them (SDK 1.281).
+                    'everydayWords'       => self::everydayWords($declaration['everydayWords'] ?? [], $id, $refused),
                 ];
                 if ($pluginName !== null && $this->toolsets[$id]['writesNeedApproval']) {
                     $this->recordsNeedApproval[$pluginName] = true;
@@ -329,6 +358,40 @@ final class AuthoredToolRegistry implements HostWiredService
     public const MIN_TOOL_LIST_LIMIT = 10;
     public const MAX_TOOL_LIST_LIMIT = 500;
 
+    /** The most sayings a toolset may bring in one language, and the longest one. */
+    public const MAX_EVERYDAY_WORDS      = 40;
+    public const MAX_EVERYDAY_WORD_CHARS = 60;
+
+    /**
+     * A declaration's `everydayWords`, both languages in one list. A saying
+     * that can't be used is left out with a reason; the toolset stays.
+     *
+     * @param list<string> $refused
+     * @return list<string>
+     */
+    private static function everydayWords(mixed $declared, string $id, array &$refused): array
+    {
+        if (!is_array($declared) || array_diff_key($declared, ['en' => true, 'ar' => true]) !== []) {
+            $refused[] = "toolset '{$id}': everydayWords needs a list of sayings under 'en' and one under 'ar'";
+            return [];
+        }
+        $sayings = [];
+        foreach ($declared as $language => $list) {
+            if (!is_array($list) || count($list) > self::MAX_EVERYDAY_WORDS) {
+                $refused[] = "toolset '{$id}': everydayWords.{$language} needs a list of at most " . self::MAX_EVERYDAY_WORDS . ' sayings';
+                continue;
+            }
+            foreach ($list as $saying) {
+                if (!is_string($saying) || mb_strlen($saying) > self::MAX_EVERYDAY_WORD_CHARS || DiscoveryTools::terms($saying) === []) {
+                    $refused[] = "toolset '{$id}': a saying in everydayWords.{$language} is empty, too common or over " . self::MAX_EVERYDAY_WORD_CHARS . ' characters';
+                    continue;
+                }
+                $sayings[] = $saying;
+            }
+        }
+        return $sayings;
+    }
+
     /** A declared `toolListLimit`, clamped to the allowed range; null when none was declared. */
     private static function toolListLimit(mixed $declared): ?int
     {
@@ -341,7 +404,7 @@ final class AuthoredToolRegistry implements HostWiredService
     /**
      * Every declared plugin toolset, by id.
      *
-     * @return array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int}>
+     * @return array<string, array{id: string, title: string, titleAr: string, description: string, split: bool, requiresEntitlement: ?string, plugin: string, listMode: ?string, writesNeedApproval: bool, toolListLimit: ?int, everydayWords: list<string>}>
      */
     public function toolsets(): array
     {
@@ -495,7 +558,7 @@ final class AuthoredToolRegistry implements HostWiredService
             }
             // WHIT-747, WHIT-752: the toolset, visibility and agent policy the
             // descriptor declared, as the registry accepted them.
-            $object['_meta'] = ToolSurface::meta($tool['toolset'], $tool['visibility'], $tool['agentPolicy'], $tool['undo']['windowSeconds'] ?? null);
+            $object['_meta'] = ToolSurface::meta($tool['toolset'], $tool['visibility'], $tool['agentPolicy'], $tool['undo']['windowSeconds'] ?? null, $tool['readsOnly']);
             $out[] = $object;
         }
 
@@ -580,6 +643,7 @@ final class AuthoredToolRegistry implements HostWiredService
      *     name: string,
      *     description: string,
      *     inputSchema: array<string, mixed>,
+     *     annotations: ?array<string, bool|string>,
      *     handler: callable,
      *     requiredRole: ?string,
      *     requiredPermission: ?string,
@@ -588,11 +652,13 @@ final class AuthoredToolRegistry implements HostWiredService
      *     toolset: string,
      *     visibility: string,
      *     agentPolicy: string,
+     *     readsOnly: bool,
      *     undo: array{windowSeconds: int, operation: ?string, handler: ?callable, arguments: array<string, mixed>, read: ?array<string, mixed>}|null,
      *     preview: ?callable,
      *     version: ?callable,
      *     titles: array{en?: string, ar?: string},
-     *     answersInFull: bool
+     *     answersInFull: bool,
+     *     answersPrivately: bool
      * }|null
      */
     public function get(string $name): ?array

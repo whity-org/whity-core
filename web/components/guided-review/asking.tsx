@@ -11,20 +11,20 @@ import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import type { RouteOpinionsState } from '@/components/documents/route-opinions';
 import { useChangedSince } from '@/components/documents/route-where';
-import { EasyButton, EasyButtons, EasyFailed, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
+import { EasyButton, EasyFailed, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
 import type { GuidedRoute } from './model';
-import { EmailCard, Fact, PickOne, PickPerson, Quoted, SentPage, useNames } from './parts';
+import { Buttons, EmailCard, Fact, PickOne, PickPerson, Quoted, SentPage, useNames } from './parts';
 
 type AskPage = components['schemas']['GuidedAskResponse']['data'];
 type Invited = AskPage['invited'][number];
 
 /** The server's own limits. */
-const MAX_MESSAGE = 4000;
-const MOST = 20;
-const DAYS = [3, 7, 14];
+export const MAX_MESSAGE = 4000;
+export const MOST = 20;
+export const DAYS = [3, 7, 14];
 
 /** What is being asked, kept over the page that asks for it and the one that shows it. */
 export interface Asking {
@@ -50,8 +50,36 @@ function useAskPage(routeId: number, days: number | null, version: number) {
 }
 
 /** The day `days` from now, from the one the server gave for `from` days. */
-function later(due: string, from: number, days: number): string {
+export function later(due: string, from: number, days: number): string {
   return new Date(Date.parse(`${due.replace(' ', 'T')}Z`) + (days - from) * 86_400_000).toISOString();
+}
+
+/** "7 days" */
+export function useDaysWords(): (n: number) => string {
+  const t = useTranslation('documents');
+  const counted = useCounted();
+  return (n) =>
+    counted(n, {
+      one: t('easyReview.days.one', '1 day'),
+      two: t('easyReview.days.two', '2 days'),
+      few: t('easyReview.days.few', '{n} days', { n }),
+      other: t('easyReview.days.other', '{n} days', { n }),
+    });
+}
+
+/** What else somebody still has to read. */
+export function useReadingWords(): (n: number) => string {
+  const t = useTranslation('documents');
+  const counted = useCounted();
+  return (n) =>
+    n === 0
+      ? t('easyReview.reading.none', 'Nothing else to read now')
+      : counted(n, {
+          one: t('easyReview.reading.one', '1 other application to read'),
+          two: t('easyReview.reading.two', '2 other applications to read'),
+          few: t('easyReview.reading.few', '{n} other applications to read', { n }),
+          other: t('easyReview.reading.other', '{n} other applications to read', { n }),
+        });
 }
 
 interface Props {
@@ -63,7 +91,8 @@ interface Props {
 
 export function Ask({ route, page, version, asking, opinions, onAsking, onChanged }: Props & { opinions: RouteOpinionsState['data']; onAsking: (asking: Asking) => void; onChanged: () => void }) {
   const t = useTranslation('documents');
-  const counted = useCounted();
+  const reading = useReadingWords();
+  const daysWords = useDaysWords();
   const router = useRouter();
   const { date } = useDateDisplay();
   const [missing, setMissing] = useState(false);
@@ -77,7 +106,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
   const choices = [...new Set([...DAYS, default_days])].sort((a, b) => a - b);
 
   return (
-    <EasyPage wide title={t('easyReview.whom', 'Whose opinion do you want?')}>
+    <EasyPage wide title={t('easyReview.whom', 'Who should read it first?')}>
       {people.length === 0 ? (
         <EasyNote icon="users">
           {invited.length > 0
@@ -85,7 +114,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
             : t('easyReview.whom.nobody', 'There is nobody to ask. Ask an administrator to add reviewers, or go on without an opinion.')}
         </EasyNote>
       ) : (
-        <p>{t('easyReview.whom.line', 'Each of them answers only you. They don’t see each other’s answers.')}</p>
+        <p>{t('easyReview.whom.line', 'They write notes on the answers. Only you see the notes.')}</p>
       )}
       {(people.length > 0 || invited.length > 0) && (
         <ul aria-label={t('easyReview.reviewers', 'Reviewers')} className="grid gap-3">
@@ -99,16 +128,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
               <li key={one.profile_id} className="grid">
                 <PickPerson
                   name={name}
-                  line={
-                    one.reading === 0
-                      ? t('easyReview.reading.none', 'Nothing else to read now')
-                      : counted(one.reading, {
-                          one: t('easyReview.reading.one', '1 other application to read'),
-                          two: t('easyReview.reading.two', '2 other applications to read'),
-                          few: t('easyReview.reading.few', '{n} other applications to read', { n: one.reading }),
-                          other: t('easyReview.reading.other', '{n} other applications to read', { n: one.reading }),
-                        })
-                  }
+                  line={reading(one.reading)}
                   checked={picked.includes(one.profile_id)}
                   onChange={(checked) => {
                     setMissing(false);
@@ -135,12 +155,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
                 const until = date(later(due_at, default_days, n));
                 return {
                   value: n,
-                  label: counted(n, {
-                    one: t('easyReview.days.one', '1 day'),
-                    two: t('easyReview.days.two', '2 days'),
-                    few: t('easyReview.days.few', '{n} days', { n }),
-                    other: t('easyReview.days.other', '{n} days', { n }),
-                  }),
+                  label: daysWords(n),
                   line: until === null ? undefined : t('easyReview.days.until', 'until {date}', { date: until }),
                 };
               })}
@@ -158,7 +173,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
           {picked.length > MOST && <EasyProblem>{t('easyReview.whom.tooMany', 'Choose at most {n} people at once.', { n: MOST })}</EasyProblem>}
         </>
       )}
-      <EasyButtons>
+      <Buttons>
         {free.length > 0 && (
           <EasyButton
             main
@@ -166,8 +181,8 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
             onClick={() => (picked.length === 0 || picked.length > MOST ? setMissing(true) : router.push(page('askcheck')))}
           />
         )}
-        <EasyButton icon="chevron-left" label={t('easyReview.toChoices', 'Back to the choices')} href={page('choose')} />
-      </EasyButtons>
+        <EasyButton icon="chevron-left" label={t('easyReview.toApplication', 'Back to the application')} href={page('read.1')} />
+      </Buttons>
     </EasyPage>
   );
 }
@@ -194,7 +209,9 @@ function Asked({ name, opinionId, onChanged }: { name: string; opinionId: number
         <span className="text-sm">{t('easyReview.ask.already', 'Already asked. No answer yet.')}</span>
       </span>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      {opinionId !== null && <EasyButton icon="undo" label={t('easyReview.ask.takeBackFrom', 'Take it back from {name}', { name })} loading={busy} disabled={busy} onClick={() => void run(opinionId)} />}
+      <Buttons>
+        {opinionId !== null && <EasyButton icon="undo" label={t('easyReview.ask.takeBackFrom', 'Take it back from {name}', { name })} loading={busy} disabled={busy} onClick={() => void run(opinionId)} />}
+      </Buttons>
     </li>
   );
 }
@@ -243,7 +260,9 @@ function NotJoined({ routeId, invited }: { routeId: number; invited: Invited }) 
         </span>
       </span>
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      {!today && <EasyButton icon="mail" label={t('easyReview.remind', 'Remind them')} loading={state === 'busy'} disabled={state === 'busy'} onClick={() => void remind()} />}
+      <Buttons>
+        {!today && <EasyButton icon="mail" label={t('easyReview.remind', 'Remind them')} loading={state === 'busy'} disabled={state === 'busy'} onClick={() => void remind()} />}
+      </Buttons>
     </li>
   );
 }
@@ -335,10 +354,10 @@ export function AskCheck({ route, page, version, asking, onSent, onRefused }: Pr
         </ul>
       )}
       {problem !== null && <EasyProblem>{problem}</EasyProblem>}
-      <EasyButtons>
+      <Buttons>
         {free.length > 0 && <EasyButton main icon="send" label={t('where.send', 'Send to {who}', { who })} loading={busy} disabled={busy} onClick={() => void send()} />}
         <EasyButton icon="chevron-left" label={t('easyReview.ask.others', 'Choose others')} href={page('ask')} />
-      </EasyButtons>
+      </Buttons>
     </EasyPage>
   );
 }

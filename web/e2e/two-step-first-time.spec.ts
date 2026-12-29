@@ -63,7 +63,8 @@ test.describe('two-step sign-in, set up before the first sign-in', () => {
     await page.touchscreen.tap(4, 4);
     await expect(dialog.locator('code')).toHaveText(secret);
 
-    await dialog.getByRole('button', { name: 'التالي' }).click();
+    // Until the app was opened from here, going on says that it was added (WHIT-2089).
+    await dialog.getByRole('button', { name: 'أضفته، تابع' }).click();
     const code = dialog.locator('#two-step-setup-code');
     await expect(code).toHaveAttribute('inputmode', 'numeric');
     await expect(code).toBeFocused();
@@ -79,7 +80,7 @@ test.describe('two-step sign-in, set up before the first sign-in', () => {
     await expect(page.locator('#password')).toHaveValue('');
     if (PICTURES) await picture(page, testInfo, 'two-step-then-sign-in-ar-phone');
     await signIn();
-    await expect(page.getByText('أدخل رمز تطبيق المصادقة').first()).toBeVisible();
+    await expect(page.getByText('الرمز من التطبيق على هاتفك').first()).toBeVisible();
     await context.close();
   });
 });

@@ -6,18 +6,21 @@ namespace Tests\Integration\Accounting;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\ReadsRecordedContent;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\AccountingWorkspace;
 use Whity\Core\Accounting\CommissionBooks;
 use Whity\Core\Accounting\InvoiceApprovals;
+use Whity\Core\Accounting\InvoiceRouteSubject;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\Payments;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Receivables;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryWorkspace;
@@ -40,6 +43,8 @@ use Whity\Sdk\Hooks\Events;
  */
 final class BillsRealEngineTest extends TestCase
 {
+    use ReadsRecordedContent;
+
     private const AMRO = 11;
 
     private PDO $pdo;
@@ -106,6 +111,10 @@ final class BillsRealEngineTest extends TestCase
         self::assertSame('FM-7781', $draft['supplier_number']);
         self::assertSame(116000, $draft['total_minor']);
 
+        // WHIT-2039: whoever approves it reads all of it but these two.
+        $subject = new InvoiceRouteSubject(new AccountingDb($this->pdo), $this->invoices, InvoiceRouteSubject::BILL);
+        self::assertSame(['lines.variant_id', 'lines.tax_code'], self::leftOutOf($subject, 1, $draft['id']));
+
         $bill = $this->invoices->issue(1, $draft['id'], self::AMRO);
         self::assertSame('BIL-2026-0001', $bill['number']);
         self::assertSame('issued', $bill['status']);
@@ -168,7 +177,7 @@ final class BillsRealEngineTest extends TestCase
         $this->invoices->issue(1, $this->draft(20000)['id'], self::AMRO);
         $this->payments->pay(1, self::AMRO, ['contact_id' => 42, 'amount_minor' => 1600, 'invoice_id' => $old['id'], 'paid_on' => '2026-10-01']);
 
-        $aged = $this->receivables->aged(1, '2026-11-22', null, 'purchase');
+        $aged = $this->receivables->aged(1, '2026-11-22', BranchScope::whole(), null, 'purchase');
         self::assertCount(1, $aged['rows']);
         self::assertSame('Jordan Flour Mills', $aged['rows'][0]['contact_name']);
         self::assertSame(10000, $aged['rows'][0]['days_31_60'], 'due 1 October, 52 days late');

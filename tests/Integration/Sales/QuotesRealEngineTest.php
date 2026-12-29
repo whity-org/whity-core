@@ -21,6 +21,7 @@ use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Database\SequenceCounters;
 use Whity\Sdk\Contribute\WorkspaceQuoteConversion;
+use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Hooks\Events;
 use Whity\Sdk\Hooks\HookVetoException;
 use Whity\Sdk\Sales\ConversionCheck;
@@ -122,6 +123,28 @@ final class QuotesRealEngineTest extends TestCase
         self::assertSame(825, $quote['total_minor'], 'the total is what was typed');
     }
 
+    /** WHIT-2154: what an approval checks the total with never disagrees with the quote itself. */
+    public function testATotalNeverLooksWrongToWhoeverApprovesIt(): void
+    {
+        $amounts = new \Whity\Core\Agent\ProposalAmounts($this->pdo);
+        $wrong   = static fn (int $id): ?array => $amounts->of(1, '/api/sales/quotes/{id}/send', ['id' => $id])['mismatch'] ?? null;
+        foreach ([false, true] as $inclusive) {
+            foreach (['0.333', '1', '2.5', '17.001'] as $quantity) {
+                foreach ([0, 1, 333, 1250, 9999, 10000] as $discount) {
+                    $id = $this->quotes->create(1, self::AMRO, ['contact_id' => 41, 'prices_include_tax' => $inclusive, 'lines' => [
+                        ['description' => 'Coffee', 'quantity' => $quantity, 'price_minor' => 825, 'discount_bp' => $discount, 'tax_bp' => 1600],
+                        ['description' => 'Tea', 'quantity' => $quantity, 'price_minor' => 333, 'discount_bp' => $discount, 'tax_bp' => 1600],
+                        ['description' => 'Bread', 'quantity' => '3', 'price_minor' => 199, 'tax_bp' => 475],
+                        ['variant_id' => $this->cake, 'quantity' => '1'],
+                    ]])['quote']['id'];
+                    self::assertNull($wrong($id), "{$quantity} at {$discount}");
+                }
+            }
+        }
+        $this->pdo->exec("UPDATE sales_quotes SET total_minor = total_minor + 1 WHERE id = {$id}");
+        self::assertNotNull($wrong($id), 'one cent is a difference');
+    }
+
     public function testOnlyACustomerCanBeQuoted(): void
     {
         $this->expectException(SalesRejectedException::class);
@@ -178,9 +201,33 @@ final class QuotesRealEngineTest extends TestCase
         $id = $this->quotes->send(1, $this->draft()['id'], self::AMRO)['quote']['id'];
         $this->today = new \DateTimeImmutable('2026-12-22');
 
-        self::assertSame(1, $this->quotes->expireDue());
+        $where = [];
+        $this->hooks->listen(Events::SALES_QUOTE_EXPIRED, static function (array $data, array $context) use (&$where): array {
+            $where[] = $context['tenant_id'];
+
+            return $data;
+        });
+        TenantContext::reset();
+        TenantContext::setTenantId(0);
+        try {
+            self::assertSame(1, $this->quotes->expireDue());
+            self::assertSame(0, TenantContext::getTenantId(), 'the sweep goes on where it was');
+        } finally {
+            TenantContext::reset();
+        }
+        self::assertSame([1], $where, 'announced in the workspace whose quote it is');
         self::assertSame('expired', $this->quotes->get(1, $id)['status']);
         self::assertSame(0, $this->quotes->expireDue(), 'only once');
+
+        $this->today = new \DateTimeImmutable('2026-11-22');
+        $refused = $this->quotes->send(1, $this->draft()['id'], self::AMRO)['quote']['id'];
+        $next = $this->quotes->send(1, $this->draft()['id'], self::AMRO)['quote']['id'];
+        $this->today = new \DateTimeImmutable('2027-02-22');
+        $this->hooks->listen(Events::SALES_QUOTE_EXPIRED, static function (array $data) use ($refused): array {
+            return ($data['quote_id'] ?? null) === $refused ? throw new HookVetoException('Not this one') : $data;
+        });
+        $this->quotes->expireDue();
+        self::assertSame('expired', $this->quotes->get(1, $next)['status'], 'a listener that refuses one quote does not stop the rest');
         self::assertContains(Events::SALES_QUOTE_EXPIRED, $this->events);
 
         $this->expectException(SalesRejectedException::class);
@@ -359,6 +406,47 @@ final class QuotesRealEngineTest extends TestCase
         $this->quotes->cancel(1, $sent['quote']['id'], self::AMRO);
 
         self::assertNull($this->quotes->byToken($sent['token']));
+    }
+
+    public function testANewLinkOrCancellingEndsTheLinksOfEarlierVersionsToo(): void
+    {
+        $first = $this->quotes->send(1, $this->draft()['id'], self::AMRO);
+        $second = $this->quotes->send(1, $this->quotes->revise(1, $first['quote']['id'], self::AMRO)['id'], self::AMRO);
+        $other = $this->quotes->send(1, $this->draft()['id'], self::AMRO);
+
+        $fresh = $this->quotes->newLink(1, $second['quote']['id']);
+        self::assertNull($this->quotes->byToken($first['token']), 'the first version\'s link');
+        self::assertNull($this->quotes->byToken($second['token']));
+        self::assertSame(['tenant_id' => 1, 'quote_id' => $second['quote']['id'], 'replaced' => false], $this->quotes->byToken($fresh));
+
+        $third = $this->quotes->send(1, $this->quotes->revise(1, $second['quote']['id'], self::AMRO)['id'], self::AMRO);
+        self::assertSame($third['quote']['id'], $this->quotes->byToken($fresh)['quote_id'], 'the link in use still follows');
+        $this->quotes->cancel(1, $third['quote']['id'], self::AMRO);
+        self::assertNull($this->quotes->byToken($fresh));
+        self::assertNull($this->quotes->byToken($third['token']));
+        self::assertNotNull($this->quotes->byToken($other['token']), 'another quote keeps its link');
+    }
+
+    public function testDroppingARevisionNobodyHasSeenKeepsTheLinks(): void
+    {
+        $first = $this->quotes->send(1, $this->draft()['id'], self::AMRO);
+        $second = $this->quotes->send(1, $this->quotes->revise(1, $first['quote']['id'], self::AMRO)['id'], self::AMRO);
+        $this->quotes->cancel(1, $this->quotes->revise(1, $second['quote']['id'], self::AMRO)['id'], self::AMRO);
+
+        self::assertSame($second['quote']['id'], $this->quotes->byToken($second['token'])['quote_id'] ?? null);
+        self::assertSame($second['quote']['id'], $this->quotes->byToken($first['token'])['quote_id'] ?? null, 'not the dropped one');
+    }
+
+    public function testAnOldLinkFollowsOnlyToAVersionForTheSameCustomer(): void
+    {
+        $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, is_customer, is_supplier) VALUES (44, 1, 'Northwind', true, false)");
+        $first = $this->quotes->send(1, $this->draft()['id'], self::AMRO);
+        $revision = $this->quotes->revise(1, $first['quote']['id'], self::AMRO)['id'];
+        $this->quotes->update(1, $revision, ['contact_id' => 44]);
+        $second = $this->quotes->send(1, $revision, self::AMRO);
+
+        self::assertNull($this->quotes->byToken($first['token']));
+        self::assertSame($revision, $this->quotes->byToken($second['token'])['quote_id'] ?? null);
     }
 
     public function testAnotherWorkspaceSeesNothing(): void

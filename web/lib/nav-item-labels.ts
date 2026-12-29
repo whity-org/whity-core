@@ -48,6 +48,7 @@ export function useNavItemLabels(): Record<string, string> {
       plugins: t('sidebar.item.plugins', 'Plugins'),
       'website-settings': t('sidebar.item.websiteSettings', 'Workspace settings'),
       'document-library': t('sidebar.item.documentLibrary', 'Documents'),
+      'waiting-approvals': t('sidebar.item.waitingApprovals', 'Waiting for approval'),
       'document-templates': t('sidebar.item.documentTemplates', 'Document templates'),
       'document-sources': t('sidebar.item.documentSources', 'Notes and wiki'),
       'saved-blocks': t('sidebar.item.savedBlocks', 'Saved blocks'),

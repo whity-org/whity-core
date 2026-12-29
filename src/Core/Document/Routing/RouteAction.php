@@ -158,10 +158,18 @@ final class RouteAction
     public const RETURN_ASKED = 'return_asked';
 
     /**
+     * The step was given to somebody else, because nobody it waited for could
+     * answer any more (WHIT-2118). With no actor, the step's own rule was asked
+     * again; with one, that administrator chose the person and the note is why.
+     * Never something a recipient does.
+     */
+    public const HANDED_ON = 'handed_on';
+
+    /**
      * Every action, in the order a reader meets them.
      *
      * Must stay in step with the trail's CHECK constraint (migration 112,
-     * widened by migrations 226, 487 and 491).
+     * widened by migrations 226, 487, 491 and 512).
      * {@see \Tests\Core\Document\Routing\RouteActionVocabularyTest} reads the
      * migration source and asserts the two agree, so a verb added to one and not
      * the other fails a build rather than producing either a constant the
@@ -175,7 +183,7 @@ final class RouteAction
         return [
             self::ISSUED, self::FORWARDED, self::ACKNOWLEDGED, self::RETURNED, self::NOTED,
             self::SENT_BACK, self::RESUBMITTED, self::SIGNED, self::STAMPED, self::DECLINED,
-            self::TAKEN_BACK, self::CHANGED, self::RETURN_ASKED,
+            self::TAKEN_BACK, self::CHANGED, self::RETURN_ASKED, self::HANDED_ON,
         ];
     }
 

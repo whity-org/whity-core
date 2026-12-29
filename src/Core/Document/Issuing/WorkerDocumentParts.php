@@ -7,6 +7,7 @@ namespace Whity\Core\Document\Issuing;
 use PDO;
 use Whity\Core\Document\DocumentArtifactRepository;
 use Whity\Core\Document\DocumentArtifactStore;
+use Whity\Core\Document\DocumentContentFiles;
 use Whity\Core\Document\DocumentIssuer;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentSourceFileStore;
@@ -132,7 +133,7 @@ final class WorkerDocumentParts
             (string) ($this->env['RENDER_SERVICE_URL'] ?? 'http://render:8130'),
             (string) ($this->env['RENDER_SHARED_SECRET'] ?? ''),
             (int) ($this->env['RENDER_TIMEOUT_SECONDS'] ?? 30),
-        ));
+        ), new EntitlementService(new TenantEntitlementRepository($this->pdo)));
     }
 
     public function qr(): DocumentQrService
@@ -178,7 +179,7 @@ final class WorkerDocumentParts
                 $this->documents(),
                 $this->artifacts(),
                 // Editor M7 (E.38): synced saved blocks frozen when a one-off document is issued.
-                new SavedBlockExpander(new SavedBlockRepository($this->pdo)),
+                new SavedBlockExpander(new SavedBlockRepository($this->pdo), files: new DocumentContentFiles($this->pdo)),
             );
         }
 

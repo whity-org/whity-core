@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting;
 
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Money\Currency;
@@ -71,7 +72,7 @@ final class Payments
      * @param array<string, mixed> $data `contact_id`, `paid_on`, `amount_minor` or `amount` ("12.500"), `method`,
      *     `account_id` (where it went, instead of the method's account), `reference`, `cheque_number`, `cheque_bank`,
      *     `cheque_due_on`, `fee_minor`, `notes`, `allocations` (`[{invoice_id, amount_minor?}]`) or `invoice_id`
-     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string} $meta
+     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string, branches?: ?BranchScope} $meta `branches`: what the person writes for
      * @return array{payment: array<string, mixed>, repeated: bool}
      */
     public function receive(int $tenantId, ?int $actor, array $data, array $meta = []): array
@@ -85,7 +86,7 @@ final class Payments
      * cheque dated later (until it clears).
      *
      * @param array<string, mixed> $data as {@see self::receive()}, with bills to settle
-     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string} $meta
+     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string, branches?: ?BranchScope} $meta as {@see self::receive()}
      * @return array{payment: array<string, mixed>, repeated: bool}
      */
     public function pay(int $tenantId, ?int $actor, array $data, array $meta = []): array
@@ -95,7 +96,7 @@ final class Payments
 
     /**
      * @param array<string, mixed> $data
-     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string} $meta
+     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string, branches?: ?BranchScope} $meta
      * @return array{payment: array<string, mixed>, repeated: bool}
      */
     private function record(int $tenantId, ?int $actor, array $data, array $meta, string $direction): array
@@ -144,6 +145,16 @@ final class Payments
         }
         $allocations = $this->wantedAllocations($data);
         $byInvoiceId = isset($data['invoice_id']);
+        $branches = $meta['branches'] ?? null;
+        if ($branches !== null && $branches->isLimited()) {
+            // A payment belongs with what it settles, so it has to settle something of theirs.
+            if ($allocations === []) {
+                throw AccountingRejectedException::field('invoice_id', $out ? 'Choose the bill this pays' : 'Choose the invoice this pays');
+            }
+            foreach ($allocations as $i => [$invoiceId]) {
+                $this->theirs($tenantId, $invoiceId, $branches, $out, $byInvoiceId ? 'invoice_id' : 'allocations[' . $i . ']');
+            }
+        }
         $reference = self::text($data['reference'] ?? null, 200, 'reference', false) ?? '';
         $notes = is_string($data['notes'] ?? null) ? mb_substr(trim($data['notes']), 0, 2000) : '';
 
@@ -226,6 +237,17 @@ final class Payments
         return $this->get($tenantId, $paymentId);
     }
 
+    /**
+     * Whoever writes for some branches settles only their invoices; another
+     * branch's answers as one that isn't here.
+     */
+    public function theirs(int $tenantId, int $invoiceId, BranchScope $branches, bool $bill, string $field = 'invoice_id'): void
+    {
+        if ($branches->isLimited() && $this->invoices->row($tenantId, $invoiceId, $branches) === null) {
+            throw AccountingRejectedException::field($field, $field . ($bill ? ' is not a supplier bill here' : ' is not a sales invoice here'), 404);
+        }
+    }
+
     private function settle(int $tenantId, int $paymentId, int $invoiceId, ?int $amount, ?int $actor, string $field): void
     {
         // #2553: serialize concurrent allocations on the same payment or invoice.
@@ -289,14 +311,14 @@ final class Payments
     public function deposit(int $tenantId, int $paymentId, ?int $actor, ?string $date = null, mixed $bankAccountId = null): array
     {
         $payment = $this->row($tenantId, $paymentId) ?? throw AccountingRejectedException::notFound('Payment');
-        if ($payment['method'] !== 'cheque' || $payment['cheque_status'] !== 'waiting' || $payment['status'] !== 'posted') {
-            throw new AccountingRejectedException('Only a cheque that is waiting can be deposited or cleared', 409);
-        }
+        self::assertWaiting($payment);
         $date = $date === null ? $this->today() : Periods::date($date, 'deposited_on');
         $bank = $bankAccountId === null ? $this->workspace->roleAccountId($tenantId, 'bank') : $this->moneyAccount($tenantId, $bankAccountId, 'account_id');
         $contactId = AccountingDb::int($payment['contact_id']);
         $out = $payment['direction'] === 'out';
-        $this->db->transaction(function () use ($tenantId, $paymentId, $actor, $date, $bank, $payment, $contactId, $out): void {
+        $this->db->transaction(function () use ($tenantId, $paymentId, $actor, $date, $bank, $contactId, $out): void {
+            $payment = $this->locked($tenantId, $paymentId);
+            self::assertWaiting($payment);
             $amount = (int) $payment['amount_minor'];
             $bankLine = ['account_id' => $bank, 'contact_id' => $contactId];
             $chequeLine = ['account_id' => (int) $payment['account_id'], 'contact_id' => $contactId];
@@ -330,15 +352,15 @@ final class Payments
     public function bounce(int $tenantId, int $paymentId, ?int $actor, ?string $date = null, int $feeMinor = 0, string $note = ''): array
     {
         $payment = $this->row($tenantId, $paymentId) ?? throw AccountingRejectedException::notFound('Payment');
-        if ($payment['method'] !== 'cheque' || !in_array($payment['cheque_status'], ['waiting', 'cleared'], true) || $payment['status'] !== 'posted') {
-            throw new AccountingRejectedException('Only a cheque that stands can bounce', 409);
-        }
+        self::assertStands($payment);
         if ($feeMinor < 0) {
             throw AccountingRejectedException::field('fee_minor', 'fee_minor is 0 or more');
         }
         $date = $date === null ? $this->today() : Periods::date($date, 'bounced_on');
         $reason = trim($note) !== '' ? mb_substr(trim($note), 0, 400) : 'Cheque ' . ($payment['cheque_number'] ?? '') . ' bounced';
-        $this->db->transaction(function () use ($tenantId, $paymentId, $actor, $date, $feeMinor, $reason, $payment): void {
+        $this->db->transaction(function () use ($tenantId, $paymentId, $actor, $date, $feeMinor, $reason): void {
+            $payment = $this->locked($tenantId, $paymentId);
+            self::assertStands($payment);
             if ($payment['deposit_entry_id'] !== null) {
                 $this->ledger->reverse($tenantId, (int) $payment['deposit_entry_id'], $actor, $reason, $date, 'cheque_bounce');
             }
@@ -461,7 +483,7 @@ final class Payments
      * @param array{direction?: string, contact_id?: int, method?: string, cheque_status?: string, from?: string, to?: string, q?: string} $filter
      * @return list<array<string, mixed>>
      */
-    public function list(int $tenantId, array $filter = [], int $limit = 50, int $offset = 0): array
+    public function list(int $tenantId, array $filter = [], int $limit = 50, int $offset = 0, ?BranchScope $branches = null): array
     {
         $this->workspace->ensure($tenantId);
         $where = ['p.tenant_id = :tenant_id'];
@@ -504,7 +526,7 @@ final class Payments
                     (SELECT COALESCE(SUM(a.amount_minor), 0) FROM acc_allocations a
                       WHERE a.tenant_id = p.tenant_id AND a.payment_id = p.id AND a.reversed_at IS NULL) AS allocated
                FROM acc_payments p LEFT JOIN contacts c ON c.id = p.contact_id AND c.tenant_id = p.tenant_id
-              WHERE ' . implode(' AND ', $where) . '
+              WHERE ' . implode(' AND ', $where) . BranchedPayments::sql($branches ?? BranchScope::whole(), 'p') . '
               ORDER BY p.paid_on DESC, p.id DESC
               LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset),
             $params
@@ -513,22 +535,26 @@ final class Payments
         return array_map(self::present(...), $rows);
     }
 
-    /** @return array<string, mixed> */
-    public function get(int $tenantId, int $id): array
+    /**
+     * @param ?BranchScope $branches what the reader covers: another branch's is not found; null for work with no reader
+     * @return array<string, mixed>
+     */
+    public function get(int $tenantId, int $id, ?BranchScope $branches = null): array
     {
+        $branches ??= BranchScope::whole();
         $this->workspace->ensure($tenantId);
         $row = $this->db->one(
             'SELECT ' . self::COLUMNS . ', c.name AS contact_name,
                     (SELECT COALESCE(SUM(a.amount_minor), 0) FROM acc_allocations a
                       WHERE a.tenant_id = p.tenant_id AND a.payment_id = p.id AND a.reversed_at IS NULL) AS allocated
                FROM acc_payments p LEFT JOIN contacts c ON c.id = p.contact_id AND c.tenant_id = p.tenant_id
-              WHERE p.tenant_id = :tenant_id AND p.id = :id',
+              WHERE p.tenant_id = :tenant_id AND p.id = :id' . BranchedPayments::sql($branches, 'p'),
             [':tenant_id' => $tenantId, ':id' => $id]
         ) ?? throw AccountingRejectedException::notFound('Payment');
         $allocations = $this->db->all(
             'SELECT a.id, a.invoice_id, i.number AS invoice_number, a.amount_minor, a.allocated_on, a.reversed_at
                FROM acc_allocations a JOIN acc_invoices i ON i.id = a.invoice_id AND i.tenant_id = a.tenant_id
-              WHERE a.tenant_id = :tenant_id AND a.payment_id = :id ORDER BY a.id',
+              WHERE a.tenant_id = :tenant_id AND a.payment_id = :id' . BranchedInvoices::sql($branches, 'i') . ' ORDER BY a.id',
             [':tenant_id' => $tenantId, ':id' => $id]
         );
 
@@ -692,6 +718,37 @@ final class Payments
         }
 
         return mb_substr(trim($value), 0, $max);
+    }
+
+    /**
+     * The payment as it is now, held until the transaction ends (WHIT-2013):
+     * a deposit, a bounce and an allocation of one cheque go one after another.
+     *
+     * @return array<string, mixed>
+     */
+    private function locked(int $tenantId, int $paymentId): array
+    {
+        if ($this->db->isPostgres()) {
+            $this->db->one('SELECT id FROM acc_payments WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $paymentId]);
+        }
+
+        return $this->row($tenantId, $paymentId) ?? throw AccountingRejectedException::notFound('Payment');
+    }
+
+    /** @param array<string, mixed> $payment */
+    private static function assertWaiting(array $payment): void
+    {
+        if ($payment['method'] !== 'cheque' || $payment['cheque_status'] !== 'waiting' || $payment['status'] !== 'posted') {
+            throw new AccountingRejectedException('Only a cheque that is waiting can be deposited or cleared', 409);
+        }
+    }
+
+    /** @param array<string, mixed> $payment */
+    private static function assertStands(array $payment): void
+    {
+        if ($payment['method'] !== 'cheque' || !in_array($payment['cheque_status'], ['waiting', 'cleared'], true) || $payment['status'] !== 'posted') {
+            throw new AccountingRejectedException('Only a cheque that stands can bounce', 409);
+        }
     }
 
     private function today(): string

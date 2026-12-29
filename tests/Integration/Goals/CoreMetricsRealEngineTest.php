@@ -10,6 +10,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingWorkspace;
 use Whity\Core\Accounting\Receivables;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Goals\CoreMetrics;
 use Whity\Core\Goals\KpiPeriods;
 use Whity\Core\Goals\MetricRegistry;
@@ -91,7 +92,7 @@ final class CoreMetricsRealEngineTest extends TestCase
         $this->invoice(1, 'sale', '2026-12-01', 30000, due: '2026-12-30');
         $this->invoice(1, 'sale', '2026-12-01', 7000, due: '2027-01-15');
         $books = new AccountingDb($this->pdo);
-        $totals = (new Receivables($books, new AccountingWorkspace($books, static fn (int $t): string => 'USD')))->aged(1, '2026-12-31')['totals'];
+        $totals = (new Receivables($books, new AccountingWorkspace($books, static fn (int $t): string => 'USD')))->aged(1, '2026-12-31', BranchScope::whole())['totals'];
 
         self::assertSame(130000, $this->value('overdue_receivables')?->amount);
         self::assertSame($totals['days_1_30'] + $totals['days_31_60'] + $totals['days_61_90'] + $totals['days_over_90'], $this->value('overdue_receivables')->amount);

@@ -23,6 +23,12 @@ final class SdkWorkspaceEmails implements WorkspaceEmails
 
     public function send(int $tenantId, string $to, string $subject, WorkspaceEmail $email): bool
     {
+        return $this->sendWithId($tenantId, $to, $subject, $email, null);
+    }
+
+    /** The same email, with a Message-ID of ours ({@see TrackedEmails}). */
+    public function sendWithId(int $tenantId, string $to, string $subject, WorkspaceEmail $email, ?string $messageId): bool
+    {
         if ($tenantId <= 0 || !filter_var(trim($to), FILTER_VALIDATE_EMAIL)) {
             return false;
         }
@@ -31,7 +37,13 @@ final class SdkWorkspaceEmails implements WorkspaceEmails
             return false;
         }
 
-        return $this->sender->send($tenantId, trim($to), mb_substr($subject, 0, 200), $this->content($tenantId, $email));
+        return $this->sender->send(
+            $tenantId,
+            trim($to),
+            mb_substr($subject, 0, 200),
+            $this->content($tenantId, $email),
+            $messageId === null ? null : new EmailOptions(messageId: $messageId),
+        );
     }
 
     public function language(int $tenantId): string

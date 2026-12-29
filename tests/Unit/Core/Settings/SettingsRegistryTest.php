@@ -34,7 +34,7 @@ final class SettingsRegistryTest extends TestCase
              'auth.self_2fa_recovery_enabled',
              'auth.sso_enabled', 'auth.sso_self_provision_workspace',
              'workspaces.self_create_enabled', 'workspaces.max_owned_per_person', 'workspaces.self_delete', 'workspaces.backup_days', 'handles.reserved',
-             'workspaces.additional_plan', 'workspaces.additional_trial_days', 'workspaces.first_trial', 'auth.password_sign_in', 'auth.email_code_sign_in',
+             'workspaces.additional_plan', 'workspaces.additional_trial_days', 'workspaces.first_trial', 'auth.password_sign_in', 'auth.email_code_sign_in', 'auth.app_sign_in',
              'auth.desktop_login_max_hours',
              'storage.driver', 'storage.s3.endpoint', 'storage.s3.region', 'storage.s3.bucket',
              'storage.s3.access_key', 'storage.s3.path_style', 'storage.s3.public_base_url',
@@ -103,8 +103,10 @@ final class SettingsRegistryTest extends TestCase
              'forms.show_reviewer_names',
              // WHIT-1688: whether people are offered the guided way (beta). Off.
              'forms.guided_mode',
+             // WHIT-2151: what the Inbox and a form's responses start with.
+             'lists.start_order',
              // WHIT-1874: one email on work days of what waits. Off.
-             'documents.waiting_email',
+             'documents.waiting_email', 'documents.answer_days', 'documents.whity_credit',
              // WHIT-1812: easy mode's start and question.
              'easy_mode.start', 'easy_mode.ask',
              // #1730: whether the public check names who signed. Off.
@@ -166,7 +168,7 @@ final class SettingsRegistryTest extends TestCase
             'branding.credit_label',
             'branding.credit_url',
              'website.plans',
-             'website.contact_workspace',
+             'website.contact_workspace', 'website.contact_email', 'website.contact_confirm',
              // WHIT-1035: customer sign-up, moved from workspace_signup_settings.
              'signup.mode', 'signup.role_id', 'signup.allowed_domains', 'signup.unlisted_domains', 'signup.customer_invites',
              // WHIT-1043.
@@ -197,6 +199,7 @@ final class SettingsRegistryTest extends TestCase
              // WHIT-1988: asking for the name before a loyalty reward.
              'loyalty.redeem_check',
              'feed.enabled',
+             'printing.enabled',
              // WHIT-1416: the customer area.
              'customer_area.enabled', 'customer_area.hidden_tabs', 'customer_area.tab_order', 'customer_area.welcome_en', 'customer_area.welcome_ar', 'customer_area.how_to_pay_en', 'customer_area.how_to_pay_ar', 'splash.show_new', 'splash.show_tips', 'splash.show_offers', 'private_chats.outside_contact', 'private_chats.invitations_per_day', 'private_chats.emails_per_day',
              // WHIT-1438: plugin customer screens turned off.
@@ -386,7 +389,10 @@ final class SettingsRegistryTest extends TestCase
         // 75 since WHIT-1722: branding_skin.
         // 77 since WHIT-1812: easy_mode.start and easy_mode.ask.
         // 78 since WHIT-1874: documents.waiting_email.
-        self::assertCount(78, SettingsRegistry::tenantTextKeys());
+        // 79 since WHIT-2151: lists.start_order.
+        // 80 since WHIT-2133: documents.answer_days.
+        // 81 since WHIT-2156: documents.whity_credit.
+        self::assertCount(81, SettingsRegistry::tenantTextKeys());
 
         // The desktop-login TTL is per-tenant overridable (NOT global-only) and a
         // plain numeric string key.
@@ -601,7 +607,13 @@ final class SettingsRegistryTest extends TestCase
         // 214 since WHIT-1804: the three splash.show_* switches.
         // 215 since WHIT-1874: documents.waiting_email.
         // 216 since WHIT-1988: loyalty.redeem_check.
-        self::assertCount(216, $describe);
+        // 218 since WHIT-2115: website.contact_email and contact_confirm.
+        // 219 since WHIT-2151: lists.start_order.
+        // 220 since WHIT-2133: documents.answer_days.
+        // 221 since WHIT-2155: printing.enabled.
+        // 222 since WHIT-2156: documents.whity_credit.
+        // 223 since WHIT-2175: auth.app_sign_in.
+        self::assertCount(223, $describe);
         self::assertSame(
             ['key' => 'site_name', 'type' => 'string', 'default' => 'Whity'],
             $describe[0]

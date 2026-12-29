@@ -416,6 +416,25 @@ final class PublicBookingRealEngineTest extends TestCase
         self::assertStringContainsString('Cancelled: Cake tasting', $this->sent[count($this->sent) - 1]['subject']);
     }
 
+    /** WHIT-2113: whoever has the booking is suspended. It stands, can be cancelled, and moves only through the workspace. */
+    public function testABookingWithSomebodySuspendedIsNotMovedOnline(): void
+    {
+        $made = self::data($this->handler->book(self::request('POST', '/x', $this->bookingBody()), ['workspace' => 'example-bakery']))['data'];
+        $token = (string) $made['manage_token'];
+        $who = (int) $this->scalar('SELECT profile_id FROM calendar_bookings ORDER BY id DESC LIMIT 1');
+        $this->pdo->exec("UPDATE memberships SET status = 'suspended' WHERE profile_id = {$who}");
+        $move = fn (): Response => $this->handler->move(self::request('POST', '/x', ['starts_at' => '2026-11-16T14:00:00+03:00'], '198.51.100.1'), ['token' => $token]);
+
+        $refused = $move();
+        self::assertSame([422, 'call_to_move'], [$refused->getStatusCode(), self::data($refused)['details']['code'] ?? null], $refused->getBody());
+        self::assertSame(200, $this->handler->showBooking(self::request('GET', '/x', [], '198.51.100.1'), ['token' => $token])->getStatusCode());
+        $page = self::data($this->handler->page(self::request('GET', '/x'), ['workspace' => 'example-bakery']))['data'];
+        self::assertNotContains($who, array_merge([], ...array_column($page['services'], 'staff_profile_ids')));
+
+        $this->pdo->exec("UPDATE memberships SET status = 'active' WHERE profile_id = {$who}");
+        self::assertSame(200, $move()->getStatusCode());
+    }
+
     public function testMovingOneServiceShowsTheCustomersOwnTimeAsFree(): void
     {
         // #2207: a single-service booking's own time no longer blocks its own move.

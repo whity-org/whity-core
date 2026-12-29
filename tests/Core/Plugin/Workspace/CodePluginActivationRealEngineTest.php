@@ -10,6 +10,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Api\WorkspaceCodePluginsApiHandler;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Plugin\PluginCapabilities;
 use Whity\Core\Plugin\PluginRecords;
 use Whity\Core\Plugin\Workspace\CodePluginActivation;
 use Whity\Core\PluginLoader;
@@ -186,6 +187,7 @@ PHP);
         $this->assertSame('WsCakes', $list['data'][0]['name']);
         $this->assertFalse($list['data'][0]['enabled']);
         $this->assertTrue($list['data'][0]['canSwitch']);
+        $this->assertSame([], $list['data'][0]['reads']);
 
         $this->assertSame(200, $this->api->enable($this->request('POST'), ['plugin' => 'WsCakes'])->getStatusCode());
         $this->assertSame(200, $this->api->disable($this->request('POST'), ['plugin' => 'WsCakes'])->getStatusCode());
@@ -213,6 +215,22 @@ PHP);
         TenantContext::setTenantId(self::CAFE);
         $cafeHistory = $this->json($this->api->history($this->request('GET'), ['plugin' => 'WsCakes']));
         $this->assertSame([], $cafeHistory['data'], 'Another workspace never sees the history');
+    }
+
+    public function testTheListSaysWhatOfPeoplesOwnAPluginCanRead(): void
+    {
+        /** @var \Whity\Sdk\PluginInterface&\Whity\Sdk\Contribute\PluginCapabilitiesInterface&\PHPUnit\Framework\MockObject\Stub $declares */
+        $declares = $this->createStubForIntersectionOfInterfaces([\Whity\Sdk\PluginInterface::class, \Whity\Sdk\Contribute\PluginCapabilitiesInterface::class]);
+        $declares->method('getName')->willReturn('WsCakes');
+        $declares->method('getServices')->willReturn(['calendar', 'documentFiles', 'jobs']);
+        $declares->method('getTables')->willReturn([]);
+        TenantContext::setTenantId(self::BAKERY);
+        try {
+            PluginCapabilities::register($declares);
+            $this->assertSame(['calendars', 'documents'], $this->json($this->api->list($this->request('GET')))['data'][0]['reads']);
+        } finally {
+            PluginCapabilities::forget('WsCakes');
+        }
     }
 
     public function testAnAllPluginCantBeSwitchedAndAnOperatorPluginIsntThere(): void

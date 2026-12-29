@@ -192,6 +192,30 @@ value, and email addresses, tokens and connection strings are redacted from
 the message and the context. PHP itself (PHP's own warnings and fatal errors)
 and the web server keep their own formats.
 
+## Changing the database password
+
+Do it in this order. Open connections go on with the old password, so nothing
+seems wrong at first, but every new connection needs the new one: about half an
+hour after step 1 every page fails until steps 2 and 3 are done.
+
+1. Change it in the database. `\password` asks for it, so it isn't kept in a log
+   or in your shell's history:
+
+   ```bash
+   docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" "$POSTGRES_DB"'
+   \password
+   ```
+
+   `DB_PASSWORD` in `.env` sets the password only when the database is first
+   created. Changing it there alone doesn't change the database.
+2. Write the same password as `DB_PASSWORD` in `.env`, and wherever your backups
+   read it ([Backups and Restore](Backups-and-Restore.md)).
+3. Recreate the containers: `docker compose up -d`. `docker compose restart` is not
+   enough, because a container keeps the settings it was created with.
+4. Sign in and open a page with your data. Then look at `docker compose ps`: the
+   queue worker, the events relay and the scheduler must stay up, not start again
+   and again.
+
 ## The app runs as www-data (READINESS CO-26)
 
 From this release the app image runs the web server and every worker as

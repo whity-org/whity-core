@@ -24,6 +24,7 @@ import { cn } from "./utils"
 import { Card, CardHeader, CardTitle, CardDescription, CardAction, CardContent, CardFooter } from "./card"
 import { Button } from "./button"
 import { Badge } from "./badge"
+import { PaidLabel } from "./paid-label"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "./dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "./dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs"
@@ -862,6 +863,8 @@ export interface PluginTileProps extends Omit<React.ComponentProps<"div">, "titl
   verifiedLabel?: string
   /** The server's trust answer when it isn't Verified, such as "Not verified". */
   trustLabel?: string
+  /** For a paid plugin, the words of its label, such as "Paid add-on" (PD.1). */
+  paidLabel?: string
   icon?: React.ReactNode
   /** Opens the plugin's page. The name is the keyboard-reachable control; the whole tile is its target. */
   onOpen: () => void
@@ -886,6 +889,7 @@ export function PluginTile({
   verified,
   verifiedLabel = "Verified",
   trustLabel,
+  paidLabel,
   icon,
   onOpen,
   action,
@@ -915,6 +919,7 @@ export function PluginTile({
       <CardContent className="flex-1 space-y-3">
         {summary ? <p className="line-clamp-2 text-sm text-muted-foreground">{summary}</p> : null}
         <div className="flex flex-wrap items-center gap-1.5">
+          {paidLabel ? <PaidLabel>{paidLabel}</PaidLabel> : null}
           {version ? <Badge variant="secondary" className="text-xs">v{version}</Badge> : null}
           {(tags ?? []).map((tag) => (
             <Badge key={tag} variant="outline" className="text-xs">{tag}</Badge>

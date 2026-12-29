@@ -19,6 +19,8 @@ Front Office, until 21 Nov 2026 a closed, paid app, is retired: its parts are co
 
 When a plan doesn't include a feature, the screen shows it greyed behind a `PlanGate` card naming the plan: owners can upgrade, everyone else can ask an owner. Never hide it (decision 2.1d). Since 21 Nov 2026 plans differ only in seats and volume (BM.17), so `PlanGate` is for what still differs: hosted services and the white-label items under review (section 33 Q6).
 
+A paid feature also says so in words where it is shown: "Paid plan: [plan name]", "Paid add-on" or "Paid service", with the coins icon, before anybody clicks (PD.1 to PD.7).
+
 ## Rules
 
 - Whity + one noun, in English in every interface language. No "AI", "Pro", "Plus" or version numbers in a product name.

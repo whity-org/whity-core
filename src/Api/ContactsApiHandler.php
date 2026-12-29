@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Contacts\ContactLinks;
 use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Contacts\ContactService;
 use Whity\Core\Contacts\ContactTags;
@@ -40,6 +42,7 @@ final class ContactsApiHandler
         private readonly ?RoleChecker $roleChecker = null,
         // Contacts as the one customer record: what the customer did here.
         private readonly ?\Whity\Core\Contacts\CustomerActivity $activity = null,
+        private readonly ?BranchAccess $branches = null,
     ) {
     }
 
@@ -290,9 +293,11 @@ final class ContactsApiHandler
         $checker = $this->roleChecker;
         $mcpUser = \Whity\Mcp\Auth\McpCallerScope::active();
 
-        return static fn (string $permission): bool => $checker !== null && $actor !== null
+        $has = static fn (string $permission): bool => $checker !== null && $actor !== null
             && \Whity\Mcp\Auth\McpCallerScope::permits($mcpUser, $permission, true)
             && $checker->hasPermissionForProfile($actor, $permission, $tenantId);
+
+        return $this->branches === null || $actor === null ? $has : ContactLinks::everyBranch($has, $this->branches, $tenantId, $actor);
     }
 
     /**

@@ -51,6 +51,7 @@ import { ChatSidePane, CustomerAvatar, CustomerChat, channelName, useListTime } 
 import { ChatError, chatApi, chatErrorText, uploadToChat, type ChatApi, type SearchAsked } from './chat-api';
 import { ChannelNewsDialog, messageWords } from './channel-news';
 import { ChannelProgramsDialog } from './channel-programs';
+import { ProposalCard } from './proposal-card';
 import { ChannelAbout, ChannelBrowser, ChannelGlyph, ChannelNotice, ChannelSettingsDialog, chatTitle } from './channels';
 import { NOTHING_ASKED, SearchEverywhere, ThreadsView, type ChatPlace } from './keeping-up';
 import { LaterView, RemindDialog, SendLaterDialog } from './later';
@@ -1830,7 +1831,6 @@ function Thread({
                   t={t}
                   api={api}
                   message={m}
-                  chat={chat}
                   myId={myId}
                   layout={layout}
                   readMarks={readMarks}
@@ -1975,7 +1975,6 @@ function MessageRow({
   t,
   api,
   message,
-  chat,
   myId,
   layout,
   readMarks,
@@ -1991,7 +1990,6 @@ function MessageRow({
   t: TranslateFn;
   api: ChatApi;
   message: ChatMessage;
-  chat: ChatDetail;
   myId: number;
   layout: ChatLayout;
   readMarks: ChatReadMark[];
@@ -2004,7 +2002,6 @@ function MessageRow({
   onMessage: (m: ChatMessage) => void;
   onNotice: (s: string | null) => void;
 }) {
-  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const author = message.author;
   const isAgent = author?.type === 'agent';
@@ -2014,20 +2011,6 @@ function MessageRow({
     setBusy(true);
     try {
       onMessage(await api.decide(message.id, approve));
-    } catch (e) {
-      onNotice(chatErrorText(e, ''));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const approveProposal = async (proposalId: number) => {
-    setBusy(true);
-    try {
-      await api.approveProposal(proposalId);
-      const fresh = await api.after(chat.id, message.id - 1);
-      const mine = fresh.find((m) => m.id === message.id);
-      if (mine) onMessage(mine);
     } catch (e) {
       onNotice(chatErrorText(e, ''));
     } finally {
@@ -2064,30 +2047,7 @@ function MessageRow({
           <MessageBody text={message.body} mentions={message.mentions} highlight={highlight} />
         )}
         {message.kind === 'proposal' && message.proposal && (
-          <div className="mt-2 grid max-w-[32.5rem] gap-1.5 rounded-card border-[1.5px] border-dashed border-input bg-background px-3.5 py-3">
-            <b className="text-sm font-semibold">{message.proposal.summary}</b>
-            <footer className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-              {message.proposal.status === 'waiting' ? (
-                <Badge variant="warning">
-                  {t('msg.waiting', 'Waiting for {name}', {
-                    name: message.proposal.waiting_for.name.split(' ')[0],
-                  })}
-                </Badge>
-              ) : (
-                <Badge variant={message.proposal.status === 'approved' ? 'success' : 'outline'}>{proposalStatus(message.proposal.status, t)}</Badge>
-              )}
-              <span className="ms-auto flex gap-1.5">
-                <Button variant="outline" size="sm" onClick={() => router.push('/admin/approvals')}>
-                  {t('msg.view', 'View')}
-                </Button>
-                {message.proposal.can_decide && message.proposal.status === 'waiting' && (
-                  <Button size="sm" icon="check" loading={busy} onClick={() => void approveProposal(message.proposal!.id)}>
-                    {t('msg.approve', 'Approve')}
-                  </Button>
-                )}
-              </span>
-            </footer>
-          </div>
+          <ProposalCard proposal={message.proposal} place={{ chat: message.chat_id, message: message.id, thread: message.in_chat ? null : message.thread_root_id }} />
         )}
       </div>
     ) : undefined;
@@ -2117,21 +2077,6 @@ function MessageRow({
       {extra}
     </MessageItem>
   );
-}
-
-function proposalStatus(status: string, t: TranslateFn): string {
-  switch (status) {
-    case 'approved':
-      return t('proposal.approved', 'Approved');
-    case 'declined':
-      return t('proposal.declined', 'Declined');
-    case 'expired':
-      return t('proposal.expired', 'Expired');
-    case 'undone':
-      return t('proposal.undone', 'Undone');
-    default:
-      return status;
-  }
 }
 
 function AgentTag({ t }: { t: TranslateFn }) {
@@ -2997,7 +2942,7 @@ function ThreadPane({
             <Button type="button" variant="outline" size="sm" className="justify-self-start max-sm:h-12" onClick={() => follow(!following)}>
               {following ? t('thread.unfollow', 'Stop following') : t('thread.follow', 'Follow this thread')}
             </Button>
-            <MessageRow t={t} api={api} message={root} chat={chat} myId={myId} layout={layout} readMarks={readMarks} actions={local} inThread onMessage={setRoot} onNotice={setNotice} />
+            <MessageRow t={t} api={api} message={root} myId={myId} layout={layout} readMarks={readMarks} actions={local} inThread onMessage={setRoot} onNotice={setNotice} />
             <div className="flex items-center gap-3 text-sm text-muted-foreground" role="separator">
               <span className="h-px flex-1 bg-border" />
               {replies.length === 1 ? t('msg.oneReply', '1 reply') : t('msg.replies', '{count} replies', { count: String(replies.length) })}
@@ -3010,7 +2955,6 @@ function ThreadPane({
                   t={t}
                   api={api}
                   message={m}
-                  chat={chat}
                   myId={myId}
                   layout={layout}
                   readMarks={readMarks}
@@ -3027,7 +2971,6 @@ function ThreadPane({
                 t={t}
                 api={api}
                 message={p.message}
-                chat={chat}
                 myId={myId}
                 layout={layout}
                 readMarks={readMarks}

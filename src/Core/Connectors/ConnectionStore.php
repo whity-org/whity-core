@@ -268,12 +268,13 @@ final class ConnectionStore
             [':now' => $now, ':now2' => $now, ':tid' => $tenantId, ':id' => $id]
         );
         $this->run('UPDATE connection_sync_jobs SET next_run_at = NULL WHERE tenant_id = :tid AND connection_id = :id', [':tid' => $tenantId, ':id' => $id]);
+        SendingRecords::forgetFound($this->db, $tenantId, $id);
     }
 
     /** With its links, jobs and log. */
     public function delete(int $tenantId, int $id): void
     {
-        foreach (['external_links', 'connection_sync_jobs', 'connection_sync_log'] as $table) {
+        foreach (['external_links', 'connection_sync_jobs', 'connection_sync_log', 'connection_sync_sending'] as $table) {
             $this->run("DELETE FROM {$table} WHERE tenant_id = :tid AND connection_id = :id", [':tid' => $tenantId, ':id' => $id]);
         }
         $this->run('DELETE FROM connections WHERE tenant_id = :tid AND id = :id', [':tid' => $tenantId, ':id' => $id]);

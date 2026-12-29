@@ -8,11 +8,14 @@ use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Audit\AuditContext;
+use Whity\Core\Http\AfterResponse;
+use Whity\Core\Http\Outcome;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Observability\ErrorReference;
 use Whity\Core\Observability\HandledServerError;
 use Whity\Core\Router;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Database\QueryLimits;
 
 /**
  * HTTP Kernel for handling request dispatching
@@ -247,8 +250,29 @@ class HttpKernel
                 $pipeline = $this->wrapWithMiddleware($middleware, $pipeline);
             }
 
-            // Execute the complete pipeline
-            $response = $pipeline($request);
+            // Execute the complete pipeline. When the database stopped a query
+            // that took too long, the person reads that in plain words, however
+            // the handler dealt with it (WHIT-2032).
+            QueryLimits::takeStopped();
+            Outcome::start();
+            try {
+                $response = $pipeline($request);
+                $stopped = QueryLimits::takeStopped();
+            } catch (\Throwable $e) {
+                $stopped = QueryLimits::takeStopped();
+                if ($stopped === null) {
+                    throw $e;
+                }
+                ScrubbedErrorLog::failure('[HttpKernel] after a query was stopped', $e);
+                AfterResponse::reset();
+                $response = null;
+            }
+            if ($stopped !== null) {
+                ScrubbedErrorLog::write($stopped->logLine($request, $this->route));
+                if ($response === null || $response->getStatusCode() >= 500) {
+                    $response = $stopped->answer($request);
+                }
+            }
 
             $record = $this->errorRecorder;
             $route = $this->route;
@@ -336,7 +360,12 @@ class HttpKernel
             $this->route = $matchedRoute['path'];
 
             // Extract handler, params, and the role/permission requirements.
-            $handler = $matchedRoute['handler'];
+            $run = $matchedRoute['handler'];
+            $handler = static function (Request $asked, array $given) use ($run): mixed {
+                Outcome::start();
+
+                return $run($asked, $given);
+            };
             $params = $matchedRoute['params'];
             $requiredRole = $matchedRoute['requiredRole'];
             $requiredPermission = $matchedRoute['requiredPermission'] ?? null;

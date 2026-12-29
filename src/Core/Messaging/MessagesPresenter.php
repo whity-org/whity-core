@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Messaging;
 
 use Whity\Core\Db\DbBool;
+use Whity\Core\Messaging\Email\ReturnedEmail;
 
 /**
  * The wire shape of conversations and messages. People appear as id and name,
@@ -65,7 +66,9 @@ final class MessagesPresenter
             'by_agent' => DbBool::of($row['by_agent']),
             'source' => $row['source'] !== null ? (string) $row['source'] : null,
             'status' => (string) $row['status'],
-            'status_detail' => $row['status_detail'] !== null ? (string) $row['status_detail'] : null,
+            // An email that came back keeps a code; a screen says it in the reader's language.
+            'status_detail' => ReturnedEmail::sentence($row['status_detail']) ?? ($row['status_detail'] !== null ? (string) $row['status_detail'] : null),
+            'status_reason' => ReturnedEmail::sentence($row['status_detail']) !== null ? (string) $row['status_detail'] : null,
             'attachments_not_shown' => (int) $row['attachments_not_shown'],
             'send_after' => $row['send_after'] !== null ? (string) $row['send_after'] : null,
             'sent_at' => $row['sent_at'] !== null ? (string) $row['sent_at'] : null,

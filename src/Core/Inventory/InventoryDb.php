@@ -72,21 +72,7 @@ final class InventoryDb
      */
     public function transaction(callable $work): mixed
     {
-        if ($this->pdo->inTransaction()) {
-            return $work();
-        }
-        $this->pdo->beginTransaction();
-        try {
-            $result = $work();
-            $this->pdo->commit();
-
-            return $result;
-        } catch (\Throwable $e) {
-            if ($this->pdo->inTransaction()) {
-                $this->pdo->rollBack();
-            }
-            throw $e;
-        }
+        return \Whity\Database\AfterCommit::transaction($this->pdo, $work);
     }
 
     public function inTransaction(): bool

@@ -58,7 +58,7 @@ Notes:
 
    The listeners always return the data unchanged, so the hook filter chain is never disturbed.
 
-2. **Explicit `record()` calls** — the auth/2FA endpoints do not fire hooks, so `AuthHandler` and `TwoFactorHandler` call `record()` directly for: `auth.login.success`, `auth.login.failure`, `auth.login.2fa_required`, `auth.2fa.verify_success`, `auth.2fa.verify_failure`, `auth.2fa.enabled`, `auth.2fa.disabled`.
+2. **Explicit `record()` calls** — the auth/2FA endpoints do not fire hooks, so `AuthHandler` and `TwoFactorHandler` call `record()` directly for: `auth.login.success`, `auth.login.failure`, `auth.login.2fa_required`, `auth.2fa.verify_success`, `auth.2fa.verify_failure`, `auth.2fa.enabled`, `auth.2fa.disabled`. A failed sign-in names the person by id. When the address belongs to nobody, only `a…@example.com` is kept (`AuditAddress::masked()`).
 
 3. **Plugin declarations** — `AuditLogger::subscribeFromSource()`, driven by the plugin loader from a plugin's [`PluginEventsInterface`](../../sdk/src/PluginEventsInterface.php) declaration (SDK 1.29). The map in (1) is core's and hardcoded, so a plugin's own domain events reached the trail never; its only alternatives were a second writer on this table or a private activity log nobody reads.
 

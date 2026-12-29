@@ -23,11 +23,12 @@ jest.mock('@/hooks/useCapabilities', () => ({
 
 const GET = jest.fn();
 const POST = jest.fn();
+const PATCH = jest.fn();
 jest.mock('@/lib/api/client', () => ({
   api: {
     GET: (...a: unknown[]) => GET(...a),
     POST: (...a: unknown[]) => POST(...a),
-    PATCH: jest.fn(),
+    PATCH: (...a: unknown[]) => PATCH(...a),
     PUT: jest.fn(),
     DELETE: jest.fn(),
   },
@@ -372,6 +373,20 @@ describe('/inventory/adjustments', () => {
     expect(screen.queryByTestId('nobody-can-approve-41')).not.toBeInTheDocument();
   });
 
+  it('leaves out what stock is worth for somebody who does not see purchases (WHIT-2050)', async () => {
+    permissions = ['inventory:read', 'stock:adjust'];
+    const { unmount } = render(<WasteAndAdjustmentsPage />);
+    await screen.findByTestId('waste-rules');
+    expect(screen.queryByText('This week, at cost')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('waste-chart')).not.toBeInTheDocument();
+    unmount();
+
+    permissions = ['inventory:read', 'stock:adjust', 'purchases:read'];
+    render(<WasteAndAdjustmentsPage />);
+    expect(await screen.findByText('This week, at cost')).toBeInTheDocument();
+    expect(screen.getByTestId('waste-chart')).toBeInTheDocument();
+  });
+
   it('says plainly when nobody can approve a change yet, and sends it again (WHIT-1301)', async () => {
     const stuck = operation({
       id: 42, kind: 'adjustment', number: 'ADJ-0002', status: 'waiting_approval', reason_code: 'spoiled', value_minor: 3200, currency: 'USD',
@@ -432,6 +447,24 @@ describe('/inventory/items/[id]', () => {
     await waitFor(() =>
       expect(POST).toHaveBeenCalledWith('/api/v1/inventory/stock/batches/{key}/undo', expect.objectContaining({ params: { path: { key: move.batch_key } } }))
     );
+  });
+
+  it('has a buying price only for somebody who sees purchases, and sends none otherwise (WHIT-2066)', async () => {
+    PATCH.mockResolvedValue(ok({ data: flour }));
+    await renderItemPage();
+    fireEvent.click(await screen.findByTestId('item-edit'));
+    expect(await screen.findByLabelText('Selling price')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Buying price')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('item-form-save'));
+    await waitFor(() => expect(PATCH).toHaveBeenCalled());
+    expect(PATCH.mock.calls[0][1].body).not.toHaveProperty('purchase_price_minor');
+  });
+
+  it('shows the buying price field to somebody who sees purchases', async () => {
+    permissions = [...permissions, 'purchases:read'];
+    await renderItemPage();
+    fireEvent.click(await screen.findByTestId('item-edit'));
+    expect(await screen.findByLabelText('Buying price')).toBeInTheDocument();
   });
 
   it('hides Change stock and Undo without stock:adjust', async () => {

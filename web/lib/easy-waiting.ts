@@ -3,7 +3,7 @@
 /**
  * What waits for the person, as easy mode's Home and answer pages read it: the
  * same `GET /api/v1/me/waiting` as Home and the Inbox, in the same order: urgent
- * first, then newest (M.43, 53-easy-mode).
+ * first, then newest, or oldest for who chose that (M.43, 53-easy-mode).
  */
 import { useMemo } from 'react';
 import { useFormattingLocale } from '@whity/features/i18n';
@@ -12,6 +12,7 @@ import { routingMeta, type InboxItem, type RoutingItemMeta } from '@/components/
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useInboxItemText } from '@/lib/inbox-item-text';
+import { sentAt } from '@/lib/sent-at';
 import { waitingHref } from '@/lib/waiting-href';
 import { WHOLE_PAGE } from '@/components/easy/easy-parts';
 
@@ -40,6 +41,7 @@ export function answersInOneStep(proposal: AgentProposal): boolean {
 interface WaitingResponse {
   data: { key: string; at: string; item?: InboxItem & { urgent?: boolean }; proposal?: AgentProposal }[];
   counts: { total: number };
+  order?: 'newest' | 'oldest';
   unavailable: string[];
 }
 
@@ -47,11 +49,12 @@ export function useEasyWaiting(limit: number) {
   const arabic = useFormattingLocale() === 'ar';
   const itemText = useInboxItemText();
   const read = useFetch<WaitingResponse>(async () => {
-    const { data, response } = await api.GET('/api/v1/me/waiting', { params: { query: { order: 'newest', limit } } });
+    const { data, response } = await api.GET('/api/v1/me/waiting', { params: { query: { order: 'chosen', limit } } });
     if (!response.ok) throw new Error('waiting');
     return data as unknown as WaitingResponse;
   }, [limit]);
 
+  const oldestFirst = read.data?.order === 'oldest';
   const rows = useMemo<EasyWaiting[]>(
     () =>
       (read.data?.data ?? []).flatMap(({ key, at, item, proposal }): EasyWaiting[] => {
@@ -81,7 +84,7 @@ export function useEasyWaiting(limit: number) {
         return [
           {
             key,
-            at,
+            at: (oldestFirst ? sentAt(item) : null) ?? at,
             urgent: item.urgent === true,
             title: words.title,
             line: words.subtitle,
@@ -92,11 +95,12 @@ export function useEasyWaiting(limit: number) {
           },
         ];
       }),
-    [read.data, arabic, itemText],
+    [read.data, arabic, itemText, oldestFirst],
   );
 
   return {
     rows,
+    oldestFirst,
     total: read.data?.counts.total ?? 0,
     loading: read.loading && read.data === null,
     /** Nothing could be read, which is not the same as nothing waiting. */

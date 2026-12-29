@@ -11,8 +11,12 @@ use Whity\Core\Accounting\AccountingWorkspace;
 use Whity\Core\Accounting\BooksClosing;
 use Whity\Core\Accounting\FinancialReports;
 use Whity\Core\Accounting\Periods;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchRefusedException;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Money\Currency;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -20,13 +24,14 @@ use Whity\Http\CsvCell;
 use Whity\Http\JsonBody;
 use Whity\Http\Validation\Field;
 use Whity\Http\Validation\FieldValidator;
+use Whity\Mcp\Auth\McpCallerScope;
 
 /**
  * The money reports and closing of phase A5 (WHIT-1318, design section 32
  * §3.4, §8), for Money › Overview, Reports, close a month and close a year.
  *
  * Routes (permissions on the router):
- * - GET  /api/accounting/overview                      accounting:read
+ * - GET  /api/accounting/overview                      accounting:read (the customers to ask with invoices:read, the bills to pay with bills:read)
  * - GET  /api/accounting/branches                      accounting:read (the branch picker; WHIT-1461)
  * - GET  /api/accounting/reports/profit-and-loss       accounting:read
  * - GET  /api/accounting/reports/balance-sheet         accounting:read
@@ -54,23 +59,46 @@ final class AccountingReportsApiHandler
         private readonly AccountingReports $reports,
         private readonly AccountingDb $db,
         private readonly AccountingWorkspace $workspace,
+        private readonly BranchAccess $branches,
         private readonly ?\Closure $isOwner = null,
+        /** `fn (int $tenantId, int $profileId, string $permission): bool`; without it the Overview names no invoice and no bill. */
+        private readonly ?\Closure $mayRead = null,
     ) {
     }
 
     public function overview(Request $request): Response
     {
-        return $this->run($request, 'overview', fn (int $tenantId): Response => Response::json(['data' => $this->financial->overview($tenantId, gmdate('Y-m-d'))]));
+        return $this->run($request, 'overview', function (int $tenantId, ?int $actor) use ($request): Response {
+            // Money in the bank, what is owed and the tax have no branch.
+            $this->branches->requireAll($tenantId, $actor, CorePermissions::ACCOUNTING_READ);
+            // The route asks for accounting:read only; the documents need their own right.
+            $may = fn (string $permission): bool => $actor !== null && $this->mayRead !== null
+                && McpCallerScope::permits($request->user ?? McpCallerScope::active(), $permission, true)
+                && ($this->mayRead)($tenantId, $actor, $permission) === true
+                && $this->branches->seesAll($tenantId, $actor, $permission);
+
+            return Response::json(['data' => $this->financial->overview(
+                $tenantId,
+                gmdate('Y-m-d'),
+                $may(CorePermissions::INVOICES_READ),
+                $may(CorePermissions::BILLS_READ),
+            )]);
+        });
     }
 
     public function branches(Request $request): Response
     {
-        return $this->run($request, 'branches', fn (int $tenantId): Response => Response::json(['data' => $this->financial->branches($tenantId)]));
+        return $this->run($request, 'branches', function (int $tenantId, ?int $actor): Response {
+            $scope = $this->branches->scope($tenantId, $actor, CorePermissions::ACCOUNTING_READ);
+
+            // `limited` tells the picker that no branch named is not the whole company.
+            return Response::json(['data' => $this->financial->branches($tenantId, $scope)] + ($scope->isLimited() ? ['limited' => true] : []));
+        });
     }
 
     public function profitAndLoss(Request $request): Response
     {
-        return $this->run($request, 'profit and loss', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'profit and loss', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             $compare = $q['compare'] ?? null;
             if ($compare !== null && !in_array($compare, ['previous_period', 'previous_year'], true)) {
@@ -81,7 +109,7 @@ final class AccountingReportsApiHandler
                 $tenantId,
                 $q['from'] ?? gmdate('Y-m-01'),
                 $q['to'] ?? gmdate('Y-m-d'),
-                self::ou($q),
+                $this->readable($tenantId, $actor, $q),
                 $compare,
                 ($q['months'] ?? '') === 'true'
             )]);
@@ -90,38 +118,46 @@ final class AccountingReportsApiHandler
 
     public function balanceSheet(Request $request): Response
     {
-        return $this->run($request, 'balance sheet', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'balance sheet', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             $compare = $q['compare'] ?? null;
             if ($compare !== null && $compare !== 'previous_year') {
                 return Response::error('compare is previous_year', 422, ['field' => 'compare']);
             }
 
-            return Response::json(['data' => $this->financial->balanceSheet($tenantId, $q['as_of'] ?? gmdate('Y-m-d'), self::ou($q), $compare)]);
+            return Response::json(['data' => $this->financial->balanceSheet($tenantId, $q['as_of'] ?? gmdate('Y-m-d'), $this->readable($tenantId, $actor, $q), $compare)]);
         });
     }
 
     public function cashFlow(Request $request): Response
     {
-        return $this->run($request, 'cash flow', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'cash flow', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             $to = $q['to'] ?? gmdate('Y-m-d');
             $from = $q['from'] ?? (new \DateTimeImmutable(substr($to, 0, 8) . '01'))->modify('-5 months')->format('Y-m-d');
 
-            return Response::json(['data' => $this->financial->cashFlow($tenantId, $from, $to, self::ou($q))]);
+            return Response::json(['data' => $this->financial->cashFlow($tenantId, $from, $to, $this->readable($tenantId, $actor, $q))]);
         });
     }
 
     /** @param array<string, string> $params */
     public function monthChecklist(Request $request, array $params): Response
     {
-        return $this->run($request, 'month checklist', fn (int $tenantId): Response => Response::json(['data' => $this->closing->monthChecklist($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'month checklist', function (int $tenantId, ?int $actor) use ($params): Response {
+            $this->branches->requireAll($tenantId, $actor, CorePermissions::ACCOUNTING_READ);
+
+            return Response::json(['data' => $this->closing->monthChecklist($tenantId, (int) $params['id'])]);
+        });
     }
 
     /** @param array<string, string> $params */
     public function closeMonth(Request $request, array $params): Response
     {
-        return $this->run($request, 'close month', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->closing->closeMonth($tenantId, (int) $params['id'], $actor)]));
+        return $this->run($request, 'close month', function (int $tenantId, ?int $actor) use ($params): Response {
+            $this->branches->requireAll($tenantId, $actor, CorePermissions::ACCOUNTING_CLOSE);
+
+            return Response::json(['data' => $this->closing->closeMonth($tenantId, (int) $params['id'], $actor)]);
+        });
     }
 
     public function years(Request $request): Response
@@ -132,13 +168,21 @@ final class AccountingReportsApiHandler
     /** @param array<string, string> $params */
     public function yearChecklist(Request $request, array $params): Response
     {
-        return $this->run($request, 'year checklist', fn (int $tenantId): Response => Response::json(['data' => $this->closing->yearChecklist($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'year checklist', function (int $tenantId, ?int $actor) use ($params): Response {
+            $this->branches->requireAll($tenantId, $actor, CorePermissions::ACCOUNTING_READ);
+
+            return Response::json(['data' => $this->closing->yearChecklist($tenantId, (int) $params['id'])]);
+        });
     }
 
     /** @param array<string, string> $params */
     public function closeYear(Request $request, array $params): Response
     {
-        return $this->run($request, 'close year', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->closing->closeYear($tenantId, (int) $params['id'], $actor)]));
+        return $this->run($request, 'close year', function (int $tenantId, ?int $actor) use ($params): Response {
+            $this->branches->requireAll($tenantId, $actor, CorePermissions::ACCOUNTING_CLOSE);
+
+            return Response::json(['data' => $this->closing->closeYear($tenantId, (int) $params['id'], $actor)]);
+        });
     }
 
     /**
@@ -159,6 +203,8 @@ final class AccountingReportsApiHandler
                 return $checked->refusal('Say why the year is reopened');
             }
 
+            $this->branches->requireAll($tenantId, $actor, CorePermissions::ACCOUNTING_CLOSE);
+
             return Response::json(['data' => $this->closing->reopenYear($tenantId, (int) $params['id'], $actor, $checked->value('reason'))]);
         });
     }
@@ -171,13 +217,14 @@ final class AccountingReportsApiHandler
      */
     public function exportEntries(Request $request): Response
     {
-        return $this->run($request, 'export entries', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'export entries', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             $from = Periods::date($q['from'] ?? gmdate('Y-m-01'), 'from');
             $to = Periods::date($q['to'] ?? gmdate('Y-m-d'), 'to');
             if ($from > $to) {
                 throw AccountingRejectedException::field('from', 'from is on or before to');
             }
+            $scope = $this->readable($tenantId, $actor, $q);
             $this->workspace->ensure($tenantId);
             $currency = (string) $this->workspace->books($tenantId)['base_currency'];
             $rows = $this->db->all(
@@ -187,7 +234,7 @@ final class AccountingReportsApiHandler
                    JOIN acc_entries e ON e.id = l.entry_id AND e.tenant_id = l.tenant_id
                    JOIN acc_journals j ON j.id = e.journal_id AND j.tenant_id = e.tenant_id
                    JOIN acc_accounts a ON a.id = l.account_id AND a.tenant_id = l.tenant_id
-                  WHERE l.tenant_id = :tenant_id AND l.entry_date >= :from AND l.entry_date <= :to
+                  WHERE l.tenant_id = :tenant_id AND l.entry_date >= :from AND l.entry_date <= :to' . $scope->sql('l.ou_id') . '
                   ORDER BY l.entry_date, e.id, l.line_no
                   LIMIT ' . (self::MAX_EXPORT_LINES + 1),
                 [':tenant_id' => $tenantId, ':from' => $from, ':to' => $to]
@@ -205,15 +252,16 @@ final class AccountingReportsApiHandler
                 ]);
             }
 
-            return self::csvResponse($out, 'entries-' . $from . '-to-' . $to . '.csv');
+            return self::csvResponse($out, 'entries-' . $from . '-to-' . $to . self::covering($scope) . '.csv');
         });
     }
 
     public function exportTrialBalance(Request $request): Response
     {
-        return $this->run($request, 'export trial balance', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'export trial balance', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
-            $tb = $this->reports->trialBalance($tenantId, $q['from'] ?? gmdate('Y-m-01'), $q['to'] ?? gmdate('Y-m-d'));
+            $scope = $this->readable($tenantId, $actor, $q);
+            $tb = $this->reports->trialBalance($tenantId, $q['from'] ?? gmdate('Y-m-01'), $q['to'] ?? gmdate('Y-m-d'), $scope);
             $currency = (string) $tb['currency'];
             $out = self::csvStart(['account_code', 'account_name', 'opening_debit', 'opening_credit', 'debit', 'credit', 'closing_debit', 'closing_credit', 'currency']);
             foreach ($tb['rows'] as $r) {
@@ -226,7 +274,7 @@ final class AccountingReportsApiHandler
                 ]);
             }
 
-            return self::csvResponse($out, 'trial-balance-' . $tb['from'] . '-to-' . $tb['to'] . '.csv');
+            return self::csvResponse($out, 'trial-balance-' . $tb['from'] . '-to-' . $tb['to'] . self::covering($scope) . '.csv');
         });
     }
 
@@ -275,10 +323,22 @@ final class AccountingReportsApiHandler
         return $sign . substr($abs, 0, -$exponent) . '.' . substr($abs, -$exponent);
     }
 
-    /** @param array<string, string> $q */
-    private static function ou(array $q): ?int
+    /**
+     * What the caller's report covers: the branch asked for, or all of theirs.
+     *
+     * @param array<string, string> $q
+     */
+    private function readable(int $tenantId, ?int $actor, array $q): BranchScope
     {
-        return isset($q['ou_id']) && ctype_digit($q['ou_id']) ? (int) $q['ou_id'] : null;
+        return $this->branches->scope($tenantId, $actor, CorePermissions::ACCOUNTING_READ, isset($q['ou_id']) && ctype_digit($q['ou_id']) ? (int) $q['ou_id'] : null);
+    }
+
+    /** What a partial file's name adds, so it is never taken for the whole company's. */
+    private static function covering(BranchScope $scope): string
+    {
+        $covers = $scope->covers();
+
+        return $covers === null ? '' : '-only-branches-' . implode('-', array_column($covers, 'id'));
     }
 
     /** @return array<string, string> */
@@ -314,7 +374,7 @@ final class AccountingReportsApiHandler
             $actor = is_object($user) && isset($user->profile_id) && is_int($user->profile_id) ? $user->profile_id : null;
 
             return $work($tenantId, $actor);
-        } catch (AccountingRejectedException $e) {
+        } catch (AccountingRejectedException | BranchRefusedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[AccountingReportsApiHandler] ' . $area . ' failed', $e);

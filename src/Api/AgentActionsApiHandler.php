@@ -95,6 +95,9 @@ final class AgentActionsApiHandler
         if ($action['status'] !== AgentActionRepository::DONE) {
             return Response::error('This was already undone', 409);
         }
+        if ($action['emptied']) {
+            return Response::error('This can no longer be undone: the hidden values it needs were removed when its undo time ended', 409);
+        }
         if ($action['undoable_until'] === null || $action['inverse'] === null) {
             return Response::error('This can\'t be undone', 409);
         }

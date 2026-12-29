@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Whity\Core\Crm;
 
 use Whity\Core\Document\Routing\DocumentRouter;
+use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\Routing\RouteSubjectApprovedInterface;
+use Whity\Core\Document\Routing\RouteSubjectContentInterface;
 use Whity\Core\Document\Routing\RouteSubjectProviderInterface;
 use Whity\Core\Document\Routing\RouteSubjectRejectedInterface;
 use Whity\Core\Document\RouteTemplate\RouteTemplateInstantiation;
@@ -21,7 +23,7 @@ use Whity\Core\Settings\SettingsRegistry;
  * live in the template's own rules (FL.1). Approved, the deal is won as the
  * person who decided; turned down or sent back, it is simply open again.
  */
-final class DealWonRouteSubject implements RouteSubjectProviderInterface, RouteSubjectApprovedInterface, RouteSubjectRejectedInterface
+final class DealWonRouteSubject implements RouteSubjectProviderInterface, RouteSubjectContentInterface, RouteSubjectApprovedInterface, RouteSubjectRejectedInterface
 {
     public const TYPE = 'crm.deal_won';
 
@@ -113,6 +115,20 @@ final class DealWonRouteSubject implements RouteSubjectProviderInterface, RouteS
             'value_minor' => InventoryDb::int($row['win_value_minor']) ?? (int) $row['value_minor'],
             'owner_profile_id' => InventoryDb::int($row['owner_profile_id']),
         ];
+    }
+
+    public function valuePermission(): ?string
+    {
+        return null;
+    }
+
+    public function describe(int $tenantId, array $recorded, RouteContentSheet $sheet): void
+    {
+        $sheet
+            ->row('number', $recorded['number'] ?? null)
+            ->row('deal', $recorded['title'] ?? null)
+            ->row('customer', $recorded['customer'] ?? null)
+            ->money('value', $recorded['value_minor'] ?? null, $recorded['currency'] ?? null);
     }
 
     public function editableWhenSentBack(): bool

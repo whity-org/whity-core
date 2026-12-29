@@ -4,7 +4,7 @@ A desktop or phone app that belongs to your plugin can let people sign in throug
 
 Declare that one route with `'public' => 'token'`. Needs SDK 1.255.
 
-If your app only needs an ordinary Whity session, you don't need this: use core's own native sign-in (`/api/v1/auth/sso/{provider}/start` and `/api/v1/auth/sso/native/exchange`).
+If your app only needs an ordinary Whity session, you don't need this: use core's own sign-in for apps. Open `/api/v1/auth/app/start?port=&code_challenge=&state=` in the browser (add `&lang=ar` for Arabic) and swap the code at `/api/v1/auth/sso/native/exchange`. `app_sign_in` in `GET /api/v1/auth/sso/providers` says whether the server takes apps. To skip the page and go straight to one provider, open `/api/v1/auth/sso/{provider}/start?mode=native` with the same three values. The person confirms on a page of core's before the code reaches your app; Cancel comes back as `error=access_denied`, so wait for either: people have up to ten minutes to sign in and five to answer.
 
 ## Declare the route
 

@@ -33,6 +33,7 @@ The stage 7 inventory: 56 components in 8 groups. The 41 P1 components (what the
 | **Data display** | Data table (sort, select, bulk bar, sticky header, states, totals) | P1 | Built · DataTable, DataTableSelect, DataTableStates |
 | | Card · stat card | P1 | Built · Card |
 | | Badge · status | P1 | Built · Badge |
+| | Paid label (plan, add-on, service; PD.1 to PD.7) | P1 | Built · `PaidLabel` in `packages/ui` |
 | | Avatar (initials, agent, system) | P1 | Built · Avatar |
 | | Money · date | P1 | Built · Money, `formatDate` |
 | | Description list | P1 | Built · DescriptionList |

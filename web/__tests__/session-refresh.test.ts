@@ -231,3 +231,15 @@ describe('renewing a session', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each([200, 401, 409, 503])('reads a refresh answered %i to the end, or the page never goes idle', async (status) => {
+  const answers: Response[] = [];
+  await refreshSession(async () => {
+    const answer = new Response('{}', { status });
+    answers.push(answer);
+    return answer;
+  });
+
+  expect(answers.length).toBeGreaterThan(0);
+  expect(answers.every((answer) => answer.bodyUsed)).toBe(true);
+});

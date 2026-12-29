@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Api\SubscriptionApiHandler;
 use Whity\Api\WorkspaceDeletionApiHandler;
 use Whity\Api\WorkspaceFromPath;
 use Whity\Auth\RoleChecker;
@@ -16,14 +17,19 @@ use Whity\Core\Billing\External\NullBillingPortal;
 use Whity\Core\Billing\External\PluginBillingPortals;
 use Whity\Core\Billing\External\ResolvingBillingPortal;
 use Whity\Core\Document\Signing\SigningChallengeRepository;
+use Whity\Core\Entitlement\EntitlementService;
+use Whity\Core\Entitlement\TenantEntitlementRepository;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Http\FrontendUrls;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailLayout;
 use Whity\Core\Mail\Mailer;
+use Whity\Core\Plan\PlanRepository;
+use Whity\Core\Plan\PlanService;
 use Whity\Core\Queue\JobRepository;
 use Whity\Core\Queue\QueueService;
+use Whity\Core\RBAC\PermissionRegistry;
 use Whity\Core\Request;
 use Whity\Core\Security\GatedApproval;
 use Whity\Core\Security\IdentityCheck;
@@ -31,6 +37,8 @@ use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
+use Whity\Core\Subscription\SubscriptionRepository;
+use Whity\Core\Subscription\SubscriptionService;
 use Whity\Core\Tenant\Deletion\DeletionBlocks;
 use Whity\Core\Tenant\Deletion\DeletionNoticeJob;
 use Whity\Core\Tenant\Deletion\DeletionProgress;
@@ -42,6 +50,7 @@ use Whity\Core\Tenant\Deletion\WorkspacePurge;
 use Whity\Core\Tenant\Deletion\WorkspaceRenewal;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\WorkspaceOwners;
+use Whity\Database\Database;
 use Whity\Sdk\Billing\AccessSnapshot;
 use Whity\Sdk\Billing\BillingPortal;
 use Whity\Sdk\Billing\BillingPortalException;
@@ -388,6 +397,101 @@ final class WorkspaceDeletionRealEngineTest extends TestCase
         self::assertStringContainsString('charged again', implode($this->purge()->heldBy($this->northwind)));
         $says->exchangeArray([]);
         self::assertSame('The payment service does not answer.', implode(' ', $this->purge()->heldBy($this->northwind)));
+    }
+
+    /** An update turns the payment plugin off. Nobody goes on paying for a workspace that was deleted meanwhile (WHIT-2130). */
+    public function testASubscriptionNobodyCanAskAboutKeepsItFromClosing(): void
+    {
+        $this->subscribed('active');
+        $this->assertRefused(409, DeletionRefused::BILLING_OFF, $this->start());
+        self::assertSame('active', $this->lifecycle());
+
+        $this->subscribed('canceled');
+        self::assertSame(200, $this->start()->getStatusCode());
+    }
+
+    public function testASubscriptionNobodyCanAskAboutHoldsItWhenItsDaysAreOver(): void
+    {
+        self::assertSame(200, $this->start()->getStatusCode());
+        self::assertSame([], $this->purge()->heldBy($this->northwind));
+        // Subscribed while it was closing, and the plugin has been off since.
+        $this->subscribed('active');
+        self::assertSame(['subscription'], array_column($this->purge()->heldBy($this->northwind), 'code'));
+        self::assertSame([], $this->purge()->heldBy($this->orbit), 'and no other workspace');
+
+        // It is on again, and says that the owner had cancelled it.
+        $this->portals->offer('Payments', $this->portal(false));
+        self::assertSame([], $this->purge()->heldBy($this->northwind));
+    }
+
+    public function testARenewalWhityStoppedDoesNotHoldItWhenThePluginIsOffLater(): void
+    {
+        $this->subscribed('active');
+        $portal = $this->portal(true);
+        $this->portals->offer('Payments', $portal);
+        self::assertSame(200, $this->start()->getStatusCode());
+        $purge = new WorkspacePurge($this->pdo, new LocalStorageDriver(sys_get_temp_dir() . '/no-files-here'), static fn (): array => [], $this->hooks, null, null, 0, $this->notifier, new WorkspaceRenewal(new ResolvingBillingPortal(new NullBillingPortal(), new PluginBillingPortals())));
+        self::assertSame([], $purge->heldBy($this->northwind));
+    }
+
+    /** The payment plugin is gone for good: nothing waits for ever. */
+    public function testTheOperatorSaysThatItWasEndedAtTheProvider(): void
+    {
+        self::assertSame(200, $this->start()->getStatusCode());
+        $this->subscribed('active');
+        $this->pdo->exec("UPDATE tenants SET deletion_purge_at = '" . gmdate('Y-m-d H:i:s', time() - 36 * 3600) . "' WHERE id = {$this->northwind}");
+        $progress = DeletionProgress::of($this->pdo, $this->northwind);
+        $progress->waitsFor($this->purge()->heldBy($this->northwind));
+        $progress->save($this->pdo, $this->northwind);
+        self::assertTrue($this->closing()['waits_for_subscription'], 'the owner reads why');
+
+        $this->join($this->lina, 0, 'admin');
+        $db = Database::withFactory(fn (): PDO => $this->pdo, 86400, 86400);
+        $permissions = new PermissionRegistry();
+        $permissions->registerCorePermissions();
+        $handler = new SubscriptionApiHandler(
+            new SubscriptionService(new SubscriptionRepository($this->pdo), $this->settings),
+            new PlanService(new PlanRepository($this->pdo), new EntitlementService(new TenantEntitlementRepository($this->pdo)), $this->pdo),
+            new RoleChecker($db, $permissions),
+            $this->pdo,
+        );
+        $handler->useRenewal(new WorkspaceRenewal(new ResolvingBillingPortal(new NullBillingPortal(), $this->portals)), new AuditLogger($this->pdo, new NullLogger()));
+        $says = function (int $by, int $from, int $about) use ($handler): Response {
+            TenantContext::reset();
+            TenantContext::setTenantId($from);
+            try {
+                return $handler->endedElsewhere($this->as($by, 'POST'), ['id' => (string) $about]);
+            } finally {
+                TenantContext::reset();
+            }
+        };
+        self::assertSame(403, $says($this->sara, $this->northwind, $this->northwind)->getStatusCode(), 'an owner may not');
+        self::assertSame(409, $says($this->lina, 0, $this->orbit)->getStatusCode(), 'it has none');
+
+        $this->portals->offer('Payments', $this->portal(true));
+        self::assertSame(409, $says($this->lina, 0, $this->northwind)->getStatusCode(), 'the payment plugin tells about it itself');
+        $this->portals = new PluginBillingPortals();
+        $handler->useRenewal(new WorkspaceRenewal(new ResolvingBillingPortal(new NullBillingPortal(), $this->portals)), new AuditLogger($this->pdo, new NullLogger()));
+
+        $said = $says($this->lina, 0, $this->northwind);
+        self::assertSame(200, $said->getStatusCode(), $said->getBody());
+        self::assertSame(['canceled', 'sub_1', false], array_values(array_intersect_key(json_decode($said->getBody(), true)['data'], ['status' => 1, 'external_ref' => 1, 'out_of_reach' => 1])));
+        self::assertSame([], $this->purge()->heldBy($this->northwind));
+        $log = $this->pdo->prepare("SELECT tenant_id, actor_user_id, target_id FROM audit_log WHERE action = 'subscription.ended_elsewhere'");
+        $log->execute();
+        self::assertSame([[0, $this->lina, $this->northwind]], array_map(static fn (array $row): array => array_map('intval', $row), $log->fetchAll(PDO::FETCH_NUM)));
+    }
+
+    /** @return array<string, mixed> */
+    private function closing(): array
+    {
+        return json_decode($this->api->show($this->as($this->sara, 'GET'), $this->in())->getBody(), true)['data']['closing'];
+    }
+
+    private function subscribed(string $status): void
+    {
+        $this->pdo->prepare('DELETE FROM tenant_plan WHERE tenant_id = ?')->execute([$this->northwind]);
+        $this->pdo->prepare("INSERT INTO tenant_plan (tenant_id, plan_id, status, external_ref) VALUES (?, (SELECT MIN(id) FROM plans), ?, 'sub_1')")->execute([$this->northwind, $status]);
     }
 
     /** It closes, and the operator has 14 days to see to the table. */

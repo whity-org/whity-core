@@ -65,7 +65,26 @@ truth the tenant-predicate guard consults. See
 
 ### Form Upload Sweep
 
-**Command**: `php /var/www/whity/public/index.php form-uploads:sweep [--ttl=86400] [--limit=500]`
+**Command**: `php /var/www/whity/public/index.php form-uploads:sweep [--ttl=86400] [--limit=500] [--dry-run]`
+
+**Look first**: with `--dry-run` it deletes nothing and says how many files a sweep would delete, how
+many bytes they take, and how many are kept because a draft or saved changes still name them. The
+scheduler makes the same count once a day at 02:30 UTC and writes it to the worker's log, as a line that
+starts with `[forms]`.
+
+**Every hour, by itself**: `--dry-run` also says whether the scheduler deletes these files every hour.
+That is off until an operator turns it on, also after an update, because a deletion can't be undone.
+Turning it on needs the number of files `--dry-run` just said, and is refused with any other number:
+
+```bash
+php public/index.php form-uploads:sweep --dry-run
+php public/index.php form-uploads:sweep --hourly=on --files=<that number>
+php public/index.php form-uploads:sweep --hourly=off
+```
+
+It then deletes at most 500 files an hour, through the scheduler and the queue worker. The worker needs
+the same storage as the web service: a file it can't find is counted as not deleted, and stays listed.
+Without options the command deletes at once, whether or not the hourly deletion is on.
 
 **Purpose**: Deletes form attachments that nobody ever submitted — both the
 `form_uploads` row and the object in storage.
@@ -79,7 +98,8 @@ forms is a stranger, so "just accept the cost" is a bill with an
 attacker-controlled magnitude. This job is the other half of the upload feature,
 not an optimisation.
 
-**Recommended Schedule**: `30 3 * * * php /var/www/whity/public/index.php form-uploads:sweep`
+**Recommended Schedule**: none once the hourly deletion is on. Without the scheduler and the queue
+worker: `30 3 * * * php /var/www/whity/public/index.php form-uploads:sweep`
 
 **Expected Output**:
 `Swept {n} unclaimed form uploads (TTL 86400s); {m} objects could not be deleted`
@@ -93,18 +113,16 @@ submission claims its uploads inside the same transaction that writes the
 on. The TTL is generous on purpose — it has to outlast somebody who attaches a
 paper, goes to find the co-author list, and comes back after lunch.
 
-**Read the second number.** `objects could not be deleted` counts files whose
-row was removed but whose bytes the storage backend refused to delete. Those
-bytes are now costing money and **no later sweep will find them**, because the
-row that named them is gone. A non-zero value there is a storage-backend problem
-to investigate, not noise. The exit code stays 0 so a scheduler does not alert on
-every run; the number is the signal.
+**Read the second number.** `objects could not be deleted` counts files the
+storage refused to delete or could not find. Their rows stay, so a later pass
+tries them again. After 20 failures in a row the storage is taken to be down and
+the pass ends. A number that does not go away is a storage problem to look into.
+The exit code stays 0 so a scheduler does not alert on every run.
 
-**Ordering is deliberate**: rows are deleted first, objects second. The reverse
-would leave a claimable row pointing at bytes that are gone — a
-`document_artifacts` row minted over an empty address, reporting success and
-404ing the first time anybody opens the evidence. A leaked object costs money; a
-claimable row with no bytes costs the truth of the record.
+**The row and the file go together**: the file is deleted inside the transaction
+that deletes its row. A form sent at that moment is told the file is not there,
+instead of being kept with a file that is gone, and no file is left behind that
+nothing names.
 
 **It builds the same storage driver the uploads used** — the per-tenant routing
 driver, not the platform default. A sweep holding only the default would delete

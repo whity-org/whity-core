@@ -7,6 +7,7 @@ namespace Whity\Core\Agent;
 use Closure;
 use PDO;
 use Throwable;
+use Whity\Core\Accounting\BranchedInvoices;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Money\Currency;
 
@@ -61,6 +62,7 @@ final class ProposalSubjects
     public function __construct(
         private readonly PDO $db,
         private readonly Closure $routeOf,
+        private readonly ?BranchedInvoices $invoices = null,
     ) {
     }
 
@@ -100,7 +102,7 @@ final class ProposalSubjects
      */
     public static function recordFor(string $path): ?string
     {
-        $plain = (string) preg_replace(['#^/api/v\d+/#', '#\{(\w+):[^}]*\}#'], ['/api/', '{$1}'], $path);
+        $plain = self::plainPath($path);
         foreach (self::ROUTES as $prefix => $record) {
             if ($plain === $prefix || str_starts_with($plain, $prefix . '/')) {
                 return $record;
@@ -108,6 +110,12 @@ final class ProposalSubjects
         }
 
         return null;
+    }
+
+    /** `/api/v1/accounting/invoices/{id:\d+}/send` as `/api/accounting/invoices/{id}/send`. */
+    public static function plainPath(string $path): string
+    {
+        return (string) preg_replace(['#^/api/v\d+/#', '#\{(\w+):[^}]*\}#'], ['/api/', '{$1}'], $path);
     }
 
     /**
@@ -127,6 +135,10 @@ final class ProposalSubjects
             $record = $routes[$tool];
             $recordId = self::idOf($proposal['arguments'] ?? null);
             if ($record !== null && $recordId !== null) {
+                $reader = (int) ($proposal['on_behalf_of_profile_id'] ?? 0);
+                if ($record === 'invoice' && $reader > 0 && $this->invoices?->hidden($tenantId, $reader, 'invoice', $recordId) === true) {
+                    continue; // another branch's: the card goes without its line
+                }
                 $wanted[$record][(int) $proposal['id']] = $recordId;
             }
         }

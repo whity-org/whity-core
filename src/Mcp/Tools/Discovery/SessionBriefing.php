@@ -58,12 +58,16 @@ final class SessionBriefing
 
     /**
      * @param list<array<string, mixed>> $tools the caller's visible tools, from listFor()
+     * @param array<string, array{title: string, titleAr: string}> $pluginToolsets the toolsets plugins
+     *        declared, for their titles (WHIT-2034)
      * @return array<string, mixed>
      */
-    public function brief(McpPrincipal $principal, array $tools, string $language): array
+    public function brief(McpPrincipal $principal, array $tools, string $language, array $pluginToolsets = []): array
     {
         $ar      = $language === 'ar';
         $isAgent = $principal->principalKind === self::AGENT_KIND;
+        // WHIT-1892: a person's own app that asks first has the mode on its tools.
+        $asks    = $isAgent || array_filter($tools, static fn (array $tool): bool => ($tool['_meta'][self::AGENT_MODE] ?? null) === 'ask') !== [];
         $who     = $this->identity !== null ? ($this->identity)($principal->userId, $principal->tenantId) : ['name' => null, 'workspace' => null];
 
         $areas = [];
@@ -72,8 +76,9 @@ final class SessionBriefing
             $toolset = (string) ($meta[ToolSurface::META_TOOLSET] ?? '');
             $areas[$toolset] ??= ['operations' => 0, 'allowed' => 0, 'askFirst' => 0];
             $areas[$toolset]['operations']++;
-            if ($isAgent) {
-                $mode = $meta[self::AGENT_MODE] ?? 'ask';
+            if ($asks) {
+                // A person's own app has a mode only where something waits.
+                $mode = $meta[self::AGENT_MODE] ?? ($isAgent ? 'ask' : 'allow');
                 $areas[$toolset][$mode === 'allow' ? 'allowed' : 'askFirst']++;
             }
         }
@@ -81,9 +86,9 @@ final class SessionBriefing
 
         $reach = [];
         foreach ($areas as $id => $counts) {
-            $core  = CoreToolsets::TOOLSETS[$id] ?? null;
+            $core  = CoreToolsets::TOOLSETS[$id] ?? $pluginToolsets[$id] ?? null;
             $entry = ['id' => $id, 'title' => $core !== null ? ($ar ? $core['titleAr'] : $core['title']) : $id] + ['operations' => $counts['operations']];
-            if ($isAgent) {
+            if ($asks) {
                 $entry['allowed']  = $counts['allowed'];
                 $entry['askFirst'] = $counts['askFirst'];
             }
@@ -118,6 +123,11 @@ final class SessionBriefing
             ],
         ];
 
+        if ($asks) {
+            $briefing['askFirst'] = $ar
+                ? 'العمليات المعلّمة askFirst لا تُنفَّذ فورًا: تصبح اقتراحًا يوافق عليه الشخص الذي تعمل نيابة عنه أو يعدّله أو يرفضه، وتنتهي صلاحيته بعد ٧ أيام. أخبر الشخص بأن طلبك ينتظر موافقته، وتحقّق من حالته عبر get_proposal.'
+                : 'Operations marked askFirst do not run straight away: they become a suggestion the person you act for approves, edits or declines, and it expires after 7 days. Tell them it is waiting, and check on it with get_proposal.';
+        }
         if ($isAgent) {
             $off = 0;
             foreach ($principal->scope as $entry) {
@@ -125,9 +135,7 @@ final class SessionBriefing
                     $off++;
                 }
             }
-            $briefing['askFirst'] = $ar
-                ? 'العمليات المعلّمة askFirst لا تُنفَّذ فورًا: تصبح اقتراحًا يوافق عليه الشخص الذي تعمل نيابة عنه أو يعدّله أو يرفضه، وتنتهي صلاحيته بعد ٧ أيام. أخبر الشخص بأن طلبك ينتظر موافقته، وتحقّق من حالته عبر get_proposal. العملية التي لا يمكن التراجع عنها تحتاج دائمًا إلى موافقة.'
-                : 'Operations marked askFirst do not run straight away: they become a suggestion the person you act for approves, edits or declines, and it expires after 7 days. Tell them it is waiting, and check on it with get_proposal. Anything that can\'t be undone always needs approval.';
+            $briefing['askFirst'] .= $ar ? ' العملية التي لا يمكن التراجع عنها تحتاج دائمًا إلى موافقة.' : ' Anything that can\'t be undone always needs approval.';
             $briefing['rules'] = $ar
                 ? ['لا تغيّر المستندات مباشرة أبدًا: ما تكتبه فيها اقتراحات يقبلها شخص.', 'كل ما تفعله يُسجَّل باسمك نيابة عن الشخص.']
                 : ['Never change documents directly: what you write in them are suggestions a person accepts.', 'Everything you do is recorded as you, acting for that person.'];

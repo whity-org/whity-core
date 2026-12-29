@@ -37,7 +37,7 @@ final class RateWorking
     private readonly \Closure $now;
 
     /**
-     * @param \Closure(int, string, string): array<string, mixed> $profitAndLoss workspace, first and last day: FinancialReports::profitAndLoss
+     * @param \Closure(int, string, string): array<string, mixed> $profitAndLoss workspace, first and last day: the whole company's FinancialReports::profitAndLoss
      * @param (\Closure(): \DateTimeImmutable)|null $now UTC now
      */
     public function __construct(

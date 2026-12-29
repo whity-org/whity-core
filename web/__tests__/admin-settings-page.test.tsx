@@ -582,6 +582,53 @@ describe('AdminSettingsPage — save flow', () => {
     });
   });
 
+  // WHIT-2114: a plugin warns about its own setting; nothing is saved until the person confirms.
+  it('shows a plugin\'s warning and saves again with the key confirmed', async () => {
+    grant('settings:read', 'settings:write');
+    mockApiPatch
+      .mockResolvedValueOnce({
+        data: undefined,
+        error: {
+          error: 'Confirm this change first.',
+          confirm_needed: [{ key: 'support_email', message: 'Stored amounts keep their currency.' }],
+        },
+      })
+      .mockResolvedValueOnce({ data: { data: EFFECTIVE }, error: undefined });
+    render(<AdminSettingsPage />);
+    const supportEmail = await screen.findByLabelText(/^support email$/i);
+
+    fireEvent.change(supportEmail, { target: { value: 'help@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /save tenant settings/i }));
+
+    expect(await screen.findByText('Stored amounts keep their currency.')).toBeInTheDocument();
+    expect(addToast).not.toHaveBeenCalledWith(expect.any(String), 'error');
+    expect(mockApiPatch).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: /save the change/i }));
+
+    await waitFor(() => expect(mockApiPatch).toHaveBeenCalledTimes(2));
+    expect(mockApiPatch.mock.calls[1][1].body).toEqual(
+      expect.objectContaining({ confirm: ['support_email'], settings: expect.objectContaining({ support_email: 'help@example.com' }) })
+    );
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.any(String), 'success'));
+  });
+
+  it('shows a plugin\'s refusal in its own words and saves nothing', async () => {
+    grant('settings:read', 'settings:write');
+    mockApiPatch.mockResolvedValueOnce({
+      data: undefined,
+      error: { error: 'This change was not saved.', details: { support_email: 'Clear the limits first.' } },
+    });
+    render(<AdminSettingsPage />);
+    const supportEmail = await screen.findByLabelText(/^support email$/i);
+
+    fireEvent.change(supportEmail, { target: { value: 'help@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /save tenant settings/i }));
+
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith(expect.stringContaining('Clear the limits first.'), 'error'));
+    expect(screen.queryByRole('button', { name: /save the change/i })).not.toBeInTheDocument();
+  });
+
   it('sends an empty string to clear an overridden field', async () => {
     grant('settings:read', 'settings:write');
     render(<AdminSettingsPage />);

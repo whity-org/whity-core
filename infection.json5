@@ -24,11 +24,15 @@
     // Run only the mutation-scope testsuite defined in phpunit.xml, which
     // covers Auth / Tenant / Delegation unit + real-engine tests without
     // requiring a live PostgreSQL service (Integration / Security are excluded).
-    // NOTE: no initialTestsPhpOptions here — pcov is already loaded by
+    // NOTE: never load pcov in initialTestsPhpOptions — pcov is already loaded by
     // setup-php in CI (coverage: pcov) and by docker-php-ext-enable locally;
     // forcing `-d extension=pcov.so` double-loads the module and kills the
     // initial test run on runners where it is preloaded.
     "testFrameworkOptions": "--testsuite=mutation-scope",
+    // Infection stops the initial run (exit 143) at the first byte on STDERR, and a
+    // test that provokes a handled failure on purpose makes the code log it there.
+    // The log goes to a file for that run, so a passing suite stays a passing suite.
+    "initialTestsPhpOptions": "-d error_log=/tmp/infection-initial-tests-error.log",
     // Per-mutant timeout in SECONDS. Infection's default is 10s, which is too tight
     // for the slower GitHub-hosted CI runner: covered mutants that this suite DOES
     // kill locally exceed 10s on CI and are counted as TIMED OUT (i.e. escaped),

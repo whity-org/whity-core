@@ -15,6 +15,7 @@ use Whity\Core\Accounting\ChartOfAccounts;
 use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\ManualEntries;
 use Whity\Core\Accounting\Periods;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Database\SequenceCounters;
@@ -130,7 +131,7 @@ final class AccountingLedgerRealEngineTest extends TestCase
         ])['entry'];
         self::assertSame('GEN-' . substr($this->today, 0, 4) . '-0002', $rentEntry['number']);
 
-        $tb = $this->reports->trialBalance(1, substr($this->today, 0, 8) . '01', $this->today);
+        $tb = $this->reports->trialBalance(1, substr($this->today, 0, 8) . '01', $this->today, BranchScope::whole());
         self::assertTrue($tb['balanced']);
         self::assertSame(5350000, $tb['totals']['debit_minor']);
         $byCode = array_column($tb['rows'], null, 'code');
@@ -138,10 +139,10 @@ final class AccountingLedgerRealEngineTest extends TestCase
         self::assertSame(5000000, $byCode['3100']['closing_credit_minor']);
         self::assertSame(4650000, $this->ledger->balance(1, $bank, $this->today));
 
-        $statement = $this->reports->accountStatement(1, $bank, substr($this->today, 0, 8) . '01', $this->today, null, null, 1);
+        $statement = $this->reports->accountStatement(1, $bank, substr($this->today, 0, 8) . '01', $this->today, BranchScope::whole(), null, null, 1);
         self::assertSame(5000000, $statement['lines'][0]['balance_minor']);
         self::assertNotNull($statement['next']);
-        $next = $this->reports->accountStatement(1, $bank, substr($this->today, 0, 8) . '01', $this->today, $statement['next']['after_date'], $statement['next']['after_line'], 1);
+        $next = $this->reports->accountStatement(1, $bank, substr($this->today, 0, 8) . '01', $this->today, BranchScope::whole(), $statement['next']['after_date'], $statement['next']['after_line'], 1);
         self::assertSame(4650000, $next['lines'][0]['balance_minor'], 'the running balance carries over the page');
         self::assertSame(4650000, $next['closing_minor']);
 

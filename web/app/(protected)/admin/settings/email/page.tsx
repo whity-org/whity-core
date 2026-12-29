@@ -19,6 +19,7 @@ import {
   IconMail,
   IconSend,
 } from '@tabler/icons-react';
+import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import {
   SETTINGS_MANAGE,
@@ -111,11 +112,14 @@ interface MailStatus {
     has_refresh_token: boolean;
     state: OAuthState;
   };
+  /** Emails that could not be sent in the last 24 hours. */
+  failures: { count: number; last_at: string } | null;
 }
 
 const NO_MAIL_STATUS: MailStatus = {
   has_smtp_password: false,
   oauth: { has_client_secret: false, has_refresh_token: false, state: 'not_connected' },
+  failures: null,
 };
 
 /** Where the connection stands, in plain words, with what to do about it. */
@@ -254,6 +258,7 @@ function EmailSettingsForm({
   addToast: ReturnType<typeof useToast>['addToast'];
 }) {
   const t = useTranslation('admin');
+  const dates = useDateDisplay();
 
   const { data, error, refetch } = useFetch(async () => {
     const { data: body, error: getError } = await api.GET('/api/v1/settings/global');
@@ -271,7 +276,11 @@ function EmailSettingsForm({
     const payload =
       body && typeof body === 'object' ? (body as { data?: unknown }).data : undefined;
     if (!payload || typeof payload !== 'object') return NO_MAIL_STATUS;
-    const { has_smtp_password, oauth } = payload as { has_smtp_password?: unknown; oauth?: Partial<MailStatus['oauth']> };
+    const { has_smtp_password, oauth, failures } = payload as {
+      has_smtp_password?: unknown;
+      oauth?: Partial<MailStatus['oauth']>;
+      failures?: MailStatus['failures'];
+    };
     return {
       has_smtp_password: Boolean(has_smtp_password),
       oauth: {
@@ -279,6 +288,7 @@ function EmailSettingsForm({
         has_refresh_token: Boolean(oauth?.has_refresh_token),
         state: oauth?.state ?? 'not_connected',
       },
+      failures: failures ?? null,
     };
   }, []);
 
@@ -544,6 +554,17 @@ function EmailSettingsForm({
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
+          {status?.failures && (
+            <Alert variant="warning" data-testid="email-failures">
+              <AlertDescription>
+                {t(
+                  'settings.email.failures',
+                  'Emails that could not be sent in the last 24 hours: {count}. Last one: {when}. Send a test email below to check the settings.',
+                  { count: status.failures.count, when: dates.dateTime(status.failures.last_at) ?? '' }
+                )}
+              </AlertDescription>
+            </Alert>
+          )}
           {control(MAIL_KEYS.transport)}
           {transport === 'none' && (
             <Alert variant="info" data-testid="email-transport-note">

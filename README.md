@@ -13,11 +13,31 @@
   <a href="https://brand.whity.dev">brand</a>
 </p>
 
+# Whity
+
+**Open-source business software for invoices, stock, bookings and approvals, in Arabic and English.**
+
+Whity puts invoices, stock, bookings, documents and approvals in one system, for shops, clinics, salons and offices. It works fully in Arabic and English. AI assistants you set up in Whity prepare work, and ask before anything that can't be undone. It is open source: run it on your own server, or let us host it.
+
+- **Invoices and money** — quotes customers accept online, numbered invoices and credit notes, supplier bills, expenses, double-entry books and reports.
+- **Stock** — what you have in each place, batches and expiry dates, stock counts, purchase orders and sales orders.
+- **Bookings** — online booking without an account, email reminders, a waitlist and a front desk screen.
+- **Documents and forms** — ready templates in both languages, approval routes, and a QR code that shows a document is genuine.
+- **Approvals and AI assistants** — one inbox for what is waiting for you. An assistant can never do more than the person it works for.
+
+Not there yet: a till, payroll or manufacturing, and sending invoices to national e-invoicing systems. Whity is not yet version 1.0.
+
+**Try it:** [whity.dev](https://whity.dev) · [Install it on your own server](https://whity.dev/install) · [Create a workspace](https://app.whity.dev/register)
+
+The rest of this page is for developers.
+
+---
+
 # Whity Core
 
-**Open-source, white-labelable multi-tenant platform framework**
+**The open-source, white-labelable multi-tenant platform Whity is built on**
 
-Whity Core is a foundation for building data-driven, multi-tenant applications. It pairs a [FrankenPHP](https://frankenphp.dev/) worker runtime with a logical multi-tenant data model, a hot-loadable plugin system, and a permission-mesh RBAC layer — plus a token-driven design system and a Next.js admin UI.
+Whity Core is this repository: the business software above, and a foundation for building your own data-driven, multi-tenant applications. It pairs a [FrankenPHP](https://frankenphp.dev/) worker runtime with a logical multi-tenant data model, a hot-loadable plugin system, and a permission-mesh RBAC layer — plus a token-driven design system and a Next.js web app.
 
 > **License:** AGPL for everyone, or a commercial licence: contact us. Whity Core is AGPL-3.0-only with the [Whity Plugin Exception](LICENSE): free software, commercial use permitted, and plugins are yours to license as you wish. If the AGPL doesn't fit your business, a commercial licence is available from **amro@whity.dev**. See [License](#license).
 
@@ -44,7 +64,7 @@ changing Whity's code. **MCP** is how AI assistants use Whity's API.
 - **Operational safety** — graceful worker recycling on a configurable memory ceiling, `/api/health` endpoint reporting worker/memory/DB status (200 healthy, 503 degraded).
 - **Design system** — OKLCH design tokens (light + dark, white-label-overridable per tenant) generated from a single source to CSS, JSON, and Dart; shadcn/Radix component library on Tailwind v4.
 - **OpenAPI** — schema generated from the routing layer for client/type generation.
-- **Tested** — 15,900+ PHPUnit tests (run against both SQLite and real PostgreSQL in CI), 2,300+ Jest component tests, 187 Playwright E2E tests, PHPStan at max level, and a set of standalone CI guards for tenant isolation, driver-dependent boolean reads, undeclared foreign keys, generated-artifact drift and i18n catalogue drift.
+- **Tested** — 17,500+ PHPUnit tests (run against both SQLite and real PostgreSQL in CI), 2,300+ Jest component tests, 187 Playwright E2E tests, PHPStan at max level, and a set of standalone CI guards for tenant isolation, driver-dependent boolean reads, undeclared foreign keys, generated-artifact drift and i18n catalogue drift.
 
 ## Architecture
 
@@ -84,7 +104,7 @@ Pick what you want to do:
 | You want to | Start here |
 |---|---|
 | Try Whity, or run it for your team | [Install Whity](docs/wiki/Whity-CLI.md) ([العربية](docs/wiki/Whity-CLI-ar.md)): two commands and two questions, without this repository |
-| Make your own product on it | [Build your product on Whity](docs/wiki/Build-Your-Product.md), also without this repository |
+| Make your own product on it | [Build your product on Whity](docs/wiki/Build-Your-Product.md) ([العربية](docs/wiki/Build-Your-Product-ar.md)), also without this repository |
 | Work on Whity's own code | The steps below |
 
 You need [Git](https://git-scm.com/downloads), [Docker](https://docs.docker.com/get-docker/) (open and running)
@@ -140,6 +160,7 @@ Environment variables (defaults shown are for development; **production fails fa
 | `FRANKENPHP_WORKERS` / `MAX_REQUESTS` | Worker pool size / requests before recycle | `8` / `500` |
 | `WORKER_MEMORY_LIMIT_MB` | Memory ceiling that triggers graceful worker recycling | `128` |
 | `DB_CONNECT_TIMEOUT` / `DB_MAX_LIFETIME` / `DB_PING_INTERVAL` | Connection-pool tuning (seconds) | `5` / `1800` / `5` |
+| `WEB_QUERY_TIMEOUT` / `WEB_LOCK_TIMEOUT` | How long one query of a web request may run / wait for a lock (`0` = no limit). Jobs, commands and migrations are never limited by these | `25s` / `5s` |
 | `INITIAL_ADMIN_PASSWORD` / `INITIAL_USER_PASSWORD` / `INITIAL_SYSTEM_ADMIN_PASSWORD` | Seed passwords (random if unset). Applied only when the account is created — an existing password is never rewritten | — |
 | `INITIAL_SUPERUSER_PASSWORD` | Seeds the system-tenant (id 0) superuser `superuser@example.com`, which can manage global base roles and every tenant (random if unset) | — |
 | `INITIAL_SYSTEM_ADMIN_EMAIL` | Address of the bootstrap (system-tenant) administrator. Set it to a mailbox you control — the default is unroutable, so it can never receive a password reset | `system@whity.local` |
@@ -220,7 +241,7 @@ CI runs these same jobs plus Playwright E2E on every PR.
 
 - [Architecture](docs/wiki/Architecture.md) — runtime, request lifecycle, ER diagram, deployment
 - [Permission System](docs/wiki/PERMISSION_SYSTEM.md) · [Tenant Isolation](docs/wiki/TENANT_ISOLATION.md) · [Hook System](docs/wiki/HOOK_SYSTEM.md)
-- [Build your product on Whity](docs/wiki/Build-Your-Product.md) — your first plugin, with a screen, on a running Whity · [Plugin Development](docs/wiki/Plugin-Development.md) — how a plugin works inside (with the `HelloWorld` example)
+- [Build your product on Whity](docs/wiki/Build-Your-Product.md) ([العربية](docs/wiki/Build-Your-Product-ar.md)) — your first plugin, with a screen, on a running Whity · [Plugin Development](docs/wiki/Plugin-Development.md) ([العربية](docs/wiki/Plugin-Development-ar.md)) — how a plugin works inside (with the `HelloWorld` example)
 - [Design System](docs/wiki/Design-System-Overview.md) · [Component Library](docs/wiki/Component-Library.md) · [UI Patterns](docs/wiki/UI-Patterns.md)
 - [Install Whity](docs/wiki/Whity-CLI.md) · [Installation from source](docs/wiki/Installation.md) · [CLI Reference](docs/wiki/CLI_REFERENCE.md) · [Deployment Guide](docs/wiki/DEPLOYMENT_GUIDE.md) · [Go-Live Checklist](docs/wiki/Go-Live-Checklist.md) — the project's own pass/fail gate for what's still outstanding before a production launch
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md)
