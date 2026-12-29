@@ -48896,6 +48896,11 @@ export interface components {
         TaskCreateRequest: {
             /** @description The board: a Taskaat project prefix, slug or id. */
             board: string;
+            /**
+             * Format: uuid
+             * @description The section to put the task in: the id of one of the board's sections (`sections[].id`). One that is not on the board answers 404 and no task is made. Without it Taskaat chooses.
+             */
+            section?: string;
             title: string;
             detail?: string;
             /** @description YYYY-MM-DD. */
@@ -48909,6 +48914,8 @@ export interface components {
         TaskCreatedResponse: {
             data: {
                 created: boolean;
+                /** @description The new task's short id, like OPS-12. Absent when Taskaat did not name it. */
+                task?: string;
             };
         };
         TaskDeletedResponse: {
@@ -177648,7 +177655,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such board */
+            /** @description No such board, or no such section on it */
             404: {
                 headers: {
                     [name: string]: unknown;
