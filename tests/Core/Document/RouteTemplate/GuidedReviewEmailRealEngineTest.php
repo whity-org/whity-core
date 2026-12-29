@@ -85,6 +85,7 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
             new ProfileEmailRepository($this->flow->pdo),
             $sender,
             'https://app.example.test',
+            new \Whity\Core\Notification\NotificationRepository($this->flow->pdo),
         );
         $this->email->subscribe($this->flow->hooks);
         $this->sentBack = new FormSentBackEmail($this->flow->pdo, new ProfileEmailRepository($this->flow->pdo), $sender, 'https://app.example.test', $this->email);
@@ -125,6 +126,23 @@ final class GuidedReviewEmailRealEngineTest extends TestCase
         // One email, not two; in the app as before. The applicant hears nothing.
         self::assertSame(['in_app'], $this->channelsTo(Flow::HEAD));
         self::assertNotContains('applicant@example.test', array_column($this->sent, 'to'));
+    }
+
+    /** WHIT-2173: that it went is kept, and not a word of it. */
+    public function testItIsKeptThatTheEmailWent(): void
+    {
+        [, $route] = $this->sendForm();
+        $this->passOn($route);
+        self::assertCount(1, $this->sent);
+
+        $kept = $this->flow->pdo->query(
+            "SELECT d.status, n.type, n.recipient_profile_id, n.subject, n.body, n.data FROM notification_deliveries d
+               JOIN notifications n ON n.id = d.notification_id WHERE d.channel = 'email' AND n.recipient_profile_id IS NULL"
+        );
+        $rows = $kept !== false ? $kept->fetchAll(\PDO::FETCH_ASSOC) : [];
+        self::assertCount(1, $rows);
+        self::assertSame(['sent', GuidedReviewEmail::TYPE, null, '', ''], [$rows[0]['status'], $rows[0]['type'], $rows[0]['recipient_profile_id'], $rows[0]['subject'], $rows[0]['body']]);
+        self::assertSame(['profile_id' => Flow::HEAD], json_decode((string) $rows[0]['data'], true));
     }
 
     /** WHIT-2104: it is on the stand-in's list, so they hear of it; what was read before sending still goes to the head alone. */

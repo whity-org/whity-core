@@ -2512,6 +2512,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/AccountingInvoice"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -4075,6 +4094,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/AccountingInvoice"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -5030,6 +5068,25 @@
                                             "type": "array",
                                             "items": {
                                                 "$ref": "#/components/schemas/AccountingInvoice"
+                                            }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
                                             }
                                         }
                                     },
@@ -7228,6 +7285,25 @@
                                             "type": "array",
                                             "items": {
                                                 "$ref": "#/components/schemas/AccountingPayment"
+                                            }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
                                             }
                                         }
                                     },
@@ -112235,6 +112311,382 @@
                 }
             }
         },
+        "/api/v1/me/reviews/ask": {
+            "get": {
+                "operationId": "get_api_v1_me_reviews_ask",
+                "summary": "Which of the applications waiting for the caller they can ask reviewers about in one go",
+                "tags": [
+                    "documents"
+                ],
+                "description": "The same applications as `GET /api/v1/me/reviews`, each with whether reviewers can be asked about it and why not.",
+                "responses": {
+                    "200": {
+                        "description": "The applications",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewAskSeveralResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "operationId": "post_api_v1_me_reviews_ask",
+                "summary": "Ask people for an opinion on several applications in one go",
+                "tags": [
+                    "documents"
+                ],
+                "description": "Each person is told once, reminded once and told once if the day passes, whatever the number of applications. One that can't be asked about, or that somebody was already asked about, is in `skipped` and stops none of the others.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReviewAskSeveralRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Who was asked about what, and what was left out",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewAskSeveralDoneResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Nothing to ask, nobody to ask, too many, or not a number of days that can be given",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/reviews/ask/people": {
+            "get": {
+                "operationId": "get_api_v1_me_reviews_ask_people",
+                "summary": "Whom the caller can ask about these applications, and the one email each person gets",
+                "tags": [
+                    "documents"
+                ],
+                "description": "Nothing is sent. An application the caller can't ask about is left out of `applications`.",
+                "parameters": [
+                    {
+                        "name": "routes",
+                        "in": "query",
+                        "required": true,
+                        "description": "The applications' `route_id`s with a comma between them, 50 at most.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "days",
+                        "in": "query",
+                        "required": false,
+                        "description": "Days to answer in, 1 to 90.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Whom to ask, and what they are sent",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewAskSeveralPeopleResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a list of applications, or not a number of days that can be given",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/reviews/ask/take-back": {
+            "post": {
+                "operationId": "post_api_v1_me_reviews_ask_take_back",
+                "summary": "Take several requests for an opinion back",
+                "tags": [
+                    "documents"
+                ],
+                "description": "Each person is told once. One that was answered or ended is in `left`.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReviewTakeBackRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "What was taken back",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReviewTakeBackResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a list of requests",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/setup-steps": {
             "get": {
                 "operationId": "get_api_v1_me_setup_steps",
@@ -185403,6 +185855,26 @@
                         "type": "integer",
                         "nullable": true,
                         "description": "The route bills travel before they are posted; null for none."
+                    },
+                    "branches": {
+                        "readOnly": true,
+                        "description": "Only for someone who writes for several branches, and not all: the ones to choose from. Each line then needs an `ou_id`.",
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
                     }
                 }
             },
@@ -186554,6 +187026,26 @@
                     "prices_include_tax": {
                         "type": "boolean",
                         "description": "Whether a new invoice's prices include tax."
+                    },
+                    "branches": {
+                        "readOnly": true,
+                        "description": "Only for someone who writes for several branches, and not all: the ones to choose from. Each line then needs an `ou_id`.",
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
                     }
                 }
             },
@@ -251849,6 +252341,313 @@
                     "data"
                 ]
             },
+            "ReviewAskSeveralDoneResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "asked": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "id": {
+                                            "type": "integer",
+                                            "description": "The request, to take it back."
+                                        },
+                                        "route_id": {
+                                            "type": "integer"
+                                        },
+                                        "reviewer_profile_id": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "required": [
+                                        "id",
+                                        "route_id",
+                                        "reviewer_profile_id"
+                                    ]
+                                }
+                            },
+                            "skipped": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "route_id": {
+                                            "type": "integer"
+                                        },
+                                        "reviewer_profile_id": {
+                                            "type": "integer",
+                                            "nullable": true,
+                                            "description": "Null when nobody was asked about this application."
+                                        },
+                                        "reason": {
+                                            "type": "string",
+                                            "enum": [
+                                                "withdrawn",
+                                                "gone",
+                                                "asked",
+                                                "left_out",
+                                                "failed"
+                                            ]
+                                        }
+                                    },
+                                    "required": [
+                                        "route_id",
+                                        "reviewer_profile_id",
+                                        "reason"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "asked",
+                            "skipped"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "ReviewAskSeveralItem": {
+                "type": "object",
+                "properties": {
+                    "route_id": {
+                        "type": "integer"
+                    },
+                    "subject_type": {
+                        "type": "string"
+                    },
+                    "subject_id": {
+                        "type": "integer"
+                    },
+                    "headline": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What it is about, when the form asks for a title."
+                    },
+                    "form": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "The form's name, by language."
+                    },
+                    "reference": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "applicant": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "sent_at": {
+                        "type": "string"
+                    },
+                    "can_ask": {
+                        "type": "boolean"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "enum": [
+                            "decide",
+                            "certificate",
+                            "give_opinion",
+                            "stage",
+                            "nobody",
+                            "all_asked",
+                            null
+                        ],
+                        "nullable": true,
+                        "description": "Why not: it waits for the caller's decision, signature or own opinion, its stage asks nobody, there is nobody to ask, or everybody was asked. Null when they can."
+                    },
+                    "asked": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Who was asked already and has not answered."
+                    }
+                },
+                "required": [
+                    "route_id",
+                    "subject_type",
+                    "subject_id",
+                    "headline",
+                    "form",
+                    "reference",
+                    "applicant",
+                    "sent_at",
+                    "can_ask",
+                    "reason",
+                    "asked"
+                ]
+            },
+            "ReviewAskSeveralPeopleResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "days": {
+                                "type": "integer"
+                            },
+                            "default_days": {
+                                "type": "integer",
+                                "description": "The stage's own number where the applications agree, otherwise 3."
+                            },
+                            "due_at": {
+                                "type": "string",
+                                "description": "When the answers would be due, asked now (UTC)."
+                            },
+                            "applications": {
+                                "type": "array",
+                                "items": {
+                                    "type": "integer"
+                                },
+                                "description": "The routes among those given that the caller can still ask about."
+                            },
+                            "people": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "profile_id": {
+                                            "type": "integer"
+                                        },
+                                        "name": {
+                                            "type": "string"
+                                        },
+                                        "applications": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "integer"
+                                            },
+                                            "description": "The routes they would be asked about."
+                                        },
+                                        "asked": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "integer"
+                                            },
+                                            "description": "The routes they were asked about already, and have not answered."
+                                        },
+                                        "left_out": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "integer"
+                                            },
+                                            "description": "The routes they can't be asked about."
+                                        },
+                                        "reading": {
+                                            "type": "integer",
+                                            "description": "Other applications they still have to give an opinion on."
+                                        },
+                                        "email": {
+                                            "type": "object",
+                                            "properties": {
+                                                "language": {
+                                                    "type": "string"
+                                                },
+                                                "subject": {
+                                                    "type": "string"
+                                                },
+                                                "body": {
+                                                    "type": "string"
+                                                },
+                                                "button": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "language",
+                                                "subject",
+                                                "body",
+                                                "button"
+                                            ],
+                                            "nullable": true,
+                                            "description": "Their one email, word for word; null when they get none."
+                                        }
+                                    },
+                                    "required": [
+                                        "profile_id",
+                                        "name",
+                                        "applications",
+                                        "asked",
+                                        "left_out",
+                                        "reading",
+                                        "email"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "days",
+                            "default_days",
+                            "due_at",
+                            "applications",
+                            "people"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "ReviewAskSeveralRequest": {
+                "type": "object",
+                "properties": {
+                    "routes": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "maxItems": 50
+                    },
+                    "reviewers": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "maxItems": 20
+                    },
+                    "days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 90
+                    },
+                    "message": {
+                        "type": "string",
+                        "maxLength": 4000,
+                        "nullable": true,
+                        "description": "Shown to them with every one of the applications."
+                    }
+                },
+                "required": [
+                    "routes",
+                    "reviewers",
+                    "days"
+                ]
+            },
+            "ReviewAskSeveralResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ReviewAskSeveralItem"
+                        }
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "ReviewNoteWriteRequest": {
                 "type": "object",
                 "properties": {
@@ -252181,6 +252980,52 @@
                             "settled",
                             "readers",
                             "items"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
+            "ReviewTakeBackRequest": {
+                "type": "object",
+                "properties": {
+                    "opinions": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "minItems": 1,
+                        "maxItems": 1000
+                    }
+                },
+                "required": [
+                    "opinions"
+                ]
+            },
+            "ReviewTakeBackResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "taken_back": {
+                                "type": "array",
+                                "items": {
+                                    "type": "integer"
+                                }
+                            },
+                            "left": {
+                                "type": "array",
+                                "items": {
+                                    "type": "integer"
+                                },
+                                "description": "Answered or ended already, or not the caller's."
+                            }
+                        },
+                        "required": [
+                            "taken_back",
+                            "left"
                         ]
                     }
                 },

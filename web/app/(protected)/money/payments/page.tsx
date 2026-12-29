@@ -17,6 +17,7 @@ import { NoAccess } from '@/components/no-access';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { Input } from '@/components/ui/input';
 import { UserText } from '@/components/ui/user-text';
+import { CoversNote } from '@/components/money/covers-note';
 import { MoneyTabs } from '@/components/money/money-tabs';
 import { PaymentStatus, usePaymentMethodLabel } from '@/components/money/money-status';
 import { RecordPaymentDialog, TransferDialog } from '@/components/money/payment-dialogs';
@@ -127,7 +128,7 @@ export default function PaymentsPage() {
         action={
           has(PAYMENTS_WRITE) ? (
             <div className="flex flex-wrap gap-2">
-              {has(ACCOUNTING_READ) && (
+              {has(ACCOUNTING_READ) && !payments.data?.covers && (
                 <Button variant="outline" onClick={() => setMoving(true)} data-testid="transfer-new">
                   {t('money.transfer.title', 'Move money')}
                 </Button>
@@ -147,6 +148,7 @@ export default function PaymentsPage() {
       />
 
       <MoneyTabs current="payments" />
+      <CoversNote covers={payments.data?.covers} />
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="w-full space-y-1.5 sm:w-60">

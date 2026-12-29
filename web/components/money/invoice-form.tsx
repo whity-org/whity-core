@@ -46,6 +46,8 @@ interface LineDraft {
   price: string;
   discount: string;
   taxCode: string;
+  /** The branch the line was saved with; a new line has none yet. */
+  ouId?: number | null;
 }
 
 let keys = 0;
@@ -78,6 +80,7 @@ function linesOf(invoice: Invoice): LineDraft[] {
     price: toDecimalString(l.unit_price_minor, invoice.currency),
     discount: l.discount_bp ? percentText(l.discount_bp) : '',
     taxCode: String(l.tax_code_id),
+    ouId: l.ou_id ?? null,
   }));
 }
 
@@ -110,6 +113,11 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
   const customers = useFetch(() => contactsApi.list({ kind: buying ? 'supplier' : 'customer', perPage: 200 }), [buying]);
   const taxCodes = useFetch(() => accountingApi.taxCodes(buying ? 'input' : 'output'), [buying]);
   const settings = useFetch(() => (buying ? Promise.resolve(null) : accountingApi.invoiceSettings()), [buying]);
+  const billSettings = useFetch(() => (buying ? accountingApi.billSettings() : Promise.resolve(null)), [buying]);
+  // Only someone who writes for several branches is asked which one.
+  const branches = (buying ? billSettings.data?.branches : settings.data?.branches) ?? [];
+  const saved = (invoice?.lines ?? []).map((l) => l.ou_id ?? null);
+  const [branch, setBranch] = useState<number | null>(saved.length > 0 && saved.every((id) => id === saved[0]) ? (saved[0] ?? null) : null);
   const [customer, setCustomer] = useState(invoice ? String(invoice.contact_id) : customerId !== undefined ? String(customerId) : '');
   const [issueDate, setIssueDate] = useState<string>(invoice?.issue_date ?? isoDay(new Date()));
   const [dueDate, setDueDate] = useState<string | null>(invoice?.due_date ?? null);
@@ -144,6 +152,10 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
   const save = async () => {
     if (customer === '') {
       setProblem(buying ? t('money.form.noSupplier', 'Choose the supplier.') : t('money.form.noCustomer', 'Choose the customer.'));
+      return;
+    }
+    if (branches.length > 0 && branch === null && lines.every((l) => l.ouId == null)) {
+      setProblem(t('money.form.noBranch', 'Choose the branch.'));
       return;
     }
     const body: InvoiceLineRequest[] = [];
@@ -182,6 +194,7 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
         ...(price !== undefined ? { unit_price_minor: price } : {}),
         discount_bp: discount,
         ...(line.taxCode !== ITEM_TAX ? { tax_code: Number(line.taxCode) } : {}),
+        ...((branch ?? line.ouId) != null ? { ou_id: branch ?? line.ouId } : {}),
       });
     }
     setSaving(true);
@@ -241,6 +254,25 @@ export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, 
             />
           )}
         </div>
+        {branches.length > 0 && (
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium" htmlFor="invoice-branch">
+              {t('money.form.branch', 'Branch')}
+            </label>
+            <Select value={branch === null ? '' : String(branch)} onValueChange={(v) => setBranch(Number(v))}>
+              <SelectTrigger id="invoice-branch" data-testid="invoice-branch" className="w-full">
+                <SelectValue placeholder={t('money.form.chooseBranch', 'Choose a branch')} />
+              </SelectTrigger>
+              <SelectContent>
+                {branches.map((b) => (
+                  <SelectItem key={b.id} value={String(b.id)}>
+                    <bdi>{b.name}</bdi>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
         {buying && (
           <Input
             id="bill-supplier-number"

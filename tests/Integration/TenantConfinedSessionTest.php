@@ -190,7 +190,7 @@ final class TenantConfinedSessionTest extends TestCase
             'after-sign-in', 'agent-actions', 'agent-proposals', 'agents', 'assistant', 'away', 'consents',
             'conversations', 'dashboard', 'display-preferences', 'form-submissions', 'forms', 'home-cards', 'look',
             'messages', 'notification-preferences', 'notifications', 'permitted-actions', 'private-chats',
-            'push-subscriptions', 'quiet-hours', 'splash',
+            'push-subscriptions', 'quiet-hours', 'reviews', 'splash',
         ];
         $source = (string) file_get_contents(dirname(__DIR__, 2) . '/public/index.php');
         preg_match_all('#->register\(\s*\'(POST|PUT|PATCH|DELETE)\'\s*,\s*\'([^\']+)\'\s*,\s*(?:\$\w+\()?\[?\s*(\$\w+)#', $source, $routes, PREG_SET_ORDER);

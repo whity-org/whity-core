@@ -128,10 +128,46 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
   };
   const questions: (Record<string, unknown> & { messages: Record<string, unknown>[] })[] = [];
 
-  await page.route((url) => /^\/api\/v1\/(me\/reviews(\/all)?|routes(\/5\/.*)?|route-opinions\/7\/\w+|route-questions\/3\/\w+)$/.test(url.pathname), (route) => {
+  await page.route((url) => /^\/api\/v1\/(me\/reviews(\/all|\/ask(\/people|\/take-back)?)?|routes(\/5\/.*)?|route-opinions\/7\/\w+|route-questions\/3\/\w+)$/.test(url.pathname), (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path.endsWith('/me/reviews/all')) {
       return route.fulfill({ json: { data: kind === 'giving' ? { applications: [], answered: mine.status === 'answered' ? [{ route_id: 5, subject_type: 'form_submission', subject_id: 14, headline: title, form: {}, to: names.me, answered_at: ago(0) }] : [] } : { applications: everything, answered: [] } } });
+    }
+    // WHIT-2173: several sent to reviewers together. The last one was taken back a moment before.
+    if (path.endsWith('/me/reviews/ask/take-back')) return route.fulfill({ json: { data: { taken_back: [81, 82], left: [] } } });
+    if (path.endsWith('/me/reviews/ask/people')) {
+      const query = new URL(route.request().url()).searchParams;
+      const days = Number(query.get('days') ?? 3);
+      const routes = (query.get('routes') ?? '').split(',').map(Number);
+      const until = new Date(Date.now() + days * DAY * 60_000);
+      const email = (n: number) => ({
+        language,
+        subject: l(`Your opinion is asked for on ${n} applications`, `مطلوب رأيك في ${n} طلبات`),
+        body: l(`${names.me} asks for your opinion on ${n} applications. Only the people handling them read your opinion, never the people who applied.`, `طلب منك ${names.me} رأيك في ${n} طلبات. لا يقرأ رأيك إلا من يتولى الطلبات، ولا يصل إلى مقدّميها.`),
+        button: l('See the applications', 'اعرض الطلبات'),
+      });
+      const rest = routes.filter((id) => id !== 19);
+      const person = (profile_id: number, name: string, applications: number[], more: Record<string, unknown> = {}) => ({ profile_id, name, applications, asked: [], left_out: [], reading: 0, email: applications.length === 0 ? null : email(applications.length), ...more });
+      return route.fulfill({
+        json: { data: { days, default_days: 3, due_at: until.toISOString().slice(0, 19).replace('T', ' '), applications: routes, people: [person(903, l('Ahmad Khalil', 'أحمد خليل'), routes), person(904, emad, rest, { asked: routes.filter((id) => id === 19) })] } },
+      });
+    }
+    if (path.endsWith('/me/reviews/ask')) {
+      if (route.request().method() === 'POST') {
+        const { routes, reviewers } = route.request().postDataJSON() as { routes: number[]; reviewers: number[] };
+        const last = routes[routes.length - 1];
+        return route.fulfill({ json: { data: { asked: reviewers.map((reviewer_profile_id, i) => ({ id: 81 + i, route_id: routes[0], reviewer_profile_id })), skipped: [{ route_id: last, reviewer_profile_id: null, reason: 'withdrawn' }] } } });
+      }
+      const can = (id: number, headline: string, applicant: string, more: Record<string, unknown> = {}) => ({ route_id: id, subject_type: 'form_submission', subject_id: id, headline, form: { en: 'Research application', ar: 'طلب بحث' }, reference: null, applicant, sent_at: ago(4 * DAY), can_ask: true, reason: null, asked: [], ...more });
+      return route.fulfill({
+        json: { data: [
+          can(14, title, names.author),
+          can(16, l('Reading aloud and memory', 'القراءة بصوت مسموع والذاكرة'), l('Dina Karam', 'دينا كرم')),
+          can(19, l('Gardening and mood', 'العناية بالحديقة والمزاج'), l('Rima Odeh', 'ريما عودة'), { asked: [emad] }),
+          can(17, l('Music while studying', 'الموسيقى أثناء الدراسة'), l('Ziad Hatem', 'زياد حاتم')),
+          can(18, l('Light in classrooms', 'الإضاءة في القاعات'), l('Faris Amin', 'فارس أمين'), { can_ask: false, reason: 'decide' }),
+        ] },
+      });
     }
     if (path.endsWith('/settled')) return route.fulfill({ json: { data: settled[kind] ?? { notes: 0, questions: 0, settled: 0, readers: 0, items: [] } } });
     if (path.endsWith('/questions')) {

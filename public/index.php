@@ -1523,6 +1523,7 @@ $delegationService = new DelegationService($delegationRepository, $baseRoleCheck
 $roleChecker = new RoleChecker($db, $permissionRegistry, null, $delegationService);
 // WHIT-2181: which branches a person's money and stock reads cover.
 $branchAccess = \Whity\Core\Branch\BranchAccess::from($db->getPdo(), $roleChecker);
+$branchedInvoices = new \Whity\Core\Accounting\BranchedInvoices($db->getPdo(), $branchAccess);
 $branchedReports = new \Whity\Core\Report\BranchedReports($branchAccess);
 // #2235/#2236/#2241/#2246/#2661: every path that grants a role or a permission
 // asks this first against BASE RBAC (non-delegated) permissions, so a caller
@@ -5712,6 +5713,7 @@ $guidedReviewEmail = new \Whity\Core\Document\RouteTemplate\GuidedReviewEmail(
     $profileEmailRepository,
     $brandedEmailSender,
     $frontendUrls->base(),
+    new \Whity\Core\Notification\NotificationRepository($db->getPdo()),
 );
 // WHIT-1866: certificates signed by hand, and the email that tells the applicant theirs is ready.
 $routeCertificates = new \Whity\Core\Document\RouteTemplate\RouteCertificates(
@@ -5789,13 +5791,14 @@ $guidedDecision = new \Whity\Core\Document\RouteTemplate\GuidedDecision(
     $routeRecipientRepository,
     $formDecisionEmail,
 );
-$guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler(new \Whity\Core\Document\RouteTemplate\GuidedReviewList(
+$guidedReviewList = new \Whity\Core\Document\RouteTemplate\GuidedReviewList(
     $db->getPdo(),
     $routeStepRepository,
     $routeEdgeRepository,
     $routeRecipientRepository,
     $formFieldRepository,
-), $guidedReviewEmail, $documentRouter, new \Whity\Core\Document\RouteTemplate\GuidedSendBack(
+);
+$guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler($guidedReviewList, $guidedReviewEmail, $documentRouter, new \Whity\Core\Document\RouteTemplate\GuidedSendBack(
     $guidedReviewEmail,
     $routeStepRepository,
     $routeRecipientRepository,
@@ -5836,8 +5839,13 @@ $guidedAskingHandler = new \Whity\Api\GuidedAskingApiHandler(new \Whity\Core\Doc
     $routeRepository,
     $routeStepRepository,
     $routeEdgeRepository,
-), $invitationsHandler, $roleChecker);
+), $invitationsHandler, $roleChecker, $guidedReviewList, $routeOpinions);
 $router->register('GET',  '/api/routes/{routeId:\d+}/ask',                      [$guidedAskingHandler, 'page'], null);
+// WHIT-2173: the same about several applications at once.
+$router->register('GET',  '/api/me/reviews/ask',                                [$guidedAskingHandler, 'several'], null);
+$router->register('GET',  '/api/me/reviews/ask/people',                         [$guidedAskingHandler, 'severalPeople'], null);
+$router->register('POST', '/api/me/reviews/ask',                                [$guidedAskingHandler, 'askSeveral'], null);
+$router->register('POST', '/api/me/reviews/ask/take-back',                      [$guidedAskingHandler, 'takeBack'], null);
 $router->register('POST', '/api/routes/{routeId:\d+}/ask/invitations/{id:\d+}/remind', [$guidedAskingHandler, 'remind'], null);
 // WHIT-1862: their own notes beside the answers, which nobody else can read.
 $reviewNotes = new \Whity\Core\Document\RouteTemplate\ReviewNotes(
@@ -6396,6 +6404,7 @@ $routeOpinions->notifyWith(new \Whity\Core\Document\Opinion\OpinionNotifier(
     $brandedEmailSender,
     $profileEmailRepository,
     $frontendUrls->base(),
+    $notificationRepository,
 ));
 $routeQuestions->notifyWith(new \Whity\Core\Document\Question\RouteQuestionNotifier(
     $notificationDispatcher,
@@ -6830,9 +6839,14 @@ $pluginLoader->onWorkspaceSwitch(static function (string $plugin, int $tenantId)
     $contactRepository,
     $contactTags,
     $customFieldService,
-    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    static fn (int $profileId, string $permission, int $tenantId): bool => \Whity\Core\Contacts\ContactLinks::everyBranch(
+        static fn (string $p): bool => $roleChecker->hasPermissionForProfile($profileId, $p, $tenantId),
+        $branchAccess,
+        $tenantId,
+        $profileId,
+    )($permission),
 ));
-$contactsHandler = new \Whity\Api\ContactsApiHandler($contactService, $contactTags, $contactImportService, $roleChecker, new \Whity\Core\Contacts\CustomerActivity($db->getPdo()));
+$contactsHandler = new \Whity\Api\ContactsApiHandler($contactService, $contactTags, $contactImportService, $roleChecker, new \Whity\Core\Contacts\CustomerActivity($db->getPdo()), $branchAccess);
 $customFieldsHandler = new \Whity\Api\CustomFieldsApiHandler($customFieldService, $roleChecker);
 // Listing a type's fields checks that type's read permission in the handler.
 $router->register('GET',    '/api/custom-fields/record-types',             [$customFieldsHandler, 'recordTypes'], null);
@@ -7059,7 +7073,7 @@ $salesOrders = new \Whity\Core\Sales\SalesOrders(
     viewer: $dealViewer,
 ));
 $salesQuoteConversions->register(new \Whity\Core\Sales\SalesOrderQuoteConversion($salesOrders, null, $roleChecker));
-$salesOrdersHandler = new \Whity\Api\SalesOrdersApiHandler($salesOrders, $roleChecker, $dealViewer);
+$salesOrdersHandler = new \Whity\Api\SalesOrdersApiHandler($salesOrders, $roleChecker, $dealViewer, $branchedInvoices);
 $router->register('GET',    '/api/sales/orders',                                         [$salesOrdersHandler, 'list'],     null, null, CorePermissions::SALES_ORDERS_READ);
 $router->register('POST',   '/api/sales/orders',                                         [$salesOrdersHandler, 'create'],   null, null, CorePermissions::SALES_ORDERS_WRITE);
 $router->register('GET',    '/api/sales/orders/{id:\d+}',                                [$salesOrdersHandler, 'show'],     null, null, CorePermissions::SALES_ORDERS_READ);
@@ -7143,7 +7157,7 @@ $crmReports = new \Whity\Core\Crm\PipelineReports(
 );
 \Whity\register_service(\Whity\Core\Crm\PipelineReports::class, $crmReports); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Crm\PipelineReports::class, new \Whity\Core\Crm\Host\HostPipelineReports($crmReports, $crmGuard)); // @phpstan-ignore-line
-$crmHandler = new \Whity\Api\CrmApiHandler($crmPipelines, $crmDeals, $settingsService, $roleChecker, $crmActivities, $crmLinks, $crmLeads, $crmReports);
+$crmHandler = new \Whity\Api\CrmApiHandler($crmPipelines, $crmDeals, $settingsService, $roleChecker, $crmActivities, $crmLinks, $crmLeads, $crmReports, $branchedInvoices);
 \Whity\register_service(\Whity\Sdk\Crm\Activities::class, new \Whity\Core\Crm\Host\HostActivities($crmActivities, $crmGuard)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Crm\Leads::class, new \Whity\Core\Crm\Host\HostLeads($crmLeads, $crmGuard)); // @phpstan-ignore-line
 // WHIT-1519 (design section 45): platforms, for the workspace that owns one and
@@ -7317,7 +7331,9 @@ $inboxSourceRegistry->registerCoreSource(
     \Whity\Core\Payments\PaymentsInboxSource::KEY,
     new \Whity\Core\Payments\PaymentsInboxSource(
         $paymentStore,
-        static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+        // An online payment has no branch, so it waits for whoever sees the whole company's.
+        static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)
+            && $branchAccess->seesAll($tenantId, $profileId, $permission),
     )
 );
 // Due next steps and accepted quotes wait in Waiting for you.
@@ -8015,7 +8031,8 @@ $salesOrders->useInvoices($accountingInvoices);
 \Whity\register_service(\Whity\Core\Usage\InvoiceUsageCounter::class, new \Whity\Core\Accounting\InvoiceCounter($accountingInvoices)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Accounting\Invoices::class, new \Whity\Core\Accounting\Host\HostInvoices($accountingInvoices, $accountingGuard, routeGone: new \Whity\Core\Accounting\Host\InvoiceRouteGoneNotice($db->getPdo(), $notificationDispatcher))); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Accounting\Taxes::class, new \Whity\Core\Accounting\Host\HostTaxes($accountingTaxes, $accountingGuard)); // @phpstan-ignore-line
-$accountingInvoicesHandler = new \Whity\Api\AccountingInvoicesApiHandler($accountingInvoices, $accountingTaxes, $settingsService);
+$accountingInvoices->useBranches($branchAccess);
+$accountingInvoicesHandler = new \Whity\Api\AccountingInvoicesApiHandler($accountingInvoices, $accountingTaxes, $settingsService, $branchAccess);
 $router->register('GET',    '/api/accounting/tax-codes',                          [$accountingInvoicesHandler, 'listTaxCodes'],   null, null, CorePermissions::INVOICES_READ);
 $router->register('POST',   '/api/accounting/tax-codes',                          [$accountingInvoicesHandler, 'createTaxCode'],  null, null, CorePermissions::ACCOUNTING_SETTINGS);
 $router->register('PATCH',  '/api/accounting/tax-codes/{id:\d+}',                 [$accountingInvoicesHandler, 'updateTaxCode'],  null, null, CorePermissions::ACCOUNTING_SETTINGS);
@@ -8059,7 +8076,7 @@ $accountingInvoiceSending = new \Whity\Core\Accounting\InvoiceSending(
             : rtrim($frontendUrls->base(), '/') . '/@' . rawurlencode($handle) . '/bills/invoices/' . $invoiceId;
     },
 );
-$accountingInvoicePapersHandler = new \Whity\Api\AccountingInvoicePapersApiHandler($accountingInvoiceDocuments, $accountingInvoiceSending, $settingsService, $roleChecker);
+$accountingInvoicePapersHandler = new \Whity\Api\AccountingInvoicePapersApiHandler($accountingInvoiceDocuments, $accountingInvoiceSending, $settingsService, $accountingInvoices, $branchAccess, $roleChecker);
 $router->register('POST',   '/api/accounting/invoices/{id:\d+}/print',            [$accountingInvoicePapersHandler, 'print'],     null, null, CorePermissions::INVOICES_READ);
 $router->register('GET',    '/api/accounting/invoices/{id:\d+}/sends',            [$accountingInvoicePapersHandler, 'sends'],     null, null, CorePermissions::INVOICES_READ);
 $router->register('POST',   '/api/accounting/invoices/{id:\d+}/send',             [$accountingInvoicePapersHandler, 'send'],      null, null, CorePermissions::INVOICES_WRITE);
@@ -8109,7 +8126,7 @@ $calendarBookingInvoices->subscribe($hookManager);
 $calendarHandler->setBookingInvoices($calendarBookingInvoices);
 $accountingReceivables = new \Whity\Core\Accounting\Receivables($accountingDb, $accountingWorkspace);
 \Whity\register_service(\Whity\Sdk\Accounting\Payments::class, new \Whity\Core\Accounting\Host\HostPayments($accountingPayments, $accountingGuard)); // @phpstan-ignore-line
-$paymentIntentsHandler = new \Whity\Api\PaymentIntentsApiHandler($paymentIntents, $paymentStore, $paymentGateways, $contactRepository, $roleChecker, rtrim($frontendUrls->base(), '/'), $auditLogger);
+$paymentIntentsHandler = new \Whity\Api\PaymentIntentsApiHandler($paymentIntents, $paymentStore, $paymentGateways, $contactRepository, $roleChecker, rtrim($frontendUrls->base(), '/'), $auditLogger, $branchAccess);
 $router->register('GET',    '/api/payments/intents',                                         [$paymentIntentsHandler, 'list'],          null, null, CorePermissions::PAYMENTS_READ);
 $router->register('POST',   '/api/payments/intents',                                         [$paymentIntentsHandler, 'create'],        null, null, CorePermissions::PAYMENTS_WRITE);
 $router->register('GET',    '/api/payments/intents/{id:\d+}',                                [$paymentIntentsHandler, 'show'],          null, null, CorePermissions::PAYMENTS_READ);
@@ -8165,6 +8182,7 @@ $accountingExpenses = new \Whity\Core\Accounting\Expenses($accountingDb, $accoun
 $accountingExpensesHandler = new \Whity\Api\AccountingExpensesApiHandler(
     $accountingExpenses,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    $branchAccess,
 );
 $router->register('GET',    '/api/accounting/expense-claims',                     [$accountingExpensesHandler, 'listClaims'], null, null, CorePermissions::EXPENSES_SUBMIT);
 $router->register('POST',   '/api/accounting/expense-claims',                     [$accountingExpensesHandler, 'claim'],      null, null, CorePermissions::EXPENSES_SUBMIT);
@@ -9006,7 +9024,7 @@ $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core
     new \Whity\Core\Chat\ChatLinks(
         $db->getPdo(),
         new \Whity\Core\Settings\TenantSettingsRepository($db->getPdo()),
-        new \Whity\Core\Chat\ChatRecordLinks($db->getPdo(), $chatRecordAccess, $frontendUrls->base()),
+        new \Whity\Core\Chat\ChatRecordLinks($db->getPdo(), $chatRecordAccess, $frontendUrls->base(), $branchedInvoices),
         $queueService,
         $chatStore,
         $storageDriver,
@@ -9955,6 +9973,7 @@ $proposalWorkHandler = new \Whity\Api\ProposalWorkApiHandler(
     new \Whity\Core\Proposals\ProposalWork($inventoryDb, $proposals, $accountingInvoices, $hookManager),
     $proposalProjects,
     $proposalMay,
+    $branchedInvoices,
 );
 $router->register('GET',    '/api/proposals/{id:\d+}/hours',                              [$proposalWorkHandler, 'show'], null, null, CorePermissions::PROPOSALS_READ);
 $router->register('PATCH',  '/api/proposals/{id:\d+}/hours/{itemId:\d+}',                 [$proposalWorkHandler, 'finishItem'], null, null, CorePermissions::PROPOSALS_WRITE);
@@ -10089,11 +10108,11 @@ $agentProposalRoute = static function (string $tool) use ($toolDeriver): ?string
 
     return is_string($path) ? $path : null;
 };
-$agentProposalSubjects = new \Whity\Core\Agent\ProposalSubjects($db->getPdo(), $agentProposalRoute);
+$agentProposalSubjects = new \Whity\Core\Agent\ProposalSubjects($db->getPdo(), $agentProposalRoute, $branchedInvoices);
 // WHIT-2154: what kind of thing each asks for and what is known about its amount,
 // and an approved order, letter or message that goes after half an hour, when the
 // app asks for that. The worker runs it through this same handler.
-$agentProposalChecks = new \Whity\Core\Agent\ProposalChecks($agentProposalRoute, new \Whity\Core\Agent\ProposalAmounts($db->getPdo()), may: static fn (int $tenantId, int $profileId, string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId));
+$agentProposalChecks = new \Whity\Core\Agent\ProposalChecks($agentProposalRoute, new \Whity\Core\Agent\ProposalAmounts($db->getPdo(), $branchedInvoices), may: static fn (int $tenantId, int $profileId, string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId));
 $agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler(
     $agentProposals,
     $mcpToolsCallHandler,
@@ -10262,6 +10281,7 @@ $assistantBriefing = new \Whity\Core\Assistant\Briefing(\Whity\Core\Assistant\Br
         static fn (string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
         $ouReachResolver->reachFor($tenantId, $profileId),
     ),
+    branches: $branchAccess,
 ));
 $assistantTasks = new \Whity\Core\Assistant\AssistantTasks(
     $db->getPdo(),
@@ -10272,7 +10292,7 @@ $assistantTasks = new \Whity\Core\Assistant\AssistantTasks(
     $assistantMay,
     static fn (\Whity\Mcp\Auth\McpPrincipal $agent, string $tool, array $arguments): mixed => $mcpToolsCallHandler->callAsAgent($agent, $tool, $arguments),
     static fn (string $method, string $path): ?string => $toolDeriver->toolNameForRoute($method, $path),
-    static fn (int $tenantId): array => $accountingInvoices->list($tenantId, ['side' => 'sale', 'status' => 'overdue'], 200),
+    static fn (int $tenantId, int $profileId): array => $accountingInvoices->list($tenantId, ['side' => 'sale', 'status' => 'overdue'], 200, 0, $branchAccess->scope($tenantId, $profileId, CorePermissions::INVOICES_WRITE)),
     static fn (int $tenantId, int $invoiceId): ?string => $accountingInvoiceSending->suggestedAddress($tenantId, $invoiceId),
     static fn (int $tenantId): string => str_starts_with(strtolower(trim((string) ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::LOCALE] ?? 'en'))), 'ar') ? 'ar' : 'en',
 );

@@ -22,9 +22,9 @@ type AskPage = components['schemas']['GuidedAskResponse']['data'];
 type Invited = AskPage['invited'][number];
 
 /** The server's own limits. */
-const MAX_MESSAGE = 4000;
-const MOST = 20;
-const DAYS = [3, 7, 14];
+export const MAX_MESSAGE = 4000;
+export const MOST = 20;
+export const DAYS = [3, 7, 14];
 
 /** What is being asked, kept over the page that asks for it and the one that shows it. */
 export interface Asking {
@@ -50,8 +50,36 @@ function useAskPage(routeId: number, days: number | null, version: number) {
 }
 
 /** The day `days` from now, from the one the server gave for `from` days. */
-function later(due: string, from: number, days: number): string {
+export function later(due: string, from: number, days: number): string {
   return new Date(Date.parse(`${due.replace(' ', 'T')}Z`) + (days - from) * 86_400_000).toISOString();
+}
+
+/** "7 days" */
+export function useDaysWords(): (n: number) => string {
+  const t = useTranslation('documents');
+  const counted = useCounted();
+  return (n) =>
+    counted(n, {
+      one: t('easyReview.days.one', '1 day'),
+      two: t('easyReview.days.two', '2 days'),
+      few: t('easyReview.days.few', '{n} days', { n }),
+      other: t('easyReview.days.other', '{n} days', { n }),
+    });
+}
+
+/** What else somebody still has to read. */
+export function useReadingWords(): (n: number) => string {
+  const t = useTranslation('documents');
+  const counted = useCounted();
+  return (n) =>
+    n === 0
+      ? t('easyReview.reading.none', 'Nothing else to read now')
+      : counted(n, {
+          one: t('easyReview.reading.one', '1 other application to read'),
+          two: t('easyReview.reading.two', '2 other applications to read'),
+          few: t('easyReview.reading.few', '{n} other applications to read', { n }),
+          other: t('easyReview.reading.other', '{n} other applications to read', { n }),
+        });
 }
 
 interface Props {
@@ -63,7 +91,8 @@ interface Props {
 
 export function Ask({ route, page, version, asking, opinions, onAsking, onChanged }: Props & { opinions: RouteOpinionsState['data']; onAsking: (asking: Asking) => void; onChanged: () => void }) {
   const t = useTranslation('documents');
-  const counted = useCounted();
+  const reading = useReadingWords();
+  const daysWords = useDaysWords();
   const router = useRouter();
   const { date } = useDateDisplay();
   const [missing, setMissing] = useState(false);
@@ -99,16 +128,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
               <li key={one.profile_id} className="grid">
                 <PickPerson
                   name={name}
-                  line={
-                    one.reading === 0
-                      ? t('easyReview.reading.none', 'Nothing else to read now')
-                      : counted(one.reading, {
-                          one: t('easyReview.reading.one', '1 other application to read'),
-                          two: t('easyReview.reading.two', '2 other applications to read'),
-                          few: t('easyReview.reading.few', '{n} other applications to read', { n: one.reading }),
-                          other: t('easyReview.reading.other', '{n} other applications to read', { n: one.reading }),
-                        })
-                  }
+                  line={reading(one.reading)}
                   checked={picked.includes(one.profile_id)}
                   onChange={(checked) => {
                     setMissing(false);
@@ -135,12 +155,7 @@ export function Ask({ route, page, version, asking, opinions, onAsking, onChange
                 const until = date(later(due_at, default_days, n));
                 return {
                   value: n,
-                  label: counted(n, {
-                    one: t('easyReview.days.one', '1 day'),
-                    two: t('easyReview.days.two', '2 days'),
-                    few: t('easyReview.days.few', '{n} days', { n }),
-                    other: t('easyReview.days.other', '{n} days', { n }),
-                  }),
+                  label: daysWords(n),
                   line: until === null ? undefined : t('easyReview.days.until', 'until {date}', { date: until }),
                 };
               })}

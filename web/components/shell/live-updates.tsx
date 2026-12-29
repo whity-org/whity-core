@@ -8,6 +8,7 @@
 
 import { useEffect } from 'react';
 import { useAuth } from '@/lib/auth-context';
+import { useNavigation } from '@/lib/navigation-context';
 import { apiFetch } from '@/lib/api/client';
 import { chatApi, ChatError } from '@/components/chat/chat-api';
 import { grouped, onNudge, receiveNudge, setActivePeople, setLiveConnected, setStatuses } from '@/lib/live-updates';
@@ -26,8 +27,13 @@ export function LiveUpdates() {
   const { user } = useAuth();
   const who = user ? `${user.id}@${user.tenant_id ?? ''}` : null;
 
+  // The menu holds Chat only for people with team chat, so for anybody else nothing is asked (WHIT-2173).
+  // Where the operator hid it, the menu can't tell, and the server says.
+  const { items, isLoading, isHidden } = useNavigation();
+  const chats = !isLoading && (items.some((item) => item.href === '/chat') || isHidden('/chat'));
+
   useEffect(() => {
-    if (who === null || typeof EventSource === 'undefined') return undefined;
+    if (who === null || !chats || typeof EventSource === 'undefined') return undefined;
     const api = chatApi(apiFetch);
     let stopped = false;
     let source: EventSource | null = null;
@@ -132,7 +138,7 @@ export function LiveUpdates() {
       setActivePeople([]);
       setStatuses([]);
     };
-  }, [who]);
+  }, [who, chats]);
 
   return null;
 }

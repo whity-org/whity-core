@@ -6,10 +6,13 @@ namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
 use Whity\Core\Accounting\AccountingRejectedException;
+use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\InvoiceSending;
 use Whity\Core\Accounting\Print\InvoiceDocuments;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Document\Issuing\ActingAs;
 use Whity\Core\Document\Issuing\DocumentIssueRefused;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
@@ -37,6 +40,8 @@ final class AccountingInvoicePapersApiHandler
         private readonly InvoiceDocuments $documents,
         private readonly InvoiceSending $sending,
         private readonly SettingsService $settings,
+        private readonly Invoices $invoices,
+        private readonly BranchAccess $branches,
         private readonly ?RoleChecker $roleChecker = null,
     ) {
     }
@@ -54,6 +59,7 @@ final class AccountingInvoicePapersApiHandler
             if ($actor === null) {
                 return Response::error('Printing needs a person signed in', 403);
             }
+            $this->theirs($tenantId, $actor, (int) $params['id'], CorePermissions::INVOICES_READ);
             $body = JsonBody::parsed($request);
             $lang = $body['lang'] ?? $this->workspaceLanguage($tenantId);
             if (!is_string($lang) || !in_array($lang, InvoiceDocuments::LANGUAGES, true)) {
@@ -85,11 +91,15 @@ final class AccountingInvoicePapersApiHandler
      */
     public function sends(Request $request, array $params): Response
     {
-        return $this->run($request, 'invoice sends', fn (int $tenantId): Response => Response::json(['data' => [
-            'suggested_to' => $this->sending->suggestedAddress($tenantId, (int) $params['id']),
-            'language' => $this->workspaceLanguage($tenantId),
-            'sends' => $this->sending->sends($tenantId, (int) $params['id']),
-        ]]));
+        return $this->run($request, 'invoice sends', function (int $tenantId, ?int $actor) use ($params): Response {
+            $this->theirs($tenantId, $actor, (int) $params['id'], CorePermissions::INVOICES_READ);
+
+            return Response::json(['data' => [
+                'suggested_to' => $this->sending->suggestedAddress($tenantId, (int) $params['id']),
+                'language' => $this->workspaceLanguage($tenantId),
+                'sends' => $this->sending->sends($tenantId, (int) $params['id']),
+            ]]);
+        });
     }
 
     /**
@@ -103,6 +113,7 @@ final class AccountingInvoicePapersApiHandler
             if ($actor === null) {
                 return Response::error('Sending needs a person signed in', 403);
             }
+            $this->theirs($tenantId, $actor, (int) $params['id'], CorePermissions::INVOICES_WRITE);
             $body = JsonBody::parsed($request);
             $to = $body['to'] ?? null;
             if (!is_string($to)) {
@@ -134,6 +145,15 @@ final class AccountingInvoicePapersApiHandler
             'Cache-Control' => 'private, no-store',
             'X-Content-Type-Options' => 'nosniff',
         ] + $headers);
+    }
+
+    /** Another branch's invoice is not found (WHIT-2184). */
+    private function theirs(int $tenantId, ?int $actor, int $id, string $permission): void
+    {
+        $scope = $this->branches->scope($tenantId, $actor, $permission);
+        if ($scope->isLimited() && $this->invoices->row($tenantId, $id, $scope) === null) {
+            throw AccountingRejectedException::notFound('Invoice');
+        }
     }
 
     private function workspaceLanguage(int $tenantId): string

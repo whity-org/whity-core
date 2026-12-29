@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
+use Whity\Core\Accounting\BranchedInvoices;
 use Whity\Core\Crm\Activities;
 use Whity\Core\Crm\CrmRejectedException;
 use Whity\Core\Crm\DealLinks;
@@ -47,6 +48,7 @@ final class CrmApiHandler
         private readonly ?DealLinks $links = null,
         private readonly ?Leads $leads = null,
         private readonly ?PipelineReports $reports = null,
+        private readonly ?BranchedInvoices $invoices = null,
     ) {
     }
 
@@ -271,7 +273,7 @@ final class CrmApiHandler
     public function dealTimeline(Request $request, array $params): Response
     {
         return $this->run($request, 'timeline', fn (int $tenantId, ?int $actor): Response => Response::json([
-            'data' => $this->activities()->timeline($tenantId, $this->viewer($tenantId, $actor), 'deal', (int) $params['id'], $this->can($tenantId, $actor), self::only($request), self::query($request)['before'] ?? null),
+            'data' => $this->activities()->timeline($tenantId, $this->viewer($tenantId, $actor), 'deal', (int) $params['id'], $this->can($tenantId, $actor), self::only($request), self::query($request)['before'] ?? null, $this->theirInvoices($tenantId, $actor)),
         ]));
     }
 
@@ -279,7 +281,7 @@ final class CrmApiHandler
     public function contactTimeline(Request $request, array $params): Response
     {
         return $this->run($request, 'timeline', fn (int $tenantId, ?int $actor): Response => Response::json([
-            'data' => $this->activities()->timeline($tenantId, $this->viewer($tenantId, $actor), 'contact', (int) $params['id'], $this->can($tenantId, $actor), self::only($request), self::query($request)['before'] ?? null),
+            'data' => $this->activities()->timeline($tenantId, $this->viewer($tenantId, $actor), 'contact', (int) $params['id'], $this->can($tenantId, $actor), self::only($request), self::query($request)['before'] ?? null, $this->theirInvoices($tenantId, $actor)),
         ]));
     }
 
@@ -400,7 +402,7 @@ final class CrmApiHandler
     public function leadTimeline(Request $request, array $params): Response
     {
         return $this->run($request, 'timeline', fn (int $tenantId, ?int $actor): Response => Response::json([
-            'data' => $this->activities()->timeline($tenantId, $this->viewer($tenantId, $actor), 'lead', (int) $params['id'], $this->can($tenantId, $actor), self::only($request), self::query($request)['before'] ?? null),
+            'data' => $this->activities()->timeline($tenantId, $this->viewer($tenantId, $actor), 'lead', (int) $params['id'], $this->can($tenantId, $actor), self::only($request), self::query($request)['before'] ?? null, $this->theirInvoices($tenantId, $actor)),
         ]));
     }
 
@@ -519,7 +521,7 @@ final class CrmApiHandler
 
             return Response::json(['data' => [
                 'quotes' => $can(CorePermissions::QUOTES_READ) ? $this->links()->quotes($tenantId, $dealId) : null,
-                'invoices' => $can(CorePermissions::INVOICES_READ) ? $this->links()->invoices($tenantId, $dealId) : null,
+                'invoices' => $can(CorePermissions::INVOICES_READ) ? $this->links()->invoices($tenantId, $dealId, $this->theirInvoices($tenantId, $actor)) : null,
                 'accepted_quote' => $can(CorePermissions::QUOTES_READ) ? $this->links()->acceptedQuote($tenantId, $dealId) : null,
             ]]);
         });
@@ -561,9 +563,9 @@ final class CrmApiHandler
             if (!is_int($invoiceId)) {
                 throw CrmRejectedException::field('invoice_id', 'invoice_id is the id of an invoice');
             }
-            $this->links()->setInvoiceDeal($tenantId, $this->viewer($tenantId, $actor), $invoiceId, (int) $params['id']);
+            $this->links()->setInvoiceDeal($tenantId, $this->viewer($tenantId, $actor), $invoiceId, (int) $params['id'], $this->theirInvoices($tenantId, $actor));
 
-            return Response::json(['data' => $this->links()->invoices($tenantId, (int) $params['id'])]);
+            return Response::json(['data' => $this->links()->invoices($tenantId, (int) $params['id'], $this->theirInvoices($tenantId, $actor))]);
         });
     }
 
@@ -573,9 +575,9 @@ final class CrmApiHandler
         return $this->run($request, 'links', function (int $tenantId, ?int $actor) use ($params): Response {
             $this->needs($tenantId, $actor, CorePermissions::INVOICES_WRITE);
             $this->deals->get($tenantId, $this->viewer($tenantId, $actor), (int) $params['id']);
-            $this->links()->setInvoiceDeal($tenantId, $this->viewer($tenantId, $actor), (int) $params['invoice_id'], null);
+            $this->links()->setInvoiceDeal($tenantId, $this->viewer($tenantId, $actor), (int) $params['invoice_id'], null, $this->theirInvoices($tenantId, $actor));
 
-            return Response::json(['data' => $this->links()->invoices($tenantId, (int) $params['id'])]);
+            return Response::json(['data' => $this->links()->invoices($tenantId, (int) $params['id'], $this->theirInvoices($tenantId, $actor))]);
         });
     }
 
@@ -641,6 +643,12 @@ final class CrmApiHandler
     private function leads(): Leads
     {
         return $this->leads ?? throw new CrmRejectedException('Leads are not available here', 503);
+    }
+
+    /** ` AND …` for the invoices this person reads, by branch. */
+    private function theirInvoices(int $tenantId, ?int $actor): string
+    {
+        return $actor === null ? '' : ($this->invoices?->readable($tenantId, $actor, 'i') ?? '');
     }
 
     private function links(): DealLinks

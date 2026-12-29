@@ -20,6 +20,8 @@ use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
+use Whity\Core\Notification\NotificationRepository;
+use Whity\Core\Notification\RecordedEmail;
 use Whity\Core\Privacy\PrivatePeople;
 use Whity\Sdk\Hooks\Events;
 
@@ -56,6 +58,8 @@ final class GuidedReviewEmail
         private readonly BrandedEmailSender $sender,
         /** The app's base URL ("https://app.example.com"). */
         private readonly string $appUrl,
+        /** Where it is kept whether each email went (WHIT-2173). */
+        private readonly ?NotificationRepository $deliveries = null,
     ) {
     }
 
@@ -109,7 +113,14 @@ final class GuidedReviewEmail
                 continue;
             }
             $words = $this->words($tenantId, $route, ($step['decision'] ?? false) === true, (int) ($payload['actor_profile_id'] ?? 0));
-            if ($words !== null && $this->sender->send($tenantId, $address, $words['subject'], $this->content($tenantId, $route, $words, $note))) {
+            if ($words === null) {
+                continue;
+            }
+            $content = $this->content($tenantId, $route, $words, $note);
+            $went = $this->deliveries === null
+                ? $this->sender->send($tenantId, $address, $words['subject'], $content)
+                : (new RecordedEmail($this->sender, $this->deliveries))->send($tenantId, $profileId, self::TYPE, $address, $words['subject'], $content);
+            if ($went) {
                 $sent++;
             }
         }

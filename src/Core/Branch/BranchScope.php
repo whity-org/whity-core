@@ -107,6 +107,25 @@ final class BranchScope
         return $lines;
     }
 
+    /**
+     * For a form: the branches to choose from, for somebody who has to say
+     * which; nothing for everybody else.
+     *
+     * @return array{branches?: list<array{id: int, name: string}>}
+     */
+    public function choices(): array
+    {
+        $covers = $this->home === null ? $this->covers() : null;
+
+        return $covers === null || $covers === [] ? [] : ['branches' => $covers];
+    }
+
+    /** The person's one branch, when they have just one: where what they write goes. */
+    public function home(): ?int
+    {
+        return $this->home;
+    }
+
     /** The branch that was asked for, if one was. */
     public function ouId(): ?int
     {

@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Calendar\BookingRepository;
 use Whity\Core\Goals\Kpis;
 use Whity\Core\Goals\KpiView;
@@ -48,6 +49,7 @@ final class BriefingAreas
         ?Kpis $kpis,
         ?Closure $kpiViewer,
         ?Closure $clock = null,
+        ?BranchAccess $branches = null,
     ): array {
         $now = static fn (): DateTimeImmutable => $clock !== null ? $clock() : new DateTimeImmutable('now', new DateTimeZone('UTC'));
 
@@ -76,11 +78,11 @@ final class BriefingAreas
                 return ['count' => $count];
             },
 
-            Briefing::OVERDUE_INVOICES => $invoices === null ? null : static function (int $tenantId, int $profileId) use ($may, $invoices, $now): ?array {
+            Briefing::OVERDUE_INVOICES => $invoices === null ? null : static function (int $tenantId, int $profileId) use ($may, $invoices, $now, $branches): ?array {
                 if (!$may($tenantId, $profileId, CorePermissions::INVOICES_READ)) {
                     return null;
                 }
-                $rows = $invoices->list($tenantId, ['side' => 'sale', 'status' => 'overdue'], 200);
+                $rows = $invoices->list($tenantId, ['side' => 'sale', 'status' => 'overdue'], 200, 0, $branches?->scope($tenantId, $profileId, CorePermissions::INVOICES_READ));
                 $today = $now()->format('Y-m-d');
                 $oldest = 0;
                 foreach ($rows as $row) {

@@ -7,6 +7,7 @@ namespace Whity\Core\Agent;
 use Closure;
 use PDO;
 use Throwable;
+use Whity\Core\Accounting\BranchedInvoices;
 use Whity\Core\Accounting\Taxes;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
@@ -107,7 +108,7 @@ final class ProposalAmounts
         '/api/inventory/purchase-orders/{id}'  => 'order',
     ];
 
-    public function __construct(private readonly PDO $db)
+    public function __construct(private readonly PDO $db, private readonly ?BranchedInvoices $invoices = null)
     {
     }
 
@@ -116,9 +117,10 @@ final class ProposalAmounts
      *
      * @param array<string, mixed>           $arguments
      * @param (Closure(string): bool)|null $may whether the reader has a permission; null: nothing is compared
+     * @param int|null $reader whose card it is: nothing is said of another branch's record, nor compared with one
      * @return array{text: string, contact: ?string, unusual: list<array{code: string, times?: int, largest?: string}>, mismatch: ?array{total: string, lines: string}}|null
      */
-    public function of(int $tenantId, ?string $path, array $arguments, ?Closure $may = null): ?array
+    public function of(int $tenantId, ?string $path, array $arguments, ?Closure $may = null, ?int $reader = null): ?array
     {
         $kind = $path === null ? null : self::recordFor($path);
         $id   = ProposalSubjects::idOf($arguments);
@@ -126,7 +128,15 @@ final class ProposalAmounts
             return null;
         }
         try {
-            return $this->look($tenantId, $kind, $id, $may);
+            $theirs = '';
+            if ($reader !== null && $this->invoices !== null && in_array($kind, ['invoice', 'payment'], true)) {
+                if ($this->invoices->hidden($tenantId, $reader, $kind, $id)) {
+                    return null;
+                }
+                $theirs = $this->invoices->filter($tenantId, $reader, $kind, $id, 'r');
+            }
+
+            return $this->look($tenantId, $kind, $id, $may, $theirs);
         } catch (Throwable $e) {
             // No answer is "not checked", which is what a client then says.
             ScrubbedErrorLog::failure("[ProposalAmounts] tenant {$tenantId}", $e);
@@ -188,7 +198,7 @@ final class ProposalAmounts
     }
 
     /** @return array{text: string, contact: ?string, unusual: list<array{code: string, times?: int, largest?: string}>, mismatch: ?array{total: string, lines: string}}|null */
-    private function look(int $tenantId, string $kind, int $id, ?Closure $may): ?array
+    private function look(int $tenantId, string $kind, int $id, ?Closure $may, string $theirs = ''): ?array
     {
         $spec = self::RECORDS[$kind];
         $row  = $this->row($tenantId, $spec, $id);
@@ -202,7 +212,7 @@ final class ProposalAmounts
         return [
             'text'     => Currency::display($amount, $currency),
             'contact'  => $contact,
-            'unusual'  => $may !== null && $may(self::READ[$kind === 'invoice' && str_starts_with((string) $row['kind'], 'purchase') ? 'bill' : $kind]) ? $this->unusual($tenantId, $spec, $row, $amount, $currency) : [],
+            'unusual'  => $may !== null && $may(self::READ[$kind === 'invoice' && str_starts_with((string) $row['kind'], 'purchase') ? 'bill' : $kind]) ? $this->unusual($tenantId, $spec, $row, $amount, $currency, $theirs) : [],
             'mismatch' => $spec['lines'] === null ? null : $this->mismatch($tenantId, $kind, $row, $amount, $currency),
         ];
     }
@@ -212,9 +222,9 @@ final class ProposalAmounts
      * @param array<string, mixed> $row
      * @return list<array{code: string, times?: int, largest?: string}>
      */
-    private function unusual(int $tenantId, array $spec, array $row, int $amount, string $currency): array
+    private function unusual(int $tenantId, array $spec, array $row, int $amount, string $currency, string $theirs = ''): array
     {
-        $earlier = "FROM {$spec['table']} r WHERE r.tenant_id = :tenant_id AND r.id <> :id AND {$spec['happened']}";
+        $earlier = "FROM {$spec['table']} r WHERE r.tenant_id = :tenant_id AND r.id <> :id AND {$spec['happened']}{$theirs}";
         $params  = [':tenant_id' => $tenantId, ':id' => (int) $row['id']];
         if ($spec['same'] !== null) {
             $earlier .= " AND r.{$spec['same']} = :same";

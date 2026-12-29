@@ -114,11 +114,14 @@ export function PickOne<T extends string | number>({ label, options, value, stac
   );
 }
 
-/** Somebody to choose. */
-export function PickPerson({ name, line, checked, onChange }: { name: string; line: string; checked: boolean; onChange: (checked: boolean) => void }) {
+/**
+ * Somebody to choose. `strong` shows from the first look that it can be pressed,
+ * and `state` says in words what the tick means, on a computer.
+ */
+export function PickPerson({ name, line, state, strong = false, checked, onChange }: { name: string; line: string; state?: string; strong?: boolean; checked: boolean; onChange: (checked: boolean) => void }) {
   const id = useId();
   return (
-    <label className={OPTION}>
+    <label className={cn(OPTION, strong && 'min-h-22 border-2 border-primary has-checked:bg-primary-tint has-checked:ring-1')}>
       <input
         type="checkbox"
         className="peer sr-only"
@@ -127,14 +130,24 @@ export function PickPerson({ name, line, checked, onChange }: { name: string; li
         aria-labelledby={`${id}-name`}
         aria-describedby={`${id}-line`}
       />
-      <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-control border-2 border-input text-primary-foreground peer-checked:border-primary peer-checked:bg-primary peer-checked:[&>svg]:block">
+      <span aria-hidden="true" className={cn('grid size-7 shrink-0 place-items-center rounded-control border-2 bg-card text-primary-foreground peer-checked:border-primary peer-checked:bg-primary peer-checked:[&>svg]:block', strong ? 'border-primary' : 'border-input')}>
         <Icon name="check" size={20} className="hidden" />
       </span>
-      <span className="grid min-w-0 gap-0.5">
+      <span className="grid min-w-0 flex-1 gap-0.5">
         <bdi id={`${id}-name`} className="font-semibold break-words">{name}</bdi>
         <span id={`${id}-line`} className="text-sm">{line}</span>
       </span>
+      {state !== undefined && checked && <span aria-hidden="true" className="text-sm font-semibold text-link max-sm:hidden">{state}</span>}
     </label>
+  );
+}
+
+/** Over the title, once something was sent. */
+export function SentMark() {
+  return (
+    <span aria-hidden="true" className="mb-2 grid size-16 place-items-center rounded-full bg-success-tint text-success-text">
+      <Icon name="check" size={32} />
+    </span>
   );
 }
 
@@ -147,9 +160,7 @@ export function SentPage({ routeId, title, line, children }: { routeId: number; 
       wide
       title={title}
       above={
-        <span aria-hidden="true" className="mb-2 grid size-16 place-items-center rounded-full bg-success-tint text-success-text">
-          <Icon name="check" size={32} />
-        </span>
+        <SentMark />
       }
     >
       <p>{line}</p>

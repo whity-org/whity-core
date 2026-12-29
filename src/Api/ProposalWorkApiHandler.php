@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Accounting\AccountingRejectedException;
+use Whity\Core\Accounting\BranchedInvoices;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Proposals\Calibration;
@@ -35,6 +36,7 @@ final class ProposalWorkApiHandler
         private readonly ProposalWork $work,
         private readonly ProposalProjects $projects,
         private readonly \Closure $hasPermission,
+        private readonly ?BranchedInvoices $invoices = null,
     ) {
     }
 
@@ -86,10 +88,11 @@ final class ProposalWorkApiHandler
         $invoices = null;
         if ($this->may($tenantId, $actor, CorePermissions::INVOICES_READ)) {
             $invoices = [];
+            $theirs = $actor === null ? '' : ($this->invoices?->readable($tenantId, $actor, 'n') ?? '');
             foreach ($this->db->all(
                 "SELECT f.id AS phase_id, n.id, n.number, n.status, n.total_minor, n.paid_minor, n.currency, n.issue_date, n.external_ref
                    FROM prop_phase_quotes f JOIN acc_invoices n ON n.tenant_id = f.tenant_id AND n.quote_id = f.quote_id
-                  WHERE f.tenant_id = :tenant_id AND f.proposal_id = :id AND n.kind = 'sale' AND n.status <> 'cancelled' ORDER BY f.position, n.id",
+                  WHERE f.tenant_id = :tenant_id AND f.proposal_id = :id AND n.kind = 'sale' AND n.status <> 'cancelled'{$theirs} ORDER BY f.position, n.id",
                 [':tenant_id' => $tenantId, ':id' => $id]
             ) as $n) {
                 $invoices[(int) $n['phase_id']][] = [

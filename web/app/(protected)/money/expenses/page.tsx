@@ -22,6 +22,7 @@ import { LoadProblem } from '@/components/load-problem';
 import { NoAccess } from '@/components/no-access';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { UserText } from '@/components/ui/user-text';
+import { CoversNote } from '@/components/money/covers-note';
 import { ExpenseDialog } from '@/components/money/expense-dialog';
 import { MoneyTabs } from '@/components/money/money-tabs';
 import { InvoiceStatus } from '@/components/money/money-status';
@@ -45,12 +46,14 @@ export default function ExpensesPage() {
   const { has, loading: accessLoading } = useCapabilities();
   const canClaim = !accessLoading && has(EXPENSES_SUBMIT);
   const seesAll = !accessLoading && has(BILLS_READ);
-  const seesBox = !accessLoading && has(PAYMENTS_READ);
+  const readsPayments = !accessLoading && has(PAYMENTS_READ);
   const claims = useFetch(() => (canClaim ? accountingApi.expenseClaims({ all: seesAll }) : Promise.resolve(null)), [canClaim, seesAll]);
-  const box = useFetch(() => (seesBox ? accountingApi.pettyCash() : Promise.resolve(null)), [seesBox]);
+  const box = useFetch(() => (readsPayments ? accountingApi.pettyCash() : Promise.resolve(null)), [readsPayments]);
+  // One box for the company: someone who works with some branches doesn't see it.
+  const seesBox = readsPayments && !box.forbidden;
   const [dialog, setDialog] = useState<'claim' | 'petty' | null>(null);
 
-  if (!accessLoading && !canClaim && !seesAll && !seesBox) {
+  if (!accessLoading && !canClaim && !seesAll && !readsPayments) {
     return <NoAccess area={t('money.expenses.area', 'expenses')} permission={EXPENSES_SUBMIT} />;
   }
 
@@ -126,6 +129,7 @@ export default function ExpensesPage() {
       {canClaim && (
         <section className="space-y-3">
           <h2 className="font-semibold">{seesAll ? t('money.expenses.claims', 'Expense claims') : t('money.expenses.myClaims', 'Your expense claims')}</h2>
+          <CoversNote covers={claims.data?.covers} />
           {claims.error ? (
             <LoadProblem
               forbidden={claims.forbidden}
