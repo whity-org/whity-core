@@ -125,7 +125,7 @@ class CsrfGuardTest extends TestCase
     /** WHIT-2117: the page's form checks itself; its neighbours are guarded as before. */
     public function testOnlyTheAppSignInPagesOwnFormGoesWithoutTheHeader(): void
     {
-        foreach ([\Whity\Api\AppSignInHandler::PAGE => true, \Whity\Api\AppSignInHandler::PAGE . '/x' => false, '/api/v1/auth/sso/workspace' => false] as $path => $passes) {
+        foreach ([\Whity\Api\AppSignInHandler::PAGE => true, \Whity\Api\AppSignInHandler::PAGE . '/x' => false, \Whity\Api\AppStartHandler::PAGE => true, \Whity\Api\AppStartHandler::START => false, '/api/v1/auth/sso/workspace' => false] as $path => $passes) {
             $reached = false;
             $this->guard->handle(new Request('POST', $path, ['Cookie' => 'access_token=somebody']), $this->nextHandler($reached));
             $this->assertSame($passes, $reached, $path);

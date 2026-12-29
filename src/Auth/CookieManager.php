@@ -323,4 +323,24 @@ class CookieManager
     {
         header('Set-Cookie: ' . self::buildCookieHeader('app_sign_in_token', '', 0, '/api'), false);
     }
+
+    /**
+     * Set the cookie behind the page where an app's person signs in (WHIT-2175).
+     * NOT a session: it says which app waits and which step comes next.
+     */
+    public static function setAppStartToken(string $token, int $expiresIn): void
+    {
+        header('Set-Cookie: ' . self::buildCookieHeader('app_start_token', $token, $expiresIn, '/api'), false);
+    }
+
+    public static function getAppStartToken(): ?string
+    {
+        $value = $_COOKIE['app_start_token'] ?? null;
+        return is_string($value) ? $value : null;
+    }
+
+    public static function clearAppStartToken(): void
+    {
+        header('Set-Cookie: ' . self::buildCookieHeader('app_start_token', '', 0, '/api'), false);
+    }
 }

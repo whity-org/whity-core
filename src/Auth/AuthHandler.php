@@ -539,7 +539,7 @@ class AuthHandler
         $tokenMode = self::isTokenMode($request);
 
         if (count($memberships) > 1) {
-            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, (int) ($profile['token_epoch'] ?? 0));
+            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, (int) ($profile['token_epoch'] ?? 0), $request);
         }
 
         // Exactly one selectable membership: issue the session directly.
@@ -721,8 +721,13 @@ class AuthHandler
      * @param list<array{tenant_id:int, tenant_name:string, role:string}> $memberships
      * @param bool $tokenMode When true, return the selection token in the body.
      */
-    private function requireTenantSelection(int $profileId, string $email, array $memberships, bool $tokenMode, int $tokenEpoch): Response
+    private function requireTenantSelection(int $profileId, string $email, array $memberships, bool $tokenMode, int $tokenEpoch, Request $request): Response
     {
+        // Core's own page asked who this is (WHIT-2175): the app is asked which workspace, once it has its code.
+        if ($request instanceof AppSignInRequest) {
+            return $request->prove($profileId, $email, $tokenEpoch);
+        }
+
         $selectionToken = $this->jwtParser->create(
             ['profile_id' => $profileId, 'email' => $email, 'token_epoch' => $tokenEpoch],
             300,
@@ -779,6 +784,9 @@ class AuthHandler
      * @param int|null $atEpoch            The `token_epoch` the person said yes at, for a step that
      *                                     came later: a password change since then, or at this very
      *                                     moment, leaves a session nobody can use. Null reads it now.
+     * @param bool     $ownSignIn          This server's own sign-in proved who they are, for an app
+     *                                     (WHIT-2175), with its second step: recorded as an ordinary
+     *                                     sign-in, not as a provider's.
      */
     public function completeFederatedLogin(
         int $profileId,
@@ -788,7 +796,11 @@ class AuthHandler
         bool $tenantTrust,
         bool $cookiesOnly = false,
         ?int $atEpoch = null,
+        bool $ownSignIn = false,
     ): Response {
+        $via = $ownSignIn ? 'app' : 'sso';
+        $auditAction = $ownSignIn ? 'auth.login.success' : 'auth.login.sso';
+        $auditMetadata = $ownSignIn ? ['via' => 'app'] : [];
         // A deactivated account (profiles.status = 'inactive') must never get a
         // session, whichever door it uses. Password login and refresh already
         // refuse it; without this the identity provider's button walked straight
@@ -798,7 +810,7 @@ class AuthHandler
         if ($refusal !== null) {
             $this->audit('auth.login.failure', $request, null, $profileId, [
                 'reason' => $refusal,
-                'via'    => 'sso',
+                'via'    => $via,
             ]);
             return Response::error('No active membership', 403);
         }
@@ -817,7 +829,7 @@ class AuthHandler
             // rides the signed tokens, so a refresh keeps it, switch-tenant
             // refuses it, and the person's global account stays out of reach.
             if (!$this->hasActiveMembershipInTenant($profileId, $restrictToTenantId)) {
-                return $this->pausedAccess($profileId, $request, $restrictToTenantId, 'sso')
+                return $this->pausedAccess($profileId, $request, $restrictToTenantId, $via)
                     ?? Response::error('No active membership', 403);
             }
             return $this->issueSessionForProfile(
@@ -827,7 +839,8 @@ class AuthHandler
                 $atEpoch ?? $this->currentProfileTokenEpoch($profileId),
                 $request,
                 $tokenMode,
-                auditAction: 'auth.login.sso',
+                auditAction: $auditAction,
+                auditMetadata: $auditMetadata,
                 recordNewSession: true,
                 confinedTenantId: $tenantTrust ? $restrictToTenantId : null,
             );
@@ -838,14 +851,14 @@ class AuthHandler
             // No active membership (none, or all suspended/invited) → cannot mint
             // a session. Generic message (no enumeration of link/membership state),
             // but for whose access was suspended: the provider proved who they are.
-            return $this->pausedAccess($profileId, $request, null, 'sso')
+            return $this->pausedAccess($profileId, $request, null, $via)
                 ?? Response::error('No active membership', 403);
         }
 
         $tokenEpoch = $atEpoch ?? $this->currentProfileTokenEpoch($profileId);
 
         if (count($memberships) > 1) {
-            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, $tokenEpoch);
+            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, $tokenEpoch, $request);
         }
 
         return $this->issueSessionForProfile(
@@ -855,7 +868,8 @@ class AuthHandler
             $tokenEpoch,
             $request,
             $tokenMode,
-            auditAction: 'auth.login.sso',
+            auditAction: $auditAction,
+            auditMetadata: $auditMetadata,
             recordNewSession: true,
         );
     }
@@ -906,7 +920,7 @@ class AuthHandler
         }
 
         if ($only === null) {
-            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, $epoch);
+            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, $epoch, $request);
         }
 
         return $this->issueSessionForProfile(
@@ -942,7 +956,7 @@ class AuthHandler
         $words = "Your access is paused. Ask your workspace's administrator.";
         $why = ['reason' => 'access_paused'];
 
-        return $via === 'sso' ? Response::error($words, 403, $why) : CredentialRefusal::error($words, $why);
+        return in_array($via, ['sso', 'app'], true) ? Response::error($words, 403, $why) : CredentialRefusal::error($words, $why);
     }
 
     /**
@@ -1085,7 +1099,8 @@ class AuthHandler
      */
     private function resolveTempToken(Request $request): ?string
     {
-        $fromCookie = CookieManager::getTempToken();
+        // The page's own second step, never one another tab is in the middle of (WHIT-2175).
+        $fromCookie = $request instanceof AppSignInRequest ? null : CookieManager::getTempToken();
         if ($fromCookie !== null) {
             return $fromCookie;
         }
@@ -1241,6 +1256,11 @@ class AuthHandler
         $refusal = $this->twoFactorPolicyRefusal($profileId, $activeTenantId, $ouId, $email, $profileEpoch, $request, $confinedTenantId);
         if ($refusal !== null) {
             return $refusal;
+        }
+        // Every check has passed. Core's own page only asked who this is (WHIT-2175):
+        // no token is made here, and the exchange comes through all of this again.
+        if ($request instanceof AppSignInRequest) {
+            return $request->prove($profileId, $email, $profileEpoch);
         }
         $enrollmentDeadline = $this->twoFactorPolicyNagDeadline($profileId, $activeTenantId, $ouId, $request);
 
@@ -2420,6 +2440,57 @@ class AuthHandler
     }
 
     /**
+     * Who is signed in in this browser, for the page that asks whether an app
+     * may be too (WHIT-2175); null when somebody has to sign in first. The
+     * access cookie lasts minutes, so the refresh cookie counts as well. It is
+     * only read here: nothing is renewed.
+     *
+     * Either way the session must still be listed, as for changing workspace: an
+     * access cookie outlives its session by minutes, and is no way to a new one.
+     * A desktop's token is a computer's, not a browser's, and is not taken.
+     *
+     * @return array{profile_id: int, email: string, token_epoch: int, confined_to: ?int, session: int}|null
+     */
+    public function signedInHere(): ?array
+    {
+        $claims = $this->tokenValidator->validateAccessToken();
+        $session = $claims === null ? null : $this->liveSessionOf($claims);
+        if ($claims === null || $session === null) {
+            $claims = $this->tokenValidator->validateRefreshToken();
+            $session = $claims === null ? null : $this->liveSessionOf($claims);
+            if ($claims === null || $session === null) {
+                return null;
+            }
+        }
+        $profileId = $claims['profile_id'] ?? null;
+        $email = $claims['email'] ?? null;
+        $confinedTo = TenantConfinement::of($claims);
+        if (!is_int($profileId) || $profileId <= 0 || !is_string($email) || $email === '' || isset($claims[self::DEVICE_CLAIM])
+            || ($confinedTo !== null && $confinedTo < 0) || $this->sessionRefusalReason($profileId) !== null
+        ) {
+            return null;
+        }
+
+        return ['profile_id' => $profileId, 'email' => $email, 'token_epoch' => self::claimedEpoch($claims), 'confined_to' => $confinedTo, 'session' => $session];
+    }
+
+    /**
+     * The listed session a validated token belongs to; fails closed.
+     *
+     * @param array<string, mixed> $claims
+     */
+    private function liveSessionOf(array $claims): ?int
+    {
+        try {
+            return is_string($claims['jti'] ?? null) && $claims['jti'] !== '' ? $this->sessions()->liveIdOf($claims['jti']) : null;
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[sessions] live-session check failed', $e);
+
+            return null;
+        }
+    }
+
+    /**
      * Go on in this browser after every session of the account ended because of
      * something the person signed in here has just done. A new session in place of
      * the one read before, with the same refusals as any sign-in; never throws.
@@ -3400,6 +3471,9 @@ class AuthHandler
         // Clear both cookies (a no-op for token-mode clients that never set them).
         CookieManager::clearAccessToken();
         CookieManager::clearRefreshToken();
+        // Nor does an app that was waiting for them go on without them (WHIT-2175).
+        CookieManager::clearAppStartToken();
+        CookieManager::clearAppSignInToken();
 
         // Return success response
         // The browser drops the files and answers it kept, so the next person
@@ -3654,7 +3728,9 @@ class AuthHandler
     private function completeTwoFaLogin(array $claims, Request $request): Response
     {
         // Clear temporary token cookie
-        CookieManager::clearTempToken();
+        if (!$request instanceof AppSignInRequest) {
+            CookieManager::clearTempToken();
+        }
 
         $tokenMode = self::isTokenMode($request);
 
@@ -3686,7 +3762,7 @@ class AuthHandler
                     recordNewSession: true
                 );
             }
-            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, self::claimedEpoch($claims));
+            return $this->requireTenantSelection($profileId, $email, $memberships, $tokenMode, self::claimedEpoch($claims), $request);
         }
 
         // Single-membership 2FA: active_tenant_id already resolved.

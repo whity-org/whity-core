@@ -6257,6 +6257,9 @@ final class CoreApiSchemas
                 'bot_check' => ['type' => 'object', 'nullable' => true, 'description' => 'The check to show before asking for a code; null when there is none.', 'properties' => [
                     'provider' => self::str(), 'site_key' => self::str(),
                 ]],
+                'app_sign_in' => ['type' => 'object', 'nullable' => true, 'description' => 'Whity Desktop and other apps open `start` in the browser with `port`, `code_challenge` and `state` to sign their person in with this server\'s own pages, and exchange the code at `/auth/sso/native/exchange`. Null where the server takes no apps.', 'properties' => [
+                    'start' => self::str(),
+                ], 'required' => ['start']],
             ], ['data', 'password_sign_in']),
             'EmailCodeRequest' => self::object([
                 'email' => self::str(),

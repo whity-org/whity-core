@@ -23,6 +23,9 @@ POST /api/auth/2fa/disable
 POST /api/auth/2fa/regenerate-codes
 POST /api/auth/2fa/setup
 GET /api/auth/2fa/status
+GET /api/auth/app/sign-in
+POST /api/auth/app/sign-in
+GET /api/auth/app/start
 POST /api/auth/email-code
 POST /api/auth/email-code/verify
 POST /api/auth/logout

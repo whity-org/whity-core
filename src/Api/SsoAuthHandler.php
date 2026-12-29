@@ -545,7 +545,7 @@ final class SsoAuthHandler
         // reauth, a link, a join, a form or an invitation.
         $native = null;
         if ($this->query('mode') === 'native') {
-            if ($this->nativeCodes === null || $this->appSignIn === null || $reauth !== null || $linkProfileId !== null
+            if (!$this->takesApps() || $reauth !== null || $linkProfileId !== null
                 || $joinTenantId !== null || $form !== null || $inviteToken !== ''
             ) {
                 return $this->fail('native_unavailable');
@@ -1260,9 +1260,33 @@ final class SsoAuthHandler
             'bot_check' => $this->emailCodeBot !== null && $this->emailCodeBot->isRequired() && $this->emailCodeBot->isReady()
                 ? ['provider' => $this->emailCodeBot->provider(), 'site_key' => $this->emailCodeBot->siteKey()]
                 : null,
+            // WHIT-2175: where an app opens the browser to sign its person in with
+            // this server's own pages; null where apps may not.
+            'app_sign_in' => $this->takesApps() ? ['start' => AppStartHandler::START] : null,
         ];
+
+        return Response::json(['data' => array_map(
+            static fn (array $provider): array => ['display_names' => (object) $provider['display_names']] + $provider,
+            $this->signInProviders($request)
+        )] + $rest);
+    }
+
+    /** Whether a person may be signed in to an app on their device (WHIT-1406, WHIT-2175). */
+    private function takesApps(): bool
+    {
+        return $this->nativeCodes !== null && $this->appSignIn !== null && AppStartHandler::allowed($this->settings);
+    }
+
+    /**
+     * The providers somebody may sign in with at this address, as a page shows
+     * them; none while federated sign-in is off.
+     *
+     * @return list<array{provider_key: string, display_name: string, display_names: array<string, string>, icon_url: ?string}>
+     */
+    public function signInProviders(Request $request): array
+    {
         if (!$this->ssoEnabled()) {
-            return Response::json(['data' => []] + $rest);
+            return [];
         }
 
         $tenantId = $this->resolveTenantId($request);
@@ -1274,13 +1298,13 @@ final class SsoAuthHandler
                     // The name older clients read; the newer ones prefer
                     // display_names in the reader's language (WHIT-1595).
                     'display_name' => (string) $row['display_name'],
-                    'display_names' => (object) ($row['display_names'] ?? []),
+                    'display_names' => array_filter((array) ($row['display_names'] ?? []), is_string(...)),
                     'icon_url' => is_string($row['icon_url'] ?? null) ? $row['icon_url'] : null,
                 ];
             }
         }
 
-        return Response::json(['data' => $out] + $rest);
+        return $out;
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
@@ -1586,7 +1610,7 @@ final class SsoAuthHandler
      */
     public function exchange(Request $request, array $params = []): Response
     {
-        if ($this->nativeCodes === null) {
+        if ($this->nativeCodes === null || !AppStartHandler::allowed($this->settings)) {
             return Response::error('Native sign-in is not available', 404);
         }
         if (strtolower(trim((string) ($request->getHeader('X-Auth-Mode') ?? ''))) !== 'token') {
@@ -1625,13 +1649,15 @@ final class SsoAuthHandler
             $row['tenant_trust'] ? $row['provider_tenant_id'] : null,
             $row['tenant_trust'],
             atEpoch: $row['token_epoch'],
+            // No provider: they signed in with this server's own sign-in (WHIT-2175).
+            ownSignIn: $row['provider_id'] === 0,
         );
         $this->audit?->record('auth.native.exchanged', [
             'tenant_id'   => $row['tenant_trust'] ? $row['provider_tenant_id'] : null,
             'actor_id'    => $row['profile_id'],
             'target_type' => 'profile',
             'target_id'   => $row['profile_id'],
-            'metadata'    => ['provider_id' => $row['provider_id'], 'status' => $result->getStatusCode()],
+            'metadata'    => ($row['provider_id'] === 0 ? [] : ['provider_id' => $row['provider_id']]) + ['status' => $result->getStatusCode()],
         ]);
 
         return $result;
