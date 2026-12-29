@@ -376,7 +376,7 @@ final class WhityDocumentPrinter
         $columnRuns = [];
         if (($block['headerRow'] ?? false) === true) {
             $columns = array_shift($rows);
-            $columnRuns = array_shift($runs);
+            $columnRuns = array_shift($runs) ?? [];
         }
         $table = ['type' => 'table', 'columns' => $columns, 'rows' => $rows] + (in_array('end', $align, true) ? ['align' => $align] : []);
         // What is bold, italic or a link in a cell prints so (WHIT-2198).
