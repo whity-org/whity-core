@@ -6908,6 +6908,8 @@ final class CoreApiSchemas
                 'sort_order' => self::int(),
                 // WHIT-932: an add-on pack, held beside the tier and stacked onto it.
                 'is_addon' => self::bool(),
+                // Offered to chosen workspaces only; nobody else can see or buy it.
+                'is_private' => self::bool(),
                 'created_at' => self::str(),
                 'updated_at' => self::str(),
             ], ['id', 'plan_key', 'name', 'is_active', 'sort_order', 'created_at', 'updated_at']),
@@ -6926,7 +6928,12 @@ final class CoreApiSchemas
                 'sort_order' => self::int(),
                 // WHIT-932: an add-on pack, held beside the tier and stacked onto it.
                 'is_addon' => self::bool(),
+                // Offered to chosen workspaces only; nobody else can see or buy it.
+                'is_private' => self::bool(),
                 'created_at' => self::str(),
+                // The workspaces a private plan is offered to. One already on it sees it too.
+                'offered_to' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])],
+                'on_it_now' => ['type' => 'array', 'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])],
                 'updated_at' => self::str(),
                 'entitlements' => [
                     'type' => 'object',
@@ -7485,6 +7492,8 @@ final class CoreApiSchemas
                 'description' => self::str(true),
                 'is_active' => self::bool(),
                 'sort_order' => self::int(),
+                'is_private' => self::bool() + ['description' => 'Whether only the workspaces in offered_to, and those already on it, can see and buy it.'],
+                'offered_to' => ['type' => 'array', 'items' => self::int(), 'description' => 'The workspaces a private plan is offered to: the whole list, replaced.'],
             ], []),
             // A map of entitlement key → value (string/bool/int) or null to remove.
             'PlanEntitlementsPutRequest' => self::object([

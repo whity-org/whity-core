@@ -120,6 +120,8 @@ final class TenantOwnedTables
         // WHIT-932 — add-on packs a workspace holds beside its tier, and the
         // distinct customers it served each month. Every query binds tenant_id.
         'tenant_plan_addons' => '241_create_tenant_plan_addons.php',
+        // WHIT-2186: the workspaces a private plan is offered to.
+        'plan_offers' => '524_create_plan_offers.php',
         'tenant_monthly_customers' => '242_create_tenant_monthly_customers.php',
 
         // WHIT-941 — calendar and bookings (ADR 0017). Every query binds

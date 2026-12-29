@@ -41311,7 +41311,16 @@ export interface components {
             provider?: string | null;
             sort_order: number;
             is_addon?: boolean;
+            is_private?: boolean;
             created_at: string;
+            offered_to?: {
+                id: number;
+                name: string;
+            }[];
+            on_it_now?: {
+                id: number;
+                name: string;
+            }[];
             updated_at: string;
             entitlements: {
                 [key: string]: boolean | number;
@@ -41401,6 +41410,7 @@ export interface components {
             provider?: string | null;
             sort_order: number;
             is_addon?: boolean;
+            is_private?: boolean;
             created_at: string;
             updated_at: string;
         };
@@ -41409,6 +41419,10 @@ export interface components {
             description?: string | null;
             is_active?: boolean;
             sort_order?: number;
+            /** @description Whether only the workspaces in offered_to, and those already on it, can see and buy it. */
+            is_private?: boolean;
+            /** @description The workspaces a private plan is offered to: the whole list, replaced. */
+            offered_to?: number[];
         };
         PlanUsage: {
             subscribers: number;

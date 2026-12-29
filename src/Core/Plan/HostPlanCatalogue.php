@@ -7,13 +7,16 @@ namespace Whity\Core\Plan;
 use PDO;
 use Whity\Core\Container\HostWiredService;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Billing\PlanCatalogue;
 use Whity\Sdk\Billing\PlanPriceTerms;
 
 /**
  * {@see PlanCatalogue} for plugins: read-only views of `plans` and
  * `plan_prices` (SDK 1.84, WHIT-1011). Both are global catalogue tables, the
- * operator's, so there is no tenant to bind.
+ * operator's. A private plan is there only while the current request is for a
+ * workspace it is for ({@see PlanVisibility}); {@see self::price()} still answers
+ * for any price, because it reads back what was already bought.
  */
 final class HostPlanCatalogue implements PlanCatalogue, HostWiredService
 {
@@ -26,7 +29,8 @@ final class HostPlanCatalogue implements PlanCatalogue, HostWiredService
         $statement = $this->db->prepare(
             'SELECT pp.id, pp.unit_amount, pp.currency, pp.billing_period, pp.is_per_seat, pp.is_per_device, p.plan_key, p.name
                FROM plan_prices pp JOIN plans p ON p.id = pp.plan_id
-              WHERE p.plan_key = :plan_key AND p.is_active = :on AND pp.is_active = :on2
+              WHERE p.plan_key = :plan_key AND ' . self::visible() . '
+                AND p.is_active = :on AND pp.is_active = :on2
                 AND pp.billing_period = :period AND pp.currency = :currency
               ORDER BY pp.id ASC LIMIT 1'
         );
@@ -54,7 +58,7 @@ final class HostPlanCatalogue implements PlanCatalogue, HostWiredService
 
     public function isAddon(string $planKey): bool
     {
-        $statement = $this->db->prepare('SELECT is_addon FROM plans WHERE plan_key = :plan_key');
+        $statement = $this->db->prepare('SELECT p.is_addon FROM plans p WHERE p.plan_key = :plan_key AND ' . self::visible());
         $statement->execute([':plan_key' => $planKey]);
         $value = $statement->fetchColumn();
 
@@ -66,7 +70,7 @@ final class HostPlanCatalogue implements PlanCatalogue, HostWiredService
         $statement = $this->db->prepare(
             'SELECT pp.id, pp.unit_amount, pp.currency, pp.billing_period, pp.is_per_seat, pp.is_per_device, p.plan_key, p.name
                FROM plan_prices pp JOIN plans p ON p.id = pp.plan_id
-              WHERE p.is_addon = :addon AND p.is_active = :on AND pp.is_active = :on2
+              WHERE ' . self::visible() . ' AND p.is_addon = :addon AND p.is_active = :on AND pp.is_active = :on2
               ORDER BY p.plan_key ASC, pp.billing_period ASC, pp.currency ASC, pp.id ASC'
         );
         $statement->bindValue(':addon', true, PDO::PARAM_BOOL);
@@ -83,6 +87,11 @@ final class HostPlanCatalogue implements PlanCatalogue, HostWiredService
         }
 
         return $out;
+    }
+
+    private static function visible(): string
+    {
+        return PlanVisibility::sql('p', TenantContext::getTenantId());
     }
 
     private static function terms(mixed $row): ?PlanPriceTerms

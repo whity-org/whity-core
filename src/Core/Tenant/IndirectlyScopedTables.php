@@ -65,7 +65,7 @@ final class IndirectlyScopedTables
         'permissions' => 'The permission catalogue (resource:action names); the same for every workspace.',
         'relationship_types' => 'The catalogue of relation kinds (manager of, parent of); the same for every workspace.',
         'languages' => 'The languages the installation offers; managed by the operator.',
-        'plans' => 'The tiers the operator sells; every workspace sees the same list.',
+        'plans' => 'The tiers the operator sells; a private one is shown only to the workspaces it is for (PlanVisibility).',
         'promotions' => "The operator's promotion codes; a redemption is recorded per workspace elsewhere.",
         'affiliates' => "The operator's own affiliate programme (people the operator pays), managed from the system workspace.",
         'audit_log_chain' => 'The head of the audit hash chain across all rows: a hash and a counter, no workspace data.',

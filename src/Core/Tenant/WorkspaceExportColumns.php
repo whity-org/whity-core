@@ -252,6 +252,7 @@ final class WorkspaceExportColumns
         'payment_transactions' => 'id invoice_id provider status amount_minor currency failure_reason occurred_at recorded_by_profile_id note created_at updated_at',
         'permission_delegations' => 'id grantee_type grantee_id permission ou_id granted_at revoked_at grantor_profile_id expires_at revoked_by_profile_id',
         'persons' => 'id display_name birth_date deceased notes created_at profile_id',
+        'plan_offers' => 'plan_id offered_at',
         'platform_applications' => 'id platform_id platform_vendor_id applicant_profile_id form_submission_id answers outcome reason decided_at decided_by_profile_id created_at',
         'platform_categories' => 'id platform_id parent_id key name sort created_at updated_at fields',
         'platform_customers' => 'id platform_id profile_id status joined_at marketing_consent_at share_consent updated_at',

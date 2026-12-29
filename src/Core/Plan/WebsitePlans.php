@@ -23,7 +23,8 @@ use Whity\Core\Money\MoneyException;
  *
  * ONLY WHAT IS LISTED IS PUBLISHED. A plan reaches the website only when the
  * layer names it with `"visible": true`; an active plan the operator made for
- * one customer, or a tier not yet announced, stays off the public page. With
+ * one customer, or a tier not yet announced, stays off the public page. A plan
+ * marked private never reaches it, listed or not. With
  * nothing listed the answer has no plans and the page keeps its own.
  *
  * THE PAGE CHECKS EVERYTHING (`assets/plans.js`) and throws the whole answer
@@ -92,9 +93,9 @@ final class WebsitePlans
         $perPlan = is_array($layer['plans'] ?? null) ? $layer['plans'] : [];
 
         $stmt = $this->db->prepare(
-            'SELECT id, plan_key, name, description, sort_order, is_addon, updated_at
-               FROM plans WHERE is_active = :on
-              ORDER BY sort_order ASC, id ASC'
+            'SELECT p.id, p.plan_key, p.name, p.description, p.sort_order, p.is_addon, p.updated_at
+               FROM plans p WHERE p.is_active = :on AND ' . PlanVisibility::sql('p', null) . '
+              ORDER BY p.sort_order ASC, p.id ASC'
         );
         $stmt->bindValue(':on', true, PDO::PARAM_BOOL);
         $stmt->execute();

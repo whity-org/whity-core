@@ -122,12 +122,26 @@ final class PlansApiHandler
                 };
             }
         }
+        // Strict, unlike the fields above: a word read as true would hide or show a price.
+        if (array_key_exists('is_private', $body)) {
+            if (!is_bool($body['is_private'])) {
+                return Response::error('Validation failed', 422, ['is_private' => 'is_private must be true or false']);
+            }
+            $fields['is_private'] = $body['is_private'];
+        }
+        if (array_key_exists('offered_to', $body)) {
+            $offeredTo = $body['offered_to'];
+            if (!is_array($offeredTo) || !array_is_list($offeredTo) || array_filter($offeredTo, static fn (mixed $id): bool => !is_int($id)) !== []) {
+                return Response::error('Validation failed', 422, ['offered_to' => 'offered_to must be a list of workspace ids']);
+            }
+            $fields['offered_to'] = $offeredTo;
+        }
         if ($fields === []) {
             return Response::error('No updatable fields supplied', 422);
         }
 
         try {
-            /** @var array{name?: string, description?: ?string, is_active?: bool, sort_order?: int} $fields */
+            /** @var array{name?: string, description?: ?string, is_active?: bool, sort_order?: int, is_private?: bool, offered_to?: list<int>} $fields */
             $updated = $this->plans->updatePlan($id, $fields);
         } catch (PlanValidationException $e) {
             return Response::error('Validation failed', 422, [$e->field() => $e->reason()]);

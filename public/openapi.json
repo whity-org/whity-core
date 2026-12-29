@@ -236298,8 +236298,47 @@
                     "is_addon": {
                         "type": "boolean"
                     },
+                    "is_private": {
+                        "type": "boolean"
+                    },
                     "created_at": {
                         "type": "string"
+                    },
+                    "offered_to": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
+                    "on_it_now": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
                     },
                     "updated_at": {
                         "type": "string"
@@ -236643,6 +236682,9 @@
                     "is_addon": {
                         "type": "boolean"
                     },
+                    "is_private": {
+                        "type": "boolean"
+                    },
                     "created_at": {
                         "type": "string"
                     },
@@ -236675,6 +236717,17 @@
                     },
                     "sort_order": {
                         "type": "integer"
+                    },
+                    "is_private": {
+                        "type": "boolean",
+                        "description": "Whether only the workspaces in offered_to, and those already on it, can see and buy it."
+                    },
+                    "offered_to": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "The workspaces a private plan is offered to: the whole list, replaced."
                     }
                 }
             },

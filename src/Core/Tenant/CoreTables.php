@@ -369,6 +369,7 @@ final class CoreTables
         'permissions' => '002_create_permissions.php',
         'persons' => '018_create_persons.php',
         'plan_entitlements' => '055_create_plans.php',
+        'plan_offers' => '524_create_plan_offers.php',
         'plan_prices' => '140_create_plan_prices.php',
         'platform_applications' => '406_create_platforms.php',
         'platform_categories' => '406_create_platforms.php',
