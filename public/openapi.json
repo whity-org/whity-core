@@ -3421,7 +3421,7 @@
                 "tags": [
                     "accounting"
                 ],
-                "description": "The workspace's branches (organisational units) by name, for the branch picker on the money reports. `in_books` says whether any line names the branch.",
+                "description": "The workspace's branches (organisational units) by name, for the branch picker on the money reports. `in_books` says whether any line names the branch. For someone who reads the books of some branches these are theirs, and `limited` is true.",
                 "responses": {
                     "200": {
                         "description": "The branches",
@@ -3451,6 +3451,9 @@
                                                     "in_books"
                                                 ]
                                             }
+                                        },
+                                        "limited": {
+                                            "type": "boolean"
                                         }
                                     },
                                     "required": [
@@ -9003,7 +9006,7 @@
                         "name": "ou_id",
                         "in": "query",
                         "required": false,
-                        "description": "Only lines of this branch (organisational unit).",
+                        "description": "Only lines of this branch (organisational unit). Without it, someone who reads some branches gets those.",
                         "schema": {
                             "type": "integer"
                         }
@@ -9146,7 +9149,7 @@
                         "name": "ou_id",
                         "in": "query",
                         "required": false,
-                        "description": "Only lines of this branch (organisational unit).",
+                        "description": "Only lines of this branch (organisational unit). Without it, someone who reads some branches gets those.",
                         "schema": {
                             "type": "integer"
                         }
@@ -9280,7 +9283,7 @@
                         "name": "ou_id",
                         "in": "query",
                         "required": false,
-                        "description": "Only lines of this branch (organisational unit).",
+                        "description": "Only lines of this branch (organisational unit). Without it, someone who reads some branches gets those.",
                         "schema": {
                             "type": "integer"
                         }
@@ -9432,7 +9435,7 @@
                         "name": "ou_id",
                         "in": "query",
                         "required": false,
-                        "description": "Only lines of this branch (organisational unit).",
+                        "description": "Only lines of this branch (organisational unit). Without it, someone who reads some branches gets those.",
                         "schema": {
                             "type": "integer"
                         }
@@ -184910,6 +184913,25 @@
             "AccountingAgedReceivables": {
                 "type": "object",
                 "properties": {
+                    "covers": {
+                        "type": "array",
+                        "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
                     "as_of": {
                         "type": "string"
                     },
@@ -185027,6 +185049,25 @@
             "AccountingBalanceSheet": {
                 "type": "object",
                 "properties": {
+                    "covers": {
+                        "type": "array",
+                        "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
                     "as_of": {
                         "type": "string"
                     },
@@ -185396,6 +185437,25 @@
             "AccountingCashFlow": {
                 "type": "object",
                 "properties": {
+                    "covers": {
+                        "type": "array",
+                        "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
                     "from": {
                         "type": "string"
                     },
@@ -187466,6 +187526,25 @@
             "AccountingProfitAndLoss": {
                 "type": "object",
                 "properties": {
+                    "covers": {
+                        "type": "array",
+                        "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
                     "from": {
                         "type": "string"
                     },
@@ -187709,6 +187788,25 @@
             "AccountingStatement": {
                 "type": "object",
                 "properties": {
+                    "covers": {
+                        "type": "array",
+                        "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
                     "account": {
                         "type": "object",
                         "properties": {
@@ -188153,6 +188251,25 @@
             "AccountingTrialBalance": {
                 "type": "object",
                 "properties": {
+                    "covers": {
+                        "type": "array",
+                        "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
                     "from": {
                         "type": "string"
                     },

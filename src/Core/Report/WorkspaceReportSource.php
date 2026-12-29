@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Report;
 
+use Whity\Core\Branch\BranchRefusedException;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Accounting\ReportQuery;
 use Whity\Sdk\Accounting\ReportSheet;
@@ -22,11 +23,15 @@ use Whity\Sdk\Contribute\WorkspaceReports;
  * serves many workspaces, so nothing a run produced may outlive the request.
  *
  * A branch (`ou_id`) is checked twice: it has to be a unit of this workspace,
- * and the caller has to hold the report's permission in it.
+ * and the caller has to hold the report's permission in it. With no branch
+ * named, a caller who holds it for some units gets those ({@see BranchedReports}).
  */
 final class WorkspaceReportSource implements QueryableReportSource, TitledReportSource
 {
     private ?ReportSheet $sheet = null;
+
+    /** Who {@see $sheet} was run for. */
+    private ?int $reader = null;
 
     /** @var (\Closure(int, int): bool)|null */
     private ?\Closure $branchExists;
@@ -38,6 +43,7 @@ final class WorkspaceReportSource implements QueryableReportSource, TitledReport
         private readonly WorkspaceReports $reports,
         private readonly string $reportKey,
         private readonly string $sourceKey,
+        private readonly BranchedReports $branched,
         ?\Closure $branchExists = null,
         private readonly ?ReportQuery $query = null,
         private readonly string $language = 'en',
@@ -110,6 +116,7 @@ final class WorkspaceReportSource implements QueryableReportSource, TitledReport
             $this->reports,
             $this->reportKey,
             $this->sourceKey,
+            $this->branched,
             $this->branchExists,
             new ReportQuery($from, $to, $date('as_of'), $ouId, $basis),
             $language,
@@ -118,7 +125,7 @@ final class WorkspaceReportSource implements QueryableReportSource, TitledReport
 
     public function columns(string $language): array
     {
-        $sheet = $this->sheet ?? $this->run(TenantContext::getTenantId() ?? 0);
+        $sheet = $this->sheet ?? $this->run(TenantContext::getTenantId() ?? 0, null);
 
         return array_map(static fn (array $c): ReportColumn => match ($c['type']) {
             'number' => ReportColumn::number($c['key'], $c['label']),
@@ -130,18 +137,18 @@ final class WorkspaceReportSource implements QueryableReportSource, TitledReport
 
     public function rows(int $tenantId, int $callerId, callable $hasPermission, callable $reachesOu, int $limit): array
     {
-        unset($callerId, $reachesOu);
+        unset($reachesOu);
         $this->checkBranch($tenantId, $hasPermission);
 
-        return array_slice($this->sheetFor($tenantId)->rows, 0, max(0, $limit));
+        return array_slice($this->sheetFor($tenantId, $callerId)->rows, 0, max(0, $limit));
     }
 
     public function total(int $tenantId, int $callerId, callable $hasPermission, callable $reachesOu): int
     {
-        unset($callerId, $reachesOu);
+        unset($reachesOu);
         $this->checkBranch($tenantId, $hasPermission);
 
-        return count($this->sheetFor($tenantId)->rows);
+        return count($this->sheetFor($tenantId, $callerId)->rows);
     }
 
     /** The report's own title (with its dates), once it has run. */
@@ -149,7 +156,7 @@ final class WorkspaceReportSource implements QueryableReportSource, TitledReport
     {
         unset($language);
 
-        return ($this->sheet ?? $this->run(TenantContext::getTenantId() ?? 0))->title;
+        return ($this->sheet ?? $this->run(TenantContext::getTenantId() ?? 0, null))->title;
     }
 
     /** @param callable(string, int|null=): bool $hasPermission */
@@ -167,12 +174,18 @@ final class WorkspaceReportSource implements QueryableReportSource, TitledReport
         }
     }
 
-    private function sheetFor(int $tenantId): ReportSheet
+    private function sheetFor(int $tenantId, int $callerId): ReportSheet
     {
-        return $this->sheet ?? $this->run($tenantId);
+        if ($this->sheet === null || $this->reader !== $callerId) {
+            $this->sheet = $this->run($tenantId, $callerId);
+            $this->reader = $callerId;
+        }
+
+        return $this->sheet;
     }
 
-    private function run(int $tenantId): ReportSheet
+    /** With no reader (its columns asked for before any rows) the report covers nothing, and is not kept. */
+    private function run(int $tenantId, ?int $callerId): ReportSheet
     {
         // The provider reads the workspace from the call; a mismatch would
         // mean a caller handing in another workspace's id, so it gets nothing.
@@ -180,6 +193,10 @@ final class WorkspaceReportSource implements QueryableReportSource, TitledReport
             throw new \RuntimeException('A report runs in the workspace of the call');
         }
 
-        return $this->sheet = $this->reports->sheet($this->reportKey, $this->query ?? new ReportQuery(), $this->language);
+        try {
+            return $this->branched->sheet($this->reports, $this->reportKey, $this->query ?? new ReportQuery(), $this->language, $tenantId, $callerId);
+        } catch (BranchRefusedException $e) {
+            throw new InvalidReportQueryException($e->clientMessage, 'ou_id');
+        }
     }
 }

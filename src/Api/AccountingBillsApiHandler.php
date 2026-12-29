@@ -8,6 +8,9 @@ use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Payments;
 use Whity\Core\Accounting\Receivables;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchRefusedException;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
@@ -44,6 +47,7 @@ final class AccountingBillsApiHandler
         private readonly Payments $payments,
         private readonly Receivables $receivables,
         private readonly SettingsService $settings,
+        private readonly BranchAccess $branches,
     ) {
     }
 
@@ -152,12 +156,13 @@ final class AccountingBillsApiHandler
 
     public function aged(Request $request): Response
     {
-        return $this->run($request, 'aged payables', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'aged payables', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
 
             return Response::json(['data' => $this->receivables->aged(
                 $tenantId,
                 $q['as_of'] ?? gmdate('Y-m-d'),
+                $this->branches->scope($tenantId, $actor, CorePermissions::BILLS_READ),
                 isset($q['contact_id']) && ctype_digit($q['contact_id']) ? (int) $q['contact_id'] : null,
                 'purchase',
                 $q['basis'] ?? \Whity\Core\Accounting\Receivables::BASIS_DUE_DATE,
@@ -168,7 +173,8 @@ final class AccountingBillsApiHandler
     /** @param array<string, string> $params */
     public function statement(Request $request, array $params): Response
     {
-        return $this->run($request, 'supplier statement', function (int $tenantId) use ($request, $params): Response {
+        return $this->run($request, 'supplier statement', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $this->branches->requireAll($tenantId, $actor, CorePermissions::BILLS_READ);
             $q = self::query($request);
 
             return Response::json(['data' => $this->receivables->statement(
@@ -241,7 +247,7 @@ final class AccountingBillsApiHandler
             $actor = is_object($user) && isset($user->profile_id) && is_int($user->profile_id) ? $user->profile_id : null;
 
             return $work($tenantId, $actor);
-        } catch (AccountingRejectedException $e) {
+        } catch (AccountingRejectedException | BranchRefusedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {
             error_log('[AccountingBillsApiHandler] ' . $area . ' failed: ' . $e->getMessage());

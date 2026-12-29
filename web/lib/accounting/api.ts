@@ -427,7 +427,11 @@ export const accountingApi = {
 
   // ── Reports and closing (A5) ────────────────────────────────────────────
   overview: async () => read<Overview>(await api.GET('/api/v1/accounting/overview', {}), 'The overview could not be loaded'),
-  branches: async () => read<Branch[]>(await api.GET('/api/v1/accounting/branches', {}), 'The branches could not be loaded'),
+  /** The branches to report on; `limited` for someone who works with those and not the whole company. */
+  branches: async (): Promise<{ list: Branch[]; limited: boolean }> => {
+    const result = await api.GET('/api/v1/accounting/branches', {});
+    return { list: read<Branch[]>(result, 'The branches could not be loaded'), limited: result.data?.limited === true };
+  },
   profitAndLoss: async (p: { from: string; to: string; compare?: 'previous_period' | 'previous_year' | null; months?: boolean; ouId?: number | null }) =>
     read<ProfitAndLoss>(
       await api.GET('/api/v1/accounting/reports/profit-and-loss', {

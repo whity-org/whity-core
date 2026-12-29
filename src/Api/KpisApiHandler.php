@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
 use Whity\Core\ApiKeys\ActiveApiKey;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Goals\GoalsRejectedException;
 use Whity\Core\Goals\KpiCounter;
 use Whity\Core\Goals\Kpis;
@@ -39,6 +40,7 @@ final class KpisApiHandler
         private readonly KpiCounter $counter,
         private readonly RoleChecker $roleChecker,
         private readonly \Closure $reach,
+        private readonly BranchAccess $branches,
     ) {
     }
 
@@ -174,6 +176,9 @@ final class KpisApiHandler
                 && McpCallerScope::permits($user, $permission, !in_array($permission, [CorePermissions::GOALS_MANAGE, CorePermissions::GOALS_WRITE, CorePermissions::KPIS_ENTER], true)),
             ($this->reach)($tenantId, $profileId),
             ActiveApiKey::current() !== null,
+            // Money has branches; other metrics follow their permission alone.
+            fn (string $permission, ?int $ouId): bool => !in_array($permission, [CorePermissions::ACCOUNTING_READ, CorePermissions::INVOICES_READ, CorePermissions::BILLS_READ, CorePermissions::PAYMENTS_READ], true)
+                || $this->branches->reads($tenantId, $profileId, $permission, $ouId),
         );
     }
 

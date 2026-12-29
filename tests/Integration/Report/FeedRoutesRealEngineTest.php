@@ -11,7 +11,9 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Api\ODataFeedHandler;
 use Whity\Auth\JwtParser;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\RBAC\CorePermissions;
+use Whity\Core\Report\BranchedReports;
 use Whity\Core\Report\Feed\FeedCursor;
 use Whity\Core\Report\Feed\FeedDatasetRegistry;
 use Whity\Core\Report\Feed\Keys\FeedAccess;
@@ -176,7 +178,7 @@ final class FeedRoutesRealEngineTest extends TestCase
                     ['month' => 'February', 'total' => '58.000'],
                 ], 'JOD');
             }
-        }, 'Report'));
+        }, 'Report', new BranchedReports(new BranchAccess($this->pdo, static fn (): array => [null]))));
 
         $granted = [CorePermissions::FEED_USE, CorePermissions::INVOICES_READ, 'loyalty_plus:read'];
         $gate = new FeedGate(

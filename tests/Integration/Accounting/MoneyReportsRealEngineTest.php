@@ -19,6 +19,7 @@ use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\ManualEntries;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Receivables;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Hooks\HookManager;
 use Whity\Database\SequenceCounters;
 use Whity\Sdk\Hooks\Events;
@@ -93,7 +94,7 @@ final class MoneyReportsRealEngineTest extends TestCase
     {
         $this->year2025();
 
-        $pl = $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31', null, null, true);
+        $pl = $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31', BranchScope::whole(), null, true);
         self::assertSame([
             'income_minor' => 1000000,
             'cost_of_sales_minor' => 200000,
@@ -107,19 +108,19 @@ final class MoneyReportsRealEngineTest extends TestCase
         self::assertSame(1000000, $pl['months'][2]['income_minor'], 'March');
 
         // The first half against the same months a year later: nothing then.
-        $compared = $this->reports->profitAndLoss(1, '2026-01-01', '2026-06-30', null, 'previous_year');
+        $compared = $this->reports->profitAndLoss(1, '2026-01-01', '2026-06-30', BranchScope::whole(), 'previous_year');
         self::assertSame('2025-01-01', $compared['compare']['from']);
         self::assertSame(1000000, $compared['compare']['totals']['income_minor']);
         self::assertSame(1000000, $compared['sections'][0]['rows'][0]['compare_minor']);
         self::assertSame(0, $compared['sections'][0]['rows'][0]['amount_minor']);
 
-        $sheet = $this->reports->balanceSheet(1, '2025-12-31');
+        $sheet = $this->reports->balanceSheet(1, '2025-12-31', BranchScope::whole());
         self::assertTrue($sheet['balanced']);
         self::assertSame(1000000, $sheet['totals']['assets'], 'bank 800 + cash 400 - stock 200');
         $equity = $sheet['sections'][2]['rows'];
         self::assertSame(['line' => 'profit_this_year', 'amount_minor' => 500000], array_intersect_key(end($equity) ?: [], ['line' => 1, 'amount_minor' => 1]));
 
-        $flow = $this->reports->cashFlow(1, '2025-01-01', '2025-12-31');
+        $flow = $this->reports->cashFlow(1, '2025-01-01', '2025-12-31', BranchScope::whole());
         self::assertSame(1500000, $flow['in_minor'], 'the sale and the capital');
         self::assertSame(300000, $flow['out_minor'], 'the rent; cash to the bank is neither');
         self::assertSame(1200000, $flow['closing_minor']);
@@ -183,8 +184,8 @@ final class MoneyReportsRealEngineTest extends TestCase
         self::assertSame(500000, $retained['credit_minor']);
 
         // Profit and loss still shows the year; the balance sheet keeps it in retained earnings.
-        self::assertSame(500000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31')['totals']['net_profit_minor']);
-        $sheet = $this->reports->balanceSheet(1, '2025-12-31');
+        self::assertSame(500000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31', BranchScope::whole())['totals']['net_profit_minor']);
+        $sheet = $this->reports->balanceSheet(1, '2025-12-31', BranchScope::whole());
         self::assertTrue($sheet['balanced']);
         self::assertSame([], array_values(array_filter($sheet['sections'][2]['rows'], static fn (array $r): bool => isset($r['line']))));
         self::assertSame(500000, array_values(array_filter($sheet['sections'][2]['rows'], static fn (array $r): bool => ($r['code'] ?? '') === '3300'))[0]['amount_minor']);
@@ -213,7 +214,7 @@ final class MoneyReportsRealEngineTest extends TestCase
 
         // The next year starts from retained earnings, with no profit carried as open.
         $this->post('2026-01-10', '1110', '4100', 50000);
-        $next = $this->reports->balanceSheet(1, '2026-01-31');
+        $next = $this->reports->balanceSheet(1, '2026-01-31', BranchScope::whole());
         self::assertTrue($next['balanced']);
         $lines = array_column(array_filter($next['sections'][2]['rows'], static fn (array $r): bool => isset($r['line'])), 'amount_minor', 'line');
         self::assertSame(['profit_this_year' => 50000], $lines);
@@ -257,8 +258,8 @@ final class MoneyReportsRealEngineTest extends TestCase
             self::assertSame('closed', $month['status'], 'months go from locked to closed, not open');
         }
         // The year reads as before it was closed: profit this year again, and P&L unchanged.
-        self::assertSame(500000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31')['totals']['net_profit_minor']);
-        $sheet = $this->reports->balanceSheet(1, '2025-12-31');
+        self::assertSame(500000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31', BranchScope::whole())['totals']['net_profit_minor']);
+        $sheet = $this->reports->balanceSheet(1, '2025-12-31', BranchScope::whole());
         self::assertTrue($sheet['balanced']);
         $lines = array_column(array_filter($sheet['sections'][2]['rows'], static fn (array $r): bool => isset($r['line'])), 'amount_minor', 'line');
         self::assertSame(['profit_this_year' => 500000], $lines);
@@ -280,8 +281,8 @@ final class MoneyReportsRealEngineTest extends TestCase
         $second = $this->ledger->entry(1, (int) $again['closing_entry_id']);
         $retained = array_values(array_filter($second['lines'], static fn (array $l): bool => $l['account_code'] === '3300'))[0];
         self::assertSame(600000, $retained['credit_minor'], 'the corrected profit');
-        self::assertSame(600000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31')['totals']['net_profit_minor']);
-        self::assertSame([], array_values(array_filter($this->reports->balanceSheet(1, '2025-12-31')['sections'][2]['rows'], static fn (array $r): bool => isset($r['line']))));
+        self::assertSame(600000, $this->reports->profitAndLoss(1, '2025-01-01', '2025-12-31', BranchScope::whole())['totals']['net_profit_minor']);
+        self::assertSame([], array_values(array_filter($this->reports->balanceSheet(1, '2025-12-31', BranchScope::whole())['sections'][2]['rows'], static fn (array $r): bool => isset($r['line']))));
         foreach ($this->periods->list(1, 2025) as $month) {
             self::assertSame('locked', $month['status']);
         }
@@ -318,9 +319,9 @@ final class MoneyReportsRealEngineTest extends TestCase
         $august = $this->periods->periodFor(1, '2025-08-10');
         $year = $this->closing->years(1)[0];
 
-        self::assertSame(0, $this->reports->profitAndLoss(2, '2025-01-01', '2025-12-31')['totals']['income_minor']);
-        self::assertSame(0, $this->reports->balanceSheet(2, '2025-12-31')['totals']['assets']);
-        self::assertSame(0, $this->reports->cashFlow(2, '2025-01-01', '2025-12-31')['in_minor']);
+        self::assertSame(0, $this->reports->profitAndLoss(2, '2025-01-01', '2025-12-31', BranchScope::whole())['totals']['income_minor']);
+        self::assertSame(0, $this->reports->balanceSheet(2, '2025-12-31', BranchScope::whole())['totals']['assets']);
+        self::assertSame(0, $this->reports->cashFlow(2, '2025-01-01', '2025-12-31', BranchScope::whole())['in_minor']);
         self::assertSame(0, $this->reports->overview(2, '2026-02-01')['money']['bank_minor']);
         self::assertNotContains($year['id'], array_column($this->closing->years(2), 'id'));
 

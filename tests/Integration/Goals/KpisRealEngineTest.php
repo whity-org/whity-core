@@ -297,6 +297,22 @@ final class KpisRealEngineTest extends TestCase
         self::assertSame([$id], array_column($this->kpis->list(1, $this->manager()), 'id'));
     }
 
+    public function testAPersonOfSomeBranchesSeesTheirNumbersAndNotTheWholeCompanys(): void
+    {
+        $whole = $this->counted($this->manager());
+        $theirs = $this->counted($this->manager(), ['branch_id' => 21]);
+        // Reads invoices in one branch only.
+        $reader = new KpiViewer(self::AHMAD, static fn (string $p): bool => in_array($p, [CorePermissions::GOALS_READ, CorePermissions::GOALS_MANAGE, CorePermissions::INVOICES_READ], true),
+            static fn (int $ou): bool => true, reads: static fn (string $permission, ?int $ou): bool => $ou === 21);
+        $sees = [];
+        foreach ($this->kpis->list(1, $reader) as $kpi) {
+            $sees[$kpi['id']] = $kpi['number_visible'];
+        }
+        self::assertSame([false, true], [$sees[$whole], $sees[$theirs]]);
+        $this->expectException(GoalsRejectedException::class);
+        $this->kpis->create(1, $reader, ['name' => 'All of it', 'source' => 'counted', 'metric' => 'invoiced']);
+    }
+
     /** @param array<string, mixed> $more */
     private function counted(KpiViewer $viewer, array $more = []): int
     {

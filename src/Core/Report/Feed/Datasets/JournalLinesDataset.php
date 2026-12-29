@@ -81,6 +81,13 @@ final class JournalLinesDataset extends SqlFeedDataset
                  WHERE l.tenant_id = :tenant_id';
     }
 
+    protected function visibility(int $tenantId, int $callerId, callable $hasPermission): array
+    {
+        unset($hasPermission);
+
+        return [$this->branchesOf($tenantId, $callerId)->sql('l.ou_id'), []];
+    }
+
     protected function present(array $row): array
     {
         $base = $row['base_currency'];

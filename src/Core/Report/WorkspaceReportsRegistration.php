@@ -18,7 +18,7 @@ final class WorkspaceReportsRegistration
      * @param (\Closure(int, int): bool)|null $branchExists
      * @return list<string> why each left-out report was left out
      */
-    public static function register(ReportSourceRegistry $registry, WorkspaceReports $reports, ?\Closure $branchExists = null): array
+    public static function register(ReportSourceRegistry $registry, WorkspaceReports $reports, BranchedReports $branched, ?\Closure $branchExists = null): array
     {
         $refused = [];
         try {
@@ -28,7 +28,7 @@ final class WorkspaceReportsRegistration
         }
         foreach ($keys as $key) {
             try {
-                $registry->registerContributedSource($key, new WorkspaceReportSource($reports, $key, $key, $branchExists));
+                $registry->registerContributedSource($key, new WorkspaceReportSource($reports, $key, $key, $branched, $branchExists));
             } catch (\Throwable $e) {
                 $refused[] = $key . ': ' . $e->getMessage();
             }

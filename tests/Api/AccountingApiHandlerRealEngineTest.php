@@ -19,6 +19,7 @@ use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\ManualEntries;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Receivables;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Request;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\SequenceCounters;
@@ -54,6 +55,7 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
             new ManualEntries($db, $books, $ledger),
             $periods,
             new AccountingReports($db, $books, $periods),
+            new BranchAccess($this->pdo, static fn (): array => [null]),
         );
     }
 
@@ -330,6 +332,7 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
             $reports,
             $db,
             $books,
+            new BranchAccess($this->pdo, static fn (): array => [null]),
             static fn (int $tenantId, int $profileId): bool => $owner && $tenantId === 1 && $profileId === 11,
         );
         $books->ensure(1);
@@ -375,13 +378,15 @@ final class AccountingApiHandlerRealEngineTest extends TestCase
         $reports = new AccountingReports($db, $books, $periods);
         $closing = new BooksClosing($db, $books, $periods, new Ledger($db, $books, $periods, new SequenceCounters($this->pdo)), $reports);
         $financial = new FinancialReports($db, $books, $periods, new Receivables($db, $books));
-        $overview = static function (?array $holds, array $user = []) use ($financial, $closing, $reports, $db, $books): array {
+        $everyone = new BranchAccess($this->pdo, static fn (): array => [null]);
+        $overview = static function (?array $holds, array $user = []) use ($financial, $closing, $reports, $db, $books, $everyone): array {
             $handler = new AccountingReportsApiHandler(
                 $financial,
                 $closing,
                 $reports,
                 $db,
                 $books,
+                $everyone,
                 null,
                 $holds === null ? null : static fn (int $tenantId, int $profileId, string $permission): bool => $tenantId === 1 && $profileId === 11 && in_array($permission, $holds, true),
             );

@@ -185,7 +185,7 @@ final class AccountingApiSchemas
                 'summary' => 'The trial balance',
                 'description' => 'Every account with an opening balance or lines: opening, debits and credits in the range, closing, in minor units. `balanced` is true when debits equal credits.',
                 'tags' => $tags,
-                'parameters' => [...$range, self::param('ou_id', 'integer', 'Only lines of this branch (organisational unit).')],
+                'parameters' => [...$range, self::param('ou_id', 'integer', 'Only lines of this branch (organisational unit). Without it, someone who reads some branches gets those.')],
                 'responses' => [200 => self::json('The trial balance', self::data(SchemaBuilder::ref('AccountingTrialBalance')))] + self::auth(),
             ]),
             ...self::invoiceRoutes($notFound, $refused),
@@ -706,7 +706,7 @@ final class AccountingApiSchemas
             self::param('from', 'string', 'First day, YYYY-MM-DD. Default: the first of this month.'),
             self::param('to', 'string', 'Last day, YYYY-MM-DD. Default: today. At most 24 months after from.'),
         ];
-        $ou = self::param('ou_id', 'integer', 'Only lines of this branch (organisational unit).');
+        $ou = self::param('ou_id', 'integer', 'Only lines of this branch (organisational unit). Without it, someone who reads some branches gets those.');
         $csv = ['description' => 'A CSV file', 'content' => ['text/csv' => ['schema' => ['type' => 'string']]]];
 
         return [
@@ -718,13 +718,13 @@ final class AccountingApiSchemas
             ]),
             self::route('GET', '/api/accounting/branches', 'accounting:read', [
                 'summary' => 'The branches to report on',
-                'description' => 'The workspace\'s branches (organisational units) by name, for the branch picker on the money reports. `in_books` says whether any line names the branch.',
+                'description' => 'The workspace\'s branches (organisational units) by name, for the branch picker on the money reports. `in_books` says whether any line names the branch. For someone who reads the books of some branches these are theirs, and `limited` is true.',
                 'tags' => $tags,
-                'responses' => [200 => self::json('The branches', self::data(['type' => 'array', 'items' => self::object([
+                'responses' => [200 => self::json('The branches', self::object(['data' => ['type' => 'array', 'items' => self::object([
                     'id' => self::int(),
                     'name' => self::str(),
                     'in_books' => ['type' => 'boolean'],
-                ], ['id', 'name', 'in_books'])]))] + self::auth(),
+                ], ['id', 'name', 'in_books'])], 'limited' => ['type' => 'boolean']], ['data']))] + self::auth(),
             ]),
             self::route('GET', '/api/accounting/reports/profit-and-loss', 'accounting:read', [
                 'summary' => 'Profit and loss',
@@ -881,6 +881,7 @@ final class AccountingApiSchemas
 
         return [
             'AccountingProfitAndLoss' => self::object([
+                'covers' => self::covers(),
                 'from' => self::str(),
                 'to' => self::str(),
                 'currency' => self::str(),
@@ -900,6 +901,7 @@ final class AccountingApiSchemas
                 ], ['month', 'from', 'to', 'income_minor', 'net_profit_minor'])],
             ], ['from', 'to', 'currency', 'sections', 'totals']),
             'AccountingBalanceSheet' => self::object([
+                'covers' => self::covers(),
                 'as_of' => self::str(),
                 'currency' => self::str(),
                 'ou_id' => self::int(true),
@@ -914,6 +916,7 @@ final class AccountingApiSchemas
                 'compare' => self::object(['as_of' => self::str(), 'kind' => self::str(), 'totals' => ['type' => 'object', 'additionalProperties' => self::int()]], ['as_of', 'kind', 'totals']),
             ], ['as_of', 'currency', 'sections', 'totals', 'balanced']),
             'AccountingCashFlow' => self::object([
+                'covers' => self::covers(),
                 'from' => self::str(),
                 'to' => self::str(),
                 'currency' => self::str(),
@@ -1113,6 +1116,7 @@ final class AccountingApiSchemas
                 'reason' => self::str() + ['description' => 'Why the month is reopened, kept on the month. Up to 500 characters.'],
             ], ['reason']),
             'AccountingTrialBalance' => self::object([
+                'covers' => self::covers(),
                 'from' => self::str(),
                 'to' => self::str(),
                 'currency' => self::str(),
@@ -1142,6 +1146,7 @@ final class AccountingApiSchemas
                 'balanced' => self::bool(),
             ], ['from', 'to', 'currency', 'rows', 'totals', 'balanced']),
             'AccountingStatement' => self::object([
+                'covers' => self::covers(),
                 'account' => self::object(['id' => self::int(), 'code' => self::str(), 'name' => self::str(), 'names' => $names, 'type' => self::str()], ['id', 'code', 'name', 'type']),
                 'from' => self::str(),
                 'to' => self::str(),
@@ -1455,6 +1460,7 @@ final class AccountingApiSchemas
                 'idempotency_key' => self::str() + ['description' => 'Retrying with the same key returns the same transfer.'],
             ], ['from_account_id', 'to_account_id']),
             'AccountingAgedReceivables' => self::object([
+                'covers' => self::covers(),
                 'as_of' => self::str(),
                 'basis' => ['type' => 'string', 'enum' => ['due_date', 'invoice_date']],
                 'currency' => self::str(),
@@ -1635,6 +1641,13 @@ final class AccountingApiSchemas
     private static function data(array $item): array
     {
         return self::object(['data' => $item], ['data']);
+    }
+
+    /** @return array<string, mixed> */
+    private static function covers(): array
+    {
+        return ['type' => 'array', 'description' => 'Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.',
+            'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])];
     }
 
     /**

@@ -487,7 +487,7 @@ export interface paths {
         };
         /**
          * The branches to report on
-         * @description The workspace's branches (organisational units) by name, for the branch picker on the money reports. `in_books` says whether any line names the branch.
+         * @description The workspace's branches (organisational units) by name, for the branch picker on the money reports. `in_books` says whether any line names the branch. For someone who reads the books of some branches these are theirs, and `limited` is true.
          */
         get: operations["get_api_v1_accounting_branches"];
         put?: never;
@@ -26058,6 +26058,11 @@ export interface components {
             allows_manual?: boolean;
         };
         AccountingAgedReceivables: {
+            /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+            covers?: {
+                id: number;
+                name: string;
+            }[];
             as_of: string;
             /** @enum {string} */
             basis: "due_date" | "invoice_date";
@@ -26096,6 +26101,11 @@ export interface components {
             amount_minor?: number;
         };
         AccountingBalanceSheet: {
+            /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+            covers?: {
+                id: number;
+                name: string;
+            }[];
             as_of: string;
             currency: string;
             ou_id?: number | null;
@@ -26228,6 +26238,11 @@ export interface components {
             lock_date: string | null;
         };
         AccountingCashFlow: {
+            /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+            covers?: {
+                id: number;
+                name: string;
+            }[];
             from: string;
             to: string;
             currency: string;
@@ -26852,6 +26867,11 @@ export interface components {
             currency: string;
         };
         AccountingProfitAndLoss: {
+            /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+            covers?: {
+                id: number;
+                name: string;
+            }[];
             from: string;
             to: string;
             currency: string;
@@ -26925,6 +26945,11 @@ export interface components {
             date?: string;
         };
         AccountingStatement: {
+            /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+            covers?: {
+                id: number;
+                name: string;
+            }[];
             account: {
                 id: number;
                 code: string;
@@ -27074,6 +27099,11 @@ export interface components {
             idempotency_key?: string;
         };
         AccountingTrialBalance: {
+            /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+            covers?: {
+                id: number;
+                name: string;
+            }[];
             from: string;
             to: string;
             currency: string;
@@ -53502,6 +53532,7 @@ export interface operations {
                             name: string;
                             in_books: boolean;
                         }[];
+                        limited?: boolean;
                     };
                 };
             };
@@ -57465,7 +57496,7 @@ export interface operations {
             query?: {
                 /** @description YYYY-MM-DD. Default: today. */
                 as_of?: string;
-                /** @description Only lines of this branch (organisational unit). */
+                /** @description Only lines of this branch (organisational unit). Without it, someone who reads some branches gets those. */
                 ou_id?: number;
                 /** @description `previous_year`: the same date a year earlier beside it. */
                 compare?: string;
@@ -57559,7 +57590,7 @@ export interface operations {
                 from?: string;
                 /** @description Last day, YYYY-MM-DD. Default: today. */
                 to?: string;
-                /** @description Only lines of this branch (organisational unit). */
+                /** @description Only lines of this branch (organisational unit). Without it, someone who reads some branches gets those. */
                 ou_id?: number;
             };
             header?: never;
@@ -57651,7 +57682,7 @@ export interface operations {
                 from?: string;
                 /** @description Last day, YYYY-MM-DD. Default: today. At most 24 months after from. */
                 to?: string;
-                /** @description Only lines of this branch (organisational unit). */
+                /** @description Only lines of this branch (organisational unit). Without it, someone who reads some branches gets those. */
                 ou_id?: number;
                 /** @description `previous_period` (the same length just before) or `previous_year` (the same dates a year earlier). */
                 compare?: string;
@@ -57747,7 +57778,7 @@ export interface operations {
                 from?: string;
                 /** @description Last day, YYYY-MM-DD. Default: today. */
                 to?: string;
-                /** @description Only lines of this branch (organisational unit). */
+                /** @description Only lines of this branch (organisational unit). Without it, someone who reads some branches gets those. */
                 ou_id?: number;
             };
             header?: never;

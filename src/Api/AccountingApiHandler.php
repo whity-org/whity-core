@@ -11,6 +11,10 @@ use Whity\Core\Accounting\ChartOfAccounts;
 use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\ManualEntries;
 use Whity\Core\Accounting\Periods;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchRefusedException;
+use Whity\Core\Branch\BranchScope;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -46,6 +50,7 @@ final class AccountingApiHandler
         private readonly ManualEntries $manual,
         private readonly Periods $periods,
         private readonly AccountingReports $reports,
+        private readonly BranchAccess $branches,
     ) {
     }
 
@@ -70,8 +75,8 @@ final class AccountingApiHandler
 
     public function listAccounts(Request $request): Response
     {
-        return $this->run($request, 'accounts', fn (int $tenantId): Response => Response::json([
-            'data' => $this->chart->list($tenantId, (self::query($request)['archived'] ?? '') === 'true'),
+        return $this->run($request, 'accounts', fn (int $tenantId, ?int $actor): Response => Response::json([
+            'data' => $this->chart->list($tenantId, (self::query($request)['archived'] ?? '') === 'true', $this->limit($tenantId, $actor, CorePermissions::ACCOUNTING_READ)),
             'currency' => $this->workspace->books($tenantId)['base_currency'],
         ]));
     }
@@ -84,31 +89,31 @@ final class AccountingApiHandler
     /** @param array<string, string> $params */
     public function showAccount(Request $request, array $params): Response
     {
-        return $this->run($request, 'account', fn (int $tenantId): Response => Response::json(['data' => $this->chart->get($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'account', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->account($tenantId, $actor, (int) $params['id'])]));
     }
 
     /** @param array<string, string> $params */
     public function updateAccount(Request $request, array $params): Response
     {
-        return $this->run($request, 'update account', fn (int $tenantId): Response => Response::json(['data' => $this->chart->update($tenantId, (int) $params['id'], JsonBody::parsed($request))]));
+        return $this->run($request, 'update account', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->account($tenantId, $actor, (int) $this->chart->update($tenantId, (int) $params['id'], JsonBody::parsed($request))['id'])]));
     }
 
     /** @param array<string, string> $params */
     public function archiveAccount(Request $request, array $params): Response
     {
-        return $this->run($request, 'archive account', fn (int $tenantId): Response => Response::json(['data' => $this->chart->archive($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'archive account', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->account($tenantId, $actor, (int) $this->chart->archive($tenantId, (int) $params['id'])['id'])]));
     }
 
     /** @param array<string, string> $params */
     public function restoreAccount(Request $request, array $params): Response
     {
-        return $this->run($request, 'restore account', fn (int $tenantId): Response => Response::json(['data' => $this->chart->restore($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'restore account', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->account($tenantId, $actor, (int) $this->chart->restore($tenantId, (int) $params['id'])['id'])]));
     }
 
     /** @param array<string, string> $params */
     public function accountStatement(Request $request, array $params): Response
     {
-        return $this->run($request, 'statement', function (int $tenantId) use ($request, $params): Response {
+        return $this->run($request, 'statement', function (int $tenantId, ?int $actor) use ($request, $params): Response {
             $q = self::query($request);
             [$from, $to] = self::range($q);
 
@@ -117,6 +122,7 @@ final class AccountingApiHandler
                 (int) $params['id'],
                 $from,
                 $to,
+                $this->readable($tenantId, $actor, $q),
                 $q['after_date'] ?? null,
                 isset($q['after_line']) ? (int) $q['after_line'] : null,
                 isset($q['limit']) ? (int) $q['limit'] : 200,
@@ -133,7 +139,7 @@ final class AccountingApiHandler
 
     public function listEntries(Request $request): Response
     {
-        return $this->run($request, 'entries', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'entries', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
 
             return Response::json(['data' => $this->ledger->entries($tenantId, [
@@ -144,14 +150,14 @@ final class AccountingApiHandler
                 'from' => $q['from'] ?? null,
                 'to' => $q['to'] ?? null,
                 'before_id' => isset($q['before_id']) ? (int) $q['before_id'] : null,
-            ], isset($q['limit']) ? (int) $q['limit'] : 50)]);
+            ], isset($q['limit']) ? (int) $q['limit'] : 50, $this->limit($tenantId, $actor, CorePermissions::ACCOUNTING_READ))]);
         });
     }
 
     /** @param array<string, string> $params */
     public function showEntry(Request $request, array $params): Response
     {
-        return $this->run($request, 'entry', fn (int $tenantId): Response => Response::json(['data' => $this->ledger->entry($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'entry', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->ledger->entry($tenantId, (int) $params['id'], $this->limit($tenantId, $actor, CorePermissions::ACCOUNTING_READ))]));
     }
 
     /** @param array<string, string> $params */
@@ -164,6 +170,8 @@ final class AccountingApiHandler
                 return $checked->refusal('Check the note and the date');
             }
             $date = $checked->value('date');
+            // Only an entry of the person's own branches.
+            $this->ledger->entry($tenantId, (int) $params['id'], $this->limit($tenantId, $actor, CorePermissions::ACCOUNTING_POST));
             $result = $this->ledger->reverse($tenantId, (int) $params['id'], $actor, $checked->value('note'), $date === '' ? null : $date, 'reversal');
 
             return Response::json(['data' => $result['entry']], 201);
@@ -174,10 +182,10 @@ final class AccountingApiHandler
 
     public function listManualEntries(Request $request): Response
     {
-        return $this->run($request, 'manual entries', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'manual entries', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
 
-            return Response::json(['data' => $this->manual->list($tenantId, [
+            return Response::json(['data' => $this->manual->list($tenantId, $this->limit($tenantId, $actor, CorePermissions::ACCOUNTING_READ), [
                 'status' => $q['status'] ?? null,
                 'before_id' => isset($q['before_id']) ? (int) $q['before_id'] : null,
             ], isset($q['limit']) ? (int) $q['limit'] : 50)]);
@@ -186,31 +194,31 @@ final class AccountingApiHandler
 
     public function createManualEntry(Request $request): Response
     {
-        return $this->run($request, 'create entry', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->manual->create($tenantId, $actor, JsonBody::parsed($request))], 201));
+        return $this->run($request, 'create entry', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->manual->create($tenantId, $actor, JsonBody::parsed($request), branches: $this->limit($tenantId, $actor, CorePermissions::ACCOUNTING_POST))], 201));
     }
 
     /** @param array<string, string> $params */
     public function showManualEntry(Request $request, array $params): Response
     {
-        return $this->run($request, 'manual entry', fn (int $tenantId): Response => Response::json(['data' => $this->manual->get($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'manual entry', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->manual->get($tenantId, (int) $params['id'], $this->limit($tenantId, $actor, CorePermissions::ACCOUNTING_READ))]));
     }
 
     /** @param array<string, string> $params */
     public function updateManualEntry(Request $request, array $params): Response
     {
-        return $this->run($request, 'update entry', fn (int $tenantId): Response => Response::json(['data' => $this->manual->update($tenantId, (int) $params['id'], JsonBody::parsed($request))]));
+        return $this->run($request, 'update entry', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->manual->update($tenantId, (int) $params['id'], JsonBody::parsed($request), $this->limit($tenantId, $actor, CorePermissions::ACCOUNTING_POST))]));
     }
 
     /** @param array<string, string> $params */
     public function postManualEntry(Request $request, array $params): Response
     {
-        return $this->run($request, 'post entry', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->manual->post($tenantId, (int) $params['id'], $actor)]));
+        return $this->run($request, 'post entry', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->manual->post($tenantId, (int) $params['id'], $actor, $this->limit($tenantId, $actor, CorePermissions::ACCOUNTING_POST))]));
     }
 
     /** @param array<string, string> $params */
     public function cancelManualEntry(Request $request, array $params): Response
     {
-        return $this->run($request, 'cancel entry', fn (int $tenantId): Response => Response::json(['data' => $this->manual->cancel($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'cancel entry', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->manual->cancel($tenantId, (int) $params['id'], $this->limit($tenantId, $actor, CorePermissions::ACCOUNTING_POST))]));
     }
 
     // ── periods ─────────────────────────────────────────────────────────
@@ -233,6 +241,8 @@ final class AccountingApiHandler
                 return $checked->refusal('Say why the month is reopened');
             }
 
+            $this->branches->requireAll($tenantId, $actor, CorePermissions::ACCOUNTING_CLOSE);
+
             return Response::json(['data' => $this->periods->reopen($tenantId, (int) $params['id'], $actor, $checked->value('reason'))]);
         });
     }
@@ -241,15 +251,41 @@ final class AccountingApiHandler
 
     public function trialBalance(Request $request): Response
     {
-        return $this->run($request, 'trial balance', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'trial balance', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             [$from, $to] = self::range($q);
 
-            return Response::json(['data' => $this->reports->trialBalance($tenantId, $from, $to, isset($q['ou_id']) ? (int) $q['ou_id'] : null)]);
+            return Response::json(['data' => $this->reports->trialBalance($tenantId, $from, $to, $this->readable($tenantId, $actor, $q))]);
         });
     }
 
     // ── plumbing ────────────────────────────────────────────────────────
+
+    /**
+     * What the caller's reports cover: the branch asked for, or all of theirs.
+     *
+     * @param array<string, string> $q
+     */
+    private function readable(int $tenantId, ?int $actor, array $q): BranchScope
+    {
+        return $this->branches->scope($tenantId, $actor, CorePermissions::ACCOUNTING_READ, isset($q['ou_id']) && ctype_digit($q['ou_id']) ? (int) $q['ou_id'] : null);
+    }
+
+    /**
+     * An account as the caller reads it, its balance in their branches.
+     *
+     * @return array<string, mixed>
+     */
+    private function account(int $tenantId, ?int $actor, int $accountId): array
+    {
+        return $this->chart->get($tenantId, $accountId, $this->limit($tenantId, $actor, CorePermissions::ACCOUNTING_READ));
+    }
+
+    /** The branches the caller holds a permission for, for reading and writing single entries. */
+    private function limit(int $tenantId, ?int $actor, string $permission): BranchScope
+    {
+        return $this->branches->scope($tenantId, $actor, $permission);
+    }
 
     /**
      * `from` and `to`, defaulting to this month so far.
@@ -274,7 +310,7 @@ final class AccountingApiHandler
             $actor = is_object($user) && isset($user->profile_id) && is_int($user->profile_id) ? $user->profile_id : null;
 
             return $work($tenantId, $actor);
-        } catch (AccountingRejectedException $e) {
+        } catch (AccountingRejectedException | BranchRefusedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {
             error_log('[AccountingApiHandler] ' . $area . ' failed: ' . $e->getMessage());

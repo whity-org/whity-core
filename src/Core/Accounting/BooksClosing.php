@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Accounting;
 
 use Whity\Core\Audit\AuditLoggerInterface;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Hooks\HookManager;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Sdk\Hooks\Events;
@@ -344,7 +345,7 @@ final class BooksClosing
 
     private function balanced(int $tenantId, string $to): bool
     {
-        $tb = $this->reports->trialBalance($tenantId, $this->periods->yearStart($tenantId, $to), $to);
+        $tb = $this->reports->trialBalance($tenantId, $this->periods->yearStart($tenantId, $to), $to, BranchScope::whole());
 
         return $tb['balanced'] === true;
     }

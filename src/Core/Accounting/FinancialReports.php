@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting;
 
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Db\DbBool;
 use Whity\Core\i18n\LocalizedText;
 
@@ -27,8 +28,8 @@ use Whity\Core\i18n\LocalizedText;
  * - Cash flow is money in and out of cash and bank accounts by month. An
  *   entry that only moves money between them (cash to the bank) is neither.
  *
- * Branch (organisational unit) filters narrow the lines; a person who holds
- * a permission for one branch only is limited to it by the caller (D6).
+ * What a report covers is a BranchScope the caller makes for its reader
+ * (WHIT-2181): the whole company, one branch, or the branches they may read.
  *
  * @phpstan-type ReportAccount array{id: int, parent_id: ?int, code: string, name: string, names: array<string, string>, type: string, subtype: string, role: ?string, is_group: bool}
  */
@@ -51,14 +52,14 @@ final class FinancialReports
      * @param 'previous_period'|'previous_year'|null $compare
      * @return array<string, mixed>
      */
-    public function profitAndLoss(int $tenantId, string $from, string $to, ?int $ouId = null, ?string $compare = null, bool $months = false): array
+    public function profitAndLoss(int $tenantId, string $from, string $to, BranchScope $branches, ?string $compare = null, bool $months = false): array
     {
         [$from, $to] = self::range($from, $to);
         $this->workspace->ensure($tenantId);
         $accounts = $this->accounts($tenantId);
-        $now = $this->sums($tenantId, $from, $to, $ouId, true);
+        $now = $this->sums($tenantId, $from, $to, $branches, true);
         $thenRange = $compare === null ? null : self::comparison($from, $to, $compare);
-        $then = $thenRange === null ? null : $this->sums($tenantId, $thenRange[0], $thenRange[1], $ouId, true);
+        $then = $thenRange === null ? null : $this->sums($tenantId, $thenRange[0], $thenRange[1], $branches, true);
 
         $sections = ['income' => [], 'cost_of_sales' => [], 'running_costs' => []];
         foreach ($accounts as $a) {
@@ -78,7 +79,7 @@ final class FinancialReports
             'from' => $from,
             'to' => $to,
             'currency' => $this->currency($tenantId),
-            'ou_id' => $ouId,
+            'ou_id' => $branches->ouId(),
             'sections' => self::sectionList($sections),
             'totals' => $totals,
         ];
@@ -89,26 +90,26 @@ final class FinancialReports
             $result['months'] = [];
             foreach (self::monthsIn($from, $to) as [$mFrom, $mTo]) {
                 $result['months'][] = ['month' => substr($mFrom, 0, 7), 'from' => $mFrom, 'to' => $mTo]
-                    + self::plTotals($accounts, $this->sums($tenantId, $mFrom, $mTo, $ouId, true));
+                    + self::plTotals($accounts, $this->sums($tenantId, $mFrom, $mTo, $branches, true));
             }
         }
 
-        return $result;
+        return $branches->stamp($result);
     }
 
     /**
      * @param 'previous_year'|null $compare
      * @return array<string, mixed>
      */
-    public function balanceSheet(int $tenantId, string $asOf, ?int $ouId = null, ?string $compare = null): array
+    public function balanceSheet(int $tenantId, string $asOf, BranchScope $branches, ?string $compare = null): array
     {
         $asOf = Periods::date($asOf, 'as_of');
         $this->workspace->ensure($tenantId);
         $accounts = $this->accounts($tenantId);
-        $now = $this->sheet($tenantId, $accounts, $asOf, $ouId);
+        $now = $this->sheet($tenantId, $accounts, $asOf, $branches);
         $then = null;
         if ($compare === 'previous_year') {
-            $then = $this->sheet($tenantId, $accounts, self::yearBefore($asOf), $ouId);
+            $then = $this->sheet($tenantId, $accounts, self::yearBefore($asOf), $branches);
         }
 
         $sections = [];
@@ -140,7 +141,7 @@ final class FinancialReports
         $result = [
             'as_of' => $asOf,
             'currency' => $this->currency($tenantId),
-            'ou_id' => $ouId,
+            'ou_id' => $branches->ouId(),
             'sections' => $sections,
             'totals' => $now['totals'],
             'balanced' => $now['totals']['assets'] === $now['totals']['liabilities_and_equity'],
@@ -149,22 +150,22 @@ final class FinancialReports
             $result['compare'] = ['as_of' => self::yearBefore($asOf), 'kind' => 'previous_year', 'totals' => $then['totals']];
         }
 
-        return $result;
+        return $branches->stamp($result);
     }
 
     /** @return array<string, mixed> */
-    public function cashFlow(int $tenantId, string $from, string $to, ?int $ouId = null): array
+    public function cashFlow(int $tenantId, string $from, string $to, BranchScope $branches): array
     {
         [$from, $to] = self::range($from, $to);
         $this->workspace->ensure($tenantId);
         $money = $this->moneyAccountIds($tenantId);
-        $opening = $this->moneyBalance($tenantId, $money, self::dayBefore($from), $ouId);
+        $opening = $this->moneyBalance($tenantId, $money, self::dayBefore($from), $branches);
         $months = [];
         $running = $opening;
         $totalIn = 0;
         $totalOut = 0;
         foreach (self::monthsIn($from, $to) as [$mFrom, $mTo]) {
-            [$in, $out] = $this->moneyMoves($tenantId, $money, $mFrom, $mTo, $ouId);
+            [$in, $out] = $this->moneyMoves($tenantId, $money, $mFrom, $mTo, $branches);
             $months[] = [
                 'month' => substr($mFrom, 0, 7), 'from' => $mFrom, 'to' => $mTo,
                 'opening_minor' => $running, 'in_minor' => $in, 'out_minor' => $out, 'net_minor' => $in - $out,
@@ -175,33 +176,34 @@ final class FinancialReports
             $totalOut += $out;
         }
 
-        return [
+        return $branches->stamp([
             'from' => $from,
             'to' => $to,
             'currency' => $this->currency($tenantId),
-            'ou_id' => $ouId,
+            'ou_id' => $branches->ouId(),
             'opening_minor' => $opening,
             'in_minor' => $totalIn,
             'out_minor' => $totalOut,
             'closing_minor' => $running,
             'months' => $months,
-        ];
+        ]);
     }
 
     /**
      * The workspace's branches (organisational units) for the branch picker
      * on Money › Reports (WHIT-1461), by name. `in_books` says whether any
-     * line names the branch, so the picker can put those first.
+     * line names the branch, so the picker can put those first. A reader who
+     * works with some branches is offered only those.
      *
      * @return list<array{id: int, name: string, in_books: bool}>
      */
-    public function branches(int $tenantId): array
+    public function branches(int $tenantId, BranchScope $branches): array
     {
         $rows = $this->db->all(
             'SELECT ou.id, ou.name,
                     CASE WHEN EXISTS (SELECT 1 FROM acc_lines l WHERE l.tenant_id = ou.tenant_id AND l.ou_id = ou.id) THEN 1 ELSE 0 END AS in_books
                FROM organizational_units ou
-              WHERE ou.tenant_id = :tenant_id
+              WHERE ou.tenant_id = :tenant_id' . $branches->sql('ou.id') . '
               ORDER BY ou.name, ou.id',
             [':tenant_id' => $tenantId]
         );
@@ -226,6 +228,8 @@ final class FinancialReports
      * Money › Overview (`TplMoney`): what is in the bank and in cash, what is
      * to collect (and how much is late), what is to pay, the sales tax owed on
      * the books, this month's profit, and money in and out over six months.
+     * It is the whole company's: what is in the bank, what is owed and the tax
+     * have no branch, so the caller asks for whole-company access first.
      *
      * `ask_first` and `pay_next` (WHIT-2146) name the invoices and bills due
      * first. They are the documents themselves, so the caller says who may read
@@ -238,7 +242,7 @@ final class FinancialReports
         $today = Periods::date($today, 'as_of');
         $this->workspace->ensure($tenantId);
         $accounts = $this->accounts($tenantId);
-        $all = $this->sums($tenantId, '0001-01-01', $today, null, false);
+        $all = $this->sums($tenantId, '0001-01-01', $today, BranchScope::whole(), false);
         $byRole = static function (string $role) use ($accounts, $all): int {
             foreach ($accounts as $a) {
                 if ($a['role'] === $role) {
@@ -262,8 +266,8 @@ final class FinancialReports
                 }
             }
         }
-        $receivable = $this->receivables->aged($tenantId, $today, null, 'sale');
-        $payable = $this->receivables->aged($tenantId, $today, null, 'purchase');
+        $receivable = $this->receivables->aged($tenantId, $today, BranchScope::whole(), null, 'sale');
+        $payable = $this->receivables->aged($tenantId, $today, BranchScope::whole(), null, 'purchase');
         $late = static fn (array $totals): int => (int) ($totals['days_1_30'] ?? 0) + (int) ($totals['days_31_60'] ?? 0)
             + (int) ($totals['days_61_90'] ?? 0) + (int) ($totals['days_over_90'] ?? 0);
         $lateCount = function (string $kind) use ($tenantId, $today): int {
@@ -277,9 +281,9 @@ final class FinancialReports
         };
         $monthStart = substr($today, 0, 8) . '01';
         $lastMonth = [self::monthsBack($monthStart, 1), self::dayBefore($monthStart)];
-        $lastMonthSums = $this->sums($tenantId, $lastMonth[0], $lastMonth[1], null, true);
+        $lastMonthSums = $this->sums($tenantId, $lastMonth[0], $lastMonth[1], BranchScope::whole(), true);
         $sixMonthsAgo = self::monthsBack($monthStart, 5);
-        $flow = $this->cashFlow($tenantId, $sixMonthsAgo, $today);
+        $flow = $this->cashFlow($tenantId, $sixMonthsAgo, $today, BranchScope::whole());
 
         return [
             'as_of' => $today,
@@ -309,7 +313,7 @@ final class FinancialReports
                 // Collected less reclaimable, plus anything already moved to Sales tax to pay.
                 'due_minor' => -$byRole('sales_tax_output') - $byRole('sales_tax_input') - $byRole('sales_tax_payable'),
             ],
-            'this_month' => ['from' => $monthStart, 'to' => $today] + self::plTotals($accounts, $this->sums($tenantId, $monthStart, $today, null, true)),
+            'this_month' => ['from' => $monthStart, 'to' => $today] + self::plTotals($accounts, $this->sums($tenantId, $monthStart, $today, BranchScope::whole(), true)),
             // The whole month before, or null when nothing was posted in it.
             'last_month' => $lastMonthSums === [] ? null : ['from' => $lastMonth[0], 'to' => $lastMonth[1]] + self::plTotals($accounts, $lastMonthSums),
             'cash_flow' => $flow['months'],
@@ -365,17 +369,14 @@ final class FinancialReports
      *
      * @return array<int, array{0: int, 1: int}>
      */
-    private function sums(int $tenantId, string $from, string $to, ?int $ouId, bool $withoutClosing): array
+    private function sums(int $tenantId, string $from, string $to, BranchScope $branches, bool $withoutClosing): array
     {
         if ($from > $to) {
             return [];
         }
         $where = 'l.tenant_id = :tenant_id AND l.entry_date >= :from AND l.entry_date <= :to';
         $params = [':tenant_id' => $tenantId, ':from' => $from, ':to' => $to];
-        if ($ouId !== null) {
-            $where .= ' AND l.ou_id = :ou_id';
-            $params[':ou_id'] = $ouId;
-        }
+        $where .= $branches->sql('l.ou_id');
         if ($withoutClosing) {
             $where .= ' AND NOT EXISTS (SELECT 1 FROM acc_fiscal_years y WHERE y.tenant_id = l.tenant_id AND y.closing_entry_id = l.entry_id)';
         }
@@ -397,11 +398,11 @@ final class FinancialReports
      * @param list<ReportAccount> $accounts
      * @return array{rows: array<string, list<array<string, mixed>>>, totals: array<string, int>}
      */
-    private function sheet(int $tenantId, array $accounts, string $asOf, ?int $ouId): array
+    private function sheet(int $tenantId, array $accounts, string $asOf, BranchScope $branches): array
     {
-        $all = $this->sums($tenantId, '0001-01-01', $asOf, $ouId, false);
+        $all = $this->sums($tenantId, '0001-01-01', $asOf, $branches, false);
         $yearStart = $this->periods->yearStart($tenantId, $asOf);
-        $thisYear = $this->sums($tenantId, $yearStart, $asOf, $ouId, false);
+        $thisYear = $this->sums($tenantId, $yearStart, $asOf, $branches, false);
         $rows = ['assets' => [], 'liabilities' => [], 'equity' => []];
         $totals = ['assets' => 0, 'liabilities' => 0, 'equity' => 0];
         $profitBefore = 0;
@@ -452,20 +453,15 @@ final class FinancialReports
     }
 
     /** @param list<int> $ids */
-    private function moneyBalance(int $tenantId, array $ids, string $asOf, ?int $ouId = null): int
+    private function moneyBalance(int $tenantId, array $ids, string $asOf, BranchScope $branches): int
     {
         if ($ids === []) {
             return 0;
         }
         $params = [':tenant_id' => $tenantId, ':as_of' => $asOf];
-        $branch = '';
-        if ($ouId !== null) {
-            $branch = ' AND ou_id = :ou_id';
-            $params[':ou_id'] = $ouId;
-        }
         $row = $this->db->one(
             'SELECT COALESCE(SUM(debit_minor), 0) - COALESCE(SUM(credit_minor), 0) AS net FROM acc_lines
-              WHERE tenant_id = :tenant_id AND entry_date <= :as_of AND account_id IN (' . implode(', ', array_map('intval', $ids)) . ')' . $branch,
+              WHERE tenant_id = :tenant_id AND entry_date <= :as_of AND account_id IN (' . implode(', ', array_map('intval', $ids)) . ')' . $branches->sql('ou_id'),
             $params
         );
 
@@ -479,7 +475,7 @@ final class FinancialReports
      * @param list<int> $ids
      * @return array{0: int, 1: int}
      */
-    private function moneyMoves(int $tenantId, array $ids, string $from, string $to, ?int $ouId = null): array
+    private function moneyMoves(int $tenantId, array $ids, string $from, string $to, BranchScope $branches): array
     {
         if ($ids === []) {
             return [0, 0];
@@ -487,15 +483,10 @@ final class FinancialReports
         $in = 0;
         $out = 0;
         $params = [':tenant_id' => $tenantId, ':from' => $from, ':to' => $to];
-        $branch = '';
-        if ($ouId !== null) {
-            $branch = ' AND ou_id = :ou_id';
-            $params[':ou_id'] = $ouId;
-        }
         foreach ($this->db->all(
             'SELECT entry_id, SUM(debit_minor) - SUM(credit_minor) AS net FROM acc_lines
               WHERE tenant_id = :tenant_id AND entry_date >= :from AND entry_date <= :to
-                AND account_id IN (' . implode(', ', array_map('intval', $ids)) . ')' . $branch . '
+                AND account_id IN (' . implode(', ', array_map('intval', $ids)) . ')' . $branches->sql('ou_id') . '
               GROUP BY entry_id',
             $params
         ) as $r) {

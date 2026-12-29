@@ -30,7 +30,7 @@ use Whity\Http\ListQuery;
  * The service issues no SQL itself; all persistence goes through
  * {@see DelegationRepository}.
  */
-class DelegationService implements DelegatedPermissionResolver
+class DelegationService implements DelegatedPermissionResolver, DelegationReach
 {
     /** How long after a revoke its Undo still works. After that it is a new delegation. */
     public const RESTORE_WINDOW_SECONDS = 900;
@@ -329,6 +329,20 @@ class DelegationService implements DelegatedPermissionResolver
         array $effectiveRoleIds,
         array $inScopeOuIds
     ): array {
+        return array_keys($this->delegatedReachForUser($userId, $tenantId, $effectiveRoleIds, $inScopeOuIds));
+    }
+
+    /**
+     * The same live grants, with the unit each was made for (WHIT-2181).
+     *
+     * {@inheritDoc}
+     */
+    public function delegatedReachForUser(
+        int $userId,
+        int $tenantId,
+        array $effectiveRoleIds,
+        array $inScopeOuIds
+    ): array {
         // Delegations made to the profile directly (grantee_type = 'profile'),
         // then to any of the user's effective roles.
         $grants = $this->repository->liveGrantsForGrantee(
@@ -357,10 +371,10 @@ class DelegationService implements DelegatedPermissionResolver
             // grantor moved out of Branch A stops granting there.
             if (isset($heldBy[$grantor][$permission])
                 && $this->roleChecker->holdsPermissionOver($grantor, $tenantId, $permission, $ouId)) {
-                $permissions[$permission] = true;
+                $permissions[$permission][$ouId ?? 0] = $ouId;
             }
         }
 
-        return array_keys($permissions);
+        return array_map(static fn (array $units): array => array_values($units), $permissions);
     }
 }

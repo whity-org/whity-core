@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Report\Feed;
 
+use Whity\Core\Branch\BranchRefusedException;
+use Whity\Core\Report\BranchedReports;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Accounting\ReportQuery;
 use Whity\Sdk\Contribute\WorkspaceReports;
@@ -52,6 +54,7 @@ final class ReportFeedDataset extends MemoryFeedDataset
         private readonly WorkspaceReports $reports,
         private readonly string $reportKey,
         private readonly string $entitySet,
+        private readonly BranchedReports $branched,
         private readonly ?\Closure $branchExists = null,
     ) {
     }
@@ -122,7 +125,7 @@ final class ReportFeedDataset extends MemoryFeedDataset
 
     protected function candidates(int $tenantId, int $callerId, callable $hasPermission, FeedQuery $query, int $limit): array
     {
-        unset($callerId, $limit);
+        unset($limit);
         $asked = $this->asked($query);
         if (in_array(['deleted', 'eq', true], array_map(static fn (FeedFilter $f): array => [$f->column, $f->operator, $f->value], $query->filters), true)) {
             return [];
@@ -137,9 +140,15 @@ final class ReportFeedDataset extends MemoryFeedDataset
         if ($tenantId < 1 || TenantContext::getTenantId() !== $tenantId) {
             throw new \RuntimeException('A report runs in the workspace of the call');
         }
-        $sheet = $this->reports->sheet($this->reportKey, $reportQuery, 'en');
+        try {
+            // Rows of part of the company always carry the branch they cover.
+            $reportQuery = $this->branched->namingItsBranch($this->reports, $this->reportKey, $reportQuery, $tenantId, $callerId);
+            $sheet = $this->branched->sheet($this->reports, $this->reportKey, $reportQuery, 'en', $tenantId, $callerId);
+        } catch (BranchRefusedException $e) {
+            throw FeedQueryException::badRequest($e->clientMessage . '.');
+        }
         $now = gmdate('Y-m-d H:i:s');
-        $echo = ['from' => $asked['from'], 'to' => $asked['to'], 'as_of' => $asked['as_of'], 'branch_id' => $asked['ou_id'], 'basis' => $asked['basis']];
+        $echo = ['from' => $asked['from'], 'to' => $asked['to'], 'as_of' => $asked['as_of'], 'branch_id' => $reportQuery->ouId, 'basis' => $asked['basis']];
         $textKey = null;
         foreach ($sheet->columns as $column) {
             if ($column['type'] === 'text') {

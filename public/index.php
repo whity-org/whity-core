@@ -1521,6 +1521,9 @@ $delegationRepository = new DelegationRepository($db->getPdo());
 $delegationService = new DelegationService($delegationRepository, $baseRoleChecker, $permissionRegistry);
 
 $roleChecker = new RoleChecker($db, $permissionRegistry, null, $delegationService);
+// WHIT-2181: which branches a person's money and stock reads cover.
+$branchAccess = \Whity\Core\Branch\BranchAccess::from($db->getPdo(), $roleChecker);
+$branchedReports = new \Whity\Core\Report\BranchedReports($branchAccess);
 // #2235/#2236/#2241/#2246/#2661: every path that grants a role or a permission
 // asks this first against BASE RBAC (non-delegated) permissions, so a caller
 // can never permanently launder a temporary/revocable delegation into a role.
@@ -4658,7 +4661,7 @@ $router->register('GET',  '/api/reports/{source:[a-z][a-z0-9_]*}/rows', [$report
 // (invoices:read, payments:read, contacts:read, accounting:read), and one the
 // person cannot read answers 404. EnforceTenantIsolation lists /odata/v1 as
 // public for that reason. FEED_ENABLED=false turns the feed off.
-$feedDatasets = \Whity\Core\Report\Feed\FeedDatasetRegistry::core($db->getPdo());
+$feedDatasets = \Whity\Core\Report\Feed\FeedDatasetRegistry::core($db->getPdo(), $branchAccess);
 \Whity\register_service(\Whity\Core\Report\Feed\FeedDatasetRegistry::class, $feedDatasets); // @phpstan-ignore-line
 $feedEnabled = \Whity\Api\ODataFeedHandler::enabledFromEnv($_ENV);
 // WHIT-1511: KPIs (design section 48): what is watched, its targets and its
@@ -4672,6 +4675,7 @@ $kpisHandler = new \Whity\Api\KpisApiHandler(
     \Whity\Core\Goals\GoalsServices::counter($db->getPdo(), $kpis, $metricRegistry, $logger),
     $roleChecker,
     static fn (int $tenantId, int $profileId): \Closure => $ouReachResolver->reachFor($tenantId, $profileId),
+    $branchAccess,
 );
 $router->register('GET',    '/api/kpis',                  [$kpisHandler, 'list'],       null, null, CorePermissions::GOALS_READ);
 $router->register('POST',   '/api/kpis',                  [$kpisHandler, 'create'],     null, null, CorePermissions::GOALS_MANAGE);
@@ -7832,6 +7836,7 @@ $accountingReports = new \Whity\Core\Accounting\AccountingReports($accountingDb,
 $accountingGuard = new \Whity\Core\Accounting\Host\HostAccountingGuard(
     $accountingDb,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    branches: $branchAccess,
 );
 \Whity\register_service(\Whity\Sdk\Accounting\Accounts::class, new \Whity\Core\Accounting\Host\HostAccounts($accountingChart, $accountingGuard)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Accounting\Ledger::class, new \Whity\Core\Accounting\Host\HostLedger($accountingLedger, $accountingGuard)); // @phpstan-ignore-line
@@ -7844,7 +7849,7 @@ $accountingFinancial = new \Whity\Core\Accounting\FinancialReports(
     new \Whity\Core\Accounting\Receivables($accountingDb, $accountingWorkspace),
 );
 \Whity\register_service(\Whity\Sdk\Accounting\Reports::class, new \Whity\Core\Accounting\Host\HostReports($accountingReports, $accountingGuard, $accountingFinancial)); // @phpstan-ignore-line
-$accountingHandler = new \Whity\Api\AccountingApiHandler($accountingWorkspace, $accountingChart, $accountingLedger, $accountingManual, $accountingPeriods, $accountingReports);
+$accountingHandler = new \Whity\Api\AccountingApiHandler($accountingWorkspace, $accountingChart, $accountingLedger, $accountingManual, $accountingPeriods, $accountingReports, $branchAccess);
 $router->register('GET',    '/api/accounting/books',                              [$accountingHandler, 'showBooks'],         null, null, CorePermissions::ACCOUNTING_READ);
 $router->register('GET',    '/api/accounting/accounts',                           [$accountingHandler, 'listAccounts'],      null, null, CorePermissions::ACCOUNTING_READ);
 $router->register('POST',   '/api/accounting/accounts',                           [$accountingHandler, 'createAccount'],     null, null, CorePermissions::ACCOUNTING_SETTINGS);
@@ -7927,10 +7932,12 @@ $router->register('POST',   '/api/proposals/setups/{id:\d+}/link',              
 $router->register('POST',   '/api/proposals/setups/{id:\d+}/withdraw',                    [$proposalSetupsHandler, 'withdraw'], null, null, CorePermissions::PROPOSALS_WRITE);
 $proposalsHandler = new \Whity\Api\ProposalsApiHandler($proposals, $proposalRates, $dealViewer, $proposalDelivery, $proposalAnswers, $proposalDocuments, $proposalActingAs);
 // WHIT-1484: the rate worked out from the books and the time log, and estimates that learn from finished work (design section 44 §7, §8).
-$proposalMay = static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId);
+// The rate is made from the whole company's costs, so reading its working takes the whole company's books.
+$proposalMay = static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId)
+    && ($permission !== CorePermissions::ACCOUNTING_READ || $branchAccess->seesAll($tenantId, $profileId, $permission));
 $proposalCalibration = new \Whity\Core\Proposals\Calibration($inventoryDb, $proposalCatalog, $timeLog);
 \Whity\register_service(\Whity\Sdk\Proposals\Calibration::class, new \Whity\Core\Proposals\Host\HostCalibration($proposalCalibration)); // @phpstan-ignore-line
-$proposalRatesHandler = new \Whity\Api\ProposalRatesApiHandler($proposalRates, new \Whity\Core\Proposals\RateWorking($inventoryDb, $accountingFinancial->profitAndLoss(...)), $proposalCalibration, $proposalMay);
+$proposalRatesHandler = new \Whity\Api\ProposalRatesApiHandler($proposalRates, new \Whity\Core\Proposals\RateWorking($inventoryDb, static fn (int $tenantId, string $from, string $to): array => $accountingFinancial->profitAndLoss($tenantId, $from, $to, \Whity\Core\Branch\BranchScope::whole())), $proposalCalibration, $proposalMay);
 $inboxSourceRegistry->registerCoreSource(\Whity\Core\Proposals\ProposalsInboxSource::KEY, new \Whity\Core\Proposals\ProposalsInboxSource($inventoryDb, $proposalCalibration, $proposalMay));
 foreach ([new \Whity\Core\TimeLog\TimeEntriesReportSource($inventoryDb, $serverLabels), new \Whity\Core\Proposals\ProposalsReportSource($inventoryDb, $serverLabels), new \Whity\Core\Proposals\ProposalHoursReportSource($inventoryDb, $serverLabels)] as $proposalReport) {
     $reportSourceRegistry->registerCoreSource($proposalReport->key(), $proposalReport);
@@ -8115,7 +8122,7 @@ $router->register('POST',   '/api/payments/intents/{id:\d+}/refunds/{refund:\d+}
 $router->register('GET',    '/api/payments/gateways',                                        [$paymentIntentsHandler, 'gateways'],      null, null, CorePermissions::PAYMENTS_READ);
 $router->register('PATCH',  '/api/payments/gateways/{gateway}',                              [$paymentIntentsHandler, 'updateGateway'], null, null, CorePermissions::PAYMENTS_SETTINGS);
 $router->register('POST',   '/api/webhooks/payments/{gateway}',                              [new \Whity\Api\PaymentNotificationsApiHandler($paymentIntents, $paymentGateways), 'receive'], null);
-$accountingPaymentsHandler = new \Whity\Api\AccountingPaymentsApiHandler($accountingPayments, $accountingReceivables);
+$accountingPaymentsHandler = new \Whity\Api\AccountingPaymentsApiHandler($accountingPayments, $accountingReceivables, $branchAccess);
 $router->register('GET',    '/api/accounting/payments',                           [$accountingPaymentsHandler, 'list'],      null, null, CorePermissions::PAYMENTS_READ);
 $router->register('POST',   '/api/accounting/payments',                           [$accountingPaymentsHandler, 'receive'],   null, null, CorePermissions::PAYMENTS_WRITE);
 $router->register('GET',    '/api/accounting/payments/{id:\d+}',                  [$accountingPaymentsHandler, 'show'],      null, null, CorePermissions::PAYMENTS_READ);
@@ -8139,7 +8146,7 @@ $accountingInvoices->useApprovals(new \Whity\Core\Accounting\InvoiceRoutes(
 // Salon commission (SL.6): closing a period by hand books Staff commission
 // against Commission to pay.
 \Whity\register_service(\Whity\Sdk\Contribute\WorkspaceCommissionExpenses::class, new \Whity\Core\Accounting\CommissionBooks($accountingDb, $accountingWorkspace, $accountingLedger)); // @phpstan-ignore-line
-$accountingBillsHandler = new \Whity\Api\AccountingBillsApiHandler($accountingInvoices, $accountingPayments, $accountingReceivables, $settingsService);
+$accountingBillsHandler = new \Whity\Api\AccountingBillsApiHandler($accountingInvoices, $accountingPayments, $accountingReceivables, $settingsService, $branchAccess);
 $router->register('GET',    '/api/accounting/bills',                              [$accountingBillsHandler, 'list'],           null, null, CorePermissions::BILLS_READ);
 $router->register('POST',   '/api/accounting/bills',                              [$accountingBillsHandler, 'create'],         null, null, CorePermissions::BILLS_WRITE);
 $router->register('GET',    '/api/accounting/bills/{id:\d+}',                     [$accountingBillsHandler, 'show'],           null, null, CorePermissions::BILLS_READ);
@@ -8169,7 +8176,7 @@ $router->register('POST',   '/api/accounting/petty-cash/spends',                
 // the default WorkspaceAccountingExport; an outside export binds over it.
 $accountingStock = new \Whity\Core\Accounting\StockBooks($accountingDb, $accountingWorkspace, $accountingLedger, $inventoryCosts);
 \Whity\register_service(\Whity\Sdk\Contribute\WorkspaceAccountingExport::class, $accountingStock); // @phpstan-ignore-line
-$accountingStockHandler = new \Whity\Api\AccountingStockApiHandler($accountingStock);
+$accountingStockHandler = new \Whity\Api\AccountingStockApiHandler($accountingStock, $branchAccess);
 $router->register('GET',    '/api/accounting/stock',                              [$accountingStockHandler, 'show'],    null, null, CorePermissions::ACCOUNTING_READ);
 $router->register('PATCH',  '/api/accounting/stock',                              [$accountingStockHandler, 'update'],  null, null, CorePermissions::ACCOUNTING_SETTINGS);
 $router->register('POST',   '/api/accounting/stock/opening',                      [$accountingStockHandler, 'open'],    null, null, CorePermissions::ACCOUNTING_SETTINGS);
@@ -8187,6 +8194,7 @@ $accountingReportsHandler = new \Whity\Api\AccountingReportsApiHandler(
     $accountingReports,
     $accountingDb,
     $accountingWorkspace,
+    $branchAccess,
     static fn (int $tenantId, int $profileId): bool => $accountingYearOwners->isOwner($tenantId, $profileId),
     static fn (int $tenantId, int $profileId, string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
 );
@@ -8200,13 +8208,13 @@ $moneyReports = new \Whity\Core\Accounting\MoneyReports($accountingFinancial, $a
 $moneyBranchExists = static fn (int $tenantId, int $ouId): bool => $accountingFinancial->isBranch($tenantId, $ouId);
 // WHIT-1554 (design section 43 §4.3): the money reports in the data feed too,
 // flattened, as MoneyProfitAndLoss and so on.
-foreach ($feedDatasets->registerReports($moneyReports, 'Money', $moneyBranchExists) as $feedReportRefused) {
+foreach ($feedDatasets->registerReports($moneyReports, 'Money', $branchedReports, $moneyBranchExists) as $feedReportRefused) {
     error_log('[ODataFeed] money report left out: ' . $feedReportRefused);
 }
 foreach ($moneyReports->keys() as $moneyReportKey) {
     $reportSourceRegistry->registerCoreSource(
         'money_' . $moneyReportKey,
-        new \Whity\Core\Report\WorkspaceReportSource($moneyReports, $moneyReportKey, 'money_' . $moneyReportKey, $moneyBranchExists)
+        new \Whity\Core\Report\WorkspaceReportSource($moneyReports, $moneyReportKey, 'money_' . $moneyReportKey, $branchedReports, $moneyBranchExists)
     );
 }
 $router->register('GET',    '/api/accounting/reports/profit-and-loss',            [$accountingReportsHandler, 'profitAndLoss'],      null, null, CorePermissions::ACCOUNTING_READ);
@@ -10929,11 +10937,11 @@ $pluginLoader->load();
 // WHIT-1461: a plugin's WorkspaceReports, listed beside core's money reports.
 $boundWorkspaceReports = $GLOBALS['whity_services'][\Whity\Sdk\Contribute\WorkspaceReports::class] ?? null;
 if ($boundWorkspaceReports instanceof \Whity\Sdk\Contribute\WorkspaceReports) {
-    foreach (\Whity\Core\Report\WorkspaceReportsRegistration::register($reportSourceRegistry, $boundWorkspaceReports, $moneyBranchExists) as $workspaceReportRefused) {
+    foreach (\Whity\Core\Report\WorkspaceReportsRegistration::register($reportSourceRegistry, $boundWorkspaceReports, $branchedReports, $moneyBranchExists) as $workspaceReportRefused) {
         error_log('[WorkspaceReports] report left out: ' . $workspaceReportRefused);
     }
     // WHIT-1554: and in the data feed, flattened, as Report<Name>.
-    foreach ($feedDatasets->registerReports($boundWorkspaceReports, 'Report', $moneyBranchExists) as $workspaceReportRefused) {
+    foreach ($feedDatasets->registerReports($boundWorkspaceReports, 'Report', $branchedReports, $moneyBranchExists) as $workspaceReportRefused) {
         error_log('[ODataFeed] report left out: ' . $workspaceReportRefused);
     }
 }

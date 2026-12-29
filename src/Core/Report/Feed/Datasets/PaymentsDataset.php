@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Report\Feed\Datasets;
 
+use Whity\Core\Accounting\BranchedPayments;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Report\Feed\FeedColumn;
 use Whity\Core\Report\Feed\SqlFeedDataset;
@@ -71,6 +72,13 @@ final class PaymentsDataset extends SqlFeedDataset
                   LEFT JOIN contacts c ON c.id = p.contact_id AND c.tenant_id = p.tenant_id
                   LEFT JOIN acc_accounts a ON a.id = p.account_id AND a.tenant_id = p.tenant_id
                  WHERE p.tenant_id = :tenant_id';
+    }
+
+    protected function visibility(int $tenantId, int $callerId, callable $hasPermission): array
+    {
+        unset($hasPermission);
+
+        return [BranchedPayments::sql($this->branchesOf($tenantId, $callerId), 'p'), []];
     }
 
     protected function present(array $row): array

@@ -6,7 +6,13 @@ namespace Whity\Core\Accounting\Host;
 
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingRejectedException;
+use Whity\Core\Audit\Actor;
+use Whity\Core\Audit\AuditContext;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchRefusedException;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Plugin\PluginIdentity;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Accounting\AccountingRejected;
 use Whity\Sdk\PluginInterface;
@@ -35,6 +41,7 @@ final class HostAccountingGuard
         private readonly AccountingDb $db,
         private readonly \Closure $hasPermission,
         ?\Closure $workspace = null,
+        private readonly ?BranchAccess $branches = null,
     ) {
         $this->workspace = $workspace ?? static fn (): ?int => TenantContext::getTenantId();
     }
@@ -48,6 +55,46 @@ final class HostAccountingGuard
         }
 
         return $id;
+    }
+
+    /**
+     * What a plugin's report covers. A plugin's report cannot say it is part
+     * of the company, so while a person who reads some branches is acting, one
+     * of theirs has to be named. The plugin or the system acting as itself,
+     * and a person with no access to the books at all (what the plugin shows
+     * them is its own to gate), read as asked.
+     *
+     * @throws AccountingRejected
+     */
+    public function reports(int $tenantId, ?int $ouId): BranchScope
+    {
+        try {
+            $scope = $this->reads($tenantId, $ouId);
+            if ($scope->isLimited() && $ouId === null) {
+                throw BranchRefusedException::choose();
+            }
+
+            return $scope;
+        } catch (BranchRefusedException $e) {
+            throw new AccountingRejected($e->clientMessage . '.', 403, 'ouId', AccountingRejected::FORBIDDEN);
+        }
+    }
+
+    /**
+     * What the person acting reads of the books: their branches, or as asked
+     * when it is the plugin itself, or somebody the books are closed to.
+     *
+     * @throws BranchRefusedException
+     */
+    public function reads(int $tenantId, ?int $ouId = null): BranchScope
+    {
+        $actor = AuditContext::getActor();
+        if ($this->branches === null || $actor->profileId === null || !in_array($actor->kind, [Actor::PERSON, Actor::AGENT], true)
+            || !($this->hasPermission)($actor->profileId, CorePermissions::ACCOUNTING_READ, $tenantId)) {
+            return BranchScope::branch($ouId);
+        }
+
+        return $this->branches->scope($tenantId, $actor->profileId, CorePermissions::ACCOUNTING_READ, $ouId);
     }
 
     /** @throws AccountingRejected */
