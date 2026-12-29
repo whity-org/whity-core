@@ -1,0 +1,186 @@
+<!-- @dsCard group="Templates · Easy review" height=1000 width=1280 subtitle="WHIT-2173: choosing several applications, asking reviewers about them on one page, the check before sending, the page after, and the one email. Screen, language, look and size change at the top" -->
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ask about several applications</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../tokens.css">
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--background);color:var(--foreground);font:400 20px/1.55 var(--font-sans)}
+[lang=ar]{font-family:var(--font-arabic);line-height:1.75}
+h1,h2,p,ul{margin:0;padding:0}
+ul{list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+svg.i{flex:none;inline-size:26px;block-size:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+[dir=rtl] svg.flip{transform:scaleX(-1)}
+/* The board around the screen: not part of the design. */
+#tools{display:flex;flex-wrap:wrap;gap:8px 16px;padding:12px 16px;background:var(--card);border-block-end:1px solid var(--border);font-size:15px;line-height:1.4}
+#tools label{display:grid;gap:2px}
+#tools select{min-block-size:44px;padding:0 10px;border:1px solid var(--input);border-radius:var(--radius-control);background:var(--card)}
+.bare #tools{display:none}
+#s{margin-inline:auto;min-block-size:100vh;display:flex;flex-direction:column;background:var(--background)}
+.phone #s{max-inline-size:390px}
+main{flex:1;padding:36px 24px 48px}
+.phone main{padding:24px 16px 32px}
+.w{max-inline-size:860px;margin-inline:auto;display:grid;gap:24px;align-content:start}
+h1{font-size:32px;line-height:1.3;font-weight:600;text-wrap:balance}
+[lang=ar] h1{line-height:1.5}
+.phone h1{font-size:27px}
+h2{font-size:20px;line-height:1.4;font-weight:600}
+.small,small{font-size:18px;line-height:1.5}
+section{display:grid;gap:12px}
+.go,.b{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-block-size:60px;padding:10px 26px;border-radius:14px;font-weight:600;line-height:1.35;cursor:pointer;text-align:center}
+.go{border:0;background:var(--primary);color:var(--primary-foreground);box-shadow:var(--plane-primary-rest)}
+.b{border:1px solid var(--input);background:var(--card);font-weight:500}
+.b:hover{background:var(--muted)}
+:focus-visible{outline:3px solid var(--ring);outline-offset:3px}
+.btns{display:flex;flex-wrap:wrap;gap:14px}
+.phone .btns{display:grid}
+.tabs{display:flex;gap:28px;border-block-end:1px solid var(--border)}
+.tabs span{padding:12px 0;font-weight:500}
+.tabs .on{font-weight:600;color:var(--link);border-block-end:3px solid var(--primary)}
+.phone .tabs{gap:16px;font-size:18px}
+.card{padding:26px;border-radius:14px;background:var(--card);border:1px solid var(--border);display:grid;gap:14px}
+.phone .card{padding:20px}
+.rows{display:grid;overflow:hidden;border:1px solid var(--border);border-radius:14px;background:var(--card)}
+.rows>li{display:flex;align-items:center;gap:16px;min-block-size:84px;padding:14px 24px;border-block-start:1px solid var(--border)}
+.rows>li:first-child{border:0}
+.phone .rows>li{padding:14px 18px}
+.rows span.t{flex:1;display:grid;gap:2px}
+b{font-weight:600}
+.pickrow{cursor:pointer}
+.pickrow:has(input:checked){background:var(--primary-tint)}
+.off{background:var(--muted);cursor:default}
+.box{flex:none;display:grid;place-items:center;inline-size:30px;block-size:30px;border:2px solid var(--input);border-radius:8px;background:var(--card);color:var(--primary-foreground)}
+.box svg{visibility:hidden}
+.box.on{background:var(--primary);border-color:var(--primary)}
+.box.on svg{visibility:visible}
+.off .box{border-style:dashed;background:none}
+.dot{flex:none;display:grid;place-items:center;inline-size:28px;block-size:28px;border:2px solid var(--input);border-radius:50%}
+.on>.dot{border-color:var(--primary)}
+.on>.dot::after{content:"";inline-size:14px;block-size:14px;border-radius:50%;background:var(--primary)}
+.opts{display:grid;gap:12px}
+.days{grid-template-columns:repeat(3,minmax(0,1fr))}
+.phone .days{grid-template-columns:minmax(0,1fr)}
+.opt{display:flex;align-items:center;gap:16px;min-block-size:68px;padding:14px 20px;border:1px solid var(--input);border-radius:14px;background:var(--card)}
+.opt.on{border-color:var(--primary);box-shadow:inset 0 0 0 2px var(--primary)}
+.opt span.t{display:grid;gap:2px}
+textarea{min-block-size:112px;inline-size:100%;padding:12px 16px;border:1px solid var(--input);border-radius:14px;background:var(--card)}
+.bar{position:sticky;inset-block-end:0;padding:14px 24px;background:var(--card);border-block-start:1px solid var(--border)}
+.bar>div{max-inline-size:860px;margin-inline:auto;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.bar b{flex:1}
+.phone .bar{padding:12px 16px}
+.phone .bar b{flex:1 0 100%}
+.phone .bar .go{flex:1}
+.note{display:flex;gap:14px;align-items:start;padding:18px 20px;border-radius:14px;background:var(--warning-tint)}
+.ok{display:grid;place-items:center;inline-size:68px;block-size:68px;border-radius:50%;background:var(--success-tint);color:var(--success-text)}
+.facts{display:grid;gap:12px}
+.facts li{display:flex;gap:14px;align-items:start}
+blockquote{margin:0;padding-inline-start:16px;border-inline-start:4px solid var(--input)}
+.fake{justify-self:start;padding:10px 18px;border:1px solid var(--input);border-radius:var(--radius-control);font-weight:500}
+.subj{padding-block-end:12px;border-block-end:1px solid var(--border)}
+.link{text-decoration:underline;text-underline-offset:4px;font-weight:500}
+</style>
+</head>
+<body>
+<div id="tools">
+<label>Screen <select id="t-view"></select></label>
+<label>Language <select id="t-lang"><option value="en">English</option><option value="ar">العربية</option></select></label>
+<label>Look <select id="t-theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<label>Size <select id="t-device"><option value="desk">Computer</option><option value="phone">Phone</option></select></label>
+</div>
+<div id="s"></div>
+<script>
+{
+const ICONS = {
+  check: '<path d="M5 12l5 5l10 -10"/>',
+  right: '<path d="M9 6l6 6l-6 6"/>',
+  left: '<path d="M15 6l-6 6l6 6"/>',
+  mail: '<path d="M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10"/><path d="M3 7l9 6l9 -6"/>',
+  clock: '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 7v5l3 3"/>',
+  user: '<path d="M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0"/><path d="M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"/>',
+  undo: '<path d="M9 14l-4 -4l4 -4"/><path d="M5 10h11a4 4 0 1 1 0 8h-1"/>',
+  info: '<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0"/><path d="M12 9h.01"/><path d="M11 12h1v4h1"/>',
+  send: '<path d="M10 14l11 -11"/><path d="M21 3l-6.5 18a.55 .55 0 0 1 -1 0l-3.500 -7l-7 -3.500a.55 .55 0 0 1 0 -1l18 -6.500"/>',
+};
+const P = new URLSearchParams(location.hash.slice(1));
+const st = { view: P.get('view') || 'list', lang: P.get('lang') || 'en', theme: P.get('theme') || 'light', device: P.get('device') || (innerWidth < 640 ? 'phone' : 'desk') };
+if (P.get('bare')) document.body.classList.add('bare');
+const L = (en, ar) => (st.lang === 'ar' ? ar : en);
+const I = (n, flip) => `<svg class="i${flip ? ' flip' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const VIEWS = { list: 'The list today, with one new button', choose: 'Choose applications', ask: 'Whom, how long, what to say', check: 'Check before sending', sent: 'Sent', email: 'What a reviewer gets' };
+const A = () => [
+  [L('New oven for the second branch', 'فرن جديد للفرع الثاني'), L('Emad Nasser, sent 21 December 2026', 'عماد ناصر، أُرسل 21 كانون الأول 2026')],
+  [L('Training day for the bakers', 'يوم تدريب للخبازين'), L('Emad Nasser, sent 22 December 2026', 'عماد ناصر، أُرسل 22 كانون الأول 2026')],
+  [L('Delivery bikes for the summer', 'دراجات توصيل للصيف'), L('Emad Nasser, sent 23 December 2026', 'عماد ناصر، أُرسل 23 كانون الأول 2026')],
+  [L('Reusable cake boxes', 'علب كعك يعاد استخدامها'), L('Emad Nasser, sent 24 December 2026', 'عماد ناصر، أُرسل 24 كانون الأول 2026')],
+  [L('Herb garden on the roof', 'حديقة أعشاب على السطح'), L('Ibrahim Mansour was asked, no answer yet', 'سُئل إبراهيم منصور، ولم يجب بعد')],
+];
+const LAST = () => [L('Longer opening hours', 'ساعات عمل أطول'), L('It waits for your decision, not for an opinion', 'ينتظر قرارك، لا رأيًا')];
+const ahmad = () => L('Ahmad Khalil', 'أحمد خليل'), ibrahim = () => L('Ibrahim Mansour', 'إبراهيم منصور'), awss = () => L('Awss Haddad', 'أوس حداد');
+const both = () => L('Ahmad Khalil and Ibrahim Mansour', 'أحمد خليل وإبراهيم منصور');
+const box = (on) => `<span class="box${on ? ' on' : ''}">${I('check')}</span>`;
+const words = () => L('Please look at the cost first.', 'يرجى النظر في الكلفة أولًا.');
+const fact = (icon, text) => `<li>${I(icon)}<span>${text}</span></li>`;
+const S = {
+  list: () => `<main><div class="w">
+    <div class="tabs"><span class="on">${L('Waiting for you (5)', 'بانتظارك (5)')}</span><span>${L('All applications (14)', 'كل الطلبات (14)')}</span></div>
+    <h1>${L('5 applications wait for you', '5 طلبات بانتظارك')}</h1>
+    <div class="card"><span class="small" style="color:var(--link);font-weight:500">${L('Next for you', 'التالي لك')}</span><h2 style="font-size:26px">${A()[0][0]}</h2><p>${A()[0][1]}</p>
+      <div class="btns"><button class="go">${L('Read it', 'اقرأه')}</button><button class="b">${L('Ask a reviewer first', 'اسأل مراجعًا أولًا')}</button></div></div>
+    <section><h2>${L('Or choose another', 'أو اختر غيره')}</h2>
+    <ul class="rows">${[...A().slice(1, 4), LAST()].map(([t, l]) => `<li><span class="t"><b>${t}</b><small>${l}</small></span>${I('right', true)}</li>`).join('')}</ul>
+    <div class="btns"><button class="b" data-go="choose">${L('Ask about several at once', 'اسأل عن عدة طلبات معًا')}</button></div></section></div></main>`,
+  choose: () => `<main><div class="w"><h1>${L('Which applications do you want an opinion on?', 'في أي الطلبات تريد رأيًا؟')}</h1>
+    <div class="btns"><button class="b">${L('Choose none', 'ألغِ الاختيار')}</button></div>
+    <ul class="rows">${A().map(([t, l]) => `<li class="pickrow" style="background:var(--primary-tint)">${box(true)}<span class="t"><b>${t}</b><small>${l}</small></span></li>`).join('')}
+    <li class="off">${box(false)}<span class="t"><b>${LAST()[0]}</b><small>${LAST()[1]}</small></span></li></ul></div></main>
+    <div class="bar"><div><b>${L('5 chosen', 'اخترت 5')}</b><button class="go" data-go="ask">${L('Ask for an opinion', 'اطلب رأيًا')}</button><button class="b" data-go="list">${L('Cancel', 'إلغاء')}</button></div></div>`,
+  ask: () => `<main><div class="w"><div style="display:grid;gap:8px"><p class="small"><b>${L('About 5 applications', 'عن 5 طلبات')}</b></p><h1>${L('Who should read them first?', 'من يقرؤها أولًا؟')}</h1></div>
+    <p>${L('They write notes on the answers. Only you see the notes.', 'يكتبون ملاحظات على الإجابات. لا يراها غيرك.')}</p>
+    <div class="opts">
+      <div class="opt on">${box(true)}<span class="t"><b>${ahmad()}</b><small>${L('Nothing else to read now', 'لا شيء آخر ليقرأه الآن')}</small></span></div>
+      <div class="opt on">${box(true)}<span class="t"><b>${ibrahim()}</b><small>${L('Already asked about 1 of these. You can ask about the other 4.', 'سُئل عن واحد منها. يمكنك أن تسأله عن الأربعة الأخرى.')}</small></span></div>
+    </div>
+    <section><h2>${L('How long do they have?', 'كم لديهم من الوقت؟')}</h2><div class="opts days">
+      ${[[L('3 days', '3 أيام'), L('until 1 January 2027', 'حتى 1 كانون الثاني 2027'), 1], [L('7 days', '7 أيام'), L('until 5 January 2027', 'حتى 5 كانون الثاني 2027')], [L('14 days', '14 يومًا'), L('until 12 January 2027', 'حتى 12 كانون الثاني 2027')]].map(([a, b, on]) => `<div class="opt${on ? ' on' : ''}"><span class="dot"></span><span class="t"><b>${a}</b><small>${b}</small></span></div>`).join('')}</div></section>
+    <section><h2>${L('What should they look at?', 'ما الذي ينظرون فيه؟')}</h2><textarea>${words()}</textarea><p class="small">${L('You can leave it empty. The same words go with all 5.', 'يمكنك تركه فارغًا. الكلام نفسه يصل مع الطلبات الخمسة.')}</p></section>
+    <div class="btns"><button class="go" data-go="check">${L('Check before sending', 'راجع قبل الإرسال')}</button><button class="b" data-go="choose">${I('left', true)}${L('Choose other applications', 'اختر طلبات أخرى')}</button></div></div></main>`,
+  check: () => `<main><div class="w"><h1>${L(`Ask ${both()}?`, `هل تسأل ${both()}؟`)}</h1>
+    <section><h2>${L('What each of them gets', 'ما يصل إلى كل منهما')}</h2><ul class="rows">
+      <li><span class="t"><b>${ahmad()}</b><span>${L('5 applications, one email', '5 طلبات، رسالة واحدة')}</span></span></li>
+      <li><span class="t"><b>${ibrahim()}</b><span>${L('4 applications, one email', '4 طلبات، رسالة واحدة')}</span><small>${L(`Not “${A()[4][0]}”: already asked, no answer yet.`, `ما عدا «${A()[4][0]}»: سُئل عنه ولم يجب بعد.`)}</small></span></li></ul></section>
+    <section><h2>${L('The 5 applications', 'الطلبات الخمسة')}</h2><ul class="card" style="gap:6px">${A().map(([t]) => `<li><b>${t}</b></li>`).join('')}</ul></section>
+    <section><h2>${L(`The email to ${ahmad()}`, `الرسالة إلى ${ahmad()}`)}</h2><div class="card">${MAIL()}</div></section>
+    <section><h2>${L('What you wrote to them', 'ما كتبته لهما')}</h2><blockquote>${words()}</blockquote><p class="small">${L('They read this on each application’s page, not in the email.', 'يقرآنه في صفحة كل طلب، لا في الرسالة.')}</p></section>
+    <ul class="facts">${fact('clock', L('They have until 1 January 2027. Each gets one reminder for all of them before that, and one if the day passes.', 'لديهما حتى 1 كانون الثاني 2027. يصل إلى كل منهما تذكير واحد عنها كلها قبل ذلك، وواحد إذا مضى اليوم.'))}
+      ${fact('user', L('The applicants are told nothing.', 'لا يُبلَّغ مقدّمو الطلبات بشيء.'))}${fact('undo', L('You can take it back until they answer.', 'يمكنك سحب الطلب ما لم يجيبا.'))}</ul>
+    <div class="btns"><button class="go" data-go="sent">${I('send', true)}${L('Send', 'أرسل')}</button><button class="b" data-go="ask">${I('left', true)}${L('Change it', 'عدّل')}</button></div></div></main>`,
+  sent: () => `<main><div class="w"><span class="ok">${I('check')}</span><h1>${L(`Sent to ${both()}`, `أُرسل إلى ${both()}`)}</h1>
+    <p>${L('The applications stay with you. You are told when an opinion arrives.', 'تبقى الطلبات لديك. نخبرك عندما يصل رأي.')}</p>
+    <div class="note">${I('info')}<div><b>${L('1 application was skipped', 'لم يُرسل طلب واحد')}</b><p>${L(`“${A()[3][0]}” was taken back by the person who sent it, so nobody was asked about it.`, `«${A()[3][0]}» سحبه مقدّمه، فلم يُسأل عنه أحد.`)}</p></div></div>
+    <div class="btns"><button class="go" data-go="list">${L('Back to the list', 'العودة إلى القائمة')}</button><button class="b">${I('undo')}${L('Take it back', 'اسحب الطلب')}</button></div></div></main>`,
+  email: () => `<main><div class="w"><h1>${L('What a reviewer gets', 'ما يصل إلى المراجع')}</h1><section><h2>${L('One email', 'رسالة واحدة')}</h2><div class="card">${MAIL()}</div></section>
+    <section><h2>${L('One notice on the phone', 'إشعار واحد على الهاتف')}</h2><div class="card" style="gap:4px"><b>${L('Your opinion is asked for on 5 applications', 'مطلوب رأيك في 5 طلبات')}</b><span>${L(`From ${awss()}. The last day is 1 January 2027.`, `من ${awss()}. آخر يوم للرد 1 كانون الثاني 2027.`)}</span></div></section>
+    <p class="small">${L('Asked about one application only, they get today’s email.', 'إذا سُئل عن طلب واحد، تصله رسالة اليوم كما هي.')}</p></div></main>`,
+};
+const MAIL = () => `<p class="small subj">${L('Your opinion is asked for on 5 applications', 'مطلوب رأيك في 5 طلبات')}</p><p>${L(`${awss()} asks for your opinion on 5 applications. The last day is 1 January 2027. Only the people handling them read your opinion, never the people who applied.`, `طلب منك ${awss()} رأيك في 5 طلبات. آخر يوم للرد 1 كانون الثاني 2027. لا يقرأ رأيك إلا من يتولى الطلبات، ولا يصل إلى مقدّميها.`)}</p><span class="fake">${L('See the applications', 'اعرض الطلبات')}</span>`;
+const el = (id) => document.getElementById(id);
+el('t-view').innerHTML = Object.entries(VIEWS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+const draw = () => {
+  const root = document.documentElement;
+  root.lang = st.lang; root.dir = st.lang === 'ar' ? 'rtl' : 'ltr';
+  root.classList.toggle('dark', st.theme === 'dark'); root.dataset.theme = st.theme;
+  document.body.classList.toggle('phone', st.device === 'phone');
+  for (const k of ['view', 'lang', 'theme', 'device']) el(`t-${k}`).value = st[k];
+  el('s').innerHTML = S[st.view]();
+};
+document.addEventListener('change', (e) => { const k = e.target.id.slice(2); if (k in st) { st[k] = e.target.value; draw(); } });
+document.addEventListener('click', (e) => { const to = e.target.closest('[data-go]')?.dataset.go; if (to) { st.view = to; draw(); scrollTo(0, 0); } });
+draw();
+}
+</script>
+</body>
+</html>
