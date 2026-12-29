@@ -23,7 +23,7 @@ final class HostWorkspaceSkin implements WorkspaceSkin
         $colours = $this->current()['colours'];
 
         return $colours[$mode][$role] ?? throw new \InvalidArgumentException(
-            "There is no colour \"{$role}\" in {$mode} mode. Colours: " . implode(', ', array_keys($colours['light'])) . '.'
+            "There is no colour \"{$role}\" in {$mode} mode. Colours: " . implode(', ', array_keys($colours[$mode] ?? $colours['light'])) . '.'
         );
     }
 
@@ -52,7 +52,7 @@ final class HostWorkspaceSkin implements WorkspaceSkin
         $charts = [];
         foreach (['light', 'dark'] as $mode) {
             $own = array_filter($theme[$mode] ?? [], static fn (mixed $v): bool => is_string($v) && preg_match('/^#[0-9a-f]{6}$/', $v) === 1);
-            $colours[$mode] = [...ThemeCompiler::base($mode), ...$own];
+            $colours[$mode] = ThemeCompiler::complete($mode, $own);
             $charts[$mode] = array_map(static fn (int $i): string => $colours[$mode]["chart-{$i}"], [1, 2, 3, 4, 5]);
         }
 
