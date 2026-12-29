@@ -451,11 +451,19 @@ final class RefreshLostAnswerRealEngineTest extends TestCase
         self::assertSame(200, $lost['status']);
         $this->ageLastRotation(60);
         $before = $this->sessionRow();
+        // The failure is expected here, so its log line is read, not printed: Infection
+        // stops the whole mutation run at the first byte on STDERR.
+        $log = tempnam(sys_get_temp_dir(), 'whity-errorlog-');
+        self::assertIsString($log);
+        $previousLog = ini_set('error_log', $log);
         $this->pdo->exec('ALTER TABLE revoked_tokens RENAME TO revoked_tokens_away');
         try {
             self::assertSame(409, $this->refresh($t1)['status'], 'nothing could be finished: try again');
+            self::assertStringContainsString('lost-answer recovery failed', (string) file_get_contents($log));
         } finally {
             $this->pdo->exec('ALTER TABLE revoked_tokens_away RENAME TO revoked_tokens');
+            ini_set('error_log', $previousLog === false ? '' : $previousLog);
+            @unlink($log);
         }
         $after = $this->sessionRow();
         self::assertSame($before['refresh_jti'], $after['refresh_jti'], 'the claim was rolled back');
