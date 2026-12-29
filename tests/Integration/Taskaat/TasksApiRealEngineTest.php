@@ -1018,7 +1018,10 @@ final class TasksApiRealEngineTest extends TestCase
         return self::body($this->api->show($this->request('GET', '/x'), ['task' => 'BAKE-3']))['data']['rules_set'];
     }
 
-    /** @param array<string, mixed> $after what Taskaat holds after the save */
+    /**
+     * @param list<string>         $rules
+     * @param array<string, mixed> $after what Taskaat holds after the save
+     */
     private function saveRules(array $rules, array $after, string $type = 'access'): Response
     {
         $this->json('get_task_record', ['id' => 'u1', 'status' => 'pending', 'contract' => null]);
@@ -1045,7 +1048,7 @@ final class TasksApiRealEngineTest extends TestCase
         self::assertSame($changed, $this->rulesSet(self::ruled(['Every shelf is counted.', 'Signed'])), 'the words alone');
         self::assertSame($changed, $this->rulesSet(self::ruled(['Signed.', 'Every shelf is counted.'])), 'the order');
         self::assertSame($changed, $this->rulesSet(self::ruled(['Every shelf is counted.', 'Signed.'], null)), 'no time at all');
-        self::assertSame('not_recorded', $this->rulesSet(self::ruled(['Every shelf is counted.', 'Signed.'], 'T1', 'u2'))['state'], 'another task');
+        self::assertSame('not_recorded', $this->rulesSet(self::ruled(['Every shelf is counted.', 'Signed.'], 'T1', 'u2'))['state'] ?? null, 'another task');
         self::assertNull($this->rulesSet(['contract' => null] + $record), 'no rules');
     }
 
