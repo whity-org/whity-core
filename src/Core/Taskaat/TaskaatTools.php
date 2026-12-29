@@ -125,8 +125,17 @@ final class TaskaatTools
         'create_kb_entry' => ['source' => 'agent'],
     ];
 
-    public function __construct(private readonly TaskaatClient $client)
+    public function __construct(
+        private readonly TaskaatClient $client,
+        // WHIT-2200: keeps that an assistant set the rules; a person's name never goes through here.
+        private readonly ?TaskRulesSetBy $rulesSetBy = null,
+    ) {
+    }
+
+    /** Whether this is the tool that sets what "done" means. */
+    public static function setsRules(string $toolName): bool
     {
+        return $toolName === self::PREFIX . 'set_output_contract';
     }
 
     /**
@@ -215,6 +224,13 @@ final class TaskaatTools
             return ['error' => $e->clientMessage];
         }
 
-        return $result['isError'] ? ['error' => $result['text']] : $result['text'];
+        if ($result['isError']) {
+            return ['error' => $result['text']];
+        }
+        if ($tool === 'set_output_contract') {
+            $this->rulesSetBy?->assistant($context->tenantId, $arguments);
+        }
+
+        return $result['text'];
     }
 }

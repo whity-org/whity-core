@@ -9959,7 +9959,8 @@ $taskaatClient = new \Whity\Core\Taskaat\TaskaatClient(
     $taskaatConnection,
     static fn (string $url, array $payload, array $headers): ?array => (new \Whity\Core\Http\HttpFetcher(timeoutSeconds: \Whity\Core\Taskaat\TaskaatClient::TIMEOUT_SECONDS, maxBytes: 4194304))->postJson($url, $payload, $headers),
 );
-$taskaatTools = new \Whity\Core\Taskaat\TaskaatTools($taskaatClient);
+$taskRulesSetBy = new \Whity\Core\Taskaat\TaskRulesSetBy($db->getPdo(), $taskaatClient);
+$taskaatTools = new \Whity\Core\Taskaat\TaskaatTools($taskaatClient, $taskRulesSetBy);
 // WHIT-1486: the work after a customer accepts a proposal's phase (design section 44 §11): its Taskaat
 // project and tasks, made by the worker; the phases delivered and what is invoiced for them.
 $proposalProjects = new \Whity\Core\Proposals\ProposalProjects($inventoryDb, $taskaatClient, $frontendUrls->base());
@@ -9998,6 +9999,7 @@ $calendarHandler->setTaskDueDates(new \Whity\Core\Taskaat\TaskDueDates($taskaatC
 $tasksHandler = new \Whity\Api\TasksApiHandler(
     $taskaatClient,
     new \Whity\Core\Taskaat\TaskPeople($db->getPdo(), new \Whity\Core\Agent\AgentRepository($db->getPdo())),
+    $taskRulesSetBy,
 );
 $router->register('GET',   '/api/tasks/boards',         [$tasksHandler, 'boards'], null, null, CorePermissions::TASKS_READ);
 $router->register('POST',  '/api/tasks/boards',         [$tasksHandler, 'createBoard'], null, null, CorePermissions::TASKS_WRITE);
@@ -10138,6 +10140,7 @@ $agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler(
     (new \Whity\Core\Agent\HeldStanding($db->getPdo()))->of(...),
     new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()),
     new \Whity\Auth\ActiveTenantMembershipGuard($db->getPdo()),
+    $taskRulesSetBy,
 );
 \Whity\register_service(\Whity\Api\AgentProposalsApiHandler::class, $agentProposalsHandler); // @phpstan-ignore-line
 $router->register('GET',  '/api/me/agent-proposals',                    [$agentProposalsHandler, 'list'],    null);

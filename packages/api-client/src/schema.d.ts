@@ -49022,6 +49022,17 @@ export interface components {
                     confirmed_at: string | null;
                     edited_at: string | null;
                 } | null;
+                /** @description Who set the rules in `contract`, or null when it has none. Name a person only for `person`. */
+                rules_set?: {
+                    /**
+                     * @description `person`: somebody saved exactly these rules in Whity, or approved them. `assistant`: an assistant or an AI app did. `changed_since`: they are not the ones Whity knows about. `not_recorded`: they weren't set through Whity by either. `unreadable`: Whity can't read the rules, so it can't say.
+                     * @enum {string}
+                     */
+                    state: "person" | "assistant" | "changed_since" | "not_recorded" | "unreadable";
+                    /** @description The person, for `person` only; null when their account is gone. */
+                    name: string | null;
+                    at: string | null;
+                } | null;
                 /** @description What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none. */
                 needs_update?: ("links" | "ready" | "done_means")[];
             };

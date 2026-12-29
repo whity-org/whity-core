@@ -149,6 +149,7 @@ final class CoreTables
         'saved_block_versions' => '260_create_saved_blocks.php',
         'saved_block_uses' => '265_create_saved_block_uses.php',
         'plugin_manifest_versions' => '164_create_tenant_plugin_manifests.php',
+        'task_rules_set_by' => '526_create_task_rules_set_by.php',
         'tenant_plugins' => '164_create_tenant_plugin_manifests.php',
         'tenant_plugin_permissions' => '164_create_tenant_plugin_manifests.php',
         'plugin_installs' => '205_create_plugin_installs.php',

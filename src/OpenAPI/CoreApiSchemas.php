@@ -5875,6 +5875,11 @@ final class CoreApiSchemas
                     'confirmed_at' => self::str(true),
                     'edited_at' => self::str(true),
                 ], ['rules', 'confirmed', 'confirmed_by', 'confirmed_at', 'edited_at']), ['nullable' => true, 'description' => 'What "done" means for this task, or null when nobody said. Not `checks`: those are the rules of its review. Left out when Taskaat is too old to say: `needs_update` then has `done_means`.']),
+                'rules_set' => array_merge(self::object([
+                    'state' => ['type' => 'string', 'enum' => ['person', 'assistant', 'changed_since', 'not_recorded', 'unreadable'], 'description' => '`person`: somebody saved exactly these rules in Whity, or approved them. `assistant`: an assistant or an AI app did. `changed_since`: they are not the ones Whity knows about. `not_recorded`: they weren\'t set through Whity by either. `unreadable`: Whity can\'t read the rules, so it can\'t say.'],
+                    'name' => array_merge(self::str(true), ['description' => 'The person, for `person` only; null when their account is gone.']),
+                    'at' => self::str(true),
+                ], ['state', 'name', 'at']), ['nullable' => true, 'description' => 'Who set the rules in `contract`, or null when it has none. Name a person only for `person`.']),
                 'needs_update' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['links', 'ready', 'done_means']], 'description' => 'What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none.'],
             ], ['id', 'short_id', 'title', 'column', 'gate', 'url', 'checks', 'evidence'])),
             'TaskAssigneeRequest' => array_merge(self::object([

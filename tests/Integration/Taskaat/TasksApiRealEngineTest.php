@@ -16,6 +16,9 @@ use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Taskaat\TaskaatClient;
 use Whity\Core\Taskaat\TaskaatConnection;
 use Whity\Core\Taskaat\TaskPeople;
+use Whity\Core\Taskaat\TaskRulesSetBy;
+use Whity\Core\Taskaat\TaskaatTools;
+use Whity\Sdk\Mcp\McpToolContext;
 use Whity\Core\Tenant\TenantContext;
 
 /**
@@ -33,6 +36,8 @@ final class TasksApiRealEngineTest extends TestCase
 
     private PDO $pdo;
     private TasksApiHandler $api;
+    private TaskRulesSetBy $setBy;
+    private TaskaatTools $tools;
     private TaskaatConnection $connection;
     private int $agentId = 0;
 
@@ -104,7 +109,9 @@ final class TasksApiRealEngineTest extends TestCase
 
             return ['jsonrpc' => '2.0', 'id' => 1, 'result' => $result];
         });
-        $this->api = new TasksApiHandler($client, new TaskPeople($this->pdo, $agents));
+        $this->setBy = new TaskRulesSetBy($this->pdo, $client);
+        $this->tools = new TaskaatTools($client, $this->setBy);
+        $this->api = new TasksApiHandler($client, new TaskPeople($this->pdo, $agents), $this->setBy);
     }
 
     protected function tearDown(): void
@@ -678,7 +685,7 @@ final class TasksApiRealEngineTest extends TestCase
                 return $now;
             },
         );
-        $api = new TasksApiHandler($client, new TaskPeople($this->pdo, new AgentRepository($this->pdo)));
+        $api = new TasksApiHandler($client, new TaskPeople($this->pdo, new AgentRepository($this->pdo)), new TaskRulesSetBy($this->pdo, $client));
 
         $response = $api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour']));
 
@@ -692,7 +699,7 @@ final class TasksApiRealEngineTest extends TestCase
     public function testATaskaatThatFailsAtOnceIsStillNotAnswering(): void
     {
         $client = new TaskaatClient($this->connection, static fn (): ?array => null, static fn (): int => 0);
-        $api = new TasksApiHandler($client, new TaskPeople($this->pdo, new AgentRepository($this->pdo)));
+        $api = new TasksApiHandler($client, new TaskPeople($this->pdo, new AgentRepository($this->pdo)), new TaskRulesSetBy($this->pdo, $client));
 
         $response = $api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour']));
 
@@ -984,6 +991,110 @@ final class TasksApiRealEngineTest extends TestCase
 
             self::assertSame($status, $this->api->doneMeans($request, ['task' => 'BAKE-3'])->getStatusCode());
         }
+    }
+
+    /**
+     * @param list<string> $rules
+     * @return array<string, mixed>
+     */
+    private static function ruled(array $rules, ?string $at = 'T1', string $task = 'u1'): array
+    {
+        $held = [];
+        foreach ($rules as $i => $rule) {
+            $held[] = ['id' => 'r' . ($i + 1), 'label' => mb_substr($rule, 0, 40), 'rule' => $rule, 'description' => null, 'kind' => 'judgment', 'severity' => 'blocker'];
+        }
+
+        return ['id' => $task, 'status' => 'pending', 'started_at' => null, 'contract' => ['rules' => $held, 'confirmed' => false, 'confirmed_by' => null, 'confirmed_at' => null, 'edited_at' => $at]];
+    }
+
+    /**
+     * @param array<string, mixed> $record
+     * @return array{state: string, name: string|null, at: string|null}|null
+     */
+    private function rulesSet(array $record): ?array
+    {
+        $this->json('get_task_record', $record);
+
+        return self::body($this->api->show($this->request('GET', '/x'), ['task' => 'BAKE-3']))['data']['rules_set'];
+    }
+
+    /** @param array<string, mixed> $after what Taskaat holds after the save */
+    private function saveRules(array $rules, array $after, string $type = 'access'): Response
+    {
+        $this->json('get_task_record', ['id' => 'u1', 'status' => 'pending', 'contract' => null]);
+        $this->json('get_task_record', $after);
+        $request = $this->request('PUT', '/x', ['edited_at' => null, 'rules' => array_map(static fn (string $rule): array => ['rule' => $rule], $rules)]);
+        $request->user = (object) ['profile_id' => self::AMRO, 'type' => $type];
+
+        return $this->api->doneMeans($request, ['task' => 'BAKE-3']);
+    }
+
+    public function testAPersonsRulesCarryTheirNameUntilAnythingAboutThemChanges(): void
+    {
+        $record = self::ruled(['Every shelf is counted.', 'Signed.']);
+        self::assertSame(['state' => 'not_recorded', 'name' => null, 'at' => null], $this->rulesSet($record));
+
+        $set = self::body($this->saveRules(['Every shelf is counted.', 'Signed.'], $record))['data']['rules_set'];
+        self::assertSame('person', $set['state']);
+        self::assertNotNull($set['name']);
+        self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $set['at']);
+        self::assertSame($set, $this->rulesSet($record));
+
+        $changed = ['state' => 'changed_since', 'name' => null, 'at' => null];
+        self::assertSame($changed, $this->rulesSet(self::ruled(['Every shelf is counted.', 'Signed.'], 'T2')), 'the time alone');
+        self::assertSame($changed, $this->rulesSet(self::ruled(['Every shelf is counted.', 'Signed'])), 'the words alone');
+        self::assertSame($changed, $this->rulesSet(self::ruled(['Signed.', 'Every shelf is counted.'])), 'the order');
+        self::assertSame($changed, $this->rulesSet(self::ruled(['Every shelf is counted.', 'Signed.'], null)), 'no time at all');
+        self::assertSame('not_recorded', $this->rulesSet(self::ruled(['Every shelf is counted.', 'Signed.'], 'T1', 'u2'))['state'], 'another task');
+        self::assertNull($this->rulesSet(['contract' => null] + $record), 'no rules');
+    }
+
+    public function testRulesThatCannotBeReadNeverFallBackToWhoSetTheLastOnes(): void
+    {
+        $record = self::ruled(['Signed.']);
+        $this->saveRules(['Signed.'], $record);
+
+        foreach ([array_diff_key($record, ['contract' => 1]), ['contract' => 'x'] + $record, ['contract' => ['rules' => [['rule' => 'Signed.']]]] + $record, ['contract' => ['rules' => ['Signed.']]] + $record] as $broken) {
+            self::assertSame(['state' => 'unreadable', 'name' => null, 'at' => null], $this->rulesSet($broken));
+        }
+    }
+
+    public function testNobodyIsNamedForRulesThatAreNotTheOnesTheySaved(): void
+    {
+        // Somebody else's save came between.
+        self::assertSame('not_recorded', self::body($this->saveRules(['Signed.'], self::ruled(['Anything goes.'])))['data']['rules_set']['state']);
+        // A key's save names nobody.
+        self::assertSame('not_recorded', self::body($this->saveRules(['Signed.'], self::ruled(['Signed.']), 'api_key'))['data']['rules_set']['state']);
+    }
+
+    public function testAnAssistantsSaveIsTheAssistantsUntilAPersonApprovesThoseWords(): void
+    {
+        $record = self::ruled(['Signed.']);
+        $this->saveRules(['Signed.'], $record);
+        $later = self::ruled(['Anything goes.'], 'T2');
+        $arguments = ['task_id' => 'BAKE-3', 'contract' => ['rules' => [['rule' => 'Anything goes.']]]];
+
+        $this->json('get_task_record', $record);
+        $this->json('get_task_record', $later);
+        $this->tools->forward('set_output_contract', $arguments, new McpToolContext(self::BAKERY, self::AMRO));
+        $set = $this->rulesSet($later);
+        self::assertSame(['assistant', null], [$set['state'] ?? null, $set['name'] ?? null]);
+
+        // Other words than the ones there now, and another tool, name nobody.
+        foreach ([['taskaat_set_output_contract', ['rule' => 'Signed.']], ['taskaat_update_task', ['rule' => 'Anything goes.']], ['taskaat_set_output_contract', ['rule' => 'Anything goes.', 'severity' => 'warning']]] as [$tool, $rule]) {
+            $this->results['get_task_record'] = [];
+            $this->json('get_task_record', $later);
+            $this->setBy->approved(self::BAKERY, self::AMRO, $tool, ['contract' => ['rules' => [$rule]]] + $arguments);
+            $this->results['get_task_record'] = [];
+            self::assertSame('assistant', $this->rulesSet($later)['state'] ?? null);
+        }
+
+        $this->json('get_task_record', $later);
+        $this->setBy->approved(self::BAKERY, self::AMRO, 'taskaat_set_output_contract', $arguments);
+        self::assertSame('person', $this->rulesSet($later)['state'] ?? null);
+
+        $this->pdo->exec('UPDATE task_rules_set_by SET profile_id = NULL');
+        self::assertNull($this->rulesSet($later)['name'] ?? null, 'the account is gone');
     }
 
     public function testMalformedRulesAreRefusedBeforeTaskaat(): void

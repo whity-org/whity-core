@@ -11,6 +11,7 @@ use Whity\Core\Taskaat\TaskaatClient;
 use Whity\Core\Taskaat\TaskaatException;
 use Whity\Core\Taskaat\TaskaatTools;
 use Whity\Core\Taskaat\TaskPeople;
+use Whity\Core\Taskaat\TaskRulesSetBy;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\SignedInPerson;
 
@@ -61,6 +62,7 @@ final class TasksApiHandler
     public function __construct(
         private readonly TaskaatClient $client,
         private readonly TaskPeople $people,
+        private readonly TaskRulesSetBy $rulesSetBy,
     ) {
     }
 
@@ -459,7 +461,7 @@ final class TasksApiHandler
             return Response::error('No such task.', 404);
         }
 
-        return $this->run($request, function (int $tenantId) use ($request, $task): Response {
+        return $this->run($request, function (int $tenantId, int $actor) use ($request, $task): Response {
             $body = self::body($request);
             $rules = self::rules($body['rules'] ?? null);
             if ($rules instanceof Response) {
@@ -481,8 +483,13 @@ final class TasksApiHandler
             }
 
             $this->write($tenantId, 'set_output_contract', ['task_id' => $task, 'contract' => ['rules' => $rules]]);
+            $saved = $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task]);
+            // A key's save names nobody.
+            if ($actor > 0 && SignedInPerson::is($request)) {
+                $this->rulesSetBy->person($tenantId, $actor, $saved, $rules);
+            }
 
-            return $this->record($tenantId, $task);
+            return $this->answer($tenantId, $saved);
         });
     }
 
@@ -807,9 +814,13 @@ final class TasksApiHandler
 
     private function record(int $tenantId, string $task, int $status = 200): Response
     {
-        $data = $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task]);
+        return $this->answer($tenantId, $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task]), $status);
+    }
 
-        return Response::json(['data' => $data + ['needs_update' => self::missingFrom($data)]], $status);
+    /** @param array<string, mixed> $data the task as Taskaat gave it */
+    private function answer(int $tenantId, array $data, int $status = 200): Response
+    {
+        return Response::json(['data' => $data + ['needs_update' => self::missingFrom($data), 'rules_set' => $this->rulesSetBy->of($tenantId, $data)]], $status);
     }
 
     /**

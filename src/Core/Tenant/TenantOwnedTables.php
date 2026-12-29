@@ -439,6 +439,8 @@ final class TenantOwnedTables
         // WHIT-2156: what an applicant is asked about their answers, and says.
         'route_questions'            => '520_create_route_questions.php',
         'route_question_messages'    => '520_create_route_questions.php',
+        // WHIT-2200: who last set what "done" means for a task in Taskaat.
+        'task_rules_set_by'          => '526_create_task_rules_set_by.php',
         'route_certificates'         => '490_create_route_certificates.php',
         // WHIT-922: signatures, saved drawn signatures and signing confirmations.
         'route_signatures'           => '232_add_route_signatures.php',
