@@ -107,6 +107,40 @@ final class PluginJobQueueRealEngineTest extends TestCase
         self::assertNotNull($this->queue('jobs-other')->enqueue('catalog.sync', [], 0, 'k'));
     }
 
+    /** A key means "one at a time", so it is free again once its job has ended, however it ended. */
+    #[DataProvider('ends')]
+    public function testAKeyIsFreeAgainWhenItsJobHasEnded(string $end, bool $free): void
+    {
+        $queue = $this->queue('jobs-acme');
+        $first = $queue->enqueue('catalog.sync', [], 0, 'sync');
+        self::assertIsInt($first);
+        $this->jobs->reserve();
+        match ($end) {
+            'completed' => $this->jobs->markCompleted($first, ['done' => 3]),
+            'dead' => $this->jobs->deadLetter($first, 'No answer'),
+            'reserved' => null,
+            default => $this->pdo->exec("UPDATE jobs SET status = 'stopped', updated_at = '" . date('Y-m-d H:i:s', time() - ($end === 'stopped' ? 3600 : 10)) . "' WHERE id = {$first}"),
+        };
+
+        $second = $queue->enqueue('catalog.sync', [], 0, 'sync');
+
+        self::assertSame($free, is_int($second));
+        self::assertNull($queue->enqueue('catalog.sync', [], 0, 'sync'), 'still one at a time');
+        if ($end === 'completed') {
+            self::assertSame(['done' => 3], $queue->status($first)?->result);
+        }
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function ends(): iterable
+    {
+        yield 'done' => ['completed', true];
+        yield 'out of tries' => ['dead', true];
+        yield 'its worker was gone' => ['stopped', true];
+        yield 'its worker was gone a moment ago' => ['stopped just now', false];
+        yield 'still running' => ['reserved', false];
+    }
+
     public function testAFinishedJobStaysReadableWithItsResult(): void
     {
         $queue = $this->queue('jobs-acme');

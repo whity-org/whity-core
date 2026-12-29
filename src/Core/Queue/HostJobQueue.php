@@ -20,6 +20,8 @@ final class HostJobQueue implements JobQueue
 {
     private const MAX_RECENT = 200;
     private const MAX_DELAY_SECONDS = 2_592_000;
+    /** How long a job whose worker was gone keeps its key, in case that worker was only slow. */
+    private const STOPPED_QUIET_SECONDS = 900;
 
     /**
      * @param array<string, true> $declared bare job names
@@ -40,10 +42,15 @@ final class HostJobQueue implements JobQueue
             throw new \InvalidArgumentException("This plugin has not declared the job {$job}.");
         }
 
+        // Under the plugin's name, so one plugin's key cannot suppress another's job.
+        $key = $idempotencyKey !== null && $idempotencyKey !== '' ? $this->prefix() . $idempotencyKey : null;
+        if ($key !== null) {
+            $this->jobs->releaseEnded($tenantId, $key, self::STOPPED_QUIET_SECONDS);
+        }
+
         return $this->jobs->enqueue($tenantId, $this->prefix() . $job, $payload, [
             'delay' => min(max(0, $delaySeconds), self::MAX_DELAY_SECONDS),
-            // Under the plugin's name, so one plugin's key cannot suppress another's job.
-            'idempotency_key' => $idempotencyKey !== null && $idempotencyKey !== '' ? $this->prefix() . $idempotencyKey : null,
+            'idempotency_key' => $key,
             'retain_result' => true,
         ]);
     }

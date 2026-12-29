@@ -551,6 +551,29 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         $this->assertArrayNotHasKey('password', $data, 'The password hash must never leak.');
     }
 
+    /** An extra role beside the main one is its own row: changing the role or the unit leaves it alone. */
+    public function testARoleOrUnitChangeLeavesAPersonsExtraRolesAlone(): void
+    {
+        $this->seedProfile(12, 'two-roles@example.com');
+        $this->seedMembership(12, 1, 2);
+        MockRequestFactory::setTestTenant(1);
+        $added = $this->handler()->addMembership($this->authedRequest('POST', '/api/users/12/memberships', ['role_id' => 1]), ['id' => '12']);
+        $this->assertSame(201, $added->getStatusCode());
+        $this->pdo->exec("INSERT INTO roles (id, tenant_id, name) VALUES (77, 1, 'cashier')");
+        $this->pdo->exec("INSERT INTO organizational_units (id, tenant_id, name, slug) VALUES (77, 1, 'Front desk', 'front-desk')");
+
+        $response = $this->handler()->update(
+            $this->authedRequest('PATCH', '/api/users/12', ['role' => 'cashier', 'ou_id' => 77]),
+            ['id' => '12']
+        );
+
+        $this->assertSame(200, $response->getStatusCode(), $response->getBody());
+        $this->assertSame(77, $this->countRows('SELECT role_id FROM memberships WHERE profile_id = 12 AND tenant_id = 1 AND is_primary'));
+        $this->assertSame(77, $this->countRows('SELECT ou_id FROM memberships WHERE profile_id = 12 AND tenant_id = 1 AND is_primary'));
+        $this->assertSame(1, $this->countRows('SELECT role_id FROM memberships WHERE profile_id = 12 AND tenant_id = 1 AND NOT is_primary'));
+        $this->assertSame(0, $this->countRows('SELECT COUNT(ou_id) FROM memberships WHERE profile_id = 12 AND tenant_id = 1 AND NOT is_primary'));
+    }
+
     /**
      * An email change is written to the PROFILE's primary profile_email, not to
      * any users row.
