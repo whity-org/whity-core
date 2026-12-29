@@ -300,6 +300,15 @@ final class SubmissionValidatorTest extends TestCase
         SubmissionValidator::validate($tightened, ['summary' => 'far too long']);
     }
 
+    public function testATextLimitCountsLettersNotBytes(): void
+    {
+        $fields = [self::field('summary', FieldType::TEXT, ['validation' => ['maxLength' => 5]])];
+
+        self::assertSame('مرحبا', SubmissionValidator::validate($fields, ['summary' => 'مرحبا'])['values']['summary']);
+        $this->expectException(FormRejectedException::class);
+        SubmissionValidator::validate($fields, ['summary' => 'مرحبا!']);
+    }
+
     public function testAFieldCannotRaiseTheTextCeilingAboveThePlatformMaximum(): void
     {
         $raised = [self::field('summary', FieldType::TEXT, [

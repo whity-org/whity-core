@@ -855,7 +855,7 @@ final class FormFieldsApiHandler
             if ($value === '') {
                 return Response::error("options[{$index}].value is required", 422);
             }
-            if (strlen($value) > InputLimits::NAME_MAX) {
+            if (mb_strlen($value) > InputLimits::NAME_MAX) {
                 return Response::error(
                     "options[{$index}].value must be " . InputLimits::NAME_MAX . ' characters or fewer',
                     422
