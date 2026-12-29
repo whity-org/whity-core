@@ -414,8 +414,8 @@ final class GetProposalRealEngineTest extends TestCase
         $id = $this->proposals->create(self::TENANT, self::BUILDER, self::RANA, 'x', ['password' => 'Olive-Tree-58'], [], [], 'x', doubts: \Whity\Core\Agent\ProposalDoubts::from(['against' => 'Olive-Tree-58 is weak']));
 
         $row = $this->proposals->find($id, self::TENANT);
-        self::assertStringNotContainsString('Olive', (string) $row['reason_against']);
-        self::assertStringEndsWith(' is weak', (string) $row['reason_against']);
+        self::assertStringNotContainsString('Olive', (string) ($row['reason_against'] ?? null));
+        self::assertStringEndsWith(' is weak', (string) ($row['reason_against'] ?? null));
     }
 
     /** @param array<string, mixed> $arguments */
