@@ -11704,6 +11704,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/inventory/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The branches a place can belong to
+         * @description The workspace's branches (organisational units) by name. For someone who works with some branches these are theirs, and `limited` is true.
+         */
+        get: operations["get_api_v1_inventory_branches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/inventory/categories": {
         parameters: {
             query?: never;
@@ -37672,6 +37692,8 @@ export interface components {
             ou_id: number | null;
             address: string;
             is_active: boolean;
+            /** @description Only for somebody who works with some branches: whether the place is in one of them. Another branch's place has its name and nothing else. */
+            is_yours?: boolean;
             created_at: string;
             updated_at: string;
         };
@@ -113157,6 +113179,77 @@ export interface operations {
             };
         };
     };
+    get_api_v1_inventory_branches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The branches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: number;
+                            name: string;
+                        }[];
+                        limited?: boolean;
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_inventory_categories: {
         parameters: {
             query?: never;
@@ -114336,6 +114429,11 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["InventoryItem"][];
                         pagination: components["schemas"]["Pagination"];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -114918,6 +115016,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryLocation"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -115259,6 +115362,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryLot"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -115329,6 +115437,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryLot"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -115562,6 +115675,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryOperation"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -115781,6 +115899,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryPurchaseOrder"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -116967,6 +117090,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryReorderRule"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -117377,6 +117505,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryLevel"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -117647,6 +117780,11 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["InventoryMove"][];
                         next_before_id?: number | null;
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -170441,6 +170579,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["SalesOrderSummary"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };

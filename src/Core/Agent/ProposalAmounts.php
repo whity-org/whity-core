@@ -11,6 +11,8 @@ use Whity\Core\Accounting\BranchedInvoices;
 use Whity\Core\Accounting\Taxes;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
+use Whity\Core\Inventory\BranchedPlaces;
+use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\PurchaseOrders;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Money\Currency;
@@ -108,7 +110,7 @@ final class ProposalAmounts
         '/api/inventory/purchase-orders/{id}'  => 'order',
     ];
 
-    public function __construct(private readonly PDO $db, private readonly ?BranchedInvoices $invoices = null)
+    public function __construct(private readonly PDO $db, private readonly ?BranchedInvoices $invoices = null, private readonly ?BranchedPlaces $places = null)
     {
     }
 
@@ -136,7 +138,18 @@ final class ProposalAmounts
                 $theirs = $this->invoices->filter($tenantId, $reader, $kind, $id, 'r');
             }
 
+            if ($reader !== null && $this->places !== null && $kind === 'order') {
+                $places = $this->places->scope($tenantId, $reader, CorePermissions::PURCHASES_READ);
+                // Somebody who reads no purchase orders at all: the card says what it says, as before.
+                if (!$places->isWhole() && $places->branches()->covers() !== []) {
+                    $this->places->order($tenantId, $places, $id);
+                    $theirs = $places->sql('r.location_id');
+                }
+            }
+
             return $this->look($tenantId, $kind, $id, $may, $theirs);
+        } catch (InventoryRejectedException) {
+            return null;
         } catch (Throwable $e) {
             // No answer is "not checked", which is what a client then says.
             ScrubbedErrorLog::failure("[ProposalAmounts] tenant {$tenantId}", $e);

@@ -7,8 +7,10 @@ namespace Whity\Api;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Document\Issuing\ActingAs;
 use Whity\Core\Document\Issuing\DocumentIssueRefused;
+use Whity\Core\Inventory\BranchedPlaces;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\Print\InventoryDocuments;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -32,6 +34,7 @@ final class InventoryPrintApiHandler
     public function __construct(
         private readonly InventoryDocuments $documents,
         private readonly RoleChecker $roleChecker,
+        private readonly ?BranchedPlaces $branched = null,
     ) {
     }
 
@@ -46,6 +49,8 @@ final class InventoryPrintApiHandler
     public function printPurchaseOrder(Request $request, array $params): Response
     {
         return $this->run($request, function (int $tenantId, int $profileId) use ($request, $params): Response {
+            $this->branched?->order($tenantId, $this->branched->scope($tenantId, $profileId, CorePermissions::PURCHASES_READ), (int) $params['id']);
+
             return $this->answer($this->documents->printOrder($this->actor($tenantId, $profileId), (int) $params['id'], self::lang($request)));
         });
     }
@@ -54,6 +59,8 @@ final class InventoryPrintApiHandler
     public function printReceipt(Request $request, array $params): Response
     {
         return $this->run($request, function (int $tenantId, int $profileId) use ($request, $params): Response {
+            $this->branched?->operation($tenantId, $this->branched->scope($tenantId, $profileId, CorePermissions::PURCHASES_READ), (int) $params['id']);
+
             return $this->answer($this->documents->printReceipt($this->actor($tenantId, $profileId), (int) $params['id'], self::lang($request)));
         });
     }

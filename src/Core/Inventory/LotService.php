@@ -246,15 +246,15 @@ final class LotService
     // ── reading ──────────────────────────────────────────────────────────
 
     /** @return array<string, mixed> */
-    public function get(int $tenantId, int $lotId): array
+    public function get(int $tenantId, int $lotId, ?PlaceScope $places = null): array
     {
-        $rows = $this->rows($tenantId, ['id' => $lotId]);
+        $rows = $this->rows($tenantId, ['id' => $lotId], $places);
 
         return $rows[0] ?? throw InventoryRejectedException::notFound('Batch');
     }
 
     /** @return array<string, mixed>|null */
-    public function findByCode(int $tenantId, int $variantId, string $code): ?array
+    public function findByCode(int $tenantId, int $variantId, string $code, ?PlaceScope $places = null): ?array
     {
         return $this->rows($tenantId, ['variant_id' => $variantId, 'code' => trim($code)])[0] ?? null;
     }
@@ -265,9 +265,9 @@ final class LotService
      * @param array{item_id?: ?int, variant_id?: ?int, with_empty?: bool} $filter
      * @return list<array<string, mixed>>
      */
-    public function list(int $tenantId, array $filter): array
+    public function list(int $tenantId, array $filter, ?PlaceScope $places = null): array
     {
-        return $this->rows($tenantId, $filter);
+        return $this->rows($tenantId, $filter, $places);
     }
 
     /**
@@ -276,14 +276,14 @@ final class LotService
      *
      * @return list<array<string, mixed>>
      */
-    public function expiring(int $tenantId, ?int $days = null, ?string $today = null): array
+    public function expiring(int $tenantId, ?int $days = null, ?string $today = null, ?PlaceScope $places = null): array
     {
         $days ??= (int) ($this->setting($tenantId, SettingsRegistry::INVENTORY_EXPIRY_WARNING_DAYS) ?? '7');
         $today ??= gmdate('Y-m-d');
         $until = (new \DateTimeImmutable($today))->modify('+' . max(0, $days) . ' days')->format('Y-m-d');
 
         return array_values(array_filter(
-            $this->rows($tenantId, ['expires_by' => $until]),
+            $this->rows($tenantId, ['expires_by' => $until], $places),
             static fn (array $l): bool => $l['on_hand_steps'] > 0
         ));
     }
@@ -382,7 +382,7 @@ final class LotService
      * @param array{id?: int, variant_id?: ?int, item_id?: ?int, code?: string, expires_by?: string, with_empty?: bool} $filter
      * @return list<array<string, mixed>>
      */
-    private function rows(int $tenantId, array $filter): array
+    private function rows(int $tenantId, array $filter, ?PlaceScope $places = null): array
     {
         $where = ['t.tenant_id = :tenant_id'];
         $params = [':tenant_id' => $tenantId];
@@ -404,18 +404,18 @@ final class LotService
             'SELECT t.id, t.variant_id, t.code, t.is_serial, t.made_on, t.expires_on, t.supplier_contact_id, t.notes, t.created_at,
                     v.item_id, v.sku, i.name AS item_name, i.names AS item_names, u.code AS unit, u.decimals,
                     c.name AS supplier_name,
-                    (SELECT SUM(l.on_hand) FROM inv_levels l WHERE l.tenant_id = t.tenant_id AND l.lot_id = t.id) AS on_hand
+                    (SELECT SUM(l.on_hand) FROM inv_levels l WHERE l.tenant_id = t.tenant_id AND l.lot_id = t.id' . ($places?->sql('l.location_id') ?? '') . ') AS on_hand
                FROM inv_lots t
                JOIN inv_variants v ON v.tenant_id = t.tenant_id AND v.id = t.variant_id
                JOIN inv_items i ON i.tenant_id = v.tenant_id AND i.id = v.item_id
                JOIN inv_units u ON u.tenant_id = i.tenant_id AND u.id = i.base_unit_id
                LEFT JOIN contacts c ON c.tenant_id = t.tenant_id AND c.id = t.supplier_contact_id
-              WHERE ' . implode(' AND ', $where) . '
+              WHERE ' . implode(' AND ', $where) . $this->known($places) . '
               ORDER BY CASE WHEN t.expires_on IS NULL THEN 1 ELSE 0 END, t.expires_on, t.id
               LIMIT 1000',
             $params
         );
-        $places = $this->places($tenantId, array_map(static fn (array $r): int => (int) $r['id'], $rows));
+        $held = $this->places($tenantId, array_map(static fn (array $r): int => (int) $r['id'], $rows), $places);
         $out = [];
         foreach ($rows as $r) {
             $decimals = (int) $r['decimals'];
@@ -442,7 +442,7 @@ final class LotService
                 'unit' => (string) $r['unit'],
                 'places' => array_map(static fn (array $p): array => [
                     'location_id' => $p['location_id'], 'on_hand' => (new Quantity($p['steps'], $decimals))->toDecimal(),
-                ], $places[(int) $r['id']] ?? []),
+                ], $held[(int) $r['id']] ?? []),
                 'created_at' => (string) $r['created_at'],
             ];
         }
@@ -454,7 +454,7 @@ final class LotService
      * @param list<int> $lotIds
      * @return array<int, list<array{location_id: int, steps: int}>>
      */
-    private function places(int $tenantId, array $lotIds): array
+    private function places(int $tenantId, array $lotIds, ?PlaceScope $places = null): array
     {
         if ($lotIds === []) {
             return [];
@@ -467,7 +467,7 @@ final class LotService
         }
         $out = [];
         foreach ($this->db->all(
-            'SELECT lot_id, location_id, on_hand FROM inv_levels WHERE tenant_id = :tenant_id AND on_hand <> 0 AND lot_id IN (' . implode(', ', $names) . ')
+            'SELECT lot_id, location_id, on_hand FROM inv_levels WHERE tenant_id = :tenant_id AND on_hand <> 0 AND lot_id IN (' . implode(', ', $names) . ')' . ($places?->sql('location_id') ?? '') . '
               ORDER BY lot_id, location_id',
             [':tenant_id' => $tenantId] + $params
         ) as $r) {
@@ -475,6 +475,12 @@ final class LotService
         }
 
         return $out;
+    }
+
+    /** ` AND …` for the batches that are or were at these places, or nothing for every place. */
+    private function known(?PlaceScope $places): string
+    {
+        return $places === null || $places->isWhole() ? '' : ' AND EXISTS (SELECT 1 FROM inv_levels lp WHERE lp.tenant_id = t.tenant_id AND lp.lot_id = t.id' . $places->sql('lp.location_id') . ')';
     }
 
     /** @return array{id: int} */

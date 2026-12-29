@@ -43,6 +43,23 @@ final class LocationService
         return array_map(self::present(...), $rows);
     }
 
+    /**
+     * The places as this person sees them. Another branch's keep their names,
+     * so a transfer can say where it goes, and nothing else.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return list<array<string, mixed>>
+     */
+    public static function seenBy(PlaceScope $places, array $rows): array
+    {
+        return $places->isWhole() ? $rows : array_map(
+            static fn (array $r): array => $r['kind'] === 'virtual' ? $r : ($places->has((int) $r['id'])
+                ? $r + ['is_yours' => true]
+                : ['is_yours' => false, 'ou_id' => null, 'address' => '', 'code' => ''] + $r),
+            $rows
+        );
+    }
+
     /** @return array<string, mixed>|null */
     public function row(int $tenantId, int $id): ?array
     {

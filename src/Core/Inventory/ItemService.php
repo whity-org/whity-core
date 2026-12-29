@@ -75,7 +75,7 @@ final class ItemService
      * @param array{q?: ?string, kind?: ?string, category_id?: ?int, archived?: bool} $filter
      * @return array{data: list<array<string, mixed>>, total: int}
      */
-    public function list(int $tenantId, array $filter, int $limit, int $offset): array
+    public function list(int $tenantId, array $filter, int $limit, int $offset, ?PlaceScope $places = null): array
     {
         $this->workspace->ensure($tenantId);
         $where = [($filter['archived'] ?? false) ? 'i.archived_at IS NOT NULL' : 'i.archived_at IS NULL'];
@@ -108,15 +108,15 @@ final class ItemService
             $params + [':limit' => max(1, min(self::MAX_PER_PAGE, $limit)), ':offset' => max(0, $offset)]
         );
 
-        return ['data' => $this->presentMany($tenantId, $rows), 'total' => $total];
+        return ['data' => $this->presentMany($tenantId, $rows, $places), 'total' => $total];
     }
 
     /** @return array<string, mixed> */
-    public function show(int $tenantId, int $itemId): array
+    public function show(int $tenantId, int $itemId, ?PlaceScope $places = null): array
     {
         $row = $this->row($tenantId, $itemId) ?? throw InventoryRejectedException::notFound('Item');
 
-        return $this->presentMany($tenantId, [$row])[0];
+        return $this->presentMany($tenantId, [$row], $places)[0];
     }
 
     /**
@@ -189,7 +189,7 @@ final class ItemService
      *
      * @return array{item: array<string, mixed>, variant_id: int, unit: string, scanned?: array{gtin: string, lot_code: ?string, lot_id: ?int, expires_on: ?string, made_on: ?string, count: ?int}}|null
      */
-    public function lookup(int $tenantId, string $code): ?array
+    public function lookup(int $tenantId, string $code, ?PlaceScope $places = null): ?array
     {
         $raw = $code;
         $code = self::barcodeText($code);
@@ -209,7 +209,7 @@ final class ItemService
         if ($hit === null) {
             return null;
         }
-        $item = $this->show($tenantId, (int) $hit['item_id']);
+        $item = $this->show($tenantId, (int) $hit['item_id'], $places);
         $found = [
             'item' => $item,
             'variant_id' => (int) $hit['variant_id'],
@@ -464,7 +464,7 @@ final class ItemService
      * @param list<array<string, mixed>> $rows
      * @return list<array<string, mixed>>
      */
-    private function presentMany(int $tenantId, array $rows): array
+    private function presentMany(int $tenantId, array $rows, ?PlaceScope $places = null): array
     {
         if ($rows === []) {
             return [];
@@ -509,7 +509,7 @@ final class ItemService
             "SELECT v.item_id, l.variant_id, SUM(l.on_hand) AS on_hand
                FROM inv_levels l
                JOIN inv_variants v ON v.tenant_id = l.tenant_id AND v.id = l.variant_id
-              WHERE l.tenant_id = :tenant_id AND v.item_id IN (" . $in['sql'] . ')
+              WHERE l.tenant_id = :tenant_id AND v.item_id IN (" . $in['sql'] . ')' . ($places?->sql('l.location_id') ?? '') . '
               GROUP BY v.item_id, l.variant_id',
             [':tenant_id' => $tenantId] + $in['params']
         ) as $l) {

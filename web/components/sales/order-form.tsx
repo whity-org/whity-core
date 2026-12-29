@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { contactsApi } from '@/lib/contacts/api';
-import { inventoryApi, nameIn } from '@/lib/inventory/api';
+import { inventoryApi, nameIn, yours } from '@/lib/inventory/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Checkbox } from '@whity/ui/checkbox';
@@ -103,7 +103,7 @@ export function OrderForm({ order, currency: workspaceCurrency, customerId, deal
   };
 
   const customerList = customers.data?.data ?? [];
-  const placeList = (places.data ?? []).filter((p) => p.kind !== 'virtual' && p.is_active);
+  const placeList = yours(places.data ?? []).filter((p) => p.kind !== 'virtual' && p.is_active);
 
   return (
     <form

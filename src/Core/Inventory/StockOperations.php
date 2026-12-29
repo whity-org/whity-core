@@ -934,7 +934,7 @@ final class StockOperations
      * @param bool $withLines true adds each operation's lines (for the waste and adjustments list)
      * @return list<array<string, mixed>> newest first
      */
-    public function list(int $tenantId, array $filter = [], int $limit = 50, int $offset = 0, bool $withLines = false): array
+    public function list(int $tenantId, array $filter = [], int $limit = 50, int $offset = 0, bool $withLines = false, ?PlaceScope $places = null): array
     {
         $where = [];
         $params = [':tenant_id' => $tenantId];
@@ -958,7 +958,7 @@ final class StockOperations
         }
         $rows = $this->db->all(
             'SELECT ' . self::COLUMNS . ' FROM inv_operations WHERE tenant_id = :tenant_id'
-                . ($where === [] ? '' : ' AND ' . implode(' AND ', $where)) . ' ORDER BY id DESC LIMIT :limit OFFSET :offset',
+                . ($where === [] ? '' : ' AND ' . implode(' AND ', $where)) . ($places?->either('from_location_id', 'to_location_id') ?? '') . ' ORDER BY id DESC LIMIT :limit OFFSET :offset',
             $params + [':limit' => max(1, min(200, $limit)), ':offset' => max(0, $offset)]
         );
         $counts = [];

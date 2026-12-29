@@ -577,9 +577,10 @@ final class SalesOrders
      * Newest first, without lines.
      *
      * @param array{status?: ?string, contact_id?: ?int, deal_id?: ?int, quote_id?: ?int} $filter
+     * @param string $theirs ` AND …` for the orders of one person's branches, under the alias `o`
      * @return list<array<string, mixed>>
      */
-    public function list(int $tenantId, array $filter = [], int $limit = 50, int $offset = 0): array
+    public function list(int $tenantId, array $filter = [], int $limit = 50, int $offset = 0, string $theirs = ''): array
     {
         $where = [];
         $params = [':tenant_id' => $tenantId];
@@ -599,7 +600,7 @@ final class SalesOrders
         $rows = $this->db->all(
             'SELECT ' . self::COLUMNS . ', c.name AS contact_name
                FROM sales_orders o JOIN contacts c ON c.tenant_id = o.tenant_id AND c.id = o.contact_id
-              WHERE o.tenant_id = :tenant_id' . ($where === [] ? '' : ' AND ' . implode(' AND ', $where)) . '
+              WHERE o.tenant_id = :tenant_id' . ($where === [] ? '' : ' AND ' . implode(' AND ', $where)) . $theirs . '
               ORDER BY o.id DESC LIMIT :limit OFFSET :offset',
             $params + [':limit' => max(1, min(200, $limit)), ':offset' => max(0, $offset)]
         );

@@ -90,7 +90,7 @@ final class ReorderRules
      * @param array{variant_id?: ?int, location_id?: ?int, below?: bool} $filter
      * @return list<array<string, mixed>>
      */
-    public function list(int $tenantId, array $filter = []): array
+    public function list(int $tenantId, array $filter = [], ?PlaceScope $places = null): array
     {
         $where = ['r.tenant_id = :tenant_id'];
         $params = [':tenant_id' => $tenantId];
@@ -110,7 +110,7 @@ final class ReorderRules
                JOIN inv_variants v ON v.tenant_id = r.tenant_id AND v.id = r.variant_id
                JOIN inv_items i ON i.tenant_id = v.tenant_id AND i.id = v.item_id
                JOIN inv_units u ON u.tenant_id = i.tenant_id AND u.id = i.base_unit_id
-              WHERE ' . implode(' AND ', $where) . '
+              WHERE ' . implode(' AND ', $where) . ($places?->sql('r.location_id') ?? '') . '
               ORDER BY i.name, r.variant_id, r.location_id
               LIMIT 2000',
             $params

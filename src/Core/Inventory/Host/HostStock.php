@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Inventory\Host;
 
+use Whity\Core\Inventory\BranchedPlaces;
 use Whity\Core\Inventory\StockLedger;
 use Whity\Core\Plugin\PluginIdentity;
 use Whity\Core\RBAC\CorePermissions;
@@ -63,7 +64,7 @@ final class HostStock implements Stock
             'item_id' => $filter['item_id'] ?? null,
             'location_id' => $filter['location_id'] ?? null,
             'nonzero' => (bool) ($filter['nonzero'] ?? false),
-        ]));
+        ], $this->guard->reads($tenantId)));
     }
 
     public function available(int $variantId, int $locationId): Quantity
@@ -74,7 +75,7 @@ final class HostStock implements Stock
             $decimals = (int) $level['decimals'];
         }
 
-        return new Quantity($this->ledger->availableSteps($tenantId, $variantId, $locationId), $decimals);
+        return new Quantity($this->guard->reads($tenantId)->has($locationId) ? $this->ledger->availableSteps($tenantId, $variantId, $locationId) : 0, $decimals);
     }
 
     public function history(array $filter = [], int $limit = 50): array
@@ -88,7 +89,7 @@ final class HostStock implements Stock
             'source_id' => $filter['source_id'] ?? null,
             'batch_key' => $filter['batch_key'] ?? null,
             'before_id' => $filter['before_id'] ?? null,
-        ], $limit);
+        ], $limit, $this->guard->reads($tenantId));
 
         return array_map(static fn (array $row): Move => Move::fromArray($row), $rows);
     }
@@ -113,6 +114,13 @@ final class HostStock implements Stock
             'made_on' => $line->madeOn,
         ], $request->lines);
 
+        HostInventoryGuard::run(function () use ($tenantId, $request): void {
+            $places = $this->guard->writes($tenantId, $request->actingProfileId, CorePermissions::STOCK_ADJUST);
+            $virtual = $places->isWhole() ? [] : $this->guard->branched()?->virtual($tenantId) ?? [];
+            foreach ($request->lines as $line) {
+                BranchedPlaces::places($places, ...array_diff([$line->fromLocationId, $line->toLocationId], $virtual));
+            }
+        });
         $result = HostInventoryGuard::run(fn (): array => $this->ledger->post($tenantId, $request->actingProfileId, $lines, [
             'source_type' => $source,
             'source_id' => $request->sourceId,
@@ -130,6 +138,7 @@ final class HostStock implements Stock
         $source = $this->sourceType('reversal');
         $tenantId = $this->guard->workspace();
         $this->guard->writer($tenantId, $actingProfileId, CorePermissions::STOCK_ADJUST);
+        HostInventoryGuard::run(fn () => $this->guard->branched()?->batch($tenantId, $this->guard->writes($tenantId, $actingProfileId, CorePermissions::STOCK_ADJUST), $batchKey));
         $result = HostInventoryGuard::run(fn (): array => $this->ledger->reverse($tenantId, $batchKey, $actingProfileId, $note ?? '', $source));
 
         return array_map(static fn (array $row): Move => Move::fromArray($row), $result['moves']);

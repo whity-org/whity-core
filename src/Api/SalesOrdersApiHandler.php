@@ -7,6 +7,9 @@ namespace Whity\Api;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Accounting\BranchedInvoices;
 use Whity\Core\Crm\DealViewer;
+use Whity\Core\Inventory\BranchedPlaces;
+use Whity\Core\Inventory\InventoryRejectedException;
+use Whity\Core\Inventory\PlaceScope;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
@@ -36,28 +39,31 @@ final class SalesOrdersApiHandler
         private readonly ?RoleChecker $roleChecker = null,
         private readonly ?\Closure $viewer = null,
         private readonly ?BranchedInvoices $branched = null,
+        private readonly ?BranchedPlaces $places = null,
     ) {
     }
 
     public function list(Request $request): Response
     {
-        return $this->run($request, 'orders', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'orders', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             $int = static fn (string $k): ?int => isset($q[$k]) && ctype_digit($q[$k]) ? (int) $q[$k] : null;
 
-            return Response::json(['data' => $this->orders->list($tenantId, [
+            $places = $this->places($tenantId, $actor, CorePermissions::SALES_ORDERS_READ);
+
+            return Response::json($places->stamp(['data' => $this->orders->list($tenantId, [
                 'status' => isset($q['status']) && $q['status'] !== '' ? $q['status'] : null,
                 'contact_id' => $int('contact_id'),
                 'deal_id' => $int('deal_id'),
                 'quote_id' => $int('quote_id'),
-            ], max(1, min(self::MAX_PER_PAGE, (int) ($q['limit'] ?? 50))), max(0, (int) ($q['offset'] ?? 0)))]);
+            ], max(1, min(self::MAX_PER_PAGE, (int) ($q['limit'] ?? 50))), max(0, (int) ($q['offset'] ?? 0)), $places->orderSql('o.location_id', 'o.created_by_profile_id', $actor))]));
         });
     }
 
     public function create(Request $request): Response
     {
         return $this->run($request, 'order', function (int $tenantId, ?int $actor) use ($request): Response {
-            $body = JsonBody::parsed($request);
+            $body = BranchedPlaces::shipping($this->places($tenantId, $actor, CorePermissions::SALES_ORDERS_WRITE), JsonBody::parsed($request), true);
             $result = $this->orders->create($tenantId, $actor, $body, [
                 'idempotency_key' => self::key($body),
             ], $this->viewer($tenantId, $actor));
@@ -69,14 +75,14 @@ final class SalesOrdersApiHandler
     /** @param array<string, string> $params */
     public function show(Request $request, array $params): Response
     {
-        return $this->run($request, 'order', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->seen($tenantId, $actor, $this->orders->get($tenantId, (int) $params['id']))]));
+        return $this->run($request, 'order', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->seen($tenantId, $actor, $this->orders->get($tenantId, $this->order($tenantId, $actor, $params, CorePermissions::SALES_ORDERS_READ)))]));
     }
 
     /** @param array<string, string> $params */
     public function update(Request $request, array $params): Response
     {
         return $this->run($request, 'order', fn (int $tenantId, ?int $actor): Response => Response::json([
-            'data' => $this->seen($tenantId, $actor, $this->orders->update($tenantId, (int) $params['id'], $actor, JsonBody::parsed($request), $this->viewer($tenantId, $actor))),
+            'data' => $this->seen($tenantId, $actor, $this->orders->update($tenantId, $this->order($tenantId, $actor, $params), $actor, BranchedPlaces::shipping($this->places($tenantId, $actor, CorePermissions::SALES_ORDERS_WRITE), JsonBody::parsed($request), false), $this->viewer($tenantId, $actor))),
         ]));
     }
 
@@ -91,7 +97,7 @@ final class SalesOrdersApiHandler
             }
             $result = $this->orders->deliver(
                 $tenantId,
-                (int) $params['id'],
+                $this->order($tenantId, $actor, $params),
                 $actor,
                 $lines,
                 is_string($body['note'] ?? null) ? $body['note'] : '',
@@ -115,7 +121,7 @@ final class SalesOrdersApiHandler
             if ($lines !== null && (!is_array($lines) || !array_is_list($lines))) {
                 throw SalesRejectedException::field('lines', 'lines is a list of {line_id, quantity}, or left out to invoice what is ready');
             }
-            $result = $this->orders->invoice($tenantId, (int) $params['id'], $actor, $lines, ['idempotency_key' => self::key($body)]);
+            $result = $this->orders->invoice($tenantId, $this->order($tenantId, $actor, $params), $actor, $lines, ['idempotency_key' => self::key($body)]);
 
             return Response::json(['data' => $this->seen($tenantId, $actor, $result['order']), 'invoice' => $result['invoice']], $result['repeated'] ? 200 : 201);
         });
@@ -127,14 +133,15 @@ final class SalesOrdersApiHandler
         return $this->run($request, 'order', function (int $tenantId, ?int $actor) use ($request, $params): Response {
             $body = JsonBody::parsed($request);
 
-            return Response::json(['data' => $this->seen($tenantId, $actor, $this->orders->cancel($tenantId, (int) $params['id'], $actor, is_string($body['reason'] ?? null) ? $body['reason'] : ''))]);
+            return Response::json(['data' => $this->seen($tenantId, $actor, $this->orders->cancel($tenantId, $this->order($tenantId, $actor, $params), $actor, is_string($body['reason'] ?? null) ? $body['reason'] : ''))]);
         });
     }
 
     /** @param array<string, string> $params */
     public function delivery(Request $request, array $params): Response
     {
-        return $this->run($request, 'delivery', function (int $tenantId) use ($params): Response {
+        return $this->run($request, 'delivery', function (int $tenantId, ?int $actor) use ($params): Response {
+            $this->order($tenantId, $actor, $params, CorePermissions::SALES_ORDERS_READ);
             $delivery = $this->orders->delivery($tenantId, (int) $params['deliveryId']);
             if ($delivery['order_id'] !== (int) $params['id']) {
                 return Response::error('Delivery not found', 404);
@@ -145,6 +152,19 @@ final class SalesOrdersApiHandler
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
+
+    private function places(int $tenantId, ?int $actor, string $permission): PlaceScope
+    {
+        return $this->places?->scope($tenantId, $actor, $permission) ?? PlaceScope::whole();
+    }
+
+    /** @param array<string, string> $params the id of an order this person works with (WHIT-1897) */
+    private function order(int $tenantId, ?int $actor, array $params, string $permission = CorePermissions::SALES_ORDERS_WRITE): int
+    {
+        $this->places?->salesOrder($tenantId, $this->places($tenantId, $actor, $permission), (int) $params['id'], $actor);
+
+        return (int) $params['id'];
+    }
 
     private function viewer(int $tenantId, ?int $actor): DealViewer
     {
@@ -201,7 +221,7 @@ final class SalesOrdersApiHandler
             $actor = is_object($user) && isset($user->profile_id) && is_int($user->profile_id) ? $user->profile_id : null;
 
             return $work($tenantId, $actor);
-        } catch (SalesRejectedException $e) {
+        } catch (SalesRejectedException | InventoryRejectedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {
             ScrubbedErrorLog::failure('[SalesOrdersApiHandler] ' . $area . ' failed', $e);

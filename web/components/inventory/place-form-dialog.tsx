@@ -19,8 +19,12 @@ import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { BilingualInput, type BilingualValue } from '@/components/bilingual-input';
 import { Button } from '@whity/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
+import { useFetch } from '@/hooks/useFetch';
 import { useTranslation } from '@whity/features/i18n';
 import { inventoryApi, inventoryErrorText, type InventoryLocation } from '@/lib/inventory/api';
+
+const WHOLE_COMPANY = 'none';
 
 export function PlaceFormDialog({
   open,
@@ -37,6 +41,11 @@ export function PlaceFormDialog({
   const [names, setNames] = useState<BilingualValue>(() => ({ ...(place?.names ?? {}) }));
   const [code, setCode] = useState(place?.code ?? '');
   const [address, setAddress] = useState(place?.address ?? '');
+  // The branch whose people work with this place's stock (WHIT-1897).
+  const branches = useFetch(() => inventoryApi.branches(), []);
+  const limited = branches.data?.limited === true;
+  const choices = branches.data?.data ?? [];
+  const [branch, setBranch] = useState<string>(place?.ou_id != null ? String(place.ou_id) : '');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
@@ -49,7 +58,13 @@ export function PlaceFormDialog({
     setSaving(true);
     setProblem(null);
     try {
-      const body = { name: clean, code: code.trim(), address: address.trim() };
+      const ouId = branch === '' ? null : Number(branch);
+      const body = {
+        name: clean,
+        code: code.trim(),
+        address: address.trim(),
+        ...(ouId === (place?.ou_id ?? null) ? {} : { ou_id: ouId }),
+      };
       onSaved(place === null ? await inventoryApi.createLocation(body) : await inventoryApi.updateLocation(place.id, body));
     } catch (error) {
       setProblem(inventoryErrorText(error));
@@ -82,6 +97,31 @@ export function PlaceFormDialog({
             onChange={(e) => setCode(e.target.value)}
           />
           <Input id="place-address" label={t('inventory.field.address', 'Address')} value={address} onChange={(e) => setAddress(e.target.value)} />
+          {choices.length > (limited ? 1 : 0) && (
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium" htmlFor="place-branch">
+                {t('inventory.field.branch', 'Branch')}
+              </label>
+              <Select value={branch === '' && !limited ? WHOLE_COMPANY : branch} onValueChange={(v) => setBranch(v === WHOLE_COMPANY ? '' : v)}>
+                <SelectTrigger id="place-branch" data-testid="place-branch">
+                  <SelectValue placeholder={t('inventory.place.chooseBranch', 'Choose a branch')} />
+                </SelectTrigger>
+                <SelectContent>
+                  {!limited && <SelectItem value={WHOLE_COMPANY}>{t('inventory.place.noBranch', 'No branch')}</SelectItem>}
+                  {choices.map((b) => (
+                    <SelectItem key={b.id} value={String(b.id)}>
+                      <bdi>{b.name}</bdi>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {!limited && (
+                <p className="text-sm text-muted-foreground">
+                  {t('inventory.place.branchHint', 'People who work with one branch see the stock of its places only. A place with no branch is for people who see the whole company.')}
+                </p>
+              )}
+            </div>
+          )}
           {problem && (
             <Alert variant="destructive">
               <AlertDescription>{problem}</AlertDescription>
