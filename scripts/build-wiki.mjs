@@ -76,13 +76,14 @@ The same pages with search: [docs.whity.dev](https://docs.whity.dev)
 }
 
 const say = { added: [], changed: [], removed: [] };
-for (const old of readdirSync(out).filter((f) => f.endsWith('.md') && !built.has(f))) {
+const there = readdirSync(out);
+for (const old of there.filter((f) => f.endsWith('.md') && !built.has(f))) {
   rmSync(join(out, old));
   say.removed.push(old);
 }
 for (const [file, text] of built) {
   const at = join(out, file);
-  const before = existsSync(at) ? readFileSync(at, 'utf8').replaceAll('\r\n', '\n') : null;
+  const before = there.includes(file) ? readFileSync(at, 'utf8').replaceAll('\r\n', '\n') : null;
   if (before === text) continue;
   writeFileSync(at, text);
   say[before === null ? 'added' : 'changed'].push(file);
