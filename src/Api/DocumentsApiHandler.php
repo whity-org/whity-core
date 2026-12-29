@@ -337,6 +337,7 @@ final class DocumentsApiHandler
                 $body['reason'] ?? null,
                 $body['template'] ?? null,
                 $body['record'] ?? null,
+                $body['values'] ?? null,
             );
         } catch (DocumentIssueRefused $e) {
             return Response::error($e->clientMessage, $e->status, $e->details);
@@ -350,6 +351,7 @@ final class DocumentsApiHandler
             'data' => DocumentPresenter::document($issued['document'], $issued['artifacts']),
             'render' => $issued['render'],
             'diff' => $issued['diff'],
+            'kept' => $issued['kept'],
         ], 201);
     }
 

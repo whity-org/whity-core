@@ -178,7 +178,10 @@ final class TemplateIssuing
     /**
      * Issue a revision of a document (WHIT-888, #1625): a new document, through the one
      * issuing path, from the record as it is now, with the same number and the next
-     * letter. Values the record doesn't resolve (a template's own fields) carry over.
+     * letter. Values the record doesn't resolve (a template's own fields) carry over, and
+     * so does what the original says where the record is empty: that was typed at issue
+     * (WHIT-2193), or the record has lost it since, and nothing tells the two apart. `kept`
+     * names those fields. `values` says something else there, as at issue.
      * The original's state becomes `superseded`, derived from the new row, and its codes
      * stop verifying with the same commit.
      *
@@ -189,11 +192,12 @@ final class TemplateIssuing
      * @param array<string, mixed> $document The `documents` row, with variable_data.
      * @param mixed $template 'pinned' (default, the version it printed) or 'latest'.
      * @param mixed $record   If sent, it must be the record the document was issued from.
-     * @return array{document: array<string, mixed>, artifacts: list<array<string, mixed>>, render: array<string, mixed>, replayed: bool,
+     * @param mixed $given    Field path => text, for the fields the record leaves empty.
+     * @return array{document: array<string, mixed>, artifacts: list<array<string, mixed>>, render: array<string, mixed>, replayed: bool, kept: list<string>,
      *               diff: array{added: array<string, string>, removed: array<string, string>, changed: array<string, array{from: string, to: string}>}}
      * @throws DocumentIssueRefused
      */
-    public function revise(ActingAs $actor, array $document, mixed $reason, mixed $template = null, mixed $record = null): array
+    public function revise(ActingAs $actor, array $document, mixed $reason, mixed $template = null, mixed $record = null, mixed $given = null): array
     {
         $this->fields->resetRequest();
         $tenantId = $actor->tenantId;
@@ -250,8 +254,15 @@ final class TemplateIssuing
         foreach (is_array($rows[0] ?? null) ? $rows[0] : [] as $path => $value) {
             $before[(string) $path] = is_scalar($value) ? (string) $value : '';
         }
-        // What the record says now, whatever it said then; the rest was given at issue.
-        $values = $resolved['values'] + $before;
+        // What the record says now, whatever it said then; where it says nothing, what is
+        // given now, or what the original says.
+        $says = static fn (?string $value): bool => $value !== null && $value !== '';
+        $given = self::givenValues($given, $version['own_fields'] ?? null, $this->fields->paths($tenantId, $type), $resolved['values']);
+        $values = array_filter($resolved['values'], $says) + $given + $before + $resolved['values'];
+        $kept = array_values(array_filter(
+            array_map('strval', array_keys($resolved['values'])),
+            static fn (string $path): bool => !$says($resolved['values'][$path]) && !isset($given[$path]) && $says($before[$path] ?? null),
+        ));
 
         $missing = $this->issuing()->missing(new IssueRequest($source, $version, $values, ''), $actor);
         if ($missing !== []) {
@@ -279,7 +290,7 @@ final class TemplateIssuing
             ]);
         }
 
-        return $issued + ['diff' => self::diff($before, array_map(static fn (?string $v): string => $v ?? '', $values))];
+        return $issued + ['kept' => $kept, 'diff' => self::diff($before, array_map(static fn (?string $v): string => $v ?? '', $values))];
     }
 
     /**

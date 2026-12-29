@@ -7777,6 +7777,7 @@ final class CoreApiSchemas
                 'reason' => self::str() + ['description' => 'Why it is being replaced, at most 1000 characters'],
                 'template' => ['type' => 'string', 'enum' => ['pinned', 'latest'], 'description' => 'The version it printed (default), or the template\'s latest published version'],
                 'record' => self::str() + ['description' => 'If sent, it must be the record the document was issued from, as `type:id`'],
+                'values' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Field path => text, for the template\'s own fields and those the record leaves empty, as on POST /api/documents. Without one, what this document says there is kept.'],
             ], ['reason']),
             'DocumentRevisionResponse' => self::object([
                 'data' => SchemaBuilder::ref('Document'),
@@ -7786,7 +7787,8 @@ final class CoreApiSchemas
                     'removed' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Field path => value, gone from this revision'],
                     'changed' => ['type' => 'object', 'additionalProperties' => self::object(['from' => self::str(), 'to' => self::str()], ['from', 'to']), 'description' => 'Field path => what it said and says now'],
                 ], ['added', 'removed', 'changed']),
-            ], ['data', 'render', 'diff']),
+                'kept' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'Field paths the record leaves empty, where the revision says what the replaced document said'],
+            ], ['data', 'render', 'diff', 'kept']),
             'DocumentPreflightCheck' => self::object([
                 'code' => self::str() + ['description' => '`template`, `record`, `values`, `fields`, `origin_key` or `render` from core; `plugin` from a listener'],
                 'label' => self::str() + ['description' => 'What was checked, in the reader\'s language'],
@@ -21089,7 +21091,8 @@ final class CoreApiSchemas
                 'mcp' => ['agentPolicy' => 'propose'],
                 'description' =>
                     'A new document with the same number and the next revision letter, linked by `supersedes_id`. '
-                    . 'The fields are read again from the record; a template\'s own fields carry over. The original\'s '
+                    . 'The fields are read again from the record; a template\'s own fields carry over, and so does what was '
+                    . 'typed where the record is empty (`kept` names those fields; `values` changes them). The original\'s '
                     . 'state becomes `superseded` and its verification codes stop verifying. `diff` says what changed. '
                     . 'Refused for a document with no record (`no_record`), a withdrawn one (`withdrawn`), one already '
                     . 'replaced (`already_revised`) and one still in review (`in_review`).',
@@ -21099,7 +21102,7 @@ final class CoreApiSchemas
                     201 => self::jsonResponse('The new revision, whether it was rendered, and what changed', 'DocumentRevisionResponse'),
                     404 => self::errorResponse('No such document or template, or the caller can\'t see it'),
                     409 => self::errorResponse('`withdrawn`, `already_revised`, `in_review`, `vetoed`, `version_gone`, `template_unpublished` or `record_type_changed`'),
-                    422 => self::errorResponse('`no_record`, `no_source`, a missing or too long reason, or required fields with no value'),
+                    422 => self::errorResponse('`no_record`, `no_source`, `field_conflict`, a missing or too long reason, or required fields with no value'),
                     503 => self::errorResponse('The revision could not be created'),
                 ] + self::authErrors(),
             ]),

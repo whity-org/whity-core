@@ -73111,7 +73111,7 @@
                 "tags": [
                     "documents"
                 ],
-                "description": "A new document with the same number and the next revision letter, linked by `supersedes_id`. The fields are read again from the record; a template's own fields carry over. The original's state becomes `superseded` and its verification codes stop verifying. `diff` says what changed. Refused for a document with no record (`no_record`), a withdrawn one (`withdrawn`), one already replaced (`already_revised`) and one still in review (`in_review`).",
+                "description": "A new document with the same number and the next revision letter, linked by `supersedes_id`. The fields are read again from the record; a template's own fields carry over, and so does what was typed where the record is empty (`kept` names those fields; `values` changes them). The original's state becomes `superseded` and its verification codes stop verifying. `diff` says what changed. Refused for a document with no record (`no_record`), a withdrawn one (`withdrawn`), one already replaced (`already_revised`) and one still in review (`in_review`).",
                 "parameters": [
                     {
                         "name": "id",
@@ -73204,7 +73204,7 @@
                         }
                     },
                     "422": {
-                        "description": "`no_record`, `no_source`, a missing or too long reason, or required fields with no value",
+                        "description": "`no_record`, `no_source`, `field_conflict`, a missing or too long reason, or required fields with no value",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -211547,6 +211547,13 @@
                     "record": {
                         "type": "string",
                         "description": "If sent, it must be the record the document was issued from, as `type:id`"
+                    },
+                    "values": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "Field path => text, for the template's own fields and those the record leaves empty, as on POST /api/documents. Without one, what this document says there is kept."
                     }
                 },
                 "required": [
@@ -211605,12 +211612,20 @@
                             "removed",
                             "changed"
                         ]
+                    },
+                    "kept": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Field paths the record leaves empty, where the revision says what the replaced document said"
                     }
                 },
                 "required": [
                     "data",
                     "render",
-                    "diff"
+                    "diff",
+                    "kept"
                 ]
             },
             "DocumentRoute": {
