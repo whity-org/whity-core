@@ -483,7 +483,7 @@ function RouteFlowNodeCard({ data }: NodeProps<Node<RouteFlowNodeData>>) {
         {audience === undefined
           ? ' '
           : audience.count !== null
-            ? `${labels.reaches} ${audience.count.toLocaleString()} ${
+            ? `${labels.reaches} ${audience.count.toLocaleString('en-US')} ${
                 audience.count === 1 ? labels.person : labels.people
               }`
             : (audience.unavailableReason ?? labels.audienceUnavailable)}

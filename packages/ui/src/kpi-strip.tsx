@@ -30,9 +30,8 @@ function KpiStrip({ items, className }: { items: KpiItem[]; className?: string }
             data-slot="kpi-value"
             data-long={item.value.length > 3 || undefined}
             className="m-0 font-mono text-[1.375rem] font-medium tabular-nums"
-            dir="ltr"
           >
-            {item.value}
+            <bdi dir="ltr">{item.value}</bdi>
           </dd>
           {item.note && (
             <dd

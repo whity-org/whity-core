@@ -573,6 +573,49 @@ final class StockOperationsRealEngineTest extends TestCase
         self::assertSame('0.500', $lost[0]['quantity']);
     }
 
+    /** #3459: undoing only what was sent, then receiving, made the stock twice. */
+    public function testATransferInTwoStepsIsUndoneWholeOrCancelled(): void
+    {
+        [$butter, $kitchen] = $this->butterInAbdoun('20');
+        $shop = $this->locations->create($this->tenant, ['name' => 'Sweifieh'])['id'];
+        $sent = $this->operations->transfer($this->tenant, self::AMRO, [
+            'from_location_id' => $kitchen, 'to_location_id' => $shop, 'lines' => [['variant_id' => $butter, 'quantity' => '2']],
+        ])['operation'];
+
+        try {
+            $this->operations->undo($this->tenant, (string) $sent['sent_batch_key'], self::AMRO);
+            self::fail('it is on its way');
+        } catch (InventoryRejectedException $e) {
+            self::assertSame(409, $e->status);
+            self::assertStringContainsString('cancel the transfer instead', $e->getMessage());
+        }
+
+        $done = $this->operations->receive($this->tenant, $sent['id'], self::IBRAHIM, [['line_id' => $sent['lines'][0]['id'], 'received' => '1.5']]);
+        $this->operations->undo($this->tenant, (string) $done['batch_key'], self::AMRO);
+
+        self::assertSame('20.000', $this->onHand($butter, $kitchen));
+        self::assertSame('0.000', $this->onHand($butter, $shop));
+        $statement = $this->pdo->query(
+            "SELECT COALESCE(SUM(CASE WHEN m.to_location_id = l.id THEN m.quantity ELSE -m.quantity END), 0) FROM inv_moves m
+               JOIN inv_locations l ON l.tenant_id = m.tenant_id AND l.virtual_role = 'transit' AND l.id IN (m.from_location_id, m.to_location_id)"
+        );
+        self::assertNotFalse($statement);
+        $transit = (int) $statement->fetchColumn();
+        self::assertSame(0, $transit, 'nothing is left on its way');
+    }
+
+    /** #3465: `stock.moved` held the last 200 moves of a bigger batch. */
+    public function testABatchIsReadWhole(): void
+    {
+        [$butter, $kitchen] = $this->butterInAbdoun('300');
+        $line = ['variant_id' => $butter, 'location_id' => $kitchen, 'change' => '-1'];
+
+        $posted = $this->ledger->adjust($this->tenant, self::AMRO, 'adjustment', array_fill(0, 230, $line), 'damaged', '', null, null);
+
+        self::assertCount(230, $posted['moves']);
+        self::assertCount(StockLedger::MAX_HISTORY, $this->ledger->history($this->tenant, ['batch_key' => $posted['batch_key']], 500), 'the history screen keeps its limit');
+    }
+
     public function testATransferMissingMoreThanTheValueWaitsForApproval(): void
     {
         [$butter, $kitchen] = $this->butterInAbdoun('20');

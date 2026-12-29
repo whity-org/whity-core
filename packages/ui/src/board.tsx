@@ -190,7 +190,7 @@ function BoardCard({
           {due && (
             <>
               <Icon name="calendar" size={12} />
-              <span dir="ltr">{due}</span>
+              <bdi>{due}</bdi>
             </>
           )}
           {assignee && (
