@@ -59,7 +59,7 @@ final class AttendanceEntry
      */
     public const MAX_ATTENDEES = 1000;
 
-    /** Longest note one attendance row carries, in bytes. */
+    /** Longest note one attendance row carries, in characters. */
     public const NOTE_MAX = 2000;
 
     /**
@@ -197,12 +197,11 @@ final class AttendanceEntry
             return null;
         }
 
-        // Bytes, matching InputLimits: a conservative bound that can never
-        // under-reject into a VARCHAR(255) overflow, which surfaces as a 500.
-        if (strlen($name) > AttendanceRepository::NAME_MAX) {
+        // Characters, as InputLimits and the VARCHAR(255) column count them.
+        if (mb_strlen($name) > AttendanceRepository::NAME_MAX) {
             throw ConveningRejectedException::because(
                 "Attendee {$position}'s name must be " . AttendanceRepository::NAME_MAX
-                . ' bytes or fewer.'
+                . ' characters or fewer.'
             );
         }
 
@@ -262,9 +261,9 @@ final class AttendanceEntry
             return null;
         }
 
-        if (strlen($note) > self::NOTE_MAX) {
+        if (mb_strlen($note) > self::NOTE_MAX) {
             throw ConveningRejectedException::because(
-                "Attendee {$position}'s note must be " . self::NOTE_MAX . ' bytes or fewer.'
+                "Attendee {$position}'s note must be " . self::NOTE_MAX . ' characters or fewer.'
             );
         }
 

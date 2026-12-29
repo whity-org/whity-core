@@ -286,7 +286,7 @@ final class SubmissionValidator
         $max = self::intRule($rules, 'maxLength');
         // The field may only TIGHTEN the platform ceiling — see TEXT_MAX.
         $limit = $max === null ? self::TEXT_MAX : min($max, self::TEXT_MAX);
-        if (strlen($value) > $limit) {
+        if (mb_strlen($value) > $limit) {
             throw self::refuse($field, 'too_long', " must be {$limit} characters or fewer", ['limit' => $limit]);
         }
 

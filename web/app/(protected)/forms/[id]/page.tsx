@@ -48,7 +48,7 @@ import { FormHeading } from '@/components/forms/form-heading';
 import { MY_SUBMISSIONS_PATH } from '@/lib/form-return';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
-import { behindReason, useFormDraft } from '@/components/forms/use-form-draft';
+import { behindReason, DraftUnreadError, useFormDraft } from '@/components/forms/use-form-draft';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { useGuidedTest } from '@/components/forms/use-guided-test';
 import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
@@ -178,7 +178,9 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const [rendered, setRendered] = useState<RenderedForm | null>(null);
   // Which failure, not its wording: the words are chosen when they are drawn, so a
   // language loading late can't refetch the form and reseed the answers below.
-  const [loadError, setLoadError] = useState<'notOpened' | 'loadFailed' | 'notSentBack' | null>(null);
+  const [loadError, setLoadError] = useState<'notOpened' | 'loadFailed' | 'notSentBack' | 'draftUnread' | null>(null);
+  // They chose to fill it in without the saved answers that could not be read. Nothing is saved then.
+  const [withoutSaved, setWithoutSaved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [marks, setMarks] = useState<SuggestedMarks>({});
@@ -337,7 +339,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         // later statement of intent than a default, so it wins.
         const accepts = body.data.accepts_submissions;
         const [saved] = await Promise.all([
-          accepts && keeps ? draft.load() : null,
+          accepts && keeps && !withoutSaved ? draft.load() : null,
           accepts && round === 0 && body.data.guided_test === true ? guidedTest.ask(seedId !== null) : null,
         ]);
         if (cancelled) return;
@@ -354,8 +356,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         setStartStep(stepRef.current);
         setRendered(body.data);
       })
-      .catch(() => {
-        if (!cancelled) setLoadError('loadFailed');
+      .catch((error: unknown) => {
+        if (!cancelled) setLoadError(error instanceof DraftUnreadError ? 'draftUnread' : 'loadFailed');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -408,6 +410,14 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   /** What the other open page saved, in place of what is here. */
   function showOther() {
     draft.takeTheirs();
+    setRound((current) => current + 1);
+  }
+
+  /** Reads the saved answers again, or goes on without them. */
+  function openAgain(without: boolean) {
+    setWithoutSaved(without);
+    setLoadError(null);
+    setLoading(true);
     setRound((current) => current + 1);
   }
 
@@ -496,6 +506,23 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     return (
       <Card>
         <CardContent className="py-10 text-center text-sm text-muted-foreground">{t('fill.loading', 'Loading…')}</CardContent>
+      </Card>
+    );
+  }
+
+  if (loadError === 'draftUnread') {
+    return (
+      <Card>
+        <CardHeader role="alert">
+          <CardTitle>{t('fill.draftUnread.title', 'Your saved answers could not be opened')}</CardTitle>
+          <CardDescription>
+            {t('fill.draftUnread', 'If you started this form before, your answers are safe. Try again in a moment. You can also fill it in without them, but then nothing is saved until you send it.')}
+          </CardDescription>
+          <div className="flex flex-wrap gap-2 pt-2">
+            <Button type="button" onClick={() => openAgain(false)}>{t('fill.draftUnread.retry', 'Try again')}</Button>
+            <Button type="button" variant="outline" onClick={() => openAgain(true)}>{t('fill.draftUnread.without', 'Fill it in without them')}</Button>
+          </div>
+        </CardHeader>
       </Card>
     );
   }
@@ -644,7 +671,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   upload={uploadAttachment}
                   knownFiles={knownFiles}
                   onAtStart={setAtStart}
-                  leave={{ href: MY_SUBMISSIONS_PATH, saved: keeps && draft.behind === null && !draft.failed }}
+                  leave={{ href: MY_SUBMISSIONS_PATH, saved: keeps && !withoutSaved && draft.behind === null && !draft.failed }}
                   guidedAvailable={rendered.guided_mode === true}
                   version={guidedTest.version}
                   onVersionChange={guidedTest.switched}
@@ -655,7 +682,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   initialStep={startStep}
                   onStepChange={changeStep}
                   comeBack={
-                    seedId === null && !draft.failed ? (
+                    seedId === null && !withoutSaved && !draft.failed ? (
                       <>
                         {t('fill.comeBack', 'You don’t have to finish now. Your answers are saved as you go, and you can come back to this step another day.')}
                         {lastSaved !== null && ` ${t('fill.lastSaved', 'Last saved: {when}.', { when: lastSaved })}`}
@@ -677,6 +704,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                           </Button>
                         </div>
                       </div>
+                    ) : withoutSaved ? (
+                      t('fill.draftUnread.notSaved', 'What you write here is not saved until you send it.')
                     ) : draft.failed && draft.retrying ? (
                       t('fill.draftRetrying', 'Your last changes could not be saved yet. We keep trying, so leave this page open.')
                     ) : draft.failed ? (

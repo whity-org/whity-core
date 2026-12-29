@@ -12,6 +12,9 @@
  * was sent back to them (WHIT-2110). Two open pages can't overwrite each other then:
  * the server refuses the one that is behind, and `behind` says so until the person
  * chooses. Nothing is kept in the browser: a shared computer shouldn't hold it.
+ *
+ * Nothing is saved over a draft that is there and could not be read (WHIT-2190): `load`
+ * throws {@link DraftUnreadError}, and no save goes out until one succeeds.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -46,6 +49,9 @@ export interface LoadedDraft {
 /** The draft as the server answers it. */
 type StoredDraft = { data?: unknown; suggested?: SuggestedMarks; step?: unknown; files?: unknown; updated_at?: string; version?: string };
 
+/** The server may hold answers this page has not seen. */
+export class DraftUnreadError extends Error {}
+
 /** Why this page may not save: another one saved since, or the submission was sent or withdrawn there. */
 export type Behind = 'changed_elsewhere' | 'not_sent_back';
 
@@ -65,6 +71,8 @@ export function useFormDraft(id: string, submissionId: number | null = null) {
   const waiting = useRef<{ data: Answers; step: number; suggested?: SuggestedMarks } | null>(null);
   const inFlight = useRef<Promise<void> | null>(null);
   const paused = useRef(false);
+  /** What is kept could not be read, so nothing may be written over it. */
+  const unread = useRef(false);
   const failures = useRef(0);
   /** The form this page is open on, or null once it is left. */
   const openOn = useRef<string | null>(null);
@@ -105,7 +113,7 @@ export function useFormDraft(id: string, submissionId: number | null = null) {
     (keepalive = false): Promise<void> => {
       clearTimer();
       const body = waiting.current;
-      if (body === null || paused.current || behindNow.current !== null) return Promise.resolve();
+      if (body === null || paused.current || unread.current || behindNow.current !== null) return Promise.resolve();
       waiting.current = null;
 
       const run = (inFlight.current ?? Promise.resolve())
@@ -175,24 +183,23 @@ export function useFormDraft(id: string, submissionId: number | null = null) {
     };
   }, [id, send]);
 
-  /** What they had, or null when this is a fresh start. */
+  /** What they had, or null when this is a fresh start. Throws {@link DraftUnreadError} when it can't tell. */
   const load = useCallback(async (): Promise<LoadedDraft | null> => {
-    let server: StoredDraft | null = null;
+    unread.current = true;
+    let server: StoredDraft | null | undefined;
     try {
       const { data, response } =
         submissionId === null
           ? await api.GET('/api/v1/me/forms/{id}/draft', { params: { path: { id: id as never } }, headers: { Accept: 'application/json' } })
           : await api.GET('/api/v1/me/form-submissions/{id}/changes', { params: { path: { id: submissionId } }, headers: { Accept: 'application/json' } });
-      if (response.ok) {
-        const body = (data ?? {}) as { data?: StoredDraft | null };
-        server = body.data ?? null;
-      }
-      // Whatever is kept there and could not be read must not be written over unseen:
-      // `seen` stays empty, and the server refuses the first save.
-      seen.current = server?.version ?? null;
+      if (response.ok) server = ((data ?? {}) as { data?: StoredDraft | null }).data;
     } catch {
-      // A form with no draft is still a form.
+      // Not read either.
     }
+    // The server says null when nothing is kept. Any other silence is a draft not read.
+    if (server === undefined) throw new DraftUnreadError();
+    unread.current = false;
+    seen.current = server?.version ?? null;
 
     if (server !== null) {
       const answers = server.data;
@@ -247,8 +254,14 @@ export function useFormDraft(id: string, submissionId: number | null = null) {
   /** Go on with what is on this page, over what the other one saved. */
   const keepMine = useCallback(async () => {
     const mine = waiting.current;
-    await load();
-    waiting.current ??= mine;
+    try {
+      await load();
+    } catch {
+      // Still behind: the choice stays on the page, to be made again.
+      return;
+    } finally {
+      waiting.current ??= mine;
+    }
     paused.current = false;
     setBehind(null);
     await send();

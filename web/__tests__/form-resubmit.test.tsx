@@ -50,10 +50,11 @@ const client = jest.fn();
 /** What the server keeps of the changes, and what it refuses. */
 let kept: { data: object; step?: number; version: string; page: string } | null = null;
 
-async function open(search: string) {
+async function open(search: string, down?: (url: string) => boolean) {
   query = search;
   client.mockReset();
   client.mockImplementation(async (url: string, init?: { method?: string }) => {
+    if (down?.(url)) return json(503, {});
     if (url.endsWith('/render')) return json(200, { data: rendered });
     if (url.includes('/changes')) {
       const method = init?.method ?? 'GET';
@@ -85,7 +86,7 @@ async function open(search: string) {
       </Suspense>
     );
   });
-  await screen.findByLabelText(/Question supplier/);
+  if (down === undefined) await screen.findByLabelText(/Question supplier/);
 }
 
 let saves = 0;
@@ -189,4 +190,18 @@ it('says plainly when the changes could not be saved', async () => {
   );
   await userEvent.type(box('supplier'), '!');
   expect(await screen.findByText(/Your changes could not be saved/, undefined, saved)).toBeTruthy();
+});
+
+it('goes on without kept changes that could not be read, and saves nothing over them', async () => {
+  kept = theirs;
+  let away = true;
+  await open('edit=9', (url) => away && url.includes('/changes'));
+  await userEvent.click(await screen.findByRole('button', { name: 'Fill it in without them' }));
+  await screen.findByLabelText(/Question supplier/);
+  away = false;
+  expect(box('supplier').value).toBe('Northwind');
+  await userEvent.type(box('supplier'), ' here');
+  expect(await screen.findByText('What you write here is not saved until you send it.')).toBeTruthy();
+  await act(async () => void (await new Promise((done) => setTimeout(done, 2000))));
+  expect(kept).toBe(theirs);
 });

@@ -41,6 +41,12 @@ final class InputLimitsTest extends TestCase
         self::assertNull($result);
     }
 
+    public function testCountsLettersNotBytes(): void
+    {
+        self::assertNull(InputLimits::firstViolation(['name' => [str_repeat('ع', InputLimits::NAME_MAX), InputLimits::NAME_MAX]]));
+        self::assertNotNull(InputLimits::firstViolation(['name' => [str_repeat('ع', InputLimits::NAME_MAX + 1), InputLimits::NAME_MAX]]));
+    }
+
     public function testValueOneOverTheLimitIsRejectedWith422AndFieldName(): void
     {
         $result = InputLimits::firstViolation([
