@@ -302,6 +302,10 @@ PUT /api/me/quiet-hours
 GET /api/me/recent-documents
 GET /api/me/reviews
 GET /api/me/reviews/all
+GET /api/me/reviews/ask
+POST /api/me/reviews/ask
+GET /api/me/reviews/ask/people
+POST /api/me/reviews/ask/take-back
 DELETE /api/me/sessions
 GET /api/me/sessions
 DELETE /api/me/sessions/{id}

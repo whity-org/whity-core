@@ -229,7 +229,7 @@ function ChooseApplications({ items, chosen, onChoose }: { items: Item[]; chosen
           <Button className="mb-0 ml-0 h-auto min-h-12 px-5 py-2.5 text-base whitespace-normal max-sm:flex-1 max-sm:px-3" disabled={n === 0 || tooMany} onClick={() => router.push(at('reviewers'))}>
             {t('easyReview.together.toReviewers', 'Next: choose reviewers')}
           </Button>
-          <Button variant="outline" className="h-auto min-h-12 px-5 py-2.5 text-base whitespace-normal" onClick={() => router.push(REVIEWS_PATH)}>
+          <Button variant="outline" className="h-auto min-h-12 px-5 py-2.5 text-base whitespace-normal max-sm:self-stretch" onClick={() => router.push(REVIEWS_PATH)}>
             {t('easyReview.together.cancel', 'Cancel')}
           </Button>
         </div>
