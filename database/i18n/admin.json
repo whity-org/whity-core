@@ -8596,6 +8596,7 @@
         "skin.installation.body": "This installation uses {name}.",
         "skin.installation.none": "This installation has no skin, so your theme and colour show.",
         "skin.installation.title": "The same as everywhere",
+        "skin.leftOut": "The skin {skin} from {plugin} is left out",
         "skin.none.body": "Whity’s own look, with your theme and colour.",
         "skin.none.title": "No skin",
         "skin.title": "Skin",

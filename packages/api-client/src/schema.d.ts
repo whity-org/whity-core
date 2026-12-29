@@ -49378,6 +49378,12 @@ export interface components {
                             [key: string]: unknown;
                         };
                     }[];
+                    /** @description The skins that are left out, with the first thing wrong with each. Only for the installation. */
+                    problems: {
+                        plugin: string;
+                        skin: string;
+                        problem: string;
+                    }[];
                 };
                 tweaks?: {
                     shape: string | null;

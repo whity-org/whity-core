@@ -344,6 +344,24 @@ final class ChosenSkinTest extends TestCase
         self::assertNotSame([], $this->branding()->effective(0)->themeHigh['light']);
     }
 
+    /** WHIT-2201: the reason was only a line in the log. */
+    public function test_a_skin_that_is_left_out_says_why(): void
+    {
+        $folder = $this->temp . '/orbit';
+        mkdir($folder);
+        file_put_contents($folder . '/skin.json', '{"id":"orbit.one"}');
+        $dropped = ['plugin' => 'Northwind', 'skin' => 'skin', 'problem' => 'It is not a path.'];
+        $library = new SkinLibrary(static fn (): array => [$folder], static fn (): array => [$dropped]);
+
+        $problems = $library->problems();
+        self::assertSame($dropped, $problems[0]);
+        self::assertSame('orbit', $problems[1]['skin']);
+        self::assertNotSame('', $problems[1]['problem']);
+
+        Skin::make('orbit.one', 'Orbit')->colour('#1b5e8c')->save($folder);
+        self::assertSame([$dropped], $library->problems(), 'gone once it is repaired');
+    }
+
     /** WHIT-2201: `border` threw in dark mode, and a role no skin set threw in both. */
     public function test_a_plugin_gets_every_role_in_both_modes(): void
     {
@@ -466,7 +484,7 @@ final class ChosenSkinTest extends TestCase
 
     public function test_settings_offers_nothing_where_no_plugin_ships_a_skin(): void
     {
-        self::assertSame(['current' => '', 'installation' => '', 'items' => []], $this->offered(1, new SkinLibrary()));
+        self::assertSame(['current' => '', 'installation' => '', 'items' => [], 'problems' => []], $this->offered(1, new SkinLibrary()));
     }
 
     public function test_a_brand_in_two_alphabets_reaches_plugins_and_emails(): void
