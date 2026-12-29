@@ -138,11 +138,20 @@ describe('reading', () => {
     expect(screen.getByRole('link', { name: 'Make the decision' })).toHaveAttribute('href', '/admin/routes/form_submission/14?at=decide');
   });
 
-  it('starts with the question when it was returned, and says for whom somebody stands in', () => {
+  it('starts with the question when it was returned, and says for whom somebody stands in', async () => {
     show(route({ my_item: { step_id: 21, on_behalf_of: 'Sam Away' }, recipients: [item({ created_by_event_id: 3 })], trail: [event({}), event({ id: 3, step_id: 22, action: 'returned', actor_profile_id: HEAD, note: 'What about storage?' })] }));
-    expect(screen.getByText('Returned by Lina Head:')).toBeInTheDocument();
+    expect(await screen.findByText('Returned by Lina Head:')).toBeInTheDocument();
     expect(screen.getByText('What about storage?')).toBeInTheDocument();
     expect(screen.getByText('Sam Away is away, so this waits for you.')).toBeInTheDocument();
+  });
+
+  it('opens on what to do with it when it was returned, sending it back first', async () => {
+    const back = { can_send_back: true, recipients: [item({ created_by_event_id: 3 })], trail: [event({}), event({ id: 3, step_id: 22, action: 'returned', actor_profile_id: HEAD, note: 'What about storage?' })] } as Partial<GuidedRoute>;
+    show(route(back));
+    expect(await screen.findByRole('heading', { level: 1, name: 'What should happen now?' })).toBeInTheDocument();
+    expect(screen.getByText('What about storage?')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /Send it/ })[0]).toHaveAttribute('href', '/admin/routes/form_submission/14?at=back');
+    expect(screen.getByRole('link', { name: 'Back to the application' })).toHaveAttribute('href', '/admin/routes/form_submission/14?at=read.1');
   });
 
   it('starts with what changed when it came back from the applicant', () => {

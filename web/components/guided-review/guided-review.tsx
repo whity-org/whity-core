@@ -115,7 +115,9 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   }, [unnamed, pathname, router]);
   const written = came?.action === 'forwarded' ? lastWritten(route, came) : null;
   const summed = mine !== null && written !== null && (written.note ?? '').trim() !== '';
-  const first = mine === null ? (certificate?.can_tell ? 'paper' : certificate?.told_at != null ? 'toldready' : 'where') : changed ? 'changed' : summed ? 'summary' : 'read';
+  const returned = mine !== null && came?.action === 'returned' ? came : null;
+  // Returned to be sorted out: what they can do with it comes first, under the question it was returned with.
+  const first = mine === null ? (certificate?.can_tell ? 'paper' : certificate?.told_at != null ? 'toldready' : 'where') : changed ? 'changed' : summed ? 'summary' : returned !== null && choosing ? 'choose' : 'read';
   const open =
     read ? 'read'
     : at === 'changed' && route.changes.changes.length > 0 ? 'changed'
@@ -135,7 +137,6 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
   const onward = decides
     ? { label: t('easyReview.toDecision', 'Make the decision'), href: page('decide') }
     : { label: t('easyReview.forward', 'Forward or send back'), href: page('choose') };
-  const returned = mine !== null && came?.action === 'returned' ? came : null;
   // Read again on each page that shows it, once the notes typed before it are saved.
   const found = useSettled(route.id, mine !== null && ['choose', 'back', 'final', 'summary', 'deciding'].includes(open), notes.settled, [version, open]);
   const settled = found ?? null;
@@ -255,7 +256,7 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
       />
     );
   } else if (open === 'back') {
-    body = <SendBack key="back" page={page} parts={letterParts} text={letter} other={back[ANYTHING_ELSE] ?? ''} undecided={opinions.data?.undecided ?? 0} who={person} settled={settled} content={content} onWrite={(key, text) => setBack((now) => ({ ...now, [key]: text }))} />;
+    body = <SendBack key="back" page={page} parts={letterParts} text={letter} other={back[ANYTHING_ELSE] ?? ''} undecided={opinions.data?.undecided ?? 0} who={person} returned={returned} nameOf={nameOf} settled={settled} content={content} onWrite={(key, text) => setBack((now) => ({ ...now, [key]: text }))} />;
   } else if (open === 'backcheck') {
     body = (
       <SendBackCheck
@@ -337,17 +338,17 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
           total={sections.length}
           remarks={remarks}
           note={
-            n === 1 && mine !== null && came?.action === 'returned' && came.note ? (
+            n === 1 && returned?.note ? (
               <EasyNote icon="undo">
-                <span className="font-semibold">{t('easyReview.returnedBy', 'Returned by {name}:', { name: nameOf(came.actor_profile_id) })}</span>{' '}
-                <span dir="auto" className="whitespace-pre-line">{came.note}</span>
+                <span className="font-semibold">{t('easyReview.returnedBy', 'Returned by {name}:', { name: nameOf(returned.actor_profile_id) })}</span>{' '}
+                <span dir="auto" className="whitespace-pre-line">{returned.note}</span>
               </EasyNote>
             ) : null
           }
         />
       </>
     );
-    const start = mine === null || changed || summed ? pathname : REVIEWS_PATH;
+    const start = mine === null || changed || summed || returned !== null ? pathname : REVIEWS_PATH;
     const before: BarLink = n > 1
       ? { label: t('easyReview.previousSection', 'Previous section'), href: page(`read.${n - 1}`), icon: 'chevron-left', wide: mine !== null }
       : { label: t('easyReview.back', 'Back'), href: start, icon: 'chevron-left', wide: mine !== null };
@@ -361,13 +362,13 @@ export function GuidedReview({ view, route, viewerId, version, onChanged }: Prop
           back={previous > 0 ? { label: t('easyReview.opinions.previous', 'Previous note'), href: page(`opinions.${previous}`), icon: 'chevron-left' } : { ...before, wide: false }}
           count={current !== null ? t('easyReview.note.count', 'Note {n} of {total}', { n: current, total: theirs.length }) : notesCounted(theirs.length)}
           main={next > 0 ? { label: current === null && previous === 0 ? t('easyReview.opinions.first', 'First note') : t('easyReview.opinions.next', 'Next note'), href: page(`opinions.${next}`) } : onward}
-          other={next > 0 ? { ...onward, wide: true } : after && { ...after, wide: true }}
+          other={next > 0 ? { ...onward, under: true } : after && { ...after, wide: true }}
         />
       );
     } else if (mine === null) {
       bar = after === null && n === 1 ? null : <ReadingBar back={before} main={after} />;
     } else {
-      bar = <ReadingBar back={before} main={after ?? onward} other={after === null ? null : onward} />;
+      bar = <ReadingBar back={before} main={after ?? onward} other={after === null ? null : { ...onward, under: true }} />;
     }
   }
 

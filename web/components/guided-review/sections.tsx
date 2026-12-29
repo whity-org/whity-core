@@ -83,13 +83,15 @@ export interface BarLink {
   icon?: IconName;
   /** Left out on a phone, where the bar holds two. */
   wide?: boolean;
+  /** On a phone, on a line of its own under the other two. */
+  under?: boolean;
 }
 
 /** One step back, the next step, and where it all ends, always in view. The phone's search steps into the tab bar for it. */
 export function ReadingBar({ back, count, main, other }: { back: BarLink | null; count?: string | null; main: BarLink | null; other?: BarLink | null }) {
   const t = useTranslation('documents');
   const button = (link: BarLink, filled: boolean) => (
-    <Button asChild variant={filled ? 'default' : 'outline'} className={cn('h-auto min-h-12 px-5 py-2.5 text-base whitespace-normal max-sm:flex-1 max-sm:px-3', filled && 'mb-0 ml-0', link.wide && 'max-sm:hidden')}>
+    <Button asChild variant={filled ? 'default' : 'outline'} className={cn('h-auto min-h-12 px-5 py-2.5 text-base whitespace-normal max-sm:flex-1 max-sm:px-3', filled && 'mb-0 ml-0', link.wide && 'max-sm:hidden', link.under && 'max-sm:basis-full')}>
       <Link href={link.href}>
         {link.icon && <Icon name={link.icon} size={20} className="size-5" />}
         {link.label}
@@ -101,7 +103,7 @@ export function ReadingBar({ back, count, main, other }: { back: BarLink | null;
       aria-label={t('easyReview.bar', 'Next')}
       data-phone-dock=""
       data-slot="reading-bar"
-      className="sticky bottom-0 z-10 -mx-4 mt-6 flex items-center gap-3 border-t border-border bg-card px-4 py-3 text-base text-foreground sm:mx-0 sm:rounded-t-card sm:border-x sm:px-5"
+      className="sticky bottom-0 z-10 -mx-4 mt-6 flex items-center gap-3 max-sm:flex-wrap border-t border-border bg-card px-4 py-3 text-base text-foreground sm:mx-0 sm:rounded-t-card sm:border-x sm:px-5"
     >
       {back && button(back, false)}
       {count && <span className="font-semibold max-sm:hidden">{count}</span>}
