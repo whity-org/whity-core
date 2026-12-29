@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Whity\Core\Sales;
 
+use Whity\Core\Audit\AuditContext;
 use Whity\Core\Crm\DealViewer;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Inventory\BranchedPlaces;
+use Whity\Core\Inventory\Host\HostInventoryGuard;
+use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Sales\SalesOrder;
@@ -34,6 +38,7 @@ final class HostSalesOrders implements SdkSalesOrders
         private readonly \Closure $hasPermission,
         ?\Closure $workspace = null,
         private readonly ?\Closure $viewer = null,
+        private readonly ?HostInventoryGuard $guard = null,
     ) {
         $this->workspace = $workspace ?? static fn (): ?int => TenantContext::getTenantId();
     }
@@ -49,7 +54,7 @@ final class HostSalesOrders implements SdkSalesOrders
                 'contact_id' => $filter['contactId'] ?? null,
                 'deal_id' => $filter['dealId'] ?? null,
                 'quote_id' => $filter['quoteId'] ?? null,
-            ], $limit, $offset)
+            ], $limit, $offset, $this->guard?->reads($tenantId, CorePermissions::SALES_ORDERS_READ)->orderSql('o.location_id', 'o.created_by_profile_id', AuditContext::getActor()->profileId) ?? '')
         ));
     }
 
@@ -57,7 +62,12 @@ final class HostSalesOrders implements SdkSalesOrders
     {
         $tenantId = $this->tenant();
         try {
+            if ($this->guard !== null) {
+                $this->guard->branched()?->salesOrder($tenantId, $this->guard->reads($tenantId, CorePermissions::SALES_ORDERS_READ), $orderId, AuditContext::getActor()->profileId);
+            }
             $o = $this->orders->get($tenantId, $orderId);
+        } catch (InventoryRejectedException) {
+            return null;
         } catch (SalesRejectedException $e) {
             return $e->status === 404 ? null : throw self::refused($e);
         }
@@ -103,6 +113,7 @@ final class HostSalesOrders implements SdkSalesOrders
             return $out;
         }, $lines) : $lines;
         return $this->call(function () use ($tenantId, $actingProfileId, $head, $externalRef): SalesOrder {
+            $head = $this->guard === null ? $head : BranchedPlaces::shipping($this->guard->writes($tenantId, $actingProfileId, CorePermissions::SALES_ORDERS_WRITE), $head, true);
             $made = $this->orders->create($tenantId, $actingProfileId, $head, ['idempotency_key' => 'plugin:' . $externalRef], $this->viewer === null ? null : ($this->viewer)($tenantId, $actingProfileId));
             $o = $this->orders->get($tenantId, (int) $made['order']['id']);
 
@@ -178,6 +189,8 @@ final class HostSalesOrders implements SdkSalesOrders
             return $do();
         } catch (SalesRejectedException $e) {
             throw self::refused($e);
+        } catch (InventoryRejectedException $e) {
+            throw new SalesOrderRefused($e->clientMessage, SalesOrderRefused::NOT_ALLOWED, 'locationId');
         } catch (\Whity\Sdk\Hooks\HookVetoException $e) {
             throw new SalesOrderRefused($e->getMessage(), SalesOrderRefused::VETOED);
         }

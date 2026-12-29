@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Inventory\Host;
 
+use Whity\Core\Inventory\BranchedPlaces;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\LocationService;
 use Whity\Core\RBAC\CorePermissions;
@@ -23,7 +24,7 @@ final class HostLocations implements Locations
     {
         $tenantId = $this->guard->workspace();
 
-        return array_map(static fn (array $row): Location => Location::fromArray($row), $this->locations->list($tenantId, $includeVirtual));
+        return array_map(static fn (array $row): Location => Location::fromArray($row), LocationService::seenBy($this->guard->reads($tenantId), $this->locations->list($tenantId, $includeVirtual)));
     }
 
     public function get(int $locationId): ?Location
@@ -33,7 +34,7 @@ final class HostLocations implements Locations
             return null;
         }
         try {
-            return Location::fromArray($this->locations->show($tenantId, $locationId));
+            return Location::fromArray(LocationService::seenBy($this->guard->reads($tenantId), [$this->locations->show($tenantId, $locationId)])[0]);
         } catch (InventoryRejectedException $e) {
             if ($e->status === 404) {
                 return null;
@@ -55,6 +56,6 @@ final class HostLocations implements Locations
         $tenantId = $this->guard->workspace();
         $this->guard->writer($tenantId, $actingProfileId, CorePermissions::INVENTORY_WRITE);
 
-        return Location::fromArray(HostInventoryGuard::run(fn (): array => $this->locations->create($tenantId, $data)));
+        return Location::fromArray(HostInventoryGuard::run(fn (): array => $this->locations->create($tenantId, BranchedPlaces::placing($this->guard->writes($tenantId, $actingProfileId, CorePermissions::INVENTORY_WRITE), $data, true))));
     }
 }

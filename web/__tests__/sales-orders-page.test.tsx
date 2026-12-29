@@ -69,3 +69,9 @@ it('says so to someone who may not see sales orders', async () => {
   await show();
   expect(screen.getByText(/You don’t have access to sales orders/)).toBeInTheDocument();
 });
+
+it('says which branches the orders cover, to someone who works with some', async () => {
+  GET.mockResolvedValue({ data: { data: [], covers: [{ id: 71, name: 'North shop' }] }, error: undefined, response: new Response(null, { status: 200 }) });
+  await show();
+  expect(screen.getByTestId('covers-note')).toHaveTextContent('North shop');
+});

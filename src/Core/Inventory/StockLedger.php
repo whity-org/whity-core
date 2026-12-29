@@ -571,7 +571,7 @@ final class StockLedger
      * @param array{variant_id?: ?int, item_id?: ?int, location_id?: ?int, nonzero?: bool} $filter
      * @return list<array<string, mixed>>
      */
-    public function levels(int $tenantId, array $filter = []): array
+    public function levels(int $tenantId, array $filter = [], ?PlaceScope $places = null): array
     {
         $where = ['l.tenant_id = :tenant_id'];
         $params = [':tenant_id' => $tenantId];
@@ -590,7 +590,7 @@ final class StockLedger
                JOIN inv_variants v ON v.tenant_id = l.tenant_id AND v.id = l.variant_id
                JOIN inv_items i ON i.tenant_id = v.tenant_id AND i.id = v.item_id
                JOIN inv_units u ON u.tenant_id = i.tenant_id AND u.id = i.base_unit_id
-              WHERE ' . implode(' AND ', $where) . '
+              WHERE ' . implode(' AND ', $where) . ($places?->sql('l.location_id') ?? '') . '
               ORDER BY v.item_id, l.variant_id, l.location_id, l.lot_id',
             $params
         );
@@ -633,7 +633,7 @@ final class StockLedger
      * @param array{variant_id?: ?int, item_id?: ?int, location_id?: ?int, source_type?: ?string, source_id?: ?int, batch_key?: ?string, before_id?: ?int} $filter
      * @return list<array<string, mixed>>
      */
-    public function history(int $tenantId, array $filter = [], int $limit = 50): array
+    public function history(int $tenantId, array $filter = [], int $limit = 50, ?PlaceScope $places = null): array
     {
         $where = ['m.tenant_id = :tenant_id'];
         $params = [':tenant_id' => $tenantId];
@@ -667,7 +667,7 @@ final class StockLedger
                JOIN inv_units u ON u.tenant_id = i.tenant_id AND u.id = i.base_unit_id
                LEFT JOIN inv_units eu ON eu.tenant_id = m.tenant_id AND eu.id = m.entered_unit_id
                LEFT JOIN profiles p ON p.id = m.posted_by_profile_id
-              WHERE ' . implode(' AND ', $where) . '
+              WHERE ' . implode(' AND ', $where) . ($places?->either('m.from_location_id', 'm.to_location_id') ?? '') . '
               ORDER BY m.id DESC LIMIT :limit',
             $params + [':limit' => max(1, min(self::MAX_HISTORY, $limit))]
         );

@@ -20,6 +20,10 @@ export type InventoryVariant = Schemas['InventoryVariant'];
 export type InventoryUnit = Schemas['InventoryUnit'];
 export type InventoryCategory = Schemas['InventoryCategory'];
 export type InventoryLocation = Schemas['InventoryLocation'];
+/** The branches a list covers, for someone who works with some of them (WHIT-1897). */
+export type Covers = { id: number; name: string }[];
+/** A list, with the branches it covers for someone who works with some of them. */
+export type Covered<T> = T[] & { covers?: Covers };
 export type InventoryLocationRequest = Schemas['InventoryLocationRequest'];
 export type InventoryLevel = Schemas['InventoryLevel'];
 export type InventoryMove = Schemas['InventoryMove'];
@@ -101,6 +105,16 @@ function readBody<T>(result: Result, fallback: string): T {
 
 function read<T>(result: Result, fallback: string): T {
   return readBody<{ data: T }>(result, fallback).data;
+}
+
+function readCovered<T>(result: Result, fallback: string): Covered<T> {
+  const { data, covers } = readBody<{ data: T[]; covers?: Covers }>(result, fallback);
+  return covers ? Object.assign(data, { covers }) : data;
+}
+
+/** The places this person works with: another branch's place is only a name, for the other side of a transfer. */
+export function yours(places: InventoryLocation[]): InventoryLocation[] {
+  return places.filter((p) => p.is_yours !== false);
 }
 
 function send<T>(result: Result, fallback: string): T {
@@ -217,12 +231,14 @@ export const inventoryApi = {
     ),
 
   locations: async (opts: { virtual?: boolean; inactive?: boolean } = {}) =>
-    read<InventoryLocation[]>(
+    readCovered<InventoryLocation>(
       await api.GET('/api/v1/inventory/locations', {
         params: { query: query({ virtual: opts.virtual ? 'true' : null, inactive: opts.inactive ? 'true' : null }) },
       }),
       'The places could not be loaded'
     ),
+  /** The branches a place can be put in; `limited` for someone who works with those and not the whole company. */
+  branches: async () => readBody<{ data: Covers; limited?: boolean }>(await api.GET('/api/v1/inventory/branches'), 'The branches could not be loaded'),
   createLocation: async (body: InventoryLocationRequest) =>
     send<InventoryLocation>(await api.POST('/api/v1/inventory/locations', { body }), 'The place could not be added'),
   updateLocation: async (id: number, body: InventoryLocationRequest) =>
@@ -339,7 +355,7 @@ export const inventoryApi = {
 
   // ── purchase orders and supplier prices (WHIT-1234) ──
   purchaseOrders: async (p: { status?: PurchaseOrderStatus; contactId?: number; limit?: number } = {}) =>
-    read<InventoryPurchaseOrder[]>(
+    readCovered<InventoryPurchaseOrder>(
       await api.GET('/api/v1/inventory/purchase-orders', {
         params: { query: query({ status: p.status, contact_id: p.contactId, limit: p.limit }) },
       }),

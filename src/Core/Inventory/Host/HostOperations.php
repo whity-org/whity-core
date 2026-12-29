@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Inventory\Host;
 
+use Whity\Core\Inventory\BranchedPlaces;
+use Whity\Core\Inventory\PlaceScope;
 use Whity\Core\Inventory\StockOperations;
 use Whity\Core\Plugin\PluginIdentity;
 use Whity\Core\RBAC\CorePermissions;
@@ -61,7 +63,7 @@ final class HostOperations implements Operations
             'kind' => $filter['kind'] ?? null,
             'status' => $filter['status'] ?? null,
             'location_id' => $filter['location_id'] ?? null,
-        ], $limit, $offset));
+        ], $limit, $offset, false, $this->guard->reads($tenantId)));
 
         return array_map(static fn (array $row): Operation => Operation::fromArray($row), $rows);
     }
@@ -70,12 +72,17 @@ final class HostOperations implements Operations
     {
         $tenantId = $this->guard->workspace();
 
-        return Operation::fromArray(HostInventoryGuard::run(fn (): array => $this->operations->get($tenantId, $operationId)));
+        return Operation::fromArray(HostInventoryGuard::run(function () use ($tenantId, $operationId): array {
+            $this->guard->branched()?->operation($tenantId, $this->guard->reads($tenantId), $operationId);
+
+            return $this->operations->get($tenantId, $operationId);
+        }));
     }
 
     public function adjust(int $locationId, string $reasonCode, array $lines, int $actingProfileId, ?string $note = null, ?string $idempotencyKey = null): Operation
     {
         [$tenantId, $meta] = $this->writer('adjustment', $actingProfileId, $idempotencyKey);
+        HostInventoryGuard::run(fn () => BranchedPlaces::places($this->theirs($tenantId, $actingProfileId, 'adjustment'), $locationId));
         $result = HostInventoryGuard::run(fn (): array => $this->operations->adjust($tenantId, $actingProfileId, [
             'location_id' => $locationId, 'reason_code' => $reasonCode, 'note' => $note ?? '', 'lines' => $lines,
         ], $meta));
@@ -86,6 +93,7 @@ final class HostOperations implements Operations
     public function startCount(int $locationId, int $actingProfileId, array $options = []): Operation
     {
         [$tenantId, $meta] = $this->writer('count', $actingProfileId, $options['idempotency_key'] ?? null);
+        HostInventoryGuard::run(fn () => BranchedPlaces::places($this->theirs($tenantId, $actingProfileId, 'count'), $locationId));
         $result = HostInventoryGuard::run(fn (): array => $this->operations->startCount($tenantId, $actingProfileId, [
             'location_id' => $locationId,
             'category_id' => $options['category_id'] ?? null,
@@ -120,14 +128,14 @@ final class HostOperations implements Operations
                 $data[$flag] = $options[$flag];
             }
         }
-        $result = HostInventoryGuard::run(fn (): array => $this->operations->transfer($tenantId, $actingProfileId, $data, $meta));
+        $result = HostInventoryGuard::run(fn (): array => $this->operations->transfer($tenantId, $actingProfileId, BranchedPlaces::transfer($this->theirs($tenantId, $actingProfileId, 'transfer'), $data), $meta));
 
         return Operation::fromArray($result['operation']);
     }
 
     public function receive(int $operationId, int $actingProfileId, array $lines = []): Operation
     {
-        $tenantId = $this->existing($operationId, 'transfer', $actingProfileId);
+        $tenantId = $this->existing($operationId, 'transfer', $actingProfileId, 'to');
 
         return Operation::fromArray(HostInventoryGuard::run(fn (): array => $this->operations->receive($tenantId, $operationId, $actingProfileId, $lines)));
     }
@@ -159,7 +167,7 @@ final class HostOperations implements Operations
     }
 
     /** @throws InventoryRejected */
-    private function existing(int $operationId, ?string $kind, int $actingProfileId): int
+    private function existing(int $operationId, ?string $kind, int $actingProfileId, string $side = 'either'): int
     {
         $this->bound();
         $tenantId = $this->guard->workspace();
@@ -168,8 +176,14 @@ final class HostOperations implements Operations
             throw new InventoryRejected(ucfirst($kind ?? 'stock operation') . ' not found', 404, null, InventoryRejected::NOT_FOUND);
         }
         $this->guard->writer($tenantId, $actingProfileId, self::PERMISSION[(string) $row['kind']]);
+        HostInventoryGuard::run(fn () => $this->guard->branched()?->operation($tenantId, $this->theirs($tenantId, $actingProfileId, (string) $row['kind']), $operationId, $side));
 
         return $tenantId;
+    }
+
+    private function theirs(int $tenantId, int $profileId, string $kind): PlaceScope
+    {
+        return $this->guard->writes($tenantId, $profileId, self::PERMISSION[$kind]);
     }
 
     private function bound(): string

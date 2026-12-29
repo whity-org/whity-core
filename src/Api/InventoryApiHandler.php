@@ -6,9 +6,11 @@ namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
 use Whity\Core\Contacts\ContactRejectedException;
+use Whity\Core\Inventory\BranchedPlaces;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\LocationService;
+use Whity\Core\Inventory\PlaceScope;
 use Whity\Core\Inventory\PurchaseOrders;
 use Whity\Core\Inventory\ReasonCatalog;
 use Whity\Core\Inventory\ReorderRules;
@@ -55,6 +57,7 @@ final class InventoryApiHandler
         private readonly ?SettingsService $settings = null,
         private readonly ?PurchaseOrders $purchases = null,
         private readonly ?SupplierItems $suppliers = null,
+        private readonly ?BranchedPlaces $branched = null,
     ) {
     }
 
@@ -101,14 +104,15 @@ final class InventoryApiHandler
             $q = self::query($request);
             $page = max(1, (int) ($q['page'] ?? 1));
             $perPage = min(self::MAX_PER_PAGE, max(1, (int) ($q['per_page'] ?? 50)));
+            $places = $this->places($tenantId, $actor, CorePermissions::INVENTORY_READ);
             $result = $this->items->list($tenantId, [
                 'q' => $q['q'] ?? null,
                 'kind' => $q['kind'] ?? null,
                 'category_id' => isset($q['category_id']) ? (int) $q['category_id'] : null,
                 'archived' => ($q['archived'] ?? '') === 'true',
-            ], $perPage, ($page - 1) * $perPage);
+            ], $perPage, ($page - 1) * $perPage, $places);
 
-            return Response::json([
+            return Response::json($places->stamp([
                 'data' => $this->worth($tenantId, $actor, $result['data']),
                 'pagination' => [
                     'page' => $page,
@@ -116,7 +120,7 @@ final class InventoryApiHandler
                     'total' => $result['total'],
                     'totalPages' => (int) ceil($result['total'] / $perPage),
                 ],
-            ]);
+            ]));
         });
     }
 
@@ -124,7 +128,7 @@ final class InventoryApiHandler
     {
         return $this->run($request, 'lookup', function (int $tenantId, ?int $actor) use ($request): Response {
             $code = self::query($request)['code'] ?? '';
-            $hit = $this->items->lookup($tenantId, $code);
+            $hit = $this->items->lookup($tenantId, $code, $this->places($tenantId, $actor, CorePermissions::INVENTORY_READ));
             if ($hit === null) {
                 return Response::error('No item has that barcode or SKU', 404);
             }
@@ -143,7 +147,7 @@ final class InventoryApiHandler
     /** @param array<string, string> $params */
     public function showItem(Request $request, array $params): Response
     {
-        return $this->run($request, 'show', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->worth($tenantId, $actor, $this->items->show($tenantId, (int) $params['id']))]));
+        return $this->run($request, 'show', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->worth($tenantId, $actor, $this->items->show($tenantId, (int) $params['id'], $this->places($tenantId, $actor, CorePermissions::INVENTORY_READ)))]));
     }
 
     /** @param array<string, string> $params */
@@ -156,63 +160,83 @@ final class InventoryApiHandler
                 $body = $this->keepBuyingPrices($tenantId, (int) $params['id'], $body);
             }
 
-            return Response::json(['data' => $this->worth($tenantId, $actor, $this->items->update($tenantId, (int) $params['id'], $body, $actor, $can))]);
+            return Response::json(['data' => $this->worth($tenantId, $actor, $this->theirs($tenantId, $actor, $this->items->update($tenantId, (int) $params['id'], $body, $actor, $can)))]);
         });
     }
 
     /** @param array<string, string> $params */
     public function archiveItem(Request $request, array $params): Response
     {
-        return $this->run($request, 'archive', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->worth($tenantId, $actor, $this->items->archive($tenantId, (int) $params['id'], true, $actor))]));
+        return $this->run($request, 'archive', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->worth($tenantId, $actor, $this->theirs($tenantId, $actor, $this->items->archive($tenantId, (int) $params['id'], true, $actor)))]));
     }
 
     /** @param array<string, string> $params */
     public function restoreItem(Request $request, array $params): Response
     {
-        return $this->run($request, 'restore', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->worth($tenantId, $actor, $this->items->archive($tenantId, (int) $params['id'], false, $actor))]));
+        return $this->run($request, 'restore', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->worth($tenantId, $actor, $this->theirs($tenantId, $actor, $this->items->archive($tenantId, (int) $params['id'], false, $actor)))]));
     }
 
     // ── places ──────────────────────────────────────────────────────────
 
     public function listLocations(Request $request): Response
     {
-        return $this->run($request, 'locations', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'locations', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
+            $places = $this->places($tenantId, $actor, CorePermissions::INVENTORY_READ);
 
-            return Response::json(['data' => $this->locations->list($tenantId, ($q['virtual'] ?? '') === 'true', ($q['inactive'] ?? '') === 'true')]);
+            return Response::json($places->stamp(['data' => LocationService::seenBy($places, $this->locations->list($tenantId, ($q['virtual'] ?? '') === 'true', ($q['inactive'] ?? '') === 'true'))]));
         });
+    }
+
+    /** The branches a place can be put in. */
+    public function branches(Request $request): Response
+    {
+        return $this->run($request, 'branches', fn (int $tenantId, ?int $actor): Response => Response::json($this->branched?->branches($tenantId, $actor) ?? ['data' => []]));
     }
 
     public function createLocation(Request $request): Response
     {
-        return $this->run($request, 'location', fn (int $tenantId): Response => Response::json(['data' => $this->locations->create($tenantId, JsonBody::parsed($request))], 201));
+        return $this->run($request, 'location', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->locations->create($tenantId, BranchedPlaces::placing($this->places($tenantId, $actor, CorePermissions::INVENTORY_WRITE), JsonBody::parsed($request), true))], 201));
     }
 
     /** @param array<string, string> $params */
     public function showLocation(Request $request, array $params): Response
     {
-        return $this->run($request, 'location', fn (int $tenantId): Response => Response::json(['data' => $this->locations->show($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'location', function (int $tenantId, ?int $actor) use ($params): Response {
+            $place = $this->locations->show($tenantId, (int) $params['id']);
+            if ($place['kind'] !== 'virtual') {
+                BranchedPlaces::places($this->places($tenantId, $actor, CorePermissions::INVENTORY_READ), $place['id']);
+            }
+
+            return Response::json(['data' => $place]);
+        });
     }
 
     /** @param array<string, string> $params */
     public function updateLocation(Request $request, array $params): Response
     {
-        return $this->run($request, 'location', fn (int $tenantId): Response => Response::json(['data' => $this->locations->update($tenantId, (int) $params['id'], JsonBody::parsed($request))]));
+        return $this->run($request, 'location', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $places = $this->places($tenantId, $actor, CorePermissions::INVENTORY_WRITE);
+            BranchedPlaces::places($places, (int) $params['id']);
+
+            return Response::json(['data' => $this->locations->update($tenantId, (int) $params['id'], BranchedPlaces::placing($places, JsonBody::parsed($request), false))]);
+        });
     }
 
     // ── stock ───────────────────────────────────────────────────────────
 
     public function levels(Request $request): Response
     {
-        return $this->run($request, 'levels', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'levels', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
+            $places = $this->places($tenantId, $actor, CorePermissions::INVENTORY_READ);
 
-            return Response::json(['data' => $this->ledger->levels($tenantId, [
+            return Response::json($places->stamp(['data' => $this->ledger->levels($tenantId, [
                 'variant_id' => isset($q['variant_id']) ? (int) $q['variant_id'] : null,
                 'item_id' => isset($q['item_id']) ? (int) $q['item_id'] : null,
                 'location_id' => isset($q['location_id']) ? (int) $q['location_id'] : null,
                 'nonzero' => ($q['nonzero'] ?? '') === 'true',
-            ])]);
+            ], $places)]));
         });
     }
 
@@ -221,6 +245,7 @@ final class InventoryApiHandler
         return $this->run($request, 'moves', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             $int = static fn (string $key): ?int => isset($q[$key]) ? (int) $q[$key] : null;
+            $places = $this->places($tenantId, $actor, CorePermissions::INVENTORY_READ);
             $moves = $this->ledger->history($tenantId, [
                 'variant_id' => $int('variant_id'),
                 'item_id' => $int('item_id'),
@@ -228,10 +253,10 @@ final class InventoryApiHandler
                 'source_type' => $q['source_type'] ?? null,
                 'batch_key' => $q['batch_key'] ?? null,
                 'before_id' => $int('before_id'),
-            ], (int) ($q['limit'] ?? 50));
+            ], (int) ($q['limit'] ?? 50), $places);
             $last = $moves === [] ? null : $moves[array_key_last($moves)]['id'];
 
-            return Response::json(['data' => $this->worth($tenantId, $actor, $moves), 'next_before_id' => count($moves) >= (int) ($q['limit'] ?? 50) ? $last : null]);
+            return Response::json($places->stamp(['data' => $this->worth($tenantId, $actor, $moves), 'next_before_id' => count($moves) >= (int) ($q['limit'] ?? 50) ? $last : null]));
         });
     }
 
@@ -243,6 +268,7 @@ final class InventoryApiHandler
             if (!is_array($lines) || !array_is_list($lines)) {
                 throw InventoryRejectedException::field('lines', 'lines is a list of {variant_id, location_id, change}');
             }
+            BranchedPlaces::places($this->places($tenantId, $actor, CorePermissions::STOCK_ADJUST), ...array_map(static fn (mixed $l): mixed => is_array($l) ? ($l['location_id'] ?? null) : null, $lines));
             $kind = is_string($body['kind'] ?? null) ? $body['kind'] : 'adjustment';
             if ($kind === 'adjustment' && $this->operations !== null) {
                 // WHIT-1233: an adjustment is an operation, so a line worth
@@ -283,6 +309,7 @@ final class InventoryApiHandler
     {
         return $this->run($request, 'undo', function (int $tenantId, ?int $actor) use ($request, $params): Response {
             $body = JsonBody::parsed($request);
+            $this->branched?->batch($tenantId, $this->places($tenantId, $actor, CorePermissions::STOCK_ADJUST), $params['key']);
 
             return Response::json(['data' => $this->worth($tenantId, $actor, $this->ops()->undo($tenantId, $params['key'], $actor, is_string($body['note'] ?? null) ? $body['note'] : ''))], 201);
         });
@@ -295,13 +322,14 @@ final class InventoryApiHandler
         return $this->run($request, 'operations', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             $limit = max(1, min(self::MAX_PER_PAGE, (int) ($q['limit'] ?? 50)));
+            $places = $this->places($tenantId, $actor, CorePermissions::INVENTORY_READ);
 
-            return Response::json(['data' => $this->worth($tenantId, $actor, $this->ops()->list($tenantId, [
+            return Response::json($places->stamp(['data' => $this->worth($tenantId, $actor, $this->ops()->list($tenantId, [
                 'kind' => $q['kind'] ?? null,
                 'status' => $q['status'] ?? null,
                 'location_id' => isset($q['location_id']) ? (int) $q['location_id'] : null,
                 'order_id' => isset($q['order_id']) ? (int) $q['order_id'] : null,
-            ], $limit, max(0, (int) ($q['offset'] ?? 0)), ($q['lines'] ?? '') === 'true'))]);
+            ], $limit, max(0, (int) ($q['offset'] ?? 0)), ($q['lines'] ?? '') === 'true', $places))]));
         });
     }
 
@@ -309,6 +337,7 @@ final class InventoryApiHandler
     public function showOperation(Request $request, array $params): Response
     {
         return $this->run($request, 'operation', function (int $tenantId, ?int $actor) use ($params): Response {
+            $this->branched?->operation($tenantId, $this->places($tenantId, $actor, CorePermissions::INVENTORY_READ), (int) $params['id']);
             // A blind count hides expected from the people counting; those
             // who adjust stock see it (IV.15).
             return Response::json(['data' => $this->worth($tenantId, $actor, $this->ops()->get($tenantId, (int) $params['id'], $this->isCounter($tenantId, $actor)))]);
@@ -319,6 +348,7 @@ final class InventoryApiHandler
     {
         return $this->run($request, 'adjustment', function (int $tenantId, ?int $actor) use ($request): Response {
             $body = JsonBody::parsed($request);
+            BranchedPlaces::places($this->places($tenantId, $actor, CorePermissions::STOCK_ADJUST), $body['location_id'] ?? null);
             $result = $this->ops()->adjust($tenantId, $actor, $body, $this->meta($request, $body));
 
             return Response::json(['data' => $this->worth($tenantId, $actor, $result['operation'])], $result['repeated'] ? 200 : 201);
@@ -341,6 +371,7 @@ final class InventoryApiHandler
     {
         return $this->run($request, 'count', function (int $tenantId, ?int $actor) use ($request): Response {
             $body = JsonBody::parsed($request);
+            BranchedPlaces::places($this->places($tenantId, $actor, CorePermissions::STOCK_COUNT), $body['location_id'] ?? null);
             $result = $this->ops()->startCount($tenantId, $actor, $body, $this->meta($request, $body));
 
             return Response::json(['data' => $this->worth($tenantId, $actor, $this->ops()->get($tenantId, (int) $result['operation']['id'], $this->isCounter($tenantId, $actor)))], $result['repeated'] ? 200 : 201);
@@ -377,6 +408,7 @@ final class InventoryApiHandler
     {
         return $this->run($request, 'transfer', function (int $tenantId, ?int $actor) use ($request): Response {
             $body = JsonBody::parsed($request);
+            $body = BranchedPlaces::transfer($this->places($tenantId, $actor, CorePermissions::STOCK_TRANSFER), $body);
             $result = $this->ops()->transfer($tenantId, $actor, $body, $this->meta($request, $body));
 
             return Response::json(['data' => $this->worth($tenantId, $actor, $result['operation'])], $result['repeated'] ? 200 : 201);
@@ -392,8 +424,16 @@ final class InventoryApiHandler
                 throw InventoryRejectedException::field('one_step', 'one_step is true or false');
             }
 
+            $places = $this->places($t, $actor, CorePermissions::STOCK_TRANSFER);
+            if ($oneStep === true) {
+                $this->branched?->operation($t, $places, $id, 'to');
+            } elseif (!$places->has((int) ($this->ops()->row($t, $id)['to_location_id'] ?? 0))) {
+                // The other place receives it itself, whatever the workspace's usual way.
+                $oneStep = false;
+            }
+
             return $this->ops()->send($t, $id, $actor, $oneStep);
-        });
+        }, 'from');
     }
 
     /** @param array<string, string> $params */
@@ -406,7 +446,7 @@ final class InventoryApiHandler
             }
 
             return $this->ops()->receive($t, $id, $actor, $lines);
-        });
+        }, 'to');
     }
 
     /** @param array<string, string> $params */
@@ -441,28 +481,33 @@ final class InventoryApiHandler
 
     public function listReorderRules(Request $request): Response
     {
-        return $this->run($request, 'reorder', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'reorder', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
+            $places = $this->places($tenantId, $actor, CorePermissions::INVENTORY_READ);
 
-            return Response::json(['data' => $this->reorderRules()->list($tenantId, [
+            return Response::json($places->stamp(['data' => $this->reorderRules()->list($tenantId, [
                 'variant_id' => isset($q['variant_id']) ? (int) $q['variant_id'] : null,
                 'location_id' => isset($q['location_id']) ? (int) $q['location_id'] : null,
                 'below' => ($q['below'] ?? '') === 'true',
-            ])]);
+            ], $places)]));
         });
     }
 
     public function setReorderRule(Request $request): Response
     {
-        return $this->run($request, 'reorder', function (int $tenantId) use ($request): Response {
-            return Response::json(['data' => $this->reorderRules()->set($tenantId, JsonBody::parsed($request))]);
+        return $this->run($request, 'reorder', function (int $tenantId, ?int $actor) use ($request): Response {
+            $body = JsonBody::parsed($request);
+            BranchedPlaces::places($this->places($tenantId, $actor, CorePermissions::INVENTORY_WRITE), $body['location_id'] ?? null);
+
+            return Response::json(['data' => $this->reorderRules()->set($tenantId, $body)]);
         });
     }
 
     /** @param array<string, string> $params */
     public function deleteReorderRule(Request $request, array $params): Response
     {
-        return $this->run($request, 'reorder', function (int $tenantId) use ($params): Response {
+        return $this->run($request, 'reorder', function (int $tenantId, ?int $actor) use ($params): Response {
+            $this->branched?->rule($tenantId, $this->places($tenantId, $actor, CorePermissions::INVENTORY_WRITE), (int) $params['id']);
             $this->reorderRules()->remove($tenantId, (int) $params['id']);
 
             return Response::json(['data' => ['deleted' => true]]);
@@ -530,14 +575,16 @@ final class InventoryApiHandler
      * @param array<string, string> $params
      * @param callable(int, int, ?int): array<string, mixed> $work
      */
-    private function opAction(Request $request, array $params, string $kind, callable $work): Response
+    private function opAction(Request $request, array $params, string $kind, callable $work, string $side = 'either'): Response
     {
-        return $this->run($request, $kind, function (int $tenantId, ?int $actor) use ($params, $kind, $work): Response {
+        return $this->run($request, $kind, function (int $tenantId, ?int $actor) use ($params, $kind, $work, $side): Response {
             $id = (int) $params['id'];
             $row = $this->ops()->row($tenantId, $id);
             if ($row === null || $row['kind'] !== $kind) {
                 throw InventoryRejectedException::notFound(ucfirst($kind));
             }
+            $permission = ['adjustment' => CorePermissions::STOCK_ADJUST, 'count' => CorePermissions::STOCK_COUNT, 'transfer' => CorePermissions::STOCK_TRANSFER][$kind];
+            $this->branched?->operation($tenantId, $this->places($tenantId, $actor, $permission), $id, $side);
 
             return Response::json(['data' => $this->worth($tenantId, $actor, $work($tenantId, $id, $actor))]);
         });
@@ -577,27 +624,29 @@ final class InventoryApiHandler
 
     public function listPurchaseOrders(Request $request): Response
     {
-        return $this->run($request, 'purchase orders', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'purchase orders', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
+            $places = $this->places($tenantId, $actor, CorePermissions::PURCHASES_READ);
 
-            return Response::json(['data' => $this->purchaseOrders()->list($tenantId, [
+            return Response::json($places->stamp(['data' => $this->purchaseOrders()->list($tenantId, [
                 'status' => $q['status'] ?? null,
                 'contact_id' => isset($q['contact_id']) ? (int) $q['contact_id'] : null,
                 'location_id' => isset($q['location_id']) ? (int) $q['location_id'] : null,
-            ], max(1, min(self::MAX_PER_PAGE, (int) ($q['limit'] ?? 50))), max(0, (int) ($q['offset'] ?? 0)))]);
+            ], max(1, min(self::MAX_PER_PAGE, (int) ($q['limit'] ?? 50))), max(0, (int) ($q['offset'] ?? 0)), $places)]));
         });
     }
 
     /** @param array<string, string> $params */
     public function showPurchaseOrder(Request $request, array $params): Response
     {
-        return $this->run($request, 'purchase order', fn (int $tenantId): Response => Response::json(['data' => $this->purchaseOrders()->get($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'purchase order', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->purchaseOrders()->get($tenantId, $this->order($tenantId, $actor, $params, CorePermissions::PURCHASES_READ))]));
     }
 
     public function createPurchaseOrder(Request $request): Response
     {
         return $this->run($request, 'purchase order', function (int $tenantId, ?int $actor) use ($request): Response {
             $body = JsonBody::parsed($request);
+            BranchedPlaces::places($this->places($tenantId, $actor, CorePermissions::PURCHASES_WRITE), $body['location_id'] ?? null);
             $result = $this->purchaseOrders()->create($tenantId, $actor, $body, $this->meta($request, $body));
 
             return Response::json(['data' => $result['order']], $result['repeated'] ? 200 : 201);
@@ -607,16 +656,19 @@ final class InventoryApiHandler
     /** @param array<string, string> $params */
     public function updatePurchaseOrder(Request $request, array $params): Response
     {
-        return $this->run($request, 'purchase order', fn (int $tenantId): Response => Response::json([
-            'data' => $this->purchaseOrders()->update($tenantId, (int) $params['id'], JsonBody::parsed($request)),
-        ]));
+        return $this->run($request, 'purchase order', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $body = JsonBody::parsed($request);
+            BranchedPlaces::places($this->places($tenantId, $actor, CorePermissions::PURCHASES_WRITE), $body['location_id'] ?? null);
+
+            return Response::json(['data' => $this->purchaseOrders()->update($tenantId, $this->order($tenantId, $actor, $params), $body)]);
+        });
     }
 
     /** @param array<string, string> $params */
     public function submitPurchaseOrder(Request $request, array $params): Response
     {
         return $this->run($request, 'purchase order', fn (int $tenantId, ?int $actor): Response => Response::json([
-            'data' => $this->purchaseOrders()->submit($tenantId, (int) $params['id'], $actor),
+            'data' => $this->purchaseOrders()->submit($tenantId, $this->order($tenantId, $actor, $params), $actor),
         ]));
     }
 
@@ -624,7 +676,7 @@ final class InventoryApiHandler
     public function cancelPurchaseOrder(Request $request, array $params): Response
     {
         return $this->run($request, 'purchase order', fn (int $tenantId, ?int $actor): Response => Response::json([
-            'data' => $this->purchaseOrders()->cancel($tenantId, (int) $params['id'], $actor),
+            'data' => $this->purchaseOrders()->cancel($tenantId, $this->order($tenantId, $actor, $params), $actor),
         ]));
     }
 
@@ -632,7 +684,7 @@ final class InventoryApiHandler
     public function closePurchaseOrderLine(Request $request, array $params): Response
     {
         return $this->run($request, 'purchase order', fn (int $tenantId, ?int $actor): Response => Response::json([
-            'data' => $this->purchaseOrders()->closeLine($tenantId, (int) $params['id'], (int) $params['line'], $actor),
+            'data' => $this->purchaseOrders()->closeLine($tenantId, $this->order($tenantId, $actor, $params), (int) $params['line'], $actor),
         ]));
     }
 
@@ -651,7 +703,7 @@ final class InventoryApiHandler
             }
             $result = $this->purchaseOrders()->receive(
                 $tenantId,
-                (int) $params['id'],
+                $this->order($tenantId, $actor, $params),
                 $actor,
                 $lines,
                 $allowOver,
@@ -705,6 +757,33 @@ final class InventoryApiHandler
     }
 
     // ── plumbing ────────────────────────────────────────────────────────
+
+    /** Where this person holds the permission: every place, or their branches' (WHIT-1897). */
+    private function places(int $tenantId, ?int $actor, string $permission): PlaceScope
+    {
+        return $this->branched?->scope($tenantId, $actor, $permission) ?? PlaceScope::whole();
+    }
+
+    /**
+     * An item just changed, with the stock this person sees of it.
+     *
+     * @param array<string, mixed> $item
+     * @return array<string, mixed>
+     */
+    private function theirs(int $tenantId, ?int $actor, array $item): array
+    {
+        $places = $this->places($tenantId, $actor, CorePermissions::INVENTORY_READ);
+
+        return $places->isWhole() ? $item : $this->items->show($tenantId, (int) $item['id'], $places);
+    }
+
+    /** @param array<string, string> $params the id of a purchase order this person works with */
+    private function order(int $tenantId, ?int $actor, array $params, string $permission = CorePermissions::PURCHASES_WRITE): int
+    {
+        $this->branched?->order($tenantId, $this->places($tenantId, $actor, $permission), (int) $params['id']);
+
+        return (int) $params['id'];
+    }
 
     /** @param callable(int, ?int): Response $work */
     private function run(Request $request, string $area, callable $work): Response

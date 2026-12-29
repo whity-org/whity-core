@@ -83610,6 +83610,109 @@
                 ]
             }
         },
+        "/api/v1/inventory/branches": {
+            "get": {
+                "operationId": "get_api_v1_inventory_branches",
+                "summary": "The branches a place can belong to",
+                "tags": [
+                    "inventory"
+                ],
+                "description": "The workspace's branches (organisational units) by name. For someone who changes stock in some branches these are theirs, and `limited` is true.",
+                "responses": {
+                    "200": {
+                        "description": "The branches",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
+                                        },
+                                        "limited": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/inventory/categories": {
             "get": {
                 "operationId": "get_api_v1_inventory_categories",
@@ -85329,6 +85432,25 @@
                                         },
                                         "pagination": {
                                             "$ref": "#/components/schemas/Pagination"
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -86149,6 +86271,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryLocation"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -86614,6 +86755,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryLot"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -86712,6 +86872,25 @@
                                             "type": "array",
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryLot"
+                                            }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
                                             }
                                         }
                                     },
@@ -87072,6 +87251,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryOperation"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -87400,6 +87598,25 @@
                                             "type": "array",
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryPurchaseOrder"
+                                            }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
                                             }
                                         }
                                     },
@@ -89014,6 +89231,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryReorderRule"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -89570,6 +89806,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryLevel"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -89975,6 +90230,25 @@
                                         "next_before_id": {
                                             "type": "integer",
                                             "nullable": true
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -158549,6 +158823,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/SalesOrderSummary"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -223488,6 +223781,10 @@
                     },
                     "is_active": {
                         "type": "boolean"
+                    },
+                    "is_yours": {
+                        "type": "boolean",
+                        "description": "Only for somebody who works with some branches: whether the place is in one of them. Another branch's place has its name and nothing else."
                     },
                     "created_at": {
                         "type": "string"

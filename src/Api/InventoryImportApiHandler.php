@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchRefusedException;
 use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Inventory\Import\InventoryImports;
 use Whity\Core\Inventory\InventoryRejectedException;
@@ -28,6 +30,7 @@ final class InventoryImportApiHandler
     public function __construct(
         private readonly InventoryImports $imports,
         private readonly ?RoleChecker $roleChecker = null,
+        private readonly ?BranchAccess $branches = null,
     ) {
     }
 
@@ -112,7 +115,14 @@ final class InventoryImportApiHandler
             if ($kind === 'opening_stock' && !$this->may($tenantId, $actor, CorePermissions::STOCK_ADJUST)) {
                 return Response::error('Importing opening stock needs the permission to adjust stock', 403);
             }
+            // A sheet of opening stock names any place, and its history shows them all.
+            if ($kind === 'opening_stock') {
+                $this->branches?->requireAll($tenantId, $actor, CorePermissions::STOCK_ADJUST);
+            }
+
             return $work($tenantId, $kind, $actor);
+        } catch (BranchRefusedException $e) {
+            return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (InventoryRejectedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (ContactRejectedException $e) {

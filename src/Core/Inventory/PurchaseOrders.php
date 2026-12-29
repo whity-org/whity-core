@@ -391,7 +391,7 @@ final class PurchaseOrders
      * @param array{status?: ?string, contact_id?: ?int, location_id?: ?int} $filter
      * @return list<array<string, mixed>> newest first, without lines
      */
-    public function list(int $tenantId, array $filter = [], int $limit = 50, int $offset = 0): array
+    public function list(int $tenantId, array $filter = [], int $limit = 50, int $offset = 0, ?PlaceScope $places = null): array
     {
         $where = [];
         $params = [':tenant_id' => $tenantId];
@@ -411,7 +411,7 @@ final class PurchaseOrders
         $rows = $this->db->all(
             "SELECT " . self::COLUMNS . ", c.name AS contact_name
                FROM inv_orders o JOIN contacts c ON c.tenant_id = o.tenant_id AND c.id = o.contact_id
-              WHERE o.tenant_id = :tenant_id AND o.kind = 'purchase'" . ($where === [] ? '' : ' AND ' . implode(' AND ', $where)) . '
+              WHERE o.tenant_id = :tenant_id AND o.kind = 'purchase'" . ($where === [] ? '' : ' AND ' . implode(' AND ', $where)) . ($places?->sql('o.location_id') ?? '') . '
               ORDER BY o.id DESC LIMIT :limit OFFSET :offset',
             $params + [':limit' => max(1, min(200, $limit)), ':offset' => max(0, $offset)]
         );

@@ -4,9 +4,14 @@ declare(strict_types=1);
 
 namespace Whity\Core\Inventory\Host;
 
+use Whity\Core\Audit\Actor;
+use Whity\Core\Audit\AuditContext;
 use Whity\Core\Contacts\ContactRejectedException;
+use Whity\Core\Inventory\BranchedPlaces;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryRejectedException;
+use Whity\Core\Inventory\PlaceScope;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Inventory\InventoryRejected;
 
@@ -35,6 +40,7 @@ final class HostInventoryGuard
         private readonly InventoryDb $db,
         private readonly \Closure $hasPermission,
         ?\Closure $workspace = null,
+        private readonly ?BranchedPlaces $places = null,
     ) {
         $this->workspace = $workspace ?? static fn (): ?int => TenantContext::getTenantId();
     }
@@ -48,6 +54,32 @@ final class HostInventoryGuard
         }
 
         return $id;
+    }
+
+    /**
+     * The places the person acting works with. A plugin or the system acting
+     * as itself, and somebody stock is closed to (what the plugin shows them
+     * is its own to gate), read every place.
+     */
+    public function reads(int $tenantId, string $permission = CorePermissions::INVENTORY_READ): PlaceScope
+    {
+        $actor = AuditContext::getActor();
+
+        return $this->places === null || $actor->profileId === null || !in_array($actor->kind, [Actor::PERSON, Actor::AGENT], true)
+            || !($this->hasPermission)($actor->profileId, $permission, $tenantId)
+            ? PlaceScope::whole() : $this->places->scope($tenantId, $actor->profileId, $permission);
+    }
+
+    /** The places of the person a plugin changes stock as. */
+    public function writes(int $tenantId, int $profileId, string $permission): PlaceScope
+    {
+        return $this->places?->scope($tenantId, $profileId, $permission) ?? PlaceScope::whole();
+    }
+
+    /** The checks on one record; null where nothing is checked. */
+    public function branched(): ?BranchedPlaces
+    {
+        return $this->places;
     }
 
     /**

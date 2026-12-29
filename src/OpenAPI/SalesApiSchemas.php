@@ -158,7 +158,7 @@ final class SalesApiSchemas
                     self::param('limit', 'integer', 'At most 200. Default 50.'),
                     self::param('offset', 'integer', 'How many to skip.'),
                 ],
-                'responses' => [200 => self::json('Sales orders, without their lines', self::list('SalesOrderSummary'))] + self::auth(),
+                'responses' => [200 => self::json('Sales orders, without their lines', self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref('SalesOrderSummary')], 'covers' => AccountingApiSchemas::covers()], ['data']))] + self::auth(),
             ]),
             self::route('POST', '/api/sales/orders', 'sales_orders:write', [
                 'summary' => 'Take a sales order directly',

@@ -21,13 +21,13 @@ final class HostLots implements Lots
     {
         $tenantId = $this->guard->workspace();
 
-        return Lot::fromArray(HostInventoryGuard::run(fn (): array => $this->lots->get($tenantId, $lotId)));
+        return Lot::fromArray(HostInventoryGuard::run(fn (): array => $this->lots->get($tenantId, $lotId, $this->guard->reads($tenantId))));
     }
 
     public function findByCode(int $variantId, string $code): ?Lot
     {
         $tenantId = $this->guard->workspace();
-        $row = $this->lots->findByCode($tenantId, $variantId, $code);
+        $row = $this->lots->findByCode($tenantId, $variantId, $code, $this->guard->reads($tenantId));
 
         return $row === null ? null : Lot::fromArray($row);
     }
@@ -39,6 +39,6 @@ final class HostLots implements Lots
             return HostInventoryGuard::run(static fn (): array => throw new \Whity\Core\Inventory\InventoryRejectedException('days is 0 to 3650', 422));
         }
 
-        return array_map(static fn (array $row): Lot => Lot::fromArray($row), $this->lots->expiring($tenantId, $days));
+        return array_map(static fn (array $row): Lot => Lot::fromArray($row), $this->lots->expiring($tenantId, $days, null, $this->guard->reads($tenantId)));
     }
 }

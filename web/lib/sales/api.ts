@@ -211,11 +211,18 @@ export function onceKey(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** A list, with the branches it covers for someone who works with some of them (WHIT-1897). */
+function readCovered<T>(result: Result, fallback: string): T[] & { covers?: { id: number; name: string }[] } {
+  const rows = read<T[]>(result, fallback);
+  const covers = (result.data as { covers?: { id: number; name: string }[] }).covers;
+  return covers ? Object.assign(rows, { covers }) : rows;
+}
+
 export const salesOrdersApi = {
   list: async (
     p: { status?: OrderStatus | null; contactId?: number; dealId?: number; quoteId?: number; limit?: number; offset?: number } = {}
   ) =>
-    read<SalesOrderSummary[]>(
+    readCovered<SalesOrderSummary>(
       await api.GET('/api/v1/sales/orders', {
         params: {
           query: {

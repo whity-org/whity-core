@@ -30,6 +30,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { LoadProblem } from '@/components/load-problem';
+import { CoversNote } from '@/components/money/covers-note';
 import { NoAccess } from '@/components/no-access';
 import { UserText } from '@/components/ui/user-text';
 import { ItemFormDialog, kindLabel } from '@/components/inventory/item-form-dialog';
@@ -66,8 +67,10 @@ import {
   inventoryApi,
   inventoryErrorText,
   nameIn,
+  yours,
   quantityText,
   type InventoryItem,
+  type Covered,
   type InventoryLocation,
   type InventoryOperation,
   type InventoryReorderRule,
@@ -77,6 +80,7 @@ import {
 type Tab = 'stock' | 'batches' | 'items' | 'places' | 'counts' | 'transfers' | 'purchases';
 const TABS: Tab[] = ['stock', 'batches', 'items', 'places', 'counts', 'transfers', 'purchases'];
 const PER_PAGE = 50;
+const NO_PLACES: Covered<InventoryLocation> = [];
 
 export default function InventoryPage() {
   const t = useTranslation('admin');
@@ -153,7 +157,9 @@ export default function InventoryPage() {
     [query, kind, page]
   );
 
-  const places = meta.data?.places ?? [];
+  // Every place's name; what this person counts, orders or fills is at their own (WHIT-1897).
+  const allPlaces = meta.data?.places ?? NO_PLACES;
+  const places = useMemo(() => yours(allPlaces), [allPlaces]);
   const onHand = useMemo(() => {
     const map = new Map<string, number>();
     for (const level of meta.data?.levels ?? []) {
@@ -209,7 +215,7 @@ export default function InventoryPage() {
       </bdi>
     );
   const placeName = (id: number) => {
-    const place = places.find((p) => p.id === id);
+    const place = allPlaces.find((p) => p.id === id);
     return place ? nameIn(place.names, place.name, language) : '';
   };
   const itemRules = (item: InventoryItem) => places.map((p) => rules.get(`${item.id}:${p.id}`)).filter((r) => r !== undefined);
@@ -358,13 +364,13 @@ export default function InventoryPage() {
       )}
       {canWrite && (
         <Button variant="outline" asChild data-testid="inventory-import">
-          <Link href={tab === 'stock' ? '/inventory/import?kind=inventory.opening_stock' : '/inventory/import?kind=inventory.items'}>
+          <Link href={tab === 'stock' && !allPlaces.covers ? '/inventory/import?kind=inventory.opening_stock' : '/inventory/import?kind=inventory.items'}>
             <Icon name="upload" />
             {t('inventory.import', 'Import')}
           </Link>
         </Button>
       )}
-      {canTransfer && places.length > 1 && (
+      {canTransfer && places.length > 0 && allPlaces.length > 1 && (
         <Button variant="outline" onClick={() => setTransferring(true)} data-testid="inventory-transfer">
           <Icon name="transfer" />
           {t('inventory.transfer.button', 'Transfer')}
@@ -452,6 +458,8 @@ export default function InventoryPage() {
           ]}
         />
       )}
+
+      <CoversNote covers={tab === 'purchases' ? purchases.data?.covers : allPlaces.covers} />
 
       {meta.error ? (
         <LoadProblem
@@ -554,13 +562,13 @@ export default function InventoryPage() {
           )}
         </>
       ) : tab === 'batches' ? (
-        <ExpiringBatches places={places} windowDays={meta.data?.settings?.expiry_warning_days ?? 7} />
+        <ExpiringBatches places={allPlaces} windowDays={meta.data?.settings?.expiry_warning_days ?? 7} />
       ) : tab === 'counts' ? (
-        <CountsTab counts={counts} places={places} />
+        <CountsTab counts={counts} places={allPlaces} />
       ) : tab === 'transfers' ? (
-        <TransfersTab transfers={transfers} places={places} onOpen={(row) => void openTransfer(row)} />
+        <TransfersTab transfers={transfers} places={allPlaces} onOpen={(row) => void openTransfer(row)} />
       ) : tab === 'purchases' ? (
-        <PurchaseOrdersTab orders={purchases} places={places} />
+        <PurchaseOrdersTab orders={purchases} places={allPlaces} />
       ) : (
         <DataTable
           columns={placeColumns}
@@ -607,7 +615,7 @@ export default function InventoryPage() {
         <TransferDialog
           open={transferring}
           onOpenChange={setTransferring}
-          places={places}
+          places={allPlaces}
           oneStepByDefault={meta.data.settings?.transfers_one_step === true}
           onDone={(transfer) => {
             setTransferring(false);

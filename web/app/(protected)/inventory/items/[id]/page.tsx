@@ -17,6 +17,7 @@ import { use, useState } from 'react';
 import Link from 'next/link';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { LoadProblem } from '@/components/load-problem';
+import { CoversNote } from '@/components/money/covers-note';
 import { NoAccess } from '@/components/no-access';
 import { PrintMenu } from '@/components/inventory/print-menu';
 import { UserText } from '@/components/ui/user-text';
@@ -47,6 +48,7 @@ import {
   inventoryApi,
   inventoryErrorText,
   nameIn,
+  yours,
   quantityText,
   type InventoryMove,
 } from '@/lib/inventory/api';
@@ -111,7 +113,8 @@ export default function InventoryItemPage({ params }: { params: Promise<{ id: st
     return <div className="h-48 animate-pulse rounded-lg bg-muted" aria-busy="true" />;
   }
 
-  const { item, levels, moves, places, allPlaces, units, rules } = data;
+  const { item, levels, moves, allPlaces, units, rules } = data;
+  const places = yours(data.places);
   const unit = item.base_unit.code;
   const placeName = (placeId: number) => {
     const place = allPlaces.find((p) => p.id === placeId);
@@ -220,6 +223,8 @@ export default function InventoryItemPage({ params }: { params: Promise<{ id: st
           <AlertDescription>{problem}</AlertDescription>
         </Alert>
       )}
+
+      <CoversNote covers={data.places.covers} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-3 rounded-lg border border-border p-5" data-testid="item-stock">

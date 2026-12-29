@@ -6931,6 +6931,13 @@ $customFieldRecordTypes->register(new \Whity\Core\CustomFields\CustomFieldRecord
     \Whity\Core\Inventory\ItemService::RESERVED_KEYS,
 ));
 $inventoryLocations = new \Whity\Core\Inventory\LocationService($inventoryDb, $inventoryWorkspace);
+// WHIT-1897: whose stock a person works with, by their branches.
+$branchedPlaces = new \Whity\Core\Inventory\BranchedPlaces($inventoryDb, $branchAccess);
+$inventoryGuard = new \Whity\Core\Inventory\Host\HostInventoryGuard(
+    $inventoryDb,
+    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
+    places: $branchedPlaces,
+);
 $inventoryReasons = new \Whity\Core\Inventory\ReasonCatalog($inventoryDb, $inventoryWorkspace);
 // WHIT-1235: lots, serial numbers and expiry; FEFO and the warning window are workspace settings.
 $inventoryLots = new \Whity\Core\Inventory\LotService($inventoryDb, static fn (int $tenantId): array => $settingsService->effective($tenantId));
@@ -7071,9 +7078,10 @@ $salesOrders = new \Whity\Core\Sales\SalesOrders(
     $salesOrders,
     static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
     viewer: $dealViewer,
+    guard: $inventoryGuard,
 ));
 $salesQuoteConversions->register(new \Whity\Core\Sales\SalesOrderQuoteConversion($salesOrders, null, $roleChecker));
-$salesOrdersHandler = new \Whity\Api\SalesOrdersApiHandler($salesOrders, $roleChecker, $dealViewer, $branchedInvoices);
+$salesOrdersHandler = new \Whity\Api\SalesOrdersApiHandler($salesOrders, $roleChecker, $dealViewer, $branchedInvoices, $branchedPlaces);
 $router->register('GET',    '/api/sales/orders',                                         [$salesOrdersHandler, 'list'],     null, null, CorePermissions::SALES_ORDERS_READ);
 $router->register('POST',   '/api/sales/orders',                                         [$salesOrdersHandler, 'create'],   null, null, CorePermissions::SALES_ORDERS_WRITE);
 $router->register('GET',    '/api/sales/orders/{id:\d+}',                                [$salesOrdersHandler, 'show'],     null, null, CorePermissions::SALES_ORDERS_READ);
@@ -7716,10 +7724,6 @@ $router->register('POST',   '/api/proposals/imports/options/{id:\d+}/check',    
 $router->register('POST',   '/api/proposals/imports/options/{id:\d+}/run',           [$proposalImportHandler, 'runImport'],  null, null, CorePermissions::PROPOSALS_CATALOG);
 $router->register('POST',   '/api/proposals/imports/options/{id:\d+}/undo',          [$proposalImportHandler, 'undo'],       null, null, CorePermissions::PROPOSALS_CATALOG);
 $router->register('GET',    '/api/proposals/imports/options/{id:\d+}/skipped.csv',   [$proposalImportHandler, 'skippedCsv'], null, null, CorePermissions::PROPOSALS_CATALOG);
-$inventoryGuard = new \Whity\Core\Inventory\Host\HostInventoryGuard(
-    $inventoryDb,
-    static fn (int $profileId, string $permission, int $tenantId): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId),
-);
 \Whity\register_service(\Whity\Sdk\Inventory\Items::class, new \Whity\Core\Inventory\Host\HostItems($inventoryItems, $inventoryGuard)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Inventory\Locations::class, new \Whity\Core\Inventory\Host\HostLocations($inventoryLocations, $inventoryGuard)); // @phpstan-ignore-line
 \Whity\register_service(\Whity\Sdk\Inventory\Stock::class, new \Whity\Core\Inventory\Host\HostStock($inventoryLedger, $inventoryGuard)); // @phpstan-ignore-line
@@ -7739,6 +7743,7 @@ $inventoryHandler = new \Whity\Api\InventoryApiHandler(
     $settingsService,
     $inventoryPurchases,
     $inventorySuppliers,
+    $branchedPlaces,
 );
 // WHIT-1322: items and opening stock from a spreadsheet, on the import engine
 // contacts use (import_jobs; design section 34 §6). Opening stock also needs
@@ -7746,6 +7751,7 @@ $inventoryHandler = new \Whity\Api\InventoryApiHandler(
 $inventoryImportHandler = new \Whity\Api\InventoryImportApiHandler(
     new \Whity\Core\Inventory\Import\InventoryImports($inventoryDb, $inventoryWorkspace, $inventoryItems, $inventoryLedger, $inventoryItems->currencyFor(...), $inventorySuppliers, $inventoryOperations),
     $roleChecker,
+    $branchAccess,
 );
 $router->register('GET',    '/api/inventory/imports/{kind:items|opening_stock|supplier_prices}',                         [$inventoryImportHandler, 'list'],       null, null, CorePermissions::INVENTORY_WRITE);
 $router->register('POST',   '/api/inventory/imports/{kind:items|opening_stock|supplier_prices}',                         [$inventoryImportHandler, 'upload'],     null, null, CorePermissions::INVENTORY_WRITE);
@@ -7770,12 +7776,13 @@ $router->register('PATCH',  '/api/inventory/items/{id:\d+}',                    
 $router->register('POST',   '/api/inventory/items/{id:\d+}/archive',             [$inventoryHandler, 'archiveItem'],    null, null, CorePermissions::INVENTORY_WRITE);
 $router->register('POST',   '/api/inventory/items/{id:\d+}/restore',             [$inventoryHandler, 'restoreItem'],    null, null, CorePermissions::INVENTORY_WRITE);
 $router->register('GET',    '/api/inventory/locations',                          [$inventoryHandler, 'listLocations'],  null, null, CorePermissions::INVENTORY_READ);
+$router->register('GET',    '/api/inventory/branches',                           [$inventoryHandler, 'branches'],       null, null, CorePermissions::INVENTORY_READ);
 $router->register('POST',   '/api/inventory/locations',                          [$inventoryHandler, 'createLocation'], null, null, CorePermissions::INVENTORY_WRITE);
 $router->register('GET',    '/api/inventory/locations/{id:\d+}',                 [$inventoryHandler, 'showLocation'],   null, null, CorePermissions::INVENTORY_READ);
 $router->register('PATCH',  '/api/inventory/locations/{id:\d+}',                 [$inventoryHandler, 'updateLocation'], null, null, CorePermissions::INVENTORY_WRITE);
 $router->register('GET',    '/api/inventory/stock',                              [$inventoryHandler, 'levels'],         null, null, CorePermissions::INVENTORY_READ);
 // WHIT-1235: batches and serial numbers, and what is expiring.
-$inventoryLotHandler = new \Whity\Api\InventoryLotApiHandler($inventoryLots);
+$inventoryLotHandler = new \Whity\Api\InventoryLotApiHandler($inventoryLots, $branchedPlaces);
 $router->register('GET',    '/api/inventory/lots',                               [$inventoryLotHandler, 'list'],     null, null, CorePermissions::INVENTORY_READ);
 $router->register('GET',    '/api/inventory/lots/expiring',                      [$inventoryLotHandler, 'expiring'], null, null, CorePermissions::INVENTORY_READ);
 $router->register('GET',    '/api/inventory/lots/{id:\d+}',                      [$inventoryLotHandler, 'show'],     null, null, CorePermissions::INVENTORY_READ);
@@ -7820,6 +7827,7 @@ $inventoryPrintHandler = new \Whity\Api\InventoryPrintApiHandler(
         },
     ),
     $roleChecker,
+    $branchedPlaces,
 );
 $router->register('GET',    '/api/inventory/print-templates',                    [$inventoryPrintHandler, 'templates'],          null, null, CorePermissions::INVENTORY_READ);
 $router->register('POST',   '/api/inventory/purchase-orders/{id:\d+}/print',     [$inventoryPrintHandler, 'printPurchaseOrder'], null, null, CorePermissions::PURCHASES_READ);
@@ -9024,7 +9032,7 @@ $chatService = new \Whity\Core\Chat\ChatService($chatRepository, new \Whity\Core
     new \Whity\Core\Chat\ChatLinks(
         $db->getPdo(),
         new \Whity\Core\Settings\TenantSettingsRepository($db->getPdo()),
-        new \Whity\Core\Chat\ChatRecordLinks($db->getPdo(), $chatRecordAccess, $frontendUrls->base(), $branchedInvoices),
+        new \Whity\Core\Chat\ChatRecordLinks($db->getPdo(), $chatRecordAccess, $frontendUrls->base(), $branchedInvoices, $branchedPlaces),
         $queueService,
         $chatStore,
         $storageDriver,
@@ -10112,7 +10120,7 @@ $agentProposalSubjects = new \Whity\Core\Agent\ProposalSubjects($db->getPdo(), $
 // WHIT-2154: what kind of thing each asks for and what is known about its amount,
 // and an approved order, letter or message that goes after half an hour, when the
 // app asks for that. The worker runs it through this same handler.
-$agentProposalChecks = new \Whity\Core\Agent\ProposalChecks($agentProposalRoute, new \Whity\Core\Agent\ProposalAmounts($db->getPdo(), $branchedInvoices), may: static fn (int $tenantId, int $profileId, string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId));
+$agentProposalChecks = new \Whity\Core\Agent\ProposalChecks($agentProposalRoute, new \Whity\Core\Agent\ProposalAmounts($db->getPdo(), $branchedInvoices, $branchedPlaces), may: static fn (int $tenantId, int $profileId, string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId));
 $agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler(
     $agentProposals,
     $mcpToolsCallHandler,
