@@ -2,7 +2,7 @@ import type { Answer } from '@/components/forms/form-fields';
 import type { TableRow } from '@/components/forms/form-field-kinds';
 
 /** A table answer as its rows hold it: text and ticks, with a person's id as text. */
-export function rowsFrom(value: unknown[]): TableRow[] {
+function rowsFrom(value: unknown[]): TableRow[] {
   return value
     .filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null && !Array.isArray(row))
     .map((row) =>
@@ -21,7 +21,8 @@ export function rowsFrom(value: unknown[]): TableRow[] {
 /**
  * Earlier answers as the fill page holds them. A signature is left out: whoever signed
  * signs the changed answers again. A file is `true` on an edit, which the server reads
- * as the one already attached, and left out of a new submission.
+ * as the one already attached, and left out of a new submission. A list of text and
+ * numbers is a multiple choice: a choice such as 2025 was once stored as a number.
  */
 export function answersFrom(
   data: Record<string, unknown> | [],

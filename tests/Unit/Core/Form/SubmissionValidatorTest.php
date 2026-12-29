@@ -257,12 +257,13 @@ final class SubmissionValidatorTest extends TestCase
             'options' => [
                 ['value' => '2025', 'label' => ['en' => '2025']],
                 ['value' => '2026', 'label' => ['en' => '2026']],
+                ['value' => 'later', 'label' => ['en' => 'Later']],
             ],
         ])];
 
-        $result = SubmissionValidator::validate($fields, ['year' => ['2025', '2026']]);
+        $result = SubmissionValidator::validate($fields, ['year' => ['2025', 'later', '2026', '2025']]);
 
-        self::assertSame(['2025', '2026'], $result['values']['year']);
+        self::assertSame(['2025', 'later', '2026'], $result['values']['year']);
     }
 
     public function testAnAuthorSuppliedPatternIsAppliedWithDelimitersItCannotInfluence(): void

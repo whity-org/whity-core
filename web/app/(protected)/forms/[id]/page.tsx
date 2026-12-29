@@ -52,7 +52,7 @@ import { ConfirmAction } from '@whity/ui/confirm-action';
 import { useGuidedTest } from '@/components/forms/use-guided-test';
 import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
 import { localizedText } from '@whity/ui/localized-text';
-import { answersFrom, rowsFrom } from '@/lib/form-answers';
+import { answersFrom } from '@/lib/form-answers';
 
 /** A unit from `GET /api/ous`, reduced to what the `ou_ref` picker reads. */
 type UnitRow = UnitNames & { id: number; ou_type_key?: string | null };
@@ -95,7 +95,6 @@ interface OwnSubmission {
 function positiveId(raw: string | null): number | null {
   return raw !== null && /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : null;
 }
-
 
 export default function FillFormPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
