@@ -15,6 +15,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Http\QueryString;
 use Whity\Sdk\Http\RecordVersion;
 use Whity\Sdk\Manifest\PluginManifest;
 use Whity\Sdk\PluginNamespace;
@@ -310,14 +311,8 @@ final class TenantRecordsApiHandler
     /** @return array<string, mixed> */
     private static function query(Request $request): array
     {
-        $raw = parse_url($request->getPath(), PHP_URL_QUERY);
-        $query = [];
-        if (is_string($raw) && $raw !== '') {
-            parse_str($raw, $query);
-        }
-
         /** @var array<string, mixed> */
-        return $query;
+        return QueryString::of($request);
     }
 
     private static function notFound(): Response

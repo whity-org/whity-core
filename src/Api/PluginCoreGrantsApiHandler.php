@@ -15,6 +15,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Http\QueryString;
 use Whity\Sdk\PluginInterface;
 
 /**
@@ -68,8 +69,7 @@ final class PluginCoreGrantsApiHandler
         }
 
         $requests = $plugin === null ? [] : PluginCoreGrants::requests($plugin);
-        $query = [];
-        parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
+        $query = QueryString::of($request);
         $only = isset($query['tenant_id']) && is_string($query['tenant_id']) && ctype_digit($query['tenant_id'])
             ? (int) $query['tenant_id']
             : null;

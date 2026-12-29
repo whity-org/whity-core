@@ -40,6 +40,7 @@ use Whity\Core\Response;
 use Whity\Core\Settings\SettingsService;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Http\QueryString;
 use Whity\Sdk\Hooks\HookVetoException;
 
 /**
@@ -786,13 +787,7 @@ final class DocumentPublishingApiHandler
     /** @return array<int|string, mixed> */
     private static function query(Request $request): array
     {
-        $query = parse_url($request->getPath(), PHP_URL_QUERY);
-        $params = [];
-        if (is_string($query) && $query !== '') {
-            parse_str($query, $params);
-        }
-
-        return $params;
+        return QueryString::of($request);
     }
 
     private function refund(int $tenantId, bool $metered): void

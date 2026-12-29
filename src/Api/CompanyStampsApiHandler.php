@@ -11,6 +11,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Http\QueryString;
 
 /**
  * A workspace's company stamps (#1729):
@@ -45,8 +46,7 @@ final class CompanyStampsApiHandler
         if ($tenantId === null) {
             return Response::error('Tenant context is required', 400);
         }
-        parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
-        $archived = ($query['archived'] ?? '') === 'true';
+        $archived = (QueryString::of($request)['archived'] ?? '') === 'true';
 
         return Response::json(['data' => $this->stamps->list($tenantId, $archived)]);
     }

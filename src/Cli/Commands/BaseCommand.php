@@ -991,9 +991,15 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         ];
 
         $body = $data ? json_encode($data) : '';
-        $request = new Request($method, $path, $headers, $body);
-
-        return $this->kernel->handle($request);
+        // As a request over HTTP has it: the query in $_GET, and a path without one, which is what routes match.
+        [$path, $query] = array_pad(explode('?', $path, 2), 2, '');
+        $before = $_GET;
+        parse_str($query, $_GET);
+        try {
+            return $this->kernel->handle(new Request($method, $path, $headers, $body));
+        } finally {
+            $_GET = $before;
+        }
     }
 
     /**

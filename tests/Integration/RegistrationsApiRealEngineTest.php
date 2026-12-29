@@ -224,6 +224,17 @@ final class RegistrationsApiRealEngineTest extends TestCase
         self::assertSame(self::MEM_PENDING_B, $rejected[0]['membership_id']);
         self::assertNotNull($rejected[0]['rejected_at']);
 
+        // Over HTTP the query is in $_GET and the path has none.
+        $_GET = ['status' => 'rejected'];
+        try {
+            $overHttp = $this->decode($this->handler->listPending(
+                $this->req('GET', '/api/v1/registrations/pending', null, self::SYS_ADMIN, self::SYSTEM_TENANT)
+            ))['data'];
+        } finally {
+            $_GET = [];
+        }
+        self::assertSame($rejected, $overHttp);
+
         $response = $this->handler->approve(
             $this->req('POST', '/api/registrations/x/approve', null, self::SYS_ADMIN, self::SYSTEM_TENANT),
             ['id' => (string) self::MEM_PENDING_B]
