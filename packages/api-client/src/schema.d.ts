@@ -27696,6 +27696,13 @@ export interface components {
             diff: unknown;
             /** @description What it would change could not be shown. It can be declined, or tried again at `/preview`; approving is refused */
             previewFailed?: boolean;
+            /** @description What the assistant says about its own request: its own words, not checked by the server. Plain text, at most 300 characters each; show it as text, never as a link or markup. Null when it said nothing */
+            doubts?: {
+                /** @description What it says it did not check */
+                notChecked: string | null;
+                /** @description Its best reason not to do this */
+                against: string | null;
+            };
             permissions: string[];
             undoWindowSeconds: number | null;
             /** @description What the operation answered when it ran */

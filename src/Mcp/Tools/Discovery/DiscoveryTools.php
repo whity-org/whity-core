@@ -7,6 +7,7 @@ namespace Whity\Mcp\Tools\Discovery;
 use Whity\Api\AgentProposalsApiHandler;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Agent\ProposalDoubts;
 use Whity\Core\Agent\ProposalList;
 use Whity\Core\Audit\SecretFields;
 use Whity\Core\Tenant\TenantContext;
@@ -225,6 +226,7 @@ final class DiscoveryTools
                         'description' => 'Each item is the arguments of one call.',
                         'items'       => ['type' => 'object', 'additionalProperties' => true],
                     ],
+                    'doubts'      => self::doubtsSchema(),
                 ],
                 'required'             => ['operationId', 'items'],
                 'additionalProperties' => false,
@@ -436,6 +438,7 @@ final class DiscoveryTools
                     'properties' => [
                         'operationId' => ['type' => 'string', 'description' => 'The operation to call.'],
                         'arguments'   => ['type' => 'object', 'description' => 'Its arguments.', 'additionalProperties' => true],
+                        'doubts'      => self::doubtsSchema(),
                     ],
                     'required'             => ['operationId'],
                     'additionalProperties' => false,
@@ -672,8 +675,25 @@ final class DiscoveryTools
         return self::forTheModel($operationId, fn (): mixed => ($this->toolsCall)([
             'name'      => $operationId,
             'arguments' => $toolArguments,
-            '_meta'     => [ToolSurfaceRequest::META_KEY => $surface->toArray()],
+            '_meta'     => [ToolSurfaceRequest::META_KEY => $surface->toArray(), ToolsCallHandler::META_DOUBTS => $arguments['doubts'] ?? null],
         ], $bearerToken));
+    }
+
+    /**
+     * What the person who approves reads beside the request (WHIT-2192).
+     *
+     * @return array<string, mixed>
+     */
+    private static function doubtsSchema(): array
+    {
+        return [
+            'type'        => 'object',
+            'description' => 'If a person must approve: what they should know, one short sentence each.',
+            'properties'  => [
+                'notChecked' => ['type' => 'string', 'description' => 'What you did not check.'],
+                'against'    => ['type' => 'string', 'description' => 'The best reason not to.'],
+            ],
+        ];
     }
 
     /**
@@ -692,7 +712,7 @@ final class DiscoveryTools
             return self::error('call_operation_for_list needs the operationId to call; find one with search_operations.');
         }
 
-        return self::forTheModel($operationId, fn (): array => $this->toolsCall->askForList($principal, $operationId, is_array($arguments['items'] ?? null) ? $arguments['items'] : [], $surface));
+        return self::forTheModel($operationId, fn (): array => $this->toolsCall->askForList($principal, $operationId, is_array($arguments['items'] ?? null) ? $arguments['items'] : [], $surface, ProposalDoubts::from($arguments['doubts'] ?? null)));
     }
 
     /**
