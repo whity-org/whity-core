@@ -52,6 +52,18 @@ section{display:grid;gap:12px}
 b{font-weight:600}
 .pickrow{cursor:pointer}
 .pickrow:has(input:checked){background:var(--primary-tint)}
+.picks{display:grid;gap:12px}
+.picks button{display:flex;align-items:center;gap:16px;inline-size:100%;min-block-size:88px;padding:14px 20px;border:2px solid var(--primary);border-radius:14px;background:var(--card);text-align:start;cursor:pointer}
+.picks button[aria-checked=true]{background:var(--primary-tint);box-shadow:inset 0 0 0 1px var(--primary)}
+.picks button .box{border-color:var(--primary)}
+.picks span.t{flex:1;display:grid;gap:2px}
+.state{font-size:18px;font-weight:600;color:var(--link)}
+.phone .state{display:none}
+.tell{display:flex;gap:16px;align-items:start;padding:20px 24px;border-radius:14px;background:var(--warning-tint)}
+.offer{display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.offer>div{flex:1 1 320px;display:grid;gap:4px}
+.phone .offer{display:grid}
+.step{font-size:18px;font-weight:600;color:var(--link)}
 .off{background:var(--muted);cursor:default}
 .box{flex:none;display:grid;place-items:center;inline-size:30px;block-size:30px;border:2px solid var(--input);border-radius:8px;background:var(--card);color:var(--primary-foreground)}
 .box svg{visibility:hidden}
@@ -73,7 +85,8 @@ textarea{min-block-size:112px;inline-size:100%;padding:12px 16px;border:1px soli
 .bar b{flex:1}
 .phone .bar{padding:12px 16px}
 .phone .bar b{flex:1 0 100%}
-.phone .bar .go{flex:1}
+.phone .bar .go{flex:1;padding-inline:14px}
+.go:disabled{background:var(--muted);color:var(--muted-foreground);box-shadow:none;cursor:default}
 .note{display:flex;gap:14px;align-items:start;padding:18px 20px;border-radius:14px;background:var(--warning-tint)}
 .ok{display:grid;place-items:center;inline-size:68px;block-size:68px;border-radius:50%;background:var(--success-tint);color:var(--success-text)}
 .facts{display:grid;gap:12px}
@@ -107,10 +120,11 @@ const ICONS = {
 };
 const P = new URLSearchParams(location.hash.slice(1));
 const st = { view: P.get('view') || 'list', lang: P.get('lang') || 'en', theme: P.get('theme') || 'light', device: P.get('device') || (innerWidth < 640 ? 'phone' : 'desk') };
+const chosen = new Set(P.has('n') ? [0, 1, 2, 3, 4].slice(0, +P.get('n')) : st.view === 'choose' || st.view === 'list' ? [] : [0, 1, 2, 3, 4]);
 if (P.get('bare')) document.body.classList.add('bare');
 const L = (en, ar) => (st.lang === 'ar' ? ar : en);
 const I = (n, flip) => `<svg class="i${flip ? ' flip' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
-const VIEWS = { list: 'The list today, with one new button', choose: 'Choose applications', ask: 'Whom, how long, what to say', check: 'Check before sending', sent: 'Sent', email: 'What a reviewer gets' };
+const VIEWS = { list: 'The list today, with one new button', choose: 'After the first press: choose what to send', ask: 'Whom, how long, what to say', check: 'Check before sending', sent: 'Sent', email: 'What a reviewer gets' };
 const A = () => [
   [L('New oven for the second branch', 'فرن جديد للفرع الثاني'), L('Emad Nasser, sent 21 December 2026', 'عماد ناصر، أُرسل 21 كانون الأول 2026')],
   [L('Training day for the bakers', 'يوم تدريب للخبازين'), L('Emad Nasser, sent 22 December 2026', 'عماد ناصر، أُرسل 22 كانون الأول 2026')],
@@ -124,49 +138,55 @@ const both = () => L('Ahmad Khalil and Ibrahim Mansour', 'أحمد خليل وإ
 const box = (on) => `<span class="box${on ? ' on' : ''}">${I('check')}</span>`;
 const words = () => L('Please look at the cost first.', 'يرجى النظر في الكلفة أولًا.');
 const fact = (icon, text) => `<li>${I(icon)}<span>${text}</span></li>`;
+/** Counted in both languages: as the subject, and after a preposition. */
+const apps = (n) => L(n === 1 ? '1 application' : `${n} applications`, n === 1 ? 'طلب واحد' : n === 2 ? 'طلبان' : `${n} طلبات`);
+const ofApps = (n) => L(apps(n), n === 1 ? 'طلب واحد' : n === 2 ? 'طلبين' : `${n} طلبات`);
+const step = (n, en, ar) => `<p class="step">${L(`Step ${n} of 3: ${en}`, `الخطوة ${n} من 3: ${ar}`)}</p>`;
+const top3 = (n, en, ar, title) => `<div style="display:grid;gap:8px">${step(n, en, ar)}<h1>${title}</h1></div>`;
 const S = {
   list: () => `<main><div class="w">
     <div class="tabs"><span class="on">${L('Waiting for you (5)', 'بانتظارك (5)')}</span><span>${L('All applications (14)', 'كل الطلبات (14)')}</span></div>
     <h1>${L('5 applications wait for you', '5 طلبات بانتظارك')}</h1>
     <div class="card"><span class="small" style="color:var(--link);font-weight:500">${L('Next for you', 'التالي لك')}</span><h2 style="font-size:26px">${A()[0][0]}</h2><p>${A()[0][1]}</p>
       <div class="btns"><button class="go">${L('Read it', 'اقرأه')}</button><button class="b">${L('Ask a reviewer first', 'اسأل مراجعًا أولًا')}</button></div></div>
+    <div class="card offer"><div><h2>${L('Send several to reviewers together', 'أرسل عدة طلبات إلى المراجعين معًا')}</h2><p>${L('Choose the applications once. Each reviewer gets one email for all of them.', 'اختر الطلبات مرة واحدة. تصل إلى كل مراجع رسالة واحدة عنها كلها.')}</p></div><button class="b" data-go="choose">${L('Choose applications', 'اختر الطلبات')}</button></div>
     <section><h2>${L('Or choose another', 'أو اختر غيره')}</h2>
-    <div class="btns"><button class="b" data-go="choose">${L('Ask about several at once', 'اسأل عن عدة طلبات معًا')}</button></div>
     <ul class="rows">${[...A().slice(1, 4), LAST()].map(([t, l]) => `<li><span class="t"><b>${t}</b><small>${l}</small></span>${I('right', true)}</li>`).join('')}</ul></section></div></main>`,
-  choose: () => `<main><div class="w"><h1>${L('Which applications do you want an opinion on?', 'في أي الطلبات تريد رأيًا؟')}</h1>
-    <div class="btns"><button class="b">${L('Choose none', 'ألغِ الاختيار')}</button></div>
-    <ul class="rows">${A().map(([t, l]) => `<li class="pickrow" style="background:var(--primary-tint)">${box(true)}<span class="t"><b>${t}</b><small>${l}</small></span></li>`).join('')}
-    <li class="off">${box(false)}<span class="t"><b>${LAST()[0]}</b><small>${LAST()[1]}</small></span></li></ul></div></main>
-    <div class="bar"><div><b>${L('5 chosen', 'اخترت 5')}</b><button class="go" data-go="ask">${L('Ask for an opinion', 'اطلب رأيًا')}</button><button class="b" data-go="list">${L('Cancel', 'إلغاء')}</button></div></div>`,
-  ask: () => `<main><div class="w"><div style="display:grid;gap:8px"><p class="small"><b>${L('About 5 applications', 'عن 5 طلبات')}</b></p><h1>${L('Who should read them first?', 'من يقرؤها أولًا؟')}</h1></div>
+  choose: () => { const n = chosen.size; return `<main><div class="w">${top3(1, 'choose the applications', 'اختر الطلبات', L('Which applications do you want to send to reviewers?', 'أي الطلبات تريد إرسالها إلى المراجعين؟'))}
+    <div class="tell">${I('info')}<div><b>${L('Press each application you want to send. A tick means it will be sent.', 'اضغط على كل طلب تريد إرساله. علامة الصح تعني أنه سيُرسل.')}</b><p>${L('Nothing is sent yet. Next you choose the reviewers, then check everything.', 'لم يُرسل شيء بعد. تختار المراجعين بعدها، ثم تراجع كل شيء.')}</p></div></div>
+    <div class="btns"><button class="b" data-all>${n === 5 ? L('Choose none', 'ألغِ الاختيار') : L('Choose all 5', 'اختر الخمسة كلها')}</button></div>
+    <section><h2>${L('You can send these', 'يمكنك إرسال هذه')}</h2><div class="picks">${A().map(([t, l], i) => `<button role="checkbox" aria-checked="${chosen.has(i)}" data-pick="${i}">${box(chosen.has(i))}<span class="t"><b>${t}</b><small>${l}</small></span>${chosen.has(i) ? `<span class="state">${L('Will be sent', 'سيُرسل')}</span>` : ''}</button>`).join('')}</div></section>
+    <section><h2>${L('You can’t send this one', 'لا يمكنك إرسال هذا')}</h2><ul class="rows"><li class="off"><span class="t"><b>${LAST()[0]}</b><small>${LAST()[1]}</small></span></li></ul></section></div></main>
+    <div class="bar"><div><b>${n === 0 ? L('Nothing chosen yet', 'لم تختر شيئًا بعد') : L(`${apps(n)} chosen`, `اخترت ${ofApps(n)}`)}</b><button class="go" data-go="ask"${n === 0 ? ' disabled' : ''}>${L('Next: choose reviewers', 'التالي: اختر المراجعين')}</button><button class="b" data-go="list">${L('Cancel', 'إلغاء')}</button></div></div>`; },
+  ask: () => `<main><div class="w">${top3(2, 'choose the reviewers', 'اختر المراجعين', L(`Who should read the ${apps(chosen.size)}?`, `من يقرأ هذه الطلبات؟`))}
     <p>${L('They write notes on the answers. Only you see the notes.', 'يكتبون ملاحظات على الإجابات. لا يراها غيرك.')}</p>
     <div class="opts">
       <div class="opt on">${box(true)}<span class="t"><b>${ahmad()}</b><small>${L('Nothing else to read now', 'لا شيء آخر ليقرأه الآن')}</small></span></div>
-      <div class="opt on">${box(true)}<span class="t"><b>${ibrahim()}</b><small>${L('Already asked about 1 of these. You can ask about the other 4.', 'سُئل عن واحد منها. يمكنك أن تسأله عن الأربعة الأخرى.')}</small></span></div>
+      <div class="opt on">${box(true)}<span class="t"><b>${ibrahim()}</b><small>${chosen.has(4) ? L('Already asked about 1 of these. Only the others are sent.', 'سُئل عن واحد منها. تصله الطلبات الأخرى فقط.') : L('1 other application to read', 'لديه طلب آخر ليقرأه')}</small></span></div>
     </div>
     <section><h2>${L('How long do they have?', 'كم لديهم من الوقت؟')}</h2><div class="opts days">
       ${[[L('3 days', '3 أيام'), L('until 1 January 2027', 'حتى 1 كانون الثاني 2027'), 1], [L('7 days', '7 أيام'), L('until 5 January 2027', 'حتى 5 كانون الثاني 2027')], [L('14 days', '14 يومًا'), L('until 12 January 2027', 'حتى 12 كانون الثاني 2027')]].map(([a, b, on]) => `<div class="opt${on ? ' on' : ''}"><span class="dot"></span><span class="t"><b>${a}</b><small>${b}</small></span></div>`).join('')}</div></section>
-    <section><h2>${L('What should they look at?', 'ما الذي ينظرون فيه؟')}</h2><textarea>${words()}</textarea><p class="small">${L('You can leave it empty. The same words go with all 5.', 'يمكنك تركه فارغًا. الكلام نفسه يصل مع الطلبات الخمسة.')}</p></section>
-    <div class="btns"><button class="go" data-go="check">${L('Check before sending', 'راجع قبل الإرسال')}</button><button class="b" data-go="choose">${I('left', true)}${L('Choose other applications', 'اختر طلبات أخرى')}</button></div></div></main>`,
-  check: () => `<main><div class="w"><h1>${L(`Ask ${both()}?`, `هل تسأل ${both()}؟`)}</h1>
+    <section><h2>${L('What should they look at?', 'ما الذي ينظرون فيه؟')}</h2><textarea>${words()}</textarea><p class="small">${L('You can leave it empty. The same words go with every application.', 'يمكنك تركه فارغًا. الكلام نفسه يصل مع كل طلب.')}</p></section>
+    <div class="btns"><button class="go" data-go="check">${L('Next: check before sending', 'التالي: راجع قبل الإرسال')}</button><button class="b" data-go="choose">${I('left', true)}${L('Choose other applications', 'اختر طلبات أخرى')}</button></div></div></main>`,
+  check: () => { const n = chosen.size, m = n - (chosen.has(4) ? 1 : 0); return `<main><div class="w">${top3(3, 'check, then send', 'راجع ثم أرسل', L(`Send to ${both()}?`, `هل ترسل إلى ${both()}؟`))}
     <section><h2>${L('What each of them gets', 'ما يصل إلى كل منهما')}</h2><ul class="rows">
-      <li><span class="t"><b>${ahmad()}</b><span>${L('5 applications, one email', '5 طلبات، رسالة واحدة')}</span></span></li>
-      <li><span class="t"><b>${ibrahim()}</b><span>${L('4 applications, one email', '4 طلبات، رسالة واحدة')}</span><small>${L(`Not “${A()[4][0]}”: already asked, no answer yet.`, `ما عدا «${A()[4][0]}»: سُئل عنه ولم يجب بعد.`)}</small></span></li></ul></section>
-    <section><h2>${L('The 5 applications', 'الطلبات الخمسة')}</h2><ul class="card" style="gap:6px">${A().map(([t]) => `<li><b>${t}</b></li>`).join('')}</ul></section>
+      <li><span class="t"><b>${ahmad()}</b><span>${L(`${apps(n)}, one email`, `${apps(n)}، رسالة واحدة`)}</span></span></li>
+      <li><span class="t"><b>${ibrahim()}</b><span>${L(`${apps(m)}, one email`, `${apps(m)}، رسالة واحدة`)}</span>${chosen.has(4) ? `<small>${L(`Not “${A()[4][0]}”: already asked, no answer yet.`, `ما عدا «${A()[4][0]}»: سُئل عنه ولم يجب بعد.`)}</small>` : ''}</span></li></ul></section>
+    <section><h2>${L('What is sent', 'ما يُرسل')}</h2><ul class="card" style="gap:6px">${A().filter((_, i) => chosen.has(i)).map(([t]) => `<li><b>${t}</b></li>`).join('')}</ul></section>
     <section><h2>${L(`The email to ${ahmad()}`, `الرسالة إلى ${ahmad()}`)}</h2><div class="card">${MAIL()}</div></section>
     <section><h2>${L('What you wrote to them', 'ما كتبته لهما')}</h2><blockquote>${words()}</blockquote><p class="small">${L('They read this on each application’s page, not in the email.', 'يقرآنه في صفحة كل طلب، لا في الرسالة.')}</p></section>
     <ul class="facts">${fact('clock', L('They have until 1 January 2027. Each gets one reminder for all of them before that, and one if the day passes.', 'لديهما حتى 1 كانون الثاني 2027. يصل إلى كل منهما تذكير واحد عنها كلها قبل ذلك، وواحد إذا مضى اليوم.'))}
       ${fact('user', L('The applicants are told nothing.', 'لا يُبلَّغ مقدّمو الطلبات بشيء.'))}${fact('undo', L('You can take it back until they answer.', 'يمكنك سحب الطلب ما لم يجيبا.'))}</ul>
-    <div class="btns"><button class="go" data-go="sent">${I('send', true)}${L('Send', 'أرسل')}</button><button class="b" data-go="ask">${I('left', true)}${L('Change it', 'عدّل')}</button></div></div></main>`,
+    <div class="btns"><button class="go" data-go="sent">${I('send', true)}${L('Send', 'أرسل')}</button><button class="b" data-go="ask">${I('left', true)}${L('Change it', 'عدّل')}</button></div></div></main>`; },
   sent: () => `<main><div class="w"><span class="ok">${I('check')}</span><h1>${L(`Sent to ${both()}`, `أُرسل إلى ${both()}`)}</h1>
     <p>${L('The applications stay with you. You are told when an opinion arrives.', 'تبقى الطلبات لديك. نخبرك عندما يصل رأي.')}</p>
     <div class="note">${I('info')}<div><b>${L('1 application was skipped', 'لم يُرسل طلب واحد')}</b><p>${L(`“${A()[3][0]}” was taken back by the person who sent it, so nobody was asked about it.`, `«${A()[3][0]}» سحبه مقدّمه، فلم يُسأل عنه أحد.`)}</p></div></div>
     <div class="btns"><button class="go" data-go="list">${L('Back to the list', 'العودة إلى القائمة')}</button><button class="b">${I('undo')}${L('Take it back', 'اسحب الطلب')}</button></div></div></main>`,
   email: () => `<main><div class="w"><h1>${L('What a reviewer gets', 'ما يصل إلى المراجع')}</h1><section><h2>${L('One email', 'رسالة واحدة')}</h2><div class="card">${MAIL()}</div></section>
-    <section><h2>${L('One notice on the phone', 'إشعار واحد على الهاتف')}</h2><div class="card" style="gap:4px"><b>${L('Your opinion is asked for on 5 applications', 'مطلوب رأيك في 5 طلبات')}</b><span>${L(`From ${awss()}. The last day is 1 January 2027.`, `من ${awss()}. آخر يوم للرد 1 كانون الثاني 2027.`)}</span></div></section>
+    <section><h2>${L('One notice on the phone', 'إشعار واحد على الهاتف')}</h2><div class="card" style="gap:4px"><b>${L(`Your opinion is asked for on ${apps(chosen.size)}`, `مطلوب رأيك في ${ofApps(chosen.size)}`)}</b><span>${L(`From ${awss()}. The last day is 1 January 2027.`, `من ${awss()}. آخر يوم للرد 1 كانون الثاني 2027.`)}</span></div></section>
     <p class="small">${L('Asked about one application only, they get today’s email.', 'إذا سُئل عن طلب واحد، تصله رسالة اليوم كما هي.')}</p></div></main>`,
 };
-const MAIL = () => `<p class="small subj">${L('Your opinion is asked for on 5 applications', 'مطلوب رأيك في 5 طلبات')}</p><p>${L(`${awss()} asks for your opinion on 5 applications. The last day is 1 January 2027. Only the people handling them read your opinion, never the people who applied.`, `طلب منك ${awss()} رأيك في 5 طلبات. آخر يوم للرد 1 كانون الثاني 2027. لا يقرأ رأيك إلا من يتولى الطلبات، ولا يصل إلى مقدّميها.`)}</p><span class="fake">${L('See the applications', 'اعرض الطلبات')}</span>`;
+const MAIL = () => `<p class="small subj">${L(`Your opinion is asked for on ${apps(chosen.size)}`, `مطلوب رأيك في ${ofApps(chosen.size)}`)}</p><p>${L(`${awss()} asks for your opinion on ${apps(chosen.size)}. The last day is 1 January 2027. Only the people handling them read your opinion, never the people who applied.`, `طلب منك ${awss()} رأيك في ${ofApps(chosen.size)}. آخر يوم للرد 1 كانون الثاني 2027. لا يقرأ رأيك إلا من يتولى الطلبات، ولا يصل إلى مقدّميها.`)}</p><span class="fake">${L('See the applications', 'اعرض الطلبات')}</span>`;
 const el = (id) => document.getElementById(id);
 el('t-view').innerHTML = Object.entries(VIEWS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 const draw = () => {
@@ -178,7 +198,10 @@ const draw = () => {
   el('s').innerHTML = S[st.view]();
 };
 document.addEventListener('change', (e) => { const k = e.target.id.slice(2); if (k in st) { st[k] = e.target.value; draw(); } });
-document.addEventListener('click', (e) => { const to = e.target.closest('[data-go]')?.dataset.go; if (to) { st.view = to; draw(); scrollTo(0, 0); } });
+document.addEventListener('click', (e) => {
+  const pick = e.target.closest('[data-pick]'), all = e.target.closest('[data-all]');
+  if (pick) { const i = +pick.dataset.pick; if (!chosen.delete(i)) chosen.add(i); draw(); document.querySelector(`[data-pick="${i}"]`).focus(); return; }
+  if (all) { const full = chosen.size === 5; chosen.clear(); if (!full) [0, 1, 2, 3, 4].forEach((i) => chosen.add(i)); draw(); return; } const to = e.target.closest('[data-go]')?.dataset.go; if (to) { st.view = to; draw(); scrollTo(0, 0); } });
 draw();
 }
 </script>
