@@ -2042,13 +2042,15 @@ final class BookingService
 
     /**
      * Confirm a paid booking of several services: each service's time is
-     * checked again under every person's and room's lock.
+     * checked again under every person's and room's lock. A service whose
+     * room was taken meanwhile gets another free one of its group.
      *
      * @param list<array<string, mixed>> $items
      */
     private function confirmPaidMany(int $tenantId, int $bookingId, array $items, CalendarSettings $settings, string $paymentRef): bool
     {
         $checks = [];
+        $services = [];
         $people = [];
         $rooms = [];
         foreach ($items as $item) {
@@ -2057,27 +2059,42 @@ final class BookingService
                 return false;
             }
             $at = Interval::fromDb((string) $item['starts_at']);
-            $checks[] = [(int) $item['profile_id'], self::asBooked($service, $item), $at];
+            $service = self::asBooked($service, $item);
+            // #2541: the resources of the person's own branch.
+            $service['for_profile_id'] = (int) $item['profile_id'];
+            $checks[] = [(int) $item['profile_id'], $service, $at];
+            $services[] = $service;
             $people[] = (int) $item['profile_id'];
             if (isset($item['room_id'])) {
                 $rooms[] = (int) $item['room_id'];
             }
         }
 
-        return $this->settleHeld(fn (): bool => $this->underLocks($tenantId, $people, $rooms, function () use ($tenantId, $bookingId, $checks, $settings, $paymentRef): bool {
-            foreach ($checks as [$person, $service, $at]) {
-                if ($this->whyNotFree($tenantId, $person, $service, $settings, $at, $this->now(), $bookingId, false) !== null) {
+        return $this->settleHeld(fn (): bool => $this->underLocks($tenantId, $people, array_merge($rooms, $this->resourceIds($tenantId, $services)), function () use ($tenantId, $bookingId, $checks, $settings, $paymentRef): bool {
+            $now = $this->now();
+            $held = $this->bookings->resourcesOf($tenantId, $bookingId);
+            $chosen = [];
+            $blocks = [];
+            foreach ($checks as $k => [$person, $service, $at]) {
+                if ($this->whyNotFree($tenantId, $person, $service, $settings, $at, $now, $bookingId, false) !== null) {
                     return false;
                 }
+                $chosen[$k] = $this->chooseFor($tenantId, $service, $at, $now, $bookingId, $held[$k] ?? []) ?? [];
+                $blocks[$k] = Availability::blockFor($at, (int) $service['duration_minutes'], (int) $service['buffer_before_minutes'], (int) $service['buffer_after_minutes']);
             }
 
-            return $this->bookings->transition(
+            $confirmed = $this->bookings->transition(
                 $tenantId,
                 $bookingId,
                 [BookingRepository::STATUS_PENDING_PAYMENT, BookingRepository::STATUS_EXPIRED],
                 BookingRepository::STATUS_CONFIRMED,
                 ['payment_ref' => mb_substr($paymentRef, 0, 255)],
             );
+            if ($confirmed && array_filter($chosen) !== []) {
+                $this->bookings->setResources($tenantId, $bookingId, self::resourceRows($chosen, $blocks));
+            }
+
+            return $confirmed;
         }));
     }
 
