@@ -263662,12 +263662,36 @@
                                                 "preview"
                                             ]
                                         }
+                                    },
+                                    "problems": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "plugin": {
+                                                    "type": "string"
+                                                },
+                                                "skin": {
+                                                    "type": "string"
+                                                },
+                                                "problem": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "plugin",
+                                                "skin",
+                                                "problem"
+                                            ]
+                                        },
+                                        "description": "The skins that are left out, with the first thing wrong with each. Only for the installation."
                                     }
                                 },
                                 "required": [
                                     "current",
                                     "installation",
-                                    "items"
+                                    "items",
+                                    "problems"
                                 ],
                                 "description": "The skins plugins ship, to choose with the branding_skin setting."
                             },

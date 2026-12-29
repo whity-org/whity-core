@@ -132,7 +132,7 @@ final class ThemesApiHandler
      * setting. `current` is what this level chose: '' is Whity's own look for
      * the installation, and the installation's skin for a workspace.
      *
-     * @return array{current: string, installation: string, items: list<array<string, mixed>>}
+     * @return array{current: string, installation: string, items: list<array<string, mixed>>, problems: list<array{plugin: string, skin: string, problem: string}>}
      */
     private function skins(int $tenantId): array
     {
@@ -167,6 +167,8 @@ final class ThemesApiHandler
             'current' => in_array($own, array_column($items, 'id'), true) ? $own : '',
             'installation' => $installation,
             'items' => $items,
+            // WHIT-2201: only for the installation, whose plugins they are.
+            'problems' => $tenantId === 0 ? $this->skins->problems() : [],
         ];
     }
 

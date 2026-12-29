@@ -8597,6 +8597,7 @@
         "skin.installation.body": "يستخدم هذا النظام {name}.",
         "skin.installation.none": "لا توجد هوية بصرية لهذا النظام، فيظهر مظهرك ولونك.",
         "skin.installation.title": "كما في بقية النظام",
+        "skin.leftOut": "استُبعدت الهوية البصرية {skin} من إضافة {plugin}",
         "skin.none.body": "شكل Whity المعتاد، بمظهرك ولونك.",
         "skin.none.title": "بلا هوية بصرية",
         "skin.title": "الهوية البصرية",

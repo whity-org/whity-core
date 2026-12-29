@@ -15804,7 +15804,8 @@ final class CoreApiSchemas
                         'description' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => ['type' => 'string']],
                         'preview' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Colours for light and dark, and the corner radii.'],
                     ], ['id', 'version', 'name', 'preview'])],
-                ], ['current', 'installation', 'items']) + ['description' => 'The skins plugins ship, to choose with the branding_skin setting.'],
+                    'problems' => ['type' => 'array', 'items' => self::object(['plugin' => self::str(), 'skin' => self::str(), 'problem' => self::str()], ['plugin', 'skin', 'problem']), 'description' => 'The skins that are left out, with the first thing wrong with each. Only for the installation.'],
+                ], ['current', 'installation', 'items', 'problems']) + ['description' => 'The skins plugins ship, to choose with the branding_skin setting.'],
                 // TH.15: the free tweaks on top of the theme, null where the workspace follows it.
                 'tweaks' => self::object([
                     'shape' => self::str(true),

@@ -4971,7 +4971,10 @@ $documentQrHandler = new \Whity\Api\DocumentQrApiHandler(
 // Built here rather than with the branding API below: the verification page
 // wears the issuer's brand (WHIT-1044). Its inputs are all built above.
 // WHIT-1722: the skins plugins ship. Public files too, so it knows them all.
-$skinLibrary = new \Whity\Core\Skin\SkinLibrary(static fn (?int $tenantId): array => $pluginLoader->getPluginSkins($tenantId));
+$skinLibrary = new \Whity\Core\Skin\SkinLibrary(
+    static fn (?int $tenantId): array => $pluginLoader->getPluginSkins($tenantId),
+    static fn (): array => $pluginLoader->getSkinProblems(),
+);
 $brandingService = new \Whity\Core\Branding\BrandingService(
     $settingsService,
     $storageDriver,

@@ -198,17 +198,20 @@ final class ThemeCompiler
         $scheme = in_array($colour['scheme'] ?? null, ThemeValidator::SCHEMES, true) ? $colour['scheme'] : 'calm';
         $high = $contrast === 'high' || ($colour['contrast'] ?? null) === 'high';
         $merged = ['light' => [], 'dark' => []];
+        $unknown = [];
         foreach (['light', 'dark'] as $mode) {
             foreach ([$colour['overrides'][$mode] ?? [], $overrides[$mode] ?? []] as $layer) {
                 foreach (is_array($layer) ? $layer : [] as $role => $hex) {
                     if (is_string($role) && in_array($role, self::overridableRoles(), true) && is_string($hex) && preg_match(ThemeValidator::HEX_RE, $hex) === 1) {
                         $merged[$mode][$role] = strtolower($hex);
+                    } elseif (is_string($role) && !in_array($role, self::overridableRoles(), true)) {
+                        $unknown[] = ['mode' => $mode, 'role' => $role, 'change' => 'unknown-role'];
                     }
                 }
             }
         }
 
-        $adjustments = [];
+        $adjustments = $unknown;
         $out = ['light' => [], 'dark' => []];
         $hasSeed = isset($seeds['primary']) || isset($seeds['secondary']) || isset($seeds['tertiary']);
         $neutral = self::neutral($colour['neutral'] ?? null, $scheme, $seeds['primary'] ?? TenantTheme::whityBlue());

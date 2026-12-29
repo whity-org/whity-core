@@ -1275,6 +1275,19 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return $out;
     }
 
+    /**
+     * The skins that were left out when their plugin loaded, each with its first problem.
+     *
+     * @return list<array{plugin: string, skin: string, problem: string}>
+     */
+    public function getSkinProblems(): array
+    {
+        return $this->skinProblems;
+    }
+
+    /** @var list<array{plugin: string, skin: string, problem: string}> */
+    private array $skinProblems = [];
+
     /** @return list<string> */
     private function collectSkins(PluginInterface $plugin, string $pluginKey): array
     {
@@ -1296,6 +1309,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 $problems[] = ['message' => 'Ids starting with "whity." are Whity\'s own.', 'fix' => 'Start the id with your own name.'];
             }
             if ($problems !== []) {
+                $this->skinProblems[] = ['plugin' => $pluginKey, 'skin' => is_string($folder) ? basename($folder) : (string) $i, 'problem' => $problems[0]['message'] . ' ' . $problems[0]['fix']]; // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value)
                 $this->logWarning("[Plugin:{$pluginKey}] getSkins(): skin {$i} dropped: " . implode(' ', array_map(static fn (array $p): string => $p['message'] . ' ' . $p['fix'], array_slice($problems, 0, 5))));
                 continue;
             }
