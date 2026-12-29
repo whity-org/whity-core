@@ -696,13 +696,17 @@ final class Deals
         $id = (int) $row['id'];
         $this->closing($tenantId, $row, $status, $value, $reasonId, $actor);
         $this->db->transaction(function () use ($tenantId, $id, $row, $status, $value, $reasonId, $note, $actor, $meta): void {
-            $this->db->run(
+            $closed = $this->db->run(
                 "UPDATE crm_deals SET status = :status, value_minor = :value, lost_reason_id = :reason, lost_note = :note,
                         closed_at = CURRENT_TIMESTAMP, closed_by_profile_id = :actor, updated_at = CURRENT_TIMESTAMP,
                         win_route_id = NULL, win_value_minor = NULL
                   WHERE tenant_id = :tenant_id AND id = :id AND status = 'open'",
                 [':status' => $status, ':value' => $value, ':reason' => $reasonId, ':note' => $note, ':actor' => $actor, ':tenant_id' => $tenantId, ':id' => $id]
             );
+            if ($closed->rowCount() === 0) {
+                // Somebody closed it at the same moment: one line in its history, one event.
+                throw new CrmRejectedException('This deal was closed by someone else meanwhile; open it again', 409, ['code' => 'closed']);
+            }
             $this->recordMove($tenantId, $id, (int) $row['pipeline_id'], (int) $row['pipeline_id'], (int) $row['stage_id'], (int) $row['stage_id'], 'open', $status, $value, (string) $row['currency'], $reasonId, $actor, $meta);
             $this->event($status === 'won' ? Events::CRM_DEAL_WON : Events::CRM_DEAL_LOST, $tenantId, $id, $actor, $status === 'lost' ? ['lost_reason_id' => $reasonId, 'lost_note' => $note] : []);
         });

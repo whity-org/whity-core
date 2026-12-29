@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Accounting\AccountingRejectedException;
+use Whity\Core\Accounting\ApiReference;
 use Whity\Core\Accounting\Payments;
 use Whity\Core\Accounting\Receivables;
 use Whity\Core\Branch\BranchAccess;
@@ -73,7 +74,7 @@ final class AccountingPaymentsApiHandler
             $key = $body['idempotency_key'] ?? null;
             $theirs = $this->writes($tenantId, $actor);
             $result = $this->payments->receive($tenantId, $actor, $body, [
-                'external_ref' => is_string($key) && $key !== '' ? 'api:' . $key : null,
+                ...ApiReference::of('in', $key),
                 'branches' => $theirs,
             ]);
 
@@ -158,7 +159,7 @@ final class AccountingPaymentsApiHandler
             $body = JsonBody::parsed($request);
             $key = $body['idempotency_key'] ?? null;
             $result = $this->payments->transfer($tenantId, $actor, $body, [
-                'external_ref' => is_string($key) && $key !== '' ? 'api:' . $key : null,
+                ...ApiReference::of('transfer', $key),
             ]);
 
             return Response::json(['data' => $result['payment']], $result['repeated'] ? 200 : 201);
