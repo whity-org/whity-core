@@ -9771,6 +9771,11 @@ final class CoreApiSchemas
                 'arguments' => ['type' => 'object', 'additionalProperties' => true],
                 'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
                 'previewFailed' => ['type' => 'boolean', 'description' => 'What it would change could not be shown. It can be declined, or tried again at `/preview`; approving is refused'],
+                // WHIT-2192
+                'doubts' => self::object([
+                    'notChecked' => self::str(true) + ['description' => 'What it says it did not check'],
+                    'against' => self::str(true) + ['description' => 'Its best reason not to do this'],
+                ], ['notChecked', 'against']) + ['description' => 'What the assistant says about its own request: its own words, not checked by the server. Plain text, at most 300 characters each; show it as text, never as a link or markup. Null when it said nothing'],
                 'permissions' => ['type' => 'array', 'items' => self::str()],
                 'undoWindowSeconds' => self::int(true),
                 'result' => ['nullable' => true, 'description' => 'What the operation answered when it ran'],

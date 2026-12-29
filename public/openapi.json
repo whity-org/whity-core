@@ -190853,6 +190853,26 @@
                         "type": "boolean",
                         "description": "What it would change could not be shown. It can be declined, or tried again at `/preview`; approving is refused"
                     },
+                    "doubts": {
+                        "type": "object",
+                        "properties": {
+                            "notChecked": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "What it says it did not check"
+                            },
+                            "against": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Its best reason not to do this"
+                            }
+                        },
+                        "required": [
+                            "notChecked",
+                            "against"
+                        ],
+                        "description": "What the assistant says about its own request: its own words, not checked by the server. Plain text, at most 300 characters each; show it as text, never as a link or markup. Null when it said nothing"
+                    },
                     "permissions": {
                         "type": "array",
                         "items": {

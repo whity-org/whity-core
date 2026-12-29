@@ -26,6 +26,7 @@ use Whity\Mcp\JsonRpc\MethodHandler;
 use Whity\Core\Request;
 use Whity\Api\AgentProposalsApiHandler;
 use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Agent\ProposalDoubts;
 use Whity\Core\Agent\ProposalList;
 use Whity\Core\Agent\ProposalTier;
 use Whity\Mcp\Tools\Undo\UndoSpec;
@@ -312,6 +313,14 @@ final class ToolsCallHandler implements MethodHandler
      * `params._meta`. A plain `idempotencyKey` there is accepted too.
      */
     public const META_IDEMPOTENCY_KEY = 'dev.whity/idempotencyKey';
+
+    /**
+     * WHIT-2192: what the assistant says about a call that may wait for a person,
+     * `{notChecked, against}`, in the request's `params._meta`; `call_operation`
+     * takes it as `doubts`. Read by {@see ProposalDoubts}, and unused when the
+     * call runs at once.
+     */
+    public const META_DOUBTS = 'dev.whity/doubts';
 
     /** WHIT-931: on a result handed back for a retry instead of running again. */
     public const META_REPLAYED = 'dev.whity/replayed';
@@ -719,13 +728,14 @@ final class ToolsCallHandler implements MethodHandler
             return $unpaid;
         }
 
-        $key = self::idempotencyKeyOf($params);
+        $doubts = ProposalDoubts::from(is_array($params['_meta'] ?? null) ? $params['_meta'][self::META_DOUBTS] ?? null : null);
+        $key    = self::idempotencyKeyOf($params);
         if ($key === null || $this->callKeys === null) {
             $this->countAgentWork($principal);
-            return $this->run($principal, $toolName, $arguments, false, $surface->split);
+            return $this->run($principal, $toolName, $arguments, false, $surface->split, doubts: $doubts);
         }
 
-        return $this->runOnce($this->callKeys, $principal, $toolName, $arguments, $key, $surface->split);
+        return $this->runOnce($this->callKeys, $principal, $toolName, $arguments, $key, $surface->split, $doubts);
     }
 
     private ?\Whity\Core\Plugin\Workspace\UnpaidPluginNotice $unpaidPlugins = null;
@@ -811,7 +821,7 @@ final class ToolsCallHandler implements MethodHandler
      * @param array<string, mixed> $arguments
      * @throws McpException
      */
-    private function runOnce(McpCallKeys $keys, McpPrincipal $principal, string $toolName, array $arguments, string $key, ?string $split): mixed
+    private function runOnce(McpCallKeys $keys, McpPrincipal $principal, string $toolName, array $arguments, string $key, ?string $split, ProposalDoubts $doubts): mixed
     {
         $claim = $keys->claim($principal->tenantId, self::keyOwner($principal), $toolName, $key, McpCallKeys::hashArguments($arguments));
 
@@ -856,7 +866,7 @@ final class ToolsCallHandler implements MethodHandler
         $id = $claim['id'];
         try {
             $this->countAgentWork($principal);
-            $result = $this->run($principal, $toolName, $arguments, false, $split);
+            $result = $this->run($principal, $toolName, $arguments, false, $split, doubts: $doubts);
         } catch (Throwable $e) {
             $this->releaseKey($keys, $id, $principal->tenantId);
             throw $e;
@@ -1111,7 +1121,7 @@ final class ToolsCallHandler implements MethodHandler
      * @param array<string, mixed> $arguments
      * @throws McpException
      */
-    private function run(McpPrincipal $principal, string $toolName, array $arguments, bool $approved, ?string $split = null, ?int $proposalId = null, string $which = ''): mixed
+    private function run(McpPrincipal $principal, string $toolName, array $arguments, bool $approved, ?string $split = null, ?int $proposalId = null, string $which = '', ?ProposalDoubts $doubts = null): mixed
     {
         // Route the AI principal into AuditContext so that any hook-fired audit
         // entries (e.g. user.created by a mutation tool) also capture the MCP
@@ -1147,7 +1157,7 @@ final class ToolsCallHandler implements MethodHandler
             if ($authored !== null) {
                 try {
                     $this->assertInTokenToolsets($principal, $this->authoredTools->toolsetOf($toolName), $this->authoredTool($toolName));
-                    $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->authoredTool($toolName), $authored, $approved, $this->authoredTools->toolsetOf($toolName));
+                    $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->authoredTool($toolName), $authored, $approved, $this->authoredTools->toolsetOf($toolName), doubts: $doubts);
                     if ($proposal !== null) {
                         $end = ['outcome' => 'waiting'];
                         return $proposal;
@@ -1203,7 +1213,7 @@ final class ToolsCallHandler implements MethodHandler
                 return self::notAsked($declaration['personOnlyReason']);
             }
             $access   = $this->withArgumentPermission($declaration, $arguments, $this->toolDeriver->buildAccessMap()[$toolName] ?? ['requiredRole' => null, 'requiredPermission' => null]);
-            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName), $this->recordPluginOf(is_string($declaration['path'] ?? null) ? $declaration['path'] : null, $arguments));
+            $proposal = $this->assertAgentMayRun($principal, $toolName, $arguments, $this->toolDeriver->toolFor($toolName) ?? [], $access, $approved, $this->toolDeriver->toolsetOf($toolName), $this->recordPluginOf(is_string($declaration['path'] ?? null) ? $declaration['path'] : null, $arguments), $doubts);
             if ($proposal !== null) {
                 $end = ['outcome' => ($proposal['isError'] ?? false) === true ? 'refused' : 'waiting'];
                 return $proposal;
@@ -1463,7 +1473,7 @@ final class ToolsCallHandler implements MethodHandler
      * @return array<string, mixed>|null
      * @throws McpException
      */
-    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved, ?string $toolset = null, ?string $recordPlugin = null): ?array
+    private function assertAgentMayRun(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, bool $approved, ?string $toolset = null, ?string $recordPlugin = null, ?ProposalDoubts $doubts = null): ?array
     {
         // WHIT-1670: a toolset that declared `writesNeedApproval` turns every
         // write an AI app asks for into a proposal, whoever's app it is.
@@ -1476,10 +1486,10 @@ final class ToolsCallHandler implements MethodHandler
             // holds for approval keeps running as it did; what the connection
             // holds runs as the person's own app (WHIT-1892).
             if ($areaApproval) {
-                return $this->propose($principal, $toolName, $arguments, $tool, $access);
+                return $this->propose($principal, $toolName, $arguments, $tool, $access, doubts: $doubts);
             }
             return $this->asksFirst($principal, $tool)
-                ? $this->propose($principal, $toolName, $arguments, $tool, $access, $principal->principalKind)
+                ? $this->propose($principal, $toolName, $arguments, $tool, $access, $principal->principalKind, $doubts)
                 : null;
         }
         $mode = ToolsListHandler::agentModeFor($tool, $access, $principal);
@@ -1489,7 +1499,7 @@ final class ToolsCallHandler implements MethodHandler
         if ($approved || ($mode === AgentScopeGrant::ALLOW && !$areaApproval && !$this->asksFirst($principal, $tool))) {
             return null;
         }
-        return $this->propose($principal, $toolName, $arguments, $tool, $access);
+        return $this->propose($principal, $toolName, $arguments, $tool, $access, doubts: $doubts);
     }
 
     /**
@@ -1531,7 +1541,7 @@ final class ToolsCallHandler implements MethodHandler
      * @return array<string, mixed>
      * @throws McpException
      */
-    private function propose(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, ?string $runsAs = null): array
+    private function propose(McpPrincipal $principal, string $toolName, array $arguments, array $tool, array $access, ?string $runsAs = null, ?ProposalDoubts $doubts = null): array
     {
         if ($this->proposals === null) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This operation needs a person to approve it, and approvals are not available here.');
@@ -1594,6 +1604,7 @@ final class ToolsCallHandler implements MethodHandler
             argumentsHash: $hash,
             itemVersion: $version,
             principalKind: $runsAs,
+            doubts: $doubts,
         );
         if ($id === 0) {
             // An identical call stored its proposal between the lookup and now.
@@ -1658,14 +1669,14 @@ final class ToolsCallHandler implements MethodHandler
      * @return array<string, mixed>
      * @throws McpException
      */
-    public function askForList(McpPrincipal $principal, string $toolName, array $items, ToolSurfaceRequest $surface): array
+    public function askForList(McpPrincipal $principal, string $toolName, array $items, ToolSurfaceRequest $surface, ?ProposalDoubts $doubts = null): array
     {
         AuditContext::setActor($principal->actor());
         $since = hrtime(true);
         $end   = ['outcome' => 'error'];
         try {
             $this->countAgentWork($principal);
-            $result = $this->storeList($principal, $toolName, $items, $surface);
+            $result = $this->storeList($principal, $toolName, $items, $surface, $doubts);
             $end    = ($result['isError'] ?? false) === true ? ['outcome' => 'refused'] : ['outcome' => 'waiting'];
             return $result;
         } catch (Throwable $e) {
@@ -1687,7 +1698,7 @@ final class ToolsCallHandler implements MethodHandler
      * @return array<string, mixed>
      * @throws McpException
      */
-    private function storeList(McpPrincipal $principal, string $toolName, array $items, ToolSurfaceRequest $surface): array
+    private function storeList(McpPrincipal $principal, string $toolName, array $items, ToolSurfaceRequest $surface, ?ProposalDoubts $doubts): array
     {
         if ($this->proposals === null) {
             throw new McpException(ErrorCode::FORBIDDEN, 'Approvals are not available here, so a list can not be asked for.');
@@ -1815,6 +1826,7 @@ final class ToolsCallHandler implements MethodHandler
             argumentsHash: $hash,
             itemList: ['app' => $app, 'appName' => $context->app?->name, 'items' => $rows],
             principalKind: $runsAs,
+            doubts: $doubts,
         );
         if ($id === 0) {
             // The same list was stored between the lookup and now.
