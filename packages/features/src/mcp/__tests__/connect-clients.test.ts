@@ -132,6 +132,16 @@ describe('Windsurf', () => {
   })
 })
 
+describe('Google Antigravity', () => {
+  it('uses serverUrl, in the person\'s file or the project\'s', () => {
+    const file = setup('antigravity').file
+    expect(file?.paths).toEqual(['~/.gemini/config/mcp_config.json', '.agents/mcp_config.json'])
+    expect(JSON.parse(file?.text ?? '')).toEqual({
+      mcpServers: { 'acme-cursor': { serverUrl: CONNECTION.url, headers: { Authorization: AUTH } } },
+    })
+  })
+})
+
 describe('Codex CLI', () => {
   it('builds a config.toml table', () => {
     const file = setup('codex').file

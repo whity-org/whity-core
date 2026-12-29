@@ -106,8 +106,9 @@ COPY src/Core/CoreVersion.php src/Core/CoreVersion.php
 # The same command the release `web` job gates on: the `prebuild` hook
 # regenerates the shadcn registry, then `next build` compiles.
 # The compiler's cache (about 1.9 GB) goes in the same step: nothing reads it
-# again, and the runtime stage copies this whole tree (WHIT-1848).
-RUN npm run build --workspace web && rm -rf web/.next/cache
+# again, and the runtime stage copies this whole tree (WHIT-1848). So it isn't
+# written at all: on a slow disk that took longer than the build.
+RUN WHITY_WEB_BUILD_CACHE=0 npm run build --workspace web && rm -rf web/.next/cache
 
 # A build that cannot identify itself is not worth shipping: /web-build would
 # answer 200 with every field null, which reads as "working" to anything

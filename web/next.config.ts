@@ -160,6 +160,13 @@ const nextConfig: NextConfig = {
     tsconfigPath: "tsconfig.build.json",
   },
   /**
+   * The compiler's cache on disk helps the next build in the same folder. An
+   * image build has no next one, so web/Dockerfile turns it off.
+   */
+  experimental: {
+    turbopackFileSystemCacheForBuild: process.env.WHITY_WEB_BUILD_CACHE !== "0",
+  },
+  /**
    * Statically replaced at BUILD time — deliberately not runtime env. See
    * lib/build-info.ts for why the distinction is the whole feature.
    */
