@@ -32,7 +32,8 @@ use Whity\Sdk\JobInterface;
  *
  * Off until an admin turns it on (`documents.waiting_email`). Queued hourly; it sends
  * from 9:00 to 18:00 where the workspace is, never on its weekend, and at most once a
- * day to a person, outside their quiet hours. Only what came before today counts:
+ * day to a person, outside their quiet hours. One that could not be sent is tried again
+ * the next hour, three times at most. Only what came before today counts:
  * whatever arrives has its own notice. What waits for somebody else's opinion, not yet
  * late, does not count either. A certificate still to be signed by hand waits for whoever
  * approved it (WHIT-2103). While somebody is away, the person who decides for them
@@ -46,6 +47,7 @@ final class WaitingEmailJob implements JobInterface
     public const NAME = 'core.documents.waiting_email';
 
     private const DAY = 86400;
+    private const TRIES = 3;
     private const FROM_HOUR = 9;
     private const TO_HOUR = 18;
 
@@ -104,14 +106,20 @@ final class WaitingEmailJob implements JobInterface
                 continue;
             }
             // Counted before it is sent, so two runs at once never send it twice.
-            if ($this->store->increment("waiting-email:{$tenantId}:{$profileId}:" . $local->format('Y-m-d'), self::DAY) > 1) {
+            $key = "waiting-email:{$tenantId}:{$profileId}:" . $local->format('Y-m-d');
+            if ($this->store->increment($key, self::DAY) > 1) {
                 continue;
             }
+            $went = false;
             try {
                 ['subject' => $subject, 'content' => $content] = $this->words($this->language($tenantId, $profileId), $routes, $local);
-                $sent += $this->sender->send($tenantId, $email, $subject, $content) ? 1 : 0;
+                $went = $this->sender->send($tenantId, $email, $subject, $content);
+                $sent += $went ? 1 : 0;
             } catch (Throwable $e) {
                 ScrubbedErrorLog::failure('[routing] the daily email of what waits failed', $e);
+            }
+            if (!$went && $this->store->increment($key . ':failed', self::DAY) < self::TRIES) {
+                $this->store->delete($key);
             }
         }
 
