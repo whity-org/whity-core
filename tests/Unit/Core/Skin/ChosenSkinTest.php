@@ -23,6 +23,7 @@ use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Skin\HostWorkspaceSkin;
 use Whity\Core\Skin\SkinLibrary;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Core\Theme\ThemeCompiler;
 use Whity\Core\Theme\ThemeRepository;
 use Whity\Sdk\Skin\Skin;
 
@@ -359,6 +360,35 @@ final class ChosenSkinTest extends TestCase
 
         Skin::make('orbit.one', 'Orbit')->colour('#1b5e8c')->save($folder);
         self::assertSame([$dropped], $library->problems(), 'gone once it is repaired');
+    }
+
+    /** WHIT-2201: `border` threw in dark mode, and a role no skin set threw in both. */
+    public function test_a_plugin_gets_every_role_in_both_modes(): void
+    {
+        $skin = new HostWorkspaceSkin($this->branding());
+        foreach (['', 'sample.fernlight'] as $chosen) {
+            $this->settings->setGlobal('branding_skin', $chosen);
+            foreach ([...ThemeCompiler::overridableRoles(), 'border', 'divider', 'sidebar-border', 'overlay'] as $role) {
+                foreach (['light', 'dark'] as $mode) {
+                    self::assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $skin->colour($role, $mode), "{$role} {$mode}");
+                }
+            }
+        }
+        $this->settings->setGlobal('branding_skin', '');
+        self::assertSame('#232323', $skin->colour('border', 'dark'), 'a tenth of white on the page');
+        self::assertSame($skin->colour('primary'), $skin->colour('link'));
+    }
+
+    /** WHIT-2201: the product's name stood beside Whity's blue. */
+    public function test_the_instances_emails_take_the_skins_colour_until_one_is_set(): void
+    {
+        $this->settings->setGlobal('branding_skin', 'sample.fernlight');
+        $main = $this->branding()->effective(0)->mainColor;
+        self::assertNotNull($main);
+        self::assertSame($main, EmailBranding::forTenant($this->settings, $this->branding(), 0)->brandColor);
+
+        $this->settings->setGlobal('mail.brand_color', '#112233');
+        self::assertSame('#112233', EmailBranding::forTenant($this->settings, $this->branding(), 0)->brandColor);
     }
 
     public function test_a_skin_that_is_gone_or_broken_leaves_todays_look_and_one_line_in_the_log(): void
