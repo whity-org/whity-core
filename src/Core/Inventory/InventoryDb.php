@@ -75,6 +75,32 @@ final class InventoryDb
         return \Whity\Database\AfterCommit::transaction($this->pdo, $work);
     }
 
+    /**
+     * Work that may be tried again after a unique-key violation. PostgreSQL
+     * refuses every statement after a failed one until the transaction ends, so
+     * inside one the work runs under a savepoint (#3469).
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    public function attempt(callable $work): mixed
+    {
+        if (!$this->isPostgres() || !$this->pdo->inTransaction()) {
+            return $this->transaction($work);
+        }
+        $this->pdo->exec('SAVEPOINT inv_attempt');
+        try {
+            $done = $work();
+        } catch (\Throwable $e) {
+            $this->pdo->exec('ROLLBACK TO SAVEPOINT inv_attempt');
+            throw $e;
+        }
+        $this->pdo->exec('RELEASE SAVEPOINT inv_attempt');
+
+        return $done;
+    }
+
     public function inTransaction(): bool
     {
         return $this->pdo->inTransaction();

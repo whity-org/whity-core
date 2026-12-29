@@ -370,15 +370,22 @@ final class PurchaseOrders
      */
     public function closeLine(int $tenantId, int $id, int $lineId, ?int $actor): array
     {
-        $order = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Purchase order');
-        if (!in_array($order['status'], ['approved', 'partly_done'], true)) {
-            throw new InventoryRejectedException('Only lines of an approved order can be closed', 409);
-        }
         $this->db->transaction(function () use ($tenantId, $id, $lineId, $actor): void {
-            $this->db->run(
+            // As receive() does: held before its status is read, so a cancel or a receipt at the same moment waits (#3463).
+            if ($this->db->isPostgres()) {
+                $this->db->one('SELECT id FROM inv_orders WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $id]);
+            }
+            $order = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Purchase order');
+            if (!in_array($order['status'], ['approved', 'partly_done'], true)) {
+                throw new InventoryRejectedException('Only lines of an approved order can be closed', 409);
+            }
+            $closed = $this->db->run(
                 'UPDATE inv_order_lines SET is_closed = TRUE, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND order_id = :order_id AND id = :id',
                 [':tenant_id' => $tenantId, ':order_id' => $id, ':id' => $lineId]
             );
+            if ($closed->rowCount() === 0) {
+                throw InventoryRejectedException::notFound('Order line');
+            }
             $this->settle($tenantId, $id, $actor, null);
         });
 

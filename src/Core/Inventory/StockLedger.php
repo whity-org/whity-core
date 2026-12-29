@@ -544,6 +544,17 @@ final class StockLedger
         $virtual = $this->virtualIds($tenantId);
         $found = [];
         $out = [];
+        // What the lines before this one change, by batch and place: they are written together afterwards (#3467).
+        $change = [];
+        foreach ($lines as $i => $line) {
+            if (($line['reverses_move_id'] ?? null) !== null) {
+                continue;
+            }
+            $variantId = (int) $line['variant_id'];
+            $found[$variantId] ??= $this->items->variantForStock($tenantId, $variantId)
+                ?? throw InventoryRejectedException::field('lines', 'lines[' . $i . '].variant_id is not an item here');
+        }
+        $this->holdBatched($tenantId, $found);
         foreach ($lines as $i => $line) {
             $input = $line['lot_input'] ?? ['lot_id' => $line['lot_id'] ?? null];
             unset($line['lot_input']);
@@ -552,15 +563,39 @@ final class StockLedger
                 continue;
             }
             $variantId = (int) $line['variant_id'];
-            $found[$variantId] ??= $this->items->variantForStock($tenantId, $variantId)
-                ?? throw InventoryRejectedException::field('lines', 'lines[' . $i . '].variant_id is not an item here');
             unset($line['lot_id']);
-            foreach ($this->lots->linesFor($tenantId, $found[$variantId], $line, $input, isset($virtual[(int) $line['from_location_id']]), 'lines[' . $i . ']', $occurredOn) as $part) {
+            foreach ($this->lots->linesFor($tenantId, $found[$variantId], $line, $input, isset($virtual[(int) $line['from_location_id']]), 'lines[' . $i . ']', $occurredOn, $change) as $part) {
                 $out[] = $part;
+                $lot = (int) ($part['lot_id'] ?? 0);
+                foreach ([[(int) $part['from_location_id'], -(int) $part['steps']], [(int) $part['to_location_id'], (int) $part['steps']]] as [$place, $steps]) {
+                    if ($lot !== 0 && !isset($virtual[$place])) {
+                        $change[$lot][$place] = ($change[$lot][$place] ?? 0) + $steps;
+                    }
+                }
             }
         }
 
         return $out;
+    }
+
+    /**
+     * Two posts at the same moment must not pick from the same batches or take
+     * in the same serial number, so the items that keep them are held, always in
+     * the same order, until the post is written.
+     *
+     * @param array<int, array<string, mixed>> $found by variant id
+     */
+    private function holdBatched(int $tenantId, array $found): void
+    {
+        $ids = array_keys(array_filter($found, static fn (array $f): bool => ($f['item']['tracking'] ?? 'none') !== 'none'));
+        if ($ids === [] || !$this->db->isPostgres()) {
+            return;
+        }
+        sort($ids);
+        $this->db->all(
+            'SELECT id FROM inv_variants WHERE tenant_id = :tenant_id AND id IN (' . implode(',', $ids) . ') ORDER BY id FOR NO KEY UPDATE',
+            [':tenant_id' => $tenantId]
+        );
     }
 
     // ── reading ──────────────────────────────────────────────────────────
@@ -635,6 +670,15 @@ final class StockLedger
      */
     public function history(int $tenantId, array $filter = [], int $limit = 50, ?PlaceScope $places = null): array
     {
+        return $this->moves($tenantId, $filter, max(1, min(self::MAX_HISTORY, $limit)), $places);
+    }
+
+    /**
+     * @param array<string, mixed> $filter as {@see self::history()}
+     * @return list<array<string, mixed>>
+     */
+    private function moves(int $tenantId, array $filter, ?int $limit, ?PlaceScope $places = null): array
+    {
         $where = ['m.tenant_id = :tenant_id'];
         $params = [':tenant_id' => $tenantId];
         foreach (['variant_id' => 'm.variant_id', 'item_id' => 'v.item_id', 'source_id' => 'm.source_id'] as $key => $column) {
@@ -668,17 +712,17 @@ final class StockLedger
                LEFT JOIN inv_units eu ON eu.tenant_id = m.tenant_id AND eu.id = m.entered_unit_id
                LEFT JOIN profiles p ON p.id = m.posted_by_profile_id
               WHERE ' . implode(' AND ', $where) . ($places?->either('m.from_location_id', 'm.to_location_id') ?? '') . '
-              ORDER BY m.id DESC LIMIT :limit',
-            $params + [':limit' => max(1, min(self::MAX_HISTORY, $limit))]
+              ORDER BY m.id DESC' . ($limit === null ? '' : ' LIMIT :limit'),
+            $params + ($limit === null ? [] : [':limit' => $limit])
         );
 
         return array_map(self::presentMove(...), $rows);
     }
 
-    /** @return list<array<string, mixed>> */
+    /** @return list<array<string, mixed>> every move of it, however many (#3465) */
     public function batch(int $tenantId, string $batchKey): array
     {
-        return array_reverse($this->history($tenantId, ['batch_key' => $batchKey], self::MAX_LINES));
+        return array_reverse($this->moves($tenantId, ['batch_key' => $batchKey], null));
     }
 
     /**

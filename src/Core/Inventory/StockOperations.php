@@ -231,7 +231,9 @@ final class StockOperations
             $roles[(int) $l['id']] = (string) $l['virtual_role'];
         }
         $steps = [];
-        foreach ($this->batchMoves($tenantId, $batchKey) as $m) {
+        // The newest first: what arrived goes back on its way, and then to where it came from.
+        $batches = $this->batchesToUndo($tenantId, $batchKey);
+        foreach (array_merge(...array_map(fn (string $key): array => $this->batchMoves($tenantId, $key), $batches)) as $m) {
             if ($m['reverses_move_id'] !== null) {
                 // The ledger says why an undo is not undone.
                 break;
@@ -260,7 +262,38 @@ final class StockOperations
             }
         }
 
-        return $this->ledger->reverse($tenantId, $batchKey, $actor, $note);
+        return $this->db->transaction(function () use ($tenantId, $batches, $batchKey, $actor, $note): array {
+            $done = [];
+            foreach ($batches as $key) {
+                $done[$key] = $this->ledger->reverse($tenantId, $key, $actor, $note);
+            }
+
+            return $done[$batchKey];
+        });
+    }
+
+    /**
+     * A transfer in two steps has two batches, and undoing one alone makes
+     * stock or loses it (#3459): on its way it is cancelled instead, and once
+     * it arrived both are undone together.
+     *
+     * @return non-empty-list<string>
+     */
+    private function batchesToUndo(int $tenantId, string $batchKey): array
+    {
+        $transfer = $this->db->one(
+            "SELECT status, number, batch_key, sent_batch_key FROM inv_operations
+              WHERE tenant_id = :tenant_id AND kind = 'transfer' AND sent_batch_key IS NOT NULL AND (sent_batch_key = :key OR batch_key = :key2)",
+            [':tenant_id' => $tenantId, ':key' => $batchKey, ':key2' => $batchKey]
+        );
+        if ($transfer === null || $transfer['status'] === 'cancelled') {
+            return [$batchKey];
+        }
+        if ($transfer['status'] !== 'done' || !is_string($transfer['batch_key'])) {
+            throw new InventoryRejectedException('Transfer ' . $transfer['number'] . ' is on its way; cancel the transfer instead', 409, ['code' => 'cancel_transfer']);
+        }
+
+        return [$transfer['batch_key'], (string) $transfer['sent_batch_key']];
     }
 
     /** @return list<array<string, mixed>> */
@@ -1058,7 +1091,7 @@ final class StockOperations
 
         for ($attempt = 0; ; $attempt++) {
             try {
-                return $this->db->transaction(function () use ($tenantId, $actor, $kind, $head, $lines, $meta, $key, $note): int {
+                return $this->db->attempt(function () use ($tenantId, $actor, $kind, $head, $lines, $meta, $key, $note): int {
                     $id = $this->db->insert(
                         'INSERT INTO inv_operations (tenant_id, kind, number, status, order_id, from_location_id, to_location_id, category_id, reason_code, note,
                                 is_blind, idempotency_key, source_plugin, created_by_profile_id, agent_id, on_behalf_of_profile_id, occurred_at)
