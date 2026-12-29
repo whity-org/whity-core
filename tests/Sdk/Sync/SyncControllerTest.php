@@ -100,10 +100,11 @@ final class SyncControllerTest extends TestCase
      */
     public function testEachWriteTakesItsNumberInsideItsOwnTransaction(): void
     {
-        $open = [];
-        $numbers = new class ($this->pdo, $open) extends FakeSequenceAllocator {
-            /** @param list<bool> $open */
-            public function __construct(private readonly PDO $db, private array &$open)
+        $numbers = new class ($this->pdo) extends FakeSequenceAllocator {
+            /** @var list<bool> */
+            public array $open = [];
+
+            public function __construct(private readonly PDO $db)
             {
             }
 
@@ -121,7 +122,7 @@ final class SyncControllerTest extends TestCase
         self::assertSame(404, $sync->update($this->body(['title' => 'B']), 1, 999)->getStatusCode());
         $sync->delete($this->body([]), 1, $id);
 
-        self::assertSame([true, true, true, true], $open);
+        self::assertSame([true, true, true, true], $numbers->open);
         self::assertFalse($this->pdo->inTransaction());
 
         // A caller with a transaction of its own keeps it.
