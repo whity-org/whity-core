@@ -1758,6 +1758,7 @@ $pluginLoader = new PluginLoader(
     // kinds of period it brings, never that a tenant uses them.
     $windowTypeRegistry
 );
+$pluginLoader->setListenerConnection(static fn (): ?\PDO => $db->isConnected() ? $db->getPdo() : null);
 
 // 9b. Initialize deployment manager
 

@@ -1632,6 +1632,17 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      */
     private const REFUSES_WHEN_BROKEN = [\Whity\Sdk\Hooks\Events::PLATFORM_VENDOR_APPROVING];
 
+    /**
+     * Deletes a broken listener takes back (#3446): its own rows have no foreign
+     * key, so if its cleanup failed the unit or role has to stay too.
+     */
+    private const UNDONE_WHEN_BROKEN = ['ou.deleting', 'ou.deleted', 'role.deleting', 'role.deleted'];
+
+    /** @var (\Closure(): ?\PDO)|null the connection plugins' listeners write to */
+    private ?\Closure $listenerConnection = null;
+
+    private int $savepoints = 0;
+
     /** @var array<string, \Whity\Core\Platform\PlatformPart|null> what each plugin adds to platforms (SDK 1.198) */
     private array $platformParts = [];
 
@@ -8201,11 +8212,13 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      *        {@see REFUSES_WHEN_BROKEN}: a fault then vetoes it. It isn't counted
      *        as the plugin's error, because what the plugin is given there
      *        comes from another workspace.
+     * @param bool $undoes The event is one of {@see UNDONE_WHEN_BROKEN}: a fault
+     *        goes on to the dispatcher, which takes the delete back.
      * @return callable(array<mixed>, array<mixed>): array<mixed>
      */
-    private function wrapHookCallback(string $pluginKey, callable $callback, ?string $refuse = null): callable
+    private function wrapHookCallback(string $pluginKey, callable $callback, ?string $refuse = null, bool $undoes = false): callable
     {
-        return function (array $data, array $context = []) use ($pluginKey, $callback, $refuse): array {
+        return function (array $data, array $context = []) use ($pluginKey, $callback, $refuse, $undoes): array {
             $lifecycle = $this->lifecycles[$pluginKey] ?? null;
 
             if ($lifecycle !== null && $lifecycle->isFailed() && !$this->isPausedForWorkspace($pluginKey, self::hookTenant($context))) {
@@ -8219,7 +8232,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             }
 
             try {
-                $result = $callback($data, $context);
+                $result = $this->guarded(static fn (): mixed => $callback($data, $context));
                 $lifecycle?->recordSuccess();
                 return is_array($result) ? $result : $data;
             } catch (HookVetoException $e) {
@@ -8229,9 +8242,65 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 throw $e;
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'hook callback', $refuse === null);
+                if ($undoes) {
+                    throw $e;
+                }
                 return $refuse === null ? $data : throw self::brokenCheck($refuse);
             }
         };
+    }
+
+    /** @param \Closure(): ?\PDO $connection the connection plugins' listeners write to */
+    public function setListenerConnection(\Closure $connection): void
+    {
+        $this->listenerConnection = $connection;
+    }
+
+    /**
+     * Runs a listener so that its failed statement costs core nothing (#3446).
+     * Inside a transaction PostgreSQL refuses everything after a statement that
+     * failed, and the commit then quietly keeps nothing. A savepoint limits that
+     * to what the listener itself did.
+     *
+     * @param \Closure(): mixed $listener
+     */
+    private function guarded(\Closure $listener): mixed
+    {
+        $pdo = $this->listenerConnection === null ? null : ($this->listenerConnection)();
+        if ($pdo === null || !$pdo->inTransaction()) {
+            return $listener();
+        }
+        $name = 'plugin_listener_' . ++$this->savepoints;
+        $pdo->exec('SAVEPOINT ' . $name);
+        try {
+            $result = $listener();
+            if (self::stillOpen($pdo)) {
+                // Fails when the listener caught its own failed statement and went on.
+                $pdo->exec('RELEASE SAVEPOINT ' . $name);
+            }
+
+            return $result;
+        } catch (Throwable $e) {
+            if (self::stillOpen($pdo)) {
+                try {
+                    $pdo->exec('ROLLBACK TO SAVEPOINT ' . $name);
+                    $pdo->exec('RELEASE SAVEPOINT ' . $name);
+                } catch (\PDOException) {
+                    // The listener ended core's transaction and opened one of its own.
+                }
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * A listener can have ended the transaction meanwhile.
+     *
+     * @phpstan-impure
+     */
+    private static function stillOpen(\PDO $pdo): bool
+    {
+        return $pdo->inTransaction();
     }
 
     private static function brokenCheck(string $event): HookVetoException
@@ -8267,7 +8336,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             }
 
             try {
-                $callback($data, $context);
+                $this->guarded(static fn (): mixed => $callback($data, $context));
                 $lifecycle?->recordSuccess();
             } catch (HookVetoException $e) {
                 $lifecycle?->recordSuccess();
@@ -8474,7 +8543,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $subscribe = function (callable $callback, int $priority = 10, bool $observe = false) use ($hooks, $pluginKey, $eventName, &$registered): void {
             $wrapped = $observe
                 ? $this->wrapObserveOnlyCallback($pluginKey, $callback)
-                : $this->wrapHookCallback($pluginKey, $callback, in_array($eventName, self::REFUSES_WHEN_BROKEN, true) ? $eventName : null);
+                : $this->wrapHookCallback($pluginKey, $callback, in_array($eventName, self::REFUSES_WHEN_BROKEN, true) ? $eventName : null, in_array($eventName, self::UNDONE_WHEN_BROKEN, true));
             $hooks->listen($eventName, $wrapped, $priority);
             $registered[] = $wrapped;
         };
