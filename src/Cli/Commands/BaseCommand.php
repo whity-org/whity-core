@@ -558,6 +558,7 @@ abstract class BaseCommand implements CliCommand, CommandHelp
             // resolvable when a command files something against it.
             $windowTypeRegistry
         );
+        $pluginLoader->setListenerConnection(static fn (): ?\PDO => $db->isConnected() ? $db->getPdo() : null);
         // Issuing documents outside a request (WHIT-742, DOCUMENT-AUTOMATION
         // 3.5), for the commands this kernel runs. `queue:work` isn't one of
         // them: it registers the same through WorkerDocumentServices. The loader fills
