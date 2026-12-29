@@ -72,13 +72,15 @@ final class TaskaatTools
             'section_id' => ['type' => 'string'],
             'milestones' => ['type' => 'array', 'items' => ['type' => 'string']],
         ], ['project_id', 'text'], true],
-        'update_task' => ['Change a Taskaat task: title, detail, priority, due date or status. Setting done runs the same checks as completing it.', [
+        'update_task' => ['Change a Taskaat task: title, detail, priority, due date, status, or which tasks it waits for. Setting done runs the same checks as completing it.', [
             'task_id' => self::ID,
             'text' => ['type' => 'string'],
             'detail' => ['type' => 'string'],
             'priority' => ['type' => 'string', 'enum' => ['rush', 'high', 'medium', 'low']],
             'status' => ['type' => 'string', 'enum' => ['pending', 'in_progress', 'done']],
             'due_date' => ['type' => 'string'],
+            'blocked_by' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'The tasks this one waits for, by id (WHIT-12). The whole list: read the task first, because what you leave out is removed. [] removes them all. A circle is refused.'],
+            'enforce_blocked_by' => ['type' => 'boolean', 'description' => 'Send it with blocked_by. true: this task can\'t be closed until those are done. false: for information only, which is also what leaving it out does.'],
         ], ['task_id'], true],
         'complete_task' => ['Mark a Taskaat task done. Without passing evidence it stays Done, unverified.', ['task_id' => self::ID], ['task_id'], true],
         'uncomplete_task' => ['Reopen a done Taskaat task.', ['task_id' => self::ID], ['task_id'], true],

@@ -23738,7 +23738,7 @@ export interface paths {
         head?: never;
         /**
          * Change a task, or move it between To do, Doing and Done
-         * @description Moving to Done runs Taskaat's gates: a task with a check and no passing evidence is refused, or closes as Done, unverified.
+         * @description Moving to Done runs Taskaat's gates: a task with a check and no passing evidence is refused, or closes as Done, unverified. A link is refused, and nothing is saved, when the other task isn't there (code `taskaat_link_not_found`), is the task itself (`taskaat_link_self`), or waits for this one, directly or through others (`taskaat_link_circle`).
          */
         patch: operations["patch_api_v1_tasks_task"];
         trace?: never;
@@ -48963,6 +48963,20 @@ export interface components {
                     note?: string | null;
                     at?: string | null;
                 }[];
+                /** @description The tasks this one waits for; empty when there are none. Left out when Taskaat is too old to say: `needs_update` then has `links`. */
+                blocked_by?: {
+                    /** @description true: a task this workspace's Taskaat connection can't open. Nothing else is said about it; count it as not done. */
+                    hidden: boolean;
+                    id: string | null;
+                    short_id: string | null;
+                    title: string | null;
+                    /** @enum {string|null} */
+                    status: "pending" | "in_progress" | "done" | null;
+                    /** @description true: the task can't be closed while this one is open. false: for information only. */
+                    enforced: boolean;
+                }[];
+                /** @description What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none. */
+                needs_update?: "links"[];
             };
         };
         TaskListResponse: {
@@ -49047,6 +49061,10 @@ export interface components {
             assignee?: components["schemas"]["TaskAssigneeRequest"];
             /** @description Label ids from the board (`labels[].id`). Replaces the task's labels; an empty list clears them. A Taskaat that cannot set labels yet answers 501. */
             labels?: string[];
+            /** @description The tasks this one waits for, by short id or id. Replaces the list; an empty one removes them all. Links to tasks that are `hidden` stay. Send `enforce_blocked_by` with it. */
+            blocked_by?: string[];
+            /** @description true: the task can't be closed until those it waits for are done. false: for information only. For all its links. */
+            enforce_blocked_by?: boolean;
             /**
              * @description Awaiting review is reached by submitting evidence, never by moving the card.
              * @enum {string}
