@@ -773,6 +773,17 @@ describe('the lists', () => {
     expect(within(list).getByRole('link', { name: /Study 8.*Sent to Rana Coordinator on / })).toHaveAttribute('href', '/admin/routes/form_submission/8');
   });
 
+  it('offers to send several together when more than one can be', async () => {
+    serve([review(1, { can_ask: true }), review(2, { state: 'decide' })]);
+    const { unmount } = render(<ReviewsList />);
+    expect(await screen.findByRole('link', { name: 'Ask a reviewer first' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Choose applications' })).not.toBeInTheDocument();
+    unmount();
+    serve([review(1, { can_ask: true }), review(2, { can_ask: true })]);
+    render(<ReviewsList />);
+    expect(await screen.findByRole('link', { name: 'Choose applications' })).toHaveAttribute('href', '/admin/reviews?at=together');
+  });
+
   it('has a page for nothing, and one for not loading', async () => {
     serve([]);
     const { unmount } = render(<ReviewsList />);

@@ -15798,6 +15798,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/reviews/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which of the applications waiting for the caller they can ask reviewers about in one go
+         * @description The same applications as `GET /api/v1/me/reviews`, each with whether reviewers can be asked about it and why not.
+         */
+        get: operations["get_api_v1_me_reviews_ask"];
+        put?: never;
+        /**
+         * Ask people for an opinion on several applications in one go
+         * @description Each person is told once, reminded once and told once if the day passes, whatever the number of applications. One that can't be asked about, or that somebody was already asked about, is in `skipped` and stops none of the others.
+         */
+        post: operations["post_api_v1_me_reviews_ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/reviews/ask/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whom the caller can ask about these applications, and the one email each person gets
+         * @description Nothing is sent. An application the caller can't ask about is left out of `applications`.
+         */
+        get: operations["get_api_v1_me_reviews_ask_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/reviews/ask/take-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take several requests for an opinion back
+         * @description Each person is told once. One that was answered or ended is in `left`.
+         */
+        post: operations["post_api_v1_me_reviews_ask_take_back"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/setup-steps": {
         parameters: {
             query?: never;
@@ -46011,6 +46075,85 @@ export interface components {
                 restored_from: string;
             };
         };
+        ReviewAskSeveralDoneResponse: {
+            data: {
+                asked: {
+                    /** @description The request, to take it back. */
+                    id: number;
+                    route_id: number;
+                    reviewer_profile_id: number;
+                }[];
+                skipped: {
+                    route_id: number;
+                    /** @description Null when nobody was asked about this application. */
+                    reviewer_profile_id: number | null;
+                    /** @enum {string} */
+                    reason: "withdrawn" | "gone" | "asked" | "left_out" | "failed";
+                }[];
+            };
+        };
+        ReviewAskSeveralItem: {
+            route_id: number;
+            subject_type: string;
+            subject_id: number;
+            /** @description What it is about, when the form asks for a title. */
+            headline: string | null;
+            /** @description The form's name, by language. */
+            form: {
+                [key: string]: string;
+            };
+            reference: string | null;
+            applicant: string | null;
+            sent_at: string;
+            can_ask: boolean;
+            /**
+             * @description Why not: it waits for the caller's decision, signature or own opinion, its stage asks nobody, there is nobody to ask, or everybody was asked. Null when they can.
+             * @enum {string|null}
+             */
+            reason: "decide" | "certificate" | "give_opinion" | "stage" | "nobody" | "all_asked" | null;
+            /** @description Who was asked already and has not answered. */
+            asked: string[];
+        };
+        ReviewAskSeveralPeopleResponse: {
+            data: {
+                days: number;
+                /** @description The stage's own number where the applications agree, otherwise 3. */
+                default_days: number;
+                /** @description When the answers would be due, asked now (UTC). */
+                due_at: string;
+                /** @description The routes among those given that the caller can still ask about. */
+                applications: number[];
+                people: {
+                    profile_id: number;
+                    name: string;
+                    /** @description The routes they would be asked about. */
+                    applications: number[];
+                    /** @description The routes they were asked about already, and have not answered. */
+                    asked: number[];
+                    /** @description The routes they can't be asked about. */
+                    left_out: number[];
+                    /** @description Other applications they still have to give an opinion on. */
+                    reading: number;
+                    /** @description Their one email, word for word; null when they get none. */
+                    email: {
+                        language: string;
+                        subject: string;
+                        body: string;
+                        button: string;
+                    } | null;
+                }[];
+            };
+        };
+        ReviewAskSeveralRequest: {
+            routes: number[];
+            reviewers: number[];
+            days: number;
+            /** @description Shown to them with every one of the applications. */
+            message?: string | null;
+        };
+        ReviewAskSeveralResponse: {
+            data: components["schemas"]["ReviewAskSeveralItem"][];
+        };
         ReviewNoteWriteRequest: {
             /** @description The question's key. */
             field: string;
@@ -46107,6 +46250,16 @@ export interface components {
                     /** @enum {string} */
                     state: "undecided" | "to_send" | "asked" | "sent" | "changed" | "chat" | "left_out";
                 }[];
+            };
+        };
+        ReviewTakeBackRequest: {
+            opinions: number[];
+        };
+        ReviewTakeBackResponse: {
+            data: {
+                taken_back: number[];
+                /** @description Answered or ended already, or not the caller's. */
+                left: number[];
             };
         };
         Role: {
@@ -135183,6 +135336,324 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_reviews_ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The applications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewAskSeveralResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_reviews_ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewAskSeveralRequest"];
+            };
+        };
+        responses: {
+            /** @description Who was asked about what, and what was left out */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewAskSeveralDoneResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Nothing to ask, nobody to ask, too many, or not a number of days that can be given */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_reviews_ask_people: {
+        parameters: {
+            query: {
+                /** @description The applications' `route_id`s with a comma between them, 50 at most. */
+                routes: string;
+                /** @description Days to answer in, 1 to 90. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whom to ask, and what they are sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewAskSeveralPeopleResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a list of applications, or not a number of days that can be given */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_reviews_ask_take_back: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewTakeBackRequest"];
+            };
+        };
+        responses: {
+            /** @description What was taken back */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewTakeBackResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a list of requests */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

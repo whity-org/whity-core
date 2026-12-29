@@ -12670,6 +12670,66 @@ final class CoreApiSchemas
                     'button' => self::str(),
                 ], ['language', 'subject', 'body', 'button']), 'description' => 'The email word for word, once for each language somebody here reads. The caller\'s own words are not in it: they are on the page it opens.'],
             ], ['days', 'default_days', 'due_at', 'people', 'invited', 'emails'])),
+            // WHIT-2173: asking about several applications in one go.
+            'ReviewAskSeveralItem' => self::object([
+                'route_id' => self::int(),
+                'subject_type' => self::str(),
+                'subject_id' => self::int(),
+                'headline' => self::str(true) + ['description' => 'What it is about, when the form asks for a title.'],
+                'form' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'The form\'s name, by language.'],
+                'reference' => self::str(true),
+                'applicant' => self::str(true),
+                'sent_at' => self::str(),
+                'can_ask' => self::bool(),
+                'reason' => ['type' => 'string', 'enum' => ['decide', 'certificate', 'give_opinion', 'stage', 'nobody', 'all_asked', null], 'nullable' => true, 'description' => 'Why not: it waits for the caller\'s decision, signature or own opinion, its stage asks nobody, there is nobody to ask, or everybody was asked. Null when they can.'],
+                'asked' => ['type' => 'array', 'items' => self::str(), 'description' => 'Who was asked already and has not answered.'],
+            ], ['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at', 'can_ask', 'reason', 'asked']),
+            'ReviewAskSeveralResponse' => self::dataEnvelope(['type' => 'array', 'items' => SchemaBuilder::ref('ReviewAskSeveralItem')]),
+            'ReviewAskSeveralPeopleResponse' => self::dataEnvelope(self::object([
+                'days' => self::int(),
+                'default_days' => self::int() + ['description' => 'The stage\'s own number where the applications agree, otherwise 3.'],
+                'due_at' => self::str() + ['description' => 'When the answers would be due, asked now (UTC).'],
+                'applications' => ['type' => 'array', 'items' => self::int(), 'description' => 'The routes among those given that the caller can still ask about.'],
+                'people' => ['type' => 'array', 'items' => self::object([
+                    'profile_id' => self::int(),
+                    'name' => self::str(),
+                    'applications' => ['type' => 'array', 'items' => self::int(), 'description' => 'The routes they would be asked about.'],
+                    'asked' => ['type' => 'array', 'items' => self::int(), 'description' => 'The routes they were asked about already, and have not answered.'],
+                    'left_out' => ['type' => 'array', 'items' => self::int(), 'description' => 'The routes they can\'t be asked about.'],
+                    'reading' => self::int() + ['description' => 'Other applications they still have to give an opinion on.'],
+                    'email' => self::object([
+                        'language' => self::str(),
+                        'subject' => self::str(),
+                        'body' => self::str(),
+                        'button' => self::str(),
+                    ], ['language', 'subject', 'body', 'button']) + ['nullable' => true, 'description' => 'Their one email, word for word; null when they get none.'],
+                ], ['profile_id', 'name', 'applications', 'asked', 'left_out', 'reading', 'email'])],
+            ], ['days', 'default_days', 'due_at', 'applications', 'people'])),
+            'ReviewAskSeveralRequest' => self::object([
+                'routes' => ['type' => 'array', 'items' => self::int(), 'minItems' => 1, 'maxItems' => 50],
+                'reviewers' => ['type' => 'array', 'items' => self::int(), 'minItems' => 1, 'maxItems' => 20],
+                'days' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 90],
+                'message' => ['type' => 'string', 'maxLength' => 4000, 'nullable' => true, 'description' => 'Shown to them with every one of the applications.'],
+            ], ['routes', 'reviewers', 'days']),
+            'ReviewAskSeveralDoneResponse' => self::dataEnvelope(self::object([
+                'asked' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int() + ['description' => 'The request, to take it back.'],
+                    'route_id' => self::int(),
+                    'reviewer_profile_id' => self::int(),
+                ], ['id', 'route_id', 'reviewer_profile_id'])],
+                'skipped' => ['type' => 'array', 'items' => self::object([
+                    'route_id' => self::int(),
+                    'reviewer_profile_id' => ['type' => 'integer', 'nullable' => true, 'description' => 'Null when nobody was asked about this application.'],
+                    'reason' => ['type' => 'string', 'enum' => ['withdrawn', 'gone', 'asked', 'left_out', 'failed']],
+                ], ['route_id', 'reviewer_profile_id', 'reason'])],
+            ], ['asked', 'skipped'])),
+            'ReviewTakeBackRequest' => self::object([
+                'opinions' => ['type' => 'array', 'items' => self::int(), 'minItems' => 1, 'maxItems' => 1000],
+            ], ['opinions']),
+            'ReviewTakeBackResponse' => self::dataEnvelope(self::object([
+                'taken_back' => ['type' => 'array', 'items' => self::int()],
+                'left' => ['type' => 'array', 'items' => self::int(), 'description' => 'Answered or ended already, or not the caller\'s.'],
+            ], ['taken_back', 'left'])),
             // WHIT-1862: the caller's own notes beside the answers.
             'ReviewNotesResponse' => self::dataEnvelope(self::object([
                 'notes' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'By the question\'s key.'],
@@ -22398,6 +22458,73 @@ final class CoreApiSchemas
                         200 => self::jsonResponse('Whom to ask, and what they are sent', 'GuidedAskResponse'),
                         404 => self::errorResponse('Not found, or nobody here for the caller to ask'),
                         422 => self::errorResponse('Not a number of days that can be given'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            // WHIT-2173: about several applications in one go.
+            [
+                'method' => 'GET',
+                'path' => '/api/me/reviews/ask',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Which of the applications waiting for the caller they can ask reviewers about in one go',
+                    'description' => 'The same applications as `GET /api/v1/me/reviews`, each with whether reviewers can be asked about it and why not.',
+                    'tags' => ['documents'],
+                    'responses' => [
+                        200 => self::jsonResponse('The applications', 'ReviewAskSeveralResponse'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/reviews/ask/people',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whom the caller can ask about these applications, and the one email each person gets',
+                    'description' => 'Nothing is sent. An application the caller can\'t ask about is left out of `applications`.',
+                    'tags' => ['documents'],
+                    'parameters' => [
+                        self::queryParam('routes', 'string', 'The applications\' `route_id`s with a comma between them, 50 at most.', true),
+                        self::queryParam('days', 'integer', 'Days to answer in, 1 to 90.', false),
+                    ],
+                    'responses' => [
+                        200 => self::jsonResponse('Whom to ask, and what they are sent', 'ReviewAskSeveralPeopleResponse'),
+                        422 => self::errorResponse('Not a list of applications, or not a number of days that can be given'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/reviews/ask',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Ask people for an opinion on several applications in one go',
+                    'description' => 'Each person is told once, reminded once and told once if the day passes, whatever the number of applications. '
+                        . 'One that can\'t be asked about, or that somebody was already asked about, is in `skipped` and stops none of the others.',
+                    'tags' => ['documents'],
+                    'request' => 'ReviewAskSeveralRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Who was asked about what, and what was left out', 'ReviewAskSeveralDoneResponse'),
+                        422 => self::errorResponse('Nothing to ask, nobody to ask, too many, or not a number of days that can be given'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/reviews/ask/take-back',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Take several requests for an opinion back',
+                    'description' => 'Each person is told once. One that was answered or ended is in `left`.',
+                    'tags' => ['documents'],
+                    'request' => 'ReviewTakeBackRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('What was taken back', 'ReviewTakeBackResponse'),
+                        422 => self::errorResponse('Not a list of requests'),
                     ] + self::authErrors(),
                 ],
             ],

@@ -17,6 +17,7 @@ import { EasyAnchor, EasyButton, EasyCard, EasyFailed, EasyLink, EasyLoading, Ea
 import { useHomePath } from '@/lib/branding-context';
 import { reviewHref, reviewPage, useDays, useReviewLists, useReviewsTitle, useReviewWords, type GuidedReviewItem, type ReviewLists } from '@/lib/guided-reviews';
 import { AllReviews } from './all-reviews';
+import { AskSeveral, canSendTogether, SendTogether, useTogetherStep } from './ask-several';
 import { useNotesCounted } from '@/lib/notes-counted';
 import { Buttons } from './parts';
 
@@ -26,7 +27,19 @@ const SHOWN = 4;
 /** The ordinary Inbox, for everything that isn't an application. */
 const INBOX = '/admin/inbox?tab=todo';
 
+/** The list, or one of the steps of sending several together (WHIT-2173). */
 export function ReviewsList() {
+  const step = useTogetherStep();
+  return step === null ? (
+    <Lists />
+  ) : (
+    <div data-easy-sizes="">
+      <AskSeveral step={step} />
+    </div>
+  );
+}
+
+function Lists() {
   const lists = useReviewLists();
   return (
     <div data-easy-sizes="">
@@ -44,7 +57,7 @@ export function ReviewsHome({ lists }: { lists: ReviewLists }) {
   // Asked of a reviewer: it is among all applications until they answer.
   const waiting = lists.waiting.filter((item) => item.state !== 'asked');
   const { applications, answered } = lists.all;
-  const list = <Waiting items={waiting} answered={answered} />;
+  const list = <Waiting items={waiting} together={canSendTogether(lists.waiting)} answered={answered} />;
   if (applications.length === 0) return list;
   return (
     <Tabs value={tab} onValueChange={setTab} className="mx-auto w-full max-w-[53.75rem] gap-6" data-easy-sizes="">
@@ -76,7 +89,7 @@ function useBy(): (item: GuidedReviewItem) => string {
   };
 }
 
-function Waiting({ items, answered }: { items: GuidedReviewItem[]; answered: ReviewLists['all']['answered'] }) {
+function Waiting({ items, together, answered }: { items: GuidedReviewItem[]; together: boolean; answered: ReviewLists['all']['answered'] }) {
   const t = useTranslation('documents');
   const language = useLanguageCode();
   const { date } = useDateDisplay();
@@ -96,6 +109,7 @@ function Waiting({ items, answered }: { items: GuidedReviewItem[]; answered: Rev
       ) : (
         <Next item={next} />
       )}
+      {together && <SendTogether />}
       {rest.length > 0 && (
         <section className="grid gap-4">
           <h2 className="text-lg font-semibold">{t('easyReview.list.others', 'Or choose another')}</h2>

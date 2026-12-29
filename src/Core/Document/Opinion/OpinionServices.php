@@ -57,6 +57,7 @@ final class OpinionServices
                 $sender,
                 new ProfileEmailRepository($pdo),
                 $appUrl,
+                new NotificationRepository($pdo),
             ),
         );
     }

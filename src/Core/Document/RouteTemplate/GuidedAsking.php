@@ -24,7 +24,9 @@ use Whity\Core\Privacy\PrivatePeople;
  * with it, and they read no more of the address than they need to know whose it
  * is: managing invitations stays with those who hold the permission.
  *
- * Asking itself is {@see RouteOpinions::ask()}, with its own rules.
+ * Asking itself is {@see RouteOpinions::ask()}, with its own rules. About several
+ * applications at once (WHIT-2173) it is {@see several()}, {@see severalPeople()}
+ * and {@see RouteOpinions::askSeveral()}.
  */
 final class GuidedAsking
 {
@@ -65,7 +67,7 @@ final class GuidedAsking
         $days ??= $askable['days'];
         RouteStepOpinions::assertDays($days);
         $names = PrivatePeople::names($this->db, $askable['people'], $tenantId);
-        $reading = $this->reading($tenantId, $routeId, array_keys($names));
+        $reading = $this->reading($tenantId, [$routeId], array_keys($names));
 
         $people = [];
         /** @var array<string, array{language: string, subject: string, body: string, button: string}> $emails */
@@ -97,6 +99,105 @@ final class GuidedAsking
                 'can_remind' => $row['sent_at'] <= $this->remindableBefore(),
             ], $this->invited($tenantId, $askable['role_id'])),
             'emails' => array_values($emails),
+        ];
+    }
+
+    /**
+     * Which of the applications waiting for somebody they can ask reviewers
+     * about in one go, and why not about the others.
+     *
+     * @param list<array<string, mixed>> $waiting {@see GuidedReviewList::forPerson()}
+     * @return list<array<string, mixed>>
+     */
+    public function several(int $tenantId, int $callerId, array $waiting): array
+    {
+        $list = [];
+        foreach ($waiting as $item) {
+            $askable = in_array($item['state'], [GuidedReviewList::GIVE_OPINION, GuidedReviewList::CERTIFICATE], true)
+                ? null
+                : $this->askable($tenantId, $callerId, (int) $item['route_id']);
+            $asked = $askable === null ? [] : array_intersect_key($askable['people'], array_flip($askable['asked']));
+            $reason = match (true) {
+                $askable === null => match ($item['state']) {
+                    GuidedReviewList::GIVE_OPINION, GuidedReviewList::CERTIFICATE, GuidedReviewList::DECIDE => $item['state'],
+                    default => 'stage',
+                },
+                $askable['people'] === [] => 'nobody',
+                count($asked) === count($askable['people']) => 'all_asked',
+                default => null,
+            };
+            $list[] = array_intersect_key($item, array_flip(['route_id', 'subject_type', 'subject_id', 'headline', 'form', 'reference', 'applicant', 'sent_at'])) + [
+                'can_ask' => $reason === null,
+                'reason' => $reason,
+                'asked' => array_values(PrivatePeople::names($this->db, $asked, $tenantId)),
+            ];
+        }
+
+        return $list;
+    }
+
+    /**
+     * Whom to ask about these applications, and the one email each of them gets.
+     * An application the caller can't ask about any more is left out of `applications`.
+     *
+     * @param list<int> $routeIds
+     * @return array<string, mixed>
+     */
+    public function severalPeople(int $tenantId, int $callerId, array $routeIds, ?int $days): array
+    {
+        $stages = [];
+        $people = [];
+        $routes = [];
+        $asked = [];
+        foreach ($routeIds as $routeId) {
+            $askable = $this->askable($tenantId, $callerId, $routeId);
+            if ($askable === null) {
+                continue;
+            }
+            $stages[$routeId] = $askable['days'];
+            $people += $askable['people'];
+            foreach (array_keys($askable['people']) as $id) {
+                if (in_array($id, $askable['asked'], true)) {
+                    $asked[$id][] = $routeId;
+                } else {
+                    $routes[$id][] = $routeId;
+                }
+            }
+        }
+        $own = array_values(array_unique($stages));
+        // One day for all of them: the stage's own where they agree.
+        $default = count($own) === 1 ? $own[0] : RouteStepOpinions::DEFAULT_DAYS;
+        $days ??= $default;
+        RouteStepOpinions::assertDays($days);
+        asort($people);
+        $names = PrivatePeople::names($this->db, $people, $tenantId);
+        $reading = $this->reading($tenantId, array_keys($stages), array_keys($names));
+
+        $list = [];
+        foreach ($names as $id => $name) {
+            $theirs = $routes[$id] ?? [];
+            $email = match (count($theirs)) {
+                0 => null,
+                1 => $this->opinions->requestEmail($tenantId, $callerId, $theirs[0], $days, $id),
+                default => $this->opinions->severalEmail($tenantId, $callerId, count($theirs), $days, $id),
+            };
+            $list[] = [
+                'profile_id' => $id,
+                'name' => $name,
+                'applications' => $theirs,
+                'asked' => $asked[$id] ?? [],
+                'left_out' => array_values(array_diff(array_keys($stages), $theirs, $asked[$id] ?? [])),
+                'reading' => $reading[$id] ?? 0,
+                'email' => $email,
+            ];
+        }
+
+        return [
+            'days' => $days,
+            'default_days' => $default,
+            'due_at' => $this->now()->modify("+{$days} days")->format('Y-m-d H:i:s'),
+            'applications' => array_keys($stages),
+            'people' => $list,
         ];
     }
 
@@ -142,21 +243,23 @@ final class GuidedAsking
     /**
      * How many other applications each has open to give an opinion on.
      *
+     * @param list<int> $routeIds the ones it is about
      * @param list<int> $ids
      * @return array<int, int>
      */
-    private function reading(int $tenantId, int $routeId, array $ids): array
+    private function reading(int $tenantId, array $routeIds, array $ids): array
     {
-        if ($ids === []) {
+        if ($ids === [] || $routeIds === []) {
             return [];
         }
         $marks = implode(', ', array_fill(0, count($ids), '?'));
+        $these = implode(', ', array_fill(0, count($routeIds), '?'));
         $stmt = $this->db->prepare(
             "SELECT reviewer_profile_id, COUNT(*) FROM route_opinions
-              WHERE tenant_id = ? AND route_id <> ? AND closed_at IS NULL AND reviewer_profile_id IN ({$marks})
+              WHERE tenant_id = ? AND route_id NOT IN ({$these}) AND closed_at IS NULL AND reviewer_profile_id IN ({$marks})
               GROUP BY reviewer_profile_id"
         );
-        $stmt->execute([$tenantId, $routeId, ...$ids]);
+        $stmt->execute([$tenantId, ...$routeIds, ...$ids]);
 
         return array_map(intval(...), $stmt->fetchAll(PDO::FETCH_KEY_PAIR));
     }

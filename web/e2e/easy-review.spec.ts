@@ -40,6 +40,42 @@ test.describe('Easy review', () => {
     await expect(title(page)).toHaveText(words.about);
   });
 
+  test('several are sent to reviewers together, checked first, and taken back', async ({ page }) => {
+    await showApplication(page, 'en', 'new');
+    const sent: unknown[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/me/reviews/ask')) sent.push(request.postDataJSON());
+    });
+    await page.goto('/admin/reviews');
+    await link(page, 'Choose applications').click();
+    await expect(title(page)).toHaveText('Which applications do you want to send to reviewers?');
+    const next = main(page).getByRole('button', { name: 'Next: choose reviewers' });
+    await expect(next).toBeDisabled();
+    await expect(next).toBeInViewport();
+    await main(page).getByRole('button', { name: 'Choose all 4' }).click();
+    await expect(main(page)).toContainText('4 applications chosen');
+    await next.click();
+    await expect(title(page)).toHaveText('Who should read the 4 applications?');
+    await main(page).getByText('Ahmad Khalil', { exact: true }).click();
+    await main(page).getByText('Emad Nasser', { exact: true }).click();
+    await main(page).getByRole('button', { name: 'Next: check before sending' }).click();
+    await expect(title(page)).toHaveText('Send to Ahmad Khalil and Emad Nasser?');
+    await expect(main(page)).toContainText('Not “Gardening and mood”: already asked, no answer yet.');
+    expect(sent).toEqual([]);
+    // Back keeps what was chosen.
+    await page.goBack();
+    await expect(main(page).getByRole('checkbox', { name: 'Ahmad Khalil' })).toBeChecked();
+    await main(page).getByRole('button', { name: 'Next: check before sending' }).click();
+    await main(page).getByRole('button', { name: 'Send', exact: true }).click();
+    await expect(title(page)).toHaveText('Sent to Ahmad Khalil and Emad Nasser');
+    expect(sent).toEqual([{ routes: [14, 16, 19, 17], reviewers: [903, 904], days: 3, message: null }]);
+    await expect(main(page)).toContainText('“Music while studying” was taken back by the person who sent it');
+    await main(page).getByRole('button', { name: 'Take it back' }).click();
+    await expect(title(page)).toHaveText('Taken back');
+    await link(page, 'Back to the list').click();
+    await expect(title(page)).toHaveText('5 applications wait for you');
+  });
+
   test('is passed on with a summary, after the email was read', async ({ page }) => {
     const words = WORDS.en;
     await showApplication(page, 'en', 'new');
@@ -271,7 +307,7 @@ test.describe('Easy review', () => {
     test.use({ viewport: { width, height: 780 }, hasTouch: true, isMobile: true });
     test('fits, with text and buttons large enough', async ({ page }) => {
       await showApplication(page, 'en', 'changed');
-      for (const address of ['/admin/reviews', '/admin/routes/form_submission/14', '/admin/routes/form_submission/14?at=read.1', '/admin/routes/form_submission/14?at=read.3', '/admin/routes/form_submission/14?at=choose', '/admin/routes/form_submission/14?at=final', '/admin/routes/form_submission/14?at=ask']) {
+      for (const address of ['/admin/reviews', '/admin/reviews?at=together', '/admin/routes/form_submission/14', '/admin/routes/form_submission/14?at=read.1', '/admin/routes/form_submission/14?at=read.3', '/admin/routes/form_submission/14?at=choose', '/admin/routes/form_submission/14?at=final', '/admin/routes/form_submission/14?at=ask']) {
         await page.goto(address);
         await expect(title(page)).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
@@ -322,6 +358,24 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await main(page).getByRole('tab').nth(1).click();
       await shot('1b-all');
       await main(page).getByRole('tab').nth(0).click();
+      await main(page).locator('a[href="/admin/reviews?at=together"]').click();
+      const boxes = main(page).getByRole('checkbox');
+      await expect(boxes).toHaveCount(4);
+      await shot('1c-together-start');
+      for (const n of [0, 1, 2, 3]) await main(page).locator('label', { has: page.getByRole('checkbox') }).nth(n).click();
+      await shot('1d-together-chosen');
+      await main(page).locator('[data-phone-dock] button').first().click();
+      await expect(boxes).toHaveCount(2);
+      for (const n of [0, 1]) await main(page).locator('label', { has: page.getByRole('checkbox') }).nth(n).click();
+      await main(page).getByRole('textbox').fill(QUESTION[language]);
+      await shot('1e-together-reviewers');
+      await main(page).locator('[data-easy-group] button').first().click();
+      await expect(main(page).locator('[data-slot="review-email"]')).toHaveCount(2);
+      await shot('1f-together-check');
+      await main(page).locator('[data-easy-group] button').first().click();
+      await expect(main(page).locator('blockquote')).toHaveCount(0);
+      await shot('1g-together-sent');
+      await main(page).locator('a[href="/admin/reviews"]').first().click();
       await link(page, words.question).click();
       await expect(title(page)).toHaveText(words.about);
       await shot('2-returned');

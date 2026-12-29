@@ -5708,6 +5708,7 @@ $guidedReviewEmail = new \Whity\Core\Document\RouteTemplate\GuidedReviewEmail(
     $profileEmailRepository,
     $brandedEmailSender,
     $frontendUrls->base(),
+    new \Whity\Core\Notification\NotificationRepository($db->getPdo()),
 );
 // WHIT-1866: certificates signed by hand, and the email that tells the applicant theirs is ready.
 $routeCertificates = new \Whity\Core\Document\RouteTemplate\RouteCertificates(
@@ -5785,13 +5786,14 @@ $guidedDecision = new \Whity\Core\Document\RouteTemplate\GuidedDecision(
     $routeRecipientRepository,
     $formDecisionEmail,
 );
-$guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler(new \Whity\Core\Document\RouteTemplate\GuidedReviewList(
+$guidedReviewList = new \Whity\Core\Document\RouteTemplate\GuidedReviewList(
     $db->getPdo(),
     $routeStepRepository,
     $routeEdgeRepository,
     $routeRecipientRepository,
     $formFieldRepository,
-), $guidedReviewEmail, $documentRouter, new \Whity\Core\Document\RouteTemplate\GuidedSendBack(
+);
+$guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler($guidedReviewList, $guidedReviewEmail, $documentRouter, new \Whity\Core\Document\RouteTemplate\GuidedSendBack(
     $guidedReviewEmail,
     $routeStepRepository,
     $routeRecipientRepository,
@@ -5832,8 +5834,13 @@ $guidedAskingHandler = new \Whity\Api\GuidedAskingApiHandler(new \Whity\Core\Doc
     $routeRepository,
     $routeStepRepository,
     $routeEdgeRepository,
-), $invitationsHandler, $roleChecker);
+), $invitationsHandler, $roleChecker, $guidedReviewList, $routeOpinions);
 $router->register('GET',  '/api/routes/{routeId:\d+}/ask',                      [$guidedAskingHandler, 'page'], null);
+// WHIT-2173: the same about several applications at once.
+$router->register('GET',  '/api/me/reviews/ask',                                [$guidedAskingHandler, 'several'], null);
+$router->register('GET',  '/api/me/reviews/ask/people',                         [$guidedAskingHandler, 'severalPeople'], null);
+$router->register('POST', '/api/me/reviews/ask',                                [$guidedAskingHandler, 'askSeveral'], null);
+$router->register('POST', '/api/me/reviews/ask/take-back',                      [$guidedAskingHandler, 'takeBack'], null);
 $router->register('POST', '/api/routes/{routeId:\d+}/ask/invitations/{id:\d+}/remind', [$guidedAskingHandler, 'remind'], null);
 // WHIT-1862: their own notes beside the answers, which nobody else can read.
 $reviewNotes = new \Whity\Core\Document\RouteTemplate\ReviewNotes(
@@ -6392,6 +6399,7 @@ $routeOpinions->notifyWith(new \Whity\Core\Document\Opinion\OpinionNotifier(
     $brandedEmailSender,
     $profileEmailRepository,
     $frontendUrls->base(),
+    $notificationRepository,
 ));
 $routeQuestions->notifyWith(new \Whity\Core\Document\Question\RouteQuestionNotifier(
     $notificationDispatcher,
