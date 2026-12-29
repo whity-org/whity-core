@@ -424,7 +424,7 @@ final class SubmissionValidator
             // twice would make a count of selections wrong for no benefit.
             $chosen[$one] = true;
         }
-        $values = array_keys($chosen);
+        $values = array_map('strval', array_keys($chosen));
 
         $min = self::intRule($rules, 'min');
         if ($min !== null && count($values) < $min) {
