@@ -22,6 +22,14 @@ test.describe('Easy review', () => {
     await expect(title(page)).toHaveText('5 applications wait for you');
     await link(page, words.question).click();
 
+    // What can be done with it, under the question it was returned with.
+    await expect(title(page)).toHaveText(words.now);
+    await expect(main(page)).toContainText('Returned by Awss Haddad:');
+    await main(page).getByRole('link', { name: words.back }).click();
+    await main(page).getByRole('button', { name: 'Add it to the letter' }).click();
+    await expect(main(page).getByLabel('Anything else?')).toHaveValue(/list of names safe/);
+    await link(page, 'Back to the choices').click();
+    await link(page, 'Back to the application').click();
     await expect(title(page)).toHaveText(words.about);
     await expect(main(page)).toContainText('Returned by Awss Haddad:');
     await expect(main(page).locator('[data-slot="review-head"]')).toContainText('With you now.');
@@ -37,7 +45,7 @@ test.describe('Easy review', () => {
     await link(page, words.all).click();
     await expect(main(page).getByRole('button', { name: 'Send back for changes' })).toBeVisible();
     await link(page, words.easy).click();
-    await expect(title(page)).toHaveText(words.about);
+    await expect(title(page)).toHaveText(words.now);
   });
 
   test('is passed on with a summary, after the email was read', async ({ page }) => {
@@ -323,8 +331,15 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await shot('1b-all');
       await main(page).getByRole('tab').nth(0).click();
       await link(page, words.question).click();
-      await expect(title(page)).toHaveText(words.about);
+      await expect(title(page)).toHaveText(words.now);
       await shot('2-returned');
+      await main(page).getByRole('link', { name: words.back }).click();
+      await expect(main(page).locator('blockquote').first()).toBeVisible();
+      await shot('2a-send-back');
+      await page.goto('/admin/routes/form_submission/14?at=read.1');
+      await expect(title(page)).toHaveText(words.about);
+      await expect(link(page, words.forward)).toBeVisible();
+      await shot('2b-reading');
       if (device === 'phone') {
         await main(page).locator('summary').first().click();
         await shot('3-sections-open');

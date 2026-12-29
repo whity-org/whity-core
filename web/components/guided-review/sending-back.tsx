@@ -12,11 +12,11 @@ import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import type { RouteOpinionsState } from '@/components/documents/route-opinions';
 import { useChangedSince } from '@/components/documents/route-where';
-import { EasyButton, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
+import { EasyButton, EasyCard, EasyFailed, EasyLink, EasyLoading, EasyNote, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { saidBy } from './asking';
-import { FIELD_PART, readingSections, type GuidedForm, type GuidedRoute } from './model';
+import { FIELD_PART, readingSections, type GuidedForm, type GuidedRoute, type TrailEvent } from './model';
 import { Buttons, EmailCard, Fact, Quoted } from './parts';
 import { SettledSummary, type Settled } from './settled';
 
@@ -76,17 +76,21 @@ interface Props {
   other: string;
   undecided: number;
   who: string;
+  /** The return that brought it here: its words are for the reader, and go on only when they say so. */
+  returned: TrailEvent | null;
+  nameOf: (id: number | null | undefined) => string;
   settled: Settled | null;
   content: ContentLanguage;
   onWrite: (key: string, text: string) => void;
 }
 
-export function SendBack({ page, parts, text, other, undecided, who, settled, content, onWrite }: Props) {
+export function SendBack({ page, parts, text, other, undecided, who, returned, nameOf, settled, content, onWrite }: Props) {
   const t = useTranslation('documents');
   const router = useRouter();
   const [tried, setTried] = useState(false);
   const empty = text.trim() === '';
   const long = text.length > MAX_NOTE;
+  const comment = returned?.note?.trim() ?? '';
   return (
     <EasyPage wide title={t('easyReview.back.title', 'Send it back to {who}', { who })}>
       <SettledSummary settled={settled} content={content} />
@@ -95,6 +99,20 @@ export function SendBack({ page, parts, text, other, undecided, who, settled, co
           <EasyNote icon="comment">{t('easyReview.back.undecided', 'Some of the reviewers’ notes are not here. You have not decided about them yet.')}</EasyNote>
           <EasyLink href={page('opinions')} label={t('easyReview.undecided.read', 'Read them')} />
         </div>
+      )}
+      {comment !== '' && (
+        <EasyCard>
+          <h2 className="font-semibold">{t('easyReview.back.comment', 'What {name} wrote to you', { name: nameOf(returned?.actor_profile_id) })}</h2>
+          <Quoted>{comment}</Quoted>
+          {text.includes(comment) ? (
+            <p role="status">{t('easyReview.back.comment.in', 'It is in your letter below. You can change it there.')}</p>
+          ) : (
+            <>
+              <p>{t('easyReview.back.comment.unseen', '{who} does not see this unless you add it.', { who })}</p>
+              <EasyButton icon="plus" label={t('easyReview.back.comment.add', 'Add it to the letter')} onClick={() => onWrite(ANYTHING_ELSE, [other.trim(), comment].filter(Boolean).join('\n\n'))} />
+            </>
+          )}
+        </EasyCard>
       )}
       {parts.length > 0 && (
         <section className="grid gap-1">

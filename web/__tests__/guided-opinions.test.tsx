@@ -347,6 +347,21 @@ describe('sending it back to the applicant', () => {
     return { user, shown };
   }
 
+  it('shows what it was returned with, and puts it in the letter only when asked', async () => {
+    const user = userEvent.setup();
+    render(element({
+      recipients: [{ id: 3, route_id: 5, step_id: 21, profile_id: ME, role: 'step', open: true, created_by_event_id: 9, closed_by_event_id: null }],
+      trail: [{ id: 9, step_id: 22, action: 'returned', actor_profile_id: 10, note: 'Say how the names are kept safe.', verdict: null, occurred_at: '2026-12-20 08:00:00' }],
+    } as unknown as Partial<GuidedRoute>));
+    expect(await screen.findByText('Say how the names are kept safe.')).toBeInTheDocument();
+    expect(screen.getByText('Huda Saleh does not see this unless you add it.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Anything else?')).toHaveValue('');
+    await user.type(screen.getByLabelText('Anything else?'), 'Hello.');
+    await user.click(screen.getByRole('button', { name: 'Add it to the letter' }));
+    expect(screen.getByLabelText('Anything else?')).toHaveValue('Hello.\n\nSay how the names are kept safe.');
+    expect(screen.queryByRole('button', { name: 'Add it to the letter' })).not.toBeInTheDocument();
+  });
+
   it('starts from the notes, shows the email word for word, and names no reviewer', async () => {
     const onChanged = jest.fn();
     const { user, shown } = await toCheck(onChanged);
