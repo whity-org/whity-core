@@ -26,9 +26,9 @@ export async function dev({ dir, core, port, stop, reset, logs, verbose }, deps)
     await work();
     deps.log(m.done(label, m.seconds(Math.round((deps.now() - started) / 1000))));
   };
-  const step = (label, args) => timed(label, async () => {
+  const step = (label, args, { reason } = {}) => timed(label, async () => {
     const result = await compose(args, { stream: verbose });
-    if (result.code !== 0) throw new CliError(m.devStepFailed(label, outputOf(result)));
+    if (result.code !== 0) throw new CliError(m.devStepFailed(label, [await reason?.(), outputOf(result)].filter(Boolean).join('\n')));
     // From sync.sh: a file it wouldn't load, which leaves the plugin missing.
     const refused = /^\[whity dev\] (.*)/m.exec(result.stderr);
     if (refused) throw new CliError(m.verbatim(refused[1]));
@@ -56,7 +56,10 @@ export async function dev({ dir, core, port, stop, reset, logs, verbose }, deps)
   const cli = (args) => ['run', '--rm', '-T', 'app', 'php', 'bin/whity-cli', ...args];
   await step(m.labelMigrations(), cli(['migrate', 'run']));
   await step(m.labelSeed(), cli(['seed']));
-  await step(m.labelStartWhity(), ['up', '-d', '--wait', '--wait-timeout', '420', 'app', 'web']);
+  await step(m.labelStartWhity(), ['up', '-d', '--wait', '--wait-timeout', '420', 'app', 'web'], {
+    // Compose only says that a container isn't healthy. Why is in the log.
+    reason: async () => firstError((await compose(['logs', '--no-color', '--tail', '2000', 'app', 'web'])).stdout),
+  });
   // On its own: Compose won't wait for a service that has no health check.
   await step(m.devStartingWorkers(), ['up', '-d', 'worker']);
   const call = await signIn(url, env, deps);
@@ -79,6 +82,14 @@ export function readable(line) {
     // A plain line.
   }
   return /^\[FrankenPHP Worker\] Request (start|end)/.test(message) ? null : `${service.replace(/-\d+$/, '')}  ${message}`.trim();
+}
+
+/** The first error in a log, with the file it is about when the line before names one; null when there is none. */
+export function firstError(log) {
+  const lines = log.replace(/\x1b\[[0-9;]*m/g, '').split(/\r?\n/).map(readable).filter((line) => line !== null);
+  const at = lines.findIndex((line) => /Module not found|Parsing \w+ source code failed|Syntax ?Error|TypeError|ReferenceError|PHP (Parse|Fatal) error|npm error/i.test(line));
+  if (at === -1) return null;
+  return [/\.\/\S+\.\w+/.test(lines[at - 1] ?? '') ? lines[at - 1] : null, lines[at]].filter(Boolean).join('\n');
 }
 
 async function freePort(deps) {

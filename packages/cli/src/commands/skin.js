@@ -50,12 +50,29 @@ export async function skin({ action, args, dir, core, port, colour, logo, feel }
 const PALETTE = 'slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose';
 const FIXED = new RegExp(`#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})(?=["'\`\\]);,])|\\b(?:rgba?|hsla?|oklch)\\(|\\b(?:bg|text|border|ring|from|via|to|fill|stroke|outline|divide|decoration|accent|shadow)-(?:(?:${PALETTE})-\\d{2,3}|white|black)\\b`, 'gi');
 
+/**
+ * Whether a folder's own .gitignore names a file: what git ignores there is
+ * built, not written. The common patterns only: names, folders, `*`, `**`, `!`.
+ */
+export function ignoredBy(text) {
+  const rules = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '' && !line.startsWith('#')).map((line) => {
+    const keep = line.startsWith('!');
+    const pattern = line.slice(keep ? 1 : 0).replace(/\/$/, '');
+    const body = pattern.replace(/^\//, '')
+      .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*\*\/|\*\*|\*|\?/g, (star) => ({ '**/': '(?:.*/)?', '**': '.*', '*': '[^/]*', '?': '[^/]' })[star]);
+    return { keep, test: new RegExp(`${pattern.includes('/') ? '^' : '(?:^|/)'}${body}(?:/|$)`) };
+  });
+  return (path) => rules.reduce((ignored, { keep, test }) => (test.test(path) ? !keep : ignored), false);
+}
+
 /** Colours a plugin's own screens write in place, by file, most first. They stay as they are whatever the skin says. */
 export function fixedColours(folder) {
   if (!existsSync(folder)) return [];
+  const built = ignoredBy(readIfPresent(join(folder, '.gitignore')) ?? '');
   return readdirSync(folder, { recursive: true })
     .map((path) => String(path).replaceAll('\\', '/'))
-    .filter((path) => /\.(tsx?|jsx?|css)$/.test(path) && !/(^|\/)(node_modules|public|__tests__)\/|\.test\./.test(path))
+    .filter((path) => /\.(tsx?|jsx?|css)$/.test(path) && !/(^|\/)(node_modules|public|__tests__)\/|\.test\./.test(path) && !built(path))
     .map((path) => {
       const found = readFileSync(join(folder, path), 'utf8').match(FIXED) ?? [];
       return { path, count: found.length, some: [...new Set(found.map((one) => one.toLowerCase()))].slice(0, 3) };
