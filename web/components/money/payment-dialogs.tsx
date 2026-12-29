@@ -139,6 +139,14 @@ export function RecordPaymentDialog({
   );
   const [customer, setCustomer] = useState(fixedCustomer !== undefined ? String(fixedCustomer) : '');
   const [amount, setAmount] = useState(invoice ? toDecimalString(invoice.due_minor, invoice.currency) : '');
+  // Someone who works with some branches says which invoice is paid: the payment goes with its branch.
+  const open = useFetch(
+    () => (invoice || customer === '' ? Promise.resolve(null) : (paying ? accountingApi.bills : accountingApi.invoices)({ contactId: Number(customer) }).catch(() => null)),
+    [invoice, customer, paying]
+  );
+  const mustSettle = open.data?.covers !== undefined;
+  const toSettle = (open.data ?? []).filter((i) => i.due_minor > 0 && (i.status === 'issued' || i.status === 'partly_paid'));
+  const [settles, setSettles] = useState<number | null>(null);
   const [paidOn, setPaidOn] = useState(today());
   const [method, setMethod] = useState<PaymentMethod>('cash');
   const [reference, setReference] = useState('');
@@ -147,7 +155,8 @@ export function RecordPaymentDialog({
   const [chequeDue, setChequeDue] = useState<string | null>(null);
   const [key] = useState(idempotencyKey);
   const { busy, problem, setProblem, run } = useBusy();
-  const money = invoice?.currency ?? currency;
+  const chosen = invoice ?? toSettle.find((i) => i.id === settles);
+  const money = chosen?.currency ?? currency;
   const moneyOut = useMoneyOutWarning(paying);
   const amountMinor = (() => {
     try {
@@ -162,6 +171,10 @@ export function RecordPaymentDialog({
     run(async () => {
       if (customer === '') {
         setProblem(paying ? t('money.form.noSupplier', 'Choose the supplier.') : t('money.pay.noCustomer', 'Choose the customer.'));
+        return;
+      }
+      if (mustSettle && !chosen) {
+        setProblem(paying ? t('money.pay.noBill', 'Choose the bill this pays.') : t('money.pay.noInvoice', 'Choose the invoice this pays.'));
         return;
       }
       let minor: number;
@@ -192,7 +205,7 @@ export function RecordPaymentDialog({
               ...(chequeDue ? { cheque_due_on: chequeDue } : {}),
             }
           : {}),
-        ...(invoice ? { invoice_id: invoice.id } : {}),
+        ...(chosen ? { invoice_id: chosen.id } : {}),
         idempotency_key: key,
       });
       onRecorded(payment);
@@ -227,7 +240,13 @@ export function RecordPaymentDialog({
               <label className="text-sm font-medium" htmlFor="payment-customer">
                 {paying ? t('money.form.supplier', 'Supplier') : t('money.form.customer', 'Customer')}
               </label>
-              <Select value={customer} onValueChange={setCustomer}>
+              <Select
+                value={customer}
+                onValueChange={(v) => {
+                  setCustomer(v);
+                  setSettles(null);
+                }}
+              >
                 <SelectTrigger id="payment-customer" data-testid="payment-customer" className="w-full">
                   <SelectValue placeholder={paying ? t('money.form.chooseSupplier', 'Choose a supplier') : t('money.form.chooseCustomer', 'Choose a customer')} />
                 </SelectTrigger>
@@ -239,6 +258,38 @@ export function RecordPaymentDialog({
                   ))}
                 </SelectContent>
               </Select>
+            </div>
+          )}
+          {mustSettle && (
+            <div className="space-y-1.5">
+              <label className="text-sm font-medium" htmlFor="payment-settles">
+                {paying ? t('money.pay.forBill', 'Bill it pays') : t('money.pay.forInvoice', 'Invoice it pays')}
+              </label>
+              {toSettle.length === 0 ? (
+                <p id="payment-settles" className="text-sm text-muted-foreground">
+                  {paying ? t('money.pay.nothingOwedBill', 'Your branches owe this supplier nothing.') : t('money.pay.nothingOwed', 'This customer owes your branches nothing.')}
+                </p>
+              ) : (
+                <Select
+                  value={settles === null ? '' : String(settles)}
+                  onValueChange={(v) => {
+                    const picked = toSettle.find((i) => i.id === Number(v));
+                    setSettles(Number(v));
+                    if (picked) setAmount(toDecimalString(picked.due_minor, picked.currency));
+                  }}
+                >
+                  <SelectTrigger id="payment-settles" data-testid="payment-settles" className="w-full">
+                    <SelectValue placeholder={paying ? t('money.pay.chooseBill', 'Choose a bill') : t('money.pay.chooseInvoice', 'Choose an invoice')} />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {toSettle.map((i) => (
+                      <SelectItem key={i.id} value={String(i.id)}>
+                        <bdi dir="ltr">{i.number ?? i.id}</bdi> <Money minor={i.due_minor} currency={i.currency} />
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
             </div>
           )}
           <div className="grid gap-4 sm:grid-cols-2">

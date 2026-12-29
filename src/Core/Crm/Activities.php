@@ -270,7 +270,7 @@ final class Activities
      * @param list<string> $only item types to keep (`note`, `call`, `email`, `meeting`, `task`, `stage`, `quote`, `invoice`, `booking`); empty for all
      * @return array{next: list<array<string, mixed>>, items: list<array<string, mixed>>}
      */
-    public function timeline(int $tenantId, DealViewer $viewer, string $subject, int $id, \Closure $can, array $only = [], ?string $before = null): array
+    public function timeline(int $tenantId, DealViewer $viewer, string $subject, int $id, \Closure $can, array $only = [], ?string $before = null, string $invoices = ''): array
     {
         [$dealIds, $contactIds] = $this->scope($tenantId, $viewer, $subject, $id);
         $before = $before === null ? null : self::moment($before, 'before');
@@ -356,7 +356,7 @@ final class Activities
                 foreach ($this->db->all(
                     "SELECT i.id, i.number, i.status, i.total_minor, i.paid_minor, i.currency, i.issue_date, i.deal_id
                        FROM acc_invoices i
-                      WHERE i.tenant_id = :tenant_id AND ({$where}) AND i.kind = 'sale' AND i.number IS NOT NULL ORDER BY i.issue_date DESC LIMIT 200",
+                      WHERE i.tenant_id = :tenant_id AND ({$where}) AND i.kind = 'sale' AND i.number IS NOT NULL{$invoices} ORDER BY i.issue_date DESC LIMIT 200",
                     $params + [':tenant_id' => $tenantId]
                 ) as $inv) {
                     $items[] = [

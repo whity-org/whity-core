@@ -94,11 +94,11 @@ final class ProposalChecks
      * @param list<array<string, mixed>> $calls the arguments of each
      * @return array{total: string, lines: string}|null
      */
-    public function mismatch(int $tenantId, string $tool, array $calls): ?array
+    public function mismatch(int $tenantId, string $tool, array $calls, ?int $reader = null): ?array
     {
         $path = ($this->routeOf)($tool);
         foreach ($calls as $arguments) {
-            $found = $this->amounts->of($tenantId, $path, $arguments)['mismatch'] ?? null;
+            $found = $this->amounts->of($tenantId, $path, $arguments, reader: $reader)['mismatch'] ?? null;
             if ($found !== null) {
                 return $found;
             }
@@ -127,6 +127,7 @@ final class ProposalChecks
             ($this->routeOf)((string) $proposal['tool']),
             (array) $proposal['arguments'],
             $may === null ? null : static fn (string $permission): bool => $may($tenantId, (int) $proposal['on_behalf_of_profile_id'], $permission),
+            (int) $proposal['on_behalf_of_profile_id'],
         );
     }
 

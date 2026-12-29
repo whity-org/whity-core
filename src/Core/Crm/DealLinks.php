@@ -52,7 +52,7 @@ final class DealLinks
     }
 
     /** @return list<array<string, mixed>> the deal's invoices: its own and those made from its quotes */
-    public function invoices(int $tenantId, int $dealId): array
+    public function invoices(int $tenantId, int $dealId, string $theirs = ''): array
     {
         return array_map(static fn (array $i): array => [
             'id' => (int) $i['id'],
@@ -71,7 +71,7 @@ final class DealLinks
                 AND (i.deal_id = :deal_id OR i.id IN (
                     SELECT c.target_id FROM sales_quote_conversions c JOIN sales_quotes q ON q.tenant_id = c.tenant_id AND q.id = c.quote_id
                      WHERE c.tenant_id = :tenant_id2 AND c.target = 'invoice' AND q.deal_id = :deal_id2)
-                    OR i.quote_id IN (SELECT q.id FROM sales_quotes q WHERE q.tenant_id = :tenant_id3 AND q.deal_id = :deal_id3))
+                    OR i.quote_id IN (SELECT q.id FROM sales_quotes q WHERE q.tenant_id = :tenant_id3 AND q.deal_id = :deal_id3)){$theirs}
               ORDER BY i.id DESC LIMIT 100",
             [':tenant_id' => $tenantId, ':deal_id' => $dealId, ':tenant_id2' => $tenantId, ':deal_id2' => $dealId, ':tenant_id3' => $tenantId, ':deal_id3' => $dealId]
         ));
@@ -150,11 +150,15 @@ final class DealLinks
         $this->db->run('UPDATE sales_quotes SET deal_id = :deal_id, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id', [':deal_id' => $dealId, ':tenant_id' => $tenantId, ':id' => $quoteId]);
     }
 
-    /** Links a sales invoice or credit note to a deal, or unlinks it. */
-    public function setInvoiceDeal(int $tenantId, DealViewer $viewer, int $invoiceId, ?int $dealId): void
+    /**
+     * Links a sales invoice or credit note to a deal, or unlinks it.
+     *
+     * @param string $theirs the invoices (`i`) this person reads, as {@see \Whity\Core\Accounting\BranchedInvoices::readable()} says
+     */
+    public function setInvoiceDeal(int $tenantId, DealViewer $viewer, int $invoiceId, ?int $dealId, string $theirs = ''): void
     {
         $invoice = $this->db->one(
-            "SELECT id, contact_id, deal_id FROM acc_invoices WHERE tenant_id = :tenant_id AND id = :id AND kind IN ('sale', 'sale_credit')",
+            "SELECT i.id, i.contact_id, i.deal_id FROM acc_invoices i WHERE i.tenant_id = :tenant_id AND i.id = :id AND i.kind IN ('sale', 'sale_credit'){$theirs}",
             [':tenant_id' => $tenantId, ':id' => $invoiceId]
         ) ?? throw CrmRejectedException::field('invoice_id', 'Choose a sales invoice of this workspace');
         if ($invoice['deal_id'] !== null) {

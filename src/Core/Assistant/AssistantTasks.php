@@ -56,7 +56,7 @@ final class AssistantTasks
      * @param Closure(int, int, string): bool                       $may        tenant, profile, permission
      * @param Closure(McpPrincipal, string, array<string, mixed>): mixed $call  ToolsCallHandler::callAsAgent
      * @param Closure(string, string): ?string                      $toolName   method, path => tool name
-     * @param Closure(int): list<array<string, mixed>>               $overdue    tenant => overdue sale invoices
+     * @param Closure(int, int): list<array<string, mixed>>          $overdue    tenant, profile => the overdue sale invoices they may send
      * @param Closure(int, int): ?string                            $address    tenant, invoice => customer email
      * @param Closure(int): string                                  $language   tenant => 'en' | 'ar'
      */
@@ -225,7 +225,7 @@ final class AssistantTasks
         }
         $lang = ($this->language)($tenantId);
         $steps = [];
-        foreach (array_slice(($this->overdue)($tenantId), 0, self::MAX_STEPS) as $invoice) {
+        foreach (array_slice(($this->overdue)($tenantId, $agent->profileId), 0, self::MAX_STEPS) as $invoice) {
             $invoiceId = (int) $invoice['id'];
             $to = ($this->address)($tenantId, $invoiceId);
             $ref = (string) ($invoice['number'] ?? $invoiceId);

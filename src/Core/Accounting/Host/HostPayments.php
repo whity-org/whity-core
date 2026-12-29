@@ -67,6 +67,10 @@ final class HostPayments implements Payments
             'owner_plugin' => $owner,
             'external_ref' => $request->externalRef === null ? null : $owner . ':' . $request->externalRef,
         ];
+        if ($request->invoiceId !== null) {
+            $theirs = $this->guard->writes($tenantId, $request->actingProfileId, CorePermissions::PAYMENTS_WRITE);
+            HostAccountingGuard::run(fn () => $this->payments->theirs($tenantId, $request->invoiceId, $theirs, $out));
+        }
         $result = HostAccountingGuard::run(fn (): array => $out
             ? $this->payments->pay($tenantId, $request->actingProfileId, $data, $meta)
             : $this->payments->receive($tenantId, $request->actingProfileId, $data, $meta));
@@ -80,7 +84,14 @@ final class HostPayments implements Payments
         $tenantId = $this->guard->workspace();
         $this->guard->writer($tenantId, $actingProfileId, CorePermissions::PAYMENTS_WRITE);
 
-        return Payment::fromArray(HostAccountingGuard::run(fn (): array => $this->payments->allocate($tenantId, $paymentId, $invoiceId, $amountMinor, $actingProfileId)));
+        $theirs = $this->guard->writes($tenantId, $actingProfileId, CorePermissions::PAYMENTS_WRITE);
+
+        return Payment::fromArray(HostAccountingGuard::run(function () use ($tenantId, $paymentId, $invoiceId, $amountMinor, $actingProfileId, $theirs): array {
+            // The payment may settle nothing yet, and then has no branch: the invoice says whose it is.
+            $this->payments->theirs($tenantId, $invoiceId, $theirs, $this->payments->get($tenantId, $paymentId)['direction'] === 'out');
+
+            return $this->payments->allocate($tenantId, $paymentId, $invoiceId, $amountMinor, $actingProfileId);
+        }));
     }
 
     public function recordTransfer(int $fromAccountId, int $toAccountId, int $amountMinor, int $actingProfileId, ?string $paidOn = null, string $reference = '', ?string $externalRef = null): Payment
@@ -106,7 +117,7 @@ final class HostPayments implements Payments
     {
         $tenantId = $this->guard->workspace();
 
-        return Payment::fromArray(HostAccountingGuard::run(fn (): array => $this->payments->get($tenantId, $paymentId)));
+        return Payment::fromArray(HostAccountingGuard::run(fn (): array => $this->payments->get($tenantId, $paymentId, $this->guard->reads($tenantId, null, CorePermissions::PAYMENTS_READ))));
     }
 
     public function list(array $filter = [], int $limit = 50, int $offset = 0): array
@@ -119,7 +130,7 @@ final class HostPayments implements Payments
             'cheque_status' => $filter['chequeStatus'] ?? null,
             'from' => $filter['from'] ?? null,
             'to' => $filter['to'] ?? null,
-        ], static fn (mixed $v): bool => $v !== null), $limit, $offset));
+        ], static fn (mixed $v): bool => $v !== null), $limit, $offset, $this->guard->reads($tenantId, null, CorePermissions::PAYMENTS_READ)));
 
         return array_map(static fn (array $row): Payment => Payment::fromArray($row), $rows);
     }

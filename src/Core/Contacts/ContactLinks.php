@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Contacts;
 
 use PDO;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\RBAC\CorePermissionDescriptions;
 use Whity\Core\RBAC\CorePermissions;
 
@@ -43,6 +44,20 @@ final class ContactLinks
 
     public function __construct(private readonly PDO $db)
     {
+    }
+
+    /**
+     * The person's permissions, where reading invoices or payments for some
+     * branches is not reading them all.
+     *
+     * @param callable(string): bool $hasPermission
+     * @return \Closure(string): bool
+     */
+    public static function everyBranch(callable $hasPermission, BranchAccess $branches, int $tenantId, int $profileId): \Closure
+    {
+        return static fn (string $permission): bool => $hasPermission($permission)
+            && (!in_array($permission, [CorePermissions::INVOICES_READ, CorePermissions::PAYMENTS_READ], true)
+                || $branches->seesAll($tenantId, $profileId, $permission));
     }
 
     /** @param (callable(string): bool)|null $hasPermission the caller's permissions; none known is none */
