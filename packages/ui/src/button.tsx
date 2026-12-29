@@ -26,7 +26,7 @@ const buttonVariants = cva(
         default:
           // Shape morph (TH.18): pressed, the main button squares off when the
           // theme morphs. The small and large sizes keep their own corner.
-          "mb-(--plane-offset) ml-(--plane-offset) bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-pressed shadow-plane-primary [transition:box-shadow_var(--dur-fast)_var(--ease-out-whity),translate_var(--dur-fast)_var(--ease-out-whity),border-radius_var(--dur-morph)_var(--ease-out-whity)] hover:translate-x-px hover:-translate-y-px hover:shadow-plane-primary-hover active:-translate-x-[3px] active:translate-y-[3px] active:rounded-control-pressed active:shadow-none",
+          "mb-(--plane-offset) ml-(--plane-offset) bg-primary text-primary-foreground hover:bg-primary-hover active:bg-primary-pressed shadow-plane-primary [transition:box-shadow_var(--dur-fast)_var(--ease-out-whity),translate_var(--dur-fast)_var(--ease-out-whity),border-radius_var(--dur-morph)_var(--ease-out-whity)] hover:translate-x-[min(1px,var(--plane-offset))] hover:translate-y-[max(-1px,calc(var(--plane-offset)*-1))] hover:shadow-plane-primary-hover active:-translate-x-(--plane-offset) active:translate-y-(--plane-offset) active:rounded-control-pressed active:shadow-none",
         outline:
           "border-input bg-card text-foreground hover:bg-muted aria-expanded:bg-muted",
         secondary:
@@ -35,15 +35,16 @@ const buttonVariants = cva(
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
         link: "bg-transparent text-link underline underline-offset-4",
       },
+      // The theme's density sets the heights (30-themes 3.4); without one, 40, 32 and 44px.
       size: {
-        default: "h-10 px-3.5 [&_svg:not([class*='size-'])]:size-4",
-        xs: "h-8 gap-1 rounded-control-sm active:rounded-control-sm px-2.5 text-xs [&_svg:not([class*='size-'])]:size-4",
-        sm: "h-8 gap-1 rounded-control-sm active:rounded-control-sm px-2.5 text-xs [&_svg:not([class*='size-'])]:size-4",
-        lg: "h-11 rounded-control-lg active:rounded-control-lg px-4 [&_svg:not([class*='size-'])]:size-4",
-        icon: "size-10 px-0 [&_svg:not([class*='size-'])]:size-4",
-        "icon-xs": "size-8 rounded-control-sm active:rounded-control-sm px-0 [&_svg:not([class*='size-'])]:size-4",
-        "icon-sm": "size-8 rounded-control-sm active:rounded-control-sm px-0 [&_svg:not([class*='size-'])]:size-4",
-        "icon-lg": "size-11 rounded-control-lg active:rounded-control-lg px-0 [&_svg:not([class*='size-'])]:size-4",
+        default: "h-[var(--control-h,2.5rem)] px-3.5 [&_svg:not([class*='size-'])]:size-4",
+        xs: "h-[var(--control-h-sm,2rem)] gap-1 rounded-control-sm active:rounded-control-sm px-2.5 text-xs [&_svg:not([class*='size-'])]:size-4",
+        sm: "h-[var(--control-h-sm,2rem)] gap-1 rounded-control-sm active:rounded-control-sm px-2.5 text-xs [&_svg:not([class*='size-'])]:size-4",
+        lg: "h-[var(--control-h-lg,2.75rem)] rounded-control-lg active:rounded-control-lg px-4 [&_svg:not([class*='size-'])]:size-4",
+        icon: "size-[var(--control-h,2.5rem)] px-0 [&_svg:not([class*='size-'])]:size-4",
+        "icon-xs": "size-[var(--control-h-sm,2rem)] rounded-control-sm active:rounded-control-sm px-0 [&_svg:not([class*='size-'])]:size-4",
+        "icon-sm": "size-[var(--control-h-sm,2rem)] rounded-control-sm active:rounded-control-sm px-0 [&_svg:not([class*='size-'])]:size-4",
+        "icon-lg": "size-[var(--control-h-lg,2.75rem)] rounded-control-lg active:rounded-control-lg px-0 [&_svg:not([class*='size-'])]:size-4",
       },
     },
     compoundVariants: [

@@ -384,7 +384,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 .filter(Boolean)
                 .join(" ") || undefined}
               className={cn(
-                "h-10 w-full min-w-0 rounded-control border border-input bg-card ps-2.5 pe-8 py-0.5 text-sm transition-colors outline-none placeholder:text-muted-foreground placeholder:text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0",
+                "h-[var(--control-h,2.5rem)] w-full min-w-0 rounded-control border border-input bg-card ps-2.5 pe-8 py-0.5 text-sm transition-colors outline-none placeholder:text-muted-foreground placeholder:text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0",
                 className
               )}
               {...props}
@@ -430,7 +430,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 .filter(Boolean)
                 .join(" ") || undefined}
               className={cn(
-                "h-10 w-full min-w-0 rounded-control border border-input bg-card ps-8 pe-2.5 py-0.5 text-sm transition-colors outline-none placeholder:text-muted-foreground placeholder:text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [&::-webkit-search-cancel-button]:cursor-pointer",
+                "h-[var(--control-h,2.5rem)] w-full min-w-0 rounded-control border border-input bg-card ps-8 pe-2.5 py-0.5 text-sm transition-colors outline-none placeholder:text-muted-foreground placeholder:text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [&::-webkit-search-cancel-button]:cursor-pointer",
                 className
               )}
               {...props}
@@ -457,7 +457,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 .filter(Boolean)
                 .join(" ") || undefined}
               className={cn(
-                "h-10 w-full min-w-0 rounded-control border border-input bg-card ps-2.5 pe-8 py-0.5 text-sm transition-colors outline-none placeholder:text-muted-foreground placeholder:text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
+                "h-[var(--control-h,2.5rem)] w-full min-w-0 rounded-control border border-input bg-card ps-2.5 pe-8 py-0.5 text-sm transition-colors outline-none placeholder:text-muted-foreground placeholder:text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
                 className
               )}
               {...props}
@@ -510,7 +510,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 .filter(Boolean)
                 .join(" ") || undefined}
               className={cn(
-                "h-10 w-full min-w-0 rounded-control border border-input bg-card px-8 py-0.5 text-center text-sm transition-colors outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-muted-foreground placeholder:text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
+                "h-[var(--control-h,2.5rem)] w-full min-w-0 rounded-control border border-input bg-card px-8 py-0.5 text-center text-sm transition-colors outline-none [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none placeholder:text-muted-foreground placeholder:text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
                 rest
               )}
               {...props}
@@ -637,7 +637,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         return (
           <div
             className={cn(
-              "flex min-h-10 w-full flex-wrap items-center gap-1.5 rounded-control border border-input bg-card p-inset-control text-sm transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30",
+              "flex min-h-[var(--control-h,2.5rem)] w-full flex-wrap items-center gap-1.5 rounded-control border border-input bg-card p-inset-control text-sm transition-colors focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30",
               disabled && "pointer-events-none opacity-50",
               className
             )}
@@ -718,7 +718,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
             .filter(Boolean)
             .join(" ") || undefined}
           className={cn(
-            "h-10 w-full min-w-0 rounded-control border border-input bg-card px-2.5 py-0.5 text-sm transition-colors outline-none file:inline-flex file:h-full file:items-center file:border-0 file:border-e file:border-input/40 file:bg-muted file:px-2.5 file:text-xs file:font-semibold file:text-foreground hover:file:bg-muted/80 file:transition-colors file:cursor-pointer file:me-2 placeholder:text-muted-foreground placeholder:text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
+            "h-[var(--control-h,2.5rem)] w-full min-w-0 rounded-control border border-input bg-card px-2.5 py-0.5 text-sm transition-colors outline-none file:inline-flex file:h-full file:items-center file:border-0 file:border-e file:border-input/40 file:bg-muted file:px-2.5 file:text-xs file:font-semibold file:text-foreground hover:file:bg-muted/80 file:transition-colors file:cursor-pointer file:me-2 placeholder:text-muted-foreground placeholder:text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
             className
           )}
           {...props}
