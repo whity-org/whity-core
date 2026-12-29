@@ -77,7 +77,8 @@ final class SessionBriefing
             $areas[$toolset] ??= ['operations' => 0, 'allowed' => 0, 'askFirst' => 0];
             $areas[$toolset]['operations']++;
             if ($asks) {
-                $mode = $meta[self::AGENT_MODE] ?? 'ask';
+                // A person's own app has a mode only where something waits.
+                $mode = $meta[self::AGENT_MODE] ?? ($isAgent ? 'ask' : 'allow');
                 $areas[$toolset][$mode === 'allow' ? 'allowed' : 'askFirst']++;
             }
         }

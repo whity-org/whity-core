@@ -56,6 +56,7 @@ final class AuthoredToolRegistry implements HostWiredService
      *     toolset: string,
      *     visibility: string,
      *     agentPolicy: string,
+     *     readsOnly: bool,
      *     undo: array{windowSeconds: int, operation: ?string, handler: ?callable, arguments: array<string, mixed>, read: ?array<string, mixed>}|null,
      *     preview: ?callable,
      *     version: ?callable,
@@ -98,9 +99,14 @@ final class AuthoredToolRegistry implements HostWiredService
      * on a request, and a non-callable discovered then would surface as a
      * dispatcher crash rather than a load-time warning.
      *
+     * $ownTool is core saying that core wrote the handler (WHIT-2168): only then
+     * does the tool's `readOnlyHint` count as core's own word that it reads, so an
+     * agent isn't held for a person's approval to look something up. It is an
+     * argument and not a descriptor key, so a plugin can't say it about itself.
+     *
      * @param array<string, mixed> $descriptor
      */
-    public function register(array $descriptor, string $pluginKey): ?string
+    public function register(array $descriptor, string $pluginKey, bool $ownTool = false): ?string
     {
         $name = $descriptor['name'] ?? null;
         if (!is_string($name) || trim($name) === '') {
@@ -249,6 +255,7 @@ final class AuthoredToolRegistry implements HostWiredService
             'toolset'            => $toolset,
             'visibility'         => $visibility,
             'agentPolicy'        => $agentPolicy,
+            'readsOnly'          => $ownTool && ($annotations['readOnlyHint'] ?? false) === true,
             'undo'               => $undo,
             'preview'            => $preview,
             'version'            => $version,
@@ -551,7 +558,7 @@ final class AuthoredToolRegistry implements HostWiredService
             }
             // WHIT-747, WHIT-752: the toolset, visibility and agent policy the
             // descriptor declared, as the registry accepted them.
-            $object['_meta'] = ToolSurface::meta($tool['toolset'], $tool['visibility'], $tool['agentPolicy'], $tool['undo']['windowSeconds'] ?? null);
+            $object['_meta'] = ToolSurface::meta($tool['toolset'], $tool['visibility'], $tool['agentPolicy'], $tool['undo']['windowSeconds'] ?? null, $tool['readsOnly']);
             $out[] = $object;
         }
 
@@ -645,6 +652,7 @@ final class AuthoredToolRegistry implements HostWiredService
      *     toolset: string,
      *     visibility: string,
      *     agentPolicy: string,
+     *     readsOnly: bool,
      *     undo: array{windowSeconds: int, operation: ?string, handler: ?callable, arguments: array<string, mixed>, read: ?array<string, mixed>}|null,
      *     preview: ?callable,
      *     version: ?callable,

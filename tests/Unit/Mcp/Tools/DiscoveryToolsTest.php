@@ -131,6 +131,20 @@ final class DiscoveryToolsTest extends TestCase
         self::assertTrue($byName['delete_api_users_id']['destructive']);
     }
 
+    public function testMoreWordsThanAnOperationHasStillFindTheClosest(): void
+    {
+        $this->grantAll();
+
+        $found = $this->decode($this->call('search_operations', ['query' => 'my invoices due today']));
+        self::assertSame(['get_api_invoices'], array_column($found['matches'], 'operationId'));
+        self::assertStringContainsString('match some of them', $found['hint']);
+
+        // By the thing, never by the action word alone.
+        $found = $this->decode($this->call('search_operations', ['query' => 'delete invoices']));
+        self::assertSame(['get_api_invoices'], array_column($found['matches'], 'operationId'));
+        self::assertSame([], $this->decode($this->call('search_operations', ['query' => 'delete spaceships']))['matches']);
+    }
+
     public function testSearchNeverFindsWhatTheCallerCannotSee(): void
     {
         $this->roleChecker->method('hasPermissionForProfile')

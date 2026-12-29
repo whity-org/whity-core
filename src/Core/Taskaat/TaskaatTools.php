@@ -146,7 +146,7 @@ final class TaskaatTools
                 'requiredPermission' => $writes ? CorePermissions::TASKS_WRITE : CorePermissions::TASKS_READ,
                 'agentPolicy' => $writes ? ToolSurface::AGENT_PROPOSE : ToolSurface::AGENT_ALLOW,
                 'handler' => fn (array $arguments, McpToolContext $context): array|string => $this->forward($tool, $arguments, $context),
-            ], self::KEY);
+            ], self::KEY, true);
             if ($reason !== null) {
                 $refused[] = $reason;
             }

@@ -11,6 +11,7 @@ use Whity\Core\Agent\ProposalList;
 use Whity\Core\Audit\SecretFields;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Text\SearchText;
+use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\ConnectedApps;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\JsonRpc\ErrorCode;
@@ -507,6 +508,17 @@ final class DiscoveryTools
         $areas  = $this->areasFor($tools, $terms);
         $scored = $this->ranked($tools, $terms, $mine);
         $byArea = $scored === [] && $areas !== [];
+        // WHIT-2168: people write more words than an operation has ("my tasks due
+        // today"). With no match for all of them, the closest are offered, and the
+        // hint says so, instead of an answer that reads as "Whity can't do this".
+        // By what the query is about, never by its action word alone: "delete
+        // invoice" must not offer to delete a user.
+        $closest = false;
+        $about   = array_values(array_diff($terms, array_keys(self::VERBS)));
+        if ($scored === [] && !$byArea && $about !== [] && count($terms) > 1) {
+            $scored  = $this->closest($tools, $terms, $about, self::namesSeveral($query));
+            $closest = $scored !== [];
+        }
         if ($byArea) {
             $ids    = array_column($areas, 'id');
             $scored = $this->ranked(array_values(array_filter($tools, static function (array $tool) use ($ids): bool {
@@ -523,7 +535,11 @@ final class DiscoveryTools
         return self::result([
             'matches' => array_map(static fn (array $entry): array => self::summary($entry[1]), array_slice($scored, 0, $limit)),
             'total'   => count($scored),
-            'hint'    => $byArea ? 'No operation matches all of these words. These belong to the areas that say they help with this; read their descriptions first.' : $hint,
+            'hint'    => match (true) {
+                $byArea  => 'No operation matches all of these words. These belong to the areas that say they help with this; read their descriptions first.',
+                $closest => 'No operation matches all of these words. These match some of them, best first; read their descriptions, or search with fewer words.',
+                default  => $hint,
+            },
         ] + ($areas === [] ? [] : ['areas' => $areas]));
     }
 
@@ -563,6 +579,34 @@ final class DiscoveryTools
         usort($scored, static fn (array $a, array $b): int => $rank($a) <=> $rank($b));
 
         return $scored;
+    }
+
+    /**
+     * The tools nearest to a query that none matches in full (WHIT-2168): those
+     * named after most of what it is about first, then reads unless it asks for
+     * an action, then lists when it names several, then as {@see ranked()} would.
+     *
+     * @param list<array<string, mixed>> $tools
+     * @param list<string>               $terms
+     * @param list<string>               $about the terms without their action words
+     * @param bool $many the query names something in the plural
+     * @return list<array{0: int, 1: array<string, mixed>}>
+     */
+    private function closest(array $tools, array $terms, array $about, bool $many): array
+    {
+        $near   = array_values(array_filter($tools, static fn (array $tool): bool => self::score($tool, $about, false) > 0));
+        $ranked = $this->ranked($near, $about, false, false);
+        $acts   = count($about) < count($terms);
+        $rank   = static fn (array $entry): array => [
+            -count(array_intersect($about, self::nameWords($entry[1]))),
+            $acts || self::readOnly($entry[1]) ? 0 : 1,
+            // "my tasks" wants the list, not one of them.
+            $many && !self::lists($entry[1]) ? 1 : 0,
+        ];
+        // usort is stable, so equal entries keep the order ranked() gave them.
+        usort($ranked, static fn (array $a, array $b): int => $rank($a) <=> $rank($b));
+
+        return $ranked;
     }
 
     /**
@@ -607,8 +651,7 @@ final class DiscoveryTools
                     'readOnly'    => self::readOnly($tool),
                     'destructive' => self::destructive($tool),
                     'toolset'     => $meta[ToolSurface::META_TOOLSET] ?? null,
-                    'agentPolicy' => $meta[ToolSurface::META_AGENT_POLICY] ?? ToolSurface::AGENT_ALLOW,
-                ]);
+                ] + self::approval($tool));
             }
         }
         return self::error("No operation '{$operationId}' is available. Use search_operations to find one.");
@@ -897,8 +940,24 @@ final class DiscoveryTools
             'toolset'     => $meta[ToolSurface::META_TOOLSET] ?? null,
             'readOnly'    => self::readOnly($tool),
             'destructive' => self::destructive($tool),
-            'agentPolicy' => $meta[ToolSurface::META_AGENT_POLICY] ?? ToolSurface::AGENT_ALLOW,
-        ];
+        ] + self::approval($tool);
+    }
+
+    /**
+     * Whether a call by this caller waits for a person, before it is made
+     * (WHIT-2168). `agentPolicy` used to repeat what the operation declares, so one
+     * that waits because of who asks still said "allow".
+     *
+     * @param array<string, mixed> $tool
+     * @return array{needsApproval: bool, agentPolicy: string}
+     */
+    private static function approval(array $tool): array
+    {
+        $meta     = is_array($tool['_meta'] ?? null) ? $tool['_meta'] : [];
+        $declared = is_string($meta[ToolSurface::META_AGENT_POLICY] ?? null) ? $meta[ToolSurface::META_AGENT_POLICY] : ToolSurface::AGENT_ALLOW;
+        $waits    = ($meta[ToolsListHandler::META_AGENT_MODE] ?? null) === AgentScopeGrant::ASK;
+
+        return ['needsApproval' => $waits, 'agentPolicy' => $waits && $declared === ToolSurface::AGENT_ALLOW ? ToolSurface::AGENT_PROPOSE : $declared];
     }
 
     /** Filler that names nothing an operation does. */
@@ -928,6 +987,28 @@ final class DiscoveryTools
     private static function singular(string $word): string
     {
         return mb_strlen($word) > 3 && str_ends_with($word, 's') && !str_ends_with($word, 'ss') ? mb_substr($word, 0, -1) : $word;
+    }
+
+    /** Whether a word of the query is an English plural ("tasks"). */
+    private static function namesSeveral(string $query): bool
+    {
+        foreach (preg_split('/[^\p{L}\p{N}]+/u', SearchText::fold($query)) ?: [] as $word) {
+            if (!in_array($word, self::STOP_WORDS, true) && self::singular($word) !== $word) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a tool gives a list, by its name: `taskaat_list_tasks`, or a GET with no id in its path.
+     *
+     * @param array<string, mixed> $tool
+     */
+    private static function lists(array $tool): bool
+    {
+        $words = self::nameWords($tool);
+        return in_array('list', $words, true) || (($words[0] ?? '') === 'get' && !in_array('id', $words, true));
     }
 
     /**

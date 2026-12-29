@@ -241,6 +241,25 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame([], $this->waiting());
     }
 
+    /** WHIT-2168: what search says matches what the call then does. */
+    public function testSearchSaysBeforehandWhatWaits(): void
+    {
+        $says = function (): array {
+            $out = [];
+            foreach (['get_api_forms', 'post_api_forms', 'exams_grade', 'exams_rename'] as $name) {
+                $one        = json_decode($this->discovery->call(['name' => 'search_operations', 'arguments' => ['operationId' => $name]], 'bearer')['content'][0]['text'], true);
+                $out[$name] = [$one['needsApproval'], $one['agentPolicy']];
+            }
+            return $out;
+        };
+        $waits = [true, 'propose'];
+        $runs  = [false, 'allow'];
+
+        self::assertSame(['get_api_forms' => $runs, 'post_api_forms' => $waits, 'exams_grade' => $waits, 'exams_rename' => $waits], $says());
+        $this->setApp(false);
+        self::assertSame(['get_api_forms' => $runs, 'post_api_forms' => $runs, 'exams_grade' => $waits, 'exams_rename' => $runs], $says(), 'an area that always waits still says so');
+    }
+
     public function testABrowserSessionIsThePersonAndDoesNotAsk(): void
     {
         $this->caller = new McpPrincipal(self::RANA, self::RANA, self::TENANT, 'session', ['tools:call'], 'session');

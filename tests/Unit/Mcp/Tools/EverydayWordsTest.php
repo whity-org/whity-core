@@ -65,7 +65,8 @@ final class EverydayWordsTest extends TestCase
     {
         $found = $this->ask(['query' => 'something about customers and visitors']);
 
-        self::assertSame(['matches' => [], 'total' => 0, 'hint' => null], $found);
+        self::assertArrayNotHasKey('areas', $found);
+        self::assertSame(['get_api_customers'], array_column($found['matches'], 'operationId'), 'the closest operation, not the area');
     }
 
     public function testAnOperationThatMatchesByItselfStaysTheAnswer(): void
@@ -79,7 +80,10 @@ final class EverydayWordsTest extends TestCase
 
     public function testAnAreaThePersonCannotUseIsNeverNamed(): void
     {
-        self::assertSame(['matches' => [], 'total' => 0, 'hint' => null], $this->ask(['query' => 'I want more customers for my shop'], ['customers:read']));
+        $found = $this->ask(['query' => 'I want more customers for my shop'], ['customers:read']);
+
+        self::assertArrayNotHasKey('areas', $found);
+        self::assertSame(['get_api_customers'], array_column($found['matches'], 'operationId'));
     }
 
     public function testTheListOfAreasAndTheBriefingUseTheDeclaredTitles(): void
