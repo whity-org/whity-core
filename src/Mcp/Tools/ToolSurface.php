@@ -125,6 +125,7 @@ final class ToolSurface
      *   core route            as core's own route declaration says
      *   plugin route          only for GET and HEAD, whatever it declares
      *   plugin-authored tool  never (core cannot see what its handler does)
+     *   core-authored tool    as core's own descriptor says (Taskaat, WHIT-2168)
      *
      * Fails closed: a tool without the flag is a write.
      *

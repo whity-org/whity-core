@@ -176,7 +176,8 @@ Two tools replace `search_tools`, `describe_tool` and `call_tool`. Describing an
 | `operationId` | Optional: return one operation in full, with its description, `inputSchema`, annotations, toolset and `agentPolicy`. This replaces `describe_tool`. |
 | `limit` | Default 10, at most 50. |
 
-- A match returns `operationId`, `title`, a summary of at most 200 characters, `toolset`, `readOnly`, `destructive` and `agentPolicy`. Schemas are left out, to keep results small; the model asks for one by `operationId`.
+- A match returns `operationId`, `title`, a summary of at most 200 characters, `toolset`, `readOnly`, `destructive`, `needsApproval` (whether a call by this caller waits for a person) and `agentPolicy` (`propose` whenever it waits). Schemas are left out, to keep results small; the model asks for one by `operationId`.
+- When no operation matches every word, the closest ones by what the query is about are returned, and the hint says so.
 - An empty query returns the toolsets the caller can reach, with id, title, description, operation count and split URL. That is the table of contents a model reads first.
 - Every result goes through the same `listFor()` filter as `tools/list`: exposure, entitlement, token toolsets and permissions, then RBAC. A caller can't find what it can't call. Unknown and forbidden read the same: "no such operation".
 - **Search quality now matters most**, because most operations are reached only this way. Ranking indexes the operationId, title, summary, OpenAPI tags, parameter names, and the toolset titles in English and Arabic. Operation summaries are English only today, so Arabic queries match at toolset level until summaries get Arabic text (later). A CI evaluation (`McpSearchEvalTest`) keeps about 40 everyday requests mapped to the operation each should find in the top 3. A change that breaks the evaluation fails the build.

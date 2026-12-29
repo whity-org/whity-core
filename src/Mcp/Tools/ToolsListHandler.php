@@ -107,7 +107,7 @@ final class ToolsListHandler implements MethodHandler
             }
             $access = $accessMap[$name] ?? ['requiredRole' => null, 'requiredPermission' => null];
             if (self::inTokenToolsets($tool, $principal) && $this->callerCanUse($access, $principal, $tenantId)) {
-                $tool = self::withAgentMode($tool, $access, $principal, $asks);
+                $tool = $this->withAgentMode($tool, $access, $principal, $asks);
                 if ($tool !== null) {
                     $tools[] = $tool;
                 }
@@ -134,7 +134,7 @@ final class ToolsListHandler implements MethodHandler
                 }
                 $access = $authoredAccess[$name] ?? ['requiredRole' => null, 'requiredPermission' => null];
                 if (self::inTokenToolsets($tool, $principal) && $this->callerCanUse($access, $principal, $tenantId)) {
-                    $tool = self::withAgentMode($tool, $access, $principal, $asks);
+                    $tool = $this->withAgentMode($tool, $access, $principal, $asks);
                     if ($tool !== null) {
                         $tools[] = $tool;
                     }
@@ -187,9 +187,15 @@ final class ToolsListHandler implements MethodHandler
      * @param array<string, mixed> $access
      * @return array<string, mixed>|null
      */
-    private static function withAgentMode(array $tool, array $access, ?McpPrincipal $principal, bool $asks): ?array
+    private function withAgentMode(array $tool, array $access, ?McpPrincipal $principal, bool $asks): ?array
     {
-        if ($principal === null || (!$asks && !AgentScopeGrant::appliesTo($principal))) {
+        if ($principal === null) {
+            return $tool;
+        }
+        // An area whose changes wait whoever asks (WHIT-1670), as tools/call holds them.
+        $toolset = $tool['_meta'][ToolSurface::META_TOOLSET] ?? null;
+        $asks    = $asks || (is_string($toolset) && $this->authoredTools?->writesNeedApproval($toolset) === true && AskFirst::changes($tool));
+        if (!$asks && !AgentScopeGrant::appliesTo($principal)) {
             return $tool;
         }
         $mode = AgentScopeGrant::appliesTo($principal) ? self::agentModeFor($tool, $access, $principal) : AgentScopeGrant::ALLOW;

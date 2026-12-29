@@ -12,7 +12,10 @@ use Whity\Core\Taskaat\TaskaatClient;
 use Whity\Core\Taskaat\TaskaatConnection;
 use Whity\Core\Taskaat\TaskaatException;
 use Whity\Core\Taskaat\TaskaatTools;
+use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Tools\AuthoredToolRegistry;
+use Whity\Mcp\Tools\ToolsListHandler;
+use Whity\Mcp\Tools\ToolSurface;
 use Whity\Sdk\Mcp\McpToolContext;
 
 /**
@@ -392,6 +395,27 @@ final class TaskaatConnectionRealEngineTest extends TestCase
 
         $reads = array_values(array_filter(TaskaatTools::forwarded(), fn (string $name): bool => ($this->tool($registry, 'taskaat_' . $name)['annotations']['readOnlyHint'] ?? null) === true));
         self::assertSame(['list_projects', 'get_project', 'list_tasks', 'get_task', 'get_task_activity', 'get_task_gate_history', 'list_kb_entries'], $reads);
+
+        // WHIT-2168: core wrote these, so an agent looks at the boards without asking,
+        // and every tool that changes something still waits for its person.
+        $agent = new McpPrincipal(7, 7, self::TENANT, 'ai-agent', ['tools:call'], 'jti');
+        $modes = [];
+        foreach ($registry->toolObjects() as $tool) {
+            $modes[ToolsListHandler::agentModeFor($tool, $registry->accessMap()[$tool['name']], $agent)][] = $tool['name'];
+        }
+        self::assertSame(array_map(static fn (string $name): string => 'taskaat_' . $name, $reads), $modes['allow']);
+        self::assertCount(count(TaskaatTools::forwarded()) - count($reads), $modes['ask']);
+    }
+
+    public function testAPluginCannotSayItsToolIsCoresOwn(): void
+    {
+        $registry = new AuthoredToolRegistry();
+        self::assertNull($registry->register([
+            'name' => 'exams_list', 'description' => 'List exams.', 'inputSchema' => ['type' => 'object'], 'requiredPermission' => 'exams:read',
+            'annotations' => ['readOnlyHint' => true], 'readsOnly' => true, 'ownTool' => true, 'handler' => static fn (): array => [],
+        ], 'Exams\\ExamsPlugin'));
+
+        self::assertFalse(ToolSurface::readsOnly($registry->toolObjects()[0]));
     }
 
     public function testATaskaatErrorReachesTheAgentAsAnError(): void
