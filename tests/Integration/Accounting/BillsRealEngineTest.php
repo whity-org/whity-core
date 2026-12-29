@@ -11,6 +11,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\AccountingWorkspace;
+use Whity\Core\Accounting\ApiReference;
 use Whity\Core\Accounting\CommissionBooks;
 use Whity\Core\Accounting\InvoiceApprovals;
 use Whity\Core\Accounting\InvoiceRouteSubject;
@@ -262,6 +263,37 @@ final class BillsRealEngineTest extends TestCase
         } catch (AccountingRejectedException $e) {
             self::assertSame('invoice_id', $e->extra['field'] ?? null);
         }
+    }
+
+    /** #3455: an invoice and a bill numbered alike by the shop that sends them. */
+    public function testAnInvoiceAndABillMayCarryTheSameKey(): void
+    {
+        $gives = static fn (string $kind): array => ApiReference::of($kind, '1001');
+        $data = static fn (int $contact, string $kind): array => ['kind' => $kind, 'contact_id' => $contact, 'supplier_number' => 'S-1', 'lines' => [['description' => 'Flour', 'quantity' => '1', 'unit_price_minor' => 1000]]];
+        $sale = $this->invoices->create(1, self::AMRO, $data(41, 'sale'), $gives('sale'));
+        $bill = $this->invoices->create(1, self::AMRO, $data(42, 'purchase'), $gives('purchase'));
+        self::assertFalse($bill['repeated']);
+        self::assertSame('purchase', $bill['invoice']['kind']);
+        self::assertSame($bill['invoice']['id'], $this->invoices->create(1, self::AMRO, $data(42, 'purchase'), $gives('purchase'))['invoice']['id']);
+        self::assertTrue($this->invoices->create(1, self::AMRO, $data(41, 'sale'), $gives('sale'))['repeated']);
+
+        // One made before the kind was part of it is still known.
+        $this->pdo->exec("UPDATE acc_invoices SET external_ref = 'api:1001' WHERE id = " . (int) $sale['invoice']['id']);
+        self::assertSame($sale['invoice']['id'], $this->invoices->create(1, self::AMRO, $data(41, 'sale'), $gives('sale'))['invoice']['id']);
+        self::assertSame($bill['invoice']['id'], $this->invoices->create(1, self::AMRO, $data(42, 'purchase'), $gives('purchase'))['invoice']['id']);
+
+        // A reference with no kind in it, as a plugin's, says so instead of handing over the other document.
+        $this->expectExceptionMessage('already used for another kind');
+        $this->invoices->create(1, self::AMRO, $data(42, 'purchase'), ['external_ref' => 'api:1001']);
+    }
+
+    public function testAPaymentInAndAPaymentOutMayCarryTheSameKey(): void
+    {
+        $in = $this->payments->receive(1, self::AMRO, ['contact_id' => 41, 'amount_minor' => 5000], ApiReference::of('in', '7'));
+        $out = $this->payments->pay(1, self::AMRO, ['contact_id' => 42, 'amount_minor' => 3000], ApiReference::of('out', '7'));
+        self::assertFalse($out['repeated']);
+        self::assertNotSame($in['payment']['id'], $out['payment']['id']);
+        self::assertTrue($this->payments->pay(1, self::AMRO, ['contact_id' => 42, 'amount_minor' => 3000], ApiReference::of('out', '7'))['repeated']);
     }
 
     /** @return array<string, mixed> a draft bill from Jordan Flour Mills, one 16% line */

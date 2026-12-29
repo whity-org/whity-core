@@ -89,11 +89,21 @@ final class DesktopPluginReleaseService
         // ANY failure — including one thrown by package() itself after it has
         // already written the zip (e.g. an oversized-package guard).
         $stagingZip = $this->stagingPath($name, $version);
+        // A re-cut keeps the package it replaces until the new one is catalogued (#3469).
+        $kept = null;
         try {
             $result = $this->packager->package($sourceDir, $name, $stagingZip);
+            if (is_file($absolutePath)) {
+                $kept = $stagingZip . '.previous';
+                if (!rename($absolutePath, $kept)) {
+                    $kept = null;
+                    throw new DesktopPluginReleaseException("Could not set the existing package aside: {$absolutePath}");
+                }
+            }
             $this->placePackage($stagingZip, $absolutePath, $result->sha256);
         } catch (Throwable $e) {
             @unlink($stagingZip);
+            self::putBack($kept, $absolutePath);
             throw $e;
         }
 
@@ -102,6 +112,7 @@ final class DesktopPluginReleaseService
         } catch (Throwable $e) {
             // Never leave a package on disk that no row points at.
             @unlink($absolutePath);
+            self::putBack($kept, $absolutePath);
             if ($e instanceof DesktopPluginReleaseException) {
                 throw $e;
             }
@@ -110,6 +121,10 @@ final class DesktopPluginReleaseService
                 0,
                 $e
             );
+        }
+
+        if ($kept !== null) {
+            @unlink($kept);
         }
 
         return new ReleaseResult(
@@ -134,6 +149,15 @@ final class DesktopPluginReleaseService
         return $stmt->fetchColumn() !== false;
     }
 
+    /** The package that was there before, back where its row points. */
+    private static function putBack(?string $kept, string $absolutePath): void
+    {
+        if ($kept !== null) {
+            @unlink($absolutePath);
+            @rename($kept, $absolutePath);
+        }
+    }
+
     /** Move the staged zip to its served path and confirm the bytes survived. */
     private function placePackage(string $stagingZip, string $absolutePath, string $expectedSha256): void
     {
@@ -142,10 +166,6 @@ final class DesktopPluginReleaseService
             throw new DesktopPluginReleaseException("Could not create storage directory: {$dir}");
         }
 
-        // rename() will not clobber an existing target on Windows.
-        if (is_file($absolutePath) && !unlink($absolutePath)) {
-            throw new DesktopPluginReleaseException("Could not replace existing package: {$absolutePath}");
-        }
         if (!rename($stagingZip, $absolutePath)) {
             throw new DesktopPluginReleaseException("Could not move package into place: {$absolutePath}");
         }

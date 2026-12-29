@@ -210,6 +210,28 @@ final class DesktopPluginReleaseServiceTest extends TestCase
         $this->assertSame($before['created_at'], $after['created_at']);
     }
 
+    /** #3469: a re-cut that can't be catalogued leaves the release as it was. */
+    public function testAReCutThatFailsKeepsThePackageThatWasThere(): void
+    {
+        $this->service()->release($this->source, 'HelloWorld', '1.0.0');
+        $row = $this->row('HelloWorld', '1.0.0');
+        $package = $this->storageDir . '/' . $row['storage_path'];
+        file_put_contents($package, 'the package people have');
+
+        $this->pdo->exec("CREATE TRIGGER no_recut BEFORE UPDATE ON desktop_plugin_releases BEGIN SELECT RAISE(ABORT, 'the disk is full'); END");
+        try {
+            $this->service()->release($this->source, 'HelloWorld', '1.0.0', force: true);
+            $this->fail('the row could not be written');
+        } catch (DesktopPluginReleaseException) {
+        }
+        $this->assertSame('the package people have', file_get_contents($package));
+
+        $this->pdo->exec('DROP TRIGGER no_recut');
+        $this->service()->release($this->source, 'HelloWorld', '1.0.0', force: true);
+        $this->assertSame($this->row('HelloWorld', '1.0.0')['sha256'], hash_file('sha256', $package));
+        $this->assertSame([], glob($this->storageDir . '/.staging/*'), 'nothing is left behind');
+    }
+
     /**
      * @return array<string, mixed>
      */

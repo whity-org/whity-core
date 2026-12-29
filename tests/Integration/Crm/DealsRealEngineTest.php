@@ -211,6 +211,29 @@ final class DealsRealEngineTest extends TestCase
         self::assertContains(Events::CRM_DEAL_REOPENED, $this->events);
     }
 
+    /** #3469: the second of two people who win it at once is told so; it is announced once. */
+    public function testADealWonTwiceAtTheSameMomentIsWonOnce(): void
+    {
+        $deal = $this->create(['title' => 'Two at once', 'value_minor' => 10000]);
+        $first = true;
+        $this->hooks->listen(Events::CRM_DEAL_CLOSING, function (array $data) use (&$first, $deal): array {
+            if ($first) {
+                $first = false;
+                $this->deals->win(1, DealViewer::everyone(), $deal['id'], [], self::AMRO);
+            }
+
+            return $data;
+        });
+        try {
+            $this->deals->win(1, DealViewer::everyone(), $deal['id'], [], self::AMRO);
+            self::fail('won a second time');
+        } catch (CrmRejectedException $e) {
+            self::assertSame(409, $e->status);
+        }
+        self::assertCount(1, array_keys($this->events, Events::CRM_DEAL_WON, true));
+        self::assertSame(['open', 'won'], array_reverse(array_column($this->deals->get(1, DealViewer::everyone(), $deal['id'])['moves'], 'to_status')));
+    }
+
     public function testLosingNeedsAReason(): void
     {
         $deal = $this->create(['title' => 'No reason']);

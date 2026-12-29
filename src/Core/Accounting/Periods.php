@@ -157,11 +157,18 @@ final class Periods
         if ($period['status'] !== 'open') {
             throw new AccountingRejectedException('This month is already ' . $period['status'], 409);
         }
-        $this->db->run(
-            "UPDATE acc_periods SET status = 'closed', closed_at = CURRENT_TIMESTAMP, closed_by_profile_id = :actor
-              WHERE tenant_id = :tenant_id AND id = :id AND status = 'open'",
-            [':tenant_id' => $tenantId, ':id' => $periodId, ':actor' => $actor]
-        );
+        $this->db->transaction(function () use ($tenantId, $periodId, $actor): void {
+            // After an entry that is being written, never in the middle of it (#3469).
+            $this->db->holdBooks($tenantId);
+            $closed = $this->db->run(
+                "UPDATE acc_periods SET status = 'closed', closed_at = CURRENT_TIMESTAMP, closed_by_profile_id = :actor
+                  WHERE tenant_id = :tenant_id AND id = :id AND status = 'open'",
+                [':tenant_id' => $tenantId, ':id' => $periodId, ':actor' => $actor]
+            );
+            if ($closed->rowCount() === 0) {
+                throw new AccountingRejectedException('This month was closed by someone else meanwhile', 409);
+            }
+        });
         $this->notify(Events::ACCOUNTING_PERIOD_CLOSED, Events::ACCOUNTING_PERIOD_CLOSED_ASYNC, [
             'tenant_id' => $tenantId, 'period_id' => $periodId, 'starts_on' => $period['starts_on'], 'ends_on' => $period['ends_on'],
             'acting_profile_id' => $actor,
