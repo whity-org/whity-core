@@ -25,7 +25,7 @@ use Whity\Core\Tenant\TenantContext;
  * - DELETE /api/tasks/boards/{board}/sections/{section}  delete a section (with_tasks=true: and its tasks)
  * - GET   /api/tasks                     tasks: view=mine|by_me|agents|all, board, status
  * - GET   /api/tasks/{task}              one task with its checks, evidence and gate
- * - POST  /api/tasks                     a new task, optionally in a section (its id), with someone on it and labels
+ * - POST  /api/tasks                     a new task, optionally with someone on it and labels
  * - PATCH /api/tasks/{task}              title, due date, priority, who, labels, or the column
  * - DELETE /api/tasks/{task}             to Taskaat's Recycle Bin, restorable there for 7 days
  * - POST  /api/tasks/{task}/review       the gate: accept as done, or send back with a reason
@@ -329,10 +329,6 @@ final class TasksApiHandler
             if ($title === '' || mb_strlen($title) > 500) {
                 return Response::error('Give the task a title of up to 500 characters.', 422);
             }
-            $section = $body['section'] ?? null;
-            if ($section !== null && (!is_string($section) || preg_match(self::UUID, $section) !== 1)) {
-                return Response::error('section is the id of a section on that board.', 422);
-            }
 
             $arguments = ['project_id' => $board, 'text' => $title];
             if (is_string($body['detail'] ?? null) && trim($body['detail']) !== '') {
@@ -351,13 +347,6 @@ final class TasksApiHandler
                     $arguments['assignee'] = $assignee;
                 }
             }
-            if ($section !== null) {
-                // Taskaat takes any section id, so one from another board is refused here.
-                if (self::section($this->client->callJson($tenantId, 'get_board', ['project_id' => $board]), $section) === null) {
-                    return Response::error('No such section.', 404);
-                }
-                $arguments['section_id'] = $section;
-            }
 
             $text = $this->write($tenantId, 'create_task', $arguments, isset($arguments['labels']) ? self::LABELS_UPDATE_NEEDED : null);
             // "Created ..." first: a new task's own title may mention the guard.
@@ -365,10 +354,7 @@ final class TasksApiHandler
                 return stripos($text, 'DUPLICATE GUARD') !== false ? self::duplicate($text) : self::refusal($text, 'No such board.');
             }
 
-            // The new task's short id, when Taskaat's answer names it, so a page can open or show it.
-            $task = preg_match('/^Created (?:task|seed) ([A-Za-z0-9]{1,10}-[A-Za-z0-9-]{1,40})\b/', $text, $m) === 1 ? $m[1] : null;
-
-            return Response::json(['data' => ['created' => true] + ($task !== null ? ['task' => $task] : [])], 201);
+            return Response::json(['data' => ['created' => true]], 201);
         });
     }
 

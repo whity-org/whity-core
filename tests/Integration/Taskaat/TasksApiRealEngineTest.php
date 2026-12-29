@@ -639,29 +639,12 @@ final class TasksApiRealEngineTest extends TestCase
         $response = $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour']));
 
         self::assertSame(201, $response->getStatusCode());
-        self::assertSame(['created' => true, 'task' => 'BAKE-12'], self::body($response)['data']);
+        self::assertSame(['created' => true], self::body($response)['data']);
 
         // Taskaat's similar-task note under a created task, and a title naming the guard, are still a success.
         $this->text('create_task', "Created task BAKE-13 — \"Reword the DUPLICATE GUARD notice\"\nid: 1b6f2c1e-3d4a-4b5c-8d9e-0f1a2b3c4d5e\n\n"
             . "⧉ Similar existing task(s) — READ these before assuming this is new:\n  • BAKE-7 [pending] \"Count the flour\" (61% match)");
         self::assertSame(201, $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Reword the DUPLICATE GUARD notice']))->getStatusCode());
-    }
-
-    public function testANewTaskGoesIntoASectionOfItsBoard(): void
-    {
-        $this->board([['id' => self::SECTION, 'name' => 'Oven']]);
-        $this->created();
-        $new = fn (mixed $section): \Whity\Core\Response => $this->api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour', 'section' => $section]));
-
-        self::assertSame(201, $new(self::SECTION)->getStatusCode());
-        self::assertSame(self::SECTION, $this->call('create_task')['arguments']['section_id']);
-
-        // A section of another board, and something that is no section id, make no task.
-        $this->calls = [];
-        $this->board([['id' => self::SECTION, 'name' => 'Oven']]);
-        self::assertSame(404, $new(self::LABEL)->getStatusCode());
-        self::assertSame(422, $new('Oven')->getStatusCode());
-        self::assertSame(['get_board'], array_column($this->calls, 'name'));
     }
 
     public function testATaskTaskaatsDuplicateGuardRefusesIsAConflictNamingTheOpenTask(): void
