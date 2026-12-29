@@ -24,6 +24,7 @@ use Whity\Core\Accounting\Print\InvoiceDocuments;
 use Whity\Core\Accounting\Print\InvoiceFieldProvider;
 use Whity\Core\Accounting\Print\InvoiceStarter;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Document\DocumentArtifactRepository;
 use Whity\Core\Document\DocumentArtifactStore;
 use Whity\Core\Document\DocumentIssuer;
@@ -435,7 +436,7 @@ final class InvoicePapersRealEngineTest extends TestCase
 
     public function testTheHandlerAnswersAnotherWorkspacesInvoiceAsNotFound(): void
     {
-        $handler = new AccountingInvoicePapersApiHandler($this->documents, $this->sending, $this->settings);
+        $handler = new AccountingInvoicePapersApiHandler($this->documents, $this->sending, $this->settings, $this->invoices, new BranchAccess($this->pdo, static fn (): array => [null]));
         TenantContext::setTenantId(2);
         $request = new Request('POST', '/api/v1/accounting/invoices/' . $this->invoiceId . '/send', ['Content-Type' => 'application/json'], (string) json_encode(['to' => 'orders@example.com']));
         $request->user = (object) ['profile_id' => self::AMRO];

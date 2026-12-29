@@ -7,6 +7,10 @@ namespace Whity\Api;
 use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchRefusedException;
+use Whity\Core\Branch\BranchScope;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Settings\SettingsRegistry;
@@ -49,6 +53,7 @@ final class AccountingInvoicesApiHandler
         private readonly Invoices $invoices,
         private readonly Taxes $taxes,
         private readonly SettingsService $settings,
+        private readonly BranchAccess $branches,
     ) {
     }
 
@@ -89,7 +94,7 @@ final class AccountingInvoicesApiHandler
 
     public function list(Request $request): Response
     {
-        return $this->run($request, 'invoices', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'invoices', function (int $tenantId, ?int $actor) use ($request): Response {
             $q = self::query($request);
             // #2550: `/api/accounting/invoices` is gated on `invoices:read`, not `bills:read`,
             // so mirror `AccountingBillsApiHandler::list()` and restrict it to sales documents.
@@ -109,7 +114,7 @@ final class AccountingInvoicesApiHandler
             $limit = isset($q['limit']) && ctype_digit($q['limit']) ? (int) $q['limit'] : 50;
             $offset = isset($q['offset']) && ctype_digit($q['offset']) ? (int) $q['offset'] : 0;
 
-            return Response::json(['data' => $this->invoices->list($tenantId, $filter, $limit, $offset)]);
+            return Response::json($this->reads($tenantId, $actor)->stamp(['data' => $this->invoices->list($tenantId, $filter, $limit, $offset, $this->reads($tenantId, $actor))]));
         });
     }
 
@@ -120,27 +125,29 @@ final class AccountingInvoicesApiHandler
             $key = $body['idempotency_key'] ?? null;
             $result = $this->invoices->create($tenantId, $actor, ['kind' => 'sale'] + $body, [
                 'external_ref' => is_string($key) && $key !== '' ? 'api:' . $key : null,
+                'branches' => $this->writes($tenantId, $actor),
             ]);
 
-            return Response::json(['data' => $result['invoice']], $result['repeated'] ? 200 : 201);
+            return $this->made($tenantId, $actor, $result);
         });
     }
 
     /** @param array<string, string> $params */
     public function show(Request $request, array $params): Response
     {
-        return $this->run($request, 'invoice', fn (int $tenantId): Response => Response::json(['data' => $this->sale($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'invoice', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->sale($tenantId, (int) $params['id'], $this->reads($tenantId, $actor))]));
     }
 
     /** @param array<string, string> $params */
     public function update(Request $request, array $params): Response
     {
-        return $this->run($request, 'update invoice', function (int $tenantId) use ($request, $params): Response {
-            $this->sale($tenantId, (int) $params['id']);
+        return $this->run($request, 'update invoice', function (int $tenantId, ?int $actor) use ($request, $params): Response {
+            $theirs = $this->writes($tenantId, $actor);
+            $this->sale($tenantId, (int) $params['id'], $theirs);
             $changes = JsonBody::parsed($request);
             unset($changes['kind']);
 
-            return Response::json(['data' => $this->invoices->update($tenantId, (int) $params['id'], $changes)]);
+            return Response::json(['data' => $this->invoices->update($tenantId, (int) $params['id'], $changes, $theirs)]);
         });
     }
 
@@ -148,7 +155,7 @@ final class AccountingInvoicesApiHandler
     public function issue(Request $request, array $params): Response
     {
         return $this->run($request, 'issue invoice', function (int $tenantId, ?int $actor) use ($params): Response {
-            $this->sale($tenantId, (int) $params['id']);
+            $this->sale($tenantId, (int) $params['id'], $this->writes($tenantId, $actor));
 
             return Response::json(['data' => $this->invoices->issue($tenantId, (int) $params['id'], $actor)]);
         });
@@ -158,7 +165,7 @@ final class AccountingInvoicesApiHandler
     public function cancel(Request $request, array $params): Response
     {
         return $this->run($request, 'cancel invoice', function (int $tenantId, ?int $actor) use ($params): Response {
-            $this->sale($tenantId, (int) $params['id']);
+            $this->sale($tenantId, (int) $params['id'], $this->writes($tenantId, $actor));
 
             return Response::json(['data' => $this->invoices->cancel($tenantId, (int) $params['id'], $actor)]);
         });
@@ -168,20 +175,20 @@ final class AccountingInvoicesApiHandler
     public function credit(Request $request, array $params): Response
     {
         return $this->run($request, 'credit note', function (int $tenantId, ?int $actor) use ($request, $params): Response {
-            $this->sale($tenantId, (int) $params['id']);
+            $this->sale($tenantId, (int) $params['id'], $this->writes($tenantId, $actor));
             $body = JsonBody::parsed($request);
             $key = $body['idempotency_key'] ?? null;
             $result = $this->invoices->credit($tenantId, (int) $params['id'], $actor, $body, [
                 'external_ref' => is_string($key) && $key !== '' ? 'api:' . $key : null,
             ]);
 
-            return Response::json(['data' => $result['invoice']], $result['repeated'] ? 200 : 201);
+            return $this->made($tenantId, $actor, $result);
         });
     }
 
     public function showSettings(Request $request): Response
     {
-        return $this->run($request, 'invoice settings', fn (int $tenantId): Response => Response::json(['data' => $this->settingsFor($tenantId)]));
+        return $this->run($request, 'invoice settings', fn (int $tenantId, ?int $actor): Response => Response::json(['data' => $this->settingsFor($tenantId) + $this->writes($tenantId, $actor)->choices()]));
     }
 
     public function updateSettings(Request $request): Response
@@ -216,10 +223,32 @@ final class AccountingInvoicesApiHandler
         });
     }
 
-    /** @return array<string, mixed> a sales invoice or credit note; a bill is not found here */
-    private function sale(int $tenantId, int $id): array
+    private function reads(int $tenantId, ?int $actor): BranchScope
     {
-        $doc = $this->invoices->get($tenantId, $id);
+        return $this->branches->scope($tenantId, $actor, CorePermissions::INVOICES_READ);
+    }
+
+    private function writes(int $tenantId, ?int $actor): BranchScope
+    {
+        return $this->branches->scope($tenantId, $actor, CorePermissions::INVOICES_WRITE);
+    }
+
+    /**
+     * What was made; asked for a second time, it is read again as this person.
+     *
+     * @param array{invoice: array<string, mixed>, repeated: bool} $result
+     */
+    private function made(int $tenantId, ?int $actor, array $result): Response
+    {
+        return $result['repeated']
+            ? Response::json(['data' => $this->sale($tenantId, (int) $result['invoice']['id'], $this->writes($tenantId, $actor))])
+            : Response::json(['data' => $result['invoice']], 201);
+    }
+
+    /** @return array<string, mixed> a sales invoice or credit note; a bill, or another branch's, is not found here */
+    private function sale(int $tenantId, int $id, BranchScope $branches): array
+    {
+        $doc = $this->invoices->get($tenantId, $id, $branches);
         if (!in_array($doc['kind'], Invoices::SALE_KINDS, true)) {
             throw AccountingRejectedException::notFound('Invoice');
         }
@@ -253,7 +282,7 @@ final class AccountingInvoicesApiHandler
             $actor = is_object($user) && isset($user->profile_id) && is_int($user->profile_id) ? $user->profile_id : null;
 
             return $work($tenantId, $actor);
-        } catch (AccountingRejectedException $e) {
+        } catch (AccountingRejectedException | BranchRefusedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {
             error_log('[AccountingInvoicesApiHandler] ' . $area . ' failed: ' . $e->getMessage());

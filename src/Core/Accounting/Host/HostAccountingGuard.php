@@ -86,15 +86,21 @@ final class HostAccountingGuard
      *
      * @throws BranchRefusedException
      */
-    public function reads(int $tenantId, ?int $ouId = null): BranchScope
+    public function reads(int $tenantId, ?int $ouId = null, string $permission = CorePermissions::ACCOUNTING_READ): BranchScope
     {
         $actor = AuditContext::getActor();
         if ($this->branches === null || $actor->profileId === null || !in_array($actor->kind, [Actor::PERSON, Actor::AGENT], true)
-            || !($this->hasPermission)($actor->profileId, CorePermissions::ACCOUNTING_READ, $tenantId)) {
+            || !($this->hasPermission)($actor->profileId, $permission, $tenantId)) {
             return BranchScope::branch($ouId);
         }
 
-        return $this->branches->scope($tenantId, $actor->profileId, CorePermissions::ACCOUNTING_READ, $ouId);
+        return $this->branches->scope($tenantId, $actor->profileId, $permission, $ouId);
+    }
+
+    /** What a person writes for, who a plugin acts as: their branches, or everything. */
+    public function writes(int $tenantId, int $profileId, string $permission): BranchScope
+    {
+        return $this->branches?->scope($tenantId, $profileId, $permission) ?? BranchScope::whole();
     }
 
     /** @throws AccountingRejected */
@@ -145,6 +151,8 @@ final class HostAccountingGuard
     {
         try {
             return $work();
+        } catch (BranchRefusedException $e) {
+            throw new AccountingRejected($e->clientMessage . '.', 403, 'ouId', AccountingRejected::FORBIDDEN);
         } catch (AccountingRejectedException $e) {
             $field = $e->extra['field'] ?? null;
             $code = $e->extra['code'] ?? null;

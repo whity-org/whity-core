@@ -876,7 +876,7 @@ final class AgentProposalsApiHandler
                 }
             }
         }
-        $found = $this->checks?->mismatch((int) $proposal['tenant_id'], (string) $proposal['tool'], $calls);
+        $found = $this->checks?->mismatch((int) $proposal['tenant_id'], (string) $proposal['tool'], $calls, (int) $proposal['on_behalf_of_profile_id']);
 
         return $found === null ? null : Response::error(
             "The total is {$found['total']} but the lines add up to {$found['lines']}, so it can not be approved. Send it back to be corrected.",
@@ -988,7 +988,7 @@ final class AgentProposalsApiHandler
         }
         $calls = [];
         foreach ($proposal['item_list']['items'] as $i => $item) {
-            $calls[] = ['id' => $i + 1, 'tool' => $proposal['tool'], 'arguments' => $item['arguments']];
+            $calls[] = ['id' => $i + 1, 'tool' => $proposal['tool'], 'arguments' => $item['arguments'], 'on_behalf_of_profile_id' => $proposal['on_behalf_of_profile_id']];
         }
 
         return $this->subjects->for($tenantId, $calls);

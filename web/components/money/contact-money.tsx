@@ -15,6 +15,7 @@ import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { FigureCell, phoneBody, phoneHead, phoneRow, phoneTable, phoneTotal } from '@/components/money/phone-figures';
 import { InvoiceStatus, PaymentStatus, usePaymentMethodLabel } from '@/components/money/money-status';
 import { RecordPaymentDialog } from '@/components/money/payment-dialogs';
+import { CoversNote } from '@/components/money/covers-note';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useWorkspaceCurrency } from '@/lib/branding-context';
@@ -186,6 +187,7 @@ export function ContactMoney({ contactId, side = 'sale' }: { contactId: number; 
           {canInvoices && <TabsTrigger value="statement">{t('money.tab.statement', 'Statement')}</TabsTrigger>}
         </TabsList>
       </Tabs>
+      <CoversNote covers={invoices.data?.covers ?? payments.data?.covers} />
 
       {tab === 'invoices' && (
         <DataTable

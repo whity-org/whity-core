@@ -2512,6 +2512,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/AccountingInvoice"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -4075,6 +4094,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/AccountingInvoice"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -5030,6 +5068,25 @@
                                             "type": "array",
                                             "items": {
                                                 "$ref": "#/components/schemas/AccountingInvoice"
+                                            }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
                                             }
                                         }
                                     },
@@ -7228,6 +7285,25 @@
                                             "type": "array",
                                             "items": {
                                                 "$ref": "#/components/schemas/AccountingPayment"
+                                            }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
                                             }
                                         }
                                     },
@@ -185403,6 +185479,26 @@
                         "type": "integer",
                         "nullable": true,
                         "description": "The route bills travel before they are posted; null for none."
+                    },
+                    "branches": {
+                        "readOnly": true,
+                        "description": "Only for someone who writes for several branches, and not all: the ones to choose from. Each line then needs an `ou_id`.",
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
                     }
                 }
             },
@@ -186554,6 +186650,26 @@
                     "prices_include_tax": {
                         "type": "boolean",
                         "description": "Whether a new invoice's prices include tax."
+                    },
+                    "branches": {
+                        "readOnly": true,
+                        "description": "Only for someone who writes for several branches, and not all: the ones to choose from. Each line then needs an `ou_id`.",
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
                     }
                 }
             },

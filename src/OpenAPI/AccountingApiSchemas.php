@@ -293,7 +293,7 @@ final class AccountingApiSchemas
                     self::param('limit', 'integer', 'At most 200. Default 50.'),
                     self::param('offset', 'integer', 'Skip this many.'),
                 ],
-                'responses' => [200 => self::json('Claims', self::list('AccountingInvoice'))] + self::auth(),
+                'responses' => [200 => self::json('Claims', self::branched('AccountingInvoice'))] + self::auth(),
             ]),
             self::route('POST', '/api/accounting/expense-claims', 'expenses:submit', [
                 'summary' => 'Claim back money you spent',
@@ -363,7 +363,7 @@ final class AccountingApiSchemas
                     self::param('limit', 'integer', 'At most 200. Default 50.'),
                     self::param('offset', 'integer', 'Skip this many.'),
                 ],
-                'responses' => [200 => self::json('Bills', self::list('AccountingInvoice'))] + self::auth(),
+                'responses' => [200 => self::json('Bills', self::branched('AccountingInvoice'))] + self::auth(),
             ]),
             self::route('POST', '/api/accounting/bills', 'bills:write', [
                 'summary' => 'Enter a supplier bill',
@@ -474,7 +474,7 @@ final class AccountingApiSchemas
                     self::param('limit', 'integer', 'At most 200. Default 50.'),
                     self::param('offset', 'integer', 'Skip this many.'),
                 ],
-                'responses' => [200 => self::json('Payments', self::list('AccountingPayment'))] + self::auth(),
+                'responses' => [200 => self::json('Payments', self::branched('AccountingPayment'))] + self::auth(),
             ]),
             self::route('POST', '/api/accounting/payments', 'payments:write', [
                 'summary' => 'Record money a customer paid',
@@ -603,7 +603,7 @@ final class AccountingApiSchemas
                     self::param('limit', 'integer', 'At most 200. Default 50.'),
                     self::param('offset', 'integer', 'Skip this many.'),
                 ],
-                'responses' => [200 => self::json('Invoices', self::list('AccountingInvoice'))] + self::auth(),
+                'responses' => [200 => self::json('Invoices', self::branched('AccountingInvoice'))] + self::auth(),
             ]),
             self::route('POST', '/api/accounting/invoices', 'invoices:write', [
                 'summary' => 'Draft a sales invoice',
@@ -1358,6 +1358,7 @@ final class AccountingApiSchemas
                 'invoice_payment_terms_days' => self::int() + ['description' => 'Days from issue to due on a new invoice, 0 to 365.'],
                 'customer_prices' => self::str() + ['enum' => ['plus_tax', 'include_tax'], 'description' => 'How prices show to customers on the booking page and in the customer area (WHIT-1535): `plus_tax` (the default) before tax with "plus tax", `include_tax` with the tax in. Display only.'],
                 'prices_include_tax' => self::bool() + ['description' => 'Whether a new invoice\'s prices include tax.'],
+                'branches' => self::choices(),
             ], []),
         ];
     }
@@ -1527,6 +1528,7 @@ final class AccountingApiSchemas
             'AccountingBillChanges' => self::object($head, []),
             'AccountingBillSettings' => self::object([
                 'bill_route_template_id' => self::int(true) + ['description' => 'The route bills travel before they are posted; null for none.'],
+                'branches' => self::choices(),
             ], []),
         ];
     }
@@ -1648,6 +1650,18 @@ final class AccountingApiSchemas
     {
         return ['type' => 'array', 'description' => 'Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.',
             'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])];
+    }
+
+    /** @return array<string, mixed> */
+    private static function choices(): array
+    {
+        return ['readOnly' => true, 'description' => 'Only for someone who writes for several branches, and not all: the ones to choose from. Each line then needs an `ou_id`.'] + self::covers();
+    }
+
+    /** @return array<string, mixed> a list of records that belong to branches */
+    private static function branched(string $schema): array
+    {
+        return self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref($schema)], 'covers' => self::covers()], ['data']);
     }
 
     /**

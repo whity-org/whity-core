@@ -19,6 +19,7 @@ use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Ledger;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Taxes;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Chat\ChatRepository;
 use Whity\Core\Chat\ChatService;
 use Whity\Core\Chat\ChatViewer;
@@ -187,7 +188,7 @@ final class AccessControlRegressionRealEngineTest extends TestCase
         ]);
 
         TenantContext::setTenantId(1);
-        $handler = new AccountingInvoicesApiHandler($invoices, $taxes, $settings);
+        $handler = new AccountingInvoicesApiHandler($invoices, $taxes, $settings, new BranchAccess($this->pdo, static fn (): array => [null]));
 
         // Explicit ?kind=purchase is rejected with 422
         $reqPurchase = new Request('GET', '/api/accounting/invoices?kind=purchase');

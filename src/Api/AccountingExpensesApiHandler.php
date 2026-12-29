@@ -6,6 +6,9 @@ namespace Whity\Api;
 
 use Whity\Core\Accounting\AccountingRejectedException;
 use Whity\Core\Accounting\Expenses;
+use Whity\Core\Branch\BranchAccess;
+use Whity\Core\Branch\BranchRefusedException;
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -34,6 +37,7 @@ final class AccountingExpensesApiHandler
     public function __construct(
         private readonly Expenses $expenses,
         private readonly \Closure $can,
+        private readonly BranchAccess $branches,
     ) {
     }
 
@@ -45,7 +49,9 @@ final class AccountingExpensesApiHandler
             $limit = isset($q['limit']) && ctype_digit($q['limit']) ? (int) $q['limit'] : 50;
             $offset = isset($q['offset']) && ctype_digit($q['offset']) ? (int) $q['offset'] : 0;
 
-            return Response::json(['data' => $this->expenses->claims($tenantId, $everyone ? null : (int) $actor, $limit, $offset)]);
+            $theirs = $everyone ? $this->branches->scope($tenantId, $actor, CorePermissions::BILLS_READ) : BranchScope::whole();
+
+            return Response::json($theirs->stamp(['data' => $this->expenses->claims($tenantId, $everyone ? null : (int) $actor, $limit, $offset, $theirs, $actor)]));
         });
     }
 
@@ -65,7 +71,7 @@ final class AccountingExpensesApiHandler
     public function showClaim(Request $request, array $params): Response
     {
         return $this->run($request, 'expense claim', fn (int $tenantId, ?int $actor): Response => Response::json([
-            'data' => $this->expenses->get($tenantId, (int) $params['id'], $this->seesAll($tenantId, $actor) ? null : (int) $actor),
+            'data' => $this->claimFor($tenantId, (int) $params['id'], (int) $actor),
         ]));
     }
 
@@ -83,20 +89,26 @@ final class AccountingExpensesApiHandler
                 throw AccountingRejectedException::field('account_id', 'account_id is the bank or cash account it is paid from');
             }
 
+            $this->expenses->get($tenantId, (int) $params['id'], null, $this->branches->scope($tenantId, $actor, CorePermissions::PAYMENTS_WRITE));
+
             return Response::json(['data' => $this->expenses->reimburse($tenantId, (int) $params['id'], $actor, $body)], 201);
         });
     }
 
     public function pettyCash(Request $request): Response
     {
-        return $this->run($request, 'petty cash', fn (int $tenantId): Response => Response::json([
-            'data' => $this->expenses->pettyCash($tenantId, self::query($request)['as_of'] ?? gmdate('Y-m-d')),
-        ]));
+        return $this->run($request, 'petty cash', function (int $tenantId, ?int $actor) use ($request): Response {
+            // One tin for the company, with no branch.
+            $this->branches->requireAll($tenantId, $actor, CorePermissions::PAYMENTS_READ);
+
+            return Response::json(['data' => $this->expenses->pettyCash($tenantId, self::query($request)['as_of'] ?? gmdate('Y-m-d'))]);
+        });
     }
 
     public function spend(Request $request): Response
     {
         return $this->run($request, 'petty cash spend', function (int $tenantId, ?int $actor) use ($request): Response {
+            $this->branches->requireAll($tenantId, $actor, CorePermissions::PAYMENTS_WRITE);
             $body = JsonBody::parsed($request);
             $key = $body['idempotency_key'] ?? null;
 
@@ -104,6 +116,16 @@ final class AccountingExpensesApiHandler
                 'external_ref' => is_string($key) && $key !== '' ? 'petty:' . $key : null,
             ])], 201);
         });
+    }
+
+    /** @return array<string, mixed> the person's own claim, or one they may read as a bill */
+    private function claimFor(int $tenantId, int $id, int $actor): array
+    {
+        $claim = $this->expenses->get($tenantId, $id, $this->seesAll($tenantId, $actor) ? null : $actor);
+
+        return $claim['claimant_profile_id'] === $actor
+            ? $claim
+            : $this->expenses->get($tenantId, $id, null, $this->branches->scope($tenantId, $actor, CorePermissions::BILLS_READ));
     }
 
     private function seesAll(int $tenantId, ?int $actor): bool
@@ -128,7 +150,7 @@ final class AccountingExpensesApiHandler
             }
 
             return $work($tenantId, $actor);
-        } catch (AccountingRejectedException $e) {
+        } catch (AccountingRejectedException | BranchRefusedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {
             error_log('[AccountingExpensesApiHandler] ' . $area . ' failed: ' . $e->getMessage());

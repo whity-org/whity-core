@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Accounting;
 
+use Whity\Core\Branch\BranchScope;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Money\Currency;
 use Whity\Core\Money\MoneyException;
@@ -79,21 +80,25 @@ final class Expenses
     }
 
     /**
-     * Claims, newest first: one person's, or everyone's.
+     * Claims, newest first: one person's, or everyone's: with `$branches`, theirs
+     * and what `$reader` claimed, whatever its branch.
      *
      * @return list<array<string, mixed>>
      */
-    public function claims(int $tenantId, ?int $profileId, int $limit = 50, int $offset = 0): array
+    public function claims(int $tenantId, ?int $profileId, int $limit = 50, int $offset = 0, ?BranchScope $branches = null, ?int $reader = null): array
     {
         $this->workspace->ensure($tenantId);
         $params = [':tenant_id' => $tenantId];
-        $where = 'tenant_id = :tenant_id AND claimant_profile_id IS NOT NULL';
+        $where = 'i.tenant_id = :tenant_id AND i.claimant_profile_id IS NOT NULL';
+        if ($branches !== null && $branches->isLimited()) {
+            $where .= ' AND (i.claimant_profile_id = ' . (int) $reader . ' OR (1 = 1' . BranchedInvoices::sql($branches, 'i') . '))';
+        }
         if ($profileId !== null) {
-            $where .= ' AND claimant_profile_id = :profile';
+            $where .= ' AND i.claimant_profile_id = :profile';
             $params[':profile'] = $profileId;
         }
         $ids = array_map('intval', array_column($this->db->all(
-            'SELECT id FROM acc_invoices WHERE ' . $where . ' ORDER BY issue_date DESC, id DESC LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset),
+            'SELECT i.id FROM acc_invoices i WHERE ' . $where . ' ORDER BY i.issue_date DESC, i.id DESC LIMIT ' . max(1, min(200, $limit)) . ' OFFSET ' . max(0, $offset),
             $params
         ), 'id'));
 
@@ -105,9 +110,9 @@ final class Expenses
      *
      * @return array<string, mixed>
      */
-    public function get(int $tenantId, int $id, ?int $onlyFor = null): array
+    public function get(int $tenantId, int $id, ?int $onlyFor = null, ?BranchScope $branches = null): array
     {
-        $claim = $this->invoices->get($tenantId, $id);
+        $claim = $this->invoices->get($tenantId, $id, $branches);
         if ($claim['claimant_profile_id'] === null || ($onlyFor !== null && $claim['claimant_profile_id'] !== $onlyFor)) {
             throw AccountingRejectedException::notFound('Expense claim');
         }

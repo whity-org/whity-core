@@ -26229,6 +26229,11 @@ export interface components {
         AccountingBillSettings: {
             /** @description The route bills travel before they are posted; null for none. */
             bill_route_template_id?: number | null;
+            /** @description Only for someone who writes for several branches, and not all: the ones to choose from. Each line then needs an `ou_id`. */
+            readonly branches?: {
+                id: number;
+                name: string;
+            }[];
         };
         AccountingBooks: {
             base_currency: string;
@@ -26596,6 +26601,11 @@ export interface components {
             customer_prices?: "plus_tax" | "include_tax";
             /** @description Whether a new invoice's prices include tax. */
             prices_include_tax?: boolean;
+            /** @description Only for someone who writes for several branches, and not all: the ones to choose from. Each line then needs an `ou_id`. */
+            readonly branches?: {
+                id: number;
+                name: string;
+            }[];
         };
         AccountingJournal: {
             id: number;
@@ -52831,6 +52841,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AccountingInvoice"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -53934,6 +53949,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AccountingInvoice"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -54626,6 +54646,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AccountingInvoice"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -56209,6 +56234,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["AccountingPayment"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
