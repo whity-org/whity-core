@@ -131,8 +131,8 @@ const S = {
     <div class="card"><span class="small" style="color:var(--link);font-weight:500">${L('Next for you', 'التالي لك')}</span><h2 style="font-size:26px">${A()[0][0]}</h2><p>${A()[0][1]}</p>
       <div class="btns"><button class="go">${L('Read it', 'اقرأه')}</button><button class="b">${L('Ask a reviewer first', 'اسأل مراجعًا أولًا')}</button></div></div>
     <section><h2>${L('Or choose another', 'أو اختر غيره')}</h2>
-    <ul class="rows">${[...A().slice(1, 4), LAST()].map(([t, l]) => `<li><span class="t"><b>${t}</b><small>${l}</small></span>${I('right', true)}</li>`).join('')}</ul>
-    <div class="btns"><button class="b" data-go="choose">${L('Ask about several at once', 'اسأل عن عدة طلبات معًا')}</button></div></section></div></main>`,
+    <div class="btns"><button class="b" data-go="choose">${L('Ask about several at once', 'اسأل عن عدة طلبات معًا')}</button></div>
+    <ul class="rows">${[...A().slice(1, 4), LAST()].map(([t, l]) => `<li><span class="t"><b>${t}</b><small>${l}</small></span>${I('right', true)}</li>`).join('')}</ul></section></div></main>`,
   choose: () => `<main><div class="w"><h1>${L('Which applications do you want an opinion on?', 'في أي الطلبات تريد رأيًا؟')}</h1>
     <div class="btns"><button class="b">${L('Choose none', 'ألغِ الاختيار')}</button></div>
     <ul class="rows">${A().map(([t, l]) => `<li class="pickrow" style="background:var(--primary-tint)">${box(true)}<span class="t"><b>${t}</b><small>${l}</small></span></li>`).join('')}
