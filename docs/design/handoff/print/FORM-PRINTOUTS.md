@@ -68,15 +68,31 @@ A final document in the automatic layout opens on a one-page certificate. Its op
 | `title` | text, up to 80 | "Certificate of approval" |
 | `issuer` | text, up to 160: who certifies | the workspace's name |
 | `subject` | the key of the question whose answer is the subject | `project_title`, `title` or `subject`, else the form's title |
-| `rows` | up to 4 of `{label, field}` or `{label, fields: [from, to]}` | the person who submitted |
+| `rows` | up to 4 of `{label, field}`, `{label, fields: [from, to]}` or `{label, text}` (the same on every certificate). `column` prints one column of a table's answer | the person who submitted |
 | `valid_months` | a whole number, 1 to 120: how long the approval is valid from the day it was decided. Prints "Approval valid" with both days | none |
 | `signatures` | 1 or 2 of `{label, name?}`: the role (text, up to 80) and the person's name (one string, up to 64) | none |
+| `layout` | `formal`: the formal certificate, below | the workspace's own frame |
 
 `signatures` leaves a place to sign the printed page by hand: for each person the role, the name when given, and blank lines for the signature (15 mm clear) and the date. Nothing is signed on screen, and the stored PDF stays unsigned. To keep the certificate on one page with room to sign, a long one prints in smaller type and then leaves out the oldest approvals; the decision at the end of the printout (`decision`: `topAndEnd` or `end`) lists them all.
 
 ```json
 {"certificate": {"signatures": [{"label": {"en": "Board secretary", "ar": "أمين سر المجلس"}, "name": "Awss Haddad"}, {"label": {"en": "Board chair", "ar": "رئيس المجلس"}}]}}
 ```
+
+### The formal certificate (`layout: "formal"`)
+
+One page set like a committee's own typed certificate (WHIT-2254), without the workspace's header, footer, QR code or list of approvals: the crest and centred lines, the title, a table of facts, the subject in quotation marks, the decision with its date and the day the approval ends, a statement, the conditions, and a line for each person's name and signature. The answers are bold and blue, the labels on light grey. Long answers set the whole page smaller, never on a second page. The application that follows it still carries the QR code where the workspace prints one.
+
+| Key | Values | Default |
+| --- | --- | --- |
+| `header` | 1 to 4 lines under the crest, each text or `{field}` | the workspace's name |
+| `subject_label` | text, up to 80: what the subject is called | "Title" |
+| `rows` | up to 7, under the reference; `plain: true` prints the answer in ordinary black | the person who submitted |
+| `valid_months` | prints "Valid Until" | none |
+| `statement` | `{title, paragraphs}`, 1 to 6 paragraphs of up to 800 | none |
+| `signatures` | 1 to 6 of `{label, name?}` | none |
+
+It needs a Whity Render of render contract 7 or newer.
 
 ## What the print engine needs (block sheet 8)
 

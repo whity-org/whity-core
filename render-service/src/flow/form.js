@@ -48,6 +48,7 @@ const MAX_APPROVERS = 40;
 const MAX_ITEMS = 8;
 /** Two people sign side by side; a third would leave no room to sign in. */
 const MAX_HAND_SIGNERS = 2;
+const MAX_CERTIFICATE_SIGNERS = 6;
 const MAX_QR_VALUE = 512;
 /**
  * Split points (WHIT-1370). A question, a list of approvals or a notice that
@@ -71,6 +72,7 @@ const FORM_BLOCK_TYPES = [
   'approvals',
   'officeStrip',
   'signByHand',
+  'certificate',
 ];
 
 function isPlainObject(value) {
@@ -170,7 +172,7 @@ function validateQr(qr, at) {
 }
 
 /** A form block's own shape; null when it is fine. */
-function validateFormPrintBlock(block, i) {
+function validateFormPrintBlock(block, i, validateImage) {
   const at = `content[${i}]`;
   switch (block.type) {
     case 'formTitle':
@@ -251,9 +253,30 @@ function validateFormPrintBlock(block, i) {
         return `"${at}" must be {signature, date, signers: 1-${MAX_HAND_SIGNERS} {role, name?}}`;
       }
       return null;
+    case 'certificate':
+      return validateCertificate(block, at, validateImage);
     default:
       return null;
   }
+}
+
+/** The certificate of WHIT-2254: a whole page in one block, so its parts keep their distances. */
+function validateCertificate(block, at, validateImage) {
+  if (!isString(block.title) || block.title === '' || !stringItems(block.lines, 4)) return `"${at}" must have a title and up to 4 lines`;
+  if (!labelled(block.rows, 8) || !labelled(block.outcome, 4)) return `"${at}.rows" and "${at}.outcome" must be up to 8 and 4 {label, value}`;
+  for (const [name, part] of [['subject', block.subject], ['conditions', block.conditions]]) {
+    if (!isPlainObject(part) || !isString(part.title) || !isString(part.text)) return `"${at}.${name}" must be {title, text}`;
+  }
+  if (block.statement !== undefined && (!isPlainObject(block.statement) || !isString(block.statement.title) || !stringItems(block.statement.paragraphs, 6))) {
+    return `"${at}.statement" must be {title, paragraphs}`;
+  }
+  const hands = block.signatures;
+  if (hands !== undefined && (!isPlainObject(hands) || ![hands.title, hands.name, hands.signature].every(isString)
+    || !Array.isArray(hands.signers) || hands.signers.length === 0 || hands.signers.length > MAX_CERTIFICATE_SIGNERS
+    || !hands.signers.every((s) => isPlainObject(s) && isString(s.role) && optionalString(s.name)))) {
+    return `"${at}.signatures" must be {title, name, signature, signers: 1-${MAX_CERTIFICATE_SIGNERS} {role, name?}}`;
+  }
+  return block.logo === undefined ? null : validateImage(block.logo, `${at}.logo`);
 }
 
 /** The 3.4 letterhead layouts (`letterhead.layout`), and the bilingual side. */
@@ -478,6 +501,19 @@ function dl(rows, direction) {
   return '<dl>' + rows.map((r) => `<dt>${t(r.label, direction)}</dt><dd${r.mono ? ' class="ff-mono"' : ''}>${t(r.value, direction)}</dd>`).join('') + '</dl>';
 }
 
+function renderCertificate(block, direction) {
+  const rows = (list, cls) => `<div class="fc-rows ${cls}">${list.map((r) => `<div><b>${t(r.label, direction)}</b><span${r.plain === true ? ' class="fc-plain"' : ''}>${t(r.value, direction)}</span></div>`).join('')}</div>`;
+  const hands = block.signatures;
+  return unit('certificate', 'fc', `${block.logo ? `<img class="fc-logo" src="${escapeHtml(block.logo.src)}" alt="${escapeHtml(block.logo.alt || '')}">` : ''}`
+    + `<div class="fc-lines">${block.lines.map((line) => `<div>${t(line, direction)}</div>`).join('')}</div>`
+    + `<h1>${t(block.title, direction)}</h1>${rows(block.rows, 'fc-facts')}`
+    + `<h2 class="fc-subject">${t(block.subject.title, direction)}</h2><p class="fc-quote">${t(block.subject.text, direction)}</p>${rows(block.outcome, 'fc-outcome')}`
+    + (block.statement ? `<h2 class="fc-head">${t(block.statement.title, direction)}</h2>${block.statement.paragraphs.map((p) => `<p class="fc-p">${t(p, direction)}</p>`).join('')}` : '')
+    + `<h2 class="fc-conditions">${t(block.conditions.title, direction)}</h2><p class="fc-value">${t(block.conditions.text, direction)}</p>`
+    // Blank on purpose, like signByHand: printed, then signed on paper.
+    + (hands ? `<h2 class="fc-signatures">${t(hands.title, direction)}</h2><div class="fc-hands">${hands.signers.map((s) => `<div><span><i>${t(s.role, direction)}</i>${t(hands.name, direction)}${s.name ? ` ${part(s.name, direction)}` : ''}</span><span>${t(hands.signature, direction)}</span></div>`).join('')}</div>` : ''), ' data-keep-together="1"');
+}
+
 function renderFormBlock(block, direction, renderQrMarkup) {
   switch (block.type) {
     case 'formTitle':
@@ -529,6 +565,8 @@ function renderFormBlock(block, direction, renderQrMarkup) {
         + `<div class="ff-hand-lines">${line(block.signature)}${line(block.date)}</div></div>`).join('');
       return unit('signByHand', 'ff-hands', signers, ' data-keep-together="1"');
     }
+    case 'certificate':
+      return renderCertificate(block, direction);
     default:
       return '';
   }

@@ -776,6 +776,7 @@ fit fails the render rather than overflowing:
 | `question` | `number?`, `text`, `marks?`, `marksLabel?`, `note?`, `choices?: {columns: 1–4, items: [{label?, text, image?: {src, heightMm, alt?}}] (1–12)}`, `answer?: {kind: lines, lines: 1–25} \| {kind: box, unit?, widthMm?}` | a numbered question with its marks, its choices in columns (a choice with no label prints an empty bubble; an `image` is an embedded picture, 5–100 mm high, under the choice's words, contract 2), and its answer space |
 | `divider` | `text?` | a rule, with words in the middle if given |
 | `signByHand` | `signature`, `date` (the words under the lines), `signers: [{role, name?}]` (1–2) | a place for one or two people to sign on paper, 15 mm clear above each line. On a one-page cover (`coverPages: 1`) the blocks above give way to it: smaller type, then the oldest `approvals` rows go |
+| `certificate` | `logo?`, `lines` (up to 4), `title`, `rows: [{label, value, plain?}]` (up to 8), `subject: {title, text}`, `outcome: [{label, value}]` (up to 4), `statement?: {title, paragraphs}`, `conditions: {title, text}`, `signatures?: {title, name, signature, signers: [{role, name?}]}` (1–6) | a committee's formal certificate, a whole page in one block (contract 7, WHIT-2254), in Liberation Sans. Set smaller, all of it, until it fits its page |
 
 **Formatting and numbers as written** (contract 6, WHIT-2198). A list's `levels`
 set its items in, and `numbers` say which number each item of an ordered list

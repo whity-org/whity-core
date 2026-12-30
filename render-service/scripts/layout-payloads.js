@@ -237,6 +237,35 @@ const certificate = (options) => flow(JSON.parse(
   JSON.stringify(cover.build(options)).replace(/[A-Z]+-[A-Z]+ (\d+\/\d+\/\d{4}-\d{4})/g, 'NW-SUN $1')
 ));
 
+/** The formal certificate (WHIT-2254): a page in one block, here as a cover. */
+function formalCertificate(direction) {
+  const t = (arabic, english) => (direction === 'rtl' ? arabic : english);
+  return {
+    title: t('شهادة', 'Certificate'),
+    direction,
+    lang: t('ar', 'en'),
+    page: { widthMm: 210, heightMm: 297, margin: { topMm: 22, rightMm: 20, bottomMm: 22, leftMm: 20 } },
+    coverPages: 1,
+    coverMargin: { topMm: 15.75, bottomMm: 14.5 },
+    content: [
+      {
+        type: 'certificate',
+        logo: { src: LOGO, alt: '' },
+        lines: [t('مؤسسة المثال', 'Example Institute'), t('قسم المثال', 'Example department'), t('لجنة المثال', 'Example Committee')],
+        title: t('شهادة موافقة', 'CERTIFICATE OF APPROVAL'),
+        rows: [{ label: t('المرجع', 'Reference'), value: 'EX 14/3/2027' }, { label: t('مقدّم الطلب', 'Applicant'), value: t('أحمد خليل', 'Ahmad Khalil') }, { label: t('القسم', 'Department'), value: t('المخبز', 'Bakery'), plain: true }],
+        subject: { title: t('العنوان:', 'Title:'), text: t('«الخبز في المساء»', '“Baking in the evening”') },
+        outcome: [{ label: t('القرار', 'Decision'), value: t('تمت الموافقة', 'APPROVED') }, { label: t('التاريخ', 'Date'), value: t('3 نوفمبر 2026', '03-Nov-2026') }],
+        statement: { title: t('بيان', 'STATEMENT'), paragraphs: [t('اطّلعت اللجنة على الطلب ووافقت عليه.', 'The committee has reviewed the application and approved it.')] },
+        conditions: { title: t('الشروط', 'Conditions'), text: t('لا يوجد', 'None') },
+        signatures: { title: t('التوقيعات', 'SIGNATURES'), name: t('الاسم:', 'Name:'), signature: t('التوقيع:', 'Signature:'), signers: [{ role: t('عضو', 'Member') }, { role: t('الرئيس', 'Chair'), name: t('أوس حداد', 'Awss Haddad') }] },
+      },
+      { type: 'pageBreak' },
+      { type: 'paragraph', text: t('الطلب.', 'The application.') },
+    ],
+  };
+}
+
 module.exports = {
   PAYLOADS: {
     'machine-read-sheet': flow(machineReadSheet()),
@@ -255,5 +284,7 @@ module.exports = {
     'look-poster-letter-ar': flow(lookLetter('rtl', 'poster')),
     'certificate-en': certificate({ direction: 'ltr', variant: 'signed' }),
     'certificate-ar': certificate({ direction: 'rtl', variant: 'fit' }),
+    'formal-certificate-en': flow(formalCertificate('ltr')),
+    'formal-certificate-ar': flow(formalCertificate('rtl')),
   },
 };
