@@ -78,7 +78,7 @@ function SheetContent({
         data-slot="sheet-content"
         className={cn(
           isDark && "dark",
-          "fixed z-50 flex flex-col gap-4 overflow-y-auto bg-popover p-5 text-xs/relaxed text-popover-foreground shadow-lg duration-150 outline-none data-open:animate-in data-closed:animate-out",
+          "fixed z-50 flex flex-col gap-4 overflow-y-auto bg-popover p-5 text-xs/relaxed text-popover-foreground shadow-float duration-150 outline-none data-open:animate-in data-closed:animate-out",
           side === "right" &&
             "inset-y-0 end-0 h-full w-full max-w-md border-s border-border data-open:slide-in-from-right data-closed:slide-out-to-right",
           side === "left" &&
