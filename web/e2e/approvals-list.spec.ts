@@ -131,7 +131,7 @@ test.describe('The tabs of Approvals and the Inbox @pictures', () => {
       tier: 1,
       summary,
       arguments: { name: 'Example Bakery' },
-      diff: [{ label: language === 'ar' ? 'الاسم' : 'Name', after: 'Example Bakery' }],
+      diff: [{ field: 'name', label: language === 'ar' ? 'الاسم' : 'Name', after: 'Example Bakery' }],
       items: undefined,
       ...more,
     });
@@ -149,7 +149,7 @@ test.describe('The tabs of Approvals and the Inbox @pictures', () => {
     for (const device of ['computer', 'phone'] as const) {
       for (const theme of ['light', 'dark'] as const) {
         test(`${device} ${language} ${theme}`, async ({ browser, baseURL }, testInfo) => {
-          test.setTimeout(180_000);
+          test.setTimeout(90_000);
           const context = await browser.newContext({
             baseURL,
             storageState: testInfo.project.use.storageState,
@@ -177,7 +177,7 @@ test.describe('The tabs of Approvals and the Inbox @pictures', () => {
           await page.getByTestId('approvals-view').click();
           await page.getByRole('menuitemradio').last().click();
           await expect(card.locator('[data-slot="data-table"]')).toBeVisible();
-          if (device === 'computer') await card.getByRole('checkbox').nth(1).click();
+          if (device === 'computer') await card.getByRole('checkbox', { disabled: false }).last().click({ timeout: 10_000 });
           await take('approvals-list');
           await page.getByRole('tab').nth(1).click();
           await expect(page.getByTestId('decided-3')).toBeVisible();
