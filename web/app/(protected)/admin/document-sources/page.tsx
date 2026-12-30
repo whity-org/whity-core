@@ -9,7 +9,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { AreaError } from '@whity/ui/page-states';
-import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
+import { TabsCard, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { useAuth } from '@/lib/auth-context';
@@ -170,39 +170,40 @@ export default function DocumentSourcesPage() {
         }
       />
 
-      <Tabs value={filter} onValueChange={(value) => setFilter(value as Filter)}>
-        <TabsList aria-label={t('blockEditor.list.filter', 'Which pages to show')}>
+      <TabsCard value={filter} onValueChange={(value) => setFilter(value as Filter)}>
+        <TabsCardList aria-label={t('blockEditor.list.filter', 'Which pages to show')}>
           <TabsTrigger value="all">{t('blockEditor.list.filterAll', 'All')}</TabsTrigger>
           <TabsTrigger value="wiki">{t('blockEditor.list.filterWiki', 'Wiki')}</TabsTrigger>
           <TabsTrigger value="mine">{t('blockEditor.list.filterMine', 'My notes')}</TabsTrigger>
-        </TabsList>
-      </Tabs>
-
-      {error ? (
-        <AreaError
-          message={t('blockEditor.list.loadFailed', 'The documents didn’t load')}
-          retryLabel={t('blockEditor.list.retry', 'Try again')}
-          onRetry={() => void refetch()}
-        />
-      ) : (
-        <DataTable
-          columns={columns}
-          data={pages}
-          getRowId={(row) => String(row.id)}
-          isLoading={loading}
-          onRowClick={(row) => router.push(`/admin/document-sources/${row.id}`)}
-          ariaLabel={t('blockEditor.list.title', 'Notes and wiki')}
-          pagination={{ pageSize: 25 }}
-          emptyState={{
-            title: canWrite
-              ? t('blockEditor.list.emptyTitle', 'No pages yet')
-              : t('blockEditor.list.emptyReaderTitle', 'No pages shared with you yet'),
-            description: canWrite
-              ? t('blockEditor.list.emptyWriter', 'Write the first wiki page for your team.')
-              : t('blockEditor.list.emptyReader', 'Notes and wiki pages shared with you appear here.'),
-          }}
-        />
-      )}
+        </TabsCardList>
+        <TabsContent value={filter}>
+          {error ? (
+            <AreaError
+              message={t('blockEditor.list.loadFailed', 'The documents didn’t load')}
+              retryLabel={t('blockEditor.list.retry', 'Try again')}
+              onRetry={() => void refetch()}
+            />
+          ) : (
+            <DataTable
+              columns={columns}
+              data={pages}
+              getRowId={(row) => String(row.id)}
+              isLoading={loading}
+              onRowClick={(row) => router.push(`/admin/document-sources/${row.id}`)}
+              ariaLabel={t('blockEditor.list.title', 'Notes and wiki')}
+              pagination={{ pageSize: 25 }}
+              emptyState={{
+                title: canWrite
+                  ? t('blockEditor.list.emptyTitle', 'No pages yet')
+                  : t('blockEditor.list.emptyReaderTitle', 'No pages shared with you yet'),
+                description: canWrite
+                  ? t('blockEditor.list.emptyWriter', 'Write the first wiki page for your team.')
+                  : t('blockEditor.list.emptyReader', 'Notes and wiki pages shared with you appear here.'),
+              }}
+            />
+          )}
+        </TabsContent>
+      </TabsCard>
     </div>
   );
 }

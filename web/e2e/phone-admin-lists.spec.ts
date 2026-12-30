@@ -38,6 +38,18 @@ phonePages('Administration lists', [
     name: 'invitations', path: '/admin/users', permissions: [], answers: { users: pages(users), invitations }, shows: 'maha@learnco.example.com',
     before: async (page) => page.locator('main').first().getByRole('tab').last().click(),
   },
+  {
+    name: 'my-agents', path: '/admin/my-agents', permissions: ['agents:manage'], shows: 'Order clerk',
+    answers: { 'me/agents': [agent(1, 'Order clerk', '', { nameAr: null, assignment: { id: 1, principalId: 'a', createdAt: at } }), agent(2, 'Stock clerk', '', { nameAr: null, assignment: null })] },
+  },
+  {
+    name: 'connected-apps', path: '/admin/ai-principals', permissions: ['mcp:manage'], shows: 'Bakery helper',
+    answers: { 'mcp/tokens': [{ id: 1, jti: 'a', userId: 1, tenantId: 1, name: 'Bakery helper', principalKind: 'token', scope: [], expiresAt: null, createdAt: at, lastUsedAt: at, asksFirst: true }] },
+  },
+  {
+    name: 'tasks', path: '/tasks', permissions: ['tasks:read', 'tasks:write'], shows: 'Order flour for the week',
+    answers: { tasks: ['Order flour for the week', 'Print the new price list'].map((title, i) => ({ id: `t${i}`, title, column: 'todo', due_date: i === 0 ? '2026-12-01' : null, completed_at: null, project: { id: 'p', name: 'Shop' }, assignee: { kind: 'person', name: 'Sara Haddad' }, gate: null, labels: [] })) },
+  },
   { name: 'user-groups', path: '/admin/user-groups', permissions: [], answers: { 'user-groups': pages(groups), 'user-groups/usage': [{ id: 1, now: 12, route_templates: [{ id: 1, name: 'Leave' }] }, { id: 2, now: 0, route_templates: [] }] }, shows: 'Night bakers' },
   { name: 'roles', path: '/admin/roles', permissions: [], answers: {}, shows: '' },
   { name: 'agents', path: '/admin/agents', permissions: [], answers: { agents: [agent(1, 'Order clerk', 'موظف الطلبات'), agent(2, 'Stock clerk for the shop on Rainbow Street', 'موظف المخزون في محل شارع الرينبو', { paused: true, lastActiveAt: null })] }, shows: '12' },

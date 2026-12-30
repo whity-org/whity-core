@@ -13,7 +13,7 @@ export function PluginsTabs() {
 
   return (
     <Tabs value={value} className="mb-6">
-      <TabsList variant="line">
+      <TabsList>
         <TabsTrigger value="store" asChild>
           <Link href="/admin/plugins/store">{t('plugins.tab.store', 'Store')}</Link>
         </TabsTrigger>

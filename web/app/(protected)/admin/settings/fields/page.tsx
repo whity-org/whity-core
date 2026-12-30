@@ -36,7 +36,7 @@ import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Icon, type IconName } from '@whity/ui/icon';
 import { Switch } from '@whity/ui/switch';
-import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
+import { TabsCard, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs';
 import { Textarea } from '@whity/ui/textarea';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import {
@@ -120,6 +120,84 @@ export default function FieldsSettingsPage() {
     }
   };
 
+  const table = list.error ? (
+      <LoadProblem forbidden={list.forbidden} message={t('fields.error.load', 'The fields could not be loaded.')} onRetry={list.refetch} area={t('fields.area', 'fields')} />
+    ) : (
+      <div className="overflow-hidden rounded-lg border border-border in-data-[slot=tabs-card]:rounded-none in-data-[slot=tabs-card]:border-0">
+        <table className={`${phoneTable} w-full text-sm`}>
+          <thead className={`${phoneHead} bg-muted text-start text-xs text-muted-foreground`}>
+            <tr>
+              <th className="px-4 py-2 text-start font-semibold">{t('fields.column.field', 'Field')}</th>
+              <th className="px-4 py-2 text-start font-semibold">{t('fields.column.kind', 'Kind')}</th>
+              <th className="px-4 py-2 text-start font-semibold">{t('fields.column.used', 'Where it’s used')}</th>
+              <th className="px-4 py-2" />
+            </tr>
+          </thead>
+          <tbody className={`${phoneBody} divide-y divide-border`}>
+            {builtIn.map((name) => (
+              <tr key={name} className={`h-(--row-h) ${phoneRow}`}>
+                <td className={`px-4 ${phoneName} font-medium max-sm:pb-0`}>
+                  {name} <Badge variant="outline">{t('fields.builtIn', 'Built in')}</Badge>
+                </td>
+                <td className="px-4 max-sm:hidden" />
+                <td className="px-4 max-sm:hidden" />
+                <td className="px-4 max-sm:hidden" />
+              </tr>
+            ))}
+            {(list.data ?? []).map((field) => (
+              <tr key={field.id} className={cn('h-(--row-h)', phoneRow, field.archived && 'text-muted-foreground')}>
+                <td className={`px-4 ${phoneName} font-medium`}>
+                  {fieldLabel(field, language)}
+                  {field.required && <Badge variant="secondary" className="ms-2">{t('fields.required', 'Required')}</Badge>}
+                  {field.archived && <Badge variant="outline" className="ms-2">{t('fields.archivedBadge', 'Archived')}</Badge>}
+                  {field.owner_plugin && (
+                    <Badge variant="outline" className="ms-2" data-testid="field-owner-plugin">
+                      {t('fields.fromPlugin', 'From {plugin}', { plugin: field.owner_plugin })}
+                    </Badge>
+                  )}
+                  <code dir="ltr" className="ms-2 font-mono text-xs text-muted-foreground max-sm:ms-0 max-sm:block max-sm:text-start max-sm:rtl:text-end max-sm:[overflow-wrap:anywhere]">
+                    {field.merge_field}
+                  </code>
+                </td>
+                <FigureCell label={t('fields.column.kind', 'Kind')} className="text-start max-sm:text-end">{kindName[field.kind] ?? field.kind}</FigureCell>
+                <FigureCell label={t('fields.column.used', 'Where it’s used')} className="text-start max-sm:text-end text-muted-foreground">
+                  {[
+                    field.show_in_list ? t('fields.used.list', 'List and filters') : null,
+                    t('fields.used.documents', 'Documents'),
+                    t('fields.used.records', '{count} records', { count: field.used_by }),
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </FigureCell>
+                <td className="px-4 text-end max-sm:px-0">
+                  {canManage && (
+                    <div className="flex flex-wrap justify-end gap-2 max-sm:pt-1">
+                      {!field.archived && (
+                        <Button size="sm" variant="outline" onClick={() => setEditing(field)}>
+                          {t('fields.change', 'Change')}
+                        </Button>
+                      )}
+                      {/* A plugin's field follows the plugin being on or off (SDK 1.119). */}
+                      {!field.owner_plugin && (
+                        <Button size="sm" variant="outline" onClick={() => void archive(field, !field.archived)}>
+                          {field.archived ? t('fields.restore', 'Restore') : t('fields.archive', 'Archive')}
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {list.data?.length === 0 && (
+          <p className="border-t border-border px-4 py-6 text-sm text-muted-foreground">
+            {t('fields.empty', 'No fields of your own yet. Add one for anything your company needs to know, such as a delivery window or a preferred branch.')}
+          </p>
+        )}
+      </div>
+    );
+
   return (
     <div className="space-y-4">
       <AdminHeader
@@ -135,95 +213,20 @@ export default function FieldsSettingsPage() {
         }
       />
 
-      {(types.data?.length ?? 0) > 1 && (
-        <Tabs value={recordType} onValueChange={setRecordType}>
-          <TabsList>
+      {(types.data?.length ?? 0) > 1 ? (
+        <TabsCard value={recordType} onValueChange={setRecordType}>
+          <TabsCardList aria-label={t('fields.area', 'fields')}>
             {types.data?.map((ty) => (
               <TabsTrigger key={ty.key} value={ty.key}>
                 {typeLabel(ty.key)}
                 <span className="ms-2 font-mono text-xs">{ty.count}</span>
               </TabsTrigger>
             ))}
-          </TabsList>
-        </Tabs>
-      )}
-
-      {list.error ? (
-        <LoadProblem forbidden={list.forbidden} message={t('fields.error.load', 'The fields could not be loaded.')} onRetry={list.refetch} area={t('fields.area', 'fields')} />
+          </TabsCardList>
+          <TabsContent value={recordType}>{table}</TabsContent>
+        </TabsCard>
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border">
-          <table className={`${phoneTable} w-full text-sm`}>
-            <thead className={`${phoneHead} bg-muted text-start text-xs text-muted-foreground`}>
-              <tr>
-                <th className="px-4 py-2 text-start font-semibold">{t('fields.column.field', 'Field')}</th>
-                <th className="px-4 py-2 text-start font-semibold">{t('fields.column.kind', 'Kind')}</th>
-                <th className="px-4 py-2 text-start font-semibold">{t('fields.column.used', 'Where it’s used')}</th>
-                <th className="px-4 py-2" />
-              </tr>
-            </thead>
-            <tbody className={`${phoneBody} divide-y divide-border`}>
-              {builtIn.map((name) => (
-                <tr key={name} className={`h-(--row-h) ${phoneRow}`}>
-                  <td className={`px-4 ${phoneName} font-medium max-sm:pb-0`}>
-                    {name} <Badge variant="outline">{t('fields.builtIn', 'Built in')}</Badge>
-                  </td>
-                  <td className="px-4 max-sm:hidden" />
-                  <td className="px-4 max-sm:hidden" />
-                  <td className="px-4 max-sm:hidden" />
-                </tr>
-              ))}
-              {(list.data ?? []).map((field) => (
-                <tr key={field.id} className={cn('h-(--row-h)', phoneRow, field.archived && 'text-muted-foreground')}>
-                  <td className={`px-4 ${phoneName} font-medium`}>
-                    {fieldLabel(field, language)}
-                    {field.required && <Badge variant="secondary" className="ms-2">{t('fields.required', 'Required')}</Badge>}
-                    {field.archived && <Badge variant="outline" className="ms-2">{t('fields.archivedBadge', 'Archived')}</Badge>}
-                    {field.owner_plugin && (
-                      <Badge variant="outline" className="ms-2" data-testid="field-owner-plugin">
-                        {t('fields.fromPlugin', 'From {plugin}', { plugin: field.owner_plugin })}
-                      </Badge>
-                    )}
-                    <code dir="ltr" className="ms-2 font-mono text-xs text-muted-foreground max-sm:ms-0 max-sm:block max-sm:text-start max-sm:rtl:text-end max-sm:[overflow-wrap:anywhere]">
-                      {field.merge_field}
-                    </code>
-                  </td>
-                  <FigureCell label={t('fields.column.kind', 'Kind')} className="text-start max-sm:text-end">{kindName[field.kind] ?? field.kind}</FigureCell>
-                  <FigureCell label={t('fields.column.used', 'Where it’s used')} className="text-start max-sm:text-end text-muted-foreground">
-                    {[
-                      field.show_in_list ? t('fields.used.list', 'List and filters') : null,
-                      t('fields.used.documents', 'Documents'),
-                      t('fields.used.records', '{count} records', { count: field.used_by }),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </FigureCell>
-                  <td className="px-4 text-end max-sm:px-0">
-                    {canManage && (
-                      <div className="flex flex-wrap justify-end gap-2 max-sm:pt-1">
-                        {!field.archived && (
-                          <Button size="sm" variant="outline" onClick={() => setEditing(field)}>
-                            {t('fields.change', 'Change')}
-                          </Button>
-                        )}
-                        {/* A plugin's field follows the plugin being on or off (SDK 1.119). */}
-                        {!field.owner_plugin && (
-                          <Button size="sm" variant="outline" onClick={() => void archive(field, !field.archived)}>
-                            {field.archived ? t('fields.restore', 'Restore') : t('fields.archive', 'Archive')}
-                          </Button>
-                        )}
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {list.data?.length === 0 && (
-            <p className="border-t border-border px-4 py-6 text-sm text-muted-foreground">
-              {t('fields.empty', 'No fields of your own yet. Add one for anything your company needs to know, such as a delivery window or a preferred branch.')}
-            </p>
-          )}
-        </div>
+        table
       )}
 
       {(adding || editing !== null) && (

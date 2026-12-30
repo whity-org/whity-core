@@ -31,6 +31,9 @@ async function open(page: Page, language: Language, each: PhonePage) {
   await expect(row(page, each)).toBeVisible();
 }
 
+/** The pictures show a computer too, so one look covers both. */
+const COMPUTER = { width: 1280, use: { viewport: { width: 1280, height: 800 } } };
+
 /** Each page fits at the largest text, and has its pictures when they are asked for. */
 export function phonePages(group: string, pages: readonly PhonePage[]): void {
   test.describe(`${group} on a phone`, () => {
@@ -55,9 +58,9 @@ export function phonePages(group: string, pages: readonly PhonePage[]): void {
     test.afterEach(async ({ page }) => {
       await speak(page, 'en');
     });
-    for (const { width, use } of PICTURE_PHONES) for (const colorScheme of ['light', 'dark'] as const) test.describe(`${width} ${colorScheme}`, () => {
+    for (const { width, use } of [...PICTURE_PHONES, COMPUTER]) for (const colorScheme of ['light', 'dark'] as const) test.describe(`${width} ${colorScheme}`, () => {
       test.use({ ...use, colorScheme });
-      for (const language of ['en', 'ar'] as const) for (const text of ['standard', 'larger'] as const) {
+      for (const language of ['en', 'ar'] as const) for (const text of width === COMPUTER.width ? (['standard'] as const) : (['standard', 'larger'] as const)) {
         test(`${language} ${text}`, async ({ page }, testInfo) => {
           test.setTimeout(180_000);
           if (text === 'larger') await withLargerText(page);

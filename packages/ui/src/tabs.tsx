@@ -48,7 +48,6 @@ const tabsListVariants = cva(
     variants: {
       variant: {
         default: "bg-transparent",
-        line: "bg-transparent",
         // One kind of a list at a time, as pills (Chat). The padding leaves room for the focus ring.
         chips: "-m-0.5 w-full gap-1.5 bg-transparent p-0.5 group-data-[orientation=horizontal]/tabs:border-b-0",
         // The views of a whole page: one line across it, a thick underline, room between the words.
