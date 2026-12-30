@@ -492,7 +492,7 @@
         "aiPrincipals.connect.signIn.open": "انسخ العنوان وافتح {app}",
         "aiPrincipals.connect.signIn.useAll": "أخبره في أي مساحة عمل يعمل، أو اطلب منه عرض مساحات عملك. يتذكّر اختيارك.",
         "aiPrincipals.connect.signIn.workspaces": "سجّل الدخول واختر مساحات عملك",
-        "aiPrincipals.connect.signIn.workspacesHelp": "اختر «كل مساحات عملي» لتستخدم كل مساحات العمل التي تنتمي إليها عبر هذا الاتصال الواحد، أو اختر واحدة. يعمل {app} باسمك: يستطيع ما تستطيعه أنت، لا أكثر.",
+        "aiPrincipals.connect.signIn.workspacesHelp": "اختر «كل مساحات عملي» لتستخدم كل مساحات العمل التي تنتمي إليها عبر هذا الاتصال الواحد، أو اختر ما تريده منها. يعمل {app} باسمك: يستطيع ما تستطيعه أنت، لا أكثر.",
         "aiPrincipals.connect.status.connected": "متصل",
         "aiPrincipals.connect.status.connectedHelp": "وصل {app} إلى هذا الخادم. يمكنك إغلاق هذه النافذة.",
         "aiPrincipals.connect.status.hintAsk": "بعض التطبيقات لا تتصل إلا عندما تسألها شيئًا لأول مرة. اطلب منه أن يعرض ما يستطيع فعله هنا.",

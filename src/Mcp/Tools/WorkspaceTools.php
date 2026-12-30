@@ -23,6 +23,9 @@ use Whity\Mcp\Protocol\McpProtocol;
  *   choose_workspace  the one to work in from now on, remembered for this
  *                     person and app
  *
+ * When the person picked only some of their workspaces for the app
+ * ({@see McpPrincipal::$onlyWorkspaces}), only those are listed and chosen.
+ *
  * Until the person chooses, every other tool answers with the list and asks
  * for a choice, and resources are not read: nothing is done in a workspace
  * nobody picked. Once chosen, every tool result says which workspace it acted
@@ -233,7 +236,7 @@ final class WorkspaceTools
     {
         $name      = $params['name'] ?? null;
         $arguments = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
-        $available = $this->choices->available($principal->profileId);
+        $available = $this->choices->available($principal->profileId, $principal->onlyWorkspaces);
         $current   = $principal->workspaceChosen ? $principal->tenantId : null;
 
         if ($name === self::LIST) {

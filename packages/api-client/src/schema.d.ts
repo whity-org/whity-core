@@ -17013,7 +17013,7 @@ export interface paths {
         };
         /**
          * List the workspaces of a person, for the consent screen of the OAuth authorization server
-         * @description Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. 404 while OAuth is off.
+         * @description Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.
          */
         get: operations["get_api_v1_oauth_workspaces"];
         put?: never;
@@ -40577,6 +40577,7 @@ export interface components {
         OAuthWorkspacesResponse: {
             linked: boolean;
             workspaces: components["schemas"]["OAuthWorkspace"][];
+            several: boolean;
         };
         OfferedProduct: {
             key: string;
