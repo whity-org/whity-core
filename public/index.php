@@ -6277,7 +6277,8 @@ $router->register('POST',   '/api/data-types/{type}/bulk',           [$dataTypes
 $transportRegistry = \Whity\Core\Notification\CoreTransports::make($logger, $brandedEmailSender, $profileEmailRepository);
 // WHIT-1074: web push. Registered here so the dispatcher adds `push` for a
 // person with a device on; the worker sends it.
-$transportRegistry->register(\Whity\Core\Notification\Push\PushTransport::fromEnv($db->getPdo(), $logger, $_ENV));
+$pushTransport = \Whity\Core\Notification\Push\PushTransport::fromEnv($db->getPdo(), $logger, $_ENV);
+$transportRegistry->register($pushTransport);
 $notificationRepository = new \Whity\Core\Notification\NotificationRepository($db->getPdo());
 // Per-user preference resolver — the dispatcher consults it to filter a
 // recipient's channels (transactional types always bypass; #c56a6455).
@@ -10078,6 +10079,14 @@ $agentProposals = new \Whity\Core\Agent\AgentProposalRepository(
     new DatabaseSharedStore($db->getPdo()),
     $brandedEmailSender,
     $frontendUrls->base() . '/admin/approvals',
+    $logger,
+    static fn (string $tool): ?string => $mcpToolCatalogue()[$tool]['plainNameAr'] ?? null,
+))->subscribe($hookManager);
+// And on the phones and browsers they turned notifications on for.
+(new \Whity\Core\Notification\AgentPushNotifier(
+    $notificationDispatcher,
+    $agentProposals,
+    $pushTransport,
     $logger,
     static fn (string $tool): ?string => $mcpToolCatalogue()[$tool]['plainNameAr'] ?? null,
 ))->subscribe($hookManager);

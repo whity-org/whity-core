@@ -181,7 +181,7 @@ final class AgentEmailNotifier
      * A sign-in waiting on the person (an agent asking to sign in for them) is
      * never held back by the hourly limit: it is useless an hour late.
      */
-    private static function isSignInApproval(string $tool): bool
+    public static function isSignInApproval(string $tool): bool
     {
         return str_starts_with($tool, 'auth.') || str_contains($tool, 'sign_in');
     }
