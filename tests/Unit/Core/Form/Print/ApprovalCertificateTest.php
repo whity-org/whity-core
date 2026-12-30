@@ -62,6 +62,32 @@ final class ApprovalCertificateTest extends TestCase
         self::assertSame([], ApprovalCertificate::config(['valid_months' => null]));
     }
 
+    public function testTheFormalCertificatesOwnOptions(): void
+    {
+        $signer = ['label' => 'Committee member'];
+        $config = ApprovalCertificate::config([
+            'layout' => 'formal',
+            'header' => ['Example University', ['field' => 'faculty']],
+            'subject_label' => 'Research Title',
+            'rows' => [
+                ['label' => 'Category', 'text' => 'Human research'],
+                ['label' => 'Student', 'field' => 'students', 'column' => 'name', 'plain' => true],
+            ],
+            'statement' => ['title' => 'Statement', 'paragraphs' => ['Reviewed.', ['ar' => 'روجع.']]],
+            'signatures' => array_fill(0, 6, $signer),
+        ]);
+
+        self::assertSame('formal', $config['layout'] ?? null);
+        self::assertSame([['en' => 'Example University'], ['field' => 'faculty']], $config['header'] ?? null);
+        self::assertSame([
+            ['label' => ['en' => 'Category'], 'text' => ['en' => 'Human research']],
+            ['label' => ['en' => 'Student'], 'fields' => ['students'], 'column' => 'name', 'plain' => true],
+        ], $config['rows'] ?? null);
+        self::assertSame(['title' => ['en' => 'Statement'], 'paragraphs' => [['en' => 'Reviewed.'], ['ar' => 'روجع.']]], $config['statement'] ?? null);
+        self::assertCount(6, $config['signatures'] ?? []);
+        self::assertSame($config, ApprovalCertificate::config($config), 'what was stored is accepted again');
+    }
+
     /** @return iterable<string, array{0: mixed, 1: string}> */
     public static function refused(): iterable
     {
@@ -83,6 +109,11 @@ final class ApprovalCertificateTest extends TestCase
         yield 'a name too long to fit' => [['signatures' => [$signer + ['name' => str_repeat('a', ApprovalCertificate::SIGNATURE_NAME_MAX + 1)]]], '64 characters or fewer'];
         yield 'a name that is no text' => [['signatures' => [$signer + ['name' => 7]]], '64 characters or fewer'];
         yield 'a drawn signature' => [['signatures' => [$signer + ['drawing' => 'x']]], '{label, name?}'];
+        yield 'an unknown layout' => [['layout' => 'fancy'], 'must be formal'];
+        yield 'a header without the formal layout' => [['header' => ['x']], 'needs the formal layout'];
+        yield 'too many header lines' => [['layout' => 'formal', 'header' => ['a', 'b', 'c', 'd', 'e']], '1 to 4 lines'];
+        yield 'a statement with no words' => [['layout' => 'formal', 'statement' => ['title' => 'x', 'paragraphs' => []]], '1 to 6 paragraphs'];
+        yield 'seven to sign' => [['layout' => 'formal', 'signatures' => array_fill(0, 7, $signer)], 'a list of 1 to 6'];
         yield 'valid for no time' => [['valid_months' => 0], 'from 1 to 120'];
         yield 'valid for longer than fits' => [['valid_months' => ApprovalCertificate::VALID_MONTHS_MAX + 1], 'from 1 to 120'];
         yield 'a validity in words' => [['valid_months' => '12'], 'whole number of months'];

@@ -1499,6 +1499,11 @@
    * One still too long is refused like any other cover.
    */
   function fitSignedCover(units) {
+    var certificate = units.filter(function (unit) { return unit.getAttribute('data-flow-unit') === 'certificate'; })[0];
+    if (certificate) {
+      fitCertificate(units.slice(0, units.indexOf(certificate) + 1), certificate);
+      return;
+    }
     if (doc.coverPages !== 1) {
       return;
     }
@@ -1535,6 +1540,21 @@
     while (rows.length > 1 && runsOver()) {
       var oldest = rows.shift();
       oldest.parentNode.removeChild(oldest);
+    }
+  }
+
+  /** A certificate is one page, whatever was typed: all of it is set smaller until it fits. */
+  function fitCertificate(units, certificate) {
+    for (var scale = 100; scale >= 50; scale -= 4) {
+      certificate.style.zoom = scale / 100;
+      var page = createPage(doc.coverPages === 1);
+      pagesRoot.appendChild(page.el);
+      units.forEach(function (unit) { page.content.appendChild(unit.cloneNode(true)); });
+      var over = bottomOf(page.content.lastChild) > page.content.getBoundingClientRect().top + heightPx(doc.coverPages === 1);
+      pagesRoot.removeChild(page.el);
+      if (!over) {
+        return;
+      }
     }
   }
 

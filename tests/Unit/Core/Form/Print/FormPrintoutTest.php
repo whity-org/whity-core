@@ -667,6 +667,59 @@ final class FormPrintoutTest extends TestCase
         }
     }
 
+    public function testTheFormalCertificateIsOneBlockOnAPageOfItsOwn(): void
+    {
+        $students = ['field_key' => 'students', 'field_type' => 'repeating', 'label' => ['en' => 'Students'], 'validation' => ['columns' => [
+            ['key' => 'name', 'type' => 'text', 'label' => ['en' => 'Name']], ['key' => 'number', 'type' => 'text', 'label' => ['en' => 'Number']],
+        ]]];
+        $build = fn (array $extra, string $lang = 'en'): array => $this->build(
+            answers: ['students' => [['name' => 'Awss Haddad', 'number' => '17'], ['name' => 'Ibrahim Mansour', 'number' => '18']]],
+            lang: $lang,
+            extraFields: [$students],
+            extra: $extra + ['certificate' => ApprovalCertificate::config([
+                'layout' => 'formal', 'title' => 'APPROVAL', 'subject' => 'title', 'subject_label' => 'Research Title', 'valid_months' => 12,
+                'header' => ['Example University', ['field' => 'reviewed'], ['field' => 'title']],
+                'rows' => [['label' => 'Category', 'text' => 'Human research'], ['label' => 'Students', 'field' => 'students', 'column' => 'name', 'plain' => true]],
+                'statement' => ['title' => 'STATEMENT', 'paragraphs' => ['Reviewed.']],
+                'signatures' => [['label' => 'Member'], ['label' => 'Chair', 'name' => 'Amro Saleh']],
+            ])],
+        );
+
+        $payload = $build([]);
+        $cover = self::cover($payload);
+        self::assertCount(1, $cover);
+        self::assertSame(1, $payload['coverPages']);
+        self::assertSame(ApprovalCertificate::FORMAL_MARGIN, $payload['coverMargin']);
+        self::assertArrayNotHasKey('coverHeader', $payload);
+        self::assertEquals([
+            'type' => 'certificate',
+            'lines' => ['Example University', 'Sleep and exams'],
+            'title' => 'APPROVAL',
+            'rows' => [
+                ['label' => 'Certificate Reference', 'value' => 'REC-EU 14/3/2026-27'],
+                ['label' => 'Category', 'value' => 'Human research'],
+                ['label' => 'Students', 'value' => 'Awss Haddad; Ibrahim Mansour', 'plain' => true],
+            ],
+            'subject' => ['title' => 'Research Title:', 'text' => '“Sleep and exams”'],
+            'outcome' => [
+                ['label' => 'Committee Decision', 'value' => 'APPROVED'],
+                ['label' => 'Decision Date', 'value' => '12-Nov-2026'],
+                ['label' => 'Valid Until', 'value' => '12-Nov-2027'],
+            ],
+            'conditions' => ['title' => 'Conditions / Remarks (if applicable)', 'text' => 'None'],
+            'statement' => ['title' => 'STATEMENT', 'paragraphs' => ['Reviewed.']],
+            'signatures' => ['title' => 'COMMITTEE SIGNATURES', 'name' => 'Name:', 'signature' => 'Signature:', 'signers' => [['role' => 'Member'], ['role' => 'Chair', 'name' => 'Amro Saleh']]],
+        ], $cover[0]);
+
+        $arabic = self::cover($build([], 'ar'))[0];
+        self::assertSame(['12 نوفمبر 2026', '12 نوفمبر 2027'], array_column(array_slice($arabic['outcome'], 1), 'value'));
+
+        $preview = $build(['preview' => true, 'submission' => ['reference' => null, 'submittedBy' => 'Dr Ahmad Khalil']]);
+        self::assertSame(['notice', 'certificate'], array_column($preview['content'], 'type'));
+        self::assertSame('Approved', $preview['content'][1]['rows'][0]['value']);
+        self::assertSame(15.75, $preview['page']['margin']['topMm']);
+    }
+
     public function testNoCertificateWithoutTheOptionOrAnApproval(): void
     {
         $plain = $this->build();
