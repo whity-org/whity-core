@@ -17,14 +17,14 @@
  * AQ.1 (`TplApprovalsList`): a List view beside One at a time lets Ordinary
  * (tier-1) proposals be approved together; the rest open on their own. The
  * choice stands at the end of the tabs, on Waiting, the only one it changes
- * (WHIT-1824).
+ * (WHIT-1824). The tabs and everything under them are one card, as in the Inbox
+ * (WHIT-2261).
  */
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@whity/ui/tabs';
-import { Card } from '@whity/ui/card';
+import { TabsCard, TabsCardContent, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs';
 import type { ActionProposalLabels } from '@whity/ui/action-proposal';
 import { ApprovalQueue, type ApprovalQueueItem } from '@whity/ui/approval-queue';
 import { AgentActivity } from '@whity/ui/agent-activity';
@@ -541,125 +541,127 @@ function Approvals() {
         description={t('approvals.description.appsAskFirst', 'AI apps and agents ask here before they do anything you set to “Ask first”.')}
       />
 
-      {proposals.error ? (
-        <AreaError
-          message={proposals.error}
-          retryLabel={t('approvals.tryAgain', 'Try again')}
-          onRetry={() => proposals.refetch()}
-        />
-      ) : (
-        <Tabs value={tab} onValueChange={setTab}>
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
-            <div className="min-w-0">
-              <TabsList variant="line">
-                <TabsTrigger value="waiting">
-                  {t('approvals.tab.waiting', 'Waiting')}
-                  {waiting.length > 0 && (
-                    <span className="ms-1.5 text-xs text-muted-foreground tabular-nums">{waiting.length}</span>
-                  )}
-                </TabsTrigger>
-                <TabsTrigger value="decided">{t('approvals.tab.decided', 'Decided')}</TabsTrigger>
-                <TabsTrigger value="activity">{t('approvals.tab.activity', 'All activity')}</TabsTrigger>
-              </TabsList>
-            </div>
-            {tab === 'waiting' && (waiting.length > 0 || view === 'list') && <ReviewChoice value={view} onChange={setView} />}
-          </div>
+      <TabsCard value={tab} onValueChange={setTab}>
+        <TabsCardList
+          aria-label={t('approvals.title', 'Approvals')}
+          end={
+            !proposals.error && tab === 'waiting' && (waiting.length > 0 || view === 'list') && <ReviewChoice value={view} onChange={setView} />
+          }
+        >
+          <TabsTrigger value="waiting">
+            {t('approvals.tab.waiting', 'Waiting')}
+            {waiting.length > 0 && <span className="text-xs text-muted-foreground tabular-nums">{waiting.length}</span>}
+          </TabsTrigger>
+          <TabsTrigger value="decided">{t('approvals.tab.decided', 'Decided')}</TabsTrigger>
+          <TabsTrigger value="activity">{t('approvals.tab.activity', 'All activity')}</TabsTrigger>
+        </TabsCardList>
 
-          <TabsContent value="waiting" className="mt-6">
-            {proposals.loading && !proposals.data ? (
-              <LoadingRows
-                label={t('approvals.loading', 'Loading…')}
-                headers={[t('approvals.loading.agent', 'Agent'), t('approvals.loading.request', 'Request')]}
-                rows={3}
-              />
-            ) : view === 'list' ? (
-              <ApprovalsList
-                proposals={waiting}
-                words={words}
-                onOpen={openOnItsOwn}
-                onApproveTogether={approveTogether}
-                onDeclineTogether={declineTogether}
-                busy={bulkBusy}
-                now={now}
-              />
-            ) : (
-              <div className="grid gap-6 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)]">
-                <ApprovalQueue
-                  items={queueItems}
-                  currentId={currentId}
-                  onCurrentChange={setCurrentId}
-                  label={t('approvals.title', 'Approvals')}
-                  labels={{
-                    position: t('approvals.queue.position', '{index} of {count} waiting'),
-                    order: t('approvals.queue.order', 'oldest first'),
-                    previous: t('approvals.queue.previous', 'Previous'),
-                    next: t('approvals.queue.next', 'Next'),
-                    doneTitle: t('approvals.queue.doneTitle', 'All caught up'),
-                    doneDescription: t(
-                      'approvals.queue.doneDescription',
-                      'Nothing is waiting for you. New requests from agents appear here.',
-                    ),
-                  }}
+        {proposals.error ? (
+          <TabsContent value={tab}>
+            <AreaError
+              message={proposals.error}
+              retryLabel={t('approvals.tryAgain', 'Try again')}
+              onRetry={() => proposals.refetch()}
+            />
+          </TabsContent>
+        ) : (
+          <>
+            <TabsContent value="waiting">
+              {proposals.loading && !proposals.data ? (
+                <LoadingRows
+                  label={t('approvals.loading', 'Loading…')}
+                  headers={[t('approvals.loading.agent', 'Agent'), t('approvals.loading.request', 'Request')]}
+                  rows={3}
                 />
-                <Card className="h-fit gap-3 p-4">
-                  <div>
-                    <h2 className="text-lg font-semibold">{t('approvals.today.title', 'Today')}</h2>
-                    <p className="text-sm text-muted-foreground">
-                      {t('approvals.today.description', 'What agents asked, and what you decided')}
-                    </p>
-                  </div>
-                  {today.length > 0 ? (
-                    <AgentActivity items={today} label={t('approvals.today.title', 'Today')} labels={{ forYou: labels.forYou }} />
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      {t('approvals.today.empty', 'Nothing from agents yet today.')}
-                    </p>
-                  )}
-                </Card>
-              </div>
-            )}
-          </TabsContent>
-
-          <TabsContent value="decided" className="mt-6">
-            {decided.length === 0 ? (
-              <EmptyState
-                title={t('approvals.decided.emptyTitle', 'Nothing decided yet')}
-                description={t('approvals.decided.emptyDescription', 'Suggestions you approve or decline stay here.')}
-              />
-            ) : (
-              <DecidedList
-                proposals={decided}
-                words={words}
-                me={user?.display_name || you}
-                now={now}
-                undoingId={undoingId}
-                onUndo={(action) => void undo(action)}
-              />
-            )}
-          </TabsContent>
-
-          <TabsContent value="activity" className="mt-6">
-            {activity.length === 0 ? (
-              <EmptyState
-                title={t('approvals.activity.emptyTitle', 'No agent activity')}
-                description={t(
-                  'approvals.activity.emptyDescription',
-                  'When an agent asks for something, it shows here.',
-                )}
-              />
-            ) : (
-              <div className="max-w-[720px]">
-                <AgentActivity
-                  items={activity}
-                  filter
-                  label={t('approvals.tab.activity', 'All activity')}
-                  labels={{ all: t('approvals.activity.all', 'All'), filter: t('approvals.activity.filter', 'Filter by agent'), forYou: labels.forYou }}
+              ) : view === 'list' ? (
+                <ApprovalsList
+                  proposals={waiting}
+                  words={words}
+                  onOpen={openOnItsOwn}
+                  onApproveTogether={approveTogether}
+                  onDeclineTogether={declineTogether}
+                  busy={bulkBusy}
+                  now={now}
                 />
-              </div>
-            )}
-          </TabsContent>
-        </Tabs>
-      )}
+              ) : (
+                <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)]">
+                  <ApprovalQueue
+                    items={queueItems}
+                    currentId={currentId}
+                    onCurrentChange={setCurrentId}
+                    label={t('approvals.title', 'Approvals')}
+                    labels={{
+                      position: t('approvals.queue.position', '{index} of {count} waiting'),
+                      order: t('approvals.queue.order', 'oldest first'),
+                      previous: t('approvals.queue.previous', 'Previous'),
+                      next: t('approvals.queue.next', 'Next'),
+                      doneTitle: t('approvals.queue.doneTitle', 'All caught up'),
+                      doneDescription: t(
+                        'approvals.queue.doneDescription',
+                        'Nothing is waiting for you. New requests from agents appear here.',
+                      ),
+                    }}
+                  />
+                  <section className="grid h-fit gap-3 border-t border-border pt-6 lg:border-s lg:border-t-0 lg:ps-6 lg:pt-0">
+                    <div>
+                      <h2 className="text-lg font-semibold">{t('approvals.today.title', 'Today')}</h2>
+                      <p className="text-sm text-muted-foreground">
+                        {t('approvals.today.description', 'What agents asked, and what you decided')}
+                      </p>
+                    </div>
+                    {today.length > 0 ? (
+                      <AgentActivity items={today} label={t('approvals.today.title', 'Today')} labels={{ forYou: labels.forYou }} />
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        {t('approvals.today.empty', 'Nothing from agents yet today.')}
+                      </p>
+                    )}
+                  </section>
+                </div>
+              )}
+            </TabsContent>
+
+            <TabsContent value="decided">
+              {decided.length === 0 ? (
+                <EmptyState
+                  title={t('approvals.decided.emptyTitle', 'Nothing decided yet')}
+                  description={t('approvals.decided.emptyDescription', 'Suggestions you approve or decline stay here.')}
+                />
+              ) : (
+                <DecidedList
+                  proposals={decided}
+                  words={words}
+                  me={user?.display_name || you}
+                  now={now}
+                  undoingId={undoingId}
+                  onUndo={(action) => void undo(action)}
+                />
+              )}
+            </TabsContent>
+
+            <TabsCardContent value="activity">
+              {activity.length === 0 ? (
+                <EmptyState
+                  title={t('approvals.activity.emptyTitle', 'No agent activity')}
+                  description={t(
+                    'approvals.activity.emptyDescription',
+                    'When an agent asks for something, it shows here.',
+                  )}
+                />
+              ) : (
+                <div className="max-w-[720px]">
+                  <AgentActivity
+                    items={activity}
+                    filter
+                    label={t('approvals.tab.activity', 'All activity')}
+                    labels={{ all: t('approvals.activity.all', 'All'), filter: t('approvals.activity.filter', 'Filter by agent'), forYou: labels.forYou }}
+                  />
+                </div>
+              )}
+            </TabsCardContent>
+          </>
+        )}
+      </TabsCard>
 
       {editing && (
         <EditProposalDialog

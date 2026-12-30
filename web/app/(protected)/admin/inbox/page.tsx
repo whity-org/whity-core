@@ -21,7 +21,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { OrderMenu } from '@whity/ui/order-menu';
 import { usePageSearch } from '@whity/ui/page-search';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@whity/ui/tabs';
+import { TabsCard, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
 import { EasyAnswer } from '@/components/easy/easy-answer';
 import { EasyOr } from '@/components/easy/easy-parts';
@@ -172,21 +172,11 @@ function Inbox() {
   return (
     <div>
       <InboxTitle />
-      <Tabs
-        value={tab}
-        onValueChange={(next) => show({ tab: next as InboxTab, source: null })}
-        className="gap-0 overflow-hidden rounded-card border border-border bg-card max-sm:-mx-4 max-sm:mt-2 max-sm:rounded-none max-sm:border-x-0"
-      >
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 max-sm:grid-cols-[minmax(0,1fr)_auto_auto] border-b border-border px-4 pt-1 max-sm:gap-x-0 max-sm:ps-3 max-sm:pe-1 max-sm:pt-0">
-          <TabsList variant="line" aria-label={t('inbox.tabs', 'Inbox')} className="border-b-0! max-sm:w-full max-sm:justify-between max-sm:gap-0">
-            {TABS.map((one) => (
-              <TabsTrigger key={one} value={one} className="max-sm:gap-1 max-sm:px-1" data-testid={`inbox-tab-${one}`}>
-                {names[one]}
-                {(counts[one] ?? 0) > 0 && <span className="text-xs text-muted-foreground tabular-nums">{counts[one]}</span>}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {isList && (
+      <TabsCard value={tab} onValueChange={(next) => show({ tab: next as InboxTab, source: null })}>
+        <TabsCardList
+          aria-label={t('inbox.tabs', 'Inbox')}
+          className="max-sm:w-full max-sm:justify-between max-sm:gap-0"
+          end={isList && (
             <div className="flex items-center max-sm:contents">
               {/* What is done is always newest first. */}
               {!done && (list.waiting ?? 0) > 1 && (
@@ -205,7 +195,14 @@ function Inbox() {
               />
             </div>
           )}
-        </div>
+        >
+          {TABS.map((one) => (
+            <TabsTrigger key={one} value={one} className="max-sm:gap-1 max-sm:px-1" data-testid={`inbox-tab-${one}`}>
+              {names[one]}
+              {(counts[one] ?? 0) > 0 && <span className="text-xs text-muted-foreground tabular-nums">{counts[one]}</span>}
+            </TabsTrigger>
+          ))}
+        </TabsCardList>
         <TabsContent value={tab} className="text-base">
           {isList ? (
             <InboxList key={listKey} list={list} done={done} search={search} onAllTypes={() => show({ tab, source: null })} />
@@ -213,7 +210,7 @@ function Inbox() {
             <InboxNotices key={tab} tab={tab} onChanged={() => window.dispatchEvent(new Event(WAITING_CHANGED_EVENT))} />
           )}
         </TabsContent>
-      </Tabs>
+      </TabsCard>
     </div>
   );
 }

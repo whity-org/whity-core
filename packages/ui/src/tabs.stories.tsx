@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "./tabs"
+import { Tabs, TabsCard, TabsCardContent, TabsCardList, TabsList, TabsTrigger, TabsContent } from "./tabs"
 
 const meta = {
   title: "Primitives/Tabs",
@@ -44,6 +44,22 @@ export const HorizontalLine: Story = {
       </TabsList>
       <Panels />
     </Tabs>
+  ),
+}
+
+/** The Inbox's look: the tabs are the top row of the card that holds what they show. */
+export const InACard: Story = {
+  render: () => (
+    <TabsCard defaultValue="todo">
+      <TabsCardList aria-label="Inbox" end={<span className="text-sm">All types</span>}>
+        <TabsTrigger value="todo">
+          To do <span className="text-xs text-muted-foreground tabular-nums">3</span>
+        </TabsTrigger>
+        <TabsTrigger value="done">Done</TabsTrigger>
+      </TabsCardList>
+      <TabsCardContent value="todo">Three requests wait for you.</TabsCardContent>
+      <TabsCardContent value="done">Nothing done yet.</TabsCardContent>
+    </TabsCard>
   ),
 }
 

@@ -262,4 +262,50 @@ function TabsContent({
   )
 }
 
-export { Tabs, TabsMoreLabelProvider, TabsList, TabsTrigger, TabsContent, tabsListVariants }
+/**
+ * Tabs as the top row of one card (the Inbox's look): the line crosses the whole
+ * card, what the open tab shows is inside it, and on a phone the card runs from
+ * edge to edge. Use it for the tabs of a list or a page's sections:
+ *
+ *   <TabsCard value={tab} onValueChange={setTab}>
+ *     <TabsCardList aria-label="Inbox" end={<Filter />}>…triggers…</TabsCardList>
+ *     <TabsContent value="list">rows, from edge to edge</TabsContent>
+ *     <TabsCardContent value="about">words and fields, with room around them</TabsCardContent>
+ *   </TabsCard>
+ *
+ * Tables, loading rows and empty states drop their own frame inside it
+ * (`in-data-[slot=tabs-card]`), so there is never a card in the card. It clips
+ * with `clip`, not `hidden`, so a bar that sticks to the screen still does.
+ */
+function TabsCard({ className, ...props }: React.ComponentProps<typeof Tabs>) {
+  return (
+    <Tabs
+      data-slot="tabs-card"
+      className={cn(
+        "gap-0 overflow-clip rounded-card border border-border bg-card max-sm:-mx-4 max-sm:mt-2 max-sm:rounded-none max-sm:border-x-0",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/** The card's top row: the tabs, and at its end up to two choices about what is shown. */
+function TabsCardList({ className, end, ...props }: React.ComponentProps<typeof TabsList> & { end?: React.ReactNode }) {
+  return (
+    <div
+      data-slot="tabs-card-row"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-b border-border px-4 pt-1 max-sm:grid-cols-[minmax(0,1fr)_auto_auto] max-sm:gap-x-0 max-sm:ps-3 max-sm:pe-1 max-sm:pt-0"
+    >
+      <TabsList className={cn("border-b-0!", className)} {...props} />
+      {end}
+    </div>
+  )
+}
+
+/** What a tab shows, with room around it. Use `TabsContent` for rows that reach the card's edges. */
+function TabsCardContent({ className, ...props }: React.ComponentProps<typeof TabsContent>) {
+  return <TabsContent className={cn("p-4 sm:p-6", className)} {...props} />
+}
+
+export { Tabs, TabsCard, TabsCardContent, TabsCardList, TabsMoreLabelProvider, TabsList, TabsTrigger, TabsContent, tabsListVariants }

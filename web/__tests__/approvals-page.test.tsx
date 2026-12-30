@@ -118,6 +118,28 @@ describe('Approvals page', () => {
     expect(screen.getByText("Can't be undone")).toBeInTheDocument();
   });
 
+  it('keeps the tabs, the choice and everything under them in one card (WHIT-2261)', async () => {
+    serve([proposal(1), proposal(2, { status: 'approved', decidedAt: '2026-10-31 05:00:00' })]);
+    render(<ApprovalsPage />);
+    const queue = await screen.findByText('1 of 1 waiting · oldest first');
+    const card = screen.getByRole('tablist', { name: 'Approvals' }).closest<HTMLElement>('[data-slot="tabs-card"]');
+    expect(card).toContainElement(queue);
+    expect(card).toContainElement(screen.getByRole('button', { name: /How to review/ }));
+    // No card in the card.
+    expect(card?.querySelector('[data-slot="card"]')).toBeNull();
+  });
+
+  it('says what failed under the tabs, inside the same card (WHIT-2261)', async () => {
+    mockApiClient.mockImplementation(() => jsonResponse(500, { error: 'Down for a moment' }));
+    render(<ApprovalsPage />);
+    const card = (await screen.findByRole('alert')).closest<HTMLElement>('[data-slot="tabs-card"]');
+    expect(card).toContainElement(screen.getByRole('tab', { name: 'Waiting' }));
+    expect(screen.queryByRole('button', { name: /How to review/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Decided' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
   it('offers the list at the end of the tabs, on Waiting only (WHIT-1824)', async () => {
     serve([proposal(1), proposal(2)]);
     render(<ApprovalsPage />);

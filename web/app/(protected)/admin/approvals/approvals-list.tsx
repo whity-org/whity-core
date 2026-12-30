@@ -147,17 +147,19 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
   );
 
   return (
-    <div className="grid gap-4">
-      <Alert>
-        <Icon name="info" size={16} aria-hidden />
-        <AlertTitle>{t('approvals.list.onlyOrdinary', 'Only ordinary items can be approved together')}</AlertTitle>
-        <AlertDescription>
-          {t(
-            'approvals.list.onlyOrdinaryDescription',
-            'Anything to check first, that needs verifying, or that doesn’t fit here in full opens on its own so you see its details.',
-          )}
-        </AlertDescription>
-      </Alert>
+    <div>
+      <div className="p-4">
+        <Alert>
+          <Icon name="info" size={16} aria-hidden />
+          <AlertTitle>{t('approvals.list.onlyOrdinary', 'Only ordinary items can be approved together')}</AlertTitle>
+          <AlertDescription>
+            {t(
+              'approvals.list.onlyOrdinaryDescription',
+              'Anything to check first, that needs verifying, or that doesn’t fit here in full opens on its own so you see its details.',
+            )}
+          </AlertDescription>
+        </Alert>
+      </div>
 
       <DataTable
         columns={columns}
