@@ -16,6 +16,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { cn } from '@/lib/utils';
+import { useIsDarkMode } from '@whity/ui/utils';
 import { Button } from '@whity/ui/button';
 import {
   DropdownMenu,
@@ -172,6 +173,7 @@ export default function RelationsGraph({
   onAction,
   canManage,
 }: RelationsGraphProps) {
+  const dark = useIsDarkMode();
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<PersonNodeData>>([]);
 
   // Computed positions, recomputed only when the set of persons changes.
@@ -217,6 +219,7 @@ export default function RelationsGraph({
   return (
     <div className="h-[32rem] w-full rounded-lg border border-border bg-card" data-testid="relations-graph">
       <ReactFlow
+        colorMode={dark ? 'dark' : 'light'}
         nodes={nodes}
         edges={flowEdges}
         nodeTypes={nodeTypes}

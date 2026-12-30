@@ -233,7 +233,7 @@ const ColorPicker = React.forwardRef<HTMLDivElement, ColorPickerProps>(
             </div>
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 p-3 shadow-lg border border-border bg-popover text-popover-foreground rounded-xl">
+        <PopoverContent align="start" className="w-64">
           {/* Header */}
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-border/50">
             <div className="flex items-center gap-2">

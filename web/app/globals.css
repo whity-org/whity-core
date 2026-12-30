@@ -113,7 +113,11 @@
   --color-on-highlighter: var(--on-highlighter, var(--primary-tint-foreground));
 }
 @layer base {
-  :where(h1, h2, h3, h4) { color: var(--heading); }
+  /* WHIT-2267: and its heading font. A written document keeps its own faces. */
+  :where(h1, h2, h3, h4) { color: var(--heading); font-family: var(--font-heading); }
+  :where(.wy-doc) :where(h1, h2, h3, h4) { font-family: inherit; }
+  /* The browser's own checkbox, radio, slider and bar, in the theme's colour. */
+  :where(input[type="checkbox"], input[type="radio"], input[type="range"], progress) { accent-color: var(--primary); }
 }
 
 /* WHIT-1553: how tall a workspace's wide logo shows (branding_logo_wide_size),
