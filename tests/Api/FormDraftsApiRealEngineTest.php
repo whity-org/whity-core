@@ -91,11 +91,18 @@ final class FormDraftsApiRealEngineTest extends TestCase
     /**
      * @param array<string, mixed>|null $body
      */
-    private function asCaller(int $profileId, int $tenantId = self::TENANT, ?array $body = null): Request
+    private function asCaller(
+        int $profileId,
+        int $tenantId = self::TENANT,
+        ?array $body = null,
+        string $method = 'PUT',
+        array $query = [],
+    ): Request
     {
         TenantContext::reset();
         TenantContext::setTenantId($tenantId);
-        $request = new Request('PUT', '/x', [], $body === null ? '' : json_encode($body, JSON_THROW_ON_ERROR));
+        $uri = '/x' . ($query === [] ? '' : '?' . http_build_query($query));
+        $request = new Request($method, $uri, [], $body === null ? '' : json_encode($body, JSON_THROW_ON_ERROR));
         $request->user = (object) ['profile_id' => $profileId];
 
         return $request;
@@ -104,9 +111,26 @@ final class FormDraftsApiRealEngineTest extends TestCase
     /**
      * @param array<string, mixed> $body
      */
-    private function save(int $profileId, array $body, ?int $formId = null): Response
+    private function save(
+        int $profileId,
+        array $body,
+        ?int $formId = null,
+        string $page = 'test-page-0001',
+        ?string $seen = null,
+    ): Response
     {
+        $body['page'] = $page;
+        $body['seen'] = $seen;
+
         return $this->api->save($this->asCaller($profileId, self::TENANT, $body), ['id' => (string) ($formId ?? $this->formId)]);
+    }
+
+    private function deleteDraft(int $profileId, string $page, ?string $seen, ?int $formId = null): Response
+    {
+        return $this->api->delete(
+            $this->asCaller($profileId, self::TENANT, null, 'DELETE', ['page' => $page, 'seen' => $seen]),
+            ['id' => (string) ($formId ?? $this->formId)],
+        );
     }
 
     /**
@@ -128,6 +152,7 @@ final class FormDraftsApiRealEngineTest extends TestCase
         $read = self::data($this->api->show($this->asCaller(self::SUBMITTER), ['id' => (string) $this->formId]));
         self::assertSame(['supplier' => 'Example Mill'], $read['data']);
         self::assertSame(2, $read['step']);
+        self::assertMatchesRegularExpression('/^[a-f0-9]{32}$/', $read['version']);
     }
 
     public function testSavingAgainReplacesRatherThanAddingARow(): void
@@ -138,6 +163,58 @@ final class FormDraftsApiRealEngineTest extends TestCase
         $rows = $this->drafts->listForProfile(self::TENANT, self::SUBMITTER);
         self::assertCount(1, $rows);
         self::assertSame(['supplier' => 'Second'], ($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId) ?? [])['data'] ?? null);
+    }
+
+    public function testTwoOpenPagesCannotOverwriteADraftWithoutSeeingItsVersion(): void
+    {
+        $first = $this->save(self::SUBMITTER, ['data' => ['supplier' => 'First']], page: 'first-page-0001');
+        self::assertSame(200, $first->getStatusCode());
+        $firstVersion = self::data($first)['version'];
+
+        $stale = $this->save(self::SUBMITTER, ['data' => ['supplier' => 'Second']], page: 'second-page-0001');
+        self::assertSame(409, $stale->getStatusCode());
+        self::assertSame('changed_elsewhere', json_decode((string) $stale->getBody(), true)['details']['reason']);
+        self::assertSame(['supplier' => 'First'], ($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId) ?? [])['data'] ?? null);
+
+        $chosen = $this->save(self::SUBMITTER, ['data' => ['supplier' => 'Second']], page: 'second-page-0001', seen: $firstVersion);
+        self::assertSame(200, $chosen->getStatusCode());
+        self::assertNotSame($firstVersion, self::data($chosen)['version']);
+    }
+
+    public function testAnExistingDraftGetsItsFirstVersionWithoutLosingItsAnswers(): void
+    {
+        $this->pdo->prepare(
+            'INSERT INTO form_drafts (tenant_id, form_id, profile_id, data, updated_at)
+             VALUES (:tenant_id, :form_id, :profile_id, :data, NOW())'
+        )->execute([
+            ':tenant_id' => self::TENANT,
+            ':form_id' => $this->formId,
+            ':profile_id' => self::SUBMITTER,
+            ':data' => json_encode(['supplier' => 'Existing'], JSON_THROW_ON_ERROR),
+        ]);
+        $read = self::data($this->api->show($this->asCaller(self::SUBMITTER), ['id' => (string) $this->formId]));
+        self::assertNull($read['version']);
+
+        $claimed = $this->save(self::SUBMITTER, ['data' => ['supplier' => 'Updated']], page: 'first-page-0001');
+        self::assertSame(200, $claimed->getStatusCode());
+        self::assertMatchesRegularExpression('/^[a-f0-9]{32}$/', self::data($claimed)['version']);
+
+        $stale = $this->save(self::SUBMITTER, ['data' => ['supplier' => 'Stale']], page: 'second-page-0001');
+        self::assertSame(409, $stale->getStatusCode());
+        self::assertSame(['supplier' => 'Updated'], ($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId) ?? [])['data'] ?? null);
+    }
+
+    public function testAStalePageCannotDeleteTheDraftAnotherPageSaved(): void
+    {
+        $first = $this->save(self::SUBMITTER, ['data' => ['supplier' => 'First']], page: 'first-page-0001');
+        $firstVersion = self::data($first)['version'];
+
+        $staleDelete = $this->deleteDraft(self::SUBMITTER, 'second-page-0001', null);
+        self::assertSame(409, $staleDelete->getStatusCode());
+        self::assertNotNull($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId));
+
+        self::assertSame(200, $this->deleteDraft(self::SUBMITTER, 'first-page-0001', $firstVersion)->getStatusCode());
+        self::assertNull($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId));
     }
 
     public function testAHalfFinishedAnswerIsAllowed(): void
@@ -264,7 +341,7 @@ final class FormDraftsApiRealEngineTest extends TestCase
         $this->save(self::MEMBER, ['data' => ['supplier' => 'Theirs']]);
         self::assertSame(['supplier' => 'Mine'], ($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId) ?? [])['data'] ?? null);
 
-        $this->api->delete($this->asCaller(self::MEMBER), ['id' => (string) $this->formId]);
+        $this->deleteDraft(self::MEMBER, 'test-page-0001', null);
         self::assertNotNull($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId));
     }
 
@@ -288,14 +365,15 @@ final class FormDraftsApiRealEngineTest extends TestCase
 
     public function testADraftOnAFormThatClosedIsNotOffered(): void
     {
-        $this->save(self::SUBMITTER, ['data' => ['supplier' => 'x']]);
+        $saved = $this->save(self::SUBMITTER, ['data' => ['supplier' => 'x']]);
+        $version = self::data($saved)['version'];
         $this->forms->transition(self::TENANT, $this->formId, 'published', 'archived');
 
         self::assertSame([], self::data($this->api->list($this->asCaller(self::SUBMITTER))));
         self::assertSame(404, $this->api->show($this->asCaller(self::SUBMITTER), ['id' => (string) $this->formId])->getStatusCode());
 
         // The person can still remove what they typed.
-        self::assertSame(200, $this->api->delete($this->asCaller(self::SUBMITTER), ['id' => (string) $this->formId])->getStatusCode());
+        self::assertSame(200, $this->deleteDraft(self::SUBMITTER, 'test-page-0001', $version)->getStatusCode());
         self::assertNull($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId));
     }
 

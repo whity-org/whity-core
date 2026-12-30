@@ -360,9 +360,9 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     if (editId === null || touched.current) keepDraft(answers, step, marks);
   }
 
-  function startOver() {
+  async function startOver() {
     setAskingToStartOver(false);
-    void draft.discard();
+    if (!(await draft.discard())) return;
     setAnswers(prefilled.current);
     setMarks({});
     setKnownFiles({});
@@ -377,6 +377,11 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   function showOther() {
     draft.takeTheirs();
     setRound((current) => current + 1);
+  }
+
+  function keepMine() {
+    keepDraft(answers, stepRef.current, marks);
+    void draft.keepMine();
   }
 
   /** Reads the saved answers again, or goes on without them. */
@@ -665,7 +670,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                           <Button type="button" variant="outline" onClick={showOther}>
                             {t('fill.behind.theirs', 'Show the other changes')}
                           </Button>
-                          <Button type="button" variant="outline" onClick={() => void draft.keepMine()}>
+                          <Button type="button" variant="outline" onClick={keepMine}>
                             {t('fill.behind.mine', 'Keep what is on this page')}
                           </Button>
                         </div>

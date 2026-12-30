@@ -14509,13 +14509,13 @@ export interface paths {
         get: operations["get_api_v1_me_forms_id_draft"];
         /**
          * Save the caller's unsent answers
-         * @description Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). Sending the form deletes the draft.
+         * @description Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). Every save names the version this page read; a save from a page that is behind is refused with 409. Sending the form deletes the draft.
          */
         put: operations["put_api_v1_me_forms_id_draft"];
         post?: never;
         /**
          * Throw away the caller's draft
-         * @description Idempotent, and works on a form that has since closed.
+         * @description Idempotent, works on a form that has since closed, and refuses if another open page has saved since this one last read.
          */
         delete: operations["delete_api_v1_me_forms_id_draft"];
         options?: never;
@@ -35521,6 +35521,8 @@ export interface components {
                 [key: string]: "filled" | "kept" | "changed" | "own";
             };
             step?: number | null;
+            /** @description The version the last save made; null for an older draft not yet changed. */
+            version: string | null;
             updated_at: string;
             /** @description Each attached file still held, by its upload reference (WHIT-1684). */
             files?: {
@@ -35555,6 +35557,10 @@ export interface components {
             suggested?: {
                 [key: string]: "filled" | "kept" | "changed" | "own";
             };
+            /** @description Random id for this open page. */
+            page: string;
+            /** @description Version read from the draft; null before a first save. */
+            seen?: string | null;
         };
         FormField: {
             id: number;
@@ -128411,6 +128417,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description The draft changed on another open page */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Method not allowed */
             405: {
                 headers: {
@@ -128442,7 +128457,12 @@ export interface operations {
     };
     delete_api_v1_me_forms_id_draft: {
         parameters: {
-            query?: never;
+            query: {
+                /** @description Random id for this open page. */
+                page: string;
+                /** @description Version read from the draft; omitted before a first save. */
+                seen?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -128457,6 +128477,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The draft changed on another open page */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
             /** @description Missing or invalid authentication */
             401: {
@@ -128487,6 +128516,15 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or malformed page */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

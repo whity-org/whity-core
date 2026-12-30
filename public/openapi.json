@@ -103738,7 +103738,7 @@
                 "tags": [
                     "forms"
                 ],
-                "description": "Idempotent, and works on a form that has since closed.",
+                "description": "Idempotent, works on a form that has since closed, and refuses if another open page has saved since this one last read.",
                 "parameters": [
                     {
                         "name": "id",
@@ -103747,11 +103747,39 @@
                         "schema": {
                             "type": "integer"
                         }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": true,
+                        "description": "Random id for this open page.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "seen",
+                        "in": "query",
+                        "required": false,
+                        "description": "Version read from the draft; omitted before a first save.",
+                        "schema": {
+                            "type": "string"
+                        }
                     }
                 ],
                 "responses": {
                     "200": {
                         "description": "Deleted"
+                    },
+                    "409": {
+                        "description": "The draft changed on another open page",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
                     },
                     "401": {
                         "description": "Missing or invalid authentication",
@@ -103785,6 +103813,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Missing or malformed page",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -103891,7 +103929,7 @@
                 "tags": [
                     "forms"
                 ],
-                "description": "Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). Sending the form deletes the draft.",
+                "description": "Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). Every save names the version this page read; a save from a page that is behind is refused with 409. Sending the form deletes the draft.",
                 "parameters": [
                     {
                         "name": "id",
@@ -103955,6 +103993,16 @@
                     },
                     "404": {
                         "description": "Not available to this caller",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The draft changed on another open page",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -216486,6 +216534,11 @@
                         "type": "integer",
                         "nullable": true
                     },
+                    "version": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The version the last save made; null for an older draft not yet changed."
+                    },
                     "updated_at": {
                         "type": "string"
                     },
@@ -216513,6 +216566,7 @@
                 "required": [
                     "form_id",
                     "data",
+                    "version",
                     "updated_at"
                 ]
             },
@@ -216596,10 +216650,20 @@
                             ]
                         },
                         "description": "By field key, what became of a suggested answer: `filled` in and untouched, `kept` by the person's own choice, `changed` by them, or their `own` from the start."
+                    },
+                    "page": {
+                        "type": "string",
+                        "description": "Random id for this open page."
+                    },
+                    "seen": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Version read from the draft; null before a first save."
                     }
                 },
                 "required": [
-                    "data"
+                    "data",
+                    "page"
                 ]
             },
             "FormField": {

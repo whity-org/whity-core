@@ -215,7 +215,7 @@ final class FormGuidedTestRealEngineTest extends TestCase
 
     public function testSomebodyWithADraftKeepsTheNormalFormAndIsNotCounted(): void
     {
-        (new FormDraftRepository($this->pdo))->save(self::TENANT, self::PEOPLE, $this->formId, ['about_q' => 'x'], null);
+        (new FormDraftRepository($this->pdo))->save(self::TENANT, self::PEOPLE, $this->formId, ['about_q' => 'x'], null, [], 'guided-test-page', null);
         $this->startTest(99);
 
         self::assertSame('normal', $this->version(self::PEOPLE));

@@ -16,6 +16,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Http\QueryString;
 
 /**
  * A person's own unsent answers (migration 210), so they can carry on from another
@@ -118,7 +119,7 @@ final class FormDraftsApiHandler
     }
 
     /**
-     * PUT /api/v1/me/forms/{id}/draft — replace it with these answers.
+     * PUT /api/v1/me/forms/{id}/draft — keep these answers if this page saw the current draft.
      *
      * @param array<string, string> $params
      */
@@ -139,6 +140,10 @@ final class FormDraftsApiHandler
             $step = $body['step'] ?? null;
             if ($step !== null && (!is_int($step) || $step < 0)) {
                 return Response::error('step must be a whole number or null', 422);
+            }
+            $place = FormSubmissionChangesApiHandler::place($body);
+            if ($place === null) {
+                return Response::error('page must name the open page, and seen the version it read', 422);
             }
 
             $suggested = $body['suggested'] ?? [];
@@ -163,9 +168,25 @@ final class FormDraftsApiHandler
                 return Response::error('This draft is too large to save', 422, ['reason' => 'draft_too_large']);
             }
 
-            $this->drafts->save($tenantId, $profileId, $formId, $kept, $step, $marks);
+            $version = $this->drafts->save(
+                $tenantId,
+                $profileId,
+                $formId,
+                $kept,
+                $step,
+                $marks,
+                $place['page'],
+                $place['seen'],
+            );
+            if ($version === false) {
+                return FormSubmissionChangesApiHandler::changedElsewhere();
+            }
+            $draft = $this->withFiles($tenantId, $profileId, $formId);
+            if ($draft !== null) {
+                $draft['version'] = $version;
+            }
 
-            return Response::json(['data' => $this->withFiles($tenantId, $profileId, $formId)]);
+            return Response::json(['data' => $draft]);
         } catch (\Exception $e) {
             error_log('[FormDraftsApiHandler] save failed: ' . $e->getMessage());
 
@@ -189,7 +210,19 @@ final class FormDraftsApiHandler
                 return Response::error('Form not found', 404);
             }
 
-            $this->drafts->delete($tenantId, $profileId, (int) ($params['id'] ?? 0));
+            $place = FormSubmissionChangesApiHandler::place(QueryString::of($request));
+            if ($place === null) {
+                return Response::error('page must name the open page, and seen the version it read', 422);
+            }
+            if (!$this->drafts->delete(
+                $tenantId,
+                $profileId,
+                (int) ($params['id'] ?? 0),
+                $place['page'],
+                $place['seen'],
+            )) {
+                return FormSubmissionChangesApiHandler::changedElsewhere();
+            }
 
             return Response::json(['data' => ['deleted' => true]]);
         } catch (\Exception $e) {
