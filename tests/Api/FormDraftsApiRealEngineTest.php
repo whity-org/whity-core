@@ -90,6 +90,7 @@ final class FormDraftsApiRealEngineTest extends TestCase
 
     /**
      * @param array<string, mixed>|null $body
+     * @param array<string, string|null> $query
      */
     private function asCaller(
         int $profileId,
