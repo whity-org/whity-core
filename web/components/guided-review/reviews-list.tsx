@@ -55,7 +55,7 @@ function Lists() {
 }
 
 /** On a phone both stay in view, on two lines if they must: neither goes into the strip's More menu. */
-const TAB = 'min-h-12 text-base focus-visible:ring-inset max-md:min-h-12 max-sm:shrink max-sm:grow max-sm:px-1 max-sm:text-sm max-sm:whitespace-normal';
+const TAB = 'min-h-12 text-base focus-visible:ring-inset max-md:min-h-12 max-sm:shrink max-sm:text-sm max-sm:whitespace-normal';
 
 export function ReviewsHome({ lists }: { lists: ReviewLists }) {
   const t = useTranslation('documents');
@@ -88,12 +88,13 @@ export function ReviewsHome({ lists }: { lists: ReviewLists }) {
   return (
     <Tabs value={tab} onValueChange={setTab} className="mx-auto w-full max-w-[53.75rem] gap-6" data-easy-sizes="">
       {finder}
-      <TabsList variant="line" aria-label={t('easyReview.lists', 'Applications')} className="max-sm:w-full max-sm:justify-between">
+      <TabsList variant="page" aria-label={t('easyReview.lists', 'Applications')}>
         <TabsTrigger value="waiting" className={TAB}>
-          {t('easyReview.lists.waiting', 'Waiting for you ({n})', { n: found.length })}
+          {t('easyReview.lists.waiting', 'Waiting for you')}{' '}
+          <span className="min-w-6 rounded-full bg-primary px-1.5 text-center text-sm leading-6 text-primary-foreground tabular-nums">{found.length}</span>
         </TabsTrigger>
         <TabsTrigger value="all" className={TAB}>
-          {t('easyReview.lists.all', 'All applications ({n})', { n: applications.length })}
+          {t('easyReview.lists.all', 'All applications')} <span className="text-sm font-normal tabular-nums">{applications.length}</span>
         </TabsTrigger>
       </TabsList>
       <TabsContent value="waiting">{list}</TabsContent>

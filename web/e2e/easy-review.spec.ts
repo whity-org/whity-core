@@ -235,7 +235,7 @@ test.describe('Easy review', () => {
   test('shows every application, how far it is and who has it, from the Inbox', async ({ page }) => {
     await showApplication(page, 'en', 'new');
     await page.goto('/admin/inbox');
-    await main(page).getByRole('tab', { name: 'All applications (7)' }).click();
+    await main(page).getByRole('tab', { name: 'All applications 7' }).click();
     const rows = main(page).getByRole('tabpanel').getByRole('listitem');
     await expect(rows).toHaveCount(7);
     await expect(rows.nth(5)).toContainText(WORDS.en.stands);
@@ -245,7 +245,7 @@ test.describe('Easy review', () => {
     await expect(rows).toHaveCount(1);
     await expect(rows).toContainText('Sent back with 2 notes');
     // The ordinary Inbox is one press away, and stays when it is loaded again.
-    await main(page).getByRole('tab', { name: 'Waiting for you (5)' }).click();
+    await main(page).getByRole('tab', { name: 'Waiting for you 5' }).click();
     await link(page, 'See everything else in the Inbox').click();
     await expect(page).toHaveURL(/tab=todo/);
     await expect(main(page).getByRole('tab', { name: /^To do/ })).toBeVisible();

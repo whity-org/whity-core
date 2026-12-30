@@ -770,7 +770,7 @@ describe('the lists', () => {
     const rows = () => screen.getAllByRole('listitem').map((one) => one.textContent);
     await user.type(box, 'gr-77');
     expect(rows()).toEqual([expect.stringContaining('Study 3')]);
-    expect(screen.getByRole('tab', { name: 'Waiting for you (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Waiting for you 1' })).toBeInTheDocument();
     // Without the hamza and the right last letter, as people type it.
     await user.clear(box);
     await user.type(box, 'سلامه احمد');
@@ -779,7 +779,7 @@ describe('the lists', () => {
     await user.type(box, 'omar');
     expect(screen.getByRole('status')).toHaveTextContent('No application here matches “omar”.');
     // It is with a reviewer of that name, in the other list.
-    await user.click(screen.getByRole('tab', { name: 'All applications (1)' }));
+    await user.click(screen.getByRole('tab', { name: 'All applications 1' }));
     expect(rows()).toEqual([expect.stringContaining('Study 9')]);
     await user.click(screen.getByRole('button', { name: 'Clear the search' }));
     expect(rows()).toHaveLength(3);
@@ -809,8 +809,8 @@ describe('the lists', () => {
       application(4, { with: 'finished', outcome: 'approved', progress: parts('done', 'done', 'done', 'done', 'done') }),
     ]);
     render(<ReviewsList />);
-    expect(await screen.findByRole('tab', { name: 'Waiting for you (1)' })).toHaveAttribute('aria-selected', 'true');
-    await user.click(screen.getByRole('tab', { name: 'All applications (4)' }));
+    expect(await screen.findByRole('tab', { name: 'Waiting for you 1' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('tab', { name: 'All applications 4' }));
     const rows = () => within(screen.getByRole('tabpanel')).getAllByRole('listitem');
     expect(rows()).toHaveLength(4);
     expect(within(rows()[1]).getByRole('img', { name: 'Part 3 of 5' })).toBeInTheDocument();
