@@ -19,7 +19,7 @@ function InSkin({ children }: { children: React.ReactNode }) {
       .then(({ data }) => setOwn(parseBrandingResponse(data)))
       .catch(() => {});
   }, []);
-  if (!own?.branding.skin && !own?.branding.theme) return children;
+  if (!own?.branding.skin && !own?.themeCss) return children;
   return (
     <BrandingProvider initial={own.branding} initialThemeCss={own.themeCss}>
       {children}
