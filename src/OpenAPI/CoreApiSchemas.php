@@ -1891,7 +1891,7 @@ final class CoreApiSchemas
                     'summary' => 'Save the caller\'s unsent answers',
                     'description' => 'Not validated, because half-finished answers are what a draft is. '
                         . 'Staff questions and unknown keys are dropped. A file answer is kept only if each '
-                        . 'reference is the caller\'s own unsent upload on this form (WHIT-1684). Every save '
+                        . 'reference is the caller\'s own unsent upload on this form (WHIT-1684). A save '
                         . 'names the version this page read; a save from a page that is behind is refused with 409. '
                         . 'Sending the form deletes the draft.',
                     'tags' => ['forms'],
@@ -1914,13 +1914,13 @@ final class CoreApiSchemas
                     'description' => 'Idempotent, works on a form that has since closed, and refuses if another open page has saved since this one last read.',
                     'tags' => ['forms'],
                     'parameters' => [
-                        ['name' => 'page', 'in' => 'query', 'required' => true, 'description' => 'Random id for this open page.', 'schema' => ['type' => 'string']],
+                        ['name' => 'page', 'in' => 'query', 'required' => false, 'description' => 'Random id for this open page. Without it the draft goes whichever page saved it.', 'schema' => ['type' => 'string']],
                         ['name' => 'seen', 'in' => 'query', 'required' => false, 'description' => 'Version read from the draft; omitted before a first save.', 'schema' => ['type' => 'string']],
                     ],
                     'responses' => [
                         200 => ['description' => 'Deleted'],
                         409 => self::errorResponse('The draft changed on another open page'),
-                        422 => self::errorResponse('Missing or malformed page'),
+                        422 => self::errorResponse('A malformed page or version'),
                     ] + self::authErrors(),
                 ],
             ],
@@ -12422,9 +12422,9 @@ final class CoreApiSchemas
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The answers so far, keyed by field key.'],
                 'step' => self::int(true) + ['description' => 'Which step the person is on.'],
                 'suggested' => self::suggestedMarks(),
-                'page' => self::str() + ['description' => 'Random id for this open page.'],
+                'page' => self::str() + ['description' => 'Random id for this open page. Without it the save is not checked against other pages.'],
                 'seen' => self::str(true) + ['description' => 'Version read from the draft; null before a first save.'],
-            ], ['data', 'page']),
+            ], ['data']),
             'MemberForm' => self::object([
                 'id' => self::int(),
                 'name' => self::localizedText(),

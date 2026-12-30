@@ -103832,8 +103832,8 @@
                     {
                         "name": "page",
                         "in": "query",
-                        "required": true,
-                        "description": "Random id for this open page.",
+                        "required": false,
+                        "description": "Random id for this open page. Without it the draft goes whichever page saved it.",
                         "schema": {
                             "type": "string"
                         }
@@ -103903,7 +103903,7 @@
                         }
                     },
                     "422": {
-                        "description": "Missing or malformed page",
+                        "description": "A malformed page or version",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -104010,7 +104010,7 @@
                 "tags": [
                     "forms"
                 ],
-                "description": "Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). Every save names the version this page read; a save from a page that is behind is refused with 409. Sending the form deletes the draft.",
+                "description": "Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). A save names the version this page read; a save from a page that is behind is refused with 409. Sending the form deletes the draft.",
                 "parameters": [
                     {
                         "name": "id",
@@ -216797,7 +216797,7 @@
                     },
                     "page": {
                         "type": "string",
-                        "description": "Random id for this open page."
+                        "description": "Random id for this open page. Without it the save is not checked against other pages."
                     },
                     "seen": {
                         "type": "string",
@@ -216806,8 +216806,7 @@
                     }
                 },
                 "required": [
-                    "data",
-                    "page"
+                    "data"
                 ]
             },
             "FormField": {

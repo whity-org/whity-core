@@ -119,6 +119,20 @@ final class FormDraftsApiHandler
     }
 
     /**
+     * The open page and the version it read. A page opened before drafts had versions
+     * names neither, and must still be able to save what somebody is typing on it.
+     *
+     * @param array<mixed> $from
+     * @return array{page: string|null, seen: string|null}|null null when they aren't shaped like that
+     */
+    private static function place(array $from): ?array
+    {
+        return isset($from['page']) || isset($from['seen'])
+            ? FormSubmissionChangesApiHandler::place($from)
+            : ['page' => null, 'seen' => null];
+    }
+
+    /**
      * PUT /api/v1/me/forms/{id}/draft — keep these answers if this page saw the current draft.
      *
      * @param array<string, string> $params
@@ -141,7 +155,7 @@ final class FormDraftsApiHandler
             if ($step !== null && (!is_int($step) || $step < 0)) {
                 return Response::error('step must be a whole number or null', 422);
             }
-            $place = FormSubmissionChangesApiHandler::place($body);
+            $place = self::place($body);
             if ($place === null) {
                 return Response::error('page must name the open page, and seen the version it read', 422);
             }
@@ -210,7 +224,7 @@ final class FormDraftsApiHandler
                 return Response::error('Form not found', 404);
             }
 
-            $place = FormSubmissionChangesApiHandler::place(QueryString::of($request));
+            $place = self::place(QueryString::of($request));
             if ($place === null) {
                 return Response::error('page must name the open page, and seen the version it read', 422);
             }

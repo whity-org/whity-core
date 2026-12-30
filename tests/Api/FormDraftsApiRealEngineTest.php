@@ -204,6 +204,22 @@ final class FormDraftsApiRealEngineTest extends TestCase
         self::assertSame(['supplier' => 'Updated'], ($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId) ?? [])['data'] ?? null);
     }
 
+    public function testAPageOpenedBeforeDraftsHadVersionsStillSavesAndDeletes(): void
+    {
+        $id = ['id' => (string) $this->formId];
+        $this->save(self::SUBMITTER, ['data' => ['supplier' => 'First']]);
+
+        $old = $this->api->save($this->asCaller(self::SUBMITTER, self::TENANT, ['data' => ['supplier' => 'Old page']]), $id);
+        self::assertSame(200, $old->getStatusCode());
+        self::assertSame(['supplier' => 'Old page'], ($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId) ?? [])['data'] ?? null);
+
+        // A page of today has not seen that save, so it asks first.
+        self::assertSame(409, $this->save(self::SUBMITTER, ['data' => ['supplier' => 'New page']])->getStatusCode());
+
+        self::assertSame(200, $this->api->delete($this->asCaller(self::SUBMITTER, self::TENANT, null, 'DELETE'), $id)->getStatusCode());
+        self::assertNull($this->drafts->find(self::TENANT, self::SUBMITTER, $this->formId));
+    }
+
     public function testAStalePageCannotDeleteTheDraftAnotherPageSaved(): void
     {
         $first = $this->save(self::SUBMITTER, ['data' => ['supplier' => 'First']], page: 'first-page-0001');

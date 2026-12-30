@@ -72,6 +72,7 @@ final class FormDraftRepository
     /**
      * @param array<string, mixed> $data
      * @param array<string, string> $suggested What became of each suggested answer (WHIT-1710).
+     * @param string|null $page Null for a page opened before drafts had versions: it saves as it always did.
      * @return string|false The version written, or false when another page saved since.
      */
     public function save(
@@ -81,10 +82,9 @@ final class FormDraftRepository
         array $data,
         ?int $step,
         array $suggested,
-        string $page,
+        ?string $page,
         ?string $seen,
-    ): string|false
-    {
+    ): string|false {
         $json = json_encode($data === [] ? new \stdClass() : $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         $suggestedJson = $suggested === [] ? null : json_encode($suggested, JSON_THROW_ON_ERROR);
         $version = bin2hex(random_bytes(16));
@@ -111,35 +111,36 @@ final class FormDraftRepository
             return $stmt->rowCount() === 1 ? $version : false;
         }
 
+        $unlessNewer = $page === null ? '' : ' AND (form_drafts.page = excluded.page OR form_drafts.version IS NULL)';
         $stmt = $this->db->prepare(
             'INSERT INTO form_drafts (tenant_id, form_id, profile_id, data, suggested, step, version, page, updated_at)
              VALUES (:tenant_id, :form_id, :profile_id, :data, :suggested, :step, :version, :page, NOW())
              ON CONFLICT (form_id, profile_id)
              DO UPDATE SET data = excluded.data, suggested = excluded.suggested, step = excluded.step,
                            version = excluded.version, page = excluded.page, updated_at = NOW()
-              WHERE form_drafts.tenant_id = excluded.tenant_id
-                AND (form_drafts.page = excluded.page OR form_drafts.version IS NULL)'
+              WHERE form_drafts.tenant_id = excluded.tenant_id' . $unlessNewer
         );
         $stmt->execute($values);
 
         return $stmt->rowCount() === 1 ? $version : false;
     }
 
-    public function delete(int $tenantId, int $profileId, int $formId, string $page, ?string $seen): bool
+    public function delete(int $tenantId, int $profileId, int $formId, ?string $page, ?string $seen): bool
     {
+        $values = [':tenant_id' => $tenantId, ':profile_id' => $profileId, ':form_id' => $formId];
+        $unlessNewer = '';
+        if ($page !== null) {
+            $values[':page'] = $page;
+            $unlessNewer = ' AND (page = :page OR version ' . ($seen === null ? 'IS NULL' : '= :seen') . ')';
+            if ($seen !== null) {
+                $values[':seen'] = $seen;
+            }
+        }
         $stmt = $this->db->prepare(
             'DELETE FROM form_drafts
-              WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND form_id = :form_id
-                AND (page = :page OR version = :seen OR (version IS NULL AND :seen_null IS NULL))'
+              WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND form_id = :form_id' . $unlessNewer
         );
-        $stmt->execute([
-            ':tenant_id' => $tenantId,
-            ':profile_id' => $profileId,
-            ':form_id' => $formId,
-            ':page' => $page,
-            ':seen' => $seen,
-            ':seen_null' => $seen,
-        ]);
+        $stmt->execute($values);
 
         return $stmt->rowCount() === 1
             || $this->find($tenantId, $profileId, $formId) === null;
