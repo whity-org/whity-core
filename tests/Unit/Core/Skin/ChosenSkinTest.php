@@ -392,16 +392,22 @@ final class ChosenSkinTest extends TestCase
         self::assertSame('#112233', EmailBranding::forTenant($this->settings, $this->branding(), 0)->brandColor);
     }
 
+    /** @phpstan-impure */
+    private static function colour(BrandingService $branding, int $workspace): ?string
+    {
+        return $branding->effective($workspace)->brandColour();
+    }
+
     /** WHIT-2264: where there is room for one colour, a workspace on a theme isn't Whity's blue. */
     public function test_a_theme_or_skin_gives_its_colour_to_emails_notifications_and_links(): void
     {
         $branding = $this->branding();
-        self::assertNull($branding->effective(2)->brandColour());
+        self::assertNull(self::colour($branding, 2));
         self::assertSame(EmailBranding::DEFAULT_COLOR, EmailBranding::forTenant($this->settings, $branding, 2)->brandColor);
 
         $this->settings->setTenant(2, 'branding_theme', 'whity.harbour');
-        $colour = $branding->effective(2)->brandColour();
-        self::assertNotNull($colour);
+        $colour = (string) self::colour($branding, 2);
+        self::assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $colour);
         self::assertNull($branding->effective(2)->mainColor, 'Settings still says that no colour was set by hand');
         self::assertSame($colour, self::publicPage($branding, 2)['main_color']);
         self::assertSame($colour, EmailBranding::forTenant($this->settings, $branding, 2)->brandColor);
