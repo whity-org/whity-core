@@ -714,7 +714,8 @@ final class CoreApiSchemas
                     . 'APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the '
                     . 'person at the issuer. The person is found through their global single sign-on link. Only '
                     . 'active memberships are listed, never the system workspace, in workspace id order. An '
-                    . 'unlinked subject is `linked: false` with no workspaces. 404 while OAuth is off.',
+                    . 'unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a '
+                    . 'token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.',
                 'tags' => ['auth'],
                 'mcp' => ['expose' => false],
                 'responses' => [
@@ -6098,7 +6099,8 @@ final class CoreApiSchemas
             'OAuthWorkspacesResponse' => self::object([
                 'linked' => self::bool(),
                 'workspaces' => ['type' => 'array', 'items' => SchemaBuilder::ref('OAuthWorkspace')],
-            ], ['linked', 'workspaces']),
+                'several' => self::bool(),
+            ], ['linked', 'workspaces', 'several']),
 
             // POST /api/auth/2fa/setup — 200 response (TwoFactorHandler::setup)
             'TwoFaSetupResponse' => self::object([

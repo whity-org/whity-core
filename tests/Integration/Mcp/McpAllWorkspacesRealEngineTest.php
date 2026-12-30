@@ -194,6 +194,131 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
         $this->verifier()->verify($this->token(['aud' => self::RESOURCE . '/agents/bookkeeper']));
     }
 
+    // ── Some of the person's workspaces ──────────────────────────────────────
+
+    public function testAPickedFewAreTheOnlyOnesListedAndChosen(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7, name: 'Example Bakery');
+        $this->member($profileId, 8, name: 'Olive Grove');
+        $this->member($profileId, 9, name: 'Corner Cafe');
+        // The tenant claim is what an older instance reads; the list wins here.
+        $token = $this->token(['tenant_id' => 7, 'whity_workspaces' => [7, 8]]);
+
+        $principal = $this->verifier()->verify($token);
+        self::assertTrue($principal?->allWorkspaces);
+        self::assertSame([7, 8], $principal->onlyWorkspaces);
+        self::assertFalse($principal->workspaceChosen);
+
+        $call = fn (string $name, array $arguments = []): array => $this->rpc('tools/call', ['name' => $name, 'arguments' => $arguments], $token)['result'];
+
+        self::assertSame([7, 8], array_column($call(WorkspaceTools::LIST)['structuredContent']['workspaces'], 'id'));
+        foreach ([9, 'Corner Cafe'] as $notPicked) {
+            $refused = $call(WorkspaceTools::CHOOSE, ['workspace' => $notPicked]);
+            self::assertTrue($refused['isError'] ?? false);
+            self::assertStringNotContainsString('Corner Cafe', $refused['content'][0]['text']);
+        }
+        self::assertTrue($call('get_customers')['isError'], 'nothing is chosen yet');
+        self::assertSame(0, $this->innerCalls);
+
+        self::assertArrayNotHasKey('isError', $call(WorkspaceTools::CHOOSE, ['workspace' => 8]));
+        $call('get_customers');
+        self::assertSame(8, $this->innerTenant);
+    }
+
+    public function testAnEarlierChoiceOutsideThePickedFewIsNotUsed(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        foreach ([7, 8, 9] as $tenantId) {
+            $this->member($profileId, $tenantId);
+        }
+        $this->choices()->choose($profileId, WorkspaceChoices::clientKeyOf(['client_id' => self::GEMINI]), 9);
+
+        $principal = $this->verifier()->verify($this->token(['whity_workspaces' => [7, 8]]));
+
+        self::assertSame(7, $principal?->tenantId);
+        self::assertFalse($principal->workspaceChosen, 'the app must choose again');
+    }
+
+    public function testThePickedFewShrinkButNeverWiden(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        foreach ([7, 8, 9, 10] as $tenantId) {
+            $this->member($profileId, $tenantId);
+        }
+        $suspend = $this->pdo->prepare("UPDATE memberships SET status = 'suspended' WHERE profile_id = ? AND tenant_id = ?");
+        $token = $this->token(['tenant_id' => 7, 'whity_workspaces' => [7, 8]]);
+
+        $suspend->execute([$profileId, 7]);
+        $listed = $this->rpc('tools/call', ['name' => WorkspaceTools::LIST], $token)['result'];
+        self::assertSame([8], array_column($listed['structuredContent']['workspaces'], 'id'));
+
+        $suspend->execute([$profileId, 8]);
+        $this->expectException(OAuthTokenRefusedException::class);
+        $this->expectExceptionMessage('any of the workspaces you picked');
+        $this->verifier()->verify($token);
+    }
+
+    public function testPickedWorkspacesThePersonDoesNotBelongToAreNotReached(): void
+    {
+        $this->member($this->linkedProfile('sub-1'), 7);
+        $this->member($this->linkedProfile('sub-2'), 8);
+
+        $listed = $this->rpc('tools/call', ['name' => WorkspaceTools::LIST], $this->token(['whity_workspaces' => [7, 8]]))['result'];
+
+        self::assertSame([7], array_column($listed['structuredContent']['workspaces'], 'id'));
+    }
+
+    public function testAListOfOneIsThatWorkspace(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7);
+        $this->member($profileId, 8);
+
+        $principal = $this->verifier()->verify($this->token(['whity_workspaces' => [8]]));
+
+        self::assertSame(8, $principal?->tenantId);
+        self::assertFalse($principal->allWorkspaces);
+        self::assertNull($principal->onlyWorkspaces);
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function unreadableLists(): array
+    {
+        return [
+            'empty'     => [[]],
+            'null'      => [null],
+            'a number'  => [7],
+            'text'      => ['7,8'],
+            'text ids'  => [['7', '8']],
+            'system'    => [[0, 7]],
+            'keyed'     => [['a' => 7, 'b' => 8]],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('unreadableLists')]
+    public function testAListThatCannotBeReadIsRefusedAndNeverTakenForAll(mixed $list): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7);
+        $this->member($profileId, 8);
+
+        $this->expectException(OAuthTokenRefusedException::class);
+        $this->expectExceptionMessage('must list workspaces');
+        $this->verifier()->verify($this->token(['tenant_id' => 7, 'whity_workspaces' => $list]));
+    }
+
+    public function testAWorkspaceAgentsOwnResourceRefusesSeveral(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7);
+        $this->member($profileId, 8);
+
+        $this->expectException(OAuthTokenRefusedException::class);
+        $this->expectExceptionMessage('needs one workspace');
+        $this->verifier()->verify($this->token(['aud' => self::RESOURCE . '/agents/bookkeeper', 'whity_workspaces' => [7, 8]]));
+    }
+
     // ── The tools ────────────────────────────────────────────────────────────
 
     public function testTheWorkspaceToolsAreListedOnlyForAnAllWorkspacesConnection(): void

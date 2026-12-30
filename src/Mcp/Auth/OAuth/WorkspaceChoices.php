@@ -35,16 +35,19 @@ final class WorkspaceChoices
 
     /**
      * The person's workspaces such an app may work in: active memberships, not
-     * the system tenant, with MCP on.
+     * the system tenant, with MCP on; of those, only the ones they picked for
+     * the app when they picked some ($only).
      *
+     * @param list<int>|null $only
      * @return list<array{id: int, name: string, slug: ?string}>
      */
-    public function available(int $profileId): array
+    public function available(int $profileId, ?array $only = null): array
     {
         $workspaces = OAuthWorkspacesHandler::workspacesOf($this->db, $profileId);
         return array_values(array_filter(
             $workspaces,
             fn (array $workspace): bool => $workspace['id'] > 0
+                && ($only === null || in_array($workspace['id'], $only, true))
                 && ($this->mcpEnabled === null || ($this->mcpEnabled)($workspace['id'])),
         ));
     }

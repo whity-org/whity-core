@@ -491,7 +491,7 @@
         "aiPrincipals.connect.signIn.open": "Copy the address and open {app}",
         "aiPrincipals.connect.signIn.useAll": "Tell it which workspace to work in, or ask it to list your workspaces. It remembers your choice.",
         "aiPrincipals.connect.signIn.workspaces": "Sign in and choose your workspaces",
-        "aiPrincipals.connect.signIn.workspacesHelp": "Choose “All my workspaces” to use every workspace you belong to through this one connection, or pick one. {app} works as you: it can do what you can, and nothing more.",
+        "aiPrincipals.connect.signIn.workspacesHelp": "Choose “All my workspaces” to use every workspace you belong to through this one connection, or pick the ones you want. {app} works as you: it can do what you can, and nothing more.",
         "aiPrincipals.connect.status.connected": "Connected",
         "aiPrincipals.connect.status.connectedHelp": "{app} reached this server. You can close this window.",
         "aiPrincipals.connect.status.hintAsk": "Some apps connect only when you first ask them something. Ask it to list what it can do here.",
