@@ -27,6 +27,7 @@ use Whity\Core\Document\Render\DocumentRenderRejectedException;
 use Whity\Core\Document\Render\FlowDocumentRenderer;
 use Whity\Core\Document\Render\RenderServiceUnavailableException;
 use Whity\Core\Document\Theme\DocumentThemeRepository;
+use Whity\Core\Document\Theme\DocumentThemeResolver;
 use Whity\Core\Entitlement\EntitlementService;
 use Whity\Core\Entitlement\MeterService;
 use Whity\Core\Document\Blocks\DocumentBlockRegistry;
@@ -94,7 +95,7 @@ final class DocumentPublishingApiHandler
         ?DocumentQrService $qr = null,
         ?DocumentIssuing $issuing = null,
         // The workspace's document themes (editor M4d).
-        ?DocumentThemeRepository $themes = null,
+        DocumentThemeRepository|DocumentThemeResolver|null $themes = null,
         // Open suggestions block publishing (editor M5, E.37).
         private readonly ?DocumentCollab $collab = null,
         // The workspace's own name for a letterhead with none set (WHIT-999).

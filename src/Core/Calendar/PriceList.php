@@ -26,6 +26,8 @@ final class PriceList
         private readonly ServiceRepository $services,
         private readonly ItemService $items,
         private readonly SettingsService $settings,
+        // The theme's or skin's colour, where the workspace set none itself.
+        private readonly ?\Whity\Core\Branding\BrandingService $branding = null,
     ) {
     }
 
@@ -38,7 +40,9 @@ final class PriceList
         $nameAr = $text('company.name_ar');
         $phone = $text('company.phone');
         $address = $text('company.address');
-        $colour = preg_match('/^#[0-9a-fA-F]{6}$/', $text('branding_main_color')) === 1 ? $text('branding_main_color') : '#1f2933';
+        $colour = preg_match('/^#[0-9a-fA-F]{6}$/', $text('branding_main_color')) === 1 ? $text('branding_main_color') : $this->branding?->effective($tenantId)->brandColour();
+        // It is printed on white, so it has to read there.
+        $colour = $colour === null ? '#1f2933' : \Whity\Core\Branding\TenantTheme::readableOnWhite($colour)['color'];
         $ar = $language === 'ar';
 
         $rows = '';

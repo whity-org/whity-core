@@ -10941,7 +10941,7 @@ final class CoreApiSchemas
                 'version' => self::int() + ['description' => 'That theme\'s version; 0 for Whity\'s standard theme'],
                 'hash' => self::str() + ['description' => 'A hash of the ref, version and tokens; unchanged while the theme is'],
                 'tokens' => self::documentThemeTokens(false, true) + ['description' => 'Every token, resolved'],
-                'sources' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, or `branding.main_color`'],
+                'sources' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, `branding.theme` for the theme or skin of the app, or `branding.main_color`'],
                 'adjustments' => ['type' => 'array', 'items' => SchemaBuilder::ref('DocumentThemeAdjustment'), 'description' => 'What was changed on the way, such as a print colour darkened to reach 4.5:1 on white'],
             ], ['ref', 'version', 'hash', 'tokens', 'sources', 'adjustments']),
             'DocumentTheme' => self::object([

@@ -252680,7 +252680,7 @@
                         "additionalProperties": {
                             "type": "string"
                         },
-                        "description": "Where each token came from, by its path (`accent`, `letterhead.lines`\u2026): a theme ref, `document` for an override, or `branding.main_color`"
+                        "description": "Where each token came from, by its path (`accent`, `letterhead.lines`\u2026): a theme ref, `document` for an override, `branding.theme` for the theme or skin of the app, or `branding.main_color`"
                     },
                     "adjustments": {
                         "type": "array",

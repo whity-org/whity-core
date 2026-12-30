@@ -25,6 +25,7 @@ use Whity\Core\Document\Render\FlowDocumentRenderer;
 use Whity\Core\Document\Render\RenderServiceClient;
 use Whity\Core\Document\Render\SdkDocumentRenderer;
 use Whity\Core\Document\Theme\DocumentThemeRepository;
+use Whity\Core\Document\Theme\DocumentThemeResolver;
 use Whity\Core\Entitlement\EntitlementService;
 use Whity\Core\Entitlement\MeterService;
 use Whity\Core\Entitlement\TenantEntitlementRepository;
@@ -84,6 +85,8 @@ final class WorkerDocumentParts
         private readonly DocumentEmbedRegistry $embeds,
         private readonly array $env,
         private readonly string $storageRoot,
+        // The look papers print in. Without it, one that came with a plugin isn't known.
+        private readonly ?\Whity\Core\Branding\BrandingService $branding = null,
     ) {
     }
 
@@ -165,7 +168,7 @@ final class WorkerDocumentParts
                     new DocumentSourceFileStore($storage, $this->pdo),
                     $this->printLabels(),
                     new LetterheadLogo($this->settings, $storage),
-                    new DocumentThemeRepository($this->pdo),
+                    new DocumentThemeResolver($this->settings, new DocumentThemeRepository($this->pdo), fn (): \Whity\Core\Branding\BrandingService => $this->branding ?? \Whity\Core\Branding\BrandingService::forBackground($this->pdo)),
                     new WorkspaceName($this->pdo),
                     new EntitlementService(new TenantEntitlementRepository($this->pdo)),
                 ),

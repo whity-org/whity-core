@@ -629,6 +629,9 @@ abstract class BaseCommand implements CliCommand, CommandHelp
         \Whity\register_service(\Whity\Core\Document\Blocks\DocumentBlockRegistry::class, $documentBlockRegistry);
         // #1151: one document stack for this process, shared by issuing and
         // the SDK's DocumentRenderer, built on first use.
+        $looks = static fn (): array => $pluginLoader->getPluginThemes();
+        $skins = new \Whity\Core\Skin\SkinLibrary(static fn (?int $tenantId): array => $pluginLoader->getPluginSkins($tenantId));
+        $lookBranding = \Whity\Core\Branding\BrandingService::forBackground($db->getPdo(), $looks, $skins);
         $documentParts = new \Whity\Core\Document\Issuing\WorkerDocumentParts(
             $db->getPdo(),
             $settingsService,
@@ -637,6 +640,7 @@ abstract class BaseCommand implements CliCommand, CommandHelp
             $documentEmbedRegistry,
             $_ENV,
             getenv('STORAGE_ROOT') ?: ($baseDir . '/storage'),
+            $lookBranding,
         );
         \Whity\register_service(
             \Whity\Core\Document\Issuing\TemplateIssuing::class,
@@ -662,9 +666,7 @@ abstract class BaseCommand implements CliCommand, CommandHelp
                 static fn (): \Whity\Sdk\Render\DocumentRenderer => $documentParts->sdkRenderer()
             )
         );
-        \Whity\Core\Plugin\HostPluginServices::register($db->getPdo(), $auditLogger, pluginThemes: static fn (): array => $pluginLoader->getPluginThemes(), skins: new \Whity\Core\Skin\SkinLibrary(
-            static fn (?int $tenantId): array => $pluginLoader->getPluginSkins($tenantId)
-        ));
+        \Whity\Core\Plugin\HostPluginServices::register($db->getPdo(), $auditLogger, pluginThemes: $looks, skins: $skins);
         // WHIT-838 (SDK 1.60): plugin secrets, as in public/index.php, so a
         // plugin's job reaches the same store its routes write. The cipher is
         // built on first use: a command that touches no secret needs no key.

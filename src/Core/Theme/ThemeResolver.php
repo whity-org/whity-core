@@ -21,7 +21,8 @@ final class ThemeResolver
      * @return array{
      *   theme: array<string, mixed>|null,
      *   high: array{light: array<string, string>, dark: array<string, string>},
-     *   mainColor: ?string
+     *   mainColor: ?string,
+     *   documents: array<string, mixed>
      * }
      */
     public static function resolve(array $settings, ThemeLibrary $library, int $tenantId): array
@@ -65,6 +66,7 @@ final class ThemeResolver
             ],
             'high' => ['light' => self::diff($high['light'], $compiled['light']), 'dark' => self::diff($high['dark'], $compiled['dark'])],
             'mainColor' => $seed === null ? null : \Whity\Core\Branding\TenantTheme::derive($seed)['color'],
+            'documents' => is_array($theme['documents'] ?? null) ? $theme['documents'] : [],
         ];
     }
 

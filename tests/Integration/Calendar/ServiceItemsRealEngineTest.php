@@ -114,6 +114,12 @@ final class ServiceItemsRealEngineTest extends TestCase
         self::assertStringContainsString('JOD 13.000', $page['html']);
         self::assertStringContainsString('nonce="' . $page['nonce'] . '"', $page['html']);
         self::assertStringNotContainsString('Old service', $page['html']);
+        self::assertStringContainsString('color:#1f2933', $page['html']);
+
+        // WHIT-2265: it wears the workspace's theme.
+        $settings->setTenant(1, 'branding_theme', 'whity.harbour');
+        $branding = \Whity\Core\Branding\BrandingService::forBackground($this->pdo);
+        self::assertStringContainsString('4px solid ' . $branding->effective(1)->brandColour(), (new PriceList($this->services, $this->items, $settings, $branding))->page(1)['html']);
     }
 
     /** @param array<string, string> $name */

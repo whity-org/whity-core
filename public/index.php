@@ -4122,7 +4122,14 @@ $ouReachResolver = new \Whity\Core\Ou\OuReachResolver($db->getPdo(), $resourceRo
 // The workspace's document themes (editor M4d, E.44, migration 170) and the
 // resolver the editor and printing share, so the page view and the PDF agree.
 $documentThemeRepository = new \Whity\Core\Document\Theme\DocumentThemeRepository($db->getPdo());
-$documentThemeResolver = new \Whity\Core\Document\Theme\DocumentThemeResolver($settingsService, $documentThemeRepository);
+$documentThemeResolver = new \Whity\Core\Document\Theme\DocumentThemeResolver(
+    $settingsService,
+    $documentThemeRepository,
+    // TH.11: a document starts from the app's theme. Built further down.
+    static function () use (&$brandingService): \Whity\Core\Branding\BrandingService {
+        return $brandingService;
+    },
+);
 // Comments and suggestions on those documents (editor M5, migrations 183-185):
 // served with GET /{id}, counted by the publish check (E.37), and routed below
 // beside the notifications they send.
@@ -4467,7 +4474,7 @@ $sourceDocumentPrinter = new \Whity\Core\Document\Print\SourceDocumentPrinter(
     new \Whity\Core\Document\DocumentSourceFileStore($storageDriver, $db->getPdo()),
     new \Whity\Core\Document\Print\PrintLabels($serverLabels),
     $letterheadLogo,
-    $documentThemeRepository,
+    $documentThemeResolver,
     // WHIT-1536: issued papers (proposals, quotes, invoices) print the
     // workspace's own name when it set no company or site name, never "Whity".
     new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()),
@@ -4508,7 +4515,7 @@ $documentPublishingHandler = new \Whity\Api\DocumentPublishingApiHandler(
     $letterheadLogo,
     $documentQrService,
     $documentIssuing,
-    $documentThemeRepository,
+    $documentThemeResolver,
     $documentCollab,
     new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()),
     // Editor M7 (E.38): drafts print synced blocks as the library has them; publishing freezes them.
@@ -6913,7 +6920,7 @@ $inventoryItems = new \Whity\Core\Inventory\ItemService(
 // service, and a service saved in the calendar writes its item.
 $calendarServiceItems = new \Whity\Core\Calendar\ServiceItems($db->getPdo(), $calendarServiceRepository, $inventoryItems);
 $calendarHandler->setServiceItems($calendarServiceItems);
-$walkinsHandler->setPriceList(new \Whity\Core\Calendar\PriceList($calendarServiceRepository, $inventoryItems, $settingsService));
+$walkinsHandler->setPriceList(new \Whity\Core\Calendar\PriceList($calendarServiceRepository, $inventoryItems, $settingsService, $brandingService));
 foreach ([\Whity\Sdk\Hooks\Events::INVENTORY_ITEM_UPDATED, \Whity\Sdk\Hooks\Events::INVENTORY_ITEM_ARCHIVED] as $itemEvent) {
     $hookManager->listen($itemEvent, function ($data) use ($calendarServiceItems) {
         if (is_array($data) && is_int($data['tenant_id'] ?? null) && is_int($data['item_id'] ?? null)) {

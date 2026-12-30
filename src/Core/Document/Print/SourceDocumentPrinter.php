@@ -44,7 +44,8 @@ final class SourceDocumentPrinter
         private readonly ?LetterheadLogo $logo = null,
         // The workspace's themes (editor M4d). Without them, documents print
         // in Whity's standard theme with the workspace main colour.
-        ?DocumentThemeRepository $themes = null,
+        // A resolver prints as the editor shows it, the app's theme included.
+        DocumentThemeRepository|DocumentThemeResolver|null $themes = null,
         // The workspace's own name, for a letterhead with no company or site
         // name of its own (it printed Whity's default otherwise).
         private readonly ?WorkspaceName $workspace = null,
@@ -53,7 +54,7 @@ final class SourceDocumentPrinter
         private readonly ?EntitlementService $entitlements = null,
     ) {
         $this->printLabels = $printLabels ?? new PrintLabels();
-        $this->themes = new DocumentThemeResolver($settings, $themes);
+        $this->themes = $themes instanceof DocumentThemeResolver ? $themes : new DocumentThemeResolver($settings, $themes);
     }
 
     /**
