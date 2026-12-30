@@ -69,6 +69,7 @@ A final document in the automatic layout opens on a one-page certificate. Its op
 | `issuer` | text, up to 160: who certifies | the workspace's name |
 | `subject` | the key of the question whose answer is the subject | `project_title`, `title` or `subject`, else the form's title |
 | `rows` | up to 4 of `{label, field}` or `{label, fields: [from, to]}` | the person who submitted |
+| `valid_months` | a whole number, 1 to 120: how long the approval is valid from the day it was decided. Prints "Approval valid" with both days | none |
 | `signatures` | 1 or 2 of `{label, name?}`: the role (text, up to 80) and the person's name (one string, up to 64) | none |
 
 `signatures` leaves a place to sign the printed page by hand: for each person the role, the name when given, and blank lines for the signature (15 mm clear) and the date. Nothing is signed on screen, and the stored PDF stays unsigned. To keep the certificate on one page with room to sign, a long one prints in smaller type and then leaves out the oldest approvals; the decision at the end of the printout (`decision`: `topAndEnd` or `end`) lists them all.

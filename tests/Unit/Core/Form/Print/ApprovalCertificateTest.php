@@ -56,6 +56,12 @@ final class ApprovalCertificateTest extends TestCase
         self::assertSame([], ApprovalCertificate::config(['signatures' => null]));
     }
 
+    public function testHowLongTheApprovalIsValid(): void
+    {
+        self::assertSame(['valid_months' => 12], ApprovalCertificate::config(['valid_months' => 12]));
+        self::assertSame([], ApprovalCertificate::config(['valid_months' => null]));
+    }
+
     /** @return iterable<string, array{0: mixed, 1: string}> */
     public static function refused(): iterable
     {
@@ -77,6 +83,9 @@ final class ApprovalCertificateTest extends TestCase
         yield 'a name too long to fit' => [['signatures' => [$signer + ['name' => str_repeat('a', ApprovalCertificate::SIGNATURE_NAME_MAX + 1)]]], '64 characters or fewer'];
         yield 'a name that is no text' => [['signatures' => [$signer + ['name' => 7]]], '64 characters or fewer'];
         yield 'a drawn signature' => [['signatures' => [$signer + ['drawing' => 'x']]], '{label, name?}'];
+        yield 'valid for no time' => [['valid_months' => 0], 'from 1 to 120'];
+        yield 'valid for longer than fits' => [['valid_months' => ApprovalCertificate::VALID_MONTHS_MAX + 1], 'from 1 to 120'];
+        yield 'a validity in words' => [['valid_months' => '12'], 'whole number of months'];
         yield 'a row naming three' => [['rows' => [['label' => 'Period', 'fields' => ['a', 'b', 'c']]]], 'must name one question'];
     }
 
