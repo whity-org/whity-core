@@ -13,7 +13,8 @@ namespace Whity\Core\Form\Print;
  * the certificate's title; a sentence certifying the decision; the subject
  * (the form's project-title answer, not the form's name); the reference,
  * decision, decided date and conditions; the people the route template names
- * (the applicant, the student…), with the verification QR and its reference
+ * (the applicant, the student…) and how long the approval is valid, when the
+ * template says so, with the verification QR and its reference
  * beside them when the workspace prints QR codes; the approvals, one row per
  * stage; and, when the template asks for it, a place for one or two people to
  * sign the printed page by hand.
@@ -21,6 +22,9 @@ namespace Whity\Core\Form\Print;
  * Every heading is unnumbered, and every text is capped so the page holds in
  * both languages: Whity Render refuses a cover that runs over its page
  * (`coverPages`), so a certificate that did not fit would cost the document.
+ *
+ * `layout: formal` (WHIT-2254) sets the same facts as a committee's own formal
+ * certificate instead ({@see self::formal()}).
  *
  * What it prints is set on the route template's final document stage, as
  * `rule_config.certificate` ({@see self::config()}); everything has a default.
@@ -40,6 +44,18 @@ final class ApprovalCertificate
     public const ROW_VALUE_MAX = 64;
     public const APPROVALS_MAX = 6;
     public const SIGNATURES_MAX = 2;
+    public const VALID_MONTHS_MAX = 120;
+    /** The formal layout: one page of its own, set smaller when its answers are long. */
+    public const HEADER_MAX = 4;
+    public const FORMAL_ROWS_MAX = 7;
+    public const FORMAL_SIGNATURES_MAX = 6;
+    public const PARAGRAPHS_MAX = 6;
+    public const PARAGRAPH_MAX = 800;
+    public const FORMAL_VALUE_MAX = 240;
+    public const FORMAL_TEXT_MAX = 600;
+    /** Its top and bottom margins: it carries no header or footer. */
+    public const FORMAL_MARGIN = ['topMm' => 15.75, 'bottomMm' => 14.5];
+    private const FORMAL_ONLY = ['header', 'subject_label', 'statement'];
     public const SIGNATURE_LABEL_MAX = 80;
     public const SIGNATURE_NAME_MAX = 64;
 
@@ -53,13 +69,23 @@ final class ApprovalCertificate
      * - `issuer`: {en, ar} or a string, who certifies; default the workspace's name.
      * - `subject`: the question whose answer is the subject; default a question
      *   keyed `project_title`, `title` or `subject`, else the form's title.
-     * - `rows`: up to four people or facts, each `{label, field}` or
-     *   `{label, fields: [from, to]}` (a period); default the person who submitted.
+     * - `rows`: up to four people or facts, each `{label, field}`,
+     *   `{label, fields: [from, to]}` (a period) or `{label, text}` (the same on
+     *   every certificate). `column` prints one column of a table's rows, and
+     *   `plain` prints the answer unmarked in the formal layout. Default the
+     *   person who submitted.
+     * - `valid_months`: how long the approval is valid, in whole months from the
+     *   day it was decided; prints that period. Default none, and nothing prints.
      * - `signatures`: one or two people who sign the printed page by hand, each
      *   `{label, name?}`: the role ({en, ar} or a string) and, when known, the
      *   name. Each prints a blank line to sign on and one for the date; default none.
+     * - `layout`: `formal` for a committee's formal certificate, with up to seven
+     *   rows and six people who sign, and three options of its own: `header`, up
+     *   to four centred lines, each text or `{field}` (default the workspace's
+     *   name); `subject_label`, what the subject is called; and `statement`,
+     *   `{title, paragraphs}`.
      *
-     * @return array{title?: array<string, string>, issuer?: array<string, string>, subject?: string, rows?: list<array{label: array<string, string>, fields: list<string>}>, signatures?: list<array{label: array<string, string>, name?: string}>}
+     * @return array{layout?: string, title?: array<string, string>, issuer?: array<string, string>, subject?: string, subject_label?: array<string, string>, header?: list<array<string, string>>, rows?: list<array{label: array<string, string>, fields?: list<string>, text?: array<string, string>, column?: string, plain?: bool}>, valid_months?: int, statement?: array{title: array<string, string>, paragraphs: list<array<string, string>>}, signatures?: list<array{label: array<string, string>, name?: string}>}
      *
      * @throws \InvalidArgumentException with a message for the template's author
      */
@@ -71,11 +97,32 @@ final class ApprovalCertificate
         if (!is_array($raw) || ($raw !== [] && array_is_list($raw))) {
             throw new \InvalidArgumentException("'certificate' must be an object.");
         }
-        $unknown = array_diff(array_keys($raw), ['title', 'issuer', 'subject', 'rows', 'signatures']);
+        $unknown = array_diff(array_keys($raw), ['title', 'issuer', 'subject', 'rows', 'valid_months', 'signatures', 'layout', ...self::FORMAL_ONLY]);
         if ($unknown !== []) {
-            throw new \InvalidArgumentException("'certificate' has no option '" . (string) reset($unknown) . "'; use title, issuer, subject, rows or signatures.");
+            throw new \InvalidArgumentException("'certificate' has no option '" . (string) reset($unknown) . "'; use title, issuer, subject, rows, valid_months, signatures, layout, header, subject_label or statement.");
         }
         $out = [];
+        if (isset($raw['layout'])) {
+            if ($raw['layout'] !== 'formal') {
+                throw new \InvalidArgumentException("'certificate.layout' must be formal, or left out.");
+            }
+            $out['layout'] = 'formal';
+        }
+        $formal = isset($out['layout']);
+        foreach (self::FORMAL_ONLY as $key) {
+            if (isset($raw[$key]) && !$formal) {
+                throw new \InvalidArgumentException("'certificate.{$key}' needs the formal layout.");
+            }
+        }
+        if (isset($raw['subject_label'])) {
+            $out['subject_label'] = self::text($raw['subject_label'], "'certificate.subject_label'", 80);
+        }
+        if (isset($raw['header'])) {
+            $out['header'] = self::header($raw['header']);
+        }
+        if (isset($raw['statement'])) {
+            $out['statement'] = self::statement($raw['statement']);
+        }
         foreach (['title' => self::TITLE_MAX, 'issuer' => self::ISSUER_MAX] as $key => $max) {
             if (isset($raw[$key])) {
                 $out[$key] = self::text($raw[$key], "'certificate.{$key}'", $max);
@@ -85,37 +132,81 @@ final class ApprovalCertificate
             $out['subject'] = self::fieldKey($raw['subject'], "'certificate.subject'");
         }
         if (isset($raw['rows'])) {
-            if (!is_array($raw['rows']) || !array_is_list($raw['rows']) || count($raw['rows']) > self::ROWS_MAX) {
-                throw new \InvalidArgumentException("'certificate.rows' must be a list of up to " . self::ROWS_MAX . ' rows.');
+            $max = $formal ? self::FORMAL_ROWS_MAX : self::ROWS_MAX;
+            if (!is_array($raw['rows']) || !array_is_list($raw['rows']) || count($raw['rows']) > $max) {
+                throw new \InvalidArgumentException("'certificate.rows' must be a list of up to {$max} rows.");
             }
             $out['rows'] = [];
             foreach ($raw['rows'] as $i => $row) {
                 $at = "'certificate.rows[" . $i . "]'";
                 if (!is_array($row)) {
-                    throw new \InvalidArgumentException("{$at} must be {label, field} or {label, fields}.");
+                    throw new \InvalidArgumentException("{$at} must be {label, field}, {label, fields} or {label, text}.");
+                }
+                $label = self::text($row['label'] ?? null, "{$at}.label", 80);
+                $plain = ($row['plain'] ?? false) === true ? ['plain' => true] : [];
+                if (isset($row['text'])) {
+                    $out['rows'][] = ['label' => $label, 'text' => self::text($row['text'], "{$at}.text", self::ROW_VALUE_MAX)] + $plain;
+                    continue;
                 }
                 $fields = isset($row['fields']) ? $row['fields'] : (isset($row['field']) ? [$row['field']] : null);
                 if (!is_array($fields) || $fields === [] || count($fields) > 2 || !array_is_list($fields)) {
                     throw new \InvalidArgumentException("{$at} must name one question (field) or two (fields: from, to).");
                 }
                 $out['rows'][] = [
-                    'label' => self::text($row['label'] ?? null, "{$at}.label", 80),
+                    'label' => $label,
                     'fields' => array_map(static fn (mixed $f): string => self::fieldKey($f, "{$at}.field"), $fields),
-                ];
+                ] + (isset($row['column']) ? ['column' => self::fieldKey($row['column'], "{$at}.column")] : []) + $plain;
             }
         }
+        if (isset($raw['valid_months'])) {
+            if (!is_int($raw['valid_months']) || $raw['valid_months'] < 1 || $raw['valid_months'] > self::VALID_MONTHS_MAX) {
+                throw new \InvalidArgumentException("'certificate.valid_months' must be a whole number of months from 1 to " . self::VALID_MONTHS_MAX . '.');
+            }
+            $out['valid_months'] = $raw['valid_months'];
+        }
         if (isset($raw['signatures'])) {
-            $out['signatures'] = self::signatures($raw['signatures']);
+            $out['signatures'] = self::signatures($raw['signatures'], $formal ? self::FORMAL_SIGNATURES_MAX : self::SIGNATURES_MAX);
         }
 
         return $out;
     }
 
-    /** @return list<array{label: array<string, string>, name?: string}> */
-    private static function signatures(mixed $raw): array
+    /** @return list<array<string, string>> each `{en, ar}` text, or `{field}` */
+    private static function header(mixed $raw): array
     {
-        if (!is_array($raw) || !array_is_list($raw) || $raw === [] || count($raw) > self::SIGNATURES_MAX) {
-            throw new \InvalidArgumentException("'certificate.signatures' must be a list of 1 to " . self::SIGNATURES_MAX . ' people who sign.');
+        if (!is_array($raw) || !array_is_list($raw) || $raw === [] || count($raw) > self::HEADER_MAX) {
+            throw new \InvalidArgumentException("'certificate.header' must be a list of 1 to " . self::HEADER_MAX . ' lines.');
+        }
+        $out = [];
+        foreach ($raw as $i => $line) {
+            $at = "'certificate.header[" . $i . "]'";
+            $out[] = is_array($line) && isset($line['field'])
+                ? ['field' => self::fieldKey($line['field'], "{$at}.field")]
+                : self::text($line, $at, self::ISSUER_MAX);
+        }
+
+        return $out;
+    }
+
+    /** @return array{title: array<string, string>, paragraphs: list<array<string, string>>} */
+    private static function statement(mixed $raw): array
+    {
+        $paragraphs = is_array($raw) ? ($raw['paragraphs'] ?? null) : null;
+        if (!is_array($raw) || !is_array($paragraphs) || !array_is_list($paragraphs) || $paragraphs === [] || count($paragraphs) > self::PARAGRAPHS_MAX) {
+            throw new \InvalidArgumentException("'certificate.statement' must be {title, paragraphs} with 1 to " . self::PARAGRAPHS_MAX . ' paragraphs.');
+        }
+
+        return [
+            'title' => self::text($raw['title'] ?? null, "'certificate.statement'.title", self::TITLE_MAX),
+            'paragraphs' => array_map(static fn (mixed $p): array => self::text($p, "'certificate.statement'.paragraphs", self::PARAGRAPH_MAX), $paragraphs),
+        ];
+    }
+
+    /** @return list<array{label: array<string, string>, name?: string}> */
+    private static function signatures(mixed $raw, int $max): array
+    {
+        if (!is_array($raw) || !array_is_list($raw) || $raw === [] || count($raw) > $max) {
+            throw new \InvalidArgumentException("'certificate.signatures' must be a list of 1 to {$max} people who sign.");
         }
         $out = [];
         foreach ($raw as $i => $signer) {
@@ -181,6 +272,9 @@ final class ApprovalCertificate
         if ($lines !== []) {
             $start['lines'] = [implode(' · ', array_slice($lines, 0, 2))];
         }
+        if (($config['layout'] ?? null) === 'formal') {
+            return [$this->formal($in, $t, $display, $name)];
+        }
         $framed = ($in['frame'] ?? false) === true;
         $blocks = $framed ? [] : [['type' => 'letterhead', 'layout' => 'centred', 'start' => $start]];
 
@@ -224,16 +318,17 @@ final class ApprovalCertificate
         $conditions = self::clip($conditions, PHP_INT_MAX);
         $rows[] = ['label' => $t->get('conditions'), 'value' => $conditions === '' ? $t->get('none')
             : (mb_strlen($conditions) > self::CONDITIONS_MAX ? self::clip($conditions, self::CONDITIONS_MAX) . ' ' . $t->get('conditionsInFull') : $conditions)];
-        foreach ($this->rows($config['rows'] ?? null, $fields, $in['answers'], $display, $t, (string) ($in['submittedBy'] ?? '')) as [$label, $value]) {
+        foreach ($this->rows($config['rows'] ?? null, $fields, $in['answers'], $display, $t, (string) ($in['submittedBy'] ?? ''), self::ROW_VALUE_MAX) as [$label, $value]) {
             $rows[] = ['label' => $label, 'value' => $value];
+        }
+        $valid = isset($config['valid_months']) ? $t->period($decision['decidedAt'] ?? null, (int) $config['valid_months']) : '';
+        if ($valid !== '') {
+            $rows[] = ['label' => $t->get('approvalValid'), 'value' => $valid];
         }
         $block = ['type' => 'decisionBlock', 'status' => $status, 'word' => self::clip((string) ($decision['word'] ?? $t->get($status)), 40), 'rows' => $rows];
         $verify = $in['verify'] ?? null;
         if ($verify !== null) {
-            $block['qr'] = ['value' => $verify['url'], 'caption' => $t->get('scanToVerify')];
-            if (($verify['reference'] ?? '') !== '') {
-                $block['qr']['reference'] = (string) $verify['reference'];
-            }
+            $block['qr'] = $this->qr($verify, $t);
         }
         $blocks[] = $block;
 
@@ -265,6 +360,96 @@ final class ApprovalCertificate
     }
 
     /**
+     * The formal certificate, one block that fills its page: the crest and the
+     * header lines, the title, the reference and the rows, the subject, the
+     * decision with its dates, the statement, the conditions, and a line for
+     * each person who signs. Whity Render sets it smaller when it runs over.
+     *
+     * @param array<string, mixed> $in as {@see build()}
+     * @param \Closure(array<string, mixed>, mixed): string $display
+     * @return array<string, mixed>
+     */
+    private function formal(array $in, FormPrintLabels $t, \Closure $display, string $name): array
+    {
+        $config = $in['config'];
+        $decision = $in['decision'];
+        $fields = array_column($in['fields'], null, 'field_key');
+
+        $lines = [];
+        foreach ($config['header'] ?? [] as $line) {
+            $key = $line['field'] ?? null;
+            $text = $key === null ? $t->pick($line)
+                : (isset($fields[$key]) && array_key_exists($key, $in['answers']) ? $display($fields[$key], $in['answers'][$key]) : '');
+            $lines[] = self::clip($text, self::ISSUER_MAX);
+        }
+        $lines = array_values(array_filter($lines, static fn (string $l): bool => $l !== ''));
+
+        $rows = $in['reference'] !== '' ? [['label' => $t->get('certificateReference'), 'value' => $in['reference']]] : [];
+        foreach ($this->rows($config['rows'] ?? null, $fields, $in['answers'], $display, $t, (string) ($in['submittedBy'] ?? ''), self::FORMAL_VALUE_MAX) as $row) {
+            $rows[] = ['label' => $row[0], 'value' => $row[1]] + (($row[2] ?? false) ? ['plain' => true] : []);
+        }
+
+        $word = self::clip((string) ($decision['word'] ?? $t->get((string) $decision['status'])), 40);
+        $outcome = [['label' => $t->get('formalDecision'), 'value' => mb_strtoupper($word)]];
+        $decided = $decision['decidedAt'] ?? null;
+        foreach (['decisionDate' => 0, 'validUntil' => $config['valid_months'] ?? null] as $label => $months) {
+            $date = $months === null ? '' : $t->shortDate($decided, $months);
+            if ($date !== '') {
+                $outcome[] = ['label' => $t->get($label), 'value' => $date];
+            }
+        }
+
+        $subject = $this->subject($config['subject'] ?? null, $fields, $in['answers'], $display);
+        $conditions = self::clip((string) ($decision['conditions'] ?? ''), PHP_INT_MAX);
+        $block = [
+            'type' => 'certificate',
+            'lines' => $lines === [] ? [$name] : $lines,
+            'title' => self::clip($t->pick($config['title'] ?? null), self::TITLE_MAX) ?: $t->get('certificate'),
+            'rows' => $rows,
+            'subject' => [
+                'title' => ($t->pick($config['subject_label'] ?? null) ?: $t->get('certificateSubject')) . ':',
+                'text' => $t->get('quoted', ['text' => self::clip($subject !== '' ? $subject : $in['formTitle'], self::FORMAL_TEXT_MAX)]),
+            ],
+            'outcome' => $outcome,
+            'conditions' => [
+                'title' => $t->get('formalConditions'),
+                'text' => $conditions === '' ? $t->get('none')
+                    : (mb_strlen($conditions) > self::FORMAL_TEXT_MAX ? self::clip($conditions, self::FORMAL_TEXT_MAX) . ' ' . $t->get('conditionsInFull') : $conditions),
+            ],
+        ];
+        if (($in['workspace']['logo'] ?? null) !== null) {
+            $block['logo'] = ['src' => (string) $in['workspace']['logo'], 'alt' => $name];
+        }
+        if (($in['verify'] ?? null) !== null) {
+            $block['qr'] = $this->qr($in['verify'], $t);
+        }
+        if (isset($config['statement'])) {
+            $block['statement'] = ['title' => $t->pick($config['statement']['title']), 'paragraphs' => array_map($t->pick(...), $config['statement']['paragraphs'])];
+        }
+        if (($config['signatures'] ?? []) !== []) {
+            $block['signatures'] = [
+                'title' => $t->get('committeeSignatures'),
+                'name' => $t->get('signerName'),
+                'signature' => $t->get('signHere') . ':',
+                'signers' => array_map(static fn (array $s): array => ['role' => $t->pick($s['label'])] + (isset($s['name']) ? ['name' => $s['name']] : []), $config['signatures']),
+            ];
+        }
+
+        return $block;
+    }
+
+    /**
+     * @param array{url: string, reference?: ?string} $verify
+     * @return array{value: string, caption: string, reference?: string}
+     */
+    private function qr(array $verify, FormPrintLabels $t): array
+    {
+        $reference = (string) ($verify['reference'] ?? '');
+
+        return ['value' => $verify['url'], 'caption' => $t->get('scanToVerify')] + ($reference !== '' ? ['reference' => $reference] : []);
+    }
+
+    /**
      * @param array<string, array<string, mixed>> $fields
      * @param array<string, mixed> $answers
      */
@@ -286,19 +471,23 @@ final class ApprovalCertificate
     /**
      * @param array<string, array<string, mixed>> $fields
      * @param array<string, mixed> $answers
-     * @return list<array{0: string, 1: string}>
+     * @return list<array{0: string, 1: string, 2?: bool}> the last says it prints unmarked
      */
-    private function rows(mixed $config, array $fields, array $answers, \Closure $display, FormPrintLabels $t, string $submittedBy): array
+    private function rows(mixed $config, array $fields, array $answers, \Closure $display, FormPrintLabels $t, string $submittedBy, int $max): array
     {
         if (!is_array($config) || $config === []) {
-            return $submittedBy !== '' ? [[$t->get('applicant'), self::clip($submittedBy, self::ROW_VALUE_MAX)]] : [];
+            return $submittedBy !== '' ? [[$t->get('applicant'), self::clip($submittedBy, $max)]] : [];
         }
         $out = [];
-        foreach (array_slice($config, 0, self::ROWS_MAX) as $row) {
-            $values = [];
+        foreach (array_slice($config, 0, self::FORMAL_ROWS_MAX) as $row) {
+            $values = isset($row['text']) ? [$t->pick($row['text'])] : [];
             foreach ((array) ($row['fields'] ?? []) as $key) {
                 $key = (string) $key;
-                $values[] = isset($fields[$key]) && array_key_exists($key, $answers) ? trim($display($fields[$key], $answers[$key])) : '';
+                $field = $fields[$key] ?? null;
+                if ($field !== null && isset($row['column'], $field['validation']['columns'])) {
+                    $field['validation']['columns'] = array_values(array_filter($field['validation']['columns'], static fn (mixed $c): bool => is_array($c) && ($c['key'] ?? null) === $row['column']));
+                }
+                $values[] = $field !== null && array_key_exists($key, $answers) ? trim($display($field, $answers[$key])) : '';
             }
             $value = count($values) === 2 && $values[0] !== '' && $values[1] !== ''
                 ? $t->get('to', ['from' => $values[0], 'to' => $values[1]])
@@ -307,7 +496,7 @@ final class ApprovalCertificate
                 continue;
             }
             $label = $t->pick($row['label'] ?? null);
-            $out[] = [self::clip($label, 80), self::clip($value, self::ROW_VALUE_MAX)];
+            $out[] = [self::clip($label, 80), self::clip($value, $max), ($row['plain'] ?? false) === true];
         }
 
         return $out;

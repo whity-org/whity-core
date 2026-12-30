@@ -409,6 +409,22 @@ final class CoreApiSchemas
                     ],
                 ],
             ],
+            [
+                'method' => 'POST',
+                'path' => '/api/auth/email-code/returned',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whether the email with a code came back, for the page that asked for it',
+                    'tags' => ['auth'],
+                    'request' => 'EmailCodeReturnedRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Why it came back, or null when nothing says it did', 'EmailCodeReturnedResponse'),
+                        404 => self::errorResponse('Turned off on this server'),
+                        429 => self::errorResponse('Asked too often'),
+                    ],
+                ],
+            ],
         ];
 
         // POST /api/login/2fa  — AuthHandler::handle2fa()
@@ -714,7 +730,8 @@ final class CoreApiSchemas
                     . 'APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the '
                     . 'person at the issuer. The person is found through their global single sign-on link. Only '
                     . 'active memberships are listed, never the system workspace, in workspace id order. An '
-                    . 'unlinked subject is `linked: false` with no workspaces. 404 while OAuth is off.',
+                    . 'unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a '
+                    . 'token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.',
                 'tags' => ['auth'],
                 'mcp' => ['expose' => false],
                 'responses' => [
@@ -6106,7 +6123,8 @@ final class CoreApiSchemas
             'OAuthWorkspacesResponse' => self::object([
                 'linked' => self::bool(),
                 'workspaces' => ['type' => 'array', 'items' => SchemaBuilder::ref('OAuthWorkspace')],
-            ], ['linked', 'workspaces']),
+                'several' => self::bool(),
+            ], ['linked', 'workspaces', 'several']),
 
             // POST /api/auth/2fa/setup — 200 response (TwoFactorHandler::setup)
             'TwoFaSetupResponse' => self::object([
@@ -6284,7 +6302,12 @@ final class CoreApiSchemas
                 'expires_in' => self::int(),
                 'message' => self::str(),
                 'outside_domains' => self::bool() + ['description' => 'From the sign-in page: the address\'s domain is not one the site\'s workspace takes sign-ups from. Says nothing about whether it has an account.'],
+                'watch' => self::bool() + ['description' => 'Whether /auth/email-code/returned can hear that the email came back. False: don\'t ask.'],
             ], ['challenge', 'expires_in', 'message'])),
+            'EmailCodeReturnedRequest' => self::object(['challenge' => self::str()], ['challenge']),
+            'EmailCodeReturnedResponse' => self::dataEnvelope(self::object([
+                'returned' => ['type' => 'string', 'nullable' => true, 'enum' => ['no_address', 'not_delivered', null]],
+            ], ['returned'])),
             'EmailCodeVerifyRequest' => self::object([
                 'challenge' => self::str(),
                 'code' => self::str(),
@@ -12633,6 +12656,9 @@ final class CoreApiSchemas
             'CertificatePreviewRequest' => self::object([
                 'values' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'What the decider typed for the stage so far, by key.'],
             ], []),
+            'CertificatePreviewResponse' => self::dataEnvelope(self::object([
+                'pages' => ['type' => 'array', 'items' => ['type' => 'string', 'format' => 'byte'], 'description' => 'Each page as a PNG.'],
+            ], ['pages'])),
             'CertificatePaperState' => self::object([
                 'printed' => self::bool(),
                 'signed' => self::bool(),
@@ -22427,11 +22453,11 @@ final class CoreApiSchemas
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'The certificate as approving now would make it',
-                    'description' => 'For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.',
+                    'description' => 'For whoever decides on it, before they do: pictures of its pages to show on a screen, never a PDF. Nothing is issued, numbered or stored.',
                     'tags' => ['documents'],
                     'request' => 'CertificatePreviewRequest',
                     'responses' => [
-                        200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        200 => self::jsonResponse('Its pages, as pictures', 'CertificatePreviewResponse'),
                         404 => self::errorResponse('Not found, not theirs to decide, or no certificate comes of it'),
                         422 => self::errorResponse('The render service refused it'),
                         429 => self::errorResponse('The document render limit has been reached'),

@@ -40,7 +40,9 @@ const FLOW_CSS = fs.readFileSync(path.join(ASSET_DIR, 'flow.css'), 'utf8')
   // chart.css (#2864) styles only the barChart block.
   + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'chart.css'), 'utf8')
   // paper.css (WHIT-1708) styles only the paper blocks, bands and theme keys.
-  + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'paper.css'), 'utf8');
+  + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'paper.css'), 'utf8')
+  // certificate.css (WHIT-2254) styles only the certificate block.
+  + '\n' + fs.readFileSync(path.join(ASSET_DIR, 'certificate.css'), 'utf8');
 /** WHIT-1827: only documents that name a look get it. */
 const LOOKS_CSS = fs.readFileSync(path.join(ASSET_DIR, 'looks.css'), 'utf8');
 const PAGINATE_JS = fs.readFileSync(path.join(ASSET_DIR, 'paginate.js'), 'utf8');
@@ -50,7 +52,7 @@ const PAGINATE_JS = fs.readFileSync(path.join(ASSET_DIR, 'paginate.js'), 'utf8')
 const BIDI_JS = fs.readFileSync(require.resolve('../flow/bidi.js'), 'utf8');
 /* Readex Pro for titles and Geist Mono for codes (WHIT-733 part 2), embedded
  * so --flow-display and --flow-mono resolve to the real faces. */
-const { FONT_FACES, serifFaces, headingFontFaces } = require('./fonts');
+const { FONT_FACES, sansFaces, serifFaces, headingFontFaces } = require('./fonts');
 
 /** The default stack: Noto Sans, with Noto Sans Arabic for Arabic (3.2, 3.3),
  * both in the image (Dockerfile: fonts-noto-core), so Arabic shapes rather
@@ -583,6 +585,7 @@ function renderBlock(block, direction, hasLook = false) {
     case 'approvals':
     case 'officeStrip':
     case 'signByHand':
+    case 'certificate':
       return renderFormBlock(block, direction, (value) => `<div class="ff-qr">${qrSvg(value)}</div>`);
     case 'officeBox':
     case 'paperRow':
@@ -708,7 +711,7 @@ function buildFlowHtml(doc) {
 ${theme}${paperTheme}}
 @page { size: ${mm(doc.page.widthMm)} ${mm(doc.page.heightMm)}; margin: 0; }
 </style>
-<style>${FONT_FACES}${serif ? serifFaces() : ''}</style>
+<style>${FONT_FACES}${serif ? serifFaces() : ''}${doc.content.some((block) => block.type === 'certificate') ? sansFaces() : ''}</style>
 <style>${FLOW_CSS}${look ? `${headingFontFaces(doc.theme.headingFonts || [])}${LOOKS_CSS}${lookVariables(doc.theme.highlight)}` : ''}</style>
 </head>
 <body${bodyClasses ? ` class="${bodyClasses}"` : ''}>

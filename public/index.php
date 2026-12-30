@@ -4276,13 +4276,14 @@ $router->register('GET',    '/api/document-sources/{id:\d+}/files/{fileId:\d+}/c
 // with; the SEAM that exposes it to plugins is registered further down, after
 // $documentQrService exists — a plugin-issued document carries the same
 // verification code a person-issued one does, and PHP does not hoist.
+$documentRenderClient = new \Whity\Core\Document\Render\RenderServiceClient(
+    (string) ($_ENV['RENDER_SERVICE_URL'] ?? 'http://render:8130'),
+    (string) ($_ENV['RENDER_SHARED_SECRET'] ?? ''),
+    (int) ($_ENV['RENDER_TIMEOUT_SECONDS'] ?? 30)
+);
 $flowDocumentRenderer = new \Whity\Core\Document\Render\FlowDocumentRenderer(
     $settingsService,
-    new \Whity\Core\Document\Render\RenderServiceClient(
-        (string) ($_ENV['RENDER_SERVICE_URL'] ?? 'http://render:8130'),
-        (string) ($_ENV['RENDER_SHARED_SECRET'] ?? ''),
-        (int) ($_ENV['RENDER_TIMEOUT_SECONDS'] ?? 30)
-    ),
+    $documentRenderClient,
     // Whether the plan removes Whity's name from papers. Stateless; the shared one is made below.
     new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($db->getPdo()))
 );
@@ -5822,7 +5823,7 @@ $guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler($guidedReviewList
     $formSubmissionRepository,
     $formFieldRepository,
     $formPrintoutService,
-), new \Whity\Api\PdfResponse($flowDocumentRenderer, $documentRenderMeters));
+), new \Whity\Api\PdfResponse($flowDocumentRenderer, $documentRenderMeters, $documentRenderClient));
 $router->register('GET',  '/api/me/reviews',                                    [$guidedReviewsHandler, 'mine'], null);
 $router->register('GET',  '/api/me/reviews/all',                                [$guidedReviewsHandler, 'all'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/settled',                  [$guidedReviewsHandler, 'settled'], null);
@@ -6276,7 +6277,8 @@ $router->register('POST',   '/api/data-types/{type}/bulk',           [$dataTypes
 $transportRegistry = \Whity\Core\Notification\CoreTransports::make($logger, $brandedEmailSender, $profileEmailRepository);
 // WHIT-1074: web push. Registered here so the dispatcher adds `push` for a
 // person with a device on; the worker sends it.
-$transportRegistry->register(\Whity\Core\Notification\Push\PushTransport::fromEnv($db->getPdo(), $logger, $_ENV));
+$pushTransport = \Whity\Core\Notification\Push\PushTransport::fromEnv($db->getPdo(), $logger, $_ENV);
+$transportRegistry->register($pushTransport);
 $notificationRepository = new \Whity\Core\Notification\NotificationRepository($db->getPdo());
 // Per-user preference resolver — the dispatcher consults it to filter a
 // recipient's channels (transactional types always bypass; #c56a6455).
@@ -8791,6 +8793,13 @@ $publicSignupHandler = new \Whity\Api\PublicSignupApiHandler(
     // WHIT-1168: off, people join only through the identity provider.
     $settingsService,
 );
+// WHIT-2260: the page waiting for a code hears that its email came back.
+$returnedCodeEmails = new \Whity\Auth\ReturnedCodeEmails(
+    new DatabaseSharedStore($db->getPdo()),
+    new \Whity\Core\Messaging\MessagingSettings($db->getPdo(), $secretStore),
+    $jwtSecret,
+    \Whity\Core\Messaging\CoreMessaging::messageIdHost((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')),
+);
 // WHIT-1617: signing in with an emailed code, from a form or the sign-in page.
 $emailCodeHandler = new \Whity\Api\EmailCodeSignInHandler(
     $db->getPdo(),
@@ -8807,9 +8816,11 @@ $emailCodeHandler = new \Whity\Api\EmailCodeSignInHandler(
     $auditLogger,
     $settingsService,
     new \Whity\Core\Signup\SignInSignUpHint($db->getPdo(), $settingsService),
+    $returnedCodeEmails,
 );
 $router->register('POST', '/api/auth/email-code', [$emailCodeHandler, 'request'], null);
 $router->register('POST', '/api/auth/email-code/verify', [$emailCodeHandler, 'verify'], null);
+$router->register('POST', '/api/auth/email-code/returned', [$emailCodeHandler, 'returned'], null);
 // The confirm pair first, so it can never be read as a workspace slug.
 $router->register('GET',  '/api/public/signup/confirm',               [$publicSignupHandler, 'preview'], null);
 $router->register('POST', '/api/public/signup/confirm',               $passwordRoute([$publicSignupHandler, 'confirm']), null);
@@ -8836,6 +8847,7 @@ $messagingService = \Whity\Core\Messaging\CoreMessaging::build(
     $brandedEmailSender,
     $usageLedger,
     $trackedEmails,
+    $returnedCodeEmails,
 );
 \Whity\register_service(\Whity\Core\Messaging\MessagingService::class, $messagingService);
 // WHIT-967 (SDK 1.99): a plugin messages a workspace's customer through Messages.
@@ -10077,6 +10089,14 @@ $agentProposals = new \Whity\Core\Agent\AgentProposalRepository(
     new DatabaseSharedStore($db->getPdo()),
     $brandedEmailSender,
     $frontendUrls->base() . '/admin/approvals',
+    $logger,
+    static fn (string $tool): ?string => $mcpToolCatalogue()[$tool]['plainNameAr'] ?? null,
+))->subscribe($hookManager);
+// And on the phones and browsers they turned notifications on for.
+(new \Whity\Core\Notification\AgentPushNotifier(
+    $notificationDispatcher,
+    $agentProposals,
+    $pushTransport,
     $logger,
     static fn (string $tool): ?string => $mcpToolCatalogue()[$tool]['plainNameAr'] ?? null,
 ))->subscribe($hookManager);

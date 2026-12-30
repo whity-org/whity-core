@@ -16173,6 +16173,87 @@
                 }
             }
         },
+        "/api/v1/auth/email-code/returned": {
+            "post": {
+                "operationId": "post_api_v1_auth_email_code_returned",
+                "summary": "Whether the email with a code came back, for the page that asked for it",
+                "tags": [
+                    "auth"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmailCodeReturnedRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Why it came back, or null when nothing says it did",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EmailCodeReturnedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Turned off on this server",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Asked too often",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/auth/email-code/verify": {
             "post": {
                 "operationId": "post_api_v1_auth_email_code_verify",
@@ -120788,7 +120869,7 @@
                 "tags": [
                     "auth"
                 ],
-                "description": "Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. 404 while OAuth is off.",
+                "description": "Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.",
                 "responses": {
                     "200": {
                         "description": "Whether the subject is linked, and its active workspaces",
@@ -155970,7 +156051,7 @@
                 "tags": [
                     "documents"
                 ],
-                "description": "For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.",
+                "description": "For whoever decides on it, before they do: pictures of its pages to show on a screen, never a PDF. Nothing is issued, numbered or stored.",
                 "parameters": [
                     {
                         "name": "routeId",
@@ -155993,12 +156074,11 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "The PDF",
+                        "description": "Its pages, as pictures",
                         "content": {
-                            "application/pdf": {
+                            "application/json": {
                                 "schema": {
-                                    "type": "string",
-                                    "format": "binary"
+                                    "$ref": "#/components/schemas/CertificatePreviewResponse"
                                 }
                             }
                         }
@@ -199519,6 +199599,30 @@
                     }
                 }
             },
+            "CertificatePreviewResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "pages": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "format": "byte"
+                                },
+                                "description": "Each page as a PNG."
+                            }
+                        },
+                        "required": [
+                            "pages"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "Chat": {
                 "type": "object",
                 "properties": {
@@ -215726,6 +215830,42 @@
                     "email"
                 ]
             },
+            "EmailCodeReturnedRequest": {
+                "type": "object",
+                "properties": {
+                    "challenge": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "challenge"
+                ]
+            },
+            "EmailCodeReturnedResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "returned": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                    "no_address",
+                                    "not_delivered",
+                                    null
+                                ]
+                            }
+                        },
+                        "required": [
+                            "returned"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "EmailCodeSentResponse": {
                 "type": "object",
                 "properties": {
@@ -215745,6 +215885,10 @@
                             "outside_domains": {
                                 "type": "boolean",
                                 "description": "From the sign-in page: the address's domain is not one the site's workspace takes sign-ups from. Says nothing about whether it has an account."
+                            },
+                            "watch": {
+                                "type": "boolean",
+                                "description": "Whether /auth/email-code/returned can hear that the email came back. False: don't ask."
                             }
                         },
                         "required": [
@@ -233743,11 +233887,15 @@
                         "items": {
                             "$ref": "#/components/schemas/OAuthWorkspace"
                         }
+                    },
+                    "several": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
                     "linked",
-                    "workspaces"
+                    "workspaces",
+                    "several"
                 ]
             },
             "OfferedProduct": {
