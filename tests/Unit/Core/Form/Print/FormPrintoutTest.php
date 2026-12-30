@@ -709,7 +709,9 @@ final class FormPrintoutTest extends TestCase
             'conditions' => ['title' => 'Conditions / Remarks (if applicable)', 'text' => 'None'],
             'statement' => ['title' => 'STATEMENT', 'paragraphs' => ['Reviewed.']],
             'signatures' => ['title' => 'COMMITTEE SIGNATURES', 'name' => 'Name:', 'signature' => 'Signature:', 'signers' => [['role' => 'Member'], ['role' => 'Chair', 'name' => 'Amro Saleh']]],
+            'qr' => ['value' => 'https://app.whity.dev/verify/abc', 'caption' => 'Scan to verify', 'reference' => 'ABC-123'],
         ], $cover[0]);
+        self::assertArrayNotHasKey('qr', self::cover($build(['verify' => null]))[0]);
 
         $arabic = self::cover($build([], 'ar'))[0];
         self::assertSame(['12 نوفمبر 2026', '12 نوفمبر 2027'], array_column(array_slice($arabic['outcome'], 1), 'value'));

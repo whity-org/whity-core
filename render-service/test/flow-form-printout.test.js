@@ -394,6 +394,14 @@ describe('the formal certificate (certificate, WHIT-2254)', () => {
     expect(html.match(/<span>Signature:<\/span>/g)).toHaveLength(2);
   });
 
+  test('carries the verification code, once there is one (contract 8)', () => {
+    const qr = { value: 'https://example.com/verify/abc', caption: 'Scan to verify', reference: 'ABC-123' };
+    expect(valid({ ...block, qr })).toBeNull();
+    expect(body(doc([{ ...block, qr }]))).toMatch(/class="fc-qr"><div class="ff-qr"><svg[\s\S]+Scan to verify[\s\S]+ABC-123/);
+    expect(body(doc([block]))).not.toContain('fc-qr');
+    expect(valid({ ...block, qr: { value: '' } })).toMatch(/qr.value/);
+  });
+
   test('the statement, the crest and the people who sign may be left out', () => {
     const { statement, signatures, ...rest } = block;
     expect(statement && signatures && valid(rest)).toBeNull();

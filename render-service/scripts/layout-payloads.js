@@ -238,7 +238,7 @@ const certificate = (options) => flow(JSON.parse(
 ));
 
 /** The formal certificate (WHIT-2254): a page in one block, here as a cover. */
-function formalCertificate(direction) {
+function formalCertificate(direction, extra = {}) {
   const t = (arabic, english) => (direction === 'rtl' ? arabic : english);
   return {
     title: t('شهادة', 'Certificate'),
@@ -250,6 +250,7 @@ function formalCertificate(direction) {
     content: [
       {
         type: 'certificate',
+        ...extra,
         logo: { src: LOGO, alt: '' },
         lines: [t('مؤسسة المثال', 'Example Institute'), t('قسم المثال', 'Example department'), t('لجنة المثال', 'Example Committee')],
         title: t('شهادة موافقة', 'CERTIFICATE OF APPROVAL'),
@@ -286,5 +287,6 @@ module.exports = {
     'certificate-ar': certificate({ direction: 'rtl', variant: 'fit' }),
     'formal-certificate-en': flow(formalCertificate('ltr')),
     'formal-certificate-ar': flow(formalCertificate('rtl')),
+    'formal-certificate-qr-ar': flow(formalCertificate('rtl', { qr: { value: 'https://example.com/verify/abc', caption: 'امسح للتحقق', reference: 'ABC-123' } })),
   },
 };

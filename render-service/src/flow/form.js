@@ -276,7 +276,8 @@ function validateCertificate(block, at, validateImage) {
     || !hands.signers.every((s) => isPlainObject(s) && isString(s.role) && optionalString(s.name)))) {
     return `"${at}.signatures" must be {title, name, signature, signers: 1-${MAX_CERTIFICATE_SIGNERS} {role, name?}}`;
   }
-  return block.logo === undefined ? null : validateImage(block.logo, `${at}.logo`);
+  const qr = block.qr === undefined ? null : validateQr(block.qr, `${at}.qr`);
+  return qr ?? (block.logo === undefined ? null : validateImage(block.logo, `${at}.logo`));
 }
 
 /** The 3.4 letterhead layouts (`letterhead.layout`), and the bilingual side. */
@@ -501,10 +502,15 @@ function dl(rows, direction) {
   return '<dl>' + rows.map((r) => `<dt>${t(r.label, direction)}</dt><dd${r.mono ? ' class="ff-mono"' : ''}>${t(r.value, direction)}</dd>`).join('') + '</dl>';
 }
 
-function renderCertificate(block, direction) {
+function renderQr(qr, cls, direction, renderQrMarkup) {
+  return `<div class="${cls}">${renderQrMarkup(qr.value)}${qr.caption ? `<div class="ff-qrl">${t(qr.caption, direction)}</div>` : ''}`
+    + `${qr.reference ? `<div class="ff-qrl ff-mono">${t(qr.reference, direction)}</div>` : ''}</div>`;
+}
+
+function renderCertificate(block, direction, renderQrMarkup) {
   const rows = (list, cls) => `<div class="fc-rows ${cls}">${list.map((r) => `<div><b>${t(r.label, direction)}</b><span${r.plain === true ? ' class="fc-plain"' : ''}>${t(r.value, direction)}</span></div>`).join('')}</div>`;
   const hands = block.signatures;
-  return unit('certificate', 'fc', `${block.logo ? `<img class="fc-logo" src="${escapeHtml(block.logo.src)}" alt="${escapeHtml(block.logo.alt || '')}">` : ''}`
+  return unit('certificate', 'fc', `${block.qr ? renderQr(block.qr, 'fc-qr', direction, renderQrMarkup) : ''}${block.logo ? `<img class="fc-logo" src="${escapeHtml(block.logo.src)}" alt="${escapeHtml(block.logo.alt || '')}">` : ''}`
     + `<div class="fc-lines">${block.lines.map((line) => `<div>${t(line, direction)}</div>`).join('')}</div>`
     + `<h1>${t(block.title, direction)}</h1>${rows(block.rows, 'fc-facts')}`
     + `<h2 class="fc-subject">${t(block.subject.title, direction)}</h2><p class="fc-quote">${t(block.subject.text, direction)}</p>${rows(block.outcome, 'fc-outcome')}`
@@ -533,10 +539,7 @@ function renderFormBlock(block, direction, renderQrMarkup) {
       return unit('decisionLine', 'ff-dline', `<div class="ff-dline-row"><span class="ff-st">${word(block.status, block.word, direction)}</span>${items}</div>${note}`, ' data-keep-together="1"');
     }
     case 'decisionBlock': {
-      const qr = block.qr
-        ? `<div class="ff-dec-qr">${renderQrMarkup(block.qr.value)}${block.qr.caption ? `<div class="ff-qrl">${t(block.qr.caption, direction)}</div>` : ''}`
-          + `${block.qr.reference ? `<div class="ff-qrl ff-mono">${t(block.qr.reference, direction)}</div>` : ''}</div>`
-        : '';
+      const qr = block.qr ? renderQr(block.qr, 'ff-dec-qr', direction, renderQrMarkup) : '';
       return unit('decisionBlock', `ff-dec${qr ? '' : ' ff-dec-noqr'}`, `<div><div class="ff-big ${tone(block.status)}">${mark(block.status)}<span>${t(block.word, direction)}</span></div>${dl(block.rows || [], direction)}</div>${qr}`, ' data-keep-together="1"');
     }
     case 'approvals': {
@@ -566,7 +569,7 @@ function renderFormBlock(block, direction, renderQrMarkup) {
       return unit('signByHand', 'ff-hands', signers, ' data-keep-together="1"');
     }
     case 'certificate':
-      return renderCertificate(block, direction);
+      return renderCertificate(block, direction, renderQrMarkup);
     default:
       return '';
   }

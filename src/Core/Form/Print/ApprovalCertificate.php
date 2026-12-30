@@ -328,10 +328,7 @@ final class ApprovalCertificate
         $block = ['type' => 'decisionBlock', 'status' => $status, 'word' => self::clip((string) ($decision['word'] ?? $t->get($status)), 40), 'rows' => $rows];
         $verify = $in['verify'] ?? null;
         if ($verify !== null) {
-            $block['qr'] = ['value' => $verify['url'], 'caption' => $t->get('scanToVerify')];
-            if (($verify['reference'] ?? '') !== '') {
-                $block['qr']['reference'] = (string) $verify['reference'];
-            }
+            $block['qr'] = $this->qr($verify, $t);
         }
         $blocks[] = $block;
 
@@ -423,6 +420,9 @@ final class ApprovalCertificate
         if (($in['workspace']['logo'] ?? null) !== null) {
             $block['logo'] = ['src' => (string) $in['workspace']['logo'], 'alt' => $name];
         }
+        if (($in['verify'] ?? null) !== null) {
+            $block['qr'] = $this->qr($in['verify'], $t);
+        }
         if (isset($config['statement'])) {
             $block['statement'] = ['title' => $t->pick($config['statement']['title']), 'paragraphs' => array_map($t->pick(...), $config['statement']['paragraphs'])];
         }
@@ -436,6 +436,17 @@ final class ApprovalCertificate
         }
 
         return $block;
+    }
+
+    /**
+     * @param array{url: string, reference?: ?string} $verify
+     * @return array{value: string, caption: string, reference?: string}
+     */
+    private function qr(array $verify, FormPrintLabels $t): array
+    {
+        $reference = (string) ($verify['reference'] ?? '');
+
+        return ['value' => $verify['url'], 'caption' => $t->get('scanToVerify')] + ($reference !== '' ? ['reference' => $reference] : []);
     }
 
     /**

@@ -10,11 +10,16 @@
   --fc-line: #afafaf;
   font: 400 9pt/3.97mm var(--fc-font);
   color: #000;
+  position: relative;
   margin: 0;
   margin-inline: calc(19.05mm - var(--flow-margin-inline-start));
 }
 .fc :is(h1, h2, p) { margin: 0; font-family: var(--fc-font); color: #000; }
 .fc-logo { display: block; height: 19.8mm; max-width: 60mm; object-fit: contain; margin: 0 auto; }
+/* The verification code stands in the empty corner beside the crest, so nothing else moves for it. */
+.fc-qr { position: absolute; top: 0; inset-inline-end: 1.7mm; width: 24mm; }
+.fc-qr .ff-qr, .fc-qr .ff-qr svg { display: block; width: 19.8mm; height: 19.8mm; margin: 0 auto; }
+.fc-qr .ff-qrl { font-family: var(--fc-font); line-height: 1.2; color: #000; }
 .fc-lines { margin-top: 4.58mm; text-align: center; font-size: 10pt; line-height: 4.36mm; }
 .fc-lines div:first-child { font-weight: 600; line-height: 4.69mm; }
 .fc-lines div:nth-child(n + 3) { margin-top: .28mm; font-size: 9pt; line-height: 3.96mm; }
