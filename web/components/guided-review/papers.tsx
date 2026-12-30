@@ -89,7 +89,9 @@ function PreviewPage({ picture, mark, label }: { picture: ImageBitmap; mark: str
     pen.globalAlpha = 0.22;
     pen.textAlign = 'center';
     pen.textBaseline = 'middle';
-    pen.font = `600 ${Math.round(width / 9)}px ${fontFamily}`;
+    // As wide in Arabic, a shorter word, as in English.
+    pen.font = `600 100px ${fontFamily}`;
+    pen.font = `600 ${Math.round(Math.min(width / 5, (width * 60) / pen.measureText(mark).width))}px ${fontFamily}`;
     for (const down of [0.2, 0.5, 0.8]) {
       pen.save();
       pen.translate(width / 2, height * down);

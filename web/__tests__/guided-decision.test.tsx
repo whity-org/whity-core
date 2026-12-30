@@ -128,7 +128,7 @@ describe('the decision', () => {
     const one = route();
     one.steps[1] = { ...one.steps[1], inputs } as never;
     const opened = jest.spyOn(window, 'open');
-    const pen = { clearRect: jest.fn(), drawImage: jest.fn(), save: jest.fn(), restore: jest.fn(), translate: jest.fn(), rotate: jest.fn(), fillText: jest.fn() };
+    const pen = { clearRect: jest.fn(), drawImage: jest.fn(), save: jest.fn(), restore: jest.fn(), translate: jest.fn(), rotate: jest.fn(), fillText: jest.fn(), measureText: () => ({ width: 500 }) };
     const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(pen as never);
     Object.assign(globalThis, { createImageBitmap: jest.fn(async () => ({ width: 1190, height: 1684 })) });
     mockSearch = 'at=approve';
