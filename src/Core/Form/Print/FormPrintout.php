@@ -184,7 +184,7 @@ final class FormPrintout
                 'formTitle' => $title,
                 'fields' => $in['form']['fields'],
                 'answers' => $in['answers'],
-                'reference' => $reference === '' && $preview ? $t->get('givenOnApproval') : $reference,
+                'reference' => $reference === '' && $preview ? $t->get('referencePreview') : $reference,
                 'submittedBy' => $in['submission']['submittedBy'] ?? null,
                 'decision' => $decision,
                 'verify' => $verify,

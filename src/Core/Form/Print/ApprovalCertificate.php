@@ -13,7 +13,8 @@ namespace Whity\Core\Form\Print;
  * the certificate's title; a sentence certifying the decision; the subject
  * (the form's project-title answer, not the form's name); the reference,
  * decision, decided date and conditions; the people the route template names
- * (the applicant, the student…), with the verification QR and its reference
+ * (the applicant, the student…) and how long the approval is valid, when the
+ * template says so, with the verification QR and its reference
  * beside them when the workspace prints QR codes; the approvals, one row per
  * stage; and, when the template asks for it, a place for one or two people to
  * sign the printed page by hand.
@@ -40,6 +41,7 @@ final class ApprovalCertificate
     public const ROW_VALUE_MAX = 64;
     public const APPROVALS_MAX = 6;
     public const SIGNATURES_MAX = 2;
+    public const VALID_MONTHS_MAX = 120;
     public const SIGNATURE_LABEL_MAX = 80;
     public const SIGNATURE_NAME_MAX = 64;
 
@@ -55,11 +57,13 @@ final class ApprovalCertificate
      *   keyed `project_title`, `title` or `subject`, else the form's title.
      * - `rows`: up to four people or facts, each `{label, field}` or
      *   `{label, fields: [from, to]}` (a period); default the person who submitted.
+     * - `valid_months`: how long the approval is valid, in whole months from the
+     *   day it was decided; prints that period. Default none, and nothing prints.
      * - `signatures`: one or two people who sign the printed page by hand, each
      *   `{label, name?}`: the role ({en, ar} or a string) and, when known, the
      *   name. Each prints a blank line to sign on and one for the date; default none.
      *
-     * @return array{title?: array<string, string>, issuer?: array<string, string>, subject?: string, rows?: list<array{label: array<string, string>, fields: list<string>}>, signatures?: list<array{label: array<string, string>, name?: string}>}
+     * @return array{title?: array<string, string>, issuer?: array<string, string>, subject?: string, rows?: list<array{label: array<string, string>, fields: list<string>}>, valid_months?: int, signatures?: list<array{label: array<string, string>, name?: string}>}
      *
      * @throws \InvalidArgumentException with a message for the template's author
      */
@@ -71,9 +75,9 @@ final class ApprovalCertificate
         if (!is_array($raw) || ($raw !== [] && array_is_list($raw))) {
             throw new \InvalidArgumentException("'certificate' must be an object.");
         }
-        $unknown = array_diff(array_keys($raw), ['title', 'issuer', 'subject', 'rows', 'signatures']);
+        $unknown = array_diff(array_keys($raw), ['title', 'issuer', 'subject', 'rows', 'valid_months', 'signatures']);
         if ($unknown !== []) {
-            throw new \InvalidArgumentException("'certificate' has no option '" . (string) reset($unknown) . "'; use title, issuer, subject, rows or signatures.");
+            throw new \InvalidArgumentException("'certificate' has no option '" . (string) reset($unknown) . "'; use title, issuer, subject, rows, valid_months or signatures.");
         }
         $out = [];
         foreach (['title' => self::TITLE_MAX, 'issuer' => self::ISSUER_MAX] as $key => $max) {
@@ -103,6 +107,12 @@ final class ApprovalCertificate
                     'fields' => array_map(static fn (mixed $f): string => self::fieldKey($f, "{$at}.field"), $fields),
                 ];
             }
+        }
+        if (isset($raw['valid_months'])) {
+            if (!is_int($raw['valid_months']) || $raw['valid_months'] < 1 || $raw['valid_months'] > self::VALID_MONTHS_MAX) {
+                throw new \InvalidArgumentException("'certificate.valid_months' must be a whole number of months from 1 to " . self::VALID_MONTHS_MAX . '.');
+            }
+            $out['valid_months'] = $raw['valid_months'];
         }
         if (isset($raw['signatures'])) {
             $out['signatures'] = self::signatures($raw['signatures']);
@@ -226,6 +236,10 @@ final class ApprovalCertificate
             : (mb_strlen($conditions) > self::CONDITIONS_MAX ? self::clip($conditions, self::CONDITIONS_MAX) . ' ' . $t->get('conditionsInFull') : $conditions)];
         foreach ($this->rows($config['rows'] ?? null, $fields, $in['answers'], $display, $t, (string) ($in['submittedBy'] ?? '')) as [$label, $value]) {
             $rows[] = ['label' => $label, 'value' => $value];
+        }
+        $valid = isset($config['valid_months']) ? $t->period($decision['decidedAt'] ?? null, (int) $config['valid_months']) : '';
+        if ($valid !== '') {
+            $rows[] = ['label' => $t->get('approvalValid'), 'value' => $valid];
         }
         $block = ['type' => 'decisionBlock', 'status' => $status, 'word' => self::clip((string) ($decision['word'] ?? $t->get($status)), 40), 'rows' => $rows];
         $verify = $in['verify'] ?? null;

@@ -634,6 +634,39 @@ final class FormPrintoutTest extends TestCase
         }
     }
 
+    public function testHowLongTheApprovalIsValidCountsFromTheDayItWasDecided(): void
+    {
+        $decision = static fn (string $at): array => ['status' => 'approved', 'decidedAt' => $at, 'approvals' => []];
+        $year = ApprovalCertificate::config(['valid_months' => 12]);
+        $last = static fn (array $payload): array => self::cover($payload)[4]['rows'][4];
+
+        self::assertSame(['label' => 'Approval valid', 'value' => '12 Nov 2026 to 12 Nov 2027'], $last($this->build(extra: ['certificate' => $year])));
+        self::assertSame(['label' => 'سريان الموافقة', 'value' => 'من 12 نوفمبر 2026 إلى 12 نوفمبر 2027'], $last($this->build(lang: 'ar', extra: ['certificate' => $year])));
+        // The day in the workspace's time zone, as the decision above it prints.
+        $amman = self::cover($this->build(extra: ['timezone' => 'Asia/Amman', 'certificate' => $year, 'decision' => $decision('2026-11-12 22:30:00')]))[4]['rows'];
+        self::assertSame(['13 Nov 2026', '13 Nov 2026 to 13 Nov 2027'], [$amman[1]['value'], $amman[4]['value']]);
+
+        $labels = new FormPrintLabels('en');
+        self::assertSame('29 Feb 2028 to 28 Feb 2029', $labels->period('2028-02-29', 12), 'a month too short for the day ends on its last one');
+        self::assertSame('31 Jan 2027 to 28 Feb 2027', $labels->period('2027-01-31', 1));
+        self::assertSame('', $labels->period(null, 12));
+        self::assertSame('', $labels->period('soon', 12));
+        self::assertCount(4, self::cover($this->build(extra: ['certificate' => []]))[4]['rows'], 'and nothing where it is not set');
+    }
+
+    public function testThePreviewReadsApprovedWhereTheReferenceWillBe(): void
+    {
+        foreach (['en' => ['Reference', 'Approved'], 'ar' => ['المرجع', 'تمت الموافقة']] as $lang => [$label, $value]) {
+            $rows = fn (?string $reference): array => self::blocks($this->build(lang: $lang, extra: [
+                'preview' => true, 'verify' => null, 'certificate' => [],
+                'submission' => ['reference' => $reference, 'submittedAt' => '2026-11-02 09:00:00', 'submittedBy' => 'Dr Ahmad Khalil'],
+            ]), 'decisionBlock')[0]['rows'];
+
+            self::assertSame(['label' => $label, 'value' => $value, 'mono' => true], $rows(null)[0]);
+            self::assertSame('REC-EU 14/3/2026-27', $rows('REC-EU 14/3/2026-27')[0]['value'], 'one it already has is kept');
+        }
+    }
+
     public function testNoCertificateWithoutTheOptionOrAnApproval(): void
     {
         $plain = $this->build();

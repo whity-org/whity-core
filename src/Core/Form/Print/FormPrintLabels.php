@@ -74,6 +74,7 @@ final class FormPrintLabels
             'certifyApproved' => 'This is to certify that {issuer} has reviewed the application below and approved it.',
             'certifyConditional' => 'This is to certify that {issuer} has reviewed the application below and approved it, subject to the conditions stated.',
             'certifyVerify' => 'Scan the code to check that this certificate is genuine.',
+            'approvalValid' => 'Approval valid',
             'conditionsInFull' => '(In full in the decision on the last page.)',
             'to' => '{from} to {to}',
             'sectionN' => 'Section {n}: {title}',
@@ -89,7 +90,7 @@ final class FormPrintLabels
             'referenceIs' => 'Reference {reference}',
             'scanToOpen' => 'Scan to open',
             // WHIT-2156: the certificate before it is issued, and a review on paper.
-            'givenOnApproval' => 'Given on approval',
+            'referencePreview' => 'Approved',
             'previewOnly' => 'Preview only. This is not a certificate. Nothing is issued until the application is approved. The reference and the code to check it are added then.',
             'reviewOnPaper' => 'Review on paper',
             'reviewApplication' => 'Application',
@@ -170,6 +171,7 @@ final class FormPrintLabels
             'certifyApproved' => 'تشهد هذه الوثيقة بأنّ الطلب المبيّن أدناه قد رُوجع من قِبَل {issuer} وتمّت الموافقة عليه.',
             'certifyConditional' => 'تشهد هذه الوثيقة بأنّ الطلب المبيّن أدناه قد رُوجع من قِبَل {issuer} وتمّت الموافقة عليه وفق الشروط المذكورة.',
             'certifyVerify' => 'امسح الرمز للتحقق من صحة هذه الشهادة.',
+            'approvalValid' => 'سريان الموافقة',
             'conditionsInFull' => '(النص الكامل في القرار في الصفحة الأخيرة.)',
             'to' => 'من {from} إلى {to}',
             'sectionN' => 'القسم {n}' . "\u{200F}" . ': {title}',
@@ -184,7 +186,7 @@ final class FormPrintLabels
             'continuedShort' => '({word})',
             'referenceIs' => 'المرجع {reference}',
             'scanToOpen' => 'امسح للفتح',
-            'givenOnApproval' => 'يُعطى عند الموافقة',
+            'referencePreview' => 'تمت الموافقة',
             'previewOnly' => 'معاينة فقط. هذه ليست شهادة. لا يصدر شيء قبل الموافقة على الطلب، وعندها يُضاف المرجع ورمز التحقق.',
             'reviewOnPaper' => 'المراجعة على الورق',
             'reviewApplication' => 'الطلب',
@@ -287,6 +289,31 @@ final class FormPrintLabels
             : $at->format('j') . ' ' . self::MONTHS[(int) $at->format('n') - 1] . ' ' . $at->format('Y');
 
         return $withTime && !$day ? $text . ($this->lang === 'ar' ? '، ' : ', ') . $at->format('H:i') : $text;
+    }
+
+    /**
+     * "30 Dec 2026 to 30 Dec 2027": so many months from the day of a stored
+     * moment, in the workspace's time zone. A month too short for that day ends
+     * on its last one. Empty without a date.
+     */
+    public function period(?string $iso, int $months): string
+    {
+        if ($iso === null || trim($iso) === '') {
+            return '';
+        }
+        $iso = trim($iso);
+        try {
+            $from = new \DateTimeImmutable($iso, new \DateTimeZone('UTC'));
+        } catch (\Exception) {
+            return '';
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $iso) !== 1) {
+            $from = $from->setTimezone($this->zone);
+        }
+        $month = $from->modify('first day of this month')->modify("+{$months} months");
+        $to = $month->setDate((int) $month->format('Y'), (int) $month->format('n'), min((int) $from->format('j'), (int) $month->format('t')));
+
+        return $this->get('to', ['from' => $this->date($from->format('Y-m-d')), 'to' => $this->date($to->format('Y-m-d'))]);
     }
 
     /** A localized {en, ar} label in this printout's language, falling back to the other. */
