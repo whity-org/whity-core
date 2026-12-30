@@ -8,7 +8,7 @@
  */
 export function refusedText(
   answer: unknown,
-  language: string,
+  language: string | null,
   words: Readonly<Record<string, string>>,
   fallback: string
 ): string {
