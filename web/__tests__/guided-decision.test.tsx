@@ -127,17 +127,32 @@ describe('the decision', () => {
     const inputs = [{ key: 'conditions', label: 'Conditions', label_ar: null, type: 'text', required: true, max_length: 200 }];
     const one = route();
     one.steps[1] = { ...one.steps[1], inputs } as never;
-    const other = { close: jest.fn(), location: { href: '' } };
-    const opened = jest.spyOn(window, 'open').mockReturnValue(other as never);
+    const opened = jest.spyOn(window, 'open');
+    const pen = { clearRect: jest.fn(), drawImage: jest.fn(), save: jest.fn(), restore: jest.fn(), translate: jest.fn(), rotate: jest.fn(), fillText: jest.fn() };
+    const canvas = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(pen as never);
+    Object.assign(globalThis, { createImageBitmap: jest.fn(async () => ({ width: 1190, height: 1684 })) });
     mockSearch = 'at=approve';
-    render(element(one));
+    const { container } = render(element(one));
     await userEvent.setup().type(await screen.findByLabelText('Conditions'), 'Report in June');
     await press('See the certificate first');
-    expect(await screen.findByRole('alert')).toHaveTextContent('The certificate did not open. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('The preview did not open. Try again.');
     expect(posted('/certificate/preview')).toEqual([{ values: { conditions: 'Report in June' } }]);
-    expect(other.close).toHaveBeenCalled();
+
+    answers['/certificate/preview'] = () => json({ data: { pages: [btoa('one'), btoa('two')] } });
+    await press('See the certificate first');
+    const sheets = await screen.findAllByRole('img', { name: /^The certificate, before it is issued [12]\/2$/ });
+    expect(sheets).toHaveLength(2);
+    expect(pen.fillText).toHaveBeenCalledWith('PREVIEW', 0, 0);
+    // On this page only: no reader with a print button, and nothing of it on paper.
+    expect(container.querySelector('iframe')).toBeNull();
+    expect(opened).not.toHaveBeenCalled();
+    expect(sheets[0].closest('section')).toHaveClass('print:hidden');
+    expect(screen.getByText(/A preview can’t be printed/)).toHaveClass('hidden', 'print:block');
+    await press('Close the preview');
+    expect(screen.queryByRole('img', { name: /before it is issued/ })).toBeNull();
     expect(posted('/actions')).toEqual([]);
     opened.mockRestore();
+    canvas.mockRestore();
   });
 
   it('has on top how many notes there were and what became of them', async () => {

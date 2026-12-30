@@ -4276,13 +4276,14 @@ $router->register('GET',    '/api/document-sources/{id:\d+}/files/{fileId:\d+}/c
 // with; the SEAM that exposes it to plugins is registered further down, after
 // $documentQrService exists — a plugin-issued document carries the same
 // verification code a person-issued one does, and PHP does not hoist.
+$documentRenderClient = new \Whity\Core\Document\Render\RenderServiceClient(
+    (string) ($_ENV['RENDER_SERVICE_URL'] ?? 'http://render:8130'),
+    (string) ($_ENV['RENDER_SHARED_SECRET'] ?? ''),
+    (int) ($_ENV['RENDER_TIMEOUT_SECONDS'] ?? 30)
+);
 $flowDocumentRenderer = new \Whity\Core\Document\Render\FlowDocumentRenderer(
     $settingsService,
-    new \Whity\Core\Document\Render\RenderServiceClient(
-        (string) ($_ENV['RENDER_SERVICE_URL'] ?? 'http://render:8130'),
-        (string) ($_ENV['RENDER_SHARED_SECRET'] ?? ''),
-        (int) ($_ENV['RENDER_TIMEOUT_SECONDS'] ?? 30)
-    ),
+    $documentRenderClient,
     // Whether the plan removes Whity's name from papers. Stateless; the shared one is made below.
     new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($db->getPdo()))
 );
@@ -5822,7 +5823,7 @@ $guidedReviewsHandler = new \Whity\Api\GuidedReviewsApiHandler($guidedReviewList
     $formSubmissionRepository,
     $formFieldRepository,
     $formPrintoutService,
-), new \Whity\Api\PdfResponse($flowDocumentRenderer, $documentRenderMeters));
+), new \Whity\Api\PdfResponse($flowDocumentRenderer, $documentRenderMeters, $documentRenderClient));
 $router->register('GET',  '/api/me/reviews',                                    [$guidedReviewsHandler, 'mine'], null);
 $router->register('GET',  '/api/me/reviews/all',                                [$guidedReviewsHandler, 'all'], null);
 $router->register('GET',  '/api/routes/{routeId:\d+}/settled',                  [$guidedReviewsHandler, 'settled'], null);

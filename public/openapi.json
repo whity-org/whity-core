@@ -155922,7 +155922,7 @@
                 "tags": [
                     "documents"
                 ],
-                "description": "For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.",
+                "description": "For whoever decides on it, before they do: pictures of its pages to show on a screen, never a PDF. Nothing is issued, numbered or stored.",
                 "parameters": [
                     {
                         "name": "routeId",
@@ -155945,12 +155945,11 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "The PDF",
+                        "description": "Its pages, as pictures",
                         "content": {
-                            "application/pdf": {
+                            "application/json": {
                                 "schema": {
-                                    "type": "string",
-                                    "format": "binary"
+                                    "$ref": "#/components/schemas/CertificatePreviewResponse"
                                 }
                             }
                         }
@@ -199470,6 +199469,30 @@
                         "description": "What the decider typed for the stage so far, by key."
                     }
                 }
+            },
+            "CertificatePreviewResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "pages": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "format": "byte"
+                                },
+                                "description": "Each page as a PNG."
+                            }
+                        },
+                        "required": [
+                            "pages"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
             },
             "Chat": {
                 "type": "object",

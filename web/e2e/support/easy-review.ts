@@ -254,7 +254,8 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
         },
       });
     }
-    if (path.endsWith('/certificate/preview') || path.endsWith('/5/paper')) return route.fulfill({ contentType: 'application/pdf', body: ONE_PAGE });
+    if (path.endsWith('/certificate/preview')) return route.fulfill({ json: { data: { pages: [ONE_PICTURE] } } });
+    if (path.endsWith('/5/paper')) return route.fulfill({ contentType: 'application/pdf', body: ONE_PAGE });
     if (path.endsWith('/certificate/paper')) {
       paper = { reason: null, note: null, ...(route.request().postDataJSON() as Record<string, unknown>), at: ago(0), by: names.me };
       return route.fulfill({ json: { data: paper } });
@@ -455,4 +456,5 @@ export const NOTE = { en: 'Ask if it can start after the exams.', ar: 'أسأل 
 const PIXELS = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4//8/AwMDAAv+Af8xqR3rAAAAAElFTkSuQmCC';
 
 /** An empty page. */
+const ONE_PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const ONE_PAGE = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/MediaBox[0 0 595 842]/Parent 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';
