@@ -106,15 +106,16 @@ final class GuidedReviewListRealEngineTest extends TestCase
         $sent = [];
         foreach (['new later', 'new', 'changed', 'opinions', 'returned later', 'returned'] as $name) {
             [$sent[$name], $route] = $this->flow->send();
-            match (explode(' ', $name)[0]) {
-                'returned' => [$this->act(Flow::COORDINATOR, $sent[$name], RouteAction::FORWARDED), $this->act(Flow::HEAD, $sent[$name], RouteAction::RETURNED, 'Why?')],
-                'changed' => [$this->act(Flow::COORDINATOR, $sent[$name], RouteAction::SENT_BACK, 'Change it.'), $this->flow->resubmit($sent[$name])],
-                'opinions' => [
-                    $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], null, null),
-                    $this->flow->opinions->answer(Flow::TENANT, Flow::REVIEWER, $this->flow->opinionRows->listForRoute((int) $route['id'], Flow::TENANT)[0]['id'], 'Shorten it.'),
-                ],
-                default => null,
-            };
+            if (str_starts_with($name, 'returned')) {
+                $this->act(Flow::COORDINATOR, $sent[$name], RouteAction::FORWARDED);
+                $this->act(Flow::HEAD, $sent[$name], RouteAction::RETURNED, 'Why?');
+            } elseif ($name === 'changed') {
+                $this->act(Flow::COORDINATOR, $sent[$name], RouteAction::SENT_BACK, 'Change it.');
+                $this->flow->resubmit($sent[$name]);
+            } elseif ($name === 'opinions') {
+                $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], null, null);
+                $this->flow->opinions->answer(Flow::TENANT, Flow::REVIEWER, $this->flow->opinionRows->listForRoute((int) $route['id'], Flow::TENANT)[0]['id'], 'Shorten it.');
+            }
         }
         // Since when each waits here, whatever was sent first.
         $since = ['returned' => 5, 'returned later' => 2, 'changed' => 9, 'opinions' => 9, 'new' => 20, 'new later' => 10];
