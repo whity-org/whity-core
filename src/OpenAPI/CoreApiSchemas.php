@@ -1891,13 +1891,15 @@ final class CoreApiSchemas
                     'summary' => 'Save the caller\'s unsent answers',
                     'description' => 'Not validated, because half-finished answers are what a draft is. '
                         . 'Staff questions and unknown keys are dropped. A file answer is kept only if each '
-                        . 'reference is the caller\'s own unsent upload on this form (WHIT-1684). Sending the '
-                        . 'form deletes the draft.',
+                        . 'reference is the caller\'s own unsent upload on this form (WHIT-1684). A save '
+                        . 'names the version this page read; a save from a page that is behind is refused with 409. '
+                        . 'Sending the form deletes the draft.',
                     'tags' => ['forms'],
                     'request' => 'FormDraftSaveRequest',
                     'responses' => [
                         200 => self::jsonResponse('The saved draft', 'FormDraftResponse'),
                         404 => self::errorResponse('Not available to this caller'),
+                        409 => self::errorResponse('The draft changed on another open page'),
                         422 => self::errorResponse('Malformed, larger than 256 KB, or a file that is not the caller\'s unsent upload on this form'),
                     ] + self::authErrors(),
                 ],
@@ -1909,10 +1911,16 @@ final class CoreApiSchemas
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'Throw away the caller\'s draft',
-                    'description' => 'Idempotent, and works on a form that has since closed.',
+                    'description' => 'Idempotent, works on a form that has since closed, and refuses if another open page has saved since this one last read.',
                     'tags' => ['forms'],
+                    'parameters' => [
+                        ['name' => 'page', 'in' => 'query', 'required' => false, 'description' => 'Random id for this open page. Without it the draft goes whichever page saved it.', 'schema' => ['type' => 'string']],
+                        ['name' => 'seen', 'in' => 'query', 'required' => false, 'description' => 'Version read from the draft; omitted before a first save.', 'schema' => ['type' => 'string']],
+                    ],
                     'responses' => [
                         200 => ['description' => 'Deleted'],
+                        409 => self::errorResponse('The draft changed on another open page'),
+                        422 => self::errorResponse('A malformed page or version'),
                     ] + self::authErrors(),
                 ],
             ],
@@ -12392,6 +12400,7 @@ final class CoreApiSchemas
                 'data' => ['type' => 'object', 'additionalProperties' => true],
                 'suggested' => self::suggestedMarks(),
                 'step' => self::int(true),
+                'version' => self::str(true) + ['description' => 'The version the last save made; null for an older draft not yet changed.'],
                 'updated_at' => self::str(),
                 'files' => [
                     'type' => 'object',
@@ -12401,7 +12410,7 @@ final class CoreApiSchemas
                         'byte_size' => self::int(),
                     ], ['filename', 'byte_size']),
                 ],
-            ], ['form_id', 'data', 'updated_at']),
+            ], ['form_id', 'data', 'version', 'updated_at']),
             'FormDraftResponse' => self::dataEnvelope(SchemaBuilder::ref('FormDraft') + ['nullable' => true]),
             'FormDraftListResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([
                 'form_id' => self::int(),
@@ -12413,6 +12422,8 @@ final class CoreApiSchemas
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The answers so far, keyed by field key.'],
                 'step' => self::int(true) + ['description' => 'Which step the person is on.'],
                 'suggested' => self::suggestedMarks(),
+                'page' => self::str() + ['description' => 'Random id for this open page. Without it the save is not checked against other pages.'],
+                'seen' => self::str(true) + ['description' => 'Version read from the draft; null before a first save.'],
             ], ['data']),
             'MemberForm' => self::object([
                 'id' => self::int(),

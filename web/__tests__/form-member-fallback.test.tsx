@@ -260,7 +260,8 @@ describe('unsent answers', () => {
 
     expect(await screen.findByText(/Draft saved at/, undefined, { timeout: 3000 })).toBeTruthy();
     const body = JSON.parse(String((draftCalls('PUT').at(-1)?.[1] as { body: string }).body));
-    expect(body).toEqual({ data: { supplier: 'Example Mill' }, step: 0 });
+    expect(body).toMatchObject({ data: { supplier: 'Example Mill' }, step: 0, page: expect.any(String) });
+    expect(body).not.toHaveProperty('seen');
     expect(window.localStorage.getItem('whity:form-draft:7')).toBeNull();
   });
 
