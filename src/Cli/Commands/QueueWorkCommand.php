@@ -156,9 +156,10 @@ final class QueueWorkCommand implements CliCommand
             $loaded = new class {
                 public ?\Whity\Core\PluginLoader $loader = null;
             };
-            \Whity\Core\Plugin\HostPluginServices::register($pdo, $auditLogger, $this->logger, skins: new \Whity\Core\Skin\SkinLibrary(
-                static fn (?int $tenantId): array => $loaded->loader?->getPluginSkins($tenantId) ?? []
-            ));
+            $workerThemes = static fn (): array => $loaded->loader?->getPluginThemes() ?? [];
+            $workerSkins = new \Whity\Core\Skin\SkinLibrary(static fn (?int $tenantId): array => $loaded->loader?->getPluginSkins($tenantId) ?? []);
+            $workerBranding = \Whity\Core\Branding\BrandingService::forBackground($pdo, $workerThemes, $workerSkins);
+            \Whity\Core\Plugin\HostPluginServices::register($pdo, $auditLogger, $this->logger, $workerThemes, $workerSkins);
 
             $repo ??= new JobRepository($pdo);
             $registry = new JobRegistry();
@@ -167,7 +168,7 @@ final class QueueWorkCommand implements CliCommand
             // The kernel's kinds of request, invoices and orders included, so the
             // daily email knows who sent each one (WHIT-2139).
             $routeSubjects = \Whity\app(\Whity\Core\Document\Routing\RouteSubjectRegistry::class);
-            CoreJobs::register($registry, $pdo, null, $this->logger, $routeSubjects instanceof \Whity\Core\Document\Routing\RouteSubjectRegistry ? $routeSubjects : null);
+            CoreJobs::register($registry, $pdo, null, $this->logger, $routeSubjects instanceof \Whity\Core\Document\Routing\RouteSubjectRegistry ? $routeSubjects : null, $workerBranding);
             // Core FIRST, then plugins: core owns the unprefixed `core.` names and
             // a plugin's are namespaced under its own plugin name, so the order is
             // not load-bearing for correctness — but it does mean a plugin that
@@ -242,11 +243,7 @@ final class QueueWorkCommand implements CliCommand
             // E2: the customer's email is the workspace's HTML card, in its brand.
             $workerSender = new \Whity\Core\Mail\BrandedEmailSender($workerMailer, new \Whity\Core\Mail\EmailLayout(), $workerSettings, $workerLogger);
             $workerSender->useGate(new \Whity\Core\Mail\EmailGate($workerSettings, $pdo));
-            $workerSender->useBranding(new \Whity\Core\Branding\BrandingService(
-                $workerSettings,
-                entitlements: new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo)),
-                skins: new \Whity\Core\Skin\SkinLibrary(static fn (?int $tenantId): array => $loaded->loader?->getPluginSkins($tenantId) ?? [])
-            ));
+            $workerSender->useBranding($workerBranding);
             $workerSender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($pdo));
             // WHIT-1072: a final document this worker's retry makes (FinaliseRouteJob)
             // announces document.finalised here, so the form-decision email goes from
