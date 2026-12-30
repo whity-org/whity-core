@@ -55,6 +55,7 @@ import {
   type AgentProposal,
   type ProposalWords,
 } from '@/components/agents/proposals';
+import { useProposalRefusal } from '@/components/agents/use-proposal-refusal';
 import { cardChanges } from '@/components/agents/other-languages';
 import { proposalChanges } from '@/components/agents/proposal-changes';
 import { Icon } from '@whity/ui/icon';
@@ -134,10 +135,11 @@ function Approvals() {
     return () => clearInterval(timer);
   }, []);
 
+  const refusal = useProposalRefusal();
   const proposals = useFetch<AgentProposal[]>(async () => {
     const { data, response } = await api.GET('/api/v1/me/agent-proposals');
     if (!response.ok) {
-      throw new Error(t('approvals.error.list', 'Your approvals could not be loaded.'));
+      throw new Error(`Approvals answered ${response.status}`);
     }
     const body = data as unknown as { data?: AgentProposal[] };
     return body.data ?? [];
@@ -207,14 +209,13 @@ function Approvals() {
   const undo = async (action: AgentAction) => {
     setUndoingId(action.id);
     try {
-      const { data, error, response } = await api.POST('/api/v1/me/agent-actions/{id}/undo', {
+      const { error, response } = await api.POST('/api/v1/me/agent-actions/{id}/undo', {
         params: { path: { id: action.id } },
         // The spec lists no body here; the server has always been sent an empty one.
         body: {} as never,
       });
-      const body = (data ?? error ?? null) as { error?: string } | null;
       if (!response.ok) {
-        addToast(body?.error ?? t('approvals.error.undo', 'That could not be undone.'), 'error', 8000);
+        addToast(refusal(error, t('approvals.error.undo', 'That could not be undone.')), 'error', 8000);
       } else {
         addToast(t('approvals.toast.undone', 'Undone: {summary}').replace('{summary}', plainSummary(action, words)), 'info');
       }
@@ -308,7 +309,7 @@ function Approvals() {
       setGated(null);
       if (!response.ok) {
         addToast(
-          body?.error ?? t('approvals.error.decide', 'That decision could not be saved. Try again.'),
+          refusal(error, t('approvals.error.decide', 'That decision could not be saved. Try again.')),
           'error',
           6000,
         );
@@ -373,7 +374,7 @@ function Approvals() {
         | { data?: { approved: AgentProposal[]; refused: { id: number; reason: string }[] }; error?: string }
         | null;
       if (!response.ok || !body?.data) {
-        addToast(body?.error ?? t('approvals.error.decide', 'That decision could not be saved. Try again.'), 'error', 6000);
+        addToast(refusal(error, t('approvals.error.decide', 'That decision could not be saved. Try again.')), 'error', 6000);
         return;
       }
       const { approved, refused } = body.data;
@@ -559,7 +560,8 @@ function Approvals() {
         {proposals.error ? (
           <TabsContent value={tab}>
             <AreaError
-              message={proposals.error}
+              // Said here, not where it failed: the load can fail before the Arabic texts are in.
+              message={t('approvals.error.list', 'Your approvals could not be loaded.')}
               retryLabel={t('approvals.tryAgain', 'Try again')}
               onRetry={() => proposals.refetch()}
             />
