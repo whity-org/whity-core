@@ -1,0 +1,46 @@
+/** A refusal reads in the reader's language when the server sends its code (#3480). */
+import React from 'react';
+import { render, screen, waitFor } from '@testing-library/react';
+import { LanguageContext } from '@whity/features/i18n/LanguageProvider';
+import { refusedText } from '@/lib/refused-text';
+
+const mockApiClient = jest.fn();
+jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ apiClient: mockApiClient, user: { id: 7 } }) }));
+jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/client-via-mock').clientVia(() => mockApiClient));
+jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
+jest.mock('next/navigation', () => ({ ...jest.requireActual('next/navigation'), useSearchParams: () => new URLSearchParams() }));
+
+import ApprovalsPage from '@/app/(protected)/admin/approvals/page';
+
+const words = { already_gone: 'فات أوان التراجع عن هذا.' };
+const gone = { error: 'It is too late to take this back.', details: { code: 'already_gone' } };
+
+describe('refusedText', () => {
+  it('uses the words for the code, and the server’s sentence for English or an unknown code', () => {
+    expect(refusedText(gone, 'ar', words, 'x')).toBe(words.already_gone);
+    expect(refusedText({ ...gone, details: { reason: 'already_gone' } }, 'ar', words, 'x')).toBe(words.already_gone);
+    expect(refusedText(gone, 'en', words, 'x')).toBe(gone.error);
+    expect(refusedText({ error: 'New one', details: { code: 'toString' } }, 'ar', words, 'x')).toBe('New one');
+    expect(refusedText(undefined, 'ar', words, 'لم يُحفظ')).toBe('لم يُحفظ');
+  });
+});
+
+it('says that Approvals could not load in Arabic, though the texts arrive after the failure', async () => {
+  mockApiClient.mockResolvedValue({ ok: false, status: 500, json: () => Promise.resolve({ error: 'Internal error' }) });
+  const context = (arabic: boolean) =>
+    ({
+      currentLanguage: arabic ? 'ar' : null,
+      ensureDomain: () => undefined,
+      getTranslation: (_domain: string, key: string, fallback?: string) =>
+        arabic && key === 'approvals.error.list' ? 'تعذّر تحميل الموافقات.' : (fallback ?? key),
+    }) as unknown as React.ContextType<typeof LanguageContext>;
+  const page = (arabic: boolean) => (
+    <LanguageContext.Provider value={context(arabic)}>
+      <ApprovalsPage />
+    </LanguageContext.Provider>
+  );
+  const { rerender } = render(page(false));
+  await waitFor(() => expect(screen.getByText('Your approvals could not be loaded.')).toBeInTheDocument());
+  rerender(page(true));
+  expect(screen.getByText('تعذّر تحميل الموافقات.')).toBeInTheDocument();
+});
