@@ -149,7 +149,7 @@ export default function DocumentSourcesPage() {
   );
 
   return (
-    <div className="grid gap-6">
+    <div className="space-y-6">
       <AdminHeader
         title={t('blockEditor.list.title', 'Notes and wiki')}
         description={t(
@@ -158,7 +158,7 @@ export default function DocumentSourcesPage() {
         )}
         action={
           canWrite ? (
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button variant="outline" icon="plus" loading={creating === 'note'} disabled={creating !== null} onClick={() => void create('note')}>
                 {t('blockEditor.list.newNote', 'New note')}
               </Button>
