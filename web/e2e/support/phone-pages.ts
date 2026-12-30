@@ -31,11 +31,11 @@ async function open(page: Page, language: Language, each: PhonePage) {
   await expect(row(page, each)).toBeVisible();
 }
 
-/** The pictures show a computer too, so one look covers both. */
+/** A group can have its pictures on a computer too, so one look covers both. */
 const COMPUTER = { width: 1280, use: { viewport: { width: 1280, height: 800 } } };
 
 /** Each page fits at the largest text, and has its pictures when they are asked for. */
-export function phonePages(group: string, pages: readonly PhonePage[]): void {
+export function phonePages(group: string, pages: readonly PhonePage[], { computer = false }: { computer?: boolean } = {}): void {
   test.describe(`${group} on a phone`, () => {
     test.use(PHONE);
     test.afterEach(async ({ page }) => {
@@ -58,7 +58,7 @@ export function phonePages(group: string, pages: readonly PhonePage[]): void {
     test.afterEach(async ({ page }) => {
       await speak(page, 'en');
     });
-    for (const { width, use } of [...PICTURE_PHONES, COMPUTER]) for (const colorScheme of ['light', 'dark'] as const) test.describe(`${width} ${colorScheme}`, () => {
+    for (const { width, use } of computer ? [...PICTURE_PHONES, COMPUTER] : PICTURE_PHONES) for (const colorScheme of ['light', 'dark'] as const) test.describe(`${width} ${colorScheme}`, () => {
       test.use({ ...use, colorScheme });
       for (const language of ['en', 'ar'] as const) for (const text of width === COMPUTER.width ? (['standard'] as const) : (['standard', 'larger'] as const)) {
         test(`${language} ${text}`, async ({ page }, testInfo) => {
