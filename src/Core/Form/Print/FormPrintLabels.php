@@ -99,6 +99,9 @@ final class FormPrintLabels
             'scanToOpen' => 'Scan to open',
             // WHIT-2156: the certificate before it is issued, and a review on paper.
             'referencePreview' => 'Approved',
+            // WHIT-2256: the number the next approval would give, never shown as given.
+            'referenceExpected' => '{reference} (expected)',
+            'previewOnlyExpected' => 'Preview only. This is not a certificate. Nothing is issued until the application is approved. The reference shown is the expected one; the final reference and the code to check it are given then.',
             'previewOnly' => 'Preview only. This is not a certificate. Nothing is issued until the application is approved. The reference and the code to check it are added then.',
             'reviewOnPaper' => 'Review on paper',
             'reviewApplication' => 'Application',
@@ -203,6 +206,8 @@ final class FormPrintLabels
             'referenceIs' => 'المرجع {reference}',
             'scanToOpen' => 'امسح للفتح',
             'referencePreview' => 'تمت الموافقة',
+            'referenceExpected' => '{reference} (متوقع)',
+            'previewOnlyExpected' => 'معاينة فقط. هذه ليست شهادة. لا يصدر شيء قبل الموافقة على الطلب. المرجع الظاهر هو المتوقع، ويُعطى المرجع النهائي ورمز التحقق عند الموافقة.',
             'previewOnly' => 'معاينة فقط. هذه ليست شهادة. لا يصدر شيء قبل الموافقة على الطلب، وعندها يُضاف المرجع ورمز التحقق.',
             'reviewOnPaper' => 'المراجعة على الورق',
             'reviewApplication' => 'الطلب',
