@@ -288,7 +288,7 @@ export function TopNav({
                 )}
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56 p-1.5 shadow-lg border border-border bg-popover text-popover-foreground rounded-xl">
+            <DropdownMenuContent align="end" className="w-56 p-1.5">
               <DropdownMenuLabel className="font-normal p-2">
                 <div className="flex flex-col gap-0.5">
                   <p className="text-xs font-semibold text-foreground truncate">{user.name}</p>
