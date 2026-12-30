@@ -1,12 +1,13 @@
 <?php
 
 /**
- * Child-process entry for {@see \Tests\Integration\CrossTenantRouteProbeRealBootTest}.
+ * Child-process entry for {@see \Tests\Support\CrossTenantProbe\ProbeTestCase}.
  *
  * Boots public/index.php in its single-request mode (the database settings come
  * from the environment the test passes), then hands the booted kernel and
  * router to {@see \Tests\Support\CrossTenantProbe\RouteProbe}. The report goes
- * to the file named by WHITY_PROBE_REPORT.
+ * to the file named by WHITY_PROBE_REPORT; WHITY_PROBE_PART says which half of
+ * the attack to run.
  *
  * Everything after the boot runs inside a function: the kernel drops any global
  * variable created after its first request, so a top-level script would lose its
@@ -101,7 +102,10 @@ function whity_cross_tenant_probe(
         $probe->plantDecoys();
         $probe->plantMcpDecoy($authoredMcpTools);
     }
-    $report = $probe->run();
+    $report = $probe->run(match ($part = (string) getenv('WHITY_PROBE_PART')) {
+        $probe::PART_ROUTES, $probe::PART_MCP => $part,
+        default => throw new \RuntimeException("WHITY_PROBE_PART must be 'routes' or 'mcp', not '{$part}'."),
+    });
 
     $target = (string) getenv('WHITY_PROBE_REPORT');
     file_put_contents($target, json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
