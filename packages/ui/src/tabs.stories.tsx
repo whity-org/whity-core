@@ -47,6 +47,20 @@ export const HorizontalLine: Story = {
   ),
 }
 
+/** The views of a whole page, with a round count on what waits for you. */
+export const Page: Story = {
+  render: () => (
+    <Tabs defaultValue="waiting">
+      <TabsList variant="page">
+        <TabsTrigger value="waiting">
+          Waiting for you <span className="min-w-6 rounded-full bg-primary px-1.5 text-center text-sm leading-6 text-primary-foreground tabular-nums">3</span>
+        </TabsTrigger>
+        <TabsTrigger value="all">All applications</TabsTrigger>
+      </TabsList>
+    </Tabs>
+  ),
+};
+
 /** Tabs that don't fit go into the More menu; the strip never scrolls. */
 export const MoreThanFit: Story = {
   render: () => (
