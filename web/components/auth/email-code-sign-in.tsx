@@ -36,6 +36,10 @@ interface Refusal {
 
 /** Seconds before another code may be asked for. */
 const RESEND_AFTER = 30;
+/** Seconds without a code before the page asks them to check the address. */
+const CHECK_AFTER = 60;
+/** WHIT-2260: seconds after sending at which the page asks whether the email came back. */
+const ASK_AT = [5, 10, 20, 30, 45, 60, 90, 120, 180, 300];
 
 export function EmailCodeSignIn({
   form,
@@ -78,10 +82,14 @@ export function EmailCodeSignIn({
 }) {
   const t = useTranslation('auth');
   const language = useLanguageCode();
+  // In an Arabic sentence 2026@uni.example would read uni.example@2026, so the address keeps its own direction.
+  const inText = (address: string) => (language?.startsWith('ar') ? `\u2066${address.trim()}\u2069` : address.trim());
   const { resolved: theme } = useThemeMode();
   const [email, setEmail] = useState(initialEmail);
   const [challenge, setChallenge] = useState<string | null>(null);
   const [notSent, setNotSent] = useState(false);
+  const [watch, setWatch] = useState(false);
+  const [late, setLate] = useState(false);
   const [code, setCode] = useState('');
   const [askName, setAskName] = useState(false);
   const [name, setName] = useState('');
@@ -105,6 +113,42 @@ export function EmailCodeSignIn({
     const timer = setTimeout(() => setWait((left) => left - 1), 1000);
     return () => clearTimeout(timer);
   }, [wait]);
+
+  useEffect(() => {
+    if (challenge === null) return undefined;
+    const timer = setTimeout(() => setLate(true), CHECK_AFTER * 1000);
+    return () => clearTimeout(timer);
+  }, [challenge]);
+
+  // WHIT-2260: the email came back, so no code will come. Ask for the address again.
+  useEffect(() => {
+    if (challenge === null || !watch || askName || done) return undefined;
+    let left = false;
+    const ask = async () => {
+      try {
+        const { data } = await api.POST('/api/v1/auth/email-code/returned', { body: { challenge } });
+        const why = (data as { data?: { returned?: string | null } } | undefined)?.data?.returned;
+        if (left || busyRef.current || doneRef.current || typeof why !== 'string') return;
+        setChallenge(null);
+        onStep?.('email');
+        setCode('');
+        setError(
+          why === 'no_address'
+            ? t('emailCode.returned.noAddress', 'The email address {email} does not exist. Check it and try again.', { email: inText(email) })
+            : t('emailCode.returned.notDelivered', 'We could not deliver the email to {email}. Check the address, or use another one.', { email: inText(email) })
+        );
+      } catch {
+        // Not knowing changes nothing: the code may still come.
+      }
+    };
+    const timers = ASK_AT.map((seconds) => setTimeout(() => void ask(), seconds * 1000));
+    return () => {
+      left = true;
+      timers.forEach(clearTimeout);
+    };
+    // Once per code sent: the timers count from then, whatever else changes on the page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [challenge, watch, askName, done]);
 
   // Shown again from the start, such as after "Start again" at the next code.
   useEffect(() => {
@@ -142,11 +186,13 @@ export function EmailCodeSignIn({
         setBotToken(null);
         setResetKey((key) => key + 1);
       }
-      const answer = (data as { data?: { challenge?: string; outside_domains?: boolean } } | undefined)?.data;
+      const answer = (data as { data?: { challenge?: string; outside_domains?: boolean; watch?: boolean } } | undefined)?.data;
       const sent = answer?.challenge;
       if (response.ok && typeof sent === 'string') {
         setOutside(answer?.outside_domains === true);
         setChallenge(sent);
+        setWatch(answer?.watch === true);
+        setLate(false);
         onStep?.('code');
         setCode('');
         setAskName(false);
@@ -259,6 +305,16 @@ export function EmailCodeSignIn({
     </Alert>
   );
 
+  function changeEmail() {
+    setChallenge(null);
+    onStep?.('email');
+    setCode('');
+    setAskName(false);
+    setError(null);
+  }
+
+  // Typing the code, or a right one, means the email came.
+  const checkAddress = late && !askName && !done && code === '';
   const suggestion = suggestEmail(email, domains);
   const showDomains = domains.length > 0 && describedBy === undefined && !wide;
   const password = onPassword !== undefined && (
@@ -308,7 +364,7 @@ export function EmailCodeSignIn({
           )}
           {suggestion !== null && (
             <p className="text-sm" role="status" data-testid="email-code-suggestion">
-              <span dir="auto">{t('emailCode.suggestion', 'Did you mean {email}?', { email: suggestion })}</span>{' '}
+              <span dir="auto">{t('emailCode.suggestion', 'Did you mean {email}?', { email: inText(suggestion) })}</span>{' '}
               <button
                 type="button"
                 className="font-medium text-link underline hover:text-link/80"
@@ -346,7 +402,7 @@ export function EmailCodeSignIn({
     >
       <p className="text-sm text-muted-foreground" role="status">
         {t('emailCode.sent', 'If {email} can be used here, we have sent it a 6-digit code. It works for 10 minutes.', {
-          email: email.trim(),
+          email: inText(email),
         })}
       </p>
       {outside && domains.length > 0 && (
@@ -355,7 +411,7 @@ export function EmailCodeSignIn({
             {t(
               'emailCode.outsideDomains',
               'New accounts here use a {domains} address. If you already have an account with {email}, the code is on its way.',
-              { domains: domainList(domains), email: email.trim() }
+              { domains: domainList(domains), email: inText(email) }
             )}
           </AlertDescription>
         </Alert>
@@ -413,22 +469,28 @@ export function EmailCodeSignIn({
             ? t('emailCode.resendIn', 'Send a new code in {seconds}s', { seconds: wait })
             : t('emailCode.resend', 'Send a new code')}
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy || done}
-          onClick={() => {
-            setChallenge(null);
-            onStep?.('email');
-            setCode('');
-            setAskName(false);
-            setError(null);
-          }}
-        >
-          {t('emailCode.otherEmail', 'Use another email')}
-        </Button>
+        {!checkAddress && (
+          <Button type="button" variant="outline" disabled={busy || done} onClick={changeEmail}>
+            {t('emailCode.otherEmail', 'Use another email')}
+          </Button>
+        )}
       </div>
-      {!done && <NothingCame />}
+      {checkAddress ? (
+        <Alert variant="info" role="status" data-testid="email-code-check-address">
+          <AlertDescription className="space-y-3">
+            <p>{t('emailCode.check.title', 'No code yet? Check that this is your address:')}</p>
+            <p className="break-all text-lg font-semibold text-foreground">
+              <bdi dir="ltr">{email.trim()}</bdi>
+            </p>
+            <Button type="button" variant="outline" disabled={busy} onClick={changeEmail}>
+              {t('emailCode.check.change', 'Change the address')}
+            </Button>
+            <p>{t('emailCode.check.junk', 'If it is right, look in your junk or spam folder, then send a new code.')}</p>
+          </AlertDescription>
+        </Alert>
+      ) : (
+        !done && <NothingCame />
+      )}
       {!done && password}
     </form>
   );

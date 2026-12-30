@@ -27,6 +27,7 @@ GET /api/auth/app/sign-in
 POST /api/auth/app/sign-in
 GET /api/auth/app/start
 POST /api/auth/email-code
+POST /api/auth/email-code/returned
 POST /api/auth/email-code/verify
 POST /api/auth/logout
 POST /api/auth/operator-link

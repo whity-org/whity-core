@@ -9,9 +9,11 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\EmailCodeSignInHandler;
+use Whity\Api\InboundMessagesApiHandler;
 use Whity\Auth\AuthHandler;
 use Whity\Auth\EmailSignInCodes;
 use Whity\Auth\JwtParser;
+use Whity\Auth\ReturnedCodeEmails;
 use Whity\Auth\TwoFactorPolicyResolver;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Branding\HostResolver;
@@ -25,6 +27,13 @@ use Whity\Core\Identity\CustomerSafeRole;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailLayout;
 use Whity\Core\Mail\Mailer;
+use Whity\Core\Mail\OutgoingEmail;
+use Whity\Core\Mail\ThreadedMailer;
+use Whity\Core\Messaging\CoreMessaging;
+use Whity\Core\Messaging\Email\EmailChannel;
+use Whity\Core\Messaging\MessageChannelRegistry;
+use Whity\Core\Messaging\MessagingService;
+use Whity\Core\Messaging\MessagingSettings;
 use Whity\Core\Plugin\PublicForm\BotCheck;
 use Whity\Core\Request;
 use Whity\Core\Response;
@@ -58,7 +67,10 @@ final class EmailCodeSignInRealEngineTest extends TestCase
     private int $customerRole;
     private int $now;
 
-    /** @var list<array{to: string, subject: string, body: string}> */
+    private MessagingSettings $inbound;
+    private MessagingService $messaging;
+
+    /** @var list<array{to: string, subject: string, body: string, id: string|null}> */
     private array $sent = [];
     private EmailSignInCodeMailer $mail;
 
@@ -90,9 +102,9 @@ final class EmailCodeSignInRealEngineTest extends TestCase
         $signup = new WorkspaceSignupSettings($this->pdo);
         $audit = new AuditLogger($this->pdo, new NullLogger());
         $hosts = new TenantHostRepository($this->pdo);
-        $mailer = new class (function (string $to, string $subject, string $body): void {
-            $this->sent[] = ['to' => $to, 'subject' => $subject, 'body' => $body];
-        }) implements Mailer {
+        $mailer = new class (function (string $to, string $subject, string $body, ?string $id = null): void {
+            $this->sent[] = ['to' => $to, 'subject' => $subject, 'body' => $body, 'id' => $id];
+        }) implements Mailer, ThreadedMailer {
             public function __construct(private readonly \Closure $sink)
             {
             }
@@ -101,9 +113,26 @@ final class EmailCodeSignInRealEngineTest extends TestCase
             {
                 ($this->sink)($toEmail, $subject, $textBody);
             }
+
+            public function sendThreaded(OutgoingEmail $email): void
+            {
+                ($this->sink)($email->to, $email->subject, $email->textBody, $email->messageId);
+            }
         };
         $database = Database::withFactory(fn (): PDO => $this->pdo, 86400, 86400);
         $database->forceConnect();
+
+        $secrets = new EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1');
+        $this->inbound = new MessagingSettings($this->pdo, $secrets);
+        $returned = new ReturnedCodeEmails(new DatabaseSharedStore($this->pdo), $this->inbound, 'this instance', 'app.whity.test');
+        $this->messaging = CoreMessaging::build(
+            $this->pdo,
+            new MessageChannelRegistry(),
+            $mailer,
+            $secrets,
+            static fn (string $name, array $payload, array $opts): int => 1,
+            codes: $returned,
+        );
 
         $this->mail = new EmailSignInCodeMailer(new BrandedEmailSender($mailer, new EmailLayout(), $this->settings));
         $this->handler = new EmailCodeSignInHandler(
@@ -132,6 +161,7 @@ final class EmailCodeSignInRealEngineTest extends TestCase
             $audit,
             $this->settings,
             new SignInSignUpHint($this->pdo, $this->settings),
+            $returned,
         );
         $this->signUp('open', ['uni.example']);
     }
@@ -164,6 +194,50 @@ final class EmailCodeSignInRealEngineTest extends TestCase
         );
 
         self::assertSame(401, $this->verify($challenge, $this->code(), 'Nadia Example')->getStatusCode(), 'a code works once');
+    }
+
+    public function testThePageHearsThatTheAddressDoesNotExist(): void
+    {
+        $secret = $this->inbound->rotateInboundSecret(self::TENANT);
+        $asked = $this->decode($this->request('nobdy@uni.example', $this->slug))['data'];
+        self::assertTrue($asked['watch']);
+        $id = (string) $this->sent[0]['id'];
+        self::assertStringNotContainsString($asked['challenge'], $id . $this->sent[0]['body'], 'the handle never travels with the code');
+        self::assertNull($this->why($asked['challenge']));
+
+        $this->report($id, $secret, 'delayed', '4.4.7');
+        self::assertNull($this->why($asked['challenge']), 'the server is still trying');
+        $this->report($id, $secret);
+        self::assertSame('no_address', $this->why($asked['challenge']));
+        self::assertNull($this->why(str_repeat('0', 64)), 'only the browser that asked is told');
+        self::assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM messages'), 'it is not a customer message');
+
+        $again = $this->ask('nobody@uni.example', $this->slug);
+        self::assertNull($this->why($again), 'the next address starts clean');
+        $this->report((string) $this->sent[1]['id'], $secret, 'failed', '5.2.2');
+        self::assertSame('not_delivered', $this->why($again));
+    }
+
+    public function testAnotherWorkspaceCannotSayThatACodeCameBack(): void
+    {
+        $this->inbound->rotateInboundSecret(self::TENANT);
+        $other = $this->inbound->rotateInboundSecret(self::OTHER);
+        $challenge = $this->ask('real@uni.example', $this->slug);
+
+        $this->report((string) $this->sent[0]['id'], $other, 'failed', '5.1.1', 'tenant-b');
+        self::assertNull($this->why($challenge));
+    }
+
+    public function testNothingIsWatchedWhereAReportCouldNotArriveOrWouldTellOfAnAccount(): void
+    {
+        self::assertFalse($this->decode($this->request('a@uni.example', $this->slug))['data']['watch'], 'no inbound email');
+        self::assertNull($this->sent[0]['id']);
+
+        $this->joinAs('known@uni.example');
+        $this->inbound->rotateInboundSecret(self::TENANT);
+        $this->signUp('off', []);
+        self::assertFalse($this->decode($this->request('known@uni.example'))['data']['watch'], 'only accounts get a code here');
+        self::assertNull($this->sent[count($this->sent) - 1]['id']);
     }
 
     public function testComingBackTakesOnlyAnotherCode(): void
@@ -467,6 +541,30 @@ final class EmailCodeSignInRealEngineTest extends TestCase
         self::assertSame(202, $asked->getStatusCode(), $asked->getBody());
 
         return (string) $this->decode($asked)['data']['challenge'];
+    }
+
+    private function why(string $challenge): ?string
+    {
+        $answer = $this->handler->returned($this->post('/api/v1/auth/email-code/returned', ['challenge' => $challenge]));
+        self::assertSame(200, $answer->getStatusCode());
+
+        return $this->decode($answer)['data']['returned'];
+    }
+
+    private function report(string $messageId, string $secret, string $action = 'failed', string $status = '5.1.10', string $slug = 'tenant-a'): void
+    {
+        $raw = implode("\r\n", [
+            'From: Mail Delivery System <mailer-daemon@mx.example.test>', 'To: no-reply@whity.test', 'Subject: Undeliverable',
+            'MIME-Version: 1.0', 'Content-Type: multipart/report; report-type=delivery-status; boundary="b1"',
+            '', '--b1', 'Content-Type: text/plain', '', 'I could not deliver your message.',
+            '--b1', 'Content-Type: message/delivery-status', '', 'Reporting-MTA: dns; mx.example.test', '',
+            'Final-Recipient: rfc822; nobody@uni.example', 'Action: ' . $action, 'Status: ' . $status,
+            '--b1', 'Content-Type: message/rfc822', '', 'From: no-reply@whity.test', 'Message-ID: ' . $messageId, '', 'Hello', '--b1--', '',
+        ]);
+        (new InboundMessagesApiHandler($this->messaging, new TenantHostRepository($this->pdo), new DatabaseSharedStore($this->pdo)))->receive(
+            new Request('POST', '/api/public/messages/inbound/email/' . $slug, ['X-Whity-Signature' => EmailChannel::sign($raw, $secret)], $raw),
+            ['channel' => 'email', 'workspace' => $slug]
+        );
     }
 
     private function code(): string
