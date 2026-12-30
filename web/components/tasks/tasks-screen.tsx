@@ -17,7 +17,8 @@ import { Button } from '@whity/ui/button';
 import { EmptyState } from '@whity/ui/empty-state';
 import { LabelChip } from '@whity/ui/board';
 import { Skeleton } from '@whity/ui/skeleton';
-import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
+import { TabsCard, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs';
+import { cn } from '@whity/ui/utils';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { AdminHeader } from '@/components/admin/admin-header';
@@ -121,65 +122,66 @@ export function TasksScreen() {
         }
       />
 
-      <Tabs value={view} onValueChange={(value) => setView(value as View)}>
-        <TabsList>
+      <TabsCard value={view} onValueChange={(value) => setView(value as View)}>
+        <TabsCardList aria-label={t('title', 'Tasks')}>
           <TabsTrigger value="mine">{t('tab.mine', 'My tasks')}</TabsTrigger>
           <TabsTrigger value="by_me">{t('tab.byMe', 'Assigned by me')}</TabsTrigger>
           <TabsTrigger value="agents">{t('tab.agents', 'Agents\' tasks')}</TabsTrigger>
           <TabsTrigger value="all">{t('tab.all', 'All')}</TabsTrigger>
-        </TabsList>
-      </Tabs>
+        </TabsCardList>
+        <TabsContent value={view} className="text-base">
+          {loaded.data?.gap === 'update' && <div className="p-4"><TaskaatUpdateNote /></div>}
+          {loaded.error && <div className="p-4"><Alert variant="destructive"><AlertDescription>{loaded.error}</AlertDescription></Alert></div>}
+          {loaded.loading && !loaded.data && <div className="space-y-2 p-4" role="status" aria-live="polite">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>}
 
-      {loaded.data?.gap === 'update' && <TaskaatUpdateNote />}
-      {loaded.error && <Alert variant="destructive"><AlertDescription>{loaded.error}</AlertDescription></Alert>}
-      {loaded.loading && !loaded.data && <div className="space-y-2" role="status" aria-live="polite">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-12 w-full" />)}</div>}
+          {empty && (
+            <EmptyState
+              title={t('list.emptyTitle', 'Nothing here')}
+              description={view === 'mine' ? t('list.emptyMine', 'No tasks are with you. Tasks given to you in Taskaat or here show up in this list.') : t('list.empty', 'No tasks in this view.')}
+            />
+          )}
 
-      {empty && (
-        <EmptyState
-          title={t('list.emptyTitle', 'Nothing here')}
-          description={view === 'mine' ? t('list.emptyMine', 'No tasks are with you. Tasks given to you in Taskaat or here show up in this list.') : t('list.empty', 'No tasks in this view.')}
-        />
-      )}
-
-      {order.map((group) => {
-        const tasks = groups.get(group);
-        if (!tasks) return null;
-        return (
-          <section key={group} aria-labelledby={`group-${group}`} className="space-y-2">
-            <h2 id={`group-${group}`} className={group === 'overdue' ? 'text-sm font-semibold text-error-text' : 'text-sm font-semibold text-muted-foreground'}>
-              {titles[group]} <span className="tabular-nums">{tasks.length}</span>
-            </h2>
-            <ul className="divide-y divide-border rounded-card border border-border bg-card">
-              {tasks.map((task) => (
-                <li key={task.id}>
-                  <button
-                    type="button"
-                    onClick={() => setOpen(task.id)}
-                    className="flex min-h-12 w-full flex-wrap items-center gap-3 px-4 py-2 text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30"
-                  >
-                    {/* On a phone the title takes its own line and the badges wrap
-                        under it; as a flex-1 item it shrank to a letter or two. */}
-                    <span className="min-w-0 flex-1 max-sm:basis-full">
-                      <span dir="auto" className="block truncate font-medium text-foreground">{task.title}</span>
-                      {task.assignee && (
-                        <span className="block truncate text-sm text-muted-foreground">
-                          {task.assignee.for ? t('row.for', '{name} · for {for}', { name: task.assignee.name, for: task.assignee.for.name }) : task.assignee.name}
+          {order.map((group) => {
+            const tasks = groups.get(group);
+            if (!tasks) return null;
+            return (
+              <section key={group} aria-labelledby={`group-${group}`} className="[&+&]:border-t [&+&]:border-border">
+                <h2 id={`group-${group}`} className={cn('px-4 pt-3 pb-1 text-sm font-semibold', group === 'overdue' ? 'text-error-text' : 'text-muted-foreground')}>
+                  {titles[group]} <span className="tabular-nums">{tasks.length}</span>
+                </h2>
+                <ul className="divide-y divide-border">
+                  {tasks.map((task) => (
+                    <li key={task.id}>
+                      <button
+                        type="button"
+                        onClick={() => setOpen(task.id)}
+                        className="flex min-h-12 w-full flex-wrap items-center gap-3 px-4 py-2 text-start outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/30"
+                      >
+                        {/* On a phone the title takes its own line and the badges wrap
+                            under it; as a flex-1 item it shrank to a letter or two. */}
+                        <span className="min-w-0 flex-1 max-sm:basis-full">
+                          <span dir="auto" className="block truncate font-medium text-foreground">{task.title}</span>
+                          {task.assignee && (
+                            <span className="block truncate text-sm text-muted-foreground">
+                              {task.assignee.for ? t('row.for', '{name} · for {for}', { name: task.assignee.name, for: task.assignee.for.name }) : task.assignee.name}
+                            </span>
+                          )}
                         </span>
-                      )}
-                    </span>
-                    <GateBadge gate={task.gate} column={task.column} />
-                    {task.project?.name && <LabelChip name={task.project.name} />}
-                    {task.assignee && <Avatar name={task.assignee.name} kind={task.assignee.kind} size={24} />}
-                    {task.due_date && dates.date(task.due_date) && (
-                      <span className={group === 'overdue' ? 'text-sm text-error-text' : 'text-sm text-muted-foreground'}>{dates.date(task.due_date)}</span>
-                    )}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        );
-      })}
+                        <GateBadge gate={task.gate} column={task.column} />
+                        {task.project?.name && <LabelChip name={task.project.name} />}
+                        {task.assignee && <Avatar name={task.assignee.name} kind={task.assignee.kind} size={24} />}
+                        {task.due_date && dates.date(task.due_date) && (
+                          <span className={group === 'overdue' ? 'text-sm text-error-text' : 'text-sm text-muted-foreground'}>{dates.date(task.due_date)}</span>
+                        )}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </TabsContent>
+      </TabsCard>
 
       <TaskPanel taskId={open} onClose={() => setOpen(null)} onChanged={loaded.refetch} />
       {creating && <NewTaskDialog initialTitle={newTitle} onClose={() => { setCreating(false); setNewTitle(''); }} onCreated={() => { setCreating(false); loaded.refetch(); }} />}

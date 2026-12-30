@@ -1038,10 +1038,10 @@ export function DataTable<TData>({
 
   return (
     <div className={cn("flex flex-col gap-3", className)} data-phone-dock={phoneDock}>
-      {handedOver && <PageSearchNote />}
+      {handedOver && <PageSearchNote className="in-data-[slot=tabs-card]:px-4 in-data-[slot=tabs-card]:pt-3" />}
       {handedOver && stack && isPhone && <PageSearchActions>{phoneActions}</PageSearchActions>}
       {((showSearchInput && !handedOver && !phoneBottomBar) || enableColumnVisibility) && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 in-data-[slot=tabs-card]:px-4 in-data-[slot=tabs-card]:pt-3">
           {showSearchInput && !handedOver && !phoneBottomBar ? (
             <div className="relative w-full max-w-xs">
               <IconSearch className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -1083,7 +1083,7 @@ export function DataTable<TData>({
       )}
 
       {phoneToolbar && (
-        <div data-slot="data-table-phone-toolbar" className="flex min-h-11 items-center gap-2 sm:hidden">
+        <div data-slot="data-table-phone-toolbar" className="flex min-h-11 items-center gap-2 in-data-[slot=tabs-card]:px-2 sm:hidden">
           {phoneSelecting ? (
             <>
               <Button
@@ -1151,7 +1151,7 @@ export function DataTable<TData>({
       )}
 
       {stack && isPhone && chips.length > 0 && (
-        <ul className="flex flex-wrap gap-2 sm:hidden" data-slot="data-table-phone-chips">
+        <ul className="flex flex-wrap gap-2 in-data-[slot=tabs-card]:px-4 sm:hidden" data-slot="data-table-phone-chips">
           {chips.map((chip) => (
             <li key={chip.id}>
               <button
@@ -1401,7 +1401,7 @@ export function DataTable<TData>({
       {phoneBottomBar && !phoneSelecting && (
         <div
           data-slot="data-table-phone-bar"
-          className="sticky bottom-0 z-[3] -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-card px-4 py-2 sm:hidden"
+          className="sticky bottom-0 z-[3] -mx-4 in-data-[slot=tabs-card]:mx-0 flex flex-wrap items-center gap-2 border-t border-border bg-card px-4 py-2 sm:hidden"
         >
           {showSearchInput ? (
             <div className="relative min-w-40 flex-1">
@@ -1495,6 +1495,7 @@ export function DataTable<TData>({
           perPage={table.state.pagination.pageSize}
           total={serverMode ? pagination.total : table.getFilteredRowModel().rows.length}
           onPageChange={(nextPage) => table.setPageIndex(nextPage - 1)}
+          className="in-data-[slot=tabs-card]:px-4 in-data-[slot=tabs-card]:pb-3"
           {...paginationLabels}
         />
       )}

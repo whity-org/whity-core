@@ -3545,6 +3545,7 @@
         "inventory.waste.recorded": "سُجّل الهالك.",
         "inventory.waste.rules": "القواعد",
         "inventory.waste.save": "تسجيل الهالك",
+        "inventory.waste.short": "الهالك",
         "inventory.waste.title": "تسجيل الهالك",
         "invitations.closed.hide": "إخفاء المنتهي أمرها",
         "invitations.closed.show": "عرض المنتهي أمرها ({count})",

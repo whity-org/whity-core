@@ -3544,6 +3544,7 @@
         "inventory.waste.recorded": "Waste recorded.",
         "inventory.waste.rules": "Rules",
         "inventory.waste.save": "Record waste",
+        "inventory.waste.short": "Waste",
         "inventory.waste.title": "Record waste",
         "invitations.closed.hide": "Hide the closed ones",
         "invitations.closed.show": "Show the closed ones ({count})",

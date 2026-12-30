@@ -131,7 +131,7 @@ export function GoalsTabs() {
   const value = pathname.startsWith('/goals/kpis') ? 'kpis' : pathname === '/goals' ? 'overview' : 'goals';
   return (
     <Tabs value={value} className="mb-6">
-      <TabsList variant="line">
+      <TabsList>
         <TabsTrigger value="overview" asChild>
           <Link href="/goals">{t('goals.tab.overview', 'Overview')}</Link>
         </TabsTrigger>

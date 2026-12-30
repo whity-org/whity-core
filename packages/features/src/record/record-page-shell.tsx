@@ -351,7 +351,7 @@ export function RecordPageShell<TFields extends object>({
 
       {tabs !== undefined ? (
         <Tabs defaultValue={tabs.initial ?? 'overview'}>
-          <TabsList variant="line">
+          <TabsList>
             <TabsTrigger value="overview">{tabs.overviewLabel}</TabsTrigger>
             {tabs.items.map((tab) => (
               <TabsTrigger key={tab.key} value={tab.key}>
