@@ -401,7 +401,20 @@ export default function InventoryPage() {
       />
 
       <TabsCard value={tab} onValueChange={(v) => setTab(v as Tab)}>
-          <TabsCardList aria-label={t('inventory.title', 'Inventory')}>
+          <TabsCardList
+            aria-label={t('inventory.title', 'Inventory')}
+            end={
+              <Link
+                href="/inventory/adjustments"
+                aria-label={t('inventory.waste.link', 'Waste and adjustments')}
+                className="inline-flex min-h-11 items-center justify-center text-sm font-medium text-link hover:underline max-sm:px-3"
+                data-testid="inventory-waste-link"
+              >
+                <span className="sm:hidden">{t('inventory.waste.short', 'Waste')}</span>
+                <span className="max-sm:hidden">{t('inventory.waste.link', 'Waste and adjustments')}</span>
+              </Link>
+            }
+          >
             <TabsTrigger value="stock">{t('inventory.tab.stock', 'Stock')}</TabsTrigger>
             <TabsTrigger value="batches" data-testid="inventory-tab-batches">
               {t('inventory.tab.batches', 'Batches')}
@@ -420,12 +433,6 @@ export default function InventoryPage() {
             {canSeePurchases && <TabsTrigger value="purchases">{t('inventory.tab.purchases', 'Purchases')}</TabsTrigger>}
           </TabsCardList>
         <TabsContent value={tab}>
-          <div className="flex justify-end border-b border-border px-4">
-            <Link href="/inventory/adjustments" className="inline-flex min-h-11 items-center text-sm font-medium text-link hover:underline" data-testid="inventory-waste-link">
-              {t('inventory.waste.link', 'Waste and adjustments')}
-            </Link>
-          </div>
-
           {meta.data && tab === 'stock' && (
             <KpiStrip
               className="border-b border-border"

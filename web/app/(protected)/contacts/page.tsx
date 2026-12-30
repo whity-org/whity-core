@@ -235,7 +235,8 @@ export default function ContactsPage() {
           </TabsTrigger>
         </TabsCardList>
         <TabsContent value={kind}>
-          <div className="flex flex-wrap items-end gap-3 p-4">
+          {/* Nothing to show here while the search is in the top bar and there are no tags. */}
+          <div className="flex flex-wrap items-end gap-3 p-4 has-[>:only-child>[data-search-handed-over]]:hidden">
             <div className="w-full max-w-sm">
               <SearchField
                 value={search}

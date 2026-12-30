@@ -48,7 +48,7 @@ phonePages('Administration lists', [
   },
   {
     name: 'tasks', path: '/tasks', permissions: ['tasks:read', 'tasks:write'], shows: 'Order flour for the week',
-    answers: { tasks: ['Order flour for the week', 'Print the new price list'].map((title, i) => ({ id: `t${i}`, title, column: 'todo', due_date: i === 0 ? '2026-12-01' : null, completed_at: null, project: { id: 'p', name: 'Shop' }, assignee: { kind: 'person', name: 'Sara Haddad' }, gate: null, labels: [] })) },
+    answers: { tasks: { tasks: ['Order flour for the week', 'Print the new price list'].map((title, i) => ({ id: `t${i}`, title, column: 'todo', due_date: i === 0 ? '2026-12-01' : null, completed_at: null, project: { id: 'p', name: 'Shop' }, assignee: { kind: 'person', name: 'Sara Haddad' }, gate: 'none', labels: [] })) } },
   },
   { name: 'user-groups', path: '/admin/user-groups', permissions: [], answers: { 'user-groups': pages(groups), 'user-groups/usage': [{ id: 1, now: 12, route_templates: [{ id: 1, name: 'Leave' }] }, { id: 2, now: 0, route_templates: [] }] }, shows: 'Night bakers' },
   { name: 'roles', path: '/admin/roles', permissions: [], answers: {}, shows: '' },
