@@ -81,7 +81,7 @@ A final document in the automatic layout opens on a one-page certificate. Its op
 
 ### The formal certificate (`layout: "formal"`)
 
-One page set like a committee's own typed certificate (WHIT-2254), without the workspace's header, footer, QR code or list of approvals: the crest and centred lines, the title, a table of facts, the subject in quotation marks, the decision with its date and the day the approval ends, a statement, the conditions, and a line for each person's name and signature. The answers are bold and blue, the labels on light grey. Long answers set the whole page smaller, never on a second page. The application that follows it still carries the QR code where the workspace prints one.
+One page set like a committee's own typed certificate (WHIT-2254), without the workspace's header, footer or list of approvals: the crest and centred lines, the verification code in the corner beside them where the workspace prints one, the title, a table of facts, the subject in quotation marks, the decision with its date and the day the approval ends, a statement, the conditions, and a line for each person's name and signature. The answers are bold and blue, the labels on light grey. Long answers set the whole page smaller, never on a second page.
 
 | Key | Values | Default |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ One page set like a committee's own typed certificate (WHIT-2254), without the w
 | `statement` | `{title, paragraphs}`, 1 to 6 paragraphs of up to 800 | none |
 | `signatures` | 1 to 6 of `{label, name?}` | none |
 
-It needs a Whity Render of render contract 7 or newer.
+It needs a Whity Render of render contract 8 or newer.
 
 ## What the print engine needs (block sheet 8)
 
