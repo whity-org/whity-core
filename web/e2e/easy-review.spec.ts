@@ -48,6 +48,18 @@ test.describe('Easy review', () => {
     await expect(title(page)).toHaveText(words.now);
   });
 
+  test('the list shows what came back first, and finds one by name', async ({ page }) => {
+    await showApplication(page, 'en', 'returned');
+    await page.goto('/admin/reviews');
+    await expect(main(page).getByRole('group', { name: 'Show' }).getByRole('button')).toHaveText(['All 5', 'Returned to you 1', 'Changed by the applicant 1', 'Reviewers answered 1', 'New 2']);
+    await expect(main(page).getByRole('heading', { level: 3 })).toHaveText(['Changed by the applicant', 'Reviewers answered', 'New']);
+    await main(page).getByRole('button', { name: 'New 2' }).click();
+    await expect(main(page).getByRole('listitem')).toHaveCount(2);
+    await main(page).getByRole('searchbox', { name: 'Search the applications' }).fill('dina');
+    await expect(main(page).getByRole('listitem')).toHaveCount(1);
+    await expect(main(page).getByRole('listitem')).toContainText('Dina Karam');
+  });
+
   test('several are sent to reviewers together, checked first, and taken back', async ({ page }) => {
     await showApplication(page, 'en', 'new');
     const sent: unknown[] = [];
@@ -365,6 +377,12 @@ test.describe('Pictures of easy review', { tag: '@pictures' }, () => {
       await shot('1-list');
       await main(page).getByRole('tab').nth(1).click();
       await shot('1b-all');
+      const box = main(page).getByRole('searchbox');
+      await box.fill(language === 'ar' ? 'دينا' : 'dina');
+      await main(page).getByRole('tab').nth(0).click();
+      await expect(main(page).getByRole('listitem')).toHaveCount(1);
+      await shot('1e-found');
+      await box.fill('');
       await main(page).getByRole('tab').nth(0).click();
       await main(page).locator('a[href="/admin/reviews?at=together"]').click();
       const boxes = main(page).getByRole('checkbox');

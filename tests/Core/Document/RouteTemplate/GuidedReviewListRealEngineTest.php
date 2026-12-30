@@ -101,6 +101,34 @@ final class GuidedReviewListRealEngineTest extends TestCase
         self::assertSame('changed', $this->first(Flow::COORDINATOR)['state']);
     }
 
+    public function testWhatCameBackIsBeforeWhatIsNewAndTheLongestWaitingFirst(): void
+    {
+        $sent = [];
+        foreach (['new later', 'new', 'changed', 'opinions', 'returned later', 'returned'] as $name) {
+            [$sent[$name], $route] = $this->flow->send();
+            match (explode(' ', $name)[0]) {
+                'returned' => [$this->act(Flow::COORDINATOR, $sent[$name], RouteAction::FORWARDED), $this->act(Flow::HEAD, $sent[$name], RouteAction::RETURNED, 'Why?')],
+                'changed' => [$this->act(Flow::COORDINATOR, $sent[$name], RouteAction::SENT_BACK, 'Change it.'), $this->flow->resubmit($sent[$name])],
+                'opinions' => [
+                    $this->flow->opinions->ask(Flow::TENANT, Flow::COORDINATOR, (int) $route['id'], [Flow::REVIEWER], null, null),
+                    $this->flow->opinions->answer(Flow::TENANT, Flow::REVIEWER, $this->flow->opinionRows->listForRoute((int) $route['id'], Flow::TENANT)[0]['id'], 'Shorten it.'),
+                ],
+                default => null,
+            };
+        }
+        // Since when each waits here, whatever was sent first.
+        $since = ['returned' => 5, 'returned later' => 2, 'changed' => 9, 'opinions' => 9, 'new' => 20, 'new later' => 10];
+        foreach ($since as $name => $days) {
+            $this->flow->pdo->exec("UPDATE document_route_recipients SET created_at = '" . gmdate('Y-m-d H:i:s', time() - $days * 86400) . "' WHERE closed_by_event_id IS NULL AND route_id = " . (int) $this->flow->routeOf($sent[$name])['id']);
+        }
+
+        $names = array_flip($sent);
+        self::assertSame(
+            ['returned', 'returned later', 'changed', 'opinions', 'new', 'new later'],
+            array_map(static fn (array $item): string => $names[$item['subject_id']], $this->waiting(Flow::COORDINATOR)),
+        );
+    }
+
     public function testADecidedOrWithdrawnApplicationWaitsForNobody(): void
     {
         [$submission] = $this->flow->send();
