@@ -409,6 +409,22 @@ final class CoreApiSchemas
                     ],
                 ],
             ],
+            [
+                'method' => 'POST',
+                'path' => '/api/auth/email-code/returned',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whether the email with a code came back, for the page that asked for it',
+                    'tags' => ['auth'],
+                    'request' => 'EmailCodeReturnedRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Why it came back, or null when nothing says it did', 'EmailCodeReturnedResponse'),
+                        404 => self::errorResponse('Turned off on this server'),
+                        429 => self::errorResponse('Asked too often'),
+                    ],
+                ],
+            ],
         ];
 
         // POST /api/login/2fa  — AuthHandler::handle2fa()
@@ -6278,7 +6294,12 @@ final class CoreApiSchemas
                 'expires_in' => self::int(),
                 'message' => self::str(),
                 'outside_domains' => self::bool() + ['description' => 'From the sign-in page: the address\'s domain is not one the site\'s workspace takes sign-ups from. Says nothing about whether it has an account.'],
+                'watch' => self::bool() + ['description' => 'Whether /auth/email-code/returned can hear that the email came back. False: don\'t ask.'],
             ], ['challenge', 'expires_in', 'message'])),
+            'EmailCodeReturnedRequest' => self::object(['challenge' => self::str()], ['challenge']),
+            'EmailCodeReturnedResponse' => self::dataEnvelope(self::object([
+                'returned' => ['type' => 'string', 'nullable' => true, 'enum' => ['no_address', 'not_delivered', null]],
+            ], ['returned'])),
             'EmailCodeVerifyRequest' => self::object([
                 'challenge' => self::str(),
                 'code' => self::str(),

@@ -8793,6 +8793,13 @@ $publicSignupHandler = new \Whity\Api\PublicSignupApiHandler(
     // WHIT-1168: off, people join only through the identity provider.
     $settingsService,
 );
+// WHIT-2260: the page waiting for a code hears that its email came back.
+$returnedCodeEmails = new \Whity\Auth\ReturnedCodeEmails(
+    new DatabaseSharedStore($db->getPdo()),
+    new \Whity\Core\Messaging\MessagingSettings($db->getPdo(), $secretStore),
+    $jwtSecret,
+    \Whity\Core\Messaging\CoreMessaging::messageIdHost((string) ($_ENV['APP_URL'] ?? getenv('APP_URL') ?: '')),
+);
 // WHIT-1617: signing in with an emailed code, from a form or the sign-in page.
 $emailCodeHandler = new \Whity\Api\EmailCodeSignInHandler(
     $db->getPdo(),
@@ -8809,9 +8816,11 @@ $emailCodeHandler = new \Whity\Api\EmailCodeSignInHandler(
     $auditLogger,
     $settingsService,
     new \Whity\Core\Signup\SignInSignUpHint($db->getPdo(), $settingsService),
+    $returnedCodeEmails,
 );
 $router->register('POST', '/api/auth/email-code', [$emailCodeHandler, 'request'], null);
 $router->register('POST', '/api/auth/email-code/verify', [$emailCodeHandler, 'verify'], null);
+$router->register('POST', '/api/auth/email-code/returned', [$emailCodeHandler, 'returned'], null);
 // The confirm pair first, so it can never be read as a workspace slug.
 $router->register('GET',  '/api/public/signup/confirm',               [$publicSignupHandler, 'preview'], null);
 $router->register('POST', '/api/public/signup/confirm',               $passwordRoute([$publicSignupHandler, 'confirm']), null);
@@ -8838,6 +8847,7 @@ $messagingService = \Whity\Core\Messaging\CoreMessaging::build(
     $brandedEmailSender,
     $usageLedger,
     $trackedEmails,
+    $returnedCodeEmails,
 );
 \Whity\register_service(\Whity\Core\Messaging\MessagingService::class, $messagingService);
 // WHIT-967 (SDK 1.99): a plugin messages a workspace's customer through Messages.

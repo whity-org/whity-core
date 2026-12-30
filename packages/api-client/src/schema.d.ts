@@ -2366,6 +2366,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/email-code/returned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether the email with a code came back, for the page that asked for it */
+        post: operations["post_api_v1_auth_email_code_returned"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/email-code/verify": {
         parameters: {
             query?: never;
@@ -35306,6 +35323,15 @@ export interface components {
             language?: "en" | "ar";
             bot_token?: string;
         };
+        EmailCodeReturnedRequest: {
+            challenge: string;
+        };
+        EmailCodeReturnedResponse: {
+            data: {
+                /** @enum {string|null} */
+                returned: "no_address" | "not_delivered" | null;
+            };
+        };
         EmailCodeSentResponse: {
             data: {
                 /** @description Send it back with the code. */
@@ -35314,6 +35340,8 @@ export interface components {
                 message: string;
                 /** @description From the sign-in page: the address's domain is not one the site's workspace takes sign-ups from. Says nothing about whether it has an account. */
                 outside_domains?: boolean;
+                /** @description Whether /auth/email-code/returned can hear that the email came back. False: don't ask. */
+                watch?: boolean;
             };
         };
         EmailCodeVerifyRequest: {
@@ -63016,6 +63044,75 @@ export interface operations {
             };
             /** @description The code could not be sent */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_auth_email_code_returned: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeReturnedRequest"];
+            };
+        };
+        responses: {
+            /** @description Why it came back, or null when nothing says it did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailCodeReturnedResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Turned off on this server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Asked too often */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
