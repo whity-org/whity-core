@@ -448,6 +448,7 @@ Patterns every later version reuses, then the People screens. Decided 2 Nov 2026
 | P.2 | Record page | A header with the name, status and key facts, then tabs: Overview, Access, History. |
 | P.3 | Editing | Fields are edited where they are. A sticky bar with Discard and Save changes appears as soon as something changes, and leaving asks first. |
 | P.4 | Confirming | By how undoable it is. Undoable: it happens at once with Undo. Hard to undo: a dialog that names the consequence. Security-sensitive or irreversible: the dialog plus typing the name. |
+| P.5 | Tabs above a list | **Owner decision (WHIT-2261):** as in the Inbox. The tabs are the top row of one card, the line crosses the whole card, choices about the list stand at the end of that row, and the list is inside. No card inside the card. On a phone the card runs from edge to edge. Record pages, drawers, dialogs and pages made of several cards keep plain tabs. |
 
 Values set while drawing, open to change:
 - The sidebar follows the built app's groups in sentence case; only the current group is open, the others fold to their label (`AppShell` nav groups take `collapsed`).

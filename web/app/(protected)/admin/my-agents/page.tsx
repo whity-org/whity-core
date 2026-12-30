@@ -130,31 +130,31 @@ export default function MyAgentsPage() {
           </Button>
         }
       />
-      <AgentsTabs active="mine" counts={{ mine: agents.loading ? undefined : mine.length }} />
-
-      {agents.error !== null ? (
-        <AreaError message={agents.error} retryLabel={t('agents.retry', 'Try again')} onRetry={agents.refetch} />
-      ) : agents.loading ? (
-        <LoadingRows headers={[t('agents.table.agent', 'Agent')]} label={t('agents.loading', 'Loading…')} />
-      ) : list.length === 0 ? (
-        <EmptyFirstTime
-          icon="robot"
-          moment="agents-propose"
-          onceEver="agents-first"
-          title={t('myAgents.empty.title', 'No agents yet')}
-          description={t('myAgents.empty.description', 'Someone who manages agents for this workspace adds them. Then you can start using one.')}
-        />
-      ) : (
-        <div className="space-y-6">
-          {mine.length > 0 && <ul className="overflow-hidden rounded-card border border-border bg-card">{mine.map(row)}</ul>}
-          {rest.length > 0 && (
-            <section className="space-y-3">
-              <h2 className="text-sm font-semibold">{t('myAgents.available', 'Available to you')}</h2>
-              <ul className="overflow-hidden rounded-card border border-border bg-card">{rest.map(row)}</ul>
-            </section>
-          )}
-        </div>
-      )}
+      <AgentsTabs active="mine" counts={{ mine: agents.loading ? undefined : mine.length }}>
+        {agents.error !== null ? (
+          <AreaError message={agents.error} retryLabel={t('agents.retry', 'Try again')} onRetry={agents.refetch} />
+        ) : agents.loading ? (
+          <LoadingRows headers={[t('agents.table.agent', 'Agent')]} label={t('agents.loading', 'Loading…')} />
+        ) : list.length === 0 ? (
+          <EmptyFirstTime
+            icon="robot"
+            moment="agents-propose"
+            onceEver="agents-first"
+            title={t('myAgents.empty.title', 'No agents yet')}
+            description={t('myAgents.empty.description', 'Someone who manages agents for this workspace adds them. Then you can start using one.')}
+          />
+        ) : (
+          <div className="divide-y divide-border">
+            {mine.length > 0 && <ul>{mine.map(row)}</ul>}
+            {rest.length > 0 && (
+              <section>
+                <h2 className="px-4 pt-3 text-sm font-semibold">{t('myAgents.available', 'Available to you')}</h2>
+                <ul>{rest.map(row)}</ul>
+              </section>
+            )}
+          </div>
+        )}
+      </AgentsTabs>
 
       {connecting !== null && <ConnectDialog agent={connecting} onClose={() => setConnecting(null)} />}
 

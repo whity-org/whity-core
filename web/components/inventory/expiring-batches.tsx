@@ -98,7 +98,7 @@ export function ExpiringBatches({ places, windowDays }: { places: InventoryLocat
 
   return (
     <div className="space-y-3" data-testid="inventory-batches">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 in-data-[slot=tabs-card]:px-4 in-data-[slot=tabs-card]:pt-4">
         <p className="text-sm text-muted-foreground">
           {ahead
             ? t('inventory.lots.aheadHint', 'Batches expiring in the next 90 days, soonest first.')
