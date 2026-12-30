@@ -45613,7 +45613,7 @@ export interface components {
             name: string;
             logo_wide_url: string | null;
             logo_square_url: string | null;
-            /** @description The workspace main colour as #rrggbb, or null for Whity Blue. */
+            /** @description The colour of the workspace as #rrggbb: its main colour, else the one of its theme or skin, or null for Whity Blue. */
             main_color: string | null;
             /** @description Token values derived from the main colour (decision 2.8), keyed by token name without the leading dashes; null when no main colour is set. */
             theme: {

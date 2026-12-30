@@ -6277,7 +6277,7 @@ $router->register('POST',   '/api/data-types/{type}/bulk',           [$dataTypes
 $transportRegistry = \Whity\Core\Notification\CoreTransports::make($logger, $brandedEmailSender, $profileEmailRepository);
 // WHIT-1074: web push. Registered here so the dispatcher adds `push` for a
 // person with a device on; the worker sends it.
-$pushTransport = \Whity\Core\Notification\Push\PushTransport::fromEnv($db->getPdo(), $logger, $_ENV);
+$pushTransport = \Whity\Core\Notification\Push\PushTransport::fromEnv($db->getPdo(), $logger, $_ENV, $brandingService);
 $transportRegistry->register($pushTransport);
 $notificationRepository = new \Whity\Core\Notification\NotificationRepository($db->getPdo());
 // Per-user preference resolver — the dispatcher consults it to filter a
@@ -8463,7 +8463,7 @@ $router->register('GET', '/api/notification-metrics', [$notificationMetricsHandl
 $jobsRegistry = new \Whity\Core\Queue\JobRegistry();
 // Share the transport registry so the (internal, non-submittable) delivery job is
 // registered here too — the same handler the queue:work worker runs.
-\Whity\Core\Queue\CoreJobs::register($jobsRegistry, $db->getPdo(), $transportRegistry, $logger);
+\Whity\Core\Queue\CoreJobs::register($jobsRegistry, $db->getPdo(), $transportRegistry, $logger, branding: $brandingService);
 $jobsHandler = new \Whity\Api\JobsApiHandler(
     new \Whity\Core\Queue\JobRepository($db->getPdo()),
     $jobsRegistry,

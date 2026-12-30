@@ -13653,7 +13653,7 @@ final class CoreApiSchemas
                 'name' => self::str() + ['description' => 'The site name the workspace set, else its name.'],
                 'logo_wide_url' => ['type' => 'string', 'nullable' => true],
                 'logo_square_url' => ['type' => 'string', 'nullable' => true],
-                'main_color' => ['type' => 'string', 'nullable' => true, 'description' => 'The workspace main colour as #rrggbb, or null for Whity Blue.'],
+                'main_color' => ['type' => 'string', 'nullable' => true, 'description' => 'The colour of the workspace as #rrggbb: its main colour, else the one of its theme or skin, or null for Whity Blue.'],
                 'theme' => [
                     'type' => 'object',
                     'nullable' => true,

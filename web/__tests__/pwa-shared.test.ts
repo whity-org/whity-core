@@ -12,7 +12,7 @@ import {
   type AppInstall,
 } from '@/lib/pwa/shared';
 import { offlineSkin } from '@/lib/pwa/offline-skin';
-import { parseSkin, parseTokens } from '@/lib/skin';
+import { brandColour, parseSkin, parseTokens } from '@/lib/skin';
 import compiled from '../../tests/fixtures/skin/compiled.json';
 
 const install: AppInstall = {
@@ -24,6 +24,13 @@ const install: AppInstall = {
 };
 
 describe('the web app manifest (#1733)', () => {
+  it("takes the chosen theme's colour when none was set by hand (WHIT-2264)", () => {
+    const theme = parseTokens({ light: { primary: '#0B6E74' } });
+    expect(brandColour(null, theme)).toBe('#0b6e74');
+    expect(brandColour('#B74C05', theme)).toBe('#b74c05');
+    expect(brandColour(null, parseTokens(null))).toBeNull();
+  });
+
   it('installs standalone with the brand colour and maskable icons', () => {
     const m = buildManifest(install, 'en');
     expect(m).toMatchObject({ name: 'Whity', display: 'standalone', start_url: '/', scope: '/', theme_color: '#0961bb', lang: 'en', dir: 'ltr' });

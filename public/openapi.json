@@ -251013,7 +251013,7 @@
                     "main_color": {
                         "type": "string",
                         "nullable": true,
-                        "description": "The workspace main colour as #rrggbb, or null for Whity Blue."
+                        "description": "The colour of the workspace as #rrggbb: its main colour, else the one of its theme or skin, or null for Whity Blue."
                     },
                     "theme": {
                         "type": "object",

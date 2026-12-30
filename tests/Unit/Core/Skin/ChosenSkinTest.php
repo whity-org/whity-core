@@ -15,6 +15,7 @@ use Whity\Core\Entitlement\EntitlementRegistry;
 use Whity\Core\Entitlement\EntitlementService;
 use Whity\Core\Entitlement\TenantEntitlementRepository;
 use Whity\Core\Mail\EmailBranding;
+use Whity\Core\Notification\Push\PushBranding;
 use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\ProductFile;
@@ -389,6 +390,42 @@ final class ChosenSkinTest extends TestCase
 
         $this->settings->setGlobal('mail.brand_color', '#112233');
         self::assertSame('#112233', EmailBranding::forTenant($this->settings, $this->branding(), 0)->brandColor);
+    }
+
+    /** WHIT-2264: where there is room for one colour, a workspace on a theme isn't Whity's blue. */
+    public function test_a_theme_or_skin_gives_its_colour_to_emails_notifications_and_links(): void
+    {
+        $branding = $this->branding();
+        self::assertNull($branding->effective(2)->brandColour());
+        self::assertSame(EmailBranding::DEFAULT_COLOR, EmailBranding::forTenant($this->settings, $branding, 2)->brandColor);
+
+        $this->settings->setTenant(2, 'branding_theme', 'whity.harbour');
+        $colour = $branding->effective(2)->brandColour();
+        self::assertNotNull($colour);
+        self::assertNull($branding->effective(2)->mainColor, 'Settings still says that no colour was set by hand');
+        self::assertSame($colour, self::publicPage($branding, 2)['main_color']);
+        self::assertSame($colour, EmailBranding::forTenant($this->settings, $branding, 2)->brandColor);
+        self::assertStringContainsString('c=' . substr($colour, 1), PushBranding::fromPdo($this->pdo)->forWorkspace(2)['icon']);
+
+        $this->settings->setTenant(2, 'branding_main_color', '#b74c05');
+        self::assertSame('#b74c05', EmailBranding::forTenant($this->settings, $branding, 2)->brandColor, 'a colour set by hand wins');
+    }
+
+    /** WHIT-2264: what the queue sends looks like what the web sends. */
+    public function test_the_background_knows_the_same_themes_and_skins(): void
+    {
+        $theme = ['schemaVersion' => 1, 'id' => 'orbit.night', 'version' => '1.0.0', 'name' => ['en' => 'Night'], 'colour' => ['seeds' => ['primary' => '#7a1fa2']]];
+        $this->settings->setTenant(1, 'branding_theme', 'orbit.night');
+        $this->settings->setTenant(2, 'branding_skin', 'sample.fernlight');
+        $background = BrandingService::forBackground(
+            $this->pdo,
+            static fn (): array => [['plugin' => 'Orbit', 'theme' => $theme]],
+            new SkinLibrary(static fn (?int $workspace): array => [self::FERNLIGHT]),
+        );
+
+        self::assertSame('orbit.night', $background->effective(1)->theme['id'] ?? null);
+        self::assertSame('sample.fernlight', $background->effective(2)->skin['id'] ?? null);
+        self::assertSame($this->branding()->effective(2)->brandColour(), EmailBranding::forTenant($this->settings, $background, 2)->brandColor);
     }
 
     public function test_a_skin_that_is_gone_or_broken_leaves_todays_look_and_one_line_in_the_log(): void

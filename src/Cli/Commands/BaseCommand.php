@@ -662,7 +662,7 @@ abstract class BaseCommand implements CliCommand, CommandHelp
                 static fn (): \Whity\Sdk\Render\DocumentRenderer => $documentParts->sdkRenderer()
             )
         );
-        \Whity\Core\Plugin\HostPluginServices::register($db->getPdo(), $auditLogger, skins: new \Whity\Core\Skin\SkinLibrary(
+        \Whity\Core\Plugin\HostPluginServices::register($db->getPdo(), $auditLogger, pluginThemes: static fn (): array => $pluginLoader->getPluginThemes(), skins: new \Whity\Core\Skin\SkinLibrary(
             static fn (?int $tenantId): array => $pluginLoader->getPluginSkins($tenantId)
         ));
         // WHIT-838 (SDK 1.60): plugin secrets, as in public/index.php, so a
