@@ -1,7 +1,7 @@
 /** A refusal reads in the reader's language when the server sends its code (#3480). */
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
-import { LanguageContext } from '@whity/features/i18n/LanguageProvider';
+import { LanguageContext } from '@whity/features/i18n';
 import { refusedText } from '@/lib/refused-text';
 
 const mockApiClient = jest.fn();
