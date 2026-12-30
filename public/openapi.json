@@ -103852,16 +103852,6 @@
                     "200": {
                         "description": "Deleted"
                     },
-                    "409": {
-                        "description": "The draft changed on another open page",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
                     "401": {
                         "description": "Missing or invalid authentication",
                         "content": {
@@ -103894,6 +103884,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The draft changed on another open page",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -104082,8 +104082,8 @@
                             }
                         }
                     },
-                    "409": {
-                        "description": "The draft changed on another open page",
+                    "405": {
+                        "description": "Method not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -104092,8 +104092,8 @@
                             }
                         }
                     },
-                    "405": {
-                        "description": "Method not allowed",
+                    "409": {
+                        "description": "The draft changed on another open page",
                         "content": {
                             "application/json": {
                                 "schema": {
