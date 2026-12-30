@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { answer, PHONE, speak, type Language } from './support/phone';
+import { PICTURES, picture } from './support/pictures';
 
 /**
  * WHIT-1766: 50 calls an AI app asked for together, on one card. The whole
@@ -108,5 +110,96 @@ test.describe('A list for one approval', () => {
       await testInfo.attach(`small-phone-${language}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
       expect(await sideways(page), 'nothing sticks out sideways').toBeLessThanOrEqual(0);
     });
+  }
+});
+
+/** WHIT-2261: Approvals beside the Inbox, for a person to compare. Made-up requests on the real pages. */
+test.describe('The tabs of Approvals and the Inbox @pictures', () => {
+  test.skip(!PICTURES, 'By hand only.');
+
+  const words = {
+    en: ['Send the invoice to Orbit', 'Change the opening hours', 'Add a supplier', 'Learnco helper'],
+    ar: ['إرسال الفاتورة إلى أوربت', 'تغيير ساعات العمل', 'إضافة مورّد', 'مساعد ليرنكو'],
+  };
+  const requests = (language: Language) => {
+    const [send, hours, supplier, name] = words[language];
+    const one = (id: number, summary: string, more: object = {}) => ({
+      ...list(language),
+      id,
+      agent: { name, nameAr: name },
+      toolInfo: { ...list(language).toolInfo, plainName: summary, plainNameAr: summary },
+      tier: 1,
+      summary,
+      arguments: { name: 'Example Bakery' },
+      diff: [{ label: language === 'ar' ? 'الاسم' : 'Name', after: 'Example Bakery' }],
+      items: undefined,
+      ...more,
+    });
+    const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+    return [
+      one(1, send),
+      one(2, hours, { tier: 2 }),
+      one(3, supplier, { status: 'approved', decidedAt: now, createdAt: now }),
+      one(4, hours, { status: 'declined', decidedAt: '2026-12-20 09:00:00' }),
+      one(5, send, { status: 'expired', expiresAt: '2026-12-19 09:00:00' }),
+    ];
+  };
+
+  for (const language of ['en', 'ar'] as const) {
+    for (const device of ['computer', 'phone'] as const) {
+      for (const theme of ['light', 'dark'] as const) {
+        test(`${device} ${language} ${theme}`, async ({ browser, baseURL }, testInfo) => {
+          test.setTimeout(180_000);
+          const context = await browser.newContext({
+            baseURL,
+            storageState: testInfo.project.use.storageState,
+            colorScheme: theme,
+            ...(device === 'phone' ? PHONE : { viewport: { width: 1280, height: 800 } }),
+          });
+          const page = await context.newPage();
+          await speak(page, language);
+          const take = async (name: string) => {
+            await page.evaluate(() => document.fonts.ready);
+            await picture(page, testInfo, `${name}-${device}-${language}-${theme}`);
+            expect(await sideways(page), `${name}: nothing sticks out sideways`).toBeLessThanOrEqual(0);
+          };
+
+          await page.goto('/admin/inbox');
+          await expect(page.getByTestId('inbox-tab-todo')).toBeVisible();
+          await page.waitForLoadState('networkidle');
+          await take('inbox');
+
+          await answer(page, { 'me/agent-proposals': requests(language) });
+          await page.goto('/admin/approvals');
+          const card = page.locator('[data-slot="tabs-card"]');
+          await expect(card.locator('[data-slot="action-proposal"]')).toBeVisible();
+          await take('approvals-one');
+          await page.getByTestId('approvals-view').click();
+          await page.getByRole('menuitemradio').last().click();
+          await expect(card.locator('[data-slot="data-table"]')).toBeVisible();
+          if (device === 'computer') await card.getByRole('checkbox').nth(1).click();
+          await take('approvals-list');
+          await page.getByRole('tab').nth(1).click();
+          await expect(page.getByTestId('decided-3')).toBeVisible();
+          await take('approvals-decided');
+          await page.getByRole('tab').nth(2).click();
+          await take('approvals-activity');
+
+          await answer(page, { 'me/agent-proposals': [] });
+          await page.goto('/admin/approvals');
+          await expect(card.getByRole('status').first()).toBeVisible();
+          await take('approvals-empty');
+          await page.route(
+            (url) => url.pathname === '/api/v1/me/agent-proposals',
+            (route) => route.fulfill({ status: 500, json: { error: 'Down for a moment' } }),
+          );
+          await page.goto('/admin/approvals');
+          await expect(card.getByRole('alert')).toBeVisible({ timeout: 30_000 });
+          await take('approvals-error');
+          await speak(page, 'en');
+          await context.close();
+        });
+      }
+    }
   }
 });
