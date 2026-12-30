@@ -1,0 +1,54 @@
+/*
+ * The `certificate` block (WHIT-2254): one page laid out as a committee's own
+ * Word certificate, in Liberation Sans (Arial's metrics). Distances are from
+ * that page, measured line by line, so every rule here is only for `fc-*`.
+ * The first table stands 0.9 mm in, as it does there.
+ */
+.fc {
+  --fc-font: 'Liberation Sans', 'Noto Sans Arabic', 'Noto Sans', sans-serif;
+  --fc-answer: #0070c0;
+  --fc-line: #afafaf;
+  font: 400 9pt/3.97mm var(--fc-font);
+  color: #000;
+  position: relative;
+  margin: 0;
+  margin-inline: calc(19.05mm - var(--flow-margin-inline-start));
+}
+.fc :is(h1, h2, p) { margin: 0; font-family: var(--fc-font); color: #000; }
+.fc-logo { display: block; height: 19.8mm; max-width: 60mm; object-fit: contain; margin: 0 auto; }
+/* The verification code stands in the empty corner beside the crest, so nothing else moves for it. */
+.fc-qr { position: absolute; top: 0; inset-inline-end: 1.7mm; width: 24mm; }
+.fc-qr .ff-qr, .fc-qr .ff-qr svg { display: block; width: 19.8mm; height: 19.8mm; margin: 0 auto; }
+.fc-qr .ff-qrl { font-family: var(--fc-font); line-height: 1.2; color: #000; }
+.fc-lines { margin-top: 4.58mm; text-align: center; font-size: 10pt; line-height: 4.36mm; }
+.fc-lines div:first-child { font-weight: 600; line-height: 4.69mm; }
+.fc-lines div:nth-child(n + 3) { margin-top: .28mm; font-size: 9pt; line-height: 3.96mm; }
+.fc h1 { margin-top: .22mm; text-align: center; font-size: 15pt; font-weight: 600; line-height: 6.5mm; }
+.fc-rows > div { display: grid; grid-template-columns: 49.55mm 1fr; border-bottom: .17mm solid var(--fc-line); font-size: 9.5pt; line-height: 4.15mm; }
+.fc-rows b, .fc-rows span { padding: 1.9mm 1.91mm; overflow-wrap: anywhere; min-width: 0; }
+.fc-rows b { background: #f4f4f4; font-size: 9pt; font-weight: 600; }
+.fc-rows span { color: var(--fc-answer); font-weight: 600; }
+.fc-rows span.fc-plain { color: #000; font-weight: 400; }
+.fc-facts { margin: 4.76mm .85mm 0 .89mm; }
+.fc-outcome { margin: 3.99mm 1.7mm 0 0; }
+.fc-outcome b, .fc-outcome span { padding-block: 1.545mm; }
+.fc-outcome b { font-size: 9.5pt; font-weight: 400; }
+[dir='rtl'] .fc-facts { margin-inline: .89mm .85mm; }
+[dir='rtl'] .fc-outcome { margin-inline: 0 1.7mm; }
+.fc h2 { font-size: 10pt; font-weight: 600; line-height: 4.36mm; }
+.fc h2.fc-subject, .fc h2.fc-conditions { font-size: 9.5pt; line-height: 4.15mm; }
+.fc h2.fc-subject { margin-top: 3.79mm; }
+.fc .fc-quote { margin-top: 1.44mm; margin-inline-end: 1.7mm; font-size: 10pt; font-weight: 600; font-style: italic; line-height: 4.36mm; color: var(--fc-answer); overflow-wrap: anywhere; }
+[dir='rtl'] .fc-quote { font-style: normal; }
+.fc h2.fc-head { margin-top: 4.48mm; }
+.fc .fc-p { margin-top: 1.7mm; margin-inline-end: 1.7mm; }
+.fc h2.fc-conditions { margin-top: 3.5mm; }
+.fc .fc-value { margin-top: 1.44mm; margin-inline-end: 1.7mm; font-size: 9.5pt; font-weight: 600; line-height: 4.15mm; color: var(--fc-answer); overflow-wrap: anywhere; }
+.fc h2.fc-signatures { margin-top: 4.23mm; text-decoration: underline; }
+.fc-hands { margin: 2.24mm 1.7mm 0 0; }
+[dir='rtl'] .fc-hands { margin-inline: 0 1.7mm; }
+.fc-hands > div { display: grid; grid-template-columns: 1fr 1fr; min-height: 15.41mm; border-bottom: .17mm solid var(--fc-line); }
+.fc-hands span { padding: 2.02mm 1.91mm; min-width: 0; overflow-wrap: anywhere; }
+.fc-hands i { font-style: normal; margin-inline-end: 1.12em; }
+/* The page box hides what leaves it; this page sets its own side margins. */
+.flow-page-content:has(> .fc) { overflow: visible; }

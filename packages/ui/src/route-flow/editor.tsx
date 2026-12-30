@@ -483,7 +483,7 @@ function RouteFlowNodeCard({ data }: NodeProps<Node<RouteFlowNodeData>>) {
         {audience === undefined
           ? ' '
           : audience.count !== null
-            ? `${labels.reaches} ${audience.count.toLocaleString()} ${
+            ? `${labels.reaches} ${audience.count.toLocaleString('en-US')} ${
                 audience.count === 1 ? labels.person : labels.people
               }`
             : (audience.unavailableReason ?? labels.audienceUnavailable)}
@@ -558,7 +558,7 @@ function RouteFlowNodeCard({ data }: NodeProps<Node<RouteFlowNodeData>>) {
                 ? verdictInset(direction, 30)
                 : { top: '35%' }
             }
-            className={cn(HANDLE_CLASS, '!bg-emerald-500')}
+            className={cn(HANDLE_CLASS, '!bg-success')}
             data-testid={`approve-handle-${step.position}`}
           />
           <Handle
@@ -570,7 +570,7 @@ function RouteFlowNodeCard({ data }: NodeProps<Node<RouteFlowNodeData>>) {
                 ? verdictInset(direction, 70)
                 : { top: '70%' }
             }
-            className={cn(HANDLE_CLASS, '!bg-rose-500')}
+            className={cn(HANDLE_CLASS, '!bg-error')}
             data-testid={`reject-handle-${step.position}`}
           />
         </>
@@ -872,9 +872,9 @@ export function RouteFlowEditor({
           style: {
             strokeDasharray: t.kind === 'derived' ? '4 3' : undefined,
             stroke: isReject
-              ? 'var(--color-rose-500, #f43f5e)'
+              ? 'var(--error, #f43f5e)'
               : isApprove
-                ? 'var(--color-emerald-500, #10b981)'
+                ? 'var(--success, #10b981)'
                 : undefined,
           },
           markerEnd: { type: MarkerType.ArrowClosed },
@@ -990,7 +990,7 @@ export function RouteFlowEditor({
     <div className={cn('relative h-[32rem] w-full rounded-lg border border-border bg-card', className)}>
       {cut && (
         <p
-          className="absolute inset-x-0 top-0 z-10 bg-amber-500/10 px-3 py-1 text-xs text-foreground"
+          className="absolute inset-x-0 top-0 z-10 bg-warning-tint px-3 py-1 text-xs text-foreground"
           role="status"
         >
           {labels.tooManyNodes}

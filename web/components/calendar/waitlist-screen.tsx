@@ -372,7 +372,7 @@ function OfferDialog({ entry, timeZone, onClose, onOffered }: { entry: CalendarW
           />
           {slot && (
             <p className="m-0 text-sm text-foreground" data-testid="waitlist-offer-chosen">
-              <span dir="ltr" className="tabular-nums">{dates.dateTime(slot.starts_at) ?? ''}</span>
+              <bdi className="tabular-nums">{dates.dateTime(slot.starts_at) ?? ''}</bdi>
             </p>
           )}
           {problem && <p className="text-sm text-error-text" role="alert">{problem}</p>}

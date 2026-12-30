@@ -95,9 +95,13 @@ final class EmailBranding
             // The instance's own emails: the product's name, where a skin gives it.
             $names = $effective->skinNames();
 
-            return $names === null
-                ? $base
-                : new self($names['en'], $base->brandColor, $base->supportEmail, $base->footerText, names: $names);
+            if ($names === null) {
+                return $base;
+            }
+            // And its colour, until somebody sets the emails' own (WHIT-2201).
+            $colour = strcasecmp($base->brandColor, self::DEFAULT_COLOR) === 0 ? $effective->mainColor : null;
+
+            return new self($names['en'], $colour !== null ? self::color($colour) : $base->brandColor, $base->supportEmail, $base->footerText, names: $names);
         }
 
         $name = trim($effective->siteName);

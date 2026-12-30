@@ -8,16 +8,12 @@
  */
 
 import { useEffect, useMemo } from 'react';
+import { plain } from '@/lib/plain-text';
 import { useRowWords, type InboxRow, type RowWords } from './inbox-kinds';
 import type { useInboxList } from './use-inbox-list';
 
 /** A search reads the rest of the list, up to this many rows. */
 const SEARCH_MOST = 1000;
-
-/** Letters only, without case or marks, so "احمد" finds "أحمد". */
-function plain(text: string): string {
-  return text.normalize('NFKD').replace(/\p{M}/gu, '').toLocaleLowerCase();
-}
 
 export interface InboxSearch {
   shown: { row: InboxRow; words: RowWords }[];

@@ -352,7 +352,7 @@ export default function Page() {
                       <dt className="text-xs text-muted-foreground">
                         {isStamp ? t('audit.stampedAt', 'Applied at') : t('audit.signedAt', 'Signed at')}
                       </dt>
-                      <dd dir="ltr">{dateTime(s.at) ?? '—'}</dd>
+                      <dd><bdi>{dateTime(s.at) ?? '—'}</bdi></dd>
                     </div>
                   )}
                   <div>
@@ -426,7 +426,7 @@ export default function Page() {
                 <span className="font-medium text-foreground">{e.action === 'handed_on' ? handedOnText(t, arabic, (e.asked_profile_ids ?? []).map(who), e.note !== null, false, (e.moved_from_profile_ids ?? []).map(who)) : actionLabel(e.action, e.withdrawal && e.action !== 'taken_back')}</span>
                 <span className="text-muted-foreground">{e.action === 'handed_on' && e.note === null ? 'Whity' : who(e.actor_profile_id)}</span>
                 {e.took_over === true && <span className="text-muted-foreground">{t('record.trail.tookOver', 'Had moved it to themselves')}</span>}
-                {!hidden && <span className="text-muted-foreground" dir="ltr">{dateTime(e.occurred_at) ?? '—'}</span>}
+                {!hidden && <bdi className="text-muted-foreground">{dateTime(e.occurred_at) ?? '—'}</bdi>}
                 {e.subject_version !== null && (
                   <span className="text-muted-foreground">
                     {t('audit.event.version', 'Version {version}', { version: e.subject_version })}

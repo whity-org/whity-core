@@ -409,6 +409,22 @@ final class CoreApiSchemas
                     ],
                 ],
             ],
+            [
+                'method' => 'POST',
+                'path' => '/api/auth/email-code/returned',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whether the email with a code came back, for the page that asked for it',
+                    'tags' => ['auth'],
+                    'request' => 'EmailCodeReturnedRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Why it came back, or null when nothing says it did', 'EmailCodeReturnedResponse'),
+                        404 => self::errorResponse('Turned off on this server'),
+                        429 => self::errorResponse('Asked too often'),
+                    ],
+                ],
+            ],
         ];
 
         // POST /api/login/2fa  — AuthHandler::handle2fa()
@@ -714,7 +730,8 @@ final class CoreApiSchemas
                     . 'APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the '
                     . 'person at the issuer. The person is found through their global single sign-on link. Only '
                     . 'active memberships are listed, never the system workspace, in workspace id order. An '
-                    . 'unlinked subject is `linked: false` with no workspaces. 404 while OAuth is off.',
+                    . 'unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a '
+                    . 'token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.',
                 'tags' => ['auth'],
                 'mcp' => ['expose' => false],
                 'responses' => [
@@ -5859,6 +5876,7 @@ final class CoreApiSchemas
             ], ['kind', 'id']), ['nullable' => true]),
             'TaskCreateRequest' => self::object([
                 'board' => array_merge(self::str(), ['description' => 'The board: a Taskaat project prefix, slug or id.']),
+                'section' => ['type' => 'string', 'format' => 'uuid', 'description' => 'The section to put the task in: the id of one of the board\'s sections (`sections[].id`). One that is not on the board answers 404 and no task is made. Without it Taskaat chooses.'],
                 'title' => self::str(),
                 'detail' => self::str(),
                 'due_date' => array_merge(self::str(), ['description' => 'YYYY-MM-DD.']),
@@ -5866,7 +5884,10 @@ final class CoreApiSchemas
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
                 'labels' => array_merge(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'maxItems' => 20], ['description' => 'Label ids from the board (`labels[].id`). The new task carries them. A label the board does not have answers 422 with code `taskaat_unknown_label`, and a Taskaat that cannot set labels yet answers 501; neither creates the task.']),
             ], ['board', 'title']),
-            'TaskCreatedResponse' => self::dataEnvelope(self::object(['created' => self::bool()], ['created'])),
+            'TaskCreatedResponse' => self::dataEnvelope(self::object([
+                'created' => self::bool(),
+                'task' => array_merge(self::str(), ['description' => 'The new task\'s short id, like OPS-12. Absent when Taskaat did not name it.']),
+            ], ['created'])),
             'TaskUpdateRequest' => self::object([
                 'title' => self::str(),
                 'description' => array_merge(self::str(), ['description' => 'Replaces the task\'s description (up to 20000 characters).']),
@@ -6094,7 +6115,8 @@ final class CoreApiSchemas
             'OAuthWorkspacesResponse' => self::object([
                 'linked' => self::bool(),
                 'workspaces' => ['type' => 'array', 'items' => SchemaBuilder::ref('OAuthWorkspace')],
-            ], ['linked', 'workspaces']),
+                'several' => self::bool(),
+            ], ['linked', 'workspaces', 'several']),
 
             // POST /api/auth/2fa/setup — 200 response (TwoFactorHandler::setup)
             'TwoFaSetupResponse' => self::object([
@@ -6272,7 +6294,12 @@ final class CoreApiSchemas
                 'expires_in' => self::int(),
                 'message' => self::str(),
                 'outside_domains' => self::bool() + ['description' => 'From the sign-in page: the address\'s domain is not one the site\'s workspace takes sign-ups from. Says nothing about whether it has an account.'],
+                'watch' => self::bool() + ['description' => 'Whether /auth/email-code/returned can hear that the email came back. False: don\'t ask.'],
             ], ['challenge', 'expires_in', 'message'])),
+            'EmailCodeReturnedRequest' => self::object(['challenge' => self::str()], ['challenge']),
+            'EmailCodeReturnedResponse' => self::dataEnvelope(self::object([
+                'returned' => ['type' => 'string', 'nullable' => true, 'enum' => ['no_address', 'not_delivered', null]],
+            ], ['returned'])),
             'EmailCodeVerifyRequest' => self::object([
                 'challenge' => self::str(),
                 'code' => self::str(),
@@ -9773,6 +9800,11 @@ final class CoreApiSchemas
                 'arguments' => ['type' => 'object', 'additionalProperties' => true],
                 'diff' => ['nullable' => true, 'description' => 'What would change, when the operation can preview it'],
                 'previewFailed' => ['type' => 'boolean', 'description' => 'What it would change could not be shown. It can be declined, or tried again at `/preview`; approving is refused'],
+                // WHIT-2192
+                'doubts' => self::object([
+                    'notChecked' => self::str(true) + ['description' => 'What it says it did not check'],
+                    'against' => self::str(true) + ['description' => 'Its best reason not to do this'],
+                ], ['notChecked', 'against']) + ['description' => 'What the assistant says about its own request: its own words, not checked by the server. Plain text, at most 300 characters each; show it as text, never as a link or markup. Null when it said nothing'],
                 'permissions' => ['type' => 'array', 'items' => self::str()],
                 'undoWindowSeconds' => self::int(true),
                 'result' => ['nullable' => true, 'description' => 'What the operation answered when it ran'],
@@ -12613,6 +12645,9 @@ final class CoreApiSchemas
             'CertificatePreviewRequest' => self::object([
                 'values' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'What the decider typed for the stage so far, by key.'],
             ], []),
+            'CertificatePreviewResponse' => self::dataEnvelope(self::object([
+                'pages' => ['type' => 'array', 'items' => ['type' => 'string', 'format' => 'byte'], 'description' => 'Each page as a PNG.'],
+            ], ['pages'])),
             'CertificatePaperState' => self::object([
                 'printed' => self::bool(),
                 'signed' => self::bool(),
@@ -15806,7 +15841,8 @@ final class CoreApiSchemas
                         'description' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => ['type' => 'string']],
                         'preview' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Colours for light and dark, and the corner radii.'],
                     ], ['id', 'version', 'name', 'preview'])],
-                ], ['current', 'installation', 'items']) + ['description' => 'The skins plugins ship, to choose with the branding_skin setting.'],
+                    'problems' => ['type' => 'array', 'items' => self::object(['plugin' => self::str(), 'skin' => self::str(), 'problem' => self::str()], ['plugin', 'skin', 'problem']), 'description' => 'The skins that are left out, with the first thing wrong with each. Only for the installation.'],
+                ], ['current', 'installation', 'items', 'problems']) + ['description' => 'The skins plugins ship, to choose with the branding_skin setting.'],
                 // TH.15: the free tweaks on top of the theme, null where the workspace follows it.
                 'tweaks' => self::object([
                     'shape' => self::str(true),
@@ -22406,11 +22442,11 @@ final class CoreApiSchemas
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'The certificate as approving now would make it',
-                    'description' => 'For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.',
+                    'description' => 'For whoever decides on it, before they do: pictures of its pages to show on a screen, never a PDF. Nothing is issued, numbered or stored.',
                     'tags' => ['documents'],
                     'request' => 'CertificatePreviewRequest',
                     'responses' => [
-                        200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        200 => self::jsonResponse('Its pages, as pictures', 'CertificatePreviewResponse'),
                         404 => self::errorResponse('Not found, not theirs to decide, or no certificate comes of it'),
                         422 => self::errorResponse('The render service refused it'),
                         429 => self::errorResponse('The document render limit has been reached'),
@@ -25598,7 +25634,7 @@ final class CoreApiSchemas
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'request' => 'TaskCreateRequest',
-                'responses' => [201 => self::jsonResponse('Created', 'TaskCreatedResponse'), 404 => self::errorResponse('No such board'), 409 => self::errorResponse('The board already has an open task with that title (code `task_duplicate`, with `existing_task` when known), or the workspace is not connected to Taskaat'), 422 => self::errorResponse('A missing title or board, someone outside the workspace, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+                'responses' => [201 => self::jsonResponse('Created', 'TaskCreatedResponse'), 404 => self::errorResponse('No such board, or no such section on it'), 409 => self::errorResponse('The board already has an open task with that title (code `task_duplicate`, with `existing_task` when known), or the workspace is not connected to Taskaat'), 422 => self::errorResponse('A missing title or board, someone outside the workspace, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/tasks/{task}', 'tasks:read', [
                 'summary' => 'Read a task with its check, evidence and review',

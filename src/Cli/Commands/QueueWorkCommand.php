@@ -312,6 +312,7 @@ final class QueueWorkCommand implements CliCommand
             $metricRegistry = \Whity\Core\Goals\GoalsServices::metrics($pdo, $workerSettings);
             \Whity\register_service(\Whity\Core\Goals\MetricRegistry::class, $metricRegistry);
             $loaded->loader = PluginJobs::register($registry, null, $this->logger, $hookManager, $auditLogger, $documentRegistries, $messageChannels, static fn (string $name): bool => $activation->isKilled($name), $pluginSettings, $walletIssuers, $metricRegistry, $activation);
+            $loaded->loader?->setListenerConnection(static fn (): \PDO => $pdo);
             // What a workspace still pays platforms ends before the workspace is deleted.
             \Whity\Core\Platform\VendorBilling::outsideTheApp($pdo, static fn (): array => $loaded->loader?->getPlugins() ?? [], $this->logger)->subscribe($hookManager);
             // WHIT-997 (SDK 1.83): runs the bulk issues Documents::issueMany() queued. Internal.

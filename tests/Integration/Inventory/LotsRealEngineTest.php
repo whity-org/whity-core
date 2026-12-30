@@ -107,6 +107,29 @@ final class LotsRealEngineTest extends TestCase
         self::assertSame(['LATE' => '4', 'SOON' => '0'], $this->onHandByCode($milk), 'all 3 of SOON, then 1 of LATE');
     }
 
+    /** #3467: both lines took the batch that expires first, and it went below zero. */
+    public function testTwoLinesOfOnePostDoNotTakeTheSameStock(): void
+    {
+        $milk = $this->milk();
+        $this->open($milk, '5', ['lot_code' => 'LATE', 'expires_on' => '2027-02-01']);
+        $this->open($milk, '3', ['lot_code' => 'SOON', 'expires_on' => '2027-01-05']);
+
+        $line = ['variant_id' => $milk, 'location_id' => $this->kitchen, 'change' => '-3'];
+        $this->ledger->adjust(1, self::AMRO, 'adjustment', [$line, $line], 'damaged', '', null, null);
+
+        self::assertSame(['LATE' => '2', 'SOON' => '0'], $this->onHandByCode($milk));
+    }
+
+    public function testOneSerialNumberCannotComeInOnTwoLines(): void
+    {
+        $mixer = $this->items->create(1, ['name' => 'Mixer', 'sku' => 'MIX', 'tracking' => 'serial'], self::AMRO)['variants'][0]['id'];
+        $line = ['variant_id' => $mixer, 'location_id' => $this->kitchen, 'change' => '1', 'lot_code' => 'SN-1'];
+
+        $this->expectRejected('serial number SN-1 is already in stock', fn () => $this->ledger->adjust(1, self::AMRO, 'opening', [$line, $line], '', '', null, null));
+        $this->ledger->adjust(1, self::AMRO, 'opening', [$line, ['lot_code' => 'SN-2'] + $line], '', '', null, null);
+        self::assertSame(['SN-1' => '1', 'SN-2' => '1'], $this->onHandByCode($mixer));
+    }
+
     public function testWithFefoOffTheOldestBatchGoesFirst(): void
     {
         $this->settings[SettingsRegistry::INVENTORY_FEFO] = 'false';

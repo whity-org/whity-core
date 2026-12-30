@@ -74,6 +74,14 @@ final class SignInConnections
         if ($app === null) {
             return;
         }
+        // Connected to some of them: each of those.
+        if ($principal->allWorkspaces && $principal->onlyWorkspaces !== null) {
+            foreach ($principal->onlyWorkspaces as $tenantId) {
+                $this->store->increment(self::key($principal->profileId, $tenantId, $app), self::TTL_SECONDS);
+            }
+
+            return;
+        }
         // WHIT-1532: an app connected to all the person's workspaces is
         // counted once, for all of them, whichever one it is working in.
         $this->store->increment(

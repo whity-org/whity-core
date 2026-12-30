@@ -49,9 +49,10 @@ final class LotService
      * @param array<string, mixed> $line a prepared line: `variant_id`, `from_location_id`, `to_location_id`, `steps`, ...
      * @param array<string, mixed> $lot what the line says about its lot: `lot_id`, `lot_code`, `expires_on`, `made_on`, `supplier_contact_id`
      * @param bool $fromIsVirtual stock comes in from outside (supplier, opening, found)
+     * @param array<int, array<int, int>> $change what the earlier lines of the same post change, in steps, by lot and place
      * @return list<array<string, mixed>>
      */
-    public function linesFor(int $tenantId, array $found, array $line, array $lot, bool $fromIsVirtual, string $field, string $occurredOn): array
+    public function linesFor(int $tenantId, array $found, array $line, array $lot, bool $fromIsVirtual, string $field, string $occurredOn, array $change = []): array
     {
         $item = $found['item'];
         $tracking = (string) ($item['tracking'] ?? 'none');
@@ -76,7 +77,7 @@ final class LotService
             $lotId = ($lot['lot_id'] ?? null) !== null
                 ? $this->own($tenantId, $variantId, $lot['lot_id'], $field)['id']
                 : $this->ensure($tenantId, $found, (string) $lot['lot_code'], $lot, $field, $occurredOn);
-            if ($serial && $this->onHandAnywhere($tenantId, $lotId) > 0) {
+            if ($serial && $this->onHandAnywhere($tenantId, (int) $lotId) + array_sum($change[(int) $lotId] ?? []) > 0) {
                 throw InventoryRejectedException::field($field, $field . ': serial number ' . $this->get($tenantId, $lotId)['code'] . ' is already in stock');
             }
 
@@ -92,7 +93,7 @@ final class LotService
             return [$line + ['lot_id' => $lotId]];
         }
 
-        return $this->pick($tenantId, $line, (int) $line['from_location_id'], $item, $field);
+        return $this->pick($tenantId, $line, (int) $line['from_location_id'], $item, $field, $change);
     }
 
     /**
@@ -145,9 +146,10 @@ final class LotService
      *
      * @param array<string, mixed> $line
      * @param array<string, mixed> $item
+     * @param array<int, array<int, int>> $change
      * @return list<array<string, mixed>>
      */
-    private function pick(int $tenantId, array $line, int $placeId, array $item, string $field): array
+    private function pick(int $tenantId, array $line, int $placeId, array $item, string $field, array $change): array
     {
         $fefo = $this->setting($tenantId, SettingsRegistry::INVENTORY_FEFO) !== 'false';
         $order = $fefo ? 'CASE WHEN t.expires_on IS NULL THEN 1 ELSE 0 END, t.expires_on, t.id' : 't.id';
@@ -164,6 +166,12 @@ final class LotService
                 ['field' => $field, 'code' => 'no_lot']
             );
         }
+        // Less what earlier lines of this post take. When they take it all, the last batch goes below zero, as with one line.
+        $last = $lots[count($lots) - 1];
+        $lots = array_values(array_filter(
+            array_map(static fn (array $l): array => ['on_hand' => (int) $l['on_hand'] + min(0, $change[(int) $l['lot_id']][$placeId] ?? 0)] + $l, $lots),
+            static fn (array $l): bool => $l['on_hand'] > 0
+        )) ?: [$last];
         $left = (int) $line['steps'];
         $out = [];
         foreach ($lots as $i => $l) {

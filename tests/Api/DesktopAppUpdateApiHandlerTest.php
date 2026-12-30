@@ -63,6 +63,7 @@ final class DesktopAppUpdateApiHandlerTest extends TestCase
         self::assertSame(200, $status);
         self::assertSame('0.2.0', $body['version'] ?? null);
         self::assertSame('sig-0.2.0', $body['signature'] ?? null);
+        self::assertSame('2026-11-20T10:00:00Z', $body['pub_date'] ?? null, 'the form Tauri reads');
 
         [$status, $body] = $this->ask('target=windows-x86_64&current_version=0.1.0&channel=stable');
         self::assertSame(200, $status);

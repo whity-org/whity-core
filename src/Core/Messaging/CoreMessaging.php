@@ -40,6 +40,8 @@ final class CoreMessaging
         ?\Whity\Core\Usage\UsageLedger $usage = null,
         // SDK 1.285: a plugin hears that an email it sent came back.
         ?\Whity\Core\Mail\TrackedEmails $tracked = null,
+        // WHIT-2260: the page waiting for a sign-in code hears that its email came back.
+        ?\Whity\Auth\ReturnedCodeEmails $codes = null,
     ): MessagingService {
         $settings = new MessagingSettings($pdo, $secrets);
 
@@ -79,6 +81,7 @@ final class CoreMessaging
                 },
                 static fn (int $tenantId, string $messageId): bool => (new MessageRepository($pdo))->wasSent($tenantId, $messageId),
                 $tracked,
+                $codes,
             ));
         }
         if (!$channels->has(WebChatChannel::KEY)) {

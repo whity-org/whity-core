@@ -2,10 +2,16 @@
 # web and render images, so app.whity.dev can run develop instead of waiting
 # for a release.
 #
-# Trigger: Automated Tests finishing on a push to develop (a merge through the
-# queue). Only a successful run builds, so a develop image has passed the same
-# suite as the commit it carries. Runs cancelled by a newer push (that
-# workflow's concurrency group) never build; the newer one does.
+# Trigger: a push to develop. The merge queue has already run Automated Tests on
+# that very commit (it moves develop to the commit it tested), so the build
+# starts at once instead of waiting for the same suite a second time. A commit
+# the queue did not test (a direct push) waits here for Automated Tests on
+# develop. Either way only a commit that passed the suite is built.
+#
+# A run that ends in success has built and smoke-tested its commit: deployments
+# read "the newest successful run" as "the version to install". So a commit
+# without passing tests ends this run as failed, never as a success that built
+# nothing.
 #
 # Tags, on all three images:
 #   develop-<7-char sha>  immutable; what a deployment pins, so a rollback is exact
@@ -28,9 +34,7 @@
 name: Develop images
 
 on:
-  workflow_run:
-    workflows: ['Automated Tests']
-    types: [completed]
+  push:
     branches: [develop]
   # Rebuild develop's current tip by hand (e.g. after a failed build).
   workflow_dispatch: {}
@@ -45,14 +49,11 @@ jobs:
   resolve:
     name: Resolve the develop commit
     runs-on: ubuntu-latest
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event == 'push' &&
-       github.event.workflow_run.head_branch == 'develop')
+    timeout-minutes: 65
 
     permissions:
       contents: read
+      actions: read # which test runs this commit has
 
     outputs:
       commit: ${{ steps.r.outputs.commit }}
@@ -63,9 +64,38 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          # workflow_run's github.sha is the default branch's head at the time
-          # this run starts, not the commit that was tested. Build what passed.
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.sha }}
+
+      - name: Has this commit passed Automated Tests?
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          # The newest Automated Tests run of this commit for an event, as
+          # "<status> <conclusion>", "none", or "unknown" when GitHub does not answer.
+          tests() {
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs?event=$1&head_sha=${COMMIT}&per_page=100" \
+              --jq '[.workflow_runs[] | select(.name == "Automated Tests")] | max_by(.run_number) | if . == null then "none" else "\(.status) \(.conclusion)" end' \
+              || echo unknown
+          }
+          # Up to an hour. The queue's run counts first: it can be marked done a
+          # moment after the merge. Without one, the run on develop decides.
+          for _ in $(seq 120); do
+            QUEUE=$(tests merge_group)
+            case "${QUEUE}" in
+              "completed success") echo "Tested by the merge queue."; exit 0 ;;
+              none | "completed "*)
+                DEVELOP=$(tests push)
+                case "${DEVELOP}" in
+                  "completed success") echo "Tested on develop."; exit 0 ;;
+                  "completed "*) echo "::error::${COMMIT:0:7} did not pass Automated Tests on develop (${DEVELOP#completed }); nothing is built."; exit 1 ;;
+                esac ;;
+            esac
+            sleep 30
+          done
+          echo "::error::No finished Automated Tests run for ${COMMIT:0:7} within an hour; nothing is built."
+          exit 1
 
       - name: Decide tags
         id: r

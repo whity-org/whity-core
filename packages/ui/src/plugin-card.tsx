@@ -206,7 +206,7 @@ export function PluginStoreCard({
           )}
 
           {plugin.verified && (
-            <div className="absolute top-2.5 right-2.5">
+            <div className="absolute top-2.5 end-2.5">
               <Badge variant="default" className="text-xs shadow-xs">
                 {text.verified}
               </Badge>

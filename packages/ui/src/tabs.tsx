@@ -51,6 +51,8 @@ const tabsListVariants = cva(
         line: "bg-transparent",
         // One kind of a list at a time, as pills (Chat). The padding leaves room for the focus ring.
         chips: "-m-0.5 w-full gap-1.5 bg-transparent p-0.5 group-data-[orientation=horizontal]/tabs:border-b-0",
+        // The views of a whole page: one line across it, a thick underline, room between the words.
+        page: "w-full gap-x-6 bg-transparent max-sm:gap-x-4",
       },
     },
     defaultVariants: {
@@ -232,7 +234,7 @@ function TabsList({
 }
 
 const tabsTriggerClass =
-  "relative -mb-px inline-flex shrink-0 items-center justify-center gap-1.5 border-b-2 border-transparent px-3 py-2 max-md:min-h-11 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-highlight data-[state=active]:text-primary group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start group-data-[variant=chips]/tabs-list:mb-0 group-data-[variant=chips]/tabs-list:h-8 group-data-[variant=chips]/tabs-list:rounded-full group-data-[variant=chips]/tabs-list:border group-data-[variant=chips]/tabs-list:border-border group-data-[variant=chips]/tabs-list:py-0 group-data-[variant=chips]/tabs-list:font-normal group-data-[variant=chips]/tabs-list:text-foreground group-data-[variant=chips]/tabs-list:hover:bg-muted group-data-[variant=chips]/tabs-list:data-[state=active]:border-primary-tint group-data-[variant=chips]/tabs-list:data-[state=active]:bg-primary-tint group-data-[variant=chips]/tabs-list:data-[state=active]:font-medium group-data-[variant=chips]/tabs-list:data-[state=active]:text-primary-tint-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+  "relative -mb-px inline-flex shrink-0 items-center justify-center gap-1.5 border-b-2 border-transparent px-3 py-2 max-md:min-h-11 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:border-highlight data-[state=active]:text-primary group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start group-data-[variant=chips]/tabs-list:mb-0 group-data-[variant=chips]/tabs-list:h-8 group-data-[variant=chips]/tabs-list:rounded-full group-data-[variant=chips]/tabs-list:border group-data-[variant=chips]/tabs-list:border-border group-data-[variant=chips]/tabs-list:py-0 group-data-[variant=chips]/tabs-list:font-normal group-data-[variant=chips]/tabs-list:text-foreground group-data-[variant=chips]/tabs-list:hover:bg-muted group-data-[variant=chips]/tabs-list:data-[state=active]:border-primary-tint group-data-[variant=chips]/tabs-list:data-[state=active]:bg-primary-tint group-data-[variant=chips]/tabs-list:data-[state=active]:font-medium group-data-[variant=chips]/tabs-list:data-[state=active]:text-primary-tint-foreground group-data-[variant=page]/tabs-list:border-b-[3px] group-data-[variant=page]/tabs-list:px-0.5 group-data-[variant=page]/tabs-list:data-[state=active]:border-primary group-data-[variant=page]/tabs-list:data-[state=active]:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
 
 function TabsTrigger({
   className,
@@ -260,4 +262,50 @@ function TabsContent({
   )
 }
 
-export { Tabs, TabsMoreLabelProvider, TabsList, TabsTrigger, TabsContent, tabsListVariants }
+/**
+ * Tabs as the top row of one card (the Inbox's look): the line crosses the whole
+ * card, what the open tab shows is inside it, and on a phone the card runs from
+ * edge to edge. Use it for the tabs of a list or a page's sections:
+ *
+ *   <TabsCard value={tab} onValueChange={setTab}>
+ *     <TabsCardList aria-label="Inbox" end={<Filter />}>…triggers…</TabsCardList>
+ *     <TabsContent value="list">rows, from edge to edge</TabsContent>
+ *     <TabsCardContent value="about">words and fields, with room around them</TabsCardContent>
+ *   </TabsCard>
+ *
+ * Tables, loading rows and empty states drop their own frame inside it
+ * (`in-data-[slot=tabs-card]`), so there is never a card in the card. It clips
+ * with `clip`, not `hidden`, so a bar that sticks to the screen still does.
+ */
+function TabsCard({ className, ...props }: React.ComponentProps<typeof Tabs>) {
+  return (
+    <Tabs
+      data-slot="tabs-card"
+      className={cn(
+        "gap-0 overflow-clip rounded-card border border-border bg-card max-sm:-mx-4 max-sm:mt-2 max-sm:rounded-none max-sm:border-x-0",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+/** The card's top row: the tabs, and at its end up to two choices about what is shown. */
+function TabsCardList({ className, end, ...props }: React.ComponentProps<typeof TabsList> & { end?: React.ReactNode }) {
+  return (
+    <div
+      data-slot="tabs-card-row"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-b border-border px-4 pt-1 max-sm:grid-cols-[minmax(0,1fr)_auto_auto] max-sm:gap-x-0 max-sm:ps-3 max-sm:pe-1 max-sm:pt-0"
+    >
+      <TabsList className={cn("border-b-0!", className)} {...props} />
+      {end}
+    </div>
+  )
+}
+
+/** What a tab shows, with room around it. Use `TabsContent` for rows that reach the card's edges. */
+function TabsCardContent({ className, ...props }: React.ComponentProps<typeof TabsContent>) {
+  return <TabsContent className={cn("p-4 sm:p-6", className)} {...props} />
+}
+
+export { Tabs, TabsCard, TabsCardContent, TabsCardList, TabsMoreLabelProvider, TabsList, TabsTrigger, TabsContent, tabsListVariants }

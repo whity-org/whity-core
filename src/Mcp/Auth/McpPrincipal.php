@@ -33,6 +33,7 @@ final readonly class McpPrincipal
      *                                `/mcp` and every split (WHIT-765).
      * @param ?string  $agentSlug     The workspace agent this acts as, for the check at
      *                                `/mcp/agents/<slug>` (WHIT-819).
+     * @param list<int>|null $onlyWorkspaces The workspaces the person picked, when not all of theirs.
      */
     public function __construct(
         public int $profileId,
@@ -65,6 +66,9 @@ final readonly class McpPrincipal
         // WHIT-1892: when its token was issued (Unix time), so an older token
         // never brings back a scope that a newer sign-in made smaller.
         public ?int $issuedAt = null,
+        // With $allWorkspaces: the only workspaces the person picked for this
+        // app (ids), or null for every one of theirs.
+        public ?array $onlyWorkspaces = null,
     ) {}
 
     /** The principal kind of an agent credential (ADR-0006 §3, WHIT-753). */

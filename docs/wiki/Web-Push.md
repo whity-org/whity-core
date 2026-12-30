@@ -24,6 +24,10 @@ These are the same rules as email (`EmailGate`). Security and account notificati
 
 Each new line in a team chat is pushed to the chat's other people who have a device on, except the author and anyone looking at that chat right now (open in a focused window; the chat screen says so every 20 seconds). A chat's pushes share one tag, so the newest replaces the last on the device and counts what's unread: "3 new messages in #Front desk". Mentions are their own kind, "Amro Saleh mentioned you in #Front desk", so a person can keep mentions while turning ordinary chat messages off. Both kinds are on until turned off. An agent's line held for approval is pushed only once approved.
 
+## Approvals
+
+When an agent or a connected AI app asks first, the person it acts for gets a push as well as the email: "Billing assistant needs your approval". It opens that request. A workspace's approvals share one tag, so when more than one waits the newest replaces the last, says how many ("3 requests need your approval") and opens the list. A sign-in approval always stands alone. Nothing can be approved from the notification itself. The kind is "Agents asking you first" (`agent.needs_approval`), on until turned off. Unlike the email, it is not limited to one an hour.
+
 ## Self-hosting
 
 - **No account with any push provider.** The instance makes its own VAPID key pair (RFC 8292) the first time it is needed and keeps the private key encrypted with `ENCRYPTION_KEY` (app setting `push.vapid.keys`). Messages are encrypted to each device (RFC 8291).

@@ -21,7 +21,8 @@ use Whity\Sdk\JobInterface;
  *
  * The scheduler queues this once an hour; each run picks the workspaces where it
  * is now 18:00 and sends at most one summary per person per day (a shared-store
- * key), so a retried or doubled run sends nothing twice. Nobody who had a quiet
+ * key), so a retried or doubled run sends nothing twice. One that could not be
+ * sent is tried again in each of the next three hours. Nobody who had a quiet
  * day gets an email. Preferences › Notifications turns it off
  * (`agent.daily_summary` on `email`). Like every agent email, it only opens the
  * app.
@@ -31,6 +32,7 @@ final class AgentDailySummaryJob implements JobInterface
     public const NAME = 'core.agents.daily_summary';
     public const TYPE = 'agent.daily_summary';
     private const HOUR = 18;
+    private const LAST_TRY_HOUR = 21;
     private const DAY = 86400;
 
     public function __construct(
@@ -54,19 +56,24 @@ final class AgentDailySummaryJob implements JobInterface
         foreach ($this->tenantsWithAgents() as $tenantId) {
             $zone = $this->zone($tenantId);
             $local = $now->setTimezone($zone);
-            if ((int) $local->format('G') !== self::HOUR) {
+            $hour = (int) $local->format('G');
+            if ($hour < self::HOUR || $hour > self::LAST_TRY_HOUR) {
                 continue;
             }
-            $sent += $this->summarise($tenantId, AgentStatsRepository::todayStart($zone, $now), $local->format('Y-m-d'));
+            $sent += $this->summarise($tenantId, AgentStatsRepository::todayStart($zone, $now), $local->format('Y-m-d'), $hour > self::HOUR);
         }
 
         return ['sent' => $sent];
     }
 
-    private function summarise(int $tenantId, string $todayFrom, string $day): int
+    private function summarise(int $tenantId, string $todayFrom, string $day, bool $onlyFailed): int
     {
         $sent = 0;
         foreach ($this->peopleWithAgents($tenantId) as $profileId => $name) {
+            $key = 'agent-daily:' . $tenantId . ':' . $profileId . ':' . $day;
+            if ($onlyFailed && $this->store->count($key . ':failed') === 0) {
+                continue;
+            }
             // Their agents stay theirs while they are suspended, or after they left; the workspace's news does not (WHIT-2113).
             if (!$this->sender->gate()->isMember($tenantId, $profileId, self::TYPE) || !$this->sender->gate()->allows($tenantId, $profileId, self::TYPE)) {
                 continue;
@@ -91,7 +98,7 @@ final class AgentDailySummaryJob implements JobInterface
             if ($done === 0 && $waiting === 0) {
                 continue; // A quiet day sends nothing.
             }
-            if ($this->store->increment('agent-daily:' . $tenantId . ':' . $profileId . ':' . $day, self::DAY) > 1) {
+            if ($this->store->increment($key, self::DAY) > 1) {
                 continue;
             }
             $email = trim((string) ($this->emails->findPrimaryForProfile($profileId)['email'] ?? ''));
@@ -120,6 +127,11 @@ final class AgentDailySummaryJob implements JobInterface
                 : 'Today in ' . $workspace . ': ' . $done . ' done, ' . $waiting . ' waiting for you';
             if ($this->sender->send($tenantId, $email, $subject, $content)) {
                 $sent++;
+                $this->store->delete($key . ':failed');
+            } else {
+                // The mark is for an email that went: a mail server down for a moment gets another try (WHIT-2199).
+                $this->store->increment($key . ':failed', self::DAY);
+                $this->store->delete($key);
             }
         }
 

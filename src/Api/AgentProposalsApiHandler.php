@@ -1224,6 +1224,8 @@ final class AgentProposalsApiHandler
             'diff'              => SecretFields::coverRows($proposal['diff'], $proposal['secret_fields'] ?? []),
             // WHIT-1641: it could not be shown, so it can be declined or tried again, not approved.
             'previewFailed'     => ($proposal['preview_failed'] ?? false) === true,
+            // WHIT-2192: what the assistant says about its own request.
+            'doubts'            => ['notChecked' => $proposal['not_checked'] ?? null, 'against' => $proposal['reason_against'] ?? null],
             'permissions'       => $proposal['permissions'],
             'undoWindowSeconds' => $proposal['undo_window_seconds'],
             'result'            => $proposal['result'],

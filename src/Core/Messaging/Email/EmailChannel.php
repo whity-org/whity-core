@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Messaging\Email;
 
 use Closure;
+use Whity\Auth\ReturnedCodeEmails;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
 use Whity\Core\Mail\EmailOptions;
@@ -64,6 +65,8 @@ final class EmailChannel implements MessageChannel
         private readonly ?Closure $wasSent = null,
         /** Emails plugins sent, so the one that sent an email hears that it came back (SDK 1.285). */
         private readonly ?TrackedEmails $tracked = null,
+        /** Emailed sign-in codes, so the page waiting for one hears that it came back (WHIT-2260). */
+        private readonly ?ReturnedCodeEmails $codes = null,
     ) {
     }
 
@@ -215,7 +218,7 @@ final class EmailChannel implements MessageChannel
             return $returned->final ? [new DeliveryStatusUpdate($returned->messageId, DeliveryStatusUpdate::FAILED, $returned->reason())] : [];
         }
 
-        if ($returned !== null && $this->tracked?->returned($tenantId, $returned) === true) {
+        if ($returned !== null && ($this->codes?->returned($tenantId, $returned) === true || $this->tracked?->returned($tenantId, $returned) === true)) {
             return [];
         }
 

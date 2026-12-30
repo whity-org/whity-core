@@ -21,6 +21,10 @@ use Whity\Core\Response;
  * instance's answer, so it calls here with a short-lived assertion it signs
  * with the same published key it signs access tokens with.
  *
+ * `several: true` says that this instance keeps a token to the workspaces it
+ * lists ({@see OAuthAccessTokenVerifier::WORKSPACES_CLAIM}), so the person may
+ * be offered more than one without all of them.
+ *
  * No user RBAC: this is machine to machine. The caller is authorised by the
  * issuer's key alone, the same trust /mcp already places in that key, and the
  * answer is scoped to the one person the assertion names. It is a public route
@@ -106,8 +110,8 @@ final class OAuthWorkspacesHandler
             ->findGlobalByIssuerSubject($issuer, $subject);
 
         $body = $link === null
-            ? ['linked' => false, 'workspaces' => []]
-            : ['linked' => true, 'workspaces' => self::workspacesOf($this->db, (int) $link['profile_id'])];
+            ? ['linked' => false, 'workspaces' => [], 'several' => true]
+            : ['linked' => true, 'workspaces' => self::workspacesOf($this->db, (int) $link['profile_id']), 'several' => true];
 
         return Response::json($body)->withHeaders(['Cache-Control' => 'no-store']);
     }

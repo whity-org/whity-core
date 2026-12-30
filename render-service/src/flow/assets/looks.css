@@ -255,6 +255,15 @@ html[dir="ltr"] .flow-look .flow-field-boxes {
   font-size: 9pt;
   line-height: 1;
 }
+.flow-look ol.flow-list-items li[data-marker]::before {
+  content: attr(data-marker);
+}
+.flow-look .flow-list-items li.flow-item-level-1 {
+  margin-inline-start: 8.5mm;
+}
+.flow-look .flow-list-items li.flow-item-level-2 {
+  margin-inline-start: 17mm;
+}
 /* tables */
 .flow-look .flow-table {
   margin-bottom: 4mm;

@@ -11,6 +11,7 @@ import { EasyAnchor } from '@/components/easy/easy-parts';
 import { useDays, usePaperWords } from '@/lib/guided-reviews';
 import { useCounted } from '@/lib/easy-words';
 import { cn } from '@/lib/utils';
+import { Choices, NothingFound } from './list-finder';
 import { useNames } from './parts';
 
 export type ReviewProgress = components['schemas']['ReviewProgressResponse']['data'];
@@ -25,9 +26,10 @@ type Group = (typeof GROUPS)[number];
 /** A certificate waits for whoever decided. */
 const groupOf = (one: Application): Group => (one.with === 'certificate' ? 'decision' : one.with);
 
-export function AllReviews({ applications }: { applications: Application[] }) {
+/** `applications` are the ones that match what was searched for. */
+export function AllReviews({ applications, words: searched }: { applications: Application[]; words: string }) {
   const t = useTranslation('documents');
-  const [group, setGroup] = useState<Group | null>(null);
+  const [chosen, setChosen] = useState<Group | null>(null);
   const [all, setAll] = useState(false);
   // One name for everybody who decides, when they all have the same.
   const deciders = [...new Set(applications.map((one) => one.decider).filter(Boolean))];
@@ -42,29 +44,22 @@ export function AllReviews({ applications }: { applications: Application[] }) {
     finished: t('where.finished', 'Finished'),
   };
   const count = (one: Group) => applications.filter((item) => groupOf(item) === one).length;
+  // A search can leave the chosen one empty: then all that match show.
+  const group = chosen !== null && count(chosen) > 0 ? chosen : null;
   const listed = group === null ? applications : applications.filter((item) => groupOf(item) === group);
   const shown = all ? listed : listed.slice(0, SHOWN);
-  const chip = (key: Group | null, label: string, n: number) => (
-    <Button
-      key={key ?? 'all'}
-      variant="outline"
-      active={group === key}
-      aria-pressed={group === key}
-      className="h-auto min-h-12 rounded-full px-5 text-base"
-      onClick={() => {
-        setGroup(key);
-        setAll(false);
-      }}
-    >
-      {label} <span className="tabular-nums">{n}</span>
-    </Button>
-  );
+  if (applications.length === 0) return <NothingFound words={searched} />;
   return (
     <div className="grid gap-5">
-      <div role="group" aria-label={t('easyReview.all.filter', 'Show')} className="flex flex-wrap gap-2.5">
-        {chip(null, t('easyReview.all.all', 'All'), applications.length)}
-        {GROUPS.filter((one) => count(one) > 0).map((one) => chip(one, words[one], count(one)))}
-      </div>
+      <Choices
+        value={group}
+        onChange={(one) => {
+          setChosen(one);
+          setAll(false);
+        }}
+        total={applications.length}
+        choices={GROUPS.map((one) => ({ key: one, label: words[one], n: count(one) }))}
+      />
       <ul className="grid overflow-hidden rounded-card border border-border bg-card">
         {shown.map((one) => (
           <li key={one.route_id} className="border-t border-border first:border-t-0">

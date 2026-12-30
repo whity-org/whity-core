@@ -2366,6 +2366,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/email-code/returned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether the email with a code came back, for the page that asked for it */
+        post: operations["post_api_v1_auth_email_code_returned"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/email-code/verify": {
         parameters: {
             query?: never;
@@ -17013,7 +17030,7 @@ export interface paths {
         };
         /**
          * List the workspaces of a person, for the consent screen of the OAuth authorization server
-         * @description Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. 404 while OAuth is off.
+         * @description Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.
          */
         get: operations["get_api_v1_oauth_workspaces"];
         put?: never;
@@ -22037,7 +22054,7 @@ export interface paths {
         put?: never;
         /**
          * The certificate as approving now would make it
-         * @description For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.
+         * @description For whoever decides on it, before they do: pictures of its pages to show on a screen, never a PDF. Nothing is issued, numbered or stored.
          */
         post: operations["post_api_v1_routes_routeid_certificate_preview"];
         delete?: never;
@@ -27696,6 +27713,13 @@ export interface components {
             diff: unknown;
             /** @description What it would change could not be shown. It can be declined, or tried again at `/preview`; approving is refused */
             previewFailed?: boolean;
+            /** @description What the assistant says about its own request: its own words, not checked by the server. Plain text, at most 300 characters each; show it as text, never as a link or markup. Null when it said nothing */
+            doubts?: {
+                /** @description What it says it did not check */
+                notChecked: string | null;
+                /** @description Its best reason not to do this */
+                against: string | null;
+            };
             permissions: string[];
             undoWindowSeconds: number | null;
             /** @description What the operation answered when it ran */
@@ -30367,6 +30391,12 @@ export interface components {
             /** @description What the decider typed for the stage so far, by key. */
             values?: {
                 [key: string]: string;
+            };
+        };
+        CertificatePreviewResponse: {
+            data: {
+                /** @description Each page as a PNG. */
+                pages: string[];
             };
         };
         Chat: {
@@ -35293,6 +35323,15 @@ export interface components {
             language?: "en" | "ar";
             bot_token?: string;
         };
+        EmailCodeReturnedRequest: {
+            challenge: string;
+        };
+        EmailCodeReturnedResponse: {
+            data: {
+                /** @enum {string|null} */
+                returned: "no_address" | "not_delivered" | null;
+            };
+        };
         EmailCodeSentResponse: {
             data: {
                 /** @description Send it back with the code. */
@@ -35301,6 +35340,8 @@ export interface components {
                 message: string;
                 /** @description From the sign-in page: the address's domain is not one the site's workspace takes sign-ups from. Says nothing about whether it has an account. */
                 outside_domains?: boolean;
+                /** @description Whether /auth/email-code/returned can hear that the email came back. False: don't ask. */
+                watch?: boolean;
             };
         };
         EmailCodeVerifyRequest: {
@@ -40564,6 +40605,7 @@ export interface components {
         OAuthWorkspacesResponse: {
             linked: boolean;
             workspaces: components["schemas"]["OAuthWorkspace"][];
+            several: boolean;
         };
         OfferedProduct: {
             key: string;
@@ -48889,6 +48931,11 @@ export interface components {
         TaskCreateRequest: {
             /** @description The board: a Taskaat project prefix, slug or id. */
             board: string;
+            /**
+             * Format: uuid
+             * @description The section to put the task in: the id of one of the board's sections (`sections[].id`). One that is not on the board answers 404 and no task is made. Without it Taskaat chooses.
+             */
+            section?: string;
             title: string;
             detail?: string;
             /** @description YYYY-MM-DD. */
@@ -48902,6 +48949,8 @@ export interface components {
         TaskCreatedResponse: {
             data: {
                 created: boolean;
+                /** @description The new task's short id, like OPS-12. Absent when Taskaat did not name it. */
+                task?: string;
             };
         };
         TaskDeletedResponse: {
@@ -49370,6 +49419,12 @@ export interface components {
                         preview: {
                             [key: string]: unknown;
                         };
+                    }[];
+                    /** @description The skins that are left out, with the first thing wrong with each. Only for the installation. */
+                    problems: {
+                        plugin: string;
+                        skin: string;
+                        problem: string;
                     }[];
                 };
                 tweaks?: {
@@ -62989,6 +63044,75 @@ export interface operations {
             };
             /** @description The code could not be sent */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_auth_email_code_returned: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeReturnedRequest"];
+            };
+        };
+        responses: {
+            /** @description Why it came back, or null when nothing says it did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailCodeReturnedResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Turned off on this server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Asked too often */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -168356,13 +168480,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The PDF */
+            /** @description Its pages, as pictures */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/pdf": string;
+                    "application/json": components["schemas"]["CertificatePreviewResponse"];
                 };
             };
             /** @description Invalid request body */
@@ -177641,7 +177765,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such board */
+            /** @description No such board, or no such section on it */
             404: {
                 headers: {
                     [name: string]: unknown;

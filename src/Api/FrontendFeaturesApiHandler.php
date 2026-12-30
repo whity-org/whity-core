@@ -17,6 +17,7 @@ use Whity\Core\i18n\ServerLabels;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Frontend\Blocks\BlockText;
 use Whity\Sdk\Frontend\Blocks\BlockValidator;
+use Whity\Sdk\I18n\LocalizedText;
 
 /**
  * Frontend Features API Handler (WC-169 / WC-175).
@@ -327,6 +328,10 @@ final class FrontendFeaturesApiHandler
 
         return array_map(
             static function (array $feature) use ($language): array {
+                // Not one of the SDK's text fields, so resolved here.
+                if (is_array($feature['action'] ?? null) && BlockText::isLocalized($feature['action']['submitLabel'] ?? null)) {
+                    $feature['action']['submitLabel'] = LocalizedText::resolve($feature['action']['submitLabel'], $language);
+                }
                 /** @var array<string, mixed> */
                 return BlockText::resolve($feature, $language);
             },

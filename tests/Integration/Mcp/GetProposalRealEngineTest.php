@@ -369,6 +369,68 @@ final class GetProposalRealEngineTest extends TestCase
         self::assertSame([], $this->proposals->listFor(self::TENANT, self::RANA));
     }
 
+    /** WHIT-2192: what the assistant says about its request, beside it and never part of it. */
+    public function testThePersonReadsWhatTheAssistantDidNotCheckAndItsReasonAgainst(): void
+    {
+        $this->askWith(['notChecked' => " Whether the form\nexists ", 'against' => 'x' . str_repeat('é', 400)]);
+        $card = $this->card();
+
+        self::assertSame('Whether the form exists', $card['doubts']['notChecked']);
+        self::assertSame(300, mb_strlen($card['doubts']['against']));
+        self::assertStringEndsWith('…', $card['doubts']['against']);
+        self::assertSame(['name' => 'Leave request'], $card['arguments']);
+        self::assertStringNotContainsString('Whether', (string) json_encode($card['diff']));
+    }
+
+    public function testAnythingElseThanTextIsLeftOutAndTheRequestStillWaits(): void
+    {
+        foreach ([null, 'text', ['notChecked' => ['a'], 'against' => 4], ['notChecked' => "\u{202E} \n", 'against' => "\xff"]] as $i => $doubts) {
+            $this->askWith($doubts, ['name' => "Form {$i}"]);
+            self::assertSame(['notChecked' => null, 'against' => null], $this->card()['doubts']);
+        }
+    }
+
+    /** The same call asked again is the request that waits already: what the person may have read stays. */
+    public function testAskingAgainDoesNotChangeWhatWasSaid(): void
+    {
+        $first = $this->askWith(['against' => 'It may be a copy']);
+        self::assertSame($first, $this->askWith(['against' => 'Nothing at all']));
+        self::assertSame('It may be a copy', $this->card()['doubts']['against']);
+    }
+
+    public function testAListAndACallByItsOwnNameCarryThemToo(): void
+    {
+        $this->discovery->call(['name' => DiscoveryTools::CALL_LIST, 'arguments' => [
+            'operationId' => 'post_api_forms', 'items' => [['name' => 'A'], ['name' => 'B']], 'doubts' => ['notChecked' => 'B'],
+        ]], 'bearer');
+        self::assertSame(['notChecked' => 'B', 'against' => null], $this->card()['doubts']);
+
+        $this->discovery->call(['name' => 'post_api_forms', 'arguments' => ['name' => 'C'], '_meta' => ['dev.whity/doubts' => ['against' => 'C']]], 'bearer');
+        self::assertSame(['notChecked' => null, 'against' => 'C'], $this->card()['doubts']);
+    }
+
+    public function testASecretInTheCallIsCoveredInTheAssistantsWordsToo(): void
+    {
+        $id = $this->proposals->create(self::TENANT, self::BUILDER, self::RANA, 'x', ['password' => 'Olive-Tree-58'], [], [], 'x', doubts: \Whity\Core\Agent\ProposalDoubts::from(['against' => 'Olive-Tree-58 is weak']));
+
+        $row = $this->proposals->find($id, self::TENANT);
+        self::assertStringNotContainsString('Olive', (string) ($row['reason_against'] ?? null));
+        self::assertStringEndsWith(' is weak', (string) ($row['reason_against'] ?? null));
+    }
+
+    /** @param array<string, mixed> $arguments */
+    private function askWith(mixed $doubts, array $arguments = ['name' => 'Leave request']): int
+    {
+        $result = $this->discovery->call(['name' => DiscoveryTools::CALL, 'arguments' => ['operationId' => 'post_api_forms', 'arguments' => $arguments, 'doubts' => $doubts]], 'bearer');
+        return (int) json_decode($result['content'][0]['text'], true)['proposal']['id'];
+    }
+
+    /** @return array<string, mixed> the newest card */
+    private function card(): array
+    {
+        return AgentProposalsApiHandler::present($this->proposals->newestFor(self::TENANT, self::RANA, true, 1, 0)[0]);
+    }
+
     /** @return array<string, mixed> the card, as the person sees it */
     private function approve(int $id): array
     {

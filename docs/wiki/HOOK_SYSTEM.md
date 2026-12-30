@@ -614,7 +614,7 @@ Three guarantees follow:
 2. **A throwing listener rolls the DELETE back.** Previously the DELETE committed on its own and `*.deleted` fired afterwards, so a plugin's cleanup was best-effort: a failure left the caller a 500 *and* a committed delete, with the plugin's own rows orphaned against a parent that no longer existed. Core tables survive that on their `ON DELETE CASCADE` constraints; plugin tables have no FK, so the hook was their only mechanism.
 3. **`*.deleted.async` fires only after a successful commit**, so no durable/outbox event ever announces a deletion that was rolled back.
 
-Throw `HookVetoException` from either hook to refuse the deletion deliberately; the API answers **409 Conflict** with your `reason()` under `details.reason`. Any other Throwable rolls the delete back too, but surfaces as a generic 500.
+Throw `HookVetoException` from either hook to refuse the deletion deliberately; the API answers **409 Conflict** with your `reason()` under `details.reason`. Any other Throwable rolls the delete back too, but surfaces as a generic 500. For `ou.*` and `role.*` that holds for a plugin's listener as well: its error still counts as the plugin's, and the unit or role stays.
 
 `user.deleted` is deliberately **not** part of this contract: it has no `user.deleting` counterpart, and its core listeners send mail — which must neither hold a transaction open nor be able to undo a membership removal.
 
@@ -632,7 +632,7 @@ That prefix is also how the audit trail attributes a plugin's activity. A plugin
 2. **Scope by tenant** — use `$context['tenant_id']` in any query a listener runs.
 3. **Keep payloads scalar** — pass ids/strings, not live model objects, so listeners can't mutate shared object state and escape the chain.
 4. **No request state in statics** — workers persist; never accumulate per-request state in a static variable inside a listener.
-5. **Fail loudly in validators** — throwing in a sync `*.creating`/`*.updating` listener is fine; the plugin error boundary will catch a plugin listener's throw, log it, and leave the data unchanged (and count it toward the plugin's failure threshold).
+5. **Fail loudly in validators** — throwing in a sync `*.creating`/`*.updating` listener is fine; the plugin error boundary will catch a plugin listener's throw, log it, and leave the data unchanged (and count it toward the plugin's failure threshold). Inside a transaction of core's, what that listener wrote is undone with it, and the rest of the transaction goes on.
 6. **Veto with `HookVetoException`, not a bare throw** — on the deletion paths and on `datatype.lifecycle.changing` it is the only Throwable that reaches the caller as a clean 409 with your reason; anything else is a generic 500 (deletion) or is swallowed while the transition proceeds (data-type lifecycle). Write `reason()` for a human administrator, never as raw internal error text — it is shown to the client. A veto never counts toward the plugin failure breaker.
 
 ## Summary

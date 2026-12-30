@@ -23,6 +23,6 @@ const trigger = (size?: 'sm' | 'default') => {
 
 describe('SelectTrigger', () => {
   it('has one height per size: 40 and 32', () => {
-    expect(heights(trigger().className)).toEqual(['data-[size=default]:h-10', 'data-[size=sm]:h-8']);
+    expect(heights(trigger().className)).toEqual(['data-[size=default]:h-[var(--control-h,2.5rem)]', 'data-[size=sm]:h-[var(--control-h-sm,2rem)]']);
   });
 });
