@@ -12622,6 +12622,9 @@ final class CoreApiSchemas
             'CertificatePreviewRequest' => self::object([
                 'values' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'What the decider typed for the stage so far, by key.'],
             ], []),
+            'CertificatePreviewResponse' => self::dataEnvelope(self::object([
+                'pages' => ['type' => 'array', 'items' => ['type' => 'string', 'format' => 'byte'], 'description' => 'Each page as a PNG.'],
+            ], ['pages'])),
             'CertificatePaperState' => self::object([
                 'printed' => self::bool(),
                 'signed' => self::bool(),
@@ -22416,11 +22419,11 @@ final class CoreApiSchemas
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'The certificate as approving now would make it',
-                    'description' => 'For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.',
+                    'description' => 'For whoever decides on it, before they do: pictures of its pages to show on a screen, never a PDF. Nothing is issued, numbered or stored.',
                     'tags' => ['documents'],
                     'request' => 'CertificatePreviewRequest',
                     'responses' => [
-                        200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        200 => self::jsonResponse('Its pages, as pictures', 'CertificatePreviewResponse'),
                         404 => self::errorResponse('Not found, not theirs to decide, or no certificate comes of it'),
                         422 => self::errorResponse('The render service refused it'),
                         429 => self::errorResponse('The document render limit has been reached'),

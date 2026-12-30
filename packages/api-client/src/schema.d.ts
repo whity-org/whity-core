@@ -22037,7 +22037,7 @@ export interface paths {
         put?: never;
         /**
          * The certificate as approving now would make it
-         * @description For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.
+         * @description For whoever decides on it, before they do: pictures of its pages to show on a screen, never a PDF. Nothing is issued, numbered or stored.
          */
         post: operations["post_api_v1_routes_routeid_certificate_preview"];
         delete?: never;
@@ -30374,6 +30374,12 @@ export interface components {
             /** @description What the decider typed for the stage so far, by key. */
             values?: {
                 [key: string]: string;
+            };
+        };
+        CertificatePreviewResponse: {
+            data: {
+                /** @description Each page as a PNG. */
+                pages: string[];
             };
         };
         Chat: {
@@ -168376,13 +168382,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The PDF */
+            /** @description Its pages, as pictures */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/pdf": string;
+                    "application/json": components["schemas"]["CertificatePreviewResponse"];
                 };
             };
             /** @description Invalid request body */
