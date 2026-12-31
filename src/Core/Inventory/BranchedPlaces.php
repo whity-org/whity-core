@@ -240,13 +240,13 @@ final class BranchedPlaces
         $named = array_key_exists('ou_id', $input);
         $ou = $input['ou_id'] ?? null;
         if ($ou === null && ($named || ($new && ($input['parent_id'] ?? null) === null))) {
-            $input['ou_id'] = $places->branches()->home() ?? throw InventoryRejectedException::field('ou_id', 'Choose the branch this place belongs to');
+            $input['ou_id'] = $places->branches()->home() ?? throw InventoryRejectedException::field('ou_id', 'Choose the branch this place belongs to', 422, 'branch_needed');
         } elseif (is_int($ou) && !in_array($ou, array_column($places->branches()->covers() ?? [], 'id'), true)) {
-            throw InventoryRejectedException::field('ou_id', 'ou_id is not a branch you work with', 403);
+            throw InventoryRejectedException::field('ou_id', 'ou_id is not a branch you work with', 403, 'branch_gone');
         }
         if (!$new && array_key_exists('parent_id', $input) && $input['parent_id'] === null && !$named) {
             // Taken out of the place that gave it its branch.
-            $input['ou_id'] = $places->branches()->home() ?? throw InventoryRejectedException::field('ou_id', 'Choose the branch this place belongs to');
+            $input['ou_id'] = $places->branches()->home() ?? throw InventoryRejectedException::field('ou_id', 'Choose the branch this place belongs to', 422, 'branch_needed');
         }
 
         return $input;

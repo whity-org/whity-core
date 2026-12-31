@@ -26,10 +26,10 @@ import { Button } from '@whity/ui/button';
 import { parseMoney } from '@whity/ui/money/currency';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import { StockLinesEditor, type StockLine } from '@/components/inventory/stock-lines-editor';
 import {
   inventoryApi,
-  inventoryErrorText,
   nameIn,
   type InventoryLocation,
   type InventoryPurchaseOrder,
@@ -57,6 +57,7 @@ export function PurchaseOrderDialog({
   onSaved: (order: InventoryPurchaseOrder) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const suppliers = useFetch(() => contactsApi.list({ kind: 'supplier', perPage: 200 }), []);
   const [supplier, setSupplier] = useState(supplierId !== undefined ? String(supplierId) : '');
@@ -108,7 +109,7 @@ export function PurchaseOrderDialog({
         })
       );
     } catch (error) {
-      setProblem(inventoryErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }

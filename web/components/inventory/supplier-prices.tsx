@@ -20,10 +20,12 @@ import { parseMoney } from '@whity/ui/money/currency';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Switch } from '@whity/ui/switch';
 import { useTranslation } from '@whity/features/i18n';
-import { inventoryApi, inventoryErrorText, type InventoryItem } from '@/lib/inventory/api';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
+import { inventoryApi, type InventoryItem } from '@/lib/inventory/api';
 
 export function SupplierPrices({ item, currency, canEdit }: { item: InventoryItem; currency: string; canEdit: boolean }) {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const prices = useFetch(() => inventoryApi.supplierItems({ itemId: item.id }), [item.id]);
   const suppliers = useFetch(() => (canEdit ? contactsApi.list({ kind: 'supplier', perPage: 200 }) : Promise.resolve(null)), [canEdit]);
   const units = [item.base_unit.code, ...item.units.filter((u) => u.purpose !== 'sale').map((u) => u.unit)];
@@ -63,7 +65,7 @@ export function SupplierPrices({ item, currency, canEdit }: { item: InventoryIte
       setPreferred(false);
       prices.refetch();
     } catch (e) {
-      setProblem(inventoryErrorText(e));
+      setProblem(refused(e));
     } finally {
       setSaving(false);
     }
@@ -75,7 +77,7 @@ export function SupplierPrices({ item, currency, canEdit }: { item: InventoryIte
       await inventoryApi.deleteSupplierItem(id);
       prices.refetch();
     } catch (e) {
-      setProblem(inventoryErrorText(e));
+      setProblem(refused(e));
     }
   };
 

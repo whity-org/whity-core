@@ -56,6 +56,7 @@ import { SearchField } from '@whity/ui/search-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { TabsCard, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import {
   INVENTORY_READ,
   INVENTORY_WRITE,
@@ -65,7 +66,6 @@ import {
   STOCK_COUNT,
   STOCK_TRANSFER,
   inventoryApi,
-  inventoryErrorText,
   nameIn,
   yours,
   quantityText,
@@ -84,6 +84,7 @@ const NO_PLACES: Covered<InventoryLocation> = [];
 
 export default function InventoryPage() {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const router = useRouter();
   const { has, loading: accessLoading } = useCapabilities();
@@ -384,7 +385,7 @@ export default function InventoryPage() {
     try {
       setReceiving(await inventoryApi.operation(row.id));
     } catch (error) {
-      toast.addToast(inventoryErrorText(error), 'error');
+      toast.addToast(refused(error), 'error');
     }
   };
 

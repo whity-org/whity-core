@@ -2,6 +2,7 @@
 
 import { useCallback } from 'react';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useStockWords } from '@/components/inventory/use-inventory-refusal';
 import { salesErrorText, SalesRequestError } from '@/lib/sales/api';
 
 /**
@@ -13,6 +14,7 @@ import { salesErrorText, SalesRequestError } from '@/lib/sales/api';
 export function useSalesRefusal(): (error: unknown) => string {
   const t = useTranslation('admin');
   const language = useLanguageCode();
+  const stockWords = useStockWords();
 
   return useCallback(
     (error) => {
@@ -82,13 +84,13 @@ export function useSalesRefusal(): (error: unknown) => string {
         rate_limited: t('sales.refused.tooManyTries', 'Too many tries. Wait a few minutes, then try again.'),
       };
       const own = error.code !== null && Object.hasOwn(words, error.code) ? words[error.code] : undefined;
-      if (own === undefined) return error.serverMessage === null ? other : salesErrorText(error);
+      if (own === undefined) return stockWords(error.code, error.details) ?? (error.serverMessage === null ? other : salesErrorText(error));
 
       const name = value('name');
       if (name !== '') return own.includes(name) ? own : t('sales.refused.named', '{name}: {problem}', { name, problem: own });
       const line = /^lines\[(\d+)\]/.exec(value('field'));
       return line === null ? own : t('sales.refused.line', 'Line {line}: {problem}', { line: String(Number(line[1]) + 1), problem: own });
     },
-    [language, t]
+    [language, stockWords, t]
   );
 }
