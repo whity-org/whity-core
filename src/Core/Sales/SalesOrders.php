@@ -380,7 +380,8 @@ final class SalesOrders
                     try {
                         $posted = $this->ledger->postSteps($tenantId, $actor, $moves, [
                             'source_type' => self::DELIVERY_SOURCE, 'source_id' => $deliveryId, 'note' => $order['number'] . ' ' . $number,
-                            'occurred_at' => $on . ' 12:00:00',
+                            // Far east of UTC, noon today is more than a day ahead just after midnight, which stock refuses as the future.
+                            'occurred_at' => $on === $this->today($tenantId) && $on . ' 12:00:00' > gmdate('Y-m-d H:i:s', time() + 86400) ? null : $on . ' 12:00:00',
                             'agent_id' => InventoryDb::int($meta['agent_id'] ?? null), 'on_behalf_of' => InventoryDb::int($meta['on_behalf_of'] ?? null),
                         ]);
                     } catch (InventoryRejectedException $e) {
