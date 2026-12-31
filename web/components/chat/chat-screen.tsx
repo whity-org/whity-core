@@ -1903,7 +1903,7 @@ function Thread({
   const scroller = useRef<HTMLDivElement>(null);
   // Stays at the newest line while the reader is there; reading further up, nothing jumps.
   const atBottom = useRef(true);
-  // How tall the lines were when last looked at: a keyboard opening isn't the reader leaving the newest line.
+  // How tall the lines were when last looked at (0: not measured yet): a keyboard opening isn't the reader leaving the newest line.
   const seenHeight = useRef(0);
   // The newest line when the reader left the bottom: what came after it is new to them.
   const [leftAt, setLeftAt] = useState<number | null>(null);
@@ -2000,7 +2000,7 @@ function Thread({
         aria-live="polite"
         onScroll={(e) => {
           const el = e.currentTarget;
-          const resized = el.clientHeight !== seenHeight.current;
+          const resized = seenHeight.current > 0 && el.clientHeight !== seenHeight.current;
           seenHeight.current = el.clientHeight;
           if (resized && atBottom.current) {
             el.scrollTop = el.scrollHeight;
