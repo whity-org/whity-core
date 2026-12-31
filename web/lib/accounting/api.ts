@@ -88,7 +88,9 @@ export class AccountingRequestError extends Error {
     message: string,
     public readonly status: number,
     public readonly serverMessage: string | null,
-    public readonly code: string | null = null
+    public readonly code: string | null = null,
+    /** What the server says about the refusal: `why`, `field` and what the sentence names. */
+    public readonly about: Readonly<Record<string, unknown>> = {}
   ) {
     super(message);
     this.name = 'AccountingRequestError';
@@ -114,7 +116,7 @@ function serverCode(error: unknown): string | null {
 }
 
 function refused(result: Result, fallback: string): AccountingRequestError {
-  return new AccountingRequestError(fallback, result.response.status, serverText(result.error), serverCode(result.error));
+  return new AccountingRequestError(fallback, result.response.status, serverText(result.error), serverCode(result.error), (result.error as { details?: Record<string, unknown> } | null | undefined)?.details ?? {});
 }
 
 function read<T>(result: Result, fallback: string): T {
@@ -594,14 +596,6 @@ export function saveFile(blob: Blob, name: string): void {
   a.download = name;
   a.click();
   URL.revokeObjectURL(url);
-}
-
-/** The server's sentence for a refusal worth showing (409, 422), else our own words. */
-export function accountingErrorText(error: unknown): string {
-  if (error instanceof AccountingRequestError) {
-    return (error.status === 422 || error.status === 409) && error.serverMessage !== null ? error.serverMessage : error.message;
-  }
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** Today as YYYY-MM-DD in the person's own time zone. */

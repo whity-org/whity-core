@@ -24,9 +24,11 @@ import { Button } from '@whity/ui/button';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { moneyText } from '@whity/ui/money/currency';
 import { useTranslation } from '@whity/features/i18n';
-import { ACCOUNTING_POST, ACCOUNTING_READ, accountingApi, accountingErrorText } from '@/lib/accounting/api';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { ACCOUNTING_POST, ACCOUNTING_READ, accountingApi } from '@/lib/accounting/api';
 
 export default function DraftEntryPage({ params }: { params: Promise<{ id: string }> }) {
+  const accountingErrorText = useAccountingErrorText();
   const { id } = use(params);
   const draftId = Number(id);
   const t = useTranslation('admin');

@@ -35,7 +35,8 @@ import { Icon } from '@whity/ui/icon';
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
-import { accountingApi, accountingErrorText, saveFile, type Invoice, type InvoicePaperLanguage, type InvoiceSends } from '@/lib/accounting/api';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { accountingApi, saveFile, type Invoice, type InvoicePaperLanguage, type InvoiceSends } from '@/lib/accounting/api';
 
 const LANGUAGES: InvoicePaperLanguage[] = ['en', 'ar', 'both'];
 
@@ -51,6 +52,7 @@ function useLanguageLabel(): (lang: InvoicePaperLanguage) => string {
 
 /** Print or download, in a language: an outline button with a menu. */
 export function InvoicePrintMenu({ invoice }: { invoice: Invoice }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const toast = useToast();
   const languageLabel = useLanguageLabel();
@@ -127,6 +129,7 @@ export function InvoiceSendDialog({
   onOpenChange: (open: boolean) => void;
   onSent: (to: string) => void;
 }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const languageLabel = useLanguageLabel();
   const [to, setTo] = useState(sends?.suggested_to ?? '');

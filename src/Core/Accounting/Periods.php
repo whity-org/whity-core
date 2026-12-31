@@ -44,7 +44,7 @@ final class Periods
         $date = self::date($date, $field);
         $year = (int) substr($date, 0, 4);
         if ($year < self::EARLIEST_YEAR || $year > (int) gmdate('Y') + self::YEARS_AHEAD) {
-            throw AccountingRejectedException::field($field, $field . ' must be between ' . self::EARLIEST_YEAR . ' and ' . ((int) gmdate('Y') + self::YEARS_AHEAD));
+            throw AccountingRejectedException::field($field, $field . ' must be between ' . self::EARLIEST_YEAR . ' and ' . ((int) gmdate('Y') + self::YEARS_AHEAD))->because('date_range');
         }
         $row = $this->find($tenantId, $date);
         if ($row === null) {
@@ -66,7 +66,7 @@ final class Periods
         $period = $this->periodFor($tenantId, $date, $field);
         $lock = $this->workspace->books($tenantId)['lock_date'];
         if ($lock !== null && $date <= $lock) {
-            throw AccountingRejectedException::coded('period_closed', 'The books are locked up to ' . $lock . '. Date it after that.', 409, $field);
+            throw AccountingRejectedException::coded('period_closed', 'The books are locked up to ' . $lock . '. Date it after that.', 409, $field)->because('books_locked', ['date' => $lock]);
         }
         if ($period['status'] !== 'open') {
             throw AccountingRejectedException::coded(
@@ -74,7 +74,7 @@ final class Periods
                 'The month starting ' . $period['starts_on'] . ' is ' . $period['status'] . '. Reopen it, or date this in an open month.',
                 409,
                 $field
-            );
+            )->because('month_closed', ['date' => (string) $period['starts_on']]);
         }
 
         return $period;
@@ -91,7 +91,7 @@ final class Periods
         $period = $this->periodFor($tenantId, $date);
         $lock = $this->workspace->books($tenantId)['lock_date'];
         if (($lock !== null && $date <= $lock) || $period['status'] === 'locked') {
-            throw AccountingRejectedException::coded('period_closed', 'The books are locked on ' . $date . '; the year can no longer be closed there.', 409, 'date');
+            throw AccountingRejectedException::coded('period_closed', 'The books are locked on ' . $date . '; the year can no longer be closed there.', 409, 'date')->because('books_locked', ['date' => $date]);
         }
 
         return $period;
@@ -155,7 +155,7 @@ final class Periods
     {
         $period = $this->get($tenantId, $periodId);
         if ($period['status'] !== 'open') {
-            throw new AccountingRejectedException('This month is already ' . $period['status'], 409);
+            throw (new AccountingRejectedException('This month is already ' . $period['status'], 409))->because('month_not_open');
         }
         $this->db->transaction(function () use ($tenantId, $periodId, $actor): void {
             // After an entry that is being written, never in the middle of it (#3469).
@@ -166,7 +166,7 @@ final class Periods
                 [':tenant_id' => $tenantId, ':id' => $periodId, ':actor' => $actor]
             );
             if ($closed->rowCount() === 0) {
-                throw new AccountingRejectedException('This month was closed by someone else meanwhile', 409);
+                throw (new AccountingRejectedException('This month was closed by someone else meanwhile', 409))->because('changed_meanwhile');
             }
         });
         $this->notify(Events::ACCOUNTING_PERIOD_CLOSED, Events::ACCOUNTING_PERIOD_CLOSED_ASYNC, [
@@ -182,18 +182,18 @@ final class Periods
     {
         $reason = trim($reason);
         if ($reason === '' || mb_strlen($reason) > 500) {
-            throw AccountingRejectedException::field('reason', 'Say why the month is reopened, in up to 500 characters');
+            throw AccountingRejectedException::field('reason', 'Say why the month is reopened, in up to 500 characters')->because('reason_missing', ['limit' => 500]);
         }
         $period = $this->get($tenantId, $periodId);
         if ($period['status'] === 'locked') {
-            throw new AccountingRejectedException('This month is locked by a filed tax return or a closed year; an admin reopens it through its approval', 409);
+            throw (new AccountingRejectedException('This month is locked by a filed tax return or a closed year; an admin reopens it through its approval', 409))->because('month_locked');
         }
         if ($period['status'] === 'open') {
-            throw new AccountingRejectedException('This month is already open', 409);
+            throw (new AccountingRejectedException('This month is already open', 409))->because('month_open');
         }
         $lock = $this->workspace->books($tenantId)['lock_date'];
         if ($lock !== null && $period['starts_on'] <= $lock) {
-            throw new AccountingRejectedException('This month is before the lock date ' . $lock . '; move the lock date first', 409);
+            throw (new AccountingRejectedException('This month is before the lock date ' . $lock . '; move the lock date first', 409))->because('before_lock_date', ['date' => $lock]);
         }
         $this->db->run(
             "UPDATE acc_periods SET status = 'open', reopened_at = CURRENT_TIMESTAMP, reopened_by_profile_id = :actor, reopen_reason = :reason
@@ -225,7 +225,7 @@ final class Periods
     {
         if (!is_string($value) || preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', trim($value), $m) !== 1
             || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
-            throw AccountingRejectedException::field($field, $field . ' is a date written YYYY-MM-DD');
+            throw AccountingRejectedException::field($field, $field . ' is a date written YYYY-MM-DD')->because('date_missing');
         }
 
         return trim($value);
