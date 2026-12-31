@@ -351,6 +351,118 @@ final class AskPersonRealEngineTest extends TestCase
         self::assertSame(0, $this->waiting(self::AMRO)['counts']['total']);
     }
 
+    /** Sessions of one app share a connection (WHIT-2282): each name is an assistant of its own. */
+    public function testEachNameHasItsOwnThreeQuestionsAndAnswers(): void
+    {
+        $marketing = $this->ask('One?', ['name' => 'Marketing']);
+        $this->ask('Two?', ['name' => 'marketing']);
+        $this->ask('Three?', ['name' => ' Marketing ']);
+        self::assertStringContainsString('three open questions', $this->refused(['question' => 'Four?', 'name' => 'Marketing']));
+        $stock = $this->ask('One?', ['name' => 'جرد المخزون']);
+        self::assertNotSame($marketing, $stock, 'the same words from another assistant are another question');
+        $nobody = $this->ask('Four?');
+        self::assertSame(5, $this->waiting(self::AMRO)['counts']['questions']);
+
+        $this->answer($marketing, 0);
+        $this->answer($stock, 1);
+        $this->answer($nobody, 1);
+        self::assertStringContainsString('No question of yours', $this->refused(['id' => $marketing], QuestionTools::READ));
+        self::assertStringContainsString('No question of yours', $this->refused(['id' => $marketing, 'name' => 'Sales'], QuestionTools::READ));
+
+        $plain = $this->read();
+        self::assertSame([$nobody], array_column($plain['questions'], 'id'));
+        self::assertSame([2, 2], [$plain['underOtherNames']['waiting'], $plain['underOtherNames']['answered']]);
+        foreach ([$marketing, $stock] as $id) {
+            self::assertNull($this->json($this->show($id))['data']['readAt'], 'not marked by a reader that did not ask it');
+        }
+
+        $own = $this->read(['name' => 'MARKETING']);
+        self::assertSame(['answered', 'waiting', 'waiting'], array_reverse(array_column($own['questions'], 'status')));
+        self::assertArrayNotHasKey('underOtherNames', $own);
+        self::assertNull($this->json($this->show($stock))['data']['readAt']);
+        self::assertSame('The bread shelf', $this->read(['name' => 'جرد المخزون', 'id' => $stock])['questions'][0]['answer']);
+        self::assertSame(['waiting' => 2, 'answered' => 0], array_diff_key($this->read()['underOtherNames'], ['message' => 1]));
+    }
+
+    public function testOnlyTheNameThatAskedTakesAQuestionBack(): void
+    {
+        $id = $this->ask('One?', ['name' => 'Marketing']);
+        foreach ([[], ['name' => 'Sales']] as $other) {
+            self::assertStringContainsString('No open question of yours', $this->refused(['takeBack' => $id] + $other, QuestionTools::READ));
+        }
+        self::assertSame('taken_back', $this->read(['takeBack' => $id, 'name' => 'Marketing'])['status']);
+    }
+
+    public function testAConnectionHasSixtyWhateverNamesItUses(): void
+    {
+        for ($i = 0; $i < 60; $i++) {
+            $this->ask("Question {$i}?", ['name' => 'Desk ' . intdiv($i, 3)]);
+        }
+        self::assertStringContainsString('60 open questions', $this->refused(['question' => 'One more?', 'name' => 'Desk 99']));
+        self::assertStringContainsString('60 open questions', $this->refused(['question' => 'One more?']));
+        self::assertSame(60, $this->waiting(self::AMRO)['counts']['questions']);
+
+        $this->read(['takeBack' => $this->read(['name' => 'Desk 7'])['questions'][0]['id'], 'name' => 'Desk 7']);
+        $this->ask('One more?', ['name' => 'Desk 99']);
+
+        $this->caller = self::app(self::AMRO, self::BAKERY, 'another');
+        $this->ask('Another connection?');
+    }
+
+    /** Fifty in the Inbox: urgent first, then the newest, in pages, none lost or twice. */
+    public function testFiftyQuestionsComeInPagesUrgentFirst(): void
+    {
+        for ($i = 0; $i < 50; $i++) {
+            $this->now += 60;
+            $this->ask("Question {$i}?", ['name' => 'Desk ' . intdiv($i, 3), 'urgent' => $i === 4 || $i === 20]);
+        }
+        $first = $this->waiting(self::AMRO, 'order=newest&limit=25');
+        $second = $this->waiting(self::AMRO, 'order=newest&limit=25&cursor=' . rawurlencode($first['next_cursor']));
+        $titles = array_map(static fn (array $row): string => $row['question']['question'], [...$first['data'], ...$second['data']]);
+        self::assertSame(['Question 20?', 'Question 4?', 'Question 49?', 'Question 48?'], array_slice($titles, 0, 4));
+        self::assertCount(50, array_unique($titles));
+        self::assertNull($second['next_cursor']);
+        self::assertSame([], $first['truncated']);
+    }
+
+    public function testANameIsShownOnlyBesideTheRealApp(): void
+    {
+        (new ConnectedApps($this->pdo))->admit($this->caller, 'Claude', null);
+        $this->ask('One?', ['name' => 'Marketing']);
+        $row = $this->waiting(self::AMRO)['data'][0];
+        self::assertSame(['Claude', 'Marketing'], [$row['question']['agent']['name'], $row['question']['askedAs']]);
+        self::assertSame("Claude (“\u{2068}Marketing\u{2069}”)", $row['item']['subtitle'], 'also in an app that does not know questions');
+
+        foreach (['Whity', 'whity team', 'W.h.i.t.y', "Wh\u{0456}ty", 'Sara”) asks (“', "Mark\u{200B}eting", '<b>Sales</b>', str_repeat('x', 31), '—'] as $wrong) {
+            self::assertStringContainsString('name ', $this->refused(['question' => 'Two?', 'name' => $wrong]), $wrong);
+        }
+        self::assertStringContainsString('name ', $this->refused(['question' => 'Two?', 'name' => 7]));
+        self::assertSame(1, $this->waiting(self::AMRO)['counts']['questions']);
+    }
+
+    /** What was open before names existed keeps its place, and going back loses no question. */
+    public function testTheMigrationKeepsOpenQuestions(): void
+    {
+        $pdo = $this->pdo;
+        $db = \Whity\Database\Database::withFactory(static fn (): PDO => $pdo);
+        $db->setMaxLifetimeSeconds(86400);
+        $db->setPingIntervalSeconds(86400);
+        $db->forceConnect();
+        require_once dirname(__DIR__, 3) . '/database/migrations/532_add_agent_question_asker_names.php';
+        $old = $this->ask('Old?');
+        $this->ask('Named?', ['name' => 'Marketing']);
+        \Database\Migrations\AddAgentQuestionAskerNames::down($db);
+        \Database\Migrations\AddAgentQuestionAskerNames::up($db);
+        \Database\Migrations\AddAgentQuestionAskerNames::up($db);
+
+        self::assertSame(2, $this->waiting(self::AMRO)['counts']['questions']);
+        $this->ask('Second?');
+        $this->ask('Third?');
+        self::assertStringContainsString('three open questions', $this->refused(['question' => 'Fourth?']));
+        $this->answer($old, 0);
+        self::assertContains('Old?', array_column($this->read()['questions'], 'question'));
+    }
+
     /** The rule for the next new tool: whatever the bare list adds of its own, an older list reaches. */
     public function testEveryToolOfOurOwnIsReachedByAnOlderList(): void
     {

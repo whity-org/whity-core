@@ -27903,6 +27903,8 @@ export interface components {
                 name: string | null;
                 nameAr: string | null;
             };
+            /** @description A label the assistant gave itself, not an identity: show it only after the name in `agent` */
+            askedAs: string | null;
             /**
              * @description `closed`: it was open when the assistant lost its access, so nobody would read an answer
              * @enum {string}
