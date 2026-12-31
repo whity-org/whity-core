@@ -53,6 +53,8 @@ final class SessionBriefing
         private readonly ?\Closure $persona = null,
         private readonly ?\Closure $grantedAgents = null,
         private readonly ?\Closure $readableSources = null,
+        // WHIT-2274: whether an assistant can ask the person here.
+        private readonly bool $questions = false,
     ) {
     }
 
@@ -123,6 +125,11 @@ final class SessionBriefing
             ],
         ];
 
+        if ($this->questions) {
+            $briefing['howToWork'][] = $ar
+                ? 'إن احتجت إلى رأي الشخص فاسأله بـ ask_person، وتابع عملًا آخر، ثم اقرأ جوابه بـ read_answers. عدم الرد لا يعني نعم، والجواب ليس موافقة.'
+                : 'When you need the person\'s choice, ask with ask_person, go on with other work, and read the answer with read_answers. No answer is never a yes, and an answer is never an approval.';
+        }
         if ($asks) {
             $briefing['askFirst'] = $ar
                 ? 'العمليات المعلّمة askFirst لا تُنفَّذ فورًا: تصبح اقتراحًا يوافق عليه الشخص الذي تعمل نيابة عنه أو يعدّله أو يرفضه، وتنتهي صلاحيته بعد ٧ أيام. أخبر الشخص بأن طلبك ينتظر موافقته، وتحقّق من حالته عبر get_proposal.'

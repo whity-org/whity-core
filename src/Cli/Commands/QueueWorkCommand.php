@@ -349,6 +349,19 @@ final class QueueWorkCommand implements CliCommand
                 }, new \Whity\Core\Queue\QueueService($repo)),
                 false
             );
+            // WHIT-2274: the questions assistants asked within half an hour, told together.
+            $registry->register(
+                \Whity\Core\Notification\AgentQuestionsTogetherJob::NAME,
+                new \Whity\Core\Notification\AgentQuestionsTogetherJob(static function (int $tenantId, int $profileId): bool {
+                    $notifier = \Whity\app(\Whity\Core\Notification\AgentQuestionNotifier::class);
+                    if (!$notifier instanceof \Whity\Core\Notification\AgentQuestionNotifier) {
+                        throw new \RuntimeException('The question notifications are not registered in this worker.');
+                    }
+
+                    return $notifier->together($tenantId, $profileId);
+                }),
+                false
+            );
             $registry->register(
                 \Whity\Core\Agent\HeldProposalSweepJob::NAME,
                 new \Whity\Core\Agent\HeldProposalSweepJob(

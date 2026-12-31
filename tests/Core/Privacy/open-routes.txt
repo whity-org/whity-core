@@ -218,6 +218,9 @@ POST /api/me/agent-proposals/{id:\d+}/decline/undo
 POST /api/me/agent-proposals/{id:\d+}/identity-check
 POST /api/me/agent-proposals/{id:\d+}/preview
 POST /api/me/agent-proposals/{id:\d+}/take-back
+GET /api/me/agent-questions/{id:\d+}
+POST /api/me/agent-questions/{id:\d+}/answer
+POST /api/me/agent-questions/{id:\d+}/later
 GET /api/me/agent-toolsets
 DELETE /api/me/agents/{id:\d+}/assignment
 GET /api/me/assistant/tasks

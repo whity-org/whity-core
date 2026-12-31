@@ -350,6 +350,8 @@ final class TenantOwnedTables
         // WHIT-784: an agent's Ask-first calls, waiting for the person who
         // granted it (migration 176).
         'agent_proposals' => '176_create_agent_proposals.php',
+        // WHIT-2274: what an assistant asks the person it acts for (migration 528).
+        'agent_questions' => '528_create_agent_questions.php',
         // WHIT-1177: how a person arranged their dashboard, per workspace
         // (migration 303; it replaced home_card_hidden).
         'dashboard_layout' => '303_create_dashboard_layout.php',

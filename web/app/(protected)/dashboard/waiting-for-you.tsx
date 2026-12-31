@@ -30,6 +30,7 @@ import { useDecideProposal } from '@/components/agents/use-decide-proposal';
 import { useInboxItemText } from '@/lib/inbox-item-text';
 import { sentAt } from '@/lib/sent-at';
 import { waitingHref } from '@/lib/waiting-href';
+import type { AgentQuestion } from '@/components/inbox/question-view';
 import type { InboxItem } from '@/components/documents/routing-wire';
 
 /** At most this many rows show; the rest are "and N more". */
@@ -38,7 +39,7 @@ const MAX_ROWS = 6;
 interface WaitingRow {
   key: string;
   at: number;
-  kind: 'proposal' | 'document';
+  kind: 'proposal' | 'question' | 'document';
   title: string;
   from: string;
   /** How long it has waited, in words; null when this workspace hides dates. */
@@ -51,7 +52,7 @@ interface WaitingRow {
 
 /** The body of `GET /api/me/waiting`. */
 interface WaitingResponse {
-  data: Array<{ key: string; kind: 'inbox' | 'proposal'; at: string; item?: InboxItem & { urgent?: boolean }; proposal?: AgentProposal }>;
+  data: Array<{ key: string; kind: 'inbox' | 'proposal' | 'question'; at: string; item?: InboxItem & { urgent?: boolean }; proposal?: AgentProposal; question?: AgentQuestion }>;
   counts: { inbox: number; proposals: number; total: number };
   order?: 'newest' | 'oldest';
   unavailable: string[];
@@ -94,6 +95,19 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
           waited: dates.relative(row.at, ageLabels),
           proposal,
           urgent: false,
+        }];
+      }
+      if (row.question !== undefined) {
+        const { question } = row;
+        return [{
+          key: row.key,
+          at: parseWireDate(row.at)?.getTime() ?? 0,
+          kind: 'question',
+          title: question.question,
+          from: (locale === 'ar' && question.agent.nameAr) || question.agent.name || unknownAgent,
+          waited: dates.relative(row.at, ageLabels),
+          href: `/admin/inbox?tab=todo&question=${question.id}`,
+          urgent: question.urgent,
         }];
       }
       if (row.item === undefined) return [];
@@ -199,12 +213,12 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
             <span
               aria-hidden="true"
               className={
-                row.kind === 'proposal'
+                row.kind !== 'document'
                   ? 'grid size-9 shrink-0 place-items-center rounded-card bg-primary-tint text-primary-tint-foreground'
                   : 'grid size-9 shrink-0 place-items-center rounded-card bg-muted text-muted-foreground'
               }
             >
-              <Icon name={row.kind === 'proposal' ? 'robot' : 'document'} size={16} />
+              <Icon name={row.kind !== 'document' ? 'robot' : 'document'} size={16} />
             </span>
             <div className="min-w-0 flex-1">
               <p className="font-medium text-foreground">{row.title}</p>
@@ -254,7 +268,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
             ) : (
               row.href !== undefined && (
                 <Button variant="outline" onClick={() => router.push(row.href ?? '/admin/inbox')}>
-                  {t('dashboard.waiting.open', 'Open')}
+                  {row.kind === 'question' ? t('dashboard.waiting.answer', 'Answer') : t('dashboard.waiting.open', 'Open')}
                 </Button>
               )
             )}

@@ -29,7 +29,8 @@ import { QuietLine } from './quiet-line';
 import type { InboxOrder, useInboxList } from './use-inbox-list';
 import type { InboxSearch } from './use-inbox-search';
 
-export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType<typeof useInboxList>; search: InboxSearch; done: boolean; onAllTypes: () => void }) {
+/** `beside`: the question open next to the list, which then has less room, so its rows are the phone's. */
+export function InboxList({ list, search, done, onAllTypes, beside = null }: { list: ReturnType<typeof useInboxList>; search: InboxSearch; done: boolean; onAllTypes: () => void; beside?: number | null }) {
   const t = useTranslation('documents');
   const [busy, setBusy] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -111,7 +112,7 @@ export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType
         {shown.length > 0 && (
           <ul className="divide-y divide-border" aria-label={t('inbox.table.label', 'Inbox items')}>
             {shown.map(({ row, words }, index) => (
-              <Row key={row.key} row={row} words={words} order={list.order} busy={busy === row.key} locked={busy !== null} onAnswer={(verdict) => void answer(index, verdict)} onShown={() => void list.refetch()} onTakeBack={(routeId) => void bringBack(row, routeId)} />
+              <Row key={row.key} narrow={beside !== null} open={beside !== null && row.question?.id === beside} source={list.source} row={row} words={words} order={list.order} busy={busy === row.key} locked={busy !== null} onAnswer={(verdict) => void answer(index, verdict)} onShown={() => void list.refetch()} onTakeBack={(routeId) => void bringBack(row, routeId)} />
             ))}
           </ul>
         )}
@@ -141,7 +142,7 @@ export function InboxList({ list, search, done, onAllTypes }: { list: ReturnType
   );
 }
 
-function Row({ row, words, order, busy, locked, onAnswer, onShown, onTakeBack }: { row: InboxRow; words: RowWords; order: InboxOrder; busy: boolean; locked: boolean; onAnswer: (verdict: 'approve' | 'decline') => void; onShown: () => void; onTakeBack: (routeId: number) => void }) {
+function Row({ row, narrow, open, source, words, order, busy, locked, onAnswer, onShown, onTakeBack }: { row: InboxRow; narrow: boolean; open: boolean; source: string | null; words: RowWords; order: InboxOrder; busy: boolean; locked: boolean; onAnswer: (verdict: 'approve' | 'decline') => void; onShown: () => void; onTakeBack: (routeId: number) => void }) {
   const t = useTranslation('documents');
   const tc = useTranslation('common');
   const dates = useDateDisplay();
@@ -154,22 +155,25 @@ function Row({ row, words, order, busy, locked, onAnswer, onShown, onTakeBack }:
   const answers = words.decides !== null || words.unshown !== null;
 
   return (
-    <li className="group/row relative flex items-start gap-3 px-4 py-3 hover:bg-muted/50" data-row={row.key} data-testid={`inbox-row-${row.key}`}>
+    <li className={cn('group/row relative flex items-start gap-3 px-4 py-3 hover:bg-muted/50', open && 'bg-muted')} data-row={row.key} data-testid={`inbox-row-${row.key}`}>
       <span
         aria-hidden="true"
         className={cn(
           'grid size-9 shrink-0 place-items-center rounded-card',
           words.agent ? 'bg-primary-tint text-primary-tint-foreground' : 'text-muted-foreground',
-          words.agent && words.action !== null && 'border border-dashed border-input'
+          words.agent && words.action !== null && !row.question && 'border border-dashed border-input'
         )}
       >
         <Icon name={words.icon} size={20} />
       </span>
-      <div className="flex min-w-0 flex-1 flex-col gap-x-4 gap-y-1 sm:flex-row sm:items-center">
+      <div className={cn('flex min-w-0 flex-1 flex-col gap-x-4 gap-y-1', !narrow && 'sm:flex-row sm:items-center')}>
         <div className="min-w-0 flex-1">
           <Link
-            href={words.href}
+            // A question opens beside this list, which stays as it was narrowed.
+            href={row.question && source !== null ? `${words.href}&source=${encodeURIComponent(source)}` : words.href}
             data-row-link
+            aria-current={open ? 'true' : undefined}
+            scroll={!row.question}
             // The link covers the row, so all of it opens the item.
             className="font-medium text-foreground outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset"
           >
@@ -191,24 +195,24 @@ function Row({ row, words, order, busy, locked, onAnswer, onShown, onTakeBack }:
           <RowChanges changes={words.changes} />
           {words.unshown !== null && <PreviewFailedLine />}
         </div>
-        <p className="shrink-0 text-sm text-muted-foreground sm:w-40" title={dates.dateTime(sent !== null && order === 'oldest' && words.sent !== null ? words.sent : row.at) ?? ''}>
+        <p className={cn('shrink-0 text-sm text-muted-foreground', !narrow && 'sm:w-40')} title={dates.dateTime(sent !== null && order === 'oldest' && words.sent !== null ? words.sent : row.at) ?? ''}>
           <bdi>{words.from}</bdi>
           {when !== null && (
             <>
-              <span className="sm:hidden"> · </span>
-              <span className="sm:block">{when}</span>
+              <span className={cn(!narrow && 'sm:hidden')}> · </span>
+              <span className={cn(!narrow && 'sm:block')}>{when}</span>
             </>
           )}
           {sent !== null && (
             <>
-              <span className="sm:hidden"> · </span>
-              <span className="sm:block">{sent}</span>
+              <span className={cn(!narrow && 'sm:hidden')}> · </span>
+              <span className={cn(!narrow && 'sm:block')}>{sent}</span>
             </>
           )}
         </p>
         {words.takeBack !== null && (
           // Above the row's own link, like Approve and Decline.
-          <div className="relative flex max-sm:mt-1 sm:w-48 sm:justify-end">
+          <div className={cn('relative flex max-sm:mt-1', !narrow && 'sm:w-48 sm:justify-end')}>
             <Button
               variant="outline"
               className="max-sm:h-12 max-sm:w-full"
@@ -222,7 +226,7 @@ function Row({ row, words, order, busy, locked, onAnswer, onShown, onTakeBack }:
           </div>
         )}
         {words.action !== null && (
-          <div className={cn('flex gap-2 sm:w-48 sm:justify-end', answers ? 'max-sm:mt-1' : 'max-sm:hidden')}>
+          <div className={cn('flex gap-2', !narrow && 'sm:w-48 sm:justify-end', answers ? 'max-sm:mt-1' : narrow ? 'hidden' : 'max-sm:hidden')}>
             {answers ? (
               // Above the row's own link.
               <div className="relative flex gap-2 max-sm:w-full">
@@ -247,7 +251,8 @@ function Row({ row, words, order, busy, locked, onAnswer, onShown, onTakeBack }:
           </div>
         )}
       </div>
-      {!answers && <Icon name="chevron-right" size={16} className="mt-2.5 text-muted-foreground sm:hidden" />}
+      {!answers && words.action !== null && <span aria-hidden="true" className={cn('mt-2 text-sm font-medium text-primary', row.question ? !narrow && 'sm:hidden' : narrow ? 'max-sm:hidden' : 'hidden')}>{words.action}</span>}
+      {!answers && <Icon name="chevron-right" size={16} className={cn('mt-2.5 text-muted-foreground', !narrow && 'sm:hidden')} />}
     </li>
   );
 }

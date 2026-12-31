@@ -131,6 +131,7 @@
         "dashboard.setup.teamWhy": "لا تصل المستندات إلا إلى الموجودين هنا",
         "dashboard.setup.title": "أكمل الإعداد",
         "dashboard.tryAgain": "حاول مجددًا",
+        "dashboard.waiting.answer": "أجب",
         "dashboard.waiting.approve": "وافق",
         "dashboard.waiting.approved": "تمت الموافقة: {summary}",
         "dashboard.waiting.decideFailed": "تعذّر حفظ هذا القرار. حاول مجددًا.",

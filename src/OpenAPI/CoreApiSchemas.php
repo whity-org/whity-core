@@ -9592,14 +9592,15 @@ final class CoreApiSchemas
                 'files' => self::bool(),
                 'paused_until' => self::str(true),
             ], []),
-            // One row of GET /api/me/waiting: an inbox item or an agent proposal.
+            // One row of GET /api/me/waiting: an inbox item, an agent proposal or a question.
             'WaitingRow' => self::object([
                 'key' => self::str(),
-                'kind' => ['type' => 'string', 'enum' => ['inbox', 'proposal']],
+                'kind' => ['type' => 'string', 'enum' => ['inbox', 'proposal', 'question']],
                 'at' => self::str(),
                 'source' => self::str(),
                 'item' => SchemaBuilder::ref('InboxItem'),
                 'proposal' => SchemaBuilder::ref('AgentProposal'),
+                'question' => SchemaBuilder::ref('AgentQuestion'),
             ], ['key', 'kind', 'at']),
             // A card an app adds to the home. `source` is where its data is; a workspace
             // plugin's card has none and carries its number in `value` instead.
@@ -9736,8 +9737,9 @@ final class CoreApiSchemas
                 'counts' => self::object([
                     'inbox' => self::int(),
                     'proposals' => self::int(),
+                    'questions' => self::int(),
                     'total' => self::int(),
-                ], ['inbox', 'proposals', 'total']),
+                ], ['inbox', 'proposals', 'questions', 'total']),
                 'unavailable' => ['type' => 'array', 'items' => self::str()],
                 // Only with `order` (WHIT-1816).
                 'order' => ['type' => 'string', 'enum' => ['newest', 'oldest'], 'description' => 'The order these rows are in (WHIT-2151).'],
@@ -9782,6 +9784,36 @@ final class CoreApiSchemas
             'SearchTypeListResponse' => self::listEnvelope('SearchType'),
             // ── Agent proposals (WHIT-784) ────────────────────────────────────
             // WHIT-1766: one call of a list.
+            // WHIT-2274: what an assistant asks the person it acts for.
+            'AgentQuestion' => self::object([
+                'id' => self::int(),
+                'agent' => self::object(['name' => self::str(true), 'nameAr' => self::str(true)], ['name', 'nameAr']),
+                'status' => ['type' => 'string', 'enum' => ['open', 'answered', 'taken_back', 'closed'], 'description' => '`closed`: it was open when the assistant lost its access, so nobody would read an answer'],
+                'question' => self::str(),
+                'reason' => self::str(true),
+                'options' => ['type' => 'array', 'items' => self::str(), 'description' => 'Two to four answers to choose from'],
+                'suggested' => ['type' => 'integer', 'description' => 'The option the assistant suggests, counted from 0'],
+                'suggestedWhy' => self::str(true),
+                'notChecked' => ['type' => 'string', 'nullable' => true, 'description' => 'What the assistant says it did not check'],
+                'against' => ['type' => 'string', 'nullable' => true, 'description' => 'Its best reason against its own suggestion'],
+                'link' => ['type' => 'string', 'nullable' => true, 'description' => 'An https page to look at first'],
+                'dueAt' => self::str(true),
+                'urgent' => self::bool(),
+                'answer' => ['type' => 'integer', 'nullable' => true, 'description' => 'The option the person chose, counted from 0'],
+                'note' => self::str(true),
+                'answeredAt' => self::str(true),
+                'readAt' => ['type' => 'string', 'nullable' => true, 'description' => 'When the assistant read the answer. It can not be changed after'],
+                'laterUntil' => ['type' => 'string', 'nullable' => true, 'description' => 'Put off until then'],
+                'createdAt' => self::str(),
+            ], ['id', 'agent', 'status', 'question', 'reason', 'options', 'suggested', 'suggestedWhy', 'notChecked', 'against', 'link', 'dueAt', 'urgent', 'answer', 'note', 'answeredAt', 'readAt', 'laterUntil', 'createdAt']),
+            'AgentQuestionResponse' => self::dataEnvelope(SchemaBuilder::ref('AgentQuestion')),
+            'AgentQuestionAnswerRequest' => self::object([
+                'option' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 3, 'description' => 'Which option, counted from 0'],
+                'note' => ['type' => 'string', 'nullable' => true, 'maxLength' => 1000],
+            ], ['option']),
+            'AgentQuestionLaterRequest' => self::object([
+                'until' => ['type' => 'string', 'format' => 'date-time', 'description' => 'Within a month, with its time zone'],
+            ], ['until']),
             'AgentProposalItem' => self::object([
                 'item' => self::int(),
                 'name' => self::str(true) + ['description' => 'What it acts on, or null: show its number and arguments then'],
@@ -22047,7 +22079,7 @@ final class CoreApiSchemas
                 'requiredRole' => null,
                 'requiredPermission' => null,
                 'schema' => [
-                    'summary' => "What is waiting for the caller: every inbox source and their agent proposals, oldest first",
+                    'summary' => "What is waiting for the caller: every inbox source, their agent proposals and what assistants ask them, oldest first",
                     'description' => 'At most `limit` rows, with the real totals in `counts`. A source that fails is named in '
                         . '`unavailable` and the rest is still served. With `order`, the Inbox\'s list: urgent first, then the newest '
                         . 'or the longest waiting, paged by `next_cursor`, with `types` naming each kind in the list and how many it has. '
@@ -22063,6 +22095,59 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('The oldest rows and the totals', 'WaitingListResponse'),
                         422 => self::errorResponse("'cursor' or 'source' is not one this endpoint knows"),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/agent-questions/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'One question an assistant asked the caller, whatever became of it',
+                    'description' => 'What waits is in GET /api/me/waiting. For the signed-in person only, never an AI app, an agent or an API key.',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the question.', 'schema' => ['type' => 'integer']]],
+                    'responses' => [
+                        200 => self::jsonResponse('The question', 'AgentQuestionResponse'),
+                        404 => self::errorResponse('No such question asked of you'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/agent-questions/{id:\d+}/answer',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Answer what an assistant asked, or change the answer while it has not read it',
+                    'description' => 'Runs and approves nothing: the assistant reads the answer the next time it looks.',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the question.', 'schema' => ['type' => 'integer']]],
+                    'request' => 'AgentQuestionAnswerRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The question as it is now', 'AgentQuestionResponse'),
+                        404 => self::errorResponse('No such question asked of you'),
+                        409 => self::errorResponse('The assistant read the answer (code already_read), took the question back (code taken_back), or lost its access (code assistant_gone)'),
+                        422 => self::errorResponse('No such option, or a note that is too long'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/agent-questions/{id:\d+}/later',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Put a question off: out of the list until then',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the question.', 'schema' => ['type' => 'integer']]],
+                    'request' => 'AgentQuestionLaterRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The question as it is now', 'AgentQuestionResponse'),
+                        404 => self::errorResponse('No such question asked of you'),
+                        409 => self::errorResponse('It no longer waits (code not_waiting)'),
+                        422 => self::errorResponse('Not a time to come within a month'),
                     ] + self::authErrors(),
                 ],
             ],

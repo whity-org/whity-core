@@ -10107,6 +10107,18 @@ $agentProposals = new \Whity\Core\Agent\AgentProposalRepository(
     $logger,
     static fn (string $tool): ?string => $mcpToolCatalogue()[$tool]['plainNameAr'] ?? null,
 ))->subscribe($hookManager);
+// WHIT-2274: what an assistant asks the person it acts for, and the one
+// notification that tells them.
+$agentQuestions = new \Whity\Core\Agent\AgentQuestionRepository($db->getPdo());
+$agentQuestionNotifier = new \Whity\Core\Notification\AgentQuestionNotifier(
+    $notificationDispatcher,
+    $agentQuestions,
+    $agentProposals,
+    $pushTransport,
+    new DatabaseSharedStore($db->getPdo()),
+    $queueService,
+);
+\Whity\register_service(\Whity\Core\Notification\AgentQuestionNotifier::class, $agentQuestionNotifier); // @phpstan-ignore-line
 // WHIT-833: previews of what a proposed call would change. Register one with
 // $proposalDiffs->register('<tool name>', fn (array $arguments, int $tenantId): ?array => ...).
 $proposalDiffs = new \Whity\Mcp\Tools\ProposalDiffRegistry();
@@ -10178,6 +10190,12 @@ $router->register('POST', '/api/me/agent-proposals/{id:\d+}/decline/undo', [$age
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/take-back', [$agentProposalsHandler, 'takeBackHeld'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/preview', [$agentProposalsHandler, 'previewAgain'], null);
 $router->register('POST', '/api/me/agent-proposals/bulk-approve',        [$agentProposalsHandler, 'bulkApprove'], null);
+// WHIT-2274: the person reads and answers what an assistant asked. Never on the
+// MCP surface, and refused to anything but a signed-in person.
+$agentQuestionsHandler = new \Whity\Api\AgentQuestionsApiHandler($agentQuestions, $agentProposals, $auditLogger);
+$router->register('GET',  '/api/me/agent-questions/{id:\d+}',        [$agentQuestionsHandler, 'show'],   null);
+$router->register('POST', '/api/me/agent-questions/{id:\d+}/answer', [$agentQuestionsHandler, 'answer'], null);
+$router->register('POST', '/api/me/agent-questions/{id:\d+}/later',  [$agentQuestionsHandler, 'later'],  null);
 // WHIT-872 (H.2), WHIT-1816: every inbox source and the caller's proposals in one list,
 // in the order the person chose (WHIT-2151). Session-gated and self-scoped like the two surfaces it reads.
 $meWaitingHandler = new \Whity\Api\MeWaitingApiHandler(
@@ -10189,6 +10207,7 @@ $meWaitingHandler = new \Whity\Api\MeWaitingApiHandler(
     $mcpToolCatalogue,
     new \Whity\Core\Dashboard\ListOrders($db->getPdo(), $settingsService),
     $agentProposalChecks,
+    $agentQuestions,
 );
 $router->register('GET', '/api/me/waiting', [$meWaitingHandler, 'list'], null);
 // WHIT-872 (H.4): the cards apps add to the caller's home. The handler lists only
@@ -10576,6 +10595,7 @@ $mcpDiscovery = new DiscoveryTools(
             }
             return $readable;
         },
+        questions: true,
     ),
     // WHIT-754: a plugin's always-on tool is listed only once this workspace's
     // admin turned it on (the mcp.always_on_plugin_tools setting).
@@ -10584,6 +10604,8 @@ $mcpDiscovery = new DiscoveryTools(
     $agentProposals,
     // WHIT-2034: the titles and everyday words plugins declared for their areas.
     pluginToolsets: $authoredMcpTools->toolsets(...),
+    // WHIT-2274: ask_person and read_answers.
+    questions: new \Whity\Mcp\Tools\Discovery\QuestionTools($agentQuestions, $agentQuestionNotifier->asked(...), $auditLogger),
 );
 // WHIT-765: /mcp/<split>, one slice of the server at its own URL. Plugins load
 // later, so their toolsets are read when asked for.
