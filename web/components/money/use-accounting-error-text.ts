@@ -119,6 +119,7 @@ export function useAccountingErrorText(): (error: unknown) => string {
         stock_off: t('money.refused.stockOff', 'Stock isn’t in the books yet. Turn it on first.'),
         stock_on: t('money.refused.stockOn', 'Stock is already in the books.'),
         supplier_number_long: t('money.refused.supplierNumberLong', 'The supplier’s number is too long. The most allowed is {limit} characters.', { limit: name('limit') }),
+        tax_rate_unknown: t('sales.refused.taxRateUnknown', '{name} was accepted at {rate} tax, and this workspace has no sales tax code for that rate. Add one in the tax settings, then make the invoice again.', { name: name('name'), rate: name('rate') }),
         tax_code_dates: t('money.refused.taxCodeDates', 'The tax code {name} isn’t valid on {date}. Choose another one.', { name: name('name'), date: name('date') }),
         tax_code_fixed: t('money.refused.taxCodeFixed', 'This part of a tax code never changes. Add a new code instead.'),
         tax_code_for_buying: t('money.refused.taxCodeForBuying', 'This tax code is for purchases. Choose one for sales.'),
