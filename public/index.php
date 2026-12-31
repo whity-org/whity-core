@@ -10615,7 +10615,7 @@ $mcpDiscovery = new DiscoveryTools(
     // WHIT-2034: the titles and everyday words plugins declared for their areas.
     pluginToolsets: $authoredMcpTools->toolsets(...),
     // WHIT-2274: ask_person and read_answers.
-    questions: new \Whity\Mcp\Tools\Discovery\QuestionTools($agentQuestions, $agentQuestionNotifier->asked(...), $auditLogger),
+    questions: new \Whity\Mcp\Tools\Discovery\QuestionTools($agentQuestions, $agentQuestionNotifier->asked(...), $auditLogger, workspaceOf: $mcpWorkspaceChoices->named(...)),
 );
 // WHIT-765: /mcp/<split>, one slice of the server at its own URL. Plugins load
 // later, so their toolsets are read when asked for.
@@ -10688,7 +10688,7 @@ $mcpWithWorkspaceTools = static fn (array $handlers): array => array_merge($hand
     'resources/read' => $mcpWorkspaceTools->wrapRead($handlers['resources/read']),
 ]);
 $mcpTransportHandler = new McpTransportHandler(
-    new Dispatcher($mcpWithWorkspaceTools($mcpHandlers), $tokenValidator, $mcpRateLimiter, $tenantMcpEnabled, $mcpListChangedNotifier, $mcpRecordTokenUse, $mcpRecordSignIn, $mcpConnectedApp),
+    new Dispatcher($mcpWithWorkspaceTools($mcpHandlers), $tokenValidator, $mcpRateLimiter, $tenantMcpEnabled, $mcpListChangedNotifier, $mcpRecordTokenUse, $mcpRecordSignIn, $mcpConnectedApp, $mcpWorkspaceTools),
     enabled: $mcpServerEnabled,
     discoveryDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
@@ -10705,6 +10705,7 @@ $mcpTransportHandler = new McpTransportHandler(
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
         connectedApp: $mcpConnectedApp,
+        workspaces: $mcpWorkspaceTools,
     ),
     protectedResource: $mcpProtectedResource,
     splits: $mcpSplits,
@@ -10727,6 +10728,7 @@ $mcpTransportHandler = new McpTransportHandler(
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
         connectedApp: $mcpConnectedApp,
+        workspaces: $mcpWorkspaceTools,
     ),
     // /mcp?tools=guided (or a plugin split that asks for it): init and search,
     // then each operation the caller may call as its own tool, with its own
@@ -10754,6 +10756,7 @@ $mcpTransportHandler = new McpTransportHandler(
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
         connectedApp: $mcpConnectedApp,
+        workspaces: $mcpWorkspaceTools,
     ),
 );
 $router->registerUnversioned('GET', '/.well-known/oauth-protected-resource', [$mcpProtectedResource, 'metadata']);
