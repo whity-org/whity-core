@@ -22,6 +22,7 @@ use Whity\Sdk\Log\ErrorReporter;
 use Whity\Sdk\Log\PluginLog;
 use Whity\Sdk\Notification\Notifier;
 use Whity\Sdk\Printing\Printing;
+use Whity\Sdk\Sales\SalesOrders;
 use Whity\Sdk\Secrets\WorkspaceSecrets;
 use Whity\Sdk\Settings\PluginSettingsStore;
 use Whity\Sdk\Storage\PluginFileStore;
@@ -161,6 +162,13 @@ interface PluginScope
      * the rights of the person who asks (SDK 1.291).
      */
     public function printing(): Printing;
+
+    /**
+     * The workspace's sales orders, and new ones taken by this plugin
+     * (SDK 1.293): a reference in {@see SalesOrders::create()} is this plugin's
+     * own, so another plugin's order with the same one stays apart.
+     */
+    public function sales(): SalesOrders;
 
     /**
      * Tell open screens in this workspace that this plugin's data changed

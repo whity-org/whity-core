@@ -295,6 +295,57 @@ final class SalesOrdersRealEngineTest extends TestCase
         self::assertCount(2, $this->orders->list(1, ['contact_id' => 41]));
     }
 
+    public function testTwoPluginsWithOneReferenceEachGetTheirOwnOrder(): void
+    {
+        $container = new HostSalesOrders($this->orders, static fn (): bool => true, static fn (): int => 1);
+        $shop = $container->forPlugin('webshop');
+        $till = $container->forPlugin('till');
+        $data = ['contactId' => 41, 'lines' => [['description' => 'Gift box', 'priceMinor' => 1500]]];
+
+        // Taken the old way, before the plugins changed over.
+        $old = $container->create($data, self::AMRO, '1001');
+        self::assertNull($old->sourcePlugin);
+
+        $first = $shop->create($data, self::AMRO, '1001');
+        $second = $till->create($data, self::AMRO, '1001');
+        self::assertFalse($first->repeated);
+        self::assertFalse($second->repeated);
+        self::assertCount(3, array_unique([$old->id, $first->id, $second->id]));
+        self::assertSame(['webshop', 'till'], [$first->sourcePlugin, $second->sourcePlugin]);
+
+        self::assertSame($first->id, $shop->create($data, self::AMRO, '1001')->id);
+        self::assertSame($second->id, $till->create($data, self::AMRO, '1001')->id);
+        self::assertSame($old->id, $container->create($data, self::AMRO, '1001')->id, 'a retry the old way still finds its order');
+        self::assertSame($old->id, $container->create($data, self::AMRO, ' 1001 ')->id);
+
+        // The longest name and reference still fit.
+        $long = $container->forPlugin(str_repeat('p', 80));
+        $made = $long->create($data, self::AMRO, str_repeat('r', 100));
+        self::assertSame($made->id, $long->create($data, self::AMRO, str_repeat('r', 100))->id);
+    }
+
+    public function testTheContextGivesEachPluginItsOwnReferences(): void
+    {
+        $saved = $GLOBALS['whity_services'] ?? [];
+        \Whity\register_service(\Whity\Sdk\Sales\SalesOrders::class, new HostSalesOrders($this->orders, static fn (): bool => true, static fn (): int => 1));
+        try {
+            $taken = [];
+            foreach (['Reference Shop', 'Reference Till'] as $name) {
+                // Its own code may answer any name; the one it was loaded under counts.
+                $plugin = $this->createStub(\Whity\Sdk\PluginInterface::class);
+                $plugin->method('getName')->willReturn('Reference Shop');
+                \Whity\Core\Plugin\PluginIdentity::bind($plugin, $name);
+                $taken[] = (new \Whity\Core\Plugin\HostPluginContext())->for($plugin)->sales()
+                    ->create(['contactId' => 41, 'lines' => [['description' => 'Gift box', 'priceMinor' => 1500]]], self::AMRO, '1001');
+            }
+        } finally {
+            $GLOBALS['whity_services'] = $saved;
+        }
+        self::assertNotSame($taken[0]->id, $taken[1]->id);
+        self::assertNotNull($taken[0]->sourcePlugin);
+        self::assertNotSame($taken[0]->sourcePlugin, $taken[1]->sourcePlugin);
+    }
+
     public function testPluginsTakeAnOrderOncePerReferenceAsAPersonWhoMay(): void
     {
         $host = new HostSalesOrders(

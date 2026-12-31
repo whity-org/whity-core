@@ -40,6 +40,8 @@ $ctx->database()->select('northwind_orders', ['status' => 'open']);   // 1.151: 
 $ctx->log()->warning('Provider answered late', ['ms' => 4200]);    // 1.152: Log\PluginLog, scrubbed
 $ctx->errors()->report($caught);                                    // 1.152: Log\ErrorReporter, scrubbed
 $ctx->contacts()->findByField('northwind.supplier_code', 'DK-0042');   // 1.161: Contacts\WorkspaceContacts
+$ctx->contacts()->createUnlessExists($data, 'northwind.supplier_code', $profileId);   // 1.293: the contact that has the code, or a new one
+$ctx->sales()->create($order, $profileId, 'till-981');              // 1.293: Sales\SalesOrders, the reference is your plugin's own
 $ctx->timeOff()->byExternalRef('northwind.leave:123');                 // 1.161: Calendar\WorkspaceTimeOff
 $ctx->away()->at($profileId, $nowUtc);                              // 1.161: Delegation\WorkspaceAway
 $ctx->bookings()->confirmPaid($bookingId, $paymentRef);             // 1.161: Calendar\WorkspaceBookings

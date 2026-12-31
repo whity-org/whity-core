@@ -47,6 +47,9 @@ final class Service
     /** Receipts and labels on the workspace's own printers, {@see PluginScope::printing()} (SDK 1.291). */
     public const PRINTING = 'printing';
 
+    /** The workspace's sales orders, {@see PluginScope::sales()} (SDK 1.293). */
+    public const SALES = 'sales';
+
     private function __construct()
     {
     }
@@ -61,6 +64,7 @@ final class Service
             self::CALENDAR,
             self::DOCUMENT_FILES,
             self::PRINTING,
+            self::SALES,
         ];
     }
 }
