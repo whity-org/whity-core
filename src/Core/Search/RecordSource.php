@@ -57,19 +57,26 @@ abstract class RecordSource implements RankedSearchSource
         return "CAST({$minor} / {$one} AS TEXT) || '.' || SUBSTR(CAST({$one} + ABS({$minor}) % {$one} AS TEXT), 2)";
     }
 
+    private function asked(SearchContext $context, SearchQuery $query): SearchableRecords
+    {
+        $records = $this->records($context);
+
+        return $query->within === null ? $records : $records->within($query->within);
+    }
+
     public function find(SearchContext $context, SearchQuery $query, int $limit): array
     {
-        return RecordSearch::find($this->db, $this->records($context), $query, $limit);
+        return RecordSearch::find($this->db, $this->asked($context, $query), $query, $limit);
     }
 
     public function findInside(SearchContext $context, SearchQuery $query, int $limit): array
     {
-        return RecordSearch::find($this->db, $this->records($context), $query, $limit, inside: true);
+        return RecordSearch::find($this->db, $this->asked($context, $query), $query, $limit, inside: true);
     }
 
     public function findNearly(SearchContext $context, SearchQuery $query, int $limit, int $least = 1): array
     {
-        return RecordSearch::nearly($this->db, $this->records($context), $query, $limit, $least);
+        return RecordSearch::nearly($this->db, $this->asked($context, $query), $query, $limit, $least);
     }
 
     public function search(SearchContext $context, string $pattern, int $limit): array

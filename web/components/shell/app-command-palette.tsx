@@ -37,6 +37,7 @@ import { SearchScope } from '@whity/ui/search-scope';
 import { usePageSearchStore, usePageSearchView, useSearchPlace } from '@whity/ui/page-search';
 import { focusPageSearch, OPEN_COMMAND_PALETTE_EVENT, type SearchStart } from './open-search';
 import { useSearchScopeLabels } from './page-search';
+import { bestFirst, hasNarrowing, Marked, SearchNarrow, useWhyFound, WIDE, type Narrowed, type SearchAnswer } from './search-results';
 import { useSwitchRefusalMessage } from '@/lib/workspace-switch';
 import { useCurrentLanguage, useTranslation } from '@whity/features/i18n';
 import { useNavigation } from '@/lib/navigation-context';
@@ -57,7 +58,6 @@ import { readRecent, rememberCommand, rememberPlace, type Recent, type RecentPla
 import { usePaletteData } from '@/lib/commands/use-palette-data';
 import { requestNew } from '@/lib/commands/new-intent';
 import { fold, parseCommand, rank } from '@/lib/commands/parse';
-import type { components } from '@whity/api-client';
 import { localizedText } from '@whity/ui/localized-text';
 import { isInSettingsArea, useSettingsGroups } from '@/components/settings/settings-area';
 import { searchSettings, useSettingsIndex, type SettingEntry } from '@/components/settings/settings-index';
@@ -76,8 +76,6 @@ import {
 } from '@/lib/plugin-web-extensions';
 import { resolveText } from '@whity/plugin-sdk';
 
-
-type SearchGroup = components['schemas']['SearchGroup'];
 
 /** Marks the history entry that lets the phone's back close search. */
 const BACK_ENTRY = 'whitySearch';
@@ -145,6 +143,12 @@ function fieldPlace(): { top: number; left: number; width: number } | null {
 /** Search starts at two characters, and waits for a pause in typing. */
 const MIN_QUERY = 2;
 const DEBOUNCE_MS = 200;
+/** Results of each kind; with one kind or time chosen there is room for more. */
+const LIMIT = 5;
+const NARROWED_LIMIT = 20;
+/** Results of all kinds together. The rest is a press away, by its kind. */
+const MOST = 8;
+const NOTHING: SearchAnswer = { data: [], times: [] };
 
 export function AppCommandPalette() {
   const t = useTranslation('common');
@@ -197,7 +201,11 @@ export function AppCommandPalette() {
   const isSystemTenant = user?.tenant_id === 0;
   const settingsLabel = t('sidebar.item.settings', 'Settings');
   const { name: workspaceName } = useCurrentWorkspace();
-  const [groups, setGroups] = useState<SearchGroup[]>([]);
+  const [groups, setGroups] = useState<SearchAnswer['data']>([]);
+  /** The answer to the words alone: what it can be narrowed down to. */
+  const [wide, setWide] = useState<SearchAnswer>(NOTHING);
+  const [only, setOnly] = useState<Narrowed>(WIDE);
+  const whyFound = useWhyFound();
   // Until the server answers, "Nothing matches" would not be true.
   const [asking, setAsking] = useState(false);
   /** Why the records may not be all there are: search stopped before it was done, or gave no answer. */
@@ -239,7 +247,7 @@ export function AppCommandPalette() {
   const asked = useRef<AbortController | null>(null);
   const [field] = useState(() => `field-${Math.random().toString(36).slice(2, 12).padEnd(8, '0')}`);
 
-  const search = useCallback((text: string) => {
+  const search = useCallback((text: string, by: Narrowed = WIDE) => {
     if (timer.current) clearTimeout(timer.current);
     asked.current?.abort();
     const q = text.trim();
@@ -248,8 +256,11 @@ export function AppCommandPalette() {
     const asks = q.length >= MIN_QUERY && !q.startsWith('/');
     setAsking(asks);
     setMissing(null);
+    setOnly(by);
+    const narrowed = by.type !== null || by.time !== null;
     if (!asks) {
       setGroups([]);
+      setWide(NOTHING);
       return;
     }
     timer.current = setTimeout(() => {
@@ -258,25 +269,27 @@ export function AppCommandPalette() {
       void (async () => {
         try {
           const { data, response } = await api.GET('/api/v1/search', {
-            params: { query: { q, limit: 5 } },
+            params: { query: { q, limit: narrowed ? NARROWED_LIMIT : LIMIT, ...(by.type !== null ? { types: by.type } : {}), ...(by.time !== null ? { time: by.time } : {}) } },
             headers: { 'X-Search-Field': field },
             signal: mine.signal,
           });
           if (!response.ok) throw new Error('search');
-          const body = (data ?? {}) as { data?: SearchGroup[]; incomplete?: boolean };
+          const body = (data ?? {}) as Partial<SearchAnswer>;
           // Only the latest query's answer lands; a slow earlier one is dropped.
           if (id !== request.current) return;
           setGroups(body.data ?? []);
+          if (!narrowed) setWide({ data: body.data ?? [], times: body.times ?? [] });
           setMissing(body.incomplete === true ? 'some' : null);
         } catch {
           if (id !== request.current) return;
           setGroups([]);
+          if (!narrowed) setWide(NOTHING);
           setMissing('all');
         } finally {
           if (id === request.current) setAsking(false);
         }
       })();
-    }, DEBOUNCE_MS);
+    }, narrowed ? 0 : DEBOUNCE_MS);
   }, [field]);
 
   useEffect(() => () => {
@@ -296,6 +309,8 @@ export function AppCommandPalette() {
     setOpen(false);
     setQuery('');
     setGroups([]);
+    setWide(NOTHING);
+    setOnly(WIDE);
     setMissing(null);
     setFromPage(false);
   }, []);
@@ -493,26 +508,29 @@ export function AppCommandPalette() {
   const items = useMemo<CommandPaletteItem[]>(() => {
     const ar = currentLanguage === 'ar';
     const records: CommandPaletteItem[] = [];
-    for (const group of groups) {
-      for (const hit of group.results) {
+    const best = bestFirst(groups);
+    for (const { hit, label } of only.type === null && only.time === null ? best.slice(0, MOST) : best) {
+        const kind = ar ? label.ar : label.en;
         records.push({
           id: `record-${hit.type}-${hit.id}`,
           group: t('palette.group.records', 'Records'),
           label: hit.title,
-          // Set apart, so a phone number or an amount keeps its order in Arabic.
-          hint: [ar ? group.label.ar : group.label.en, hit.subtitle && `\u2068${hit.subtitle}\u2069`].filter(Boolean).join(' · '),
+          record: {
+            kind: records.length === 0 ? t('palette.best', 'Best match · {kind}', { kind }) : kind,
+            title: <Marked text={hit.title} words={hit.words} />,
+            ...(hit.subtitle ? { line: <Marked text={hit.subtitle} words={hit.words} /> } : {}),
+            why: whyFound(hit.why),
+          },
           // A record type with no page is shown, greyed, rather than hidden.
           disabled: hit.url === null,
           // Search matched these; the palette must not filter them out again.
           always: true,
-          icon: <Icon name="document" size={16} />,
           onSelect: () => {
             if (hit.url) {
-              openPlace({ id: `record-${hit.type}-${hit.id}`, label: hit.title, href: hit.url, hint: ar ? group.label.ar : group.label.en });
+              openPlace({ id: `record-${hit.type}-${hit.id}`, label: hit.title, href: hit.url, hint: kind });
             }
           },
         });
-      }
     }
 
     const pages: CommandPaletteItem[] = navItems
@@ -710,7 +728,7 @@ export function AppCommandPalette() {
       : [];
 
     return [...recentRows, ...settingRows, ...records, ...chatRows, ...pages, ...actions, ...commandRows, ...agent];
-  }, [groups, navItems, navLabels, settingsHidden, settingsLabel, settingsIndex, isSystemTenant, ta, workspaceName, currentLanguage, theme, toggleTheme, router, t, query, commands, commandRow, recent, data.recentDocuments, data.chats, data.agents, aiPage, openPlace, pluginActions]);
+  }, [groups, only, whyFound, navItems, navLabels, settingsHidden, settingsLabel, settingsIndex, isSystemTenant, ta, workspaceName, currentLanguage, theme, toggleTheme, router, t, query, commands, commandRow, recent, data.recentDocuments, data.chats, data.agents, aiPage, openPlace, pluginActions]);
 
   const commandMode = commandItems !== null;
   const rows = commandItems ?? items;
@@ -726,6 +744,9 @@ export function AppCommandPalette() {
       : missing === 'some'
         ? t('palette.incomplete', 'The search stopped before it looked everywhere, so there may be more. Add a word to narrow it down.')
         : t('palette.failed', 'Search didn’t work just now. Try again in a moment.');
+
+  const nothing = t('palette.empty', 'Nothing close enough. Try another word, a name or a month.');
+  const searched = !commandMode && query.trim().length >= MIN_QUERY;
 
   return (
     <CommandPalette
@@ -770,9 +791,15 @@ export function AppCommandPalette() {
           ? t('palette.empty.command', 'No command matches. Type /help to see them all.')
           : asking
           ? t('palette.searching', 'Searching…')
-          : (note ?? t('palette.empty', 'Nothing matches'))
+          : (note ?? nothing)
       }
       note={note}
+      noneLabel={searched ? (asking ? t('palette.searching', 'Searching…') : (note ?? nothing)) : undefined}
+      narrow={
+        searched && hasNarrowing(wide) ? (
+          <SearchNarrow answer={wide} most={LIMIT} value={only} onValueChange={(next) => search(query, next)} arabic={currentLanguage === 'ar'} />
+        ) : undefined
+      }
       footer={{
         move: t('palette.footer.move', 'to move'),
         open: t('palette.footer.open', 'to open'),

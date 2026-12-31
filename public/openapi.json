@@ -163513,6 +163513,15 @@
                         }
                     },
                     {
+                        "name": "time",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only records of this time: this_week, this_month, last_month, this_year. Types whose records have no date give none",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
                         "name": "limit",
                         "in": "query",
                         "required": false,
@@ -259598,6 +259607,19 @@
                         "items": {
                             "$ref": "#/components/schemas/SearchGroup"
                         }
+                    },
+                    "times": {
+                        "type": "array",
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "this_week",
+                                "this_month",
+                                "last_month",
+                                "this_year"
+                            ]
+                        },
+                        "description": "What to pass as `time` to be left with some of these results, not all"
                     },
                     "incomplete": {
                         "type": "boolean",

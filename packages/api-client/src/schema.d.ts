@@ -48068,6 +48068,8 @@ export interface components {
         };
         SearchResponse: {
             data: components["schemas"]["SearchGroup"][];
+            /** @description What to pass as `time` to be left with some of these results, not all */
+            times?: ("this_week" | "this_month" | "last_month" | "this_year")[];
             /** @description Sent as true when there was no time to look everywhere: there may be more, and no result doesn't mean there is none */
             incomplete?: boolean;
         };
@@ -174549,6 +174551,8 @@ export interface operations {
                 q: string;
                 /** @description Comma-separated types to search (document, form, person, ou, or a plugin data-type key). Default: all you may list */
                 types?: string;
+                /** @description Only records of this time: this_week, this_month, last_month, this_year. Types whose records have no date give none */
+                time?: string;
                 /** @description Most results per type (default 5, max 20) */
                 limit?: number;
             };

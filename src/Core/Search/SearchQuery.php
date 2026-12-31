@@ -17,14 +17,50 @@ final class SearchQuery
     /** More words than this narrow nothing down any more. */
     private const MOST_TERMS = 8;
 
-    /** @param list<SearchTerm> $terms */
-    private function __construct(public readonly string $folded, public readonly array $terms)
+    /** The times results can be narrowed to with a press, the nearest first. */
+    private const TIMES = ['this_week' => ['week', 0], 'this_month' => ['month', 0], 'last_month' => ['month', -1], 'this_year' => ['year', 0]];
+
+    /**
+     * @param list<SearchTerm>             $terms
+     * @param array{string, string}|null   $within only records of this time, from and until
+     */
+    private function __construct(public readonly string $folded, public readonly array $terms, public readonly ?array $within = null)
     {
     }
 
-    public static function read(string $typed, ?DateTimeImmutable $now = null): self
+    /** @return list<string> */
+    public static function times(): array
     {
-        $now = ($now ?? new DateTimeImmutable('now'))->setTimezone(new DateTimeZone('UTC'));
+        return array_keys(self::TIMES);
+    }
+
+    /**
+     * The times that leave some of these records and not all of them.
+     *
+     * @param list<string|null> $dates
+     * @return list<string>
+     */
+    public static function narrowing(array $dates, ?DateTimeImmutable $now = null): array
+    {
+        $now = self::utc($now);
+
+        return array_values(array_filter(self::times(), static function (string $time) use ($dates, $now): bool {
+            [$from, $until] = self::away($now, ...self::TIMES[$time]);
+            $left = count(array_filter($dates, static fn (?string $at): bool => $at !== null && $at >= $from && $at < $until));
+
+            return $left > 0 && $left < count($dates);
+        }));
+    }
+
+    private static function utc(?DateTimeImmutable $now): DateTimeImmutable
+    {
+        return ($now ?? new DateTimeImmutable('now'))->setTimezone(new DateTimeZone('UTC'));
+    }
+
+    /** @param string|null $time one of {@see times()} */
+    public static function read(string $typed, ?DateTimeImmutable $now = null, ?string $time = null): self
+    {
+        $now = self::utc($now);
         $folded = SearchText::fold($typed);
         $words = SearchText::words($folded);
         $terms = $fillers = [];
@@ -65,7 +101,7 @@ final class SearchQuery
             $terms[] = self::term($word, SearchWords::meaning($word) ?? SearchWords::meaning(SearchText::stem($word)), $now, $year);
         }
 
-        return new self($folded, array_slice($terms === [] ? $fillers : $terms, 0, self::MOST_TERMS));
+        return new self($folded, array_slice($terms === [] ? $fillers : $terms, 0, self::MOST_TERMS), isset(self::TIMES[$time ?? '']) ? self::away($now, ...self::TIMES[$time]) : null);
     }
 
     /** The same search for one of its words. */
