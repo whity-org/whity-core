@@ -26,6 +26,7 @@ import { LocalizedNameField } from '@/components/localized-name-field';
 import type { BilingualValue } from '@whity/ui/bilingual-input';
 import { buildOuTree, getDescendantIds } from './ou-tree-util';
 import { type BilingualLanguage, cleanLocalizedText } from '@whity/ui/localized-text';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 interface EditOuModalProps {
   isOpen: boolean;
@@ -38,6 +39,7 @@ interface EditOuModalProps {
 export function EditOuModal({ isOpen, onClose, onSuccess, ou, ous }: EditOuModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
   const [isLoading, setIsLoading] = useState(false);
   // Form state seeds from the `ou` prop. The parent remounts this component via
   // `key={ou.id}` whenever a different OU is edited, so these initializers re-run
@@ -89,7 +91,7 @@ export function EditOuModal({ isOpen, onClose, onSuccess, ou, ous }: EditOuModal
         throw new Error(
           isLastReportHandler(error)
             ? t('users.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.')
-            : (error as { error?: string } | undefined)?.error || t('ous.edit.error', 'Failed to update organizational unit')
+            : refused(error, t('ous.edit.error', 'Failed to update organizational unit'))
         );
       }
 

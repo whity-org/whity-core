@@ -24,6 +24,7 @@ import { LocalizedNameField } from '@/components/localized-name-field';
 import type { BilingualValue } from '@whity/ui/bilingual-input';
 import type { OU } from './types';
 import { type BilingualLanguage, cleanLocalizedText } from '@whity/ui/localized-text';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 interface CreateOuModalProps {
   isOpen: boolean;
@@ -43,6 +44,7 @@ export function CreateOuModal({
 }: CreateOuModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
   const [isLoading, setIsLoading] = useState(false);
   // #821: the name in Arabic and English, and which one is the original. Until
   // the person picks, the original is the only language filled in, or the
@@ -97,7 +99,7 @@ export function CreateOuModal({
 
       if (!response.ok) {
         throw new Error(
-          (error as { error?: string } | undefined)?.error || t('ous.create.error', 'Failed to create organizational unit')
+          refused(error, t('ous.create.error', 'Failed to create organizational unit'))
         );
       }
 

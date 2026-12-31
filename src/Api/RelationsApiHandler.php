@@ -176,18 +176,18 @@ class RelationsApiHandler
                 ],
             ], 201);
         } catch (SelfRelationException $e) {
-            return Response::error('A person cannot be related to itself', 422);
+            return Response::error('A person cannot be related to itself', 422, ['code' => 'related_to_self']);
         } catch (DuplicateRelationException $e) {
-            return Response::error('That relation already exists', 422);
+            return Response::error('That relation already exists', 422, ['code' => 'relation_exists']);
         } catch (CrossTenantReferenceException $e) {
             // Treated as not-found so cross-tenant existence is never disclosed.
             $this->log('warning', 'Relation rejected: cross-tenant reference', [
                 'event' => 'relations.cross_tenant',
                 'tenant_id' => TenantContext::getTenantId(),
             ]);
-            return Response::error('Person not found', 404);
+            return Response::error('Person not found', 404, ['code' => 'family_person_gone']);
         } catch (PersonNotFoundException $e) {
-            return Response::error('Person or relationship type not found', 404);
+            return Response::error('Person or relationship type not found', 404, ['code' => 'family_person_gone']);
         } catch (\Exception $e) {
             $this->log('error', 'Failed to create relation', ['event' => 'relations.error', 'detail' => $e->getMessage()]);
             return Response::error('Failed to create relation', 500);
@@ -216,7 +216,7 @@ class RelationsApiHandler
 
             $deleted = $this->relations->delete((int) $id, $tenantId);
             if ($deleted === 0) {
-                return Response::error('Relation not found', 404);
+                return Response::error('Relation not found', 404, ['code' => 'relation_gone']);
             }
 
             $this->log('info', 'Relation deleted', [

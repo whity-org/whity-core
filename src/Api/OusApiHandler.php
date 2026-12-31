@@ -291,7 +291,7 @@ class OusApiHandler
 
             // Validation: name is required
             if (empty($body['name']) && empty($body['names'])) {
-                return Response::error('Organizational unit name is required', 400);
+                return Response::error('Organizational unit name is required', 400, ['code' => 'name_missing']);
             }
 
             // An over-long `name` keeps its field-level 422.
@@ -337,7 +337,7 @@ class OusApiHandler
                 );
                 $checkStmt->execute([$parentId, $tenantId]);
                 if (!$checkStmt->fetch()) {
-                    return Response::error('Parent organizational unit does not belong to current tenant', 403);
+                    return Response::error('Parent organizational unit does not belong to current tenant', 403, ['code' => 'parent_gone']);
                 }
 
                 // #2513: creating a child OU under a parent inherits every role on
@@ -372,7 +372,8 @@ class OusApiHandler
             if ($this->siblingNameTaken($tenantId, self::asNullableInt($parentId), (string) $name, null)) {
                 return Response::error(
                     'An organizational unit with this name already exists under the same parent',
-                    409
+                    409,
+                    ['code' => 'unit_name_taken']
                 );
             }
 
@@ -385,7 +386,7 @@ class OusApiHandler
             // name check to the slug check.
             $slug = $this->uniqueSlug($tenantId, (string) $name, null);
             if ($slug === null) {
-                return Response::error('Could not derive a unique slug for this name', 409);
+                return Response::error('Could not derive a unique slug for this name', 409, ['code' => 'unit_name_taken']);
             }
 
             // Dispatch filter hook before creating OU
@@ -485,7 +486,7 @@ class OusApiHandler
             $ou = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$ou) {
-                return Response::error('Organizational unit not found', 404);
+                return Response::error('Organizational unit not found', 404, ['code' => 'unit_gone']);
             }
             $ou = $this->withNames([self::withTypeFields($ou)])[0];
 
@@ -540,7 +541,7 @@ class OusApiHandler
             $ou = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$ou) {
-                return Response::error('Organizational unit not found or does not belong to current tenant', 403);
+                return Response::error('Organizational unit not found or does not belong to current tenant', 403, ['code' => 'unit_gone']);
             }
 
             // Dispatch filter hook before updating OU
@@ -587,7 +588,7 @@ class OusApiHandler
                     );
                     $parentStmt->execute([$newParentId, $tenantId]);
                     if (!$parentStmt->fetch()) {
-                        return Response::error('Parent organizational unit does not belong to current tenant', 403);
+                        return Response::error('Parent organizational unit does not belong to current tenant', 403, ['code' => 'parent_gone']);
                     }
 
                     // Detect cycle: if the new parent is this OU or one of its
@@ -654,7 +655,8 @@ class OusApiHandler
             ) {
                 return Response::error(
                     'An organizational unit with this name already exists under the same parent',
-                    409
+                    409,
+                    ['code' => 'unit_name_taken']
                 );
             }
 
@@ -668,7 +670,7 @@ class OusApiHandler
 
                 $newSlug = $this->uniqueSlug($tenantId, $targetName, (int) $id);
                 if ($newSlug === null) {
-                    return Response::error('Could not derive a unique slug for this name', 409);
+                    return Response::error('Could not derive a unique slug for this name', 409, ['code' => 'unit_name_taken']);
                 }
                 $updates[] = 'slug = ?';
                 $params_array[] = $newSlug;
@@ -731,7 +733,7 @@ class OusApiHandler
                 var_export(TenantContext::getTenantId(), true),
                 var_export($params['id'] ?? null, true)
             ));
-            return Response::error('Setting this parent would create a cycle in the hierarchy', 422);
+            return Response::error('Setting this parent would create a cycle in the hierarchy', 422, ['code' => 'unit_inside_itself']);
         } catch (\Exception $e) {
             error_log('[OusApiHandler] update failed: ' . $e->getMessage());
             return Response::error('Failed to update organizational unit', 500);
@@ -757,7 +759,7 @@ class OusApiHandler
             ');
             $stmt->execute([$id, $tenantId]);
             if (!$stmt->fetch()) {
-                return Response::error('Organizational unit not found or does not belong to current tenant', 403);
+                return Response::error('Organizational unit not found or does not belong to current tenant', 403, ['code' => 'unit_gone']);
             }
 
             // Check if OU has children
@@ -769,7 +771,8 @@ class OusApiHandler
             if ($childCount > 0) {
                 return Response::error(
                     'Cannot delete organizational unit with ' . $childCount . ' child organizational unit(s)',
-                    409
+                    409,
+                    ['code' => 'unit_has_units', 'count' => (int) $childCount]
                 );
             }
 
@@ -785,7 +788,8 @@ class OusApiHandler
             if ($userCount > 0) {
                 return Response::error(
                     'Cannot delete organizational unit with ' . $userCount . ' assigned member(s)',
-                    409
+                    409,
+                    ['code' => 'unit_has_people', 'count' => (int) $userCount]
                 );
             }
 
@@ -816,7 +820,8 @@ class OusApiHandler
                 return Response::error(
                     'Cannot delete organizational unit with ' . $placedCount
                     . ' document(s) filed against it',
-                    409
+                    409,
+                    ['code' => 'unit_has_documents', 'count' => $placedCount]
                 );
             }
 
@@ -894,7 +899,7 @@ class OusApiHandler
             return Response::error(
                 'Cannot delete organizational unit: blocked by an installed plugin',
                 409,
-                ['reason' => $e->reason()]
+                ['code' => 'add_on_refused', 'reason' => $e->reason()]
             );
         } catch (\Exception $e) {
             error_log('[OusApiHandler] delete failed: ' . $e->getMessage());
@@ -929,7 +934,7 @@ class OusApiHandler
             ');
             $stmt->execute([$ouId, $tenantId]);
             if (!$stmt->fetch()) {
-                return Response::error('Organizational unit not found', 404);
+                return Response::error('Organizational unit not found', 404, ['code' => 'unit_gone']);
             }
 
             // Validate the role is visible to the caller's tenant before attaching
@@ -949,7 +954,7 @@ class OusApiHandler
                     var_export($ouId, true),
                     var_export($roleId, true)
                 ));
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
 
             // #2235: every member of the OU and of the OUs under it gains this
@@ -1002,7 +1007,7 @@ class OusApiHandler
             } catch (\PDOException $e) {
                 // Check if it's a constraint violation (duplicate assignment or role not found)
                 if (stripos($e->getMessage(), 'constraint') !== false || stripos($e->getMessage(), 'unique') !== false) {
-                    return Response::error('Role assignment already exists or role does not exist', 409);
+                    return Response::error('Role assignment already exists or role does not exist', 409, ['code' => 'unit_has_role']);
                 }
                 throw $e;
             }
@@ -1042,7 +1047,7 @@ class OusApiHandler
             ');
             $stmt->execute([$ouId, $roleId, $tenantId]);
             if (!$stmt->fetch()) {
-                return Response::error('Role assignment not found', 404);
+                return Response::error('Role assignment not found', 404, ['code' => 'unit_role_gone']);
             }
 
             // #2681: a lower-privileged user must not strip a higher-privileged role from an OU.
@@ -1106,7 +1111,7 @@ class OusApiHandler
             $tenantId = TenantContext::getTenantId();
 
             if (!$this->ouIsVisible((int)$id, $tenantId)) {
-                return Response::error('Organizational unit not found', 404);
+                return Response::error('Organizational unit not found', 404, ['code' => 'unit_gone']);
             }
 
             // The OU's tenant scopes the assignment lookup. For a non-system
@@ -1165,7 +1170,7 @@ class OusApiHandler
             $tenantId = TenantContext::getTenantId();
 
             if (!$this->ouIsVisible((int)$id, $tenantId)) {
-                return Response::error('Organizational unit not found', 404);
+                return Response::error('Organizational unit not found', 404, ['code' => 'unit_gone']);
             }
 
             // ROLE/IDENTITY data: memberships.ou_id + memberships.tenant_id scope the

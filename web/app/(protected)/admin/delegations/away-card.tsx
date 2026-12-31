@@ -26,6 +26,7 @@ import { useAuth } from '@/lib/auth-context';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import type { components } from '@whity/api-client';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 export type AwayPeriod = components['schemas']['AwayPeriod'];
 type Cover = AwayPeriod['covers'][number];
@@ -44,6 +45,7 @@ function isoDay(date: Date): string {
 
 export function AwayCard({ people, onChanged }: { people: AwayPerson[]; onChanged?: () => void }) {
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
   const dates = useDateDisplay();
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -91,7 +93,7 @@ export function AwayCard({ people, onChanged }: { people: AwayPerson[]; onChange
       });
       const body = ((data ?? error ?? null) as unknown) as { data?: AwayPeriod; error?: string } | null;
       if (!response.ok || !body?.data) {
-        addToast(body?.error ?? t('away.error', 'That could not be saved. Try again.'), 'error', 6000);
+        addToast(refused(body, t('away.error', 'That could not be saved. Try again.')), 'error', 6000);
         return;
       }
       setCurrent(body.data);
