@@ -22,6 +22,9 @@ use Whity\Sdk\Sales\SalesOrders as SdkSalesOrders;
  * runs in. Every order goes through {@see SalesOrders}, the same checks,
  * reservations and events as the order screen; the plugin's reference makes
  * a retry answer the order it made.
+ *
+ * The one in the container serves every plugin, so it can't tell their
+ * references apart; {@see forPlugin()} makes the one `$ctx->sales()` gives (#3468).
  */
 final class HostSalesOrders implements SdkSalesOrders
 {
@@ -39,8 +42,15 @@ final class HostSalesOrders implements SdkSalesOrders
         ?\Closure $workspace = null,
         private readonly ?\Closure $viewer = null,
         private readonly ?HostInventoryGuard $guard = null,
+        private readonly ?string $plugin = null,
     ) {
         $this->workspace = $workspace ?? static fn (): ?int => TenantContext::getTenantId();
+    }
+
+    /** The same orders, taken as this plugin. */
+    public function forPlugin(string $slug): self
+    {
+        return new self($this->orders, $this->hasPermission, $this->workspace, $this->viewer, $this->guard, $slug);
     }
 
     public function list(array $filter = [], int $limit = 50, int $offset = 0): array
@@ -114,11 +124,27 @@ final class HostSalesOrders implements SdkSalesOrders
         }, $lines) : $lines;
         return $this->call(function () use ($tenantId, $actingProfileId, $head, $externalRef): SalesOrder {
             $head = $this->guard === null ? $head : BranchedPlaces::shipping($this->guard->writes($tenantId, $actingProfileId, CorePermissions::SALES_ORDERS_WRITE), $head, true);
-            $made = $this->orders->create($tenantId, $actingProfileId, $head, ['idempotency_key' => 'plugin:' . $externalRef], $this->viewer === null ? null : ($this->viewer)($tenantId, $actingProfileId));
+            $made = $this->orders->create($tenantId, $actingProfileId, $head, $this->taken($externalRef), $this->viewer === null ? null : ($this->viewer)($tenantId, $actingProfileId));
             $o = $this->orders->get($tenantId, (int) $made['order']['id']);
 
             return self::order($o, self::lines($o), (bool) $made['repeated']);
         });
+    }
+
+    /**
+     * Whose order it is. A plugin's name and its reference together can be
+     * longer than the column, so they are kept as a hash.
+     *
+     * @return array{idempotency_key: string, source_plugin?: string}
+     */
+    private function taken(string $externalRef): array
+    {
+        if ($this->plugin === null) {
+            // As every order since SDK 1.218, so their retries still find them.
+            return ['idempotency_key' => 'plugin:' . $externalRef];
+        }
+
+        return ['idempotency_key' => 'plugin-order:' . hash('sha256', $this->plugin . "\n" . $externalRef), 'source_plugin' => mb_substr($this->plugin, 0, 60)];
     }
 
     // ── inside ───────────────────────────────────────────────────────────
