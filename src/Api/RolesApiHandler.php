@@ -603,7 +603,7 @@ class RolesApiHandler
             $tenantId = TenantContext::getTenantId();
 
             if (!$this->roleVisibleToTenant((int)$id, $tenantId)) {
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
 
             // @tenant-guard-ignore: role visibility already enforced by roleVisibleToTenant($id,$tenantId) guard above
@@ -616,7 +616,7 @@ class RolesApiHandler
             $role = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$role) {
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
 
             // `global` is a FACT about the row, so it is read straight off the
@@ -776,7 +776,7 @@ class RolesApiHandler
             // namespace alone, so a tenant's private role name cannot stop the
             // operator naming a base role (#712).
             if ($this->roleNameTaken($name, $tenantId)) {
-                return Response::error('Role already exists', 409);
+                return Response::error('Role already exists', 409, ['code' => 'role_name_taken']);
             }
 
             // Filter hook: allow plugins to adjust the role payload before write.
@@ -901,11 +901,11 @@ class RolesApiHandler
             return null;
         }
         if ($role['private_set_by'] === self::PRIVATE_BY_PLUGIN) {
-            return Response::error('The plugin that made this role keeps it private', 409);
+            return Response::error('The plugin that made this role keeps it private', 409, ['code' => 'private_by_add_on']);
         }
 
         return PrivatePeople::areLeftOut()
-            ? Response::error('Only a person can make a private role ordinary again, in Whity', 403)
+            ? Response::error('Only a person can make a private role ordinary again, in Whity', 403, ['code' => 'private_by_person'])
             : null;
     }
 
@@ -943,7 +943,7 @@ class RolesApiHandler
             // Write: only the OWNING tenant (or SYSTEM) may update a role; a
             // global (NULL) base role is not mutable by a tenant (WC-110).
             if (!$this->roleManageableByTenant((int)$id, $tenantId)) {
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
 
             $body = JsonBody::parsed($request);
@@ -976,7 +976,8 @@ class RolesApiHandler
             ) {
                 return Response::error(
                     "You may not change this role's details",
-                    403
+                    403,
+                    ['code' => 'not_yours_to_change']
                 );
             }
             if (array_key_exists('permissions', $body)
@@ -984,7 +985,8 @@ class RolesApiHandler
             ) {
                 return Response::error(
                     "You may not change this role's permissions",
-                    403
+                    403,
+                    ['code' => 'not_yours_to_change']
                 );
             }
 
@@ -994,7 +996,7 @@ class RolesApiHandler
             $role = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$role) {
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
 
             if (array_key_exists('private', $body)) {
@@ -1053,7 +1055,7 @@ class RolesApiHandler
                 // and that rename must be unique THERE, not under tenant 0.
                 $ownerTenantId = isset($role['tenant_id']) ? (int)$role['tenant_id'] : null;
                 if ($this->roleNameTaken((string)$body['name'], $ownerTenantId, (int)$id)) {
-                    return Response::error('Role name already exists', 409);
+                    return Response::error('Role name already exists', 409, ['code' => 'role_name_taken']);
                 }
                 $updates[] = 'name = ?';
                 $updateParams[] = (string)$body['name'];
@@ -1155,7 +1157,7 @@ class RolesApiHandler
             // Write: only the OWNING tenant (or SYSTEM) may delete a role; a
             // global (NULL) base role is not deletable by a tenant (WC-110).
             if (!$this->roleManageableByTenant((int)$id, $tenantId)) {
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
 
             // Reject deletion while users are still assigned this role. Scope the
@@ -1252,7 +1254,7 @@ class RolesApiHandler
             return Response::error(
                 'Cannot delete role: blocked by an installed plugin',
                 409,
-                ['reason' => $e->reason()]
+                ['code' => 'add_on_refused', 'reason' => $e->reason()]
             );
         } catch (\Exception $e) {
             $this->log('error', 'Failed to delete role', [
@@ -1282,7 +1284,7 @@ class RolesApiHandler
             $tenantId = TenantContext::getTenantId();
 
             if (!$this->roleVisibleToTenant((int)$id, $tenantId)) {
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
 
             // The same read gate the `permissions` REGION carries on the record
@@ -1294,7 +1296,7 @@ class RolesApiHandler
             // here says "this role has permissions you may not see", which is
             // most of what the refusal was withholding.
             if (!$this->mayReadSection($request, 'permissions')) {
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
 
             return Response::json(['data' => $this->fetchRolePermissions((int)$id)], 200);
@@ -1408,7 +1410,7 @@ class RolesApiHandler
             $tenantId = TenantContext::getTenantId();
 
             if (!$this->roleVisibleToTenant((int)$id, $tenantId)) {
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
 
             $q = ListQuery::fromPath($request->getPath(), self::assignmentsSpec());
@@ -1599,7 +1601,7 @@ class RolesApiHandler
             // OWN roles, a global (NULL-tenant) base role is 404 for it, and only
             // the SYSTEM tenant may manage global roles (WC-110).
             if (!$this->roleManageableByTenant((int)$id, $tenantId)) {
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
 
             // The same region gate `update()` applies to a `permissions` key in a
@@ -1608,7 +1610,7 @@ class RolesApiHandler
             // covered only the full replace would be a gate with a documented way
             // around it.
             if (!$this->mayWriteSection($request, 'permissions', true)) {
-                return Response::error("You may not change this role's permissions", 403);
+                return Response::error("You may not change this role's permissions", 403, ['code' => 'not_yours_to_change']);
             }
 
             $body = JsonBody::parsed($request);
@@ -1800,7 +1802,7 @@ class RolesApiHandler
 
         $targetTenantId = (int)$requested;
         if (!$this->tenantExists($targetTenantId)) {
-            return Response::error('Tenant not found', 404);
+            return Response::error('Tenant not found', 404, ['code' => 'workspace_gone']);
         }
 
         return ['tenantId' => $targetTenantId];

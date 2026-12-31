@@ -16,6 +16,7 @@
 
 import { isLastReportHandler } from '@/lib/last-report-handler';
 import { apiFetch } from '@/lib/api/client';
+import { RefusedAnswer } from '@/lib/refused-text';
 import type {
   Permission,
   Role,
@@ -179,7 +180,7 @@ export function createRolesAdapter(transport: Transport): RolesAdapter {
         `/api/v1/roles?${listQueryString(query)}`
       );
       if (!isOk(status)) {
-        throw new Error(serverMessage(body) || `Failed to fetch roles (${status})`);
+        throw new RefusedAnswer(serverMessage(body) || `Failed to fetch roles (${status})`, body);
       }
       const roles = (unwrapData<Role[]>(body) ?? []).map(withCreatedAt);
       return {
@@ -194,7 +195,7 @@ export function createRolesAdapter(transport: Transport): RolesAdapter {
     async getRole(id: number): Promise<RoleWithPermissions> {
       const { status, body } = await transport.request('GET', `/api/v1/roles/${id}`);
       if (!isOk(status)) {
-        throw new Error(serverMessage(body) || `Failed to fetch role ${id} (${status})`);
+        throw new RefusedAnswer(serverMessage(body) || `Failed to fetch role ${id} (${status})`, body);
       }
       const role = unwrapData<RoleWithPermissions>(body);
       if (!role) throw new Error(`Malformed role response for ${id}`);
@@ -204,7 +205,7 @@ export function createRolesAdapter(transport: Transport): RolesAdapter {
     async getRolePermissions(id: number): Promise<Permission[]> {
       const { status, body } = await transport.request('GET', `/api/v1/roles/${id}/permissions`);
       if (!isOk(status)) {
-        throw new Error(serverMessage(body) || `Failed to fetch role permissions (${status})`);
+        throw new RefusedAnswer(serverMessage(body) || `Failed to fetch role permissions (${status})`, body);
       }
       return unwrapData<Permission[]>(body) ?? [];
     },
@@ -220,7 +221,7 @@ export function createRolesAdapter(transport: Transport): RolesAdapter {
         `/api/v1/roles/${id}/assignments?per_page=${limit}`
       );
       if (!isOk(status)) {
-        throw new Error(serverMessage(body) || `Failed to fetch role assignments (${status})`);
+        throw new RefusedAnswer(serverMessage(body) || `Failed to fetch role assignments (${status})`, body);
       }
       return {
         assignments: unwrapData<RoleAssignment[]>(body) ?? [],
@@ -240,7 +241,7 @@ export function createRolesAdapter(transport: Transport): RolesAdapter {
       // operator deliberately did not grant.
       if (status === 403) return 'forbidden';
       if (!isOk(status)) {
-        throw new Error(serverMessage(body) || `Failed to fetch role activity (${status})`);
+        throw new RefusedAnswer(serverMessage(body) || `Failed to fetch role activity (${status})`, body);
       }
       return unwrapData<RoleActivityEntry[]>(body) ?? [];
     },
@@ -257,7 +258,7 @@ export function createRolesAdapter(transport: Transport): RolesAdapter {
           `/api/v1/permissions?per_page=100&page=${page}`
         );
         if (!isOk(status)) {
-          throw new Error(serverMessage(body) || `Failed to fetch permissions (${status})`);
+          throw new RefusedAnswer(serverMessage(body) || `Failed to fetch permissions (${status})`, body);
         }
         const rows = unwrapData<Permission[]>(body) ?? [];
         all.push(...rows);
@@ -282,7 +283,7 @@ export function createRolesAdapter(transport: Transport): RolesAdapter {
       if (!isOk(status)) {
         // Surface a server validation message when present; an empty message
         // lets the caller fall back to its own translated copy.
-        throw new Error(serverMessage(body));
+        throw new RefusedAnswer(serverMessage(body), body);
       }
     },
 
@@ -294,7 +295,7 @@ export function createRolesAdapter(transport: Transport): RolesAdapter {
       if (status === 409 && refusalCode(body) === 'private_role') return 'private-role';
       if (isLastReportHandler(body)) return 'last-report-handler';
       if (!isOk(status)) {
-        throw new Error(serverMessage(body));
+        throw new RefusedAnswer(serverMessage(body), body);
       }
       return 'ok';
     },
@@ -306,7 +307,7 @@ export function createRolesAdapter(transport: Transport): RolesAdapter {
       if (status === 409 && refusalCode(body) === 'role_invited') return 'invited';
       if (isLastReportHandler(body)) return 'last-report-handler';
       if (!isOk(status)) {
-        throw new Error(serverMessage(body));
+        throw new RefusedAnswer(serverMessage(body), body);
       }
       return 'ok';
     },

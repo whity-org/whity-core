@@ -25,6 +25,7 @@ import { useCallback, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { UserRecordScreen } from '@whity/features/users';
 import { RecordPageSkeleton } from '@whity/features/record';
+import { useAdapterInWords } from '@/components/use-people-refusal';
 import { webUsersAdapter } from '@/lib/users-adapter';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useTranslation } from '@whity/features/i18n';
@@ -47,6 +48,7 @@ export default function Page() {
   const router = useRouter();
   const { hasPermission, loading: capabilitiesLoading } = useCapabilities();
   const { addToast } = useToast();
+  const adapter = useAdapterInWords(webUsersAdapter);
 
   // Client pages read dynamic segments via useParams (Next 16 app router). The
   // single [id] segment is always a string, but the hook's honest type allows
@@ -113,7 +115,7 @@ export default function Page() {
       key={version}
       wholeAccounts={me?.tenant_id === 0}
       standing={me?.id === userId ? undefined : { suspend, giveBack }}
-      adapter={webUsersAdapter}
+      adapter={adapter}
       userId={userId}
       can={hasPermission}
       t={t}
