@@ -25,6 +25,7 @@ use Whity\Core\Plugin\Tenant\WorkspacePluginProposalDiffs;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Security\GatedApproval;
+use Whity\Core\Taskaat\TaskRulesSetBy;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\AgentScopeGrant;
 use Whity\Mcp\Auth\ConnectedApps;
@@ -116,6 +117,8 @@ final class AgentProposalsApiHandler
         private readonly ?ConnectedApps $connectedApps = null,
         // WHIT-1892: nor does anything for a person who left the workspace.
         private readonly ?ActiveTenantMembershipGuard $membership = null,
+        // WHIT-2200: a person who approves what "done" means for a task said it.
+        private readonly ?TaskRulesSetBy $rulesSetBy = null,
     ) {
     }
 
@@ -793,6 +796,7 @@ final class AgentProposalsApiHandler
             try {
                 $this->toolsCall->assertUnchanged($agent, $proposal['tool'], $proposal['arguments'], $proposal['item_version']);
                 $result = $this->toolsCall->runApproved($agent, $proposal['tool'], $arguments ?? $proposal['arguments'], $id);
+                $this->saidByPerson($tenantId, $profileId, $proposal, $arguments ?? $proposal['arguments'], $result);
             } catch (McpException $e) {
                 if ($held && in_array($e->errorCode, [ErrorCode::FORBIDDEN, ErrorCode::METHOD_NOT_FOUND], true)) {
                     // WHIT-2154: it waits for the person again instead.
@@ -810,6 +814,20 @@ final class AgentProposalsApiHandler
         $this->record($tenantId, $profileId, $proposal, $result, $arguments !== null, $identityCheck, $listed);
 
         return $result;
+    }
+
+    /**
+     * What a person approved is theirs where Whity keeps who said it. Not when part of it
+     * was covered on the card: they did not read those words.
+     *
+     * @param array<string, mixed> $proposal
+     * @param array<string, mixed> $arguments what ran
+     */
+    private function saidByPerson(int $tenantId, int $profileId, array $proposal, array $arguments, mixed $result): void
+    {
+        if (($proposal['secret_fields'] ?? []) === [] && !(is_array($result) && ($result['isError'] ?? false) === true)) {
+            $this->rulesSetBy?->approved($tenantId, $profileId, (string) $proposal['tool'], $arguments);
+        }
     }
 
     /**
@@ -928,6 +946,7 @@ final class AgentProposalsApiHandler
                 $this->toolsCall->assertUnchanged($agent, $proposal['tool'], $item['arguments'], $item['version'] ?? null);
                 $result = $this->toolsCall->runApproved($agent, $proposal['tool'], $item['arguments'], (int) $proposal['id'], ' · ' . ($name ?? '#' . ($i + 1)));
                 $status = is_array($result) && ($result['isError'] ?? false) === true ? ProposalList::REFUSED : ProposalList::DONE;
+                $this->saidByPerson((int) $proposal['tenant_id'], $agent->profileId, $proposal, $item['arguments'], $result);
             } catch (McpException $e) {
                 $result = ['content' => [['type' => 'text', 'text' => $e->getMessage()]]];
                 $status = $e->errorCode === ErrorCode::INTERNAL_ERROR ? ProposalList::FAILED : ProposalList::REFUSED;
