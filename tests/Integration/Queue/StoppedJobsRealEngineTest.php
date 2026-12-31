@@ -360,7 +360,7 @@ final class StoppedJobsRealEngineTest extends TestCase
 
     private function work(): void
     {
-        (new QueueWorkCommand(new JobRunner($this->repo, $this->registry), $this->repo, null, static fn (int $s): null => null))->execute(['--once']);
+        (new QueueWorkCommand(new JobRunner($this->repo, $this->registry), $this->repo, null, static fn (int $s): null => null))->execute(['--once', '--memory=0']);
     }
 
     /** @return list<array<string, mixed>> */
