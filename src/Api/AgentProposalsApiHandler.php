@@ -1227,6 +1227,8 @@ final class AgentProposalsApiHandler
 
         return (is_string($reason) ? ['outcome' => ['state' => 'failed', 'until' => null, 'reason' => $reason]] : []) + [
             'id'                => $proposal['id'],
+            // WHIT-2304: the workspace it was asked for.
+            'workspace'         => $proposal['workspace'],
             'agent'             => $agentNames[(string) $proposal['agent_principal_id']] ?? ['name' => is_string($app) && $app !== '' ? $app : null, 'nameAr' => null],
             // WHIT-867: it can't run until the agent is resumed.
             'agentPaused'       => $agentPaused,

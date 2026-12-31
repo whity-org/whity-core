@@ -191878,6 +191878,22 @@
                     "id": {
                         "type": "integer"
                     },
+                    "workspace": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name"
+                        ],
+                        "description": "The workspace it was asked for, and the only one it can be decided in"
+                    },
                     "agent": {
                         "type": "object",
                         "properties": {

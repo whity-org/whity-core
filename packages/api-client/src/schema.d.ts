@@ -27849,6 +27849,11 @@ export interface components {
         };
         AgentProposal: {
             id: number;
+            /** @description The workspace it was asked for, and the only one it can be decided in */
+            workspace?: {
+                id: number;
+                name: string;
+            };
             agent: {
                 name: string | null;
                 nameAr: string | null;
