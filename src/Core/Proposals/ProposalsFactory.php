@@ -109,7 +109,7 @@ final class ProposalsFactory
             new Catalog($db, $currency),
             new PriceBook($db),
             new Rates($db),
-            new Quotes($db, $workspace, new ItemService($db, $workspace, $units, $currency), $units, $sequences, new QuoteConversions(), static fn (int $tenantId): array => $settings->effective($tenantId), $currency),
+            new Quotes($db, $workspace, new ItemService($db, $workspace, $units, $currency), $units, $sequences, new QuoteConversions(), static fn (int $tenantId): array => $settings->effective($tenantId), $currency, clock: (new \Whity\Core\i18n\WorkspaceTimeZone($settings))->now(...)),
             new Deals($db, new Pipelines($db), $sequences, $currency),
             $sequences,
             static fn (int $tenantId, string $category, string $date): int => (int) ($taxes->codeFor($tenantId, $category, 'output', $date)['rate_bp'] ?? 0),
