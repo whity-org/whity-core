@@ -35,12 +35,17 @@ final class RouteTemplateRejectedException extends RuntimeException
 {
     public readonly string $clientMessage;
 
-    /** A fixed code for it, when it has one (#3480). */
-    public readonly ?string $reason;
+    /**
+     * A fixed code for it, with the numbers its words need (#3480). Empty when it has none.
+     *
+     * @var array<string, string|int>
+     */
+    public readonly array $details;
 
-    private function __construct(string $clientMessage, ?string $reason)
+    /** @param array<string, string|int> $details */
+    private function __construct(string $clientMessage, array $details)
     {
-        $this->reason = $reason;
+        $this->details = $details;
         parent::__construct($clientMessage);
         $this->clientMessage = $clientMessage;
     }
@@ -48,9 +53,11 @@ final class RouteTemplateRejectedException extends RuntimeException
     /**
      * The only constructor, so nothing can populate {@see $clientMessage} with
      * text nobody wrote for a client.
+     *
+     * @param array<string, string|int> $details {@see $details}
      */
-    public static function because(string $clientMessage, ?string $reason = null): self
+    public static function because(string $clientMessage, array $details = []): self
     {
-        return new self($clientMessage, $reason);
+        return new self($clientMessage, $details);
     }
 }

@@ -91,7 +91,7 @@ final class RouteStepInputs
             throw new InvalidArgumentException("'inputs' must be a list of the values this step asks for.");
         }
         if (count($raw) > self::MAX_INPUTS) {
-            throw new InvalidArgumentException('A step can ask for at most ' . self::MAX_INPUTS . ' values.');
+            throw RouteStepRefused::because('A step can ask for at most ' . self::MAX_INPUTS . ' values.', 'too_many_values', ['limit' => self::MAX_INPUTS]);
         }
 
         $out = [];
@@ -115,7 +115,7 @@ final class RouteStepInputs
 
             $label = self::text($input['label'] ?? null);
             if ($label === null) {
-                throw new InvalidArgumentException("Value {$nth}: 'label' is required. It is what the person filling it in reads.");
+                throw RouteStepRefused::because("Value {$nth}: 'label' is required. It is what the person filling it in reads.", 'value_name_missing', ['value' => $nth]);
             }
             $labelAr = self::text($input['label_ar'] ?? null);
             if (($input['label_ar'] ?? null) !== null && $labelAr === null && !is_string($input['label_ar'])) {
@@ -162,7 +162,7 @@ final class RouteStepInputs
     private static function options(mixed $raw, int $nth): array
     {
         if (!is_array($raw) || !array_is_list($raw) || count($raw) < 2 || count($raw) > self::MAX_OPTIONS) {
-            throw new InvalidArgumentException("Value {$nth}: a choice needs 2 to " . self::MAX_OPTIONS . ' options.');
+            throw RouteStepRefused::because("Value {$nth}: a choice needs 2 to " . self::MAX_OPTIONS . ' options.', 'value_options_count', ['value' => $nth, 'limit' => self::MAX_OPTIONS]);
         }
         $out = [];
         $seen = [];
@@ -170,8 +170,10 @@ final class RouteStepInputs
             $value = is_array($option) ? ($option['value'] ?? null) : null;
             $label = is_array($option) ? self::text($option['label'] ?? null) : null;
             if (!is_string($value) || preg_match(self::OPTION_VALUE, $value) !== 1 || $label === null) {
-                throw new InvalidArgumentException(
-                    "Value {$nth}: each option needs a 'value' (small letters, digits and _) and a 'label'."
+                throw RouteStepRefused::because(
+                    "Value {$nth}: each option needs a 'value' (small letters, digits and _) and a 'label'.",
+                    'value_option_incomplete',
+                    ['value' => $nth],
                 );
             }
             if (isset($seen[$value])) {
@@ -217,13 +219,15 @@ final class RouteStepInputs
             return;
         }
         if ($satisfiedBy === RouteSatisfaction::DELIVERY) {
-            throw new InvalidArgumentException(
-                'A stage that only tells people cannot ask them for values: nobody acts on it.'
+            throw RouteStepRefused::because(
+                'A stage that only tells people cannot ask them for values: nobody acts on it.',
+                'values_not_here',
             );
         }
         if ($kind === RouteStepKind::SIGN || $kind === RouteStepKind::STAMP || $kind === RouteStepKind::FINALISE) {
-            throw new InvalidArgumentException(
-                'Signing, stamp and final document stages cannot ask for values. Ask for them on the stage before.'
+            throw RouteStepRefused::because(
+                'Signing, stamp and final document stages cannot ask for values. Ask for them on the stage before.',
+                'values_not_here',
             );
         }
     }
@@ -353,7 +357,7 @@ final class RouteStepInputs
             return null;
         }
         if (mb_strlen($trimmed) > self::LABEL_MAX || preg_match('/[\p{Cc}]/u', $trimmed) !== 0) {
-            throw new InvalidArgumentException('A label must be one line of ' . self::LABEL_MAX . ' characters or fewer.');
+            throw RouteStepRefused::because('A label must be one line of ' . self::LABEL_MAX . ' characters or fewer.', 'value_name_too_long', ['limit' => self::LABEL_MAX]);
         }
 
         return $trimmed;

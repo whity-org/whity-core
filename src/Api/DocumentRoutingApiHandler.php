@@ -315,7 +315,7 @@ final class DocumentRoutingApiHandler
             // ->clientMessage, never ->getMessage(): the same rule the routing
             // exception below follows, and ExceptionLeakageTest enforces it
             // statically over this directory.
-            return Response::error($e->clientMessage, 422, $e->reason === null ? [] : ['code' => $e->reason]);
+            return Response::error($e->clientMessage, 422, $e->details);
         }
 
         try {

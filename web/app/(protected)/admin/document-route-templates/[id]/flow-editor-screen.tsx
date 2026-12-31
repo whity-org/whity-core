@@ -498,9 +498,8 @@ function RouteFlowBody({
       });
 
       if (!response.ok) {
-        // The server's 422 names the stage and the reason ("Step 3: the 'group'
-        // rule needs a 'group_id' ..."), which is exactly what an author needs
-        // to act. Shown verbatim rather than replaced.
+        // The server's 422 names the stage and the reason. One without a code
+        // (a plugin's own rule) is shown as it came.
         addToast(refused(error, t('routeTemplates.error.save', 'The flow could not be saved')), 'error');
         return;
       }

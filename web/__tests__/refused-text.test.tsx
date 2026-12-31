@@ -11,6 +11,7 @@ jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn()
 jest.mock('next/navigation', () => ({ ...jest.requireActual('next/navigation'), useSearchParams: () => new URLSearchParams() }));
 
 import { useLibraryRefusal } from '@/app/(protected)/admin/document-library/use-library-refusal';
+import { useRouteRefusal } from '@/app/(protected)/admin/document-route-templates/use-route-refusal';
 import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 import ApprovalsPage from '@/app/(protected)/admin/approvals/page';
 
@@ -79,4 +80,26 @@ it('keeps the numbers when it says in Arabic that a step reaches too many people
     </LanguageContext.Provider>
   );
   expect(screen.getByText('الخطوة 2: 900 من 500')).toBeInTheDocument();
+});
+
+it('says what is wrong with a drawn route in plain words, in English too', () => {
+  const nobody = { error: "Step 2: the 'role' rule needs a 'role_id' naming the role its recipients hold", details: { code: 'choose_who', step: 2 } };
+  const plugin = { error: 'Step 1: choose a committee', details: null };
+  const Shown = () => {
+    const refused = useRouteRefusal();
+    return <p>{[nobody, plugin].map((answer) => refused(answer, 'x')).join(' | ')}</p>;
+  };
+  const context = {
+    currentLanguage: 'en',
+    ensureDomain: () => undefined,
+    getTranslation: (_domain: string, key: string, fallback?: string) => fallback ?? key,
+  } as unknown as React.ContextType<typeof LanguageContext>;
+  render(
+    <LanguageContext.Provider value={context}>
+      <Shown />
+    </LanguageContext.Provider>
+  );
+  expect(
+    screen.getByText('Choose again who stage 2 goes to. Nobody is chosen, or the choice can’t be used. | Step 1: choose a committee')
+  ).toBeInTheDocument();
 });

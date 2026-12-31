@@ -18,6 +18,7 @@ export function useRoutingRefusal(): (answer: unknown, fallback: string) => stri
         template_empty: t('routing.refused.templateEmpty', 'This route has no stages yet, so it would reach nobody. Draw at least one on it first.'),
         too_many_steps: t('routing.refused.tooManySteps', 'This route has {count} steps. The most allowed here is {limit}.', { count: value('count'), limit: value('limit') }),
         too_many_people: t('routing.refused.tooManyPeople', 'Step {step} would reach {count} people. The most allowed for one step is {limit}. Choose a smaller group.', { step: value('step'), count: value('count'), limit: value('limit') }),
+        choose_who: t('routing.refused.chooseWho', 'Choose again who step {step} goes to. Nobody is chosen, or the choice can’t be used.', { step: value('step') }),
         rule_missing: t('routing.refused.ruleMissing', 'Step {step} uses an add-on that is no longer here. Choose somebody else for it.', { step: value('step') }),
         step_unresolved: t('routing.refused.stepUnresolved', 'We couldn’t work out who step {step} is for. Try again, or choose somebody else for it.', { step: value('step') }),
         withdrawn: t('routing.refused.withdrawn', 'This document was withdrawn, so it can’t be sent.'),

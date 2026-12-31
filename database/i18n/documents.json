@@ -2162,6 +2162,7 @@
         "routing.profile.former": "A former member",
         "routing.profile.you": "{name} (you)",
         "routing.recipients.loading": "Working out who this reached…",
+        "routing.refused.chooseWho": "Choose again who step {step} goes to. Nobody is chosen, or the choice can’t be used.",
         "routing.refused.finalNoTemplate": "This route ends with a final document, but no template is chosen for it. Choose one on the route first.",
         "routing.refused.finalNotPossible": "This route ends with a final document, but this can’t have one.",
         "routing.refused.finalTemplateGone": "The template for the final document no longer exists. Choose another one on the route.",
