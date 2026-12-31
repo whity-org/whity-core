@@ -100,10 +100,12 @@ final class DiscoveryTools
         // WHIT-2034: the toolsets plugins declared (AuthoredToolRegistry::toolsets()),
         // read at each call. Null: an area a plugin brought shows its id only.
         private readonly ?\Closure $pluginToolsets = null,
+        // WHIT-2274: asking the person, and reading the answer. Null: neither listed nor callable.
+        private readonly ?QuestionTools $questions = null,
     ) {}
 
     /** The most a bare list may hold, always-on tools included (design §5.6). */
-    public const LIST_MAX_TOOLS = 12;
+    public const LIST_MAX_TOOLS = 14;
     public const LIST_MAX_BYTES = 10240;
 
     /** The tools/list handler for `?tools=discover`: the two tools only. */
@@ -132,7 +134,7 @@ final class DiscoveryTools
             /** @param array<string, mixed>|null $params */
             public function __invoke(?array $params, ?string $bearerToken): mixed
             {
-                return ['tools' => [DiscoveryTools::initDefinition(), ...$this->discovery->alwaysOnTools($params, $bearerToken), ...DiscoveryTools::definitions(), ...$this->discovery->listTools()]];
+                return ['tools' => [DiscoveryTools::initDefinition(), ...$this->discovery->alwaysOnTools($params, $bearerToken), ...DiscoveryTools::definitions(), ...$this->discovery->listTools(), ...$this->discovery->questionTools()]];
             }
         };
     }
@@ -181,7 +183,7 @@ final class DiscoveryTools
         $agentTools = $this->proposals !== null ? [self::proposalDefinition()] : [];
         $core   = [...$agentTools, ...$core];
         $listed = $core;
-        $fixed  = [self::initDefinition(), ...self::definitions(), ...$this->listTools()];
+        $fixed  = [self::initDefinition(), ...self::definitions(), ...$this->listTools(), ...$this->questionTools()];
         $room   = self::LIST_MAX_TOOLS - count($fixed) - count($core);
         $bytes  = strlen((string) json_encode([...$core, ...$fixed]));
         foreach ($plugins as $tool) {
@@ -207,13 +209,76 @@ final class DiscoveryTools
         return $this->proposals === null ? [] : [self::listDefinition()];
     }
 
+    /**
+     * `ask_person` and `read_answers` (WHIT-2274), where questions are kept.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function questionTools(): array
+    {
+        return $this->questions === null ? [] : QuestionTools::definitions();
+    }
+
+    /**
+     * Every tool of Whity's own that this server answers by name, by that name.
+     *
+     * Apps keep the tool list they got when they connected, so one that connected
+     * before a tool existed can't call it directly. Every tool in here is therefore
+     * also found by search_operations and run by call_operation (WHIT-2274). A new
+     * tool of this class belongs here and in {@see call()}, and nowhere else.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function ownTools(): array
+    {
+        $own = [];
+        foreach ([
+            self::initDefinition(),
+            ...($this->proposals !== null ? [self::proposalDefinition()] : []),
+            ...self::definitions(),
+            ...$this->listTools(),
+            ...$this->questionTools(),
+        ] as $tool) {
+            // Core wrote these hints itself, so here they are its decision too.
+            if ($tool['annotations']['readOnlyHint'] === true) {
+                $tool['_meta'] = [ToolSurface::META_READS_ONLY => true];
+            }
+            $own[$tool['name']] = $tool;
+        }
+        return $own;
+    }
+
+    /**
+     * The own tools a search is about: every word is in the name or the title, and
+     * not only an action word ("list" is no search for call_operation_for_list).
+     * Searching and calling themselves are left out: whoever searches has them.
+     *
+     * @param list<string> $terms
+     * @return list<array<string, mixed>>
+     */
+    private function ownToolsFor(array $terms): array
+    {
+        if (array_diff($terms, array_keys(self::VERBS)) === []) {
+            return [];
+        }
+        $found = [];
+        foreach ($this->ownTools() as $name => $tool) {
+            $words = [...self::nameWords($tool), ...self::terms($tool['annotations']['title'])];
+            if ($name !== self::SEARCH && $name !== self::CALL && array_diff($terms, $words) === []) {
+                $found[] = $tool;
+            }
+        }
+        return $found;
+    }
+
     /** @return array<string, mixed> */
     public static function listDefinition(): array
     {
         return [
             'name'        => self::CALL_LIST,
             'description' => 'Ask the person to approve several calls of ONE operation together, instead of one call at a time. '
-                . 'Nothing runs now: the list waits in their Approvals, where they can leave items out, whatever approval the operation usually needs. '
+                . 'Nothing runs now: the list waits in their Approvals, where they go through the items one by one and can leave any out, whatever approval the operation usually needs. '
+                . 'Ask for at most five items at once: a person reads each one. Send the next five after they decided. '
                 . 'Not for reading, nor for decisions on people\'s applications.',
             'inputSchema' => [
                 'type'       => 'object',
@@ -233,6 +298,28 @@ final class DiscoveryTools
             ],
             'annotations' => ['title' => 'Ask for a list', 'readOnlyHint' => false, 'openWorldHint' => false],
         ];
+    }
+
+    /**
+     * Ask the person, or read what they answered (WHIT-2274).
+     *
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
+    private function question(string $tool, array $arguments, ?string $bearerToken): array
+    {
+        $principal = $bearerToken !== null ? $this->tokenValidator->validateBearerForMcp($bearerToken) : null;
+        if ($principal === null) {
+            throw new McpException(ErrorCode::UNAUTHENTICATED, 'Unauthenticated');
+        }
+        if ($this->questions === null) {
+            return self::error('Questions are not available here.');
+        }
+        try {
+            return self::result($tool === QuestionTools::ASK ? $this->questions->ask($principal, $arguments) : $this->questions->read($principal, $arguments));
+        } catch (\InvalidArgumentException $e) {
+            return self::error($e->getMessage());
+        }
     }
 
     /** The tools/call handler for the search-and-call modes. */
@@ -259,10 +346,10 @@ final class DiscoveryTools
      */
     public function guidedListHandler(MethodHandler $fullList, ?\Closure $limitOf = null): MethodHandler
     {
-        return new class ($fullList, $limitOf, $this->proposals === null ? [] : [self::proposalDefinition(), self::listDefinition()]) implements MethodHandler {
+        return new class ($fullList, $limitOf, [...($this->proposals === null ? [] : [self::proposalDefinition(), self::listDefinition()]), ...$this->questionTools()]) implements MethodHandler {
             /**
              * @param (\Closure(string): ?int)|null $limitOf  split => the most operations it lists (WHIT-1670)
-             * @param list<array<string, mixed>>    $approval asking for a list and following it (WHIT-1766)
+             * @param list<array<string, mixed>>    $approval asking for a list and following it (WHIT-1766), and asking the person (WHIT-2274)
              */
             public function __construct(private readonly MethodHandler $fullList, private readonly ?\Closure $limitOf, private readonly array $approval) {}
 
@@ -470,6 +557,7 @@ final class DiscoveryTools
             self::SEARCH          => $this->search($arguments, $bearerToken, $surface),
             self::CALL            => $this->callThrough(self::str($arguments, 'operationId'), $arguments, $bearerToken, $surface),
             self::CALL_LIST       => $this->callForList($arguments, $bearerToken, $surface),
+            QuestionTools::ASK, QuestionTools::READ => $this->question($name, $arguments, $bearerToken),
             // WHIT-707 names, for clients that remember them.
             self::LEGACY_SEARCH   => $this->search(['query' => $arguments['query'] ?? '', 'limit' => $arguments['limit'] ?? null], $bearerToken, $surface),
             self::LEGACY_DESCRIBE => $this->search(['operationId' => self::str($arguments, 'name')], $bearerToken, $surface),
@@ -489,7 +577,7 @@ final class DiscoveryTools
 
         $operationId = self::str($arguments, 'operationId');
         if ($operationId !== '') {
-            return $this->describe($operationId, $tools);
+            return $this->describe($operationId, [...$tools, ...array_values($this->ownTools())]);
         }
 
         $toolset = self::str($arguments, 'toolset');
@@ -509,7 +597,7 @@ final class DiscoveryTools
         // WHIT-2034: areas whose everyday words are in the query. Their
         // operations are the answer only when no operation matches by itself.
         $areas  = $this->areasFor($tools, $terms);
-        $scored = $this->ranked($tools, $terms, $mine);
+        $scored = $this->ranked($toolset === '' ? [...$tools, ...$this->ownToolsFor($terms)] : $tools, $terms, $mine);
         $byArea = $scored === [] && $areas !== [];
         // WHIT-2168: people write more words than an operation has ("my tasks due
         // today"). With no match for all of them, the closest are offered, and the
@@ -666,10 +754,22 @@ final class DiscoveryTools
         if ($operationId === '') {
             return self::error('call_operation needs the operationId to call; find one with search_operations.');
         }
-        if (in_array($operationId, [self::INIT, self::SEARCH, self::CALL, self::CALL_LIST, self::GET_PROPOSAL, self::LEGACY_SEARCH, self::LEGACY_DESCRIBE, self::LEGACY_CALL], true)) {
+        if (in_array($operationId, [self::CALL, self::LEGACY_SEARCH, self::LEGACY_DESCRIBE, self::LEGACY_CALL], true)) {
             return self::error("{$operationId} is one of the search tools; call it directly.");
         }
         $toolArguments = is_array($arguments['arguments'] ?? null) ? $arguments['arguments'] : [];
+        // WHIT-2274: for an app whose tool list is older than the tool. The very same
+        // call as by its own name, so the same person, workspace and limits.
+        if (isset($this->ownTools()[$operationId])) {
+            if ($operationId === self::CALL_LIST) {
+                $toolArguments += ['doubts' => $arguments['doubts'] ?? null];
+            }
+            return $this->call([
+                'name'      => $operationId,
+                'arguments' => $toolArguments,
+                '_meta'     => [ToolSurfaceRequest::META_KEY => $surface->toArray()],
+            ], $bearerToken);
+        }
 
         // The surface goes with it: on a split, the operation must be inside it.
         return self::forTheModel($operationId, fn (): mixed => ($this->toolsCall)([
@@ -710,6 +810,9 @@ final class DiscoveryTools
         $operationId = self::str($arguments, 'operationId');
         if ($operationId === '') {
             return self::error('call_operation_for_list needs the operationId to call; find one with search_operations.');
+        }
+        if (isset($this->ownTools()[$operationId])) {
+            return self::error("{$operationId} can't be asked for as a list; call it by itself.");
         }
 
         return self::forTheModel($operationId, fn (): array => $this->toolsCall->askForList($principal, $operationId, is_array($arguments['items'] ?? null) ? $arguments['items'] : [], $surface, ProposalDoubts::from($arguments['doubts'] ?? null)));

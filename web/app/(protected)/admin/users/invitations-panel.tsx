@@ -354,7 +354,7 @@ export function InvitationsPanel({
   }
 
   return (
-    <Card>
+    <Card className="in-data-[slot=tabs-card]:rounded-none in-data-[slot=tabs-card]:border-0 in-data-[slot=tabs-card]:pb-0">
       <CardHeader className="flex flex-row items-start justify-between gap-4">
         <div className="space-y-1.5">
           <CardTitle>{t("invitations.title", "Invitations")}</CardTitle>
@@ -375,7 +375,7 @@ export function InvitationsPanel({
           </Button>
         )}
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-3 in-data-[slot=tabs-card]:px-0">
         <InviteRefused refusal={refusal} />
         <DataTable
           ariaLabel={t("users.invitations.table.label", "Pending invitations")}

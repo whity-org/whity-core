@@ -123,21 +123,18 @@ export function useFormDraft(id: string, submissionId: number | null = null) {
               params: { path: { id: id as never } },
               keepalive,
               headers: { Accept: 'application/json' },
-              body: body as never,
+              body: { ...body, ...place() } as never,
             });
           }
-          const saved = await api.PUT('/api/v1/me/form-submissions/{id}/changes', {
+          return api.PUT('/api/v1/me/form-submissions/{id}/changes', {
             params: { path: { id: submissionId } },
             keepalive,
             headers: { Accept: 'application/json' },
             body: { data: body.data, step: body.step, ...place() },
           });
-          if (saved.response.ok) seen.current = saved.data?.data.version ?? seen.current;
-
-          return saved;
         })
-        .then(({ response, error }) => {
-          const why = submissionId === null ? null : behindReason(response.status, error);
+        .then(({ response, error, data }) => {
+          const why = behindReason(response.status, error);
           if (why !== null) {
             // Kept here, for when they choose to go on with what is on this page.
             waiting.current ??= body;
@@ -151,6 +148,8 @@ export function useFormDraft(id: string, submissionId: number | null = null) {
             failures.current = 0;
             setRetrying(false);
             setSavedAt(new Date().toISOString());
+            const version = (data?.data as { version?: unknown } | null | undefined)?.version;
+            if (typeof version === 'string') seen.current = version;
             return;
           }
           // The server's own "no" stays a no; anything else may pass by itself.
@@ -275,7 +274,7 @@ export function useFormDraft(id: string, submissionId: number | null = null) {
   }, [clearTimer, id]);
 
   /** Start over. */
-  const discard = useCallback(async () => {
+  const discard = useCallback(async (): Promise<boolean> => {
     clearTimer();
     waiting.current = null;
     await inFlight.current;
@@ -284,13 +283,20 @@ export function useFormDraft(id: string, submissionId: number | null = null) {
     setSavedAt(null);
     setFailed(false);
     if (submissionId === null) {
-      await api
+      const gone = await api
         .DELETE('/api/v1/me/forms/{id}/draft', {
           params: { path: { id: id as never } },
+          query: place() as never,
           headers: { Accept: 'application/json' },
         })
-        .catch(() => undefined);
-      return;
+        .catch(() => null);
+      if (gone === null || !gone.response.ok) {
+        setBehind(gone === null ? null : behindReason(gone.response.status, gone.error));
+        setFailed(true);
+        return false;
+      }
+      seen.current = null;
+      return true;
     }
     const gone = await api
       .DELETE('/api/v1/me/form-submissions/{id}/changes', {
@@ -301,9 +307,10 @@ export function useFormDraft(id: string, submissionId: number | null = null) {
     if (gone === null || !gone.response.ok) {
       setBehind(gone === null ? null : behindReason(gone.response.status, gone.error));
       setFailed(true);
-      return;
+      return false;
     }
     seen.current = null;
+    return true;
   }, [clearTimer, id, place, setBehind, submissionId]);
 
   return { savedAt, failed, retrying, behind, setBehind, place, load, schedule, pause, resume, takeTheirs, keepMine, forget, discard };

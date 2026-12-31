@@ -11,6 +11,8 @@ import { impactPlanOf, opensAlone, plainSummary, type AgentProposal } from '@/co
 import { routingMeta, type InboxItem, type RoutingItemMeta } from '@/components/documents/routing-wire';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
+import type { AgentQuestion } from '@/components/inbox/question-view';
+import { questionAsker } from './question-asker';
 import { useInboxItemText } from '@/lib/inbox-item-text';
 import { sentAt } from '@/lib/sent-at';
 import { waitingHref } from '@/lib/waiting-href';
@@ -29,6 +31,8 @@ export interface EasyWaiting {
   /** Where it is answered: an easy page when there is one, else the ordinary page. */
   href: string;
   proposal: AgentProposal | null;
+  /** Set when an assistant asks the person to choose (WHIT-2274). */
+  question?: AgentQuestion;
   /** Set when the item is a yes or no on a document's route. */
   decision: (RoutingItemMeta & { document_id: number }) | null;
 }
@@ -39,7 +43,7 @@ export function answersInOneStep(proposal: AgentProposal): boolean {
 }
 
 interface WaitingResponse {
-  data: { key: string; at: string; item?: InboxItem & { urgent?: boolean }; proposal?: AgentProposal }[];
+  data: { key: string; at: string; item?: InboxItem & { urgent?: boolean }; proposal?: AgentProposal; question?: AgentQuestion }[];
   counts: { total: number };
   order?: 'newest' | 'oldest';
   unavailable: string[];
@@ -57,7 +61,7 @@ export function useEasyWaiting(limit: number) {
   const oldestFirst = read.data?.order === 'oldest';
   const rows = useMemo<EasyWaiting[]>(
     () =>
-      (read.data?.data ?? []).flatMap(({ key, at, item, proposal }): EasyWaiting[] => {
+      (read.data?.data ?? []).flatMap(({ key, at, item, proposal, question }): EasyWaiting[] => {
         const answer = `${EASY_ANSWER_PATH}?answer=${encodeURIComponent(key)}`;
         if (proposal) {
           return [
@@ -70,6 +74,22 @@ export function useEasyWaiting(limit: number) {
               who: (arabic && proposal.agent.nameAr) || proposal.agent.name,
               href: answersInOneStep(proposal) ? answer : `/admin/approvals?${WHOLE_PAGE}`,
               proposal,
+              decision: null,
+            },
+          ];
+        }
+        if (question) {
+          return [
+            {
+              key,
+              at,
+              urgent: question.urgent,
+              title: question.question,
+              line: question.reason,
+              who: question.agent.name === null ? null : questionAsker(question, arabic, question.agent.name),
+              href: `${EASY_ANSWER_PATH}?question=${question.id}`,
+              proposal: null,
+              question,
               decision: null,
             },
           ];

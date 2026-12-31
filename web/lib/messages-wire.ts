@@ -17,7 +17,8 @@ export interface Conversation {
   channel: string;
   subject: string | null;
   status: ConversationStatus;
-  contact: { name: string | null; address: string };
+  /** `id`: the saved contact, when the address is in Contacts. */
+  contact: { id?: number | null; name: string | null; address: string };
   customer: MessagingPerson | null;
   assignee: MessagingPerson | null;
   last_message_at: string;

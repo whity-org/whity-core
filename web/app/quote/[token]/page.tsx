@@ -34,7 +34,8 @@ import type { IconName } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { Textarea } from '@whity/ui/textarea';
 import { DateDisplayProvider, useDateDisplay } from '@whity/features/datetime';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { refusedText } from '@/lib/refused-text';
 import type { components } from '@whity/api-client';
 
 type PublicQuote = Omit<components['schemas']['PublicSalesQuote'], 'workspace'> & {
@@ -52,11 +53,6 @@ type Phase =
 function quantityText(decimal: string): string {
   if (!decimal.includes('.')) return decimal;
   return decimal.replace(/0+$/, '').replace(/\.$/, '');
-}
-
-function serverText(error: unknown): string | null {
-  const text = (error as { error?: unknown } | null | undefined)?.error;
-  return typeof text === 'string' && text !== '' ? text : null;
 }
 
 export default function PublicQuotePage({ params }: { params: Promise<{ token: string }> }) {
@@ -140,6 +136,7 @@ function Outcome({ icon, tone, title, body, action }: { icon: IconName; tone: Ou
 
 function QuoteView({ token, quote, onAnswered }: { token: string; quote: PublicQuote; onAnswered: (quote: PublicQuote) => void }) {
   const t = useTranslation('auth');
+  const language = useLanguageCode();
   const dates = useDateDisplay();
   const [answer, setAnswer] = useState<'accept' | 'decline' | null>(null);
   const [name, setName] = useState('');
@@ -172,7 +169,12 @@ function QuoteView({ token, quote, onAnswered }: { token: string; quote: PublicQ
         setProblem(t('quote.gone.body', 'It may have been replaced by a newer link. Ask the business that sent it for a new one.'));
       } else {
         // 409 and 422 carry the server's sentence: the quote has been answered or has expired, or the name is too long.
-        setProblem(serverText(result.error) ?? t('quote.sendFailed', 'Your answer didn’t reach {business}. Try again.', { business }));
+        const closed = t('quote.closed', 'This quote can no longer be answered here. Load the page again to see where it stands.');
+        const words = {
+          ...Object.fromEntries(['accepted', 'converted', 'declined', 'expired', 'cancelled', 'draft', 'waiting_approval', 'ready', 'decided', 'proposal'].map((code) => [code, closed])),
+          replaced: t('quote.replaced', '{business} has sent a newer version of this quote. Open the newest link to answer.', { business }),
+        };
+        setProblem(refusedText(result.error, language, words, t('quote.sendFailed', 'Your answer didn’t reach {business}. Try again.', { business })));
       }
     } catch {
       setProblem(t('quote.sendFailed', 'Your answer didn’t reach {business}. Try again.', { business }));

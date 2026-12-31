@@ -14,6 +14,7 @@ use Whity\Core\Entitlement\EntitlementRegistry;
 use Whity\Core\Entitlement\MeterService;
 use Whity\Core\i18n\RequestLanguageResolver;
 use Whity\Core\Router;
+use Whity\Core\Taskaat\TaskaatTools;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\RequestContext;
 use Whity\Mcp\Auth\McpPrincipal;
@@ -919,7 +920,7 @@ final class ToolsCallHandler implements MethodHandler
             }
         }
         // Also for a person's own app that asks since (WHIT-1892).
-        if ((($mode ?? null) === AgentScopeGrant::ASK || $this->asksFirst($principal, $tool)) && !self::isProposalResult($stored)) {
+        if ((($mode ?? null) === AgentScopeGrant::ASK || $this->asksFirst($principal, $tool, $toolName, [$arguments])) && !self::isProposalResult($stored)) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This operation now needs a person to approve it. Call it again with a new idempotency key.');
         }
         $this->assertPersonMayCall($principal, $access);
@@ -1488,7 +1489,7 @@ final class ToolsCallHandler implements MethodHandler
             if ($areaApproval) {
                 return $this->propose($principal, $toolName, $arguments, $tool, $access, doubts: $doubts);
             }
-            return $this->asksFirst($principal, $tool)
+            return $this->asksFirst($principal, $tool, $toolName, [$arguments])
                 ? $this->propose($principal, $toolName, $arguments, $tool, $access, $principal->principalKind, $doubts)
                 : null;
         }
@@ -1496,7 +1497,7 @@ final class ToolsCallHandler implements MethodHandler
         if ($mode === AgentScopeGrant::OFF) {
             throw new McpException(ErrorCode::FORBIDDEN, 'This agent is not granted this operation.');
         }
-        if ($approved || ($mode === AgentScopeGrant::ALLOW && !$areaApproval && !$this->asksFirst($principal, $tool))) {
+        if ($approved || ($mode === AgentScopeGrant::ALLOW && !$areaApproval && !$this->asksFirst($principal, $tool, $toolName, [$arguments]))) {
             return null;
         }
         return $this->propose($principal, $toolName, $arguments, $tool, $access, doubts: $doubts);
@@ -1505,11 +1506,17 @@ final class ToolsCallHandler implements MethodHandler
     /**
      * Whether this call waits because of who asks: the person's choice for the
      * app, or the workspace's for all of them (WHIT-1892). Reads never wait.
+     * What only a person may set off waits whatever was chosen, each time.
      *
-     * @param array<string, mixed> $tool
+     * @param array<string, mixed>       $tool
+     * @param list<array<string, mixed>> $calls the arguments of each call
      */
-    private function asksFirst(McpPrincipal $principal, array $tool): bool
+    private function asksFirst(McpPrincipal $principal, array $tool, string $toolName, array $calls): bool
     {
+        if ($principal->principalKind !== 'session' && array_filter($calls, static fn (array $arguments): bool => TaskaatTools::alwaysWaits($toolName, $arguments)) !== []) {
+            return true;
+        }
+
         return $this->askFirst !== null && AskFirst::changes($tool) && $this->askFirst->asks($principal);
     }
 
@@ -1650,7 +1657,7 @@ final class ToolsCallHandler implements MethodHandler
                         . "The person you act for approves or declines it in Whity, under Approvals: {$this->approvalsUrl} . "
                         . 'Tell them it is waiting, and wait: do not call it again and do not try another way. '
                         . "Afterwards get_proposal with id {$id} says what they decided. "
-                        . 'For the same change to several items, ask once with call_operation_for_list.',
+                        . 'For the same change to several items, ask once with call_operation_for_list, at most five at a time.',
                 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             ]],
         ];
@@ -1775,7 +1782,7 @@ final class ToolsCallHandler implements MethodHandler
 
         // Another plugin's records in the same list don't change who it runs as: one area that waits is enough.
         $held    = $checked !== [] && array_filter($checked, fn (array $arguments): bool => $this->writeNeedsApproval($toolset, $tool, $this->recordPluginOf($path, $arguments))) !== [];
-        $runsAs  = !AgentScopeGrant::appliesTo($principal) && !$held && $this->asksFirst($principal, $tool)
+        $runsAs  = !AgentScopeGrant::appliesTo($principal) && !$held && $this->asksFirst($principal, $tool, $toolName, $checked)
             ? $principal->principalKind
             : null;
         $app     = ConnectedApps::namedKeyOf($principal);
@@ -1874,16 +1881,20 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /**
-     * What the person reads on the card: the plugin's title for it (SDK 1.249),
-     * else the description the app reads.
+     * What the person reads on the card: its name for people, from core or the
+     * plugin (SDK 1.249). A plugin's description is written for AI apps, so without a
+     * name it is a plain sentence with the app's name (WHIT-2294). A route's is its summary.
      *
      * @param array<string, mixed> $tool
      */
     private function summaryOf(string $toolName, array $tool): string
     {
+        if ($this->toolDeriver->findDeclarationByName($toolName) === null && ($own = $this->authoredTools?->get($toolName)) !== null) {
+            return ToolCatalogue::nameOf($toolName) ?? $own['titles']['en'] ?? ToolCatalogue::unnamed(ToolCatalogue::area($own['toolset']))['en'];
+        }
         $description = $tool['description'] ?? null;
 
-        return $this->authoredTools?->titlesOf($toolName)['en'] ?? (is_string($description) && $description !== '' ? $description : $toolName);
+        return is_string($description) && $description !== '' ? $description : $toolName;
     }
 
     /** @return array{content: list<array{type: string, text: string}>, isError: true} */

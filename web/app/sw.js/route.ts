@@ -40,6 +40,7 @@ export async function GET(): Promise<Response> {
     cacheStatic: process.env.NODE_ENV === 'production',
     name: { en: installName(install.siteName, 'en'), ar: installName(install.siteName, 'ar', install.arabicName) },
     themeColor: install.themeColor,
+    labelColor: install.labelColor,
     skin: install.skin,
     ownPaths: ownTopLevelPaths(),
   });

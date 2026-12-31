@@ -273,7 +273,7 @@ final class ProposalEventsAndPluginPreviewRealEngineTest extends TestCase
         self::assertSame([], $this->ran, 'showing it ran nothing');
         self::assertSame(200, $this->inbox->approve($this->person(), $here)->getStatusCode());
         self::assertSame(['relabel'], $this->ran);
-        self::assertSame(409, $this->inbox->previewAgain($this->person(), $here)->getStatusCode(), 'no longer waiting');
+        self::assertSame([409, 'no_longer_waiting'], self::refusal($this->inbox->previewAgain($this->person(), $here)), 'no longer waiting');
     }
 
     /** @return array<string, mixed> the card, as the inbox lists it */
@@ -349,5 +349,15 @@ final class ProposalEventsAndPluginPreviewRealEngineTest extends TestCase
         $request->user = (object) ['profile_id' => self::RANA];
 
         return $request;
+    }
+
+    /**
+     * Its status and the fixed code a screen words in the reader's language.
+     *
+     * @return array{int, ?string}
+     */
+    private static function refusal(\Whity\Core\Response $answer): array
+    {
+        return [$answer->getStatusCode(), json_decode($answer->getBody(), true)['details']['code'] ?? null];
     }
 }

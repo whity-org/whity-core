@@ -127,7 +127,7 @@ final class DocumentCollectionsApiHandler
             $id = $this->collections->create($tenantId, $callerId, $name);
         } catch (\Throwable $e) {
             if (self::isUniqueViolation($e)) {
-                return Response::error('You already have a collection with that name', 409);
+                return Response::error('You already have a collection with that name', 409, ['code' => 'collection_name_taken']);
             }
             throw $e;
         }
@@ -154,7 +154,7 @@ final class DocumentCollectionsApiHandler
         [$tenantId, $callerId, $collection] = $resolved;
 
         if ($collection['system_key'] !== null) {
-            return Response::error('A built-in collection cannot be renamed', 409);
+            return Response::error('A built-in collection cannot be renamed', 409, ['code' => 'collection_built_in']);
         }
 
         $name = self::name(JsonBody::parsed($request));
@@ -166,7 +166,7 @@ final class DocumentCollectionsApiHandler
             $this->collections->rename((int) $collection['id'], $tenantId, $callerId, $name);
         } catch (\Throwable $e) {
             if (self::isUniqueViolation($e)) {
-                return Response::error('You already have a collection with that name', 409);
+                return Response::error('You already have a collection with that name', 409, ['code' => 'collection_name_taken']);
             }
             throw $e;
         }
@@ -197,7 +197,7 @@ final class DocumentCollectionsApiHandler
         [$tenantId, $callerId, $collection] = $resolved;
 
         if ($collection['system_key'] !== null) {
-            return Response::error('A built-in collection cannot be deleted', 409);
+            return Response::error('A built-in collection cannot be deleted', 409, ['code' => 'collection_built_in']);
         }
 
         $this->collections->delete((int) $collection['id'], $tenantId, $callerId);
@@ -410,7 +410,7 @@ final class DocumentCollectionsApiHandler
 
         if ($document === null
             || !$this->visibility->canView($document, $callerId, $this->permissionResolver($callerId, $tenantId))) {
-            return Response::error('Document not found', 404);
+            return Response::error('Document not found', 404, ['code' => 'document_gone']);
         }
 
         return $documentId;
@@ -432,7 +432,7 @@ final class DocumentCollectionsApiHandler
 
         $collection = $this->collections->findOwned((int) ($params['id'] ?? 0), $tenantId, $callerId);
         if ($collection === null) {
-            return Response::error('Collection not found', 404);
+            return Response::error('Collection not found', 404, ['code' => 'collection_gone']);
         }
 
         return [$tenantId, $callerId, $collection];
@@ -447,18 +447,18 @@ final class DocumentCollectionsApiHandler
     {
         $raw = $body['name'] ?? null;
         if (!is_string($raw)) {
-            return Response::error('name is required', 422);
+            return Response::error('name is required', 422, ['code' => 'name_missing']);
         }
 
         $name = trim($raw);
         if ($name === '') {
-            return Response::error('name is required', 422);
+            return Response::error('name is required', 422, ['code' => 'name_missing']);
         }
         // Measured in characters, not bytes: the column is VARCHAR(160), which
         // PostgreSQL counts in characters, and an Arabic collection name would
         // otherwise be refused at roughly half the length an English one is.
         if (mb_strlen($name) > self::MAX_NAME_LENGTH) {
-            return Response::error('name must be at most ' . self::MAX_NAME_LENGTH . ' characters', 422);
+            return Response::error('name must be at most ' . self::MAX_NAME_LENGTH . ' characters', 422, ['code' => 'name_too_long']);
         }
 
         return $name;

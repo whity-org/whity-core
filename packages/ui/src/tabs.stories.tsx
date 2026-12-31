@@ -34,19 +34,6 @@ export const Horizontal: Story = {
   ),
 }
 
-export const HorizontalLine: Story = {
-  render: () => (
-    <Tabs defaultValue="overview" className="w-96">
-      <TabsList variant="line">
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="usage">Usage</TabsTrigger>
-        <TabsTrigger value="settings">Settings</TabsTrigger>
-      </TabsList>
-      <Panels />
-    </Tabs>
-  ),
-}
-
 /** The Inbox's look: the tabs are the top row of the card that holds what they show. */
 export const InACard: Story = {
   render: () => (
@@ -100,19 +87,6 @@ export const Vertical: Story = {
   render: () => (
     <Tabs defaultValue="overview" orientation="vertical" className="w-[28rem]">
       <TabsList>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="usage">Usage</TabsTrigger>
-        <TabsTrigger value="settings">Settings</TabsTrigger>
-      </TabsList>
-      <Panels />
-    </Tabs>
-  ),
-}
-
-export const VerticalLine: Story = {
-  render: () => (
-    <Tabs defaultValue="overview" orientation="vertical" className="w-[28rem]">
-      <TabsList variant="line">
         <TabsTrigger value="overview">Overview</TabsTrigger>
         <TabsTrigger value="usage">Usage</TabsTrigger>
         <TabsTrigger value="settings">Settings</TabsTrigger>

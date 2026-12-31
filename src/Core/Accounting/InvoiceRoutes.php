@@ -38,7 +38,7 @@ final class InvoiceRoutes implements InvoiceApprovals
         $template = $this->templates->findById($templateId, $tenantId);
         if ($template === null) {
             // Chosen but no longer there is not "none chosen": it waits until another is picked, as for quotes.
-            throw new AccountingRejectedException('The approval route chosen in the settings no longer exists. Choose another one, or none, and try again.', 409, ['code' => 'route_gone']);
+            throw (new AccountingRejectedException('The approval route chosen in the settings no longer exists. Choose another one, or none, and try again.', 409, ['code' => 'route_gone']))->because('route_gone');
         }
         $steps = RouteTemplateInstantiation::toRouteSteps(
             $this->templates->stepsFor((int) $template['id'], $tenantId),

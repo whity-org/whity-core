@@ -478,6 +478,28 @@ final class QuotesRealEngineTest extends TestCase
         self::assertSame($revision, $this->quotes->byToken($second['token'])['quote_id'] ?? null);
     }
 
+    /** A screen words these in the reader's language (#3480). */
+    public function testARefusalHasAFixedCode(): void
+    {
+        $codeOf = static function (callable $change): ?string {
+            try {
+                $change();
+            } catch (SalesRejectedException $e) {
+                return $e->extra['code'] ?? null;
+            }
+            self::fail('This must be refused.');
+        };
+        $id = $this->draft()['id'];
+
+        self::assertSame('quote_gone', $codeOf(fn () => $this->quotes->get(1, 999999)));
+        self::assertSame('draft', $codeOf(fn () => $this->quotes->revise(1, $id, self::AMRO)));
+        $this->quotes->send(1, $id, self::AMRO);
+        self::assertSame('already_sent', $codeOf(fn () => $this->quotes->send(1, $id, self::AMRO)));
+        self::assertSame('name_needed', $codeOf(fn () => $this->quotes->decide(1, $id, true, ' ', '', self::AMRO, false)));
+        $this->quotes->cancel(1, $id, self::AMRO);
+        self::assertSame('cancelled', $codeOf(fn () => $this->quotes->cancel(1, $id, self::AMRO)));
+    }
+
     public function testAnotherWorkspaceSeesNothing(): void
     {
         $id = $this->draft()['id'];

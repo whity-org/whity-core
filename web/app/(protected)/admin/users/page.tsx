@@ -32,10 +32,11 @@ import {
 } from '@whity/ui/dropdown-menu';
 import { Avatar } from '@whity/ui/avatar';
 import { useRoleLabel } from '@whity/features/roles';
-import { Tabs, TabsList, TabsTrigger, TabsContent } from '@whity/ui/tabs';
+import { TabsCard, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { ToggleGroup } from '@whity/ui/toggle-group';
 import { IconMenu2, IconPlus } from '@tabler/icons-react';
+import { usePeopleRefusal } from '@/components/use-people-refusal';
 import { useTranslation } from '@whity/features/i18n';
 import { useLocalizedUnits, type UnitNames } from '@/hooks/useLocalizedUnits';
 import { useDateDisplay } from '@whity/features/datetime';
@@ -68,6 +69,7 @@ export default function UsersPage() {
   const router = useRouter();
   const { hasPermission } = useCapabilities();
   const t = useTranslation('admin');
+  const refused = usePeopleRefusal();
   const roleLabel = useRoleLabel();
   const dates = useDateDisplay();
   const canCreate = hasPermission(USERS_WRITE);
@@ -304,7 +306,7 @@ export default function UsersPage() {
 
       if (error !== undefined || !response.ok) {
         throw new Error(
-          error?.error ?? t('users.status.error', 'Failed to update user status')
+          refused(error, t('users.status.error', 'Failed to update user status'))
         );
       }
 
@@ -348,7 +350,7 @@ export default function UsersPage() {
       // A person is a name with an avatar and their email, never an id.
       cell: (user) => (
         <div className="flex items-center gap-3">
-          <Avatar name={user.name || user.email} size={32} />
+          <Avatar name={user.name || user.email} personId={user.id} size={32} />
           <div className="min-w-0">
             <p className="truncate font-medium text-foreground max-sm:whitespace-normal">{user.name || user.email}</p>
             <p className="truncate text-sm text-muted-foreground max-sm:whitespace-normal">{user.email}</p>
@@ -609,13 +611,13 @@ export default function UsersPage() {
         }
       />
 
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList variant="line">
+      <TabsCard value={tab} onValueChange={setTab}>
+        <TabsCardList aria-label={t('users.title', 'Users')}>
           <TabsTrigger value="people">{t('users.tab.people', 'People')}</TabsTrigger>
           <TabsTrigger value="invitations">{t('users.tab.invitations', 'Invitations')}</TabsTrigger>
-        </TabsList>
+        </TabsCardList>
 
-        <TabsContent value="people" className="mt-6">
+        <TabsContent value="people">
           {firstLoadFailed ? (
             <LoadProblem
               forbidden={forbidden}
@@ -624,9 +626,9 @@ export default function UsersPage() {
               area={t('users.area', 'the people in this workspace')}
             />
           ) : (
-            <div className="space-y-4">
+            <div>
               {/* On a phone the same filters open from Filter in the list's bottom bar (PwLists). */}
-              <div className="flex flex-wrap items-center gap-2 max-sm:hidden" data-testid="users-filters">
+              <div className="flex flex-wrap items-center gap-2 px-4 pt-4 pb-1 max-sm:hidden" data-testid="users-filters">
                 {filterControls}
               </div>
             <DataTable
@@ -735,10 +737,10 @@ export default function UsersPage() {
           )}
         </TabsContent>
 
-        <TabsContent value="invitations" className="mt-6">
+        <TabsContent value="invitations">
           <InvitationsPanel inviteOpen={isInviteOpen} onInviteOpenChange={setIsInviteOpen} inviteEmail={inviteEmail} leftOut={leftOut} />
         </TabsContent>
-      </Tabs>
+      </TabsCard>
 
       <CreateUserModal
         isOpen={isCreateModalOpen}

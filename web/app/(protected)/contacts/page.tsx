@@ -29,7 +29,7 @@ import { Icon } from '@whity/ui/icon';
 import { EmptyFiltered } from '@whity/ui/page-states';
 import { SearchField } from '@whity/ui/search-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
-import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
+import { TabsCard, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import {
   CONTACTS_IMPORT,
@@ -126,7 +126,7 @@ export default function ContactsPage() {
       header: t('contacts.column.name', 'Name'),
       cell: (row) => (
         <div className="flex items-center gap-3">
-          <Avatar name={row.name} pattern={`contact-${row.id}`} size={32} />
+          <Avatar name={row.name} contactId={row.id} size={32} />
           <div className="min-w-0">
             <div className="truncate font-medium max-sm:whitespace-normal">{row.name}</div>
             <div className="text-xs text-muted-foreground">
@@ -209,14 +209,14 @@ export default function ContactsPage() {
         }
       />
 
-      <Tabs
+      <TabsCard
         value={kind}
         onValueChange={(v) => {
           setKind(v as Kind);
           setPage(1);
         }}
       >
-        <TabsList>
+        <TabsCardList aria-label={t('contacts.title', 'Contacts')}>
           <TabsTrigger value="all">
             {t('contacts.tab.everyone', 'Everyone')}
             {counts && <span className="ms-2 font-mono text-xs">{counts.all}</span>}
@@ -233,100 +233,102 @@ export default function ContactsPage() {
             {t('contacts.tab.companies', 'Companies')}
             {counts && <span className="ms-2 font-mono text-xs">{counts.company}</span>}
           </TabsTrigger>
-        </TabsList>
-      </Tabs>
-
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="w-full max-w-sm">
-          <SearchField
-            value={search}
-            onValueChange={setSearch}
-            placeholder={t('contacts.search', 'Search by name, mobile, email or tax number')}
-            label={t('contacts.search.label', 'Search contacts')}
-            clearLabel={t('contacts.search.clear', 'Clear search')}
-          />
-        </div>
-        {(meta.data?.tags.length ?? 0) > 0 && (
-          <div className="w-48">
-            <Select
-              value={tagId === null ? 'any' : String(tagId)}
-              onValueChange={(v) => {
-                setTagId(v === 'any' ? null : Number(v));
-                setPage(1);
-              }}
-            >
-              <SelectTrigger aria-label={t('contacts.filter.tag', 'Tag')}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="any">{t('contacts.filter.tagAny', 'Tag: any')}</SelectItem>
-                {meta.data?.tags.map((tag) => (
-                  <SelectItem key={tag.id} value={String(tag.id)}>
-                    {tag.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        </TabsCardList>
+        <TabsContent value={kind}>
+          {/* Nothing to show here while the search is in the top bar and there are no tags. */}
+          <div className="flex flex-wrap items-end gap-3 p-4 has-[>:only-child>[data-search-handed-over]]:hidden">
+            <div className="w-full max-w-sm">
+              <SearchField
+                value={search}
+                onValueChange={setSearch}
+                placeholder={t('contacts.search', 'Search by name, mobile, email or tax number')}
+                label={t('contacts.search.label', 'Search contacts')}
+                clearLabel={t('contacts.search.clear', 'Clear search')}
+              />
+            </div>
+            {(meta.data?.tags.length ?? 0) > 0 && (
+              <div className="w-48">
+                <Select
+                  value={tagId === null ? 'any' : String(tagId)}
+                  onValueChange={(v) => {
+                    setTagId(v === 'any' ? null : Number(v));
+                    setPage(1);
+                  }}
+                >
+                  <SelectTrigger aria-label={t('contacts.filter.tag', 'Tag')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="any">{t('contacts.filter.tagAny', 'Tag: any')}</SelectItem>
+                    {meta.data?.tags.map((tag) => (
+                      <SelectItem key={tag.id} value={String(tag.id)}>
+                        {tag.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            {filterField && (
+              <FieldFilter
+                field={filterField}
+                label={fieldLabel(filterField, language)}
+                anyLabel={t('contacts.filter.any', 'Any')}
+                value={fieldFilter?.key === filterField.key ? fieldFilter.value : ''}
+                onChange={(value) => {
+                  setFieldFilter(value === '' ? null : { key: filterField.key, value });
+                  setPage(1);
+                }}
+              />
+            )}
           </div>
-        )}
-        {filterField && (
-          <FieldFilter
-            field={filterField}
-            label={fieldLabel(filterField, language)}
-            anyLabel={t('contacts.filter.any', 'Any')}
-            value={fieldFilter?.key === filterField.key ? fieldFilter.value : ''}
-            onChange={(value) => {
-              setFieldFilter(value === '' ? null : { key: filterField.key, value });
-              setPage(1);
-            }}
-          />
-        )}
-      </div>
 
-      {list.error ? (
-        <LoadProblem
-          forbidden={list.forbidden}
-          message={t('contacts.error.load', 'The contacts could not be loaded.')}
-          onRetry={list.refetch}
-          area={t('contacts.area', 'contacts')}
-        />
-      ) : filtered && list.data && list.data.data.length === 0 ? (
-        <EmptyFiltered
-          title={t('contacts.filtered', 'No contact matches these filters')}
-          clearLabel={t('contacts.filtered.clear', 'Clear filters')}
-          onClear={() => {
-            setKind('all');
-            setTagId(null);
-            setSearch('');
-            setFieldFilter(null);
-          }}
-        />
-      ) : (
-        <DataTable
-          columns={columns}
-          data={list.data?.data ?? []}
-          isLoading={list.loading && list.data === null}
-          getRowId={(row) => String(row.id)}
-          onRowClick={(row) => router.push(`/contacts/${row.id}`)}
-          pagination={
-            pagination
-              ? {
-                  pageIndex: pagination.page - 1,
-                  pageSize: pagination.perPage,
-                  pageCount: Math.max(1, pagination.totalPages),
-                  total: pagination.total,
-                  onPaginationChange: (index) => setPage(index + 1),
-                }
-              : undefined
-          }
-          emptyState={{
-            title: t('contacts.empty.title', 'No contacts yet'),
-            description: canWrite
-              ? t('contacts.empty.write', 'Add your customers and suppliers, or import them from a spreadsheet.')
-              : t('contacts.empty.read', 'Someone who keeps contacts adds them here.'),
-          }}
-        />
-      )}
+          {list.error ? (
+            <LoadProblem
+              forbidden={list.forbidden}
+              message={t('contacts.error.load', 'The contacts could not be loaded.')}
+              onRetry={list.refetch}
+              area={t('contacts.area', 'contacts')}
+            />
+          ) : filtered && list.data && list.data.data.length === 0 ? (
+            <EmptyFiltered
+              title={t('contacts.filtered', 'No contact matches these filters')}
+              clearLabel={t('contacts.filtered.clear', 'Clear filters')}
+              onClear={() => {
+                setKind('all');
+                setTagId(null);
+                setSearch('');
+                setFieldFilter(null);
+              }}
+            />
+          ) : (
+            <DataTable
+              columns={columns}
+              data={list.data?.data ?? []}
+              isLoading={list.loading && list.data === null}
+              getRowId={(row) => String(row.id)}
+              onRowClick={(row) => router.push(`/contacts/${row.id}`)}
+              pagination={
+                pagination
+                  ? {
+                      pageIndex: pagination.page - 1,
+                      pageSize: pagination.perPage,
+                      pageCount: Math.max(1, pagination.totalPages),
+                      total: pagination.total,
+                      onPaginationChange: (index) => setPage(index + 1),
+                    }
+                  : undefined
+              }
+              emptyState={{
+                title: t('contacts.empty.title', 'No contacts yet'),
+                description: canWrite
+                  ? t('contacts.empty.write', 'Add your customers and suppliers, or import them from a spreadsheet.')
+                  : t('contacts.empty.read', 'Someone who keeps contacts adds them here.'),
+              }}
+            />
+          )}
+        </TabsContent>
+      </TabsCard>
 
       {adding && (
         <ContactFormDialog

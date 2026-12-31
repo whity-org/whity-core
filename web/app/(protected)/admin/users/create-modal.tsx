@@ -31,6 +31,7 @@ import {
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { usePeopleRefusal } from '@/components/use-people-refusal';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useRoleOptions } from './use-role-options';
 import { PasswordStrengthIndicator } from '@/components/PasswordStrengthIndicator';
@@ -71,6 +72,7 @@ export function CreateUserModal({
 }: CreateUserModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = usePeopleRefusal();
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Role dropdown options come from the live tenant-visible role list, so only
   // roles that actually exist (and resolve server-side) are offered (WC-121).
@@ -99,7 +101,7 @@ export function CreateUserModal({
       });
 
       if (error !== undefined || !response.ok) {
-        throw new Error(error?.error ?? t('users.create.error', 'Failed to create user'));
+        throw new Error(refused(error, t('users.create.error', 'Failed to create user')));
       }
 
       addToast(t('users.create.success', 'User created successfully'), 'success');

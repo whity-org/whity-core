@@ -64,17 +64,17 @@ export function ProposalCard({ proposal, place }: { proposal: ChatProposal; plac
   };
 
   return (
-    <div className="mt-2 grid max-w-[32.5rem] gap-1.5 rounded-card border-[1.5px] border-dashed border-input bg-background px-3.5 py-3">
+    <div className="mt-2 grid max-w-[32.5rem] grid-cols-[minmax(0,1fr)] gap-1.5 wrap-anywhere rounded-card border-[1.5px] border-dashed border-input bg-background px-3.5 py-3">
       <b className="text-sm font-semibold">
         <bdi>{asked === null ? proposal.summary : plainSummary(asked, { arabic: language?.startsWith('ar') ?? false })}</bdi>
       </b>
       {asked?.subject && (
-        <p className="text-sm break-words">
+        <p className="text-sm">
           <SubjectParts subject={asked.subject} />
         </p>
       )}
       {changes.slice(0, SHOWN).map((change, index) => (
-        <p key={index} className="text-sm break-words text-muted-foreground">
+        <p key={index} className="text-sm text-muted-foreground">
           {change.label}:{' '}
           {change.before !== undefined && (
             <>

@@ -53,8 +53,18 @@ final class RoutingRejectedException extends \RuntimeException
     /** The step nobody can do now, when that is why (WHIT-1373); '' when it has no name. */
     public readonly ?string $nobodyAt;
 
-    private function __construct(string $clientMessage, ?string $changedAt = null, ?string $decidedBy = null, ?string $nobodyAt = null)
+    /**
+     * A fixed `code` for it, with the numbers its words need, so a screen can
+     * say it in the reader's language (#3480). Empty when it has none yet.
+     *
+     * @var array<string, string|int>
+     */
+    public readonly array $details;
+
+    /** @param array<string, string|int> $details */
+    private function __construct(string $clientMessage, ?string $changedAt = null, ?string $decidedBy = null, ?string $nobodyAt = null, array $details = [])
     {
+        $this->details = $details;
         parent::__construct($clientMessage);
         $this->clientMessage = $clientMessage;
         $this->changedAt = $changedAt;
@@ -67,10 +77,12 @@ final class RoutingRejectedException extends \RuntimeException
      *
      * The named constructor is the only way in, so there is no path that fills
      * {@see $clientMessage} with text nobody wrote for a client.
+     *
+     * @param array<string, string|int> $details {@see $details}
      */
-    public static function because(string $clientMessage): self
+    public static function because(string $clientMessage, array $details = []): self
     {
-        return new self($clientMessage);
+        return new self($clientMessage, details: $details);
     }
 
     /** It changed after the caller read it (WHIT-1856), so they look at it first. */
@@ -97,6 +109,7 @@ final class RoutingRejectedException extends \RuntimeException
             ($step === '' ? 'Nobody can do the next step now.' : "Nobody can do “{$step}” now.")
                 . ' Ask an administrator to give somebody this role, or to choose somebody else for it on the route, then try again. Somebody who was invited has to accept first.',
             nobodyAt: $step,
+            details: ['code' => 'nobody_at_step', 'step' => $step],
         );
     }
 }

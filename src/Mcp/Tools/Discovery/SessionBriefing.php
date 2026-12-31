@@ -53,6 +53,8 @@ final class SessionBriefing
         private readonly ?\Closure $persona = null,
         private readonly ?\Closure $grantedAgents = null,
         private readonly ?\Closure $readableSources = null,
+        // WHIT-2274: whether an assistant can ask the person here.
+        private readonly bool $questions = false,
     ) {
     }
 
@@ -109,12 +111,12 @@ final class SessionBriefing
             'howToWork' => $ar ? [
                 'ابحث بـ search_operations عمّا تريد فعله؛ البحث الفارغ يعرض المجالات.',
                 'اطلب العملية كاملة بـ search_operations مع operationId لترى معاملاتها، ثم نفّذها بـ call_operation.',
-                'لتكرار العملية نفسها على عدة عناصر، اطلبها مرة واحدة بـ call_operation_for_list: يوافق الشخص على القائمة مرة واحدة في صفحة الموافقات.',
+                'لتكرار العملية نفسها على عدة عناصر، اطلبها مرة واحدة بـ call_operation_for_list، وخمسة عناصر على الأكثر في كل مرة: يوافق الشخص على القائمة مرة واحدة في صفحة الموافقات.',
                 'لا ترى إلا ما تملك صلاحيته؛ ما لا يظهر في البحث غير متاح لك.',
             ] : [
                 'Find what you need with search_operations; an empty query lists the areas.',
                 'Get one operation in full with search_operations and its operationId, then run it with call_operation.',
-                'To do the same thing to several items, ask once with call_operation_for_list: the person approves the list once, in Approvals.',
+                'To do the same thing to several items, ask once with call_operation_for_list, for at most five at a time: the person approves the list once, in Approvals.',
                 'You only see what you may use: what search doesn\'t find is not available to you.',
             ],
             'limits' => [
@@ -123,6 +125,11 @@ final class SessionBriefing
             ],
         ];
 
+        if ($this->questions) {
+            $briefing['howToWork'][] = $ar
+                ? 'إن احتجت إلى رأي الشخص فاسأله بـ ask_person، وتابع عملًا آخر، ثم اقرأ جوابه بـ read_answers. إن لم تجدهما بين أدواتك فنفّذهما بـ call_operation. وإن كان غيرك يستخدم هذا الاتصال فسمِّ نفسك باسم قصير في الحقل name في كلتيهما، ليبقى لك أسئلتك وأجوبتها. عدم الرد لا يعني نعم، والجواب ليس موافقة.'
+                : 'When you need the person\'s choice, ask with ask_person, go on with other work, and read the answer with read_answers. If they are not among your tools, run them with call_operation. If others may share this connection, give yourself the same short name in both, so your questions and answers stay your own. No answer is never a yes, and an answer is never an approval.';
+        }
         if ($asks) {
             $briefing['askFirst'] = $ar
                 ? 'العمليات المعلّمة askFirst لا تُنفَّذ فورًا: تصبح اقتراحًا يوافق عليه الشخص الذي تعمل نيابة عنه أو يعدّله أو يرفضه، وتنتهي صلاحيته بعد ٧ أيام. أخبر الشخص بأن طلبك ينتظر موافقته، وتحقّق من حالته عبر get_proposal.'

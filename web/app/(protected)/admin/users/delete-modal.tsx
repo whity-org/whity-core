@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@whity/ui/button';
+import { usePeopleRefusal } from '@/components/use-people-refusal';
 import { useTranslation } from '@whity/features/i18n';
 import type { User } from './page';
 import { useInvitationsSent } from '@/components/invitations/invitations-sent';
@@ -32,6 +33,7 @@ export function DeleteUserModal({
 }: DeleteUserModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = usePeopleRefusal();
   const [isDeleting, setIsDeleting] = useState(false);
   // WC-797 §4a: removal reaches the same unrecoverable state the approval-gate
   // toggle does, and does it looking like an unrelated edit.
@@ -54,7 +56,7 @@ export function DeleteUserModal({
             t('users.delete.isOwner', 'This person owns the workspace. Remove them as an owner in Settings › Owners first.'),
           );
         }
-        throw new Error(error?.error ?? t('users.delete.error', 'Failed to delete user'));
+        throw new Error(refused(error, t('users.delete.error', 'Failed to delete user')));
       }
 
       addToast(t('users.delete.success', 'User deleted successfully'), 'success');

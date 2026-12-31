@@ -29,10 +29,10 @@ import { Button } from '@whity/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import { useReasons } from '@/lib/inventory/use-reasons';
 import {
   inventoryApi,
-  inventoryErrorText,
   nameIn,
   reasonsFor,
   type InventoryBatch,
@@ -58,6 +58,7 @@ export function AdjustStockDialog({
   onDone: (batch: InventoryBatch) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const variants = item.variants.filter((v) => !v.archived);
   const [variantId, setVariantId] = useState(String(variants[0]?.id ?? ''));
@@ -109,7 +110,7 @@ export function AdjustStockDialog({
         })
       );
     } catch (error) {
-      setProblem(inventoryErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }

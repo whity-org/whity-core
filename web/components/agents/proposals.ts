@@ -157,10 +157,24 @@ export function plainSummary(
   subject: Pick<AgentProposal, 'summary' | 'toolInfo'> & Partial<Pick<AgentProposal, 'items'>>,
   words: Pick<ProposalWords, 'arabic'>,
 ): string {
-  const arabic = words.arabic && subject.toolInfo?.plainNameAr;
-  if (!arabic) return subject.summary;
-  // The server's summary of a list says how many; so does this one.
-  return subject.items ? `${arabic} × ${subject.items.length}` : arabic;
+  const info = subject.toolInfo;
+  if (subject.items && info) return listTitle(info, subject.items.length, words);
+  const arabic = words.arabic && info?.plainNameAr;
+  if (arabic) return arabic;
+  // Asked for before core kept to names (WHIT-2294): a tool's description is written for AI apps, not for a title.
+  return info && info.named !== undefined && subject.summary.length > LONGEST_NAME ? info.plainName : subject.summary;
+}
+
+/** The server gives no operation a longer name than this. */
+const LONGEST_NAME = 80;
+
+/** Several calls of one operation by its name for people: "Add 5 tasks", or the name and how many. */
+export function listTitle(info: NonNullable<AgentProposal['toolInfo']>, count: number, words: Pick<ProposalWords, 'arabic'>): string {
+  const language = words.arabic ? 'ar' : 'en';
+  const forms = info.counted?.[language];
+  const form = forms?.[new Intl.PluralRules(language).select(count)] ?? forms?.other;
+  if (form !== undefined) return form.replace('{n}', String(count));
+  return `${(words.arabic && info.plainNameAr) || info.plainName} × ${count}`;
 }
 
 /** Whether a person has to open it to decide: anything not Ordinary, and every list (WHIT-1766). */

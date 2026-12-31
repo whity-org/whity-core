@@ -51,7 +51,8 @@ import { Money } from '@whity/ui/money/money';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { QUOTES_READ, QUOTES_WRITE, percentText, salesApi, salesErrorText, type SalesQuote } from '@/lib/sales/api';
+import { useSalesRefusal } from '@/components/sales/use-sales-refusal';
+import { QUOTES_READ, QUOTES_WRITE, percentText, salesApi, type SalesQuote } from '@/lib/sales/api';
 
 type Tab = 'quote' | 'history';
 
@@ -65,6 +66,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
   const { id } = use(params);
   const quoteId = Number(id);
   const t = useTranslation('admin');
+  const refused = useSalesRefusal();
   const router = useRouter();
   const language = useLanguageCode();
   const dates = useDateDisplay();
@@ -109,7 +111,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
       toast.addToast(done, 'success');
       refetch();
     } catch (e) {
-      setProblem(salesErrorText(e));
+      setProblem(refused(e));
     } finally {
       setBusy(null);
     }
@@ -192,7 +194,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
         salesApi
           .revise(quote.id)
           .then((next) => router.push(`/sales/quotes/${next.id}`))
-          .catch((e: unknown) => setProblem(salesErrorText(e)))
+          .catch((e: unknown) => setProblem(refused(e)))
           .finally(() => setBusy(null));
       }}
     >
@@ -233,7 +235,7 @@ export default function QuotePage({ params }: { params: Promise<{ id: string }> 
               salesApi
                 .newLink(quote.id)
                 .then((link) => setShownLink({ link, emailed: null }))
-                .catch((e: unknown) => setProblem(salesErrorText(e)))
+                .catch((e: unknown) => setProblem(refused(e)))
                 .finally(() => setBusy(null));
             }}
           >

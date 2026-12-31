@@ -139,7 +139,7 @@ function ChoiceFilter({
                 onClick={() => choose(c)}
                 className="flex h-10 w-full items-center gap-2 rounded-control px-2 text-start text-sm hover:bg-muted aria-pressed:bg-primary-tint max-sm:h-12"
               >
-                {people && <Avatar name={c.name} size={24} />}
+                {people && <Avatar name={c.name} personId={c.id} size={24} />}
                 <span dir="auto" className="truncate">
                   {c.name}
                 </span>
@@ -385,7 +385,7 @@ function ThreadLine({ m, t }: { m: ChatMessage; t: TranslateFn }) {
   const words = m.deleted ? t('msg.deleted', 'This message was deleted') : plainChatText(messageWords(m, t)) || (m.block?.type === 'poll' ? m.block.question : (m.block?.title ?? attachmentsLine(t, m.attachments)));
   return (
     <span className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2">
-      <Avatar name={m.author?.name ?? ''} size={24} />
+      <Avatar name={m.author?.name ?? ''} kind={m.author?.type === 'agent' ? 'agent' : 'person'} personId={m.author?.profile_id} size={24} />
       <span className="min-w-0">
         <span className="block truncate text-sm font-medium">{m.author?.name}</span>
         <span dir="auto" className={cn('line-clamp-2 text-start text-base break-words', m.deleted && 'text-muted-foreground')}>

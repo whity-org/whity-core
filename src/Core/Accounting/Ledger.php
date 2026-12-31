@@ -87,7 +87,7 @@ final class Ledger
         $memo = mb_substr(trim((string) ($request['memo'] ?? '')), 0, 500);
         $raw = $request['lines'];
         if (count($raw) < 2 || count($raw) > self::MAX_LINES) {
-            throw AccountingRejectedException::field('lines', 'An entry has 2 to ' . self::MAX_LINES . ' lines');
+            throw AccountingRejectedException::field('lines', 'An entry has 2 to ' . self::MAX_LINES . ' lines')->because('entry_lines', ['limit' => self::MAX_LINES]);
         }
         $manual = $sourceType === 'manual' && $journal['kind'] !== 'opening';
         $lines = [];
@@ -102,7 +102,7 @@ final class Ledger
                 'Debits and credits must be equal; they differ by ' . abs($debits - $credits) . ' minor units',
                 422,
                 'lines'
-            );
+            )->because('unbalanced');
         }
 
         return $this->write($tenantId, $actor, $journal, $date, $memo, $lines, [
@@ -218,17 +218,17 @@ final class Ledger
             [':tenant_id' => $tenantId, ':id' => $entryId]
         );
         if ($closes !== null) {
-            throw new AccountingRejectedException('This entry closed a year; it is not reversed by hand', 409);
+            throw (new AccountingRejectedException('This entry closed a year; it is not reversed by hand', 409))->because('entry_closed_year');
         }
         if ($original['reverses_entry_id'] !== null) {
-            throw new AccountingRejectedException('This entry is itself a reversal; post the entry again instead', 409);
+            throw (new AccountingRejectedException('This entry is itself a reversal; post the entry again instead', 409))->because('entry_is_reversal');
         }
         $already = $this->db->one(
             'SELECT id FROM acc_entries WHERE tenant_id = :tenant_id AND reverses_entry_id = :id',
             [':tenant_id' => $tenantId, ':id' => $entryId]
         );
         if ($already !== null) {
-            throw new AccountingRejectedException('This entry was already reversed', 409, ['entry_id' => (int) $already['id']]);
+            throw (new AccountingRejectedException('This entry was already reversed', 409, ['entry_id' => (int) $already['id']]))->because('entry_reversed');
         }
         if ($date === null) {
             $date = $this->periods->isOpen($tenantId, (string) $original['date']) ? (string) $original['date'] : gmdate('Y-m-d');
@@ -264,7 +264,7 @@ final class Ledger
         } catch (\PDOException $e) {
             // Two people reversing at once: the second finds the first's.
             if (AccountingDb::isUniqueViolation($e)) {
-                throw new AccountingRejectedException('This entry was already reversed', 409);
+                throw (new AccountingRejectedException('This entry was already reversed', 409))->because('entry_reversed');
             }
             throw $e;
         }
@@ -283,7 +283,7 @@ final class Ledger
         $closing ? $this->periods->closable($tenantId, $date) : $this->periods->postable($tenantId, $date);
         $total = array_sum(array_column($lines, 'debit_minor'));
         if ($total <= 0) {
-            throw AccountingRejectedException::field('lines', 'An entry moves more than 0');
+            throw AccountingRejectedException::field('lines', 'An entry moves more than 0')->because('entry_zero');
         }
 
         try {
@@ -428,7 +428,7 @@ final class Ledger
             throw AccountingRejectedException::field(
                 $field,
                 $field . ': ' . $account['code'] . ' ' . $account['name'] . ' is kept by its documents (invoices, bills, stock or tax) and takes no manual lines'
-            );
+            )->because('account_kept', ['name' => $account['code'] . ' ' . $account['name']]);
         }
         $debit = $raw['debit_minor'] ?? 0;
         $credit = $raw['credit_minor'] ?? 0;
@@ -436,7 +436,7 @@ final class Ledger
             throw AccountingRejectedException::field($field, $field . ': debit_minor and credit_minor are whole numbers of minor units, 0 or more');
         }
         if (($debit > 0) === ($credit > 0)) {
-            throw AccountingRejectedException::field($field, $field . ' is a debit or a credit above 0, not both');
+            throw AccountingRejectedException::field($field, $field . ' is a debit or a credit above 0, not both')->because('debit_or_credit');
         }
         $contactId = $raw['contact_id'] ?? null;
         if ($contactId !== null) {
@@ -502,13 +502,13 @@ final class Ledger
             );
         }
         if ($row === null) {
-            throw AccountingRejectedException::field($field, $field . ': that account is not in this chart');
+            throw AccountingRejectedException::field($field, $field . ': that account is not in this chart')->because('account_unusable');
         }
         if (DbBool::of($row['is_group'])) {
-            throw AccountingRejectedException::field($field, $field . ': ' . $row['code'] . ' ' . $row['name'] . ' is a heading; choose an account under it');
+            throw AccountingRejectedException::field($field, $field . ': ' . $row['code'] . ' ' . $row['name'] . ' is a heading; choose an account under it')->because('account_heading', ['name' => $row['code'] . ' ' . $row['name']]);
         }
         if ($row['archived_at'] !== null) {
-            throw AccountingRejectedException::field($field, $field . ': ' . $row['code'] . ' ' . $row['name'] . ' is archived');
+            throw AccountingRejectedException::field($field, $field . ': ' . $row['code'] . ' ' . $row['name'] . ' is archived')->because('account_archived', ['name' => $row['code'] . ' ' . $row['name']]);
         }
 
         return ['id' => (int) $row['id'], 'code' => (string) $row['code'], 'name' => (string) $row['name'], 'allows_manual' => DbBool::of($row['allows_manual'])];
@@ -530,7 +530,7 @@ final class Ledger
             );
         }
         if ($row === null || $row['archived_at'] !== null) {
-            throw AccountingRejectedException::field('journal', 'That journal is not in use here');
+            throw AccountingRejectedException::field('journal', 'That journal is not in use here')->because('journal_unusable');
         }
 
         return ['id' => (int) $row['id'], 'code' => (string) $row['code'], 'kind' => (string) $row['kind']];

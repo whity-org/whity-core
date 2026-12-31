@@ -155,9 +155,10 @@ final class OAuthAccessTokenVerifier
     }
 
     /**
+     * @param int|null $workspace for a token that covers several workspaces: the one this call is for, in place of the remembered choice (WHIT-2304)
      * @throws OAuthTokenRefusedException When the token is valid but cannot be used here.
      */
-    public function verify(string $token): ?McpPrincipal
+    public function verify(string $token, ?int $workspace = null): ?McpPrincipal
     {
         // WHIT-765: a token is for /mcp, or for one split under it (RFC 8707).
         // A split-bound token is valid here; the dispatcher lets it in only at
@@ -196,7 +197,7 @@ final class OAuthAccessTokenVerifier
         // WHIT-1532: a workspace agent's own resource stays in one workspace.
         $agentSplit = $split !== null && str_starts_with($split, self::AGENT_RESOURCE_PREFIX);
         $picked = self::pickedWorkspaces($claims);
-        [$tenantId, $allWorkspaces, $chosen] = $this->tenantFor($profileId, $claims, !$agentSplit, $picked);
+        [$tenantId, $allWorkspaces, $chosen] = $this->tenantFor($profileId, $claims, !$agentSplit, $picked, $workspace);
         $clientKey = $allWorkspaces ? WorkspaceChoices::clientKeyOf($claims) : null;
 
         $guard = new ActiveTenantMembershipGuard($this->db);
@@ -337,7 +338,7 @@ final class OAuthAccessTokenVerifier
      * @return array{0: int, 1: bool, 2: bool}
      * @throws OAuthTokenRefusedException
      */
-    private function tenantFor(int $profileId, array $claims, bool $allowAll, ?array $picked): array
+    private function tenantFor(int $profileId, array $claims, bool $allowAll, ?array $picked, ?int $workspace): array
     {
         if ($picked !== null) {
             if (count($picked) === 1) {
@@ -351,7 +352,7 @@ final class OAuthAccessTokenVerifier
                 throw new OAuthTokenRefusedException('You can no longer use any of the workspaces you picked for this app. Connect again and pick others.');
             }
 
-            return $this->chosenAmong($profileId, $claims, $available);
+            return $this->chosenAmong($profileId, $claims, $available, $workspace);
         }
 
         if (array_key_exists($this->tenantClaim, $claims)) {
@@ -394,7 +395,7 @@ final class OAuthAccessTokenVerifier
             throw new OAuthTokenRefusedException('AI apps are turned off in all of your workspaces. Ask an admin to turn them on in one of them.');
         }
 
-        return $this->chosenAmong($profileId, $claims, $available);
+        return $this->chosenAmong($profileId, $claims, $available, $workspace);
     }
 
     /**
@@ -402,8 +403,15 @@ final class OAuthAccessTokenVerifier
      * @param non-empty-list<array{id: int, name: string, slug: ?string}> $available
      * @return array{0: int, 1: bool, 2: bool}
      */
-    private function chosenAmong(int $profileId, array $claims, array $available): array
+    private function chosenAmong(int $profileId, array $claims, array $available, ?int $workspace): array
     {
+        if ($workspace !== null) {
+            if (!in_array($workspace, array_column($available, 'id'), true)) {
+                throw new OAuthTokenRefusedException('This connection may not work in that workspace.');
+            }
+
+            return [$workspace, true, true];
+        }
         $chosen = $this->choices?->current($profileId, WorkspaceChoices::clientKeyOf($claims), $available);
 
         return $chosen !== null ? [$chosen, true, true] : [$available[0]['id'], true, false];

@@ -169,7 +169,7 @@ final class ChartOfAccounts
             );
         } catch (\PDOException $e) {
             if (AccountingDb::isUniqueViolation($e)) {
-                throw AccountingRejectedException::field('code', 'Another account already has the code ' . $code, 409);
+                throw AccountingRejectedException::field('code', 'Another account already has the code ' . $code, 409)->because('code_taken', ['name' => $code]);
             }
             throw $e;
         }
@@ -190,7 +190,7 @@ final class ChartOfAccounts
             $code = self::code($changes['code']);
             if ($code !== $account['code']) {
                 if ($account['has_lines']) {
-                    throw AccountingRejectedException::field('code', 'This account has entries, so its code stays ' . $account['code'], 409);
+                    throw AccountingRejectedException::field('code', 'This account has entries, so its code stays ' . $account['code'], 409)->because('code_stays', ['name' => (string) $account['code']]);
                 }
                 $set[] = 'code = :code';
                 $set[] = 'sort_order = :sort';
@@ -208,10 +208,10 @@ final class ChartOfAccounts
         if (array_key_exists('parent_id', $changes)) {
             $parent = $changes['parent_id'] === null ? null : $this->parent($tenantId, $changes['parent_id'], $accountId);
             if ($parent !== null && $parent['type'] !== $account['type']) {
-                throw AccountingRejectedException::field('parent_id', 'An account stays under a heading of its own type (' . $account['type'] . ')');
+                throw AccountingRejectedException::field('parent_id', 'An account stays under a heading of its own type (' . $account['type'] . ')')->because('parent_type');
             }
             if ($parent !== null && $this->depth($tenantId, $parent['id']) + 1 + $this->height($tenantId, $accountId) > self::MAX_DEPTH) {
-                throw AccountingRejectedException::field('parent_id', 'The chart is at most ' . self::MAX_DEPTH . ' levels deep');
+                throw AccountingRejectedException::field('parent_id', 'The chart is at most ' . self::MAX_DEPTH . ' levels deep')->because('too_deep', ['limit' => self::MAX_DEPTH]);
             }
             $set[] = 'parent_id = :parent_id';
             $params[':parent_id'] = $parent['id'] ?? null;
@@ -235,7 +235,7 @@ final class ChartOfAccounts
             $this->db->run('UPDATE acc_accounts SET ' . implode(', ', $set) . ', updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id', $params);
         } catch (\PDOException $e) {
             if (AccountingDb::isUniqueViolation($e)) {
-                throw AccountingRejectedException::field('code', 'Another account already has that code', 409);
+                throw AccountingRejectedException::field('code', 'Another account already has that code', 409)->because('code_taken', ['name' => (string) ($params[':code'] ?? '')]);
             }
             throw $e;
         }
@@ -251,16 +251,16 @@ final class ChartOfAccounts
             return $account;
         }
         if ($account['role'] !== null) {
-            throw new AccountingRejectedException($account['code'] . ' ' . $account['name'] . ' is used by the books (' . $account['role'] . ') and stays', 409);
+            throw (new AccountingRejectedException($account['code'] . ' ' . $account['name'] . ' is used by the books (' . $account['role'] . ') and stays', 409))->because('account_used', ['name' => $account['code'] . ' ' . $account['name']]);
         }
         if ((int) $account['balance_minor'] !== 0) {
-            throw new AccountingRejectedException('This account still has a balance; move it to another account first', 409);
+            throw (new AccountingRejectedException('This account still has a balance; move it to another account first', 409))->because('has_balance');
         }
         if ($this->db->one(
             'SELECT 1 AS hit FROM acc_accounts WHERE tenant_id = :tenant_id AND parent_id = :id AND archived_at IS NULL',
             [':tenant_id' => $tenantId, ':id' => $accountId]
         ) !== null) {
-            throw new AccountingRejectedException('Archive or move the accounts under this heading first', 409);
+            throw (new AccountingRejectedException('Archive or move the accounts under this heading first', 409))->because('has_children');
         }
         $this->db->run(
             'UPDATE acc_accounts SET archived_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id = :id',
@@ -325,10 +325,10 @@ final class ChartOfAccounts
             throw AccountingRejectedException::field('parent_id', 'parent_id is not an account here');
         }
         if (!DbBool::of($row['is_group'])) {
-            throw AccountingRejectedException::field('parent_id', 'Accounts go under a heading, not under another account');
+            throw AccountingRejectedException::field('parent_id', 'Accounts go under a heading, not under another account')->because('parent_not_heading');
         }
         if ($row['archived_at'] !== null) {
-            throw AccountingRejectedException::field('parent_id', 'That heading is archived');
+            throw AccountingRejectedException::field('parent_id', 'That heading is archived')->because('parent_archived');
         }
         if ($self !== null) {
             // A heading can't move under itself or one of its own children.
@@ -337,12 +337,12 @@ final class ChartOfAccounts
                 [':tenant_id' => $tenantId, ':id' => $at]
             )['parent_id'] ?? null) ?? 0) {
                 if ($at === $self) {
-                    throw AccountingRejectedException::field('parent_id', 'An account can\'t go under itself');
+                    throw AccountingRejectedException::field('parent_id', 'An account can\'t go under itself')->because('parent_itself');
                 }
             }
         }
         if ($self === null && $this->depth($tenantId, (int) $row['id']) + 1 >= self::MAX_DEPTH) {
-            throw AccountingRejectedException::field('parent_id', 'The chart is at most ' . self::MAX_DEPTH . ' levels deep');
+            throw AccountingRejectedException::field('parent_id', 'The chart is at most ' . self::MAX_DEPTH . ' levels deep')->because('too_deep', ['limit' => self::MAX_DEPTH]);
         }
 
         return ['id' => (int) $row['id'], 'type' => (string) $row['type']];
@@ -402,14 +402,14 @@ final class ChartOfAccounts
         try {
             $label = LocalizedText::label($raw, 'name');
         } catch (LocalizedTextRejected $e) {
-            throw AccountingRejectedException::field('name', 'Give the account a name');
+            throw AccountingRejectedException::field('name', 'Give the account a name')->because('name_missing');
         }
         if (is_string($raw)) {
             $label += $existing;
         }
         foreach ($label as $text) {
             if (mb_strlen($text) > 150) {
-                throw AccountingRejectedException::field('name', 'name is 150 characters or fewer');
+                throw AccountingRejectedException::field('name', 'name is 150 characters or fewer')->because('too_long', ['limit' => 150]);
             }
         }
         $original = $label['en'] ?? $label['ar'] ?? '';

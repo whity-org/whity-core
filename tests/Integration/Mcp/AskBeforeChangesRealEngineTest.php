@@ -538,7 +538,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $id = $this->askedFor('Orders');
 
         self::assertSame(200, $this->approve($id)->getStatusCode());
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'no_longer_waiting'], self::refusedWith($this->approve($id)));
         self::assertSame(['form Orders'], $this->ran);
     }
 
@@ -547,7 +547,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $id = $this->askedFor('Orders');
         $this->apps->revoke($this->appId(), self::TENANT, self::RANA, self::RANA);
 
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'connection_ended'], self::refusedWith($this->approve($id)));
         self::assertSame([], $this->ran);
         self::assertSame([$id], $this->waiting(), 'it can still be declined');
     }
@@ -559,7 +559,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $id           = $this->askedFor('Orders');
         self::assertTrue($this->keys->revoke($jti, self::RANA, self::TENANT));
 
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'connection_ended'], self::refusedWith($this->approve($id)));
         self::assertSame([], $this->ran);
     }
 
@@ -573,7 +573,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $admin = new AiPrincipalsApiHandler($this->pdo, $roles);
         self::assertSame(204, $admin->revoke($this->http('DELETE', profile: self::OMAR), ['jti' => $jti])->getStatusCode());
 
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'connection_ended'], self::refusedWith($this->approve($id)));
         self::assertSame([], $this->ran);
         self::assertSame([$id], $this->waiting(), 'it can still be declined');
     }
@@ -593,7 +593,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $id           = $this->askedFor('Orders');
         $this->pdo->prepare($sql)->execute([$jti]);
 
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'connection_ended'], self::refusedWith($this->approve($id)));
         self::assertSame([], $this->ran);
     }
 
@@ -604,7 +604,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $id           = $this->listAskedFor();
         $this->keys->revoke($jti, self::RANA, self::TENANT);
 
-        self::assertSame(409, $this->approveList($id)->getStatusCode());
+        self::assertSame([409, 'connection_ended'], self::refusedWith($this->approveList($id)));
         self::assertSame([], $this->ran);
     }
 
@@ -618,7 +618,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
             $this->apps->revoke($app['id'], self::TENANT, null, self::OMAR);
         }
 
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'connection_ended'], self::refusedWith($this->approve($id)));
         self::assertSame([], $this->ran);
     }
 
@@ -660,7 +660,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $id = $this->askedFor('Orders');
         $this->pdo->exec('DELETE FROM memberships WHERE profile_id = 101');
 
-        self::assertSame(403, $this->approve($id)->getStatusCode());
+        self::assertSame([403, 'left_workspace'], self::refusedWith($this->approve($id)));
         self::assertSame([], $this->ran);
     }
 
@@ -770,7 +770,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame(200, $this->approve($id)->getStatusCode());
         self::assertSame(['record'], $this->ran);
         self::assertSame([], $this->waiting(), 'approving asks nothing more');
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'no_longer_waiting'], self::refusedWith($this->approve($id)));
         self::assertSame(['record'], $this->ran, 'done once');
     }
 
@@ -990,6 +990,16 @@ final class AskBeforeChangesRealEngineTest extends TestCase
             ], $plugin));
         }
 
+        foreach (['taskaat_update_task', 'taskaat_create_task'] as $name) {
+            self::assertNull($authored->register([
+                'name'               => $name,
+                'description'        => 'Changes a task.',
+                'inputSchema'        => ['type' => 'object', 'properties' => ['task_id' => ['type' => 'string'], 'text' => ['type' => 'string']]],
+                'handler'            => fn (): array => ['ran' => $this->ran[] = $name],
+                'requiredPermission' => 'exams:manage',
+            ], $plugin));
+        }
+
         self::assertNull($authored->register([
             'name'               => 'exams_share',
             'description'        => 'Shares an exam behind a password.',
@@ -1002,6 +1012,42 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         ], $plugin));
 
         return $authored;
+    }
+
+    /** WHIT-2196: a runner starts what is ready, so the free choice for an app doesn't cover it. */
+    public function testMarkingATaskReadyForARunnerAlwaysWaitsForAPerson(): void
+    {
+        self::assertSame(200, $this->setApp(false)->getStatusCode());
+        $call = fn (string $tool, array $arguments): array => ($this->toolsCall)(['name' => $tool, 'arguments' => $arguments], 'bearer');
+
+        $call('taskaat_update_task', ['task_id' => 'BAKE-1', 'agent_ready' => true]);
+        $call('taskaat_update_task', ['task_id' => 'BAKE-2', 'agent_ready' => 'yes']);
+        $call('taskaat_create_task', ['task_id' => 'BAKE-3', 'agent_ready' => true]);
+        self::assertSame([], $this->ran);
+        self::assertCount(3, $this->waiting());
+
+        // Taking it back, and anything else, follows the choice.
+        $call('taskaat_update_task', ['task_id' => 'BAKE-1', 'agent_ready' => false]);
+        $call('taskaat_update_task', ['task_id' => 'BAKE-1', 'text' => 'Count']);
+        self::assertCount(2, $this->ran);
+
+        $first = $this->waiting()[0];
+        self::assertSame(200, $this->approve($first)->getStatusCode());
+        self::assertCount(3, $this->ran);
+
+        // Saying yes once doesn't cover the next one.
+        $call('taskaat_update_task', ['task_id' => 'BAKE-9', 'agent_ready' => true]);
+        self::assertCount(3, $this->ran);
+    }
+
+    public function testAListWithATaskToMarkReadyWaits(): void
+    {
+        self::assertSame(200, $this->setApp(false)->getStatusCode());
+
+        $this->tool('call_operation_for_list', ['operationId' => 'taskaat_update_task', 'items' => [['task_id' => 'BAKE-1', 'text' => 'Count'], ['task_id' => 'BAKE-2', 'agent_ready' => true]]]);
+
+        self::assertSame([], $this->ran);
+        self::assertCount(1, $this->waiting());
     }
 
     private function principal(string $client, string $token = 'token-1'): McpPrincipal
@@ -1150,5 +1196,15 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame(201, $response->getStatusCode(), $response->getBody());
 
         return json_decode($response->getBody(), true);
+    }
+
+    /**
+     * Its status and the fixed code a screen words in the reader's language.
+     *
+     * @return array{int, ?string}
+     */
+    private static function refusedWith(Response $answer): array
+    {
+        return [$answer->getStatusCode(), json_decode($answer->getBody(), true)['details']['code'] ?? null];
     }
 }

@@ -231,7 +231,7 @@ export function OuDetailDrawer({
             )}
 
             <Tabs defaultValue="members">
-              <TabsList variant="line">
+              <TabsList>
                 <TabsTrigger value="members">{t('ous.detail.tab.members', 'Members')}</TabsTrigger>
                 <TabsTrigger value="roles">{t('ous.detail.tab.roles', 'Roles here')}</TabsTrigger>
                 <TabsTrigger value="details">{t('ous.detail.tab.details', 'Details')}</TabsTrigger>

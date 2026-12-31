@@ -42,6 +42,9 @@ final class ContactRepository
         tax_number, payment_terms, address, notes, profile_id, created_by_profile_id, archived_at, created_at, updated_at,
         kind, company_id, job_title, website, owner_profile_id, link_waits_since';
 
+    /** The advisory lock space of {@see oneAtATime()}; the numbers in use are each their own class's. */
+    private const HOLD = 1293;
+
     public function __construct(private readonly PDO $db)
     {
     }
@@ -366,6 +369,40 @@ final class ContactRepository
         } catch (\Throwable $e) {
             $this->db->rollBack();
             throw $e;
+        }
+    }
+
+    /**
+     * Runs `$work` while no other request runs it for the same name. In a
+     * transaction the name is held until that ends, or another request would
+     * look before it can see what this one wrote. SQLite has one writer.
+     *
+     * @template T
+     * @param callable(): T $work
+     * @return T
+     */
+    public function oneAtATime(string $name, callable $work): mixed
+    {
+        if ($this->db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            return $work();
+        }
+        // Two names with one number only wait for each other.
+        $key = [':ns' => self::HOLD, ':id' => crc32($name) - 2 ** 31];
+        if ($this->db->inTransaction()) {
+            $this->db->prepare('SELECT pg_advisory_xact_lock(:ns, :id)')->execute($key);
+
+            return $work();
+        }
+        $this->db->prepare('SELECT pg_advisory_lock(:ns, :id)')->execute($key);
+        try {
+            return $work();
+        } finally {
+            try {
+                $this->db->prepare('SELECT pg_advisory_unlock(:ns, :id)')->execute($key);
+            } catch (\PDOException $e) {
+                // The connection is gone, and the lock with it.
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[ContactRepository] letting go of a held name failed', $e);
+            }
         }
     }
 

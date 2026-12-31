@@ -22,6 +22,7 @@ use Whity\Storage\StorageDriverInterface;
 use Whity\Storage\StorageException;
 use Whity\Storage\StorageKey;
 use Whity\Storage\StreamingStorage;
+use Whity\Storage\TenantRoutingStorageDriver;
 
 /**
  * Writes one workspace into an {@see ExportPackage}: "Download everything"
@@ -454,16 +455,17 @@ final class WorkspaceExporter
                 throw new StorageException('The file is not under this workspace');
             }
             $written = $package->add($path, function ($stream) use ($key): void {
-                if (!$this->storage->exists($key)) {
+                $storage = $this->storage instanceof TenantRoutingStorageDriver ? $this->storage->placeOf($key) : $this->storage;
+                if (!$storage->exists($key)) {
                     throw new StorageException('Key not found: ' . $key);
                 }
-                if (!$this->storage instanceof StreamingStorage) {
-                    ExportPackage::put($stream, $this->storage->get($key));
+                if (!$storage instanceof StreamingStorage) {
+                    ExportPackage::put($stream, $storage->get($key));
 
                     return;
                 }
                 for ($offset = 0; ; $offset += self::CHUNK) {
-                    $bytes = $this->storage->readRange($key, $offset, self::CHUNK);
+                    $bytes = $storage->readRange($key, $offset, self::CHUNK);
                     ExportPackage::put($stream, $bytes);
                     $this->alive();
                     if (strlen($bytes) < self::CHUNK) {

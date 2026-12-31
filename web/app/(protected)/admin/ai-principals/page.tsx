@@ -9,7 +9,7 @@ import { TechnicalDetails } from '@whity/ui/display-preferences';
 import { Icon } from '@whity/ui/icon';
 import { AccessDeniedPanel, AreaError, EmptyFirstTime, LoadingRows } from '@whity/ui/page-states';
 import { SearchField } from '@whity/ui/search-field';
-import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
+import { TabsCard, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
 import { MCP_CLIENTS, type McpClientId } from '@whity/features/mcp';
 import { useDateDisplay } from '@whity/features/datetime';
@@ -266,26 +266,8 @@ export default function AiPrincipalsPage() {
     </div>
   );
 
-  return (
-    <div className="space-y-6">
-      <AdminHeader
-        title={t('aiPrincipals.title', 'Connected AI apps')}
-        description={
-          view === 'mine'
-            ? t('aiPrincipals.description.mine', 'The AI apps connected to your account. An app can never do more than you can, and you can disconnect it at any time.')
-            : t('aiPrincipals.description', 'Outside AI apps signed in to {product}, each for one person. An app can never do more than that person can.')
-        }
-        action={connect}
-      />
-      {canManage && (
-        <Tabs value={view} onValueChange={(value) => setChosenView(value as 'mine' | 'everyone')}>
-          <TabsList aria-label={t('aiPrincipals.tabs.label', 'Connected AI apps')}>
-            <TabsTrigger value="mine">{t('aiPrincipals.tabs.mine', 'My apps')}</TabsTrigger>
-            <TabsTrigger value="everyone">{t('aiPrincipals.tabs.everyone', 'Everyone’s apps')}</TabsTrigger>
-          </TabsList>
-        </Tabs>
-      )}
-
+  const apps = (
+    <>
       {view === 'everyone' && loaded !== null && error === null && <AskFirstRequirement required={required} onChanged={refetch} />}
 
       {error === 'forbidden' ? (
@@ -310,7 +292,7 @@ export default function AiPrincipalsPage() {
       ) : (
         <>
           <SearchField
-            className="w-full max-w-sm"
+            className="w-full max-w-sm in-data-[slot=tabs-card]:px-4 in-data-[slot=tabs-card]:pt-4"
             value={query}
             onValueChange={setQuery}
             label={t('aiPrincipals.searchPlaceholder', 'Search connected apps')}
@@ -332,6 +314,33 @@ export default function AiPrincipalsPage() {
       )}
 
       {error !== 'forbidden' && <SignedInApps key={view} view={view} whoFor={whoFor} onCount={setSignedInCount} userId={user?.id ?? null} required={required} />}
+    </>
+  );
+
+  return (
+    <div className="space-y-6">
+      <AdminHeader
+        title={t('aiPrincipals.title', 'Connected AI apps')}
+        description={
+          view === 'mine'
+            ? t('aiPrincipals.description.mine', 'The AI apps connected to your account. An app can never do more than you can, and you can disconnect it at any time.')
+            : t('aiPrincipals.description', 'Outside AI apps signed in to {product}, each for one person. An app can never do more than that person can.')
+        }
+        action={connect}
+      />
+      {canManage ? (
+        <TabsCard value={view} onValueChange={(value) => setChosenView(value as 'mine' | 'everyone')}>
+          <TabsCardList aria-label={t('aiPrincipals.tabs.label', 'Connected AI apps')}>
+            <TabsTrigger value="mine">{t('aiPrincipals.tabs.mine', 'My apps')}</TabsTrigger>
+            <TabsTrigger value="everyone">{t('aiPrincipals.tabs.everyone', 'Everyone’s apps')}</TabsTrigger>
+          </TabsCardList>
+          <TabsContent value={view} className="space-y-4">
+            {apps}
+          </TabsContent>
+        </TabsCard>
+      ) : (
+        apps
+      )}
 
       <ConnectWizard
         isOpen={isWizardOpen || renewing !== null}

@@ -1821,7 +1821,19 @@
   },
   "post_api_accounting_invoices": {
     "en": "Draft a sales invoice",
-    "ar": "إنشاء مسودة فاتورة مبيعات"
+    "ar": "إنشاء مسودة فاتورة مبيعات",
+    "counted": {
+      "en": {
+        "one": "Draft {n} sales invoice",
+        "other": "Draft {n} sales invoices"
+      },
+      "ar": {
+        "one": "إنشاء مسودة فاتورة مبيعات واحدة",
+        "two": "إنشاء مسودتي فاتورتي مبيعات",
+        "few": "إنشاء {n} مسودات فواتير مبيعات",
+        "other": "إنشاء {n} مسودة فاتورة مبيعات"
+      }
+    }
   },
   "post_api_accounting_invoices_id_cancel": {
     "en": "Cancel a draft invoice",
@@ -1841,7 +1853,19 @@
   },
   "post_api_accounting_invoices_id_send": {
     "en": "Send an invoice by email",
-    "ar": "إرسال فاتورة بالبريد الإلكتروني"
+    "ar": "إرسال فاتورة بالبريد الإلكتروني",
+    "counted": {
+      "en": {
+        "one": "Send {n} invoice by email",
+        "other": "Send {n} invoices by email"
+      },
+      "ar": {
+        "one": "إرسال فاتورة واحدة بالبريد الإلكتروني",
+        "two": "إرسال فاتورتين بالبريد الإلكتروني",
+        "few": "إرسال {n} فواتير بالبريد الإلكتروني",
+        "other": "إرسال {n} فاتورة بالبريد الإلكتروني"
+      }
+    }
   },
   "post_api_accounting_manual_entries": {
     "en": "Draft a journal entry",
@@ -2064,7 +2088,19 @@
   },
   "post_api_contacts": {
     "en": "Add a customer or supplier",
-    "ar": "إضافة عميل أو مورد"
+    "ar": "إضافة عميل أو مورد",
+    "counted": {
+      "en": {
+        "one": "Add {n} customer or supplier",
+        "other": "Add {n} customers or suppliers"
+      },
+      "ar": {
+        "one": "إضافة جهة اتصال واحدة",
+        "two": "إضافة جهتي اتصال",
+        "few": "إضافة {n} جهات اتصال",
+        "other": "إضافة {n} جهة اتصال"
+      }
+    }
   },
   "post_api_contacts_id_archive": {
     "en": "Archive a customer or supplier",
@@ -2352,7 +2388,19 @@
   },
   "post_api_inventory_items": {
     "en": "Add an item",
-    "ar": "إضافة صنف"
+    "ar": "إضافة صنف",
+    "counted": {
+      "en": {
+        "one": "Add {n} item",
+        "other": "Add {n} items"
+      },
+      "ar": {
+        "one": "إضافة صنف واحد",
+        "two": "إضافة صنفين",
+        "few": "إضافة {n} أصناف",
+        "other": "إضافة {n} صنفًا"
+      }
+    }
   },
   "post_api_inventory_items_id_archive": {
     "en": "Archive an item",
@@ -2926,7 +2974,19 @@
   },
   "taskaat_complete_task": {
     "en": "Mark a task done",
-    "ar": "تعليم مهمة كمنجزة"
+    "ar": "تعليم مهمة كمنجزة",
+    "counted": {
+      "en": {
+        "one": "Mark {n} task done",
+        "other": "Mark {n} tasks done"
+      },
+      "ar": {
+        "one": "تعليم مهمة واحدة كمنجزة",
+        "two": "تعليم مهمتين كمنجزتين",
+        "few": "تعليم {n} مهام كمنجزة",
+        "other": "تعليم {n} مهمة كمنجزة"
+      }
+    }
   },
   "taskaat_create_kb_entry": {
     "en": "Record a decision",
@@ -2934,7 +2994,19 @@
   },
   "taskaat_create_task": {
     "en": "Create a task in Taskaat",
-    "ar": "إنشاء مهمة في Taskaat"
+    "ar": "إنشاء مهمة في Taskaat",
+    "counted": {
+      "en": {
+        "one": "Add {n} task",
+        "other": "Add {n} tasks"
+      },
+      "ar": {
+        "one": "إضافة مهمة واحدة",
+        "two": "إضافة مهمتين",
+        "few": "إضافة {n} مهام",
+        "other": "إضافة {n} مهمة"
+      }
+    }
   },
   "taskaat_get_project": {
     "en": "Read a Taskaat board",
@@ -2982,7 +3054,19 @@
   },
   "taskaat_update_task": {
     "en": "Change a task in Taskaat",
-    "ar": "تعديل مهمة في Taskaat"
+    "ar": "تعديل مهمة في Taskaat",
+    "counted": {
+      "en": {
+        "one": "Change {n} task",
+        "other": "Change {n} tasks"
+      },
+      "ar": {
+        "one": "تعديل مهمة واحدة",
+        "two": "تعديل مهمتين",
+        "few": "تعديل {n} مهام",
+        "other": "تعديل {n} مهمة"
+      }
+    }
   },
   "get_api_usage": {
     "en": "See what your workspace used against what its plan includes",

@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { bestLabel } from '@whity/plugin-sdk/skin';
 import { WHITY_BLUE } from '@/lib/pwa/shared';
 import { colourFrom, letterFrom } from '@/lib/pwa/push-icon';
 
@@ -43,7 +44,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ kind
     return png(
       <div style={{ width: ICON_SIZE, height: ICON_SIZE, display: 'flex', alignItems: 'center', justifyContent: 'center', background }}>
         {letter ? (
-          <div style={{ color: '#ffffff', fontSize: Math.round(ICON_SIZE * 0.5), fontWeight: 600, lineHeight: 1 }}>{letter}</div>
+          <div style={{ color: bestLabel(background), fontSize: Math.round(ICON_SIZE * 0.5), fontWeight: 600, lineHeight: 1 }}>{letter}</div>
         ) : (
           // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
           <img src={WHITY_MARK_URI} width={mark} height={mark} />

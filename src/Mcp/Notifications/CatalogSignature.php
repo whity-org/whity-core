@@ -66,6 +66,13 @@ final class CatalogSignature
         private readonly ToolDeriver $toolDeriver,
         private readonly ResourceDeriver $resourceDeriver,
         private readonly PromptRegistry $promptRegistry,
+        /**
+         * Whity's own tools (DiscoveryTools::ownTools()), which no route derives:
+         * without them a new one would reach nobody already connected (WHIT-2274).
+         *
+         * @var (\Closure(): array<string, array<string, mixed>>)|null
+         */
+        private readonly ?\Closure $ownTools = null,
     ) {}
 
     /**
@@ -99,6 +106,7 @@ final class CatalogSignature
             self::TOOLS => $this->hash([
                 $this->toolDeriver->deriveTools(),
                 $this->toolDeriver->buildAccessMap(),
+                $this->ownTools !== null ? ($this->ownTools)() : [],
             ]),
             self::RESOURCES => $this->hash($this->resourceDeriver->deriveResources()),
             self::PROMPTS   => $this->hash($this->promptShapes()),

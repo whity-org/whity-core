@@ -123,10 +123,10 @@ final class StockBooks implements WorkspaceAccountingExport
     public function openNow(int $tenantId, ?int $actor, ?string $date = null): array
     {
         if (!$this->isOn($tenantId)) {
-            throw new AccountingRejectedException('Stock is not kept in the books here; turn it on first', 409);
+            throw (new AccountingRejectedException('Stock is not kept in the books here; turn it on first', 409))->because('stock_off');
         }
         if ($this->cutover($tenantId) !== null) {
-            throw new AccountingRejectedException('Stock is already in the books', 409, ['code' => 'already']);
+            throw (new AccountingRejectedException('Stock is already in the books', 409, ['code' => 'already']))->because('stock_on');
         }
 
         return $this->db->transaction(fn (): array => $this->catchUp($tenantId, $date ?? gmdate('Y-m-d'), $actor, null));
@@ -143,7 +143,7 @@ final class StockBooks implements WorkspaceAccountingExport
     public function setCost(int $tenantId, int $variantId, int $unitCostMinor, ?int $actor, ?string $date = null): array
     {
         if ($unitCostMinor < 0) {
-            throw AccountingRejectedException::coded('invalid', 'The cost can\'t be below zero', 422, 'unit_cost_minor');
+            throw AccountingRejectedException::coded('invalid', 'The cost can\'t be below zero', 422, 'unit_cost_minor')->because('amount_negative');
         }
 
         return $this->db->transaction(function () use ($tenantId, $variantId, $unitCostMinor, $actor, $date): array {

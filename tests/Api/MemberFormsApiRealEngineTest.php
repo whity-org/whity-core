@@ -230,8 +230,8 @@ final class MemberFormsApiRealEngineTest extends TestCase
         $formId = $this->publishedForm();
         $this->open($formId);
         $drafts = new \Whity\Core\Form\FormDraftRepository($this->pdo);
-        $drafts->save(self::TENANT, self::MEMBER, $formId, ['supplier' => 'draft'], null);
-        $drafts->save(self::TENANT, self::AUTHOR, $formId, ['supplier' => 'theirs'], null);
+        $drafts->save(self::TENANT, self::MEMBER, $formId, ['supplier' => 'draft'], null, [], 'member-page-0001', null);
+        $drafts->save(self::TENANT, self::AUTHOR, $formId, ['supplier' => 'theirs'], null, [], 'author-page-0001', null);
 
         self::assertSame(201, $this->submitAs(self::MEMBER, $formId)->getStatusCode());
 
@@ -260,7 +260,7 @@ final class MemberFormsApiRealEngineTest extends TestCase
         $formId = $this->publishedForm();
         $this->open($formId);
         $drafts = new \Whity\Core\Form\FormDraftRepository($this->pdo);
-        $drafts->save(self::TENANT, self::MEMBER, $formId, ['supplier' => 'draft'], null);
+        $drafts->save(self::TENANT, self::MEMBER, $formId, ['supplier' => 'draft'], null, [], 'member-page-0001', null);
 
         $refused = $this->members->submit(
             $this->asCaller(self::MEMBER, self::TENANT, json_encode(['data' => []], JSON_THROW_ON_ERROR)),

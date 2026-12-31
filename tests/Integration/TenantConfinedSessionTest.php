@@ -161,6 +161,7 @@ final class TenantConfinedSessionTest extends TestCase
             ['POST', '/api/v1/auth/2fa/setup'],
             ['POST', '/api/v1/auth/2fa/disable'],
             ['PUT', '/api/v1/me/phone'],
+            ['PUT', '/api/v1/me/picture'],
             // TM-9: a new workspace and a long-lived agent credential.
             ['POST', '/api/v1/workspaces'],
             ['POST', '/api/workspaces'],
@@ -187,7 +188,7 @@ final class TenantConfinedSessionTest extends TestCase
     public function testEveryPersonalOrOwnershipChangeIsRefusedOrKnownToStayInTheWorkspace(): void
     {
         $insideTheWorkspace = [
-            'after-sign-in', 'agent-actions', 'agent-proposals', 'agents', 'assistant', 'away', 'consents',
+            'after-sign-in', 'agent-actions', 'agent-proposals', 'agent-questions', 'agents', 'assistant', 'away', 'consents',
             'conversations', 'dashboard', 'display-preferences', 'form-submissions', 'forms', 'home-cards', 'look',
             'messages', 'notification-preferences', 'notifications', 'permitted-actions', 'private-chats',
             'push-subscriptions', 'quiet-hours', 'reviews', 'splash',

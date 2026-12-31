@@ -19,7 +19,8 @@ import { Checkbox } from '@whity/ui/checkbox';
 import { Icon } from '@whity/ui/icon';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
-import { salesErrorText, SalesRequestError, type SalesQuote } from '@/lib/sales/api';
+import { useSalesRefusal } from '@/components/sales/use-sales-refusal';
+import { SalesRequestError, type SalesQuote } from '@/lib/sales/api';
 
 export function SendQuoteDialog({
   quote,
@@ -34,6 +35,7 @@ export function SendQuoteDialog({
   onNeedsApproval: () => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useSalesRefusal();
   const hasEmail = (quote.contact_email ?? '') !== '';
   const [email, setEmail] = useState(hasEmail);
   const [busy, setBusy] = useState(false);
@@ -49,7 +51,7 @@ export function SendQuoteDialog({
         onNeedsApproval();
         return;
       }
-      setProblem(salesErrorText(e));
+      setProblem(refused(e));
     } finally {
       setBusy(false);
     }
@@ -139,6 +141,7 @@ export function QuoteAnswerDialog({
   onAnswer: (answer: { accepted: boolean; name?: string; reason?: string }) => Promise<void>;
 }) {
   const t = useTranslation('admin');
+  const refused = useSalesRefusal();
   const [accepted, setAccepted] = useState(true);
   const [name, setName] = useState('');
   const [reason, setReason] = useState('');
@@ -155,7 +158,7 @@ export function QuoteAnswerDialog({
     try {
       await onAnswer(accepted ? { accepted, name: name.trim() } : { accepted, reason: reason.trim() });
     } catch (e) {
-      setProblem(salesErrorText(e));
+      setProblem(refused(e));
     } finally {
       setBusy(false);
     }

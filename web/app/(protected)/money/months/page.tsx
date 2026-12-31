@@ -42,9 +42,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@whity/ui/textarea';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
-import { ACCOUNTING_CLOSE, ACCOUNTING_READ, accountingApi, accountingErrorText, type ChecklistItem, type Period, type Year } from '@/lib/accounting/api';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { ACCOUNTING_CLOSE, ACCOUNTING_READ, accountingApi, type ChecklistItem, type Period, type Year } from '@/lib/accounting/api';
 
 export default function MonthsPage() {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const toast = useToast();
   const dates = useDateDisplay();
@@ -276,6 +278,7 @@ export default function MonthsPage() {
  * the deliberate step.
  */
 function YearReopenDialog({ year, name, onOpenChange, onReopened }: { year: Year; name: string; onOpenChange: (open: boolean) => void; onReopened: () => void }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -366,6 +369,7 @@ function ChecklistLine({ item }: { item: ChecklistItem }) {
 }
 
 function MonthCloseDialog({ period, monthName, onOpenChange, onClosed }: { period: Period; monthName: string; onOpenChange: (open: boolean) => void; onClosed: () => void }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const check = useFetch(() => accountingApi.monthChecklist(period.id), [period.id]);
   const [busy, setBusy] = useState(false);
@@ -419,6 +423,7 @@ function MonthCloseDialog({ period, monthName, onOpenChange, onClosed }: { perio
 }
 
 function YearCloseDialog({ year, name, onOpenChange, onClosed }: { year: Year; name: string; onOpenChange: (open: boolean) => void; onClosed: () => void }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const check = useFetch(() => accountingApi.yearChecklist(year.id), [year.id]);
   const books = useFetch(() => accountingApi.books(), []);

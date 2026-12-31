@@ -22,7 +22,8 @@ import { Money } from '@whity/ui/money/money';
 import { MoneyInput } from '@whity/ui/money/money-input';
 import { parseMoney, toDecimalString } from '@whity/ui/money/currency';
 import { useTranslation } from '@whity/features/i18n';
-import { accountingApi, accountingErrorText, isoDay, today, type ManualEntry, type ManualEntryRequest } from '@/lib/accounting/api';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { accountingApi, isoDay, today, type ManualEntry, type ManualEntryRequest } from '@/lib/accounting/api';
 
 interface Line {
   key: number;
@@ -60,6 +61,7 @@ export function ManualEntryForm({
   onSave: (body: ManualEntryRequest) => Promise<void>;
   onCancel: () => void;
 }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const accounts = useFetch(() => accountingApi.accounts(), []);
   const [date, setDate] = useState(entry?.date ?? today());

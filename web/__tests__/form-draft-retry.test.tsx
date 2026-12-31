@@ -8,7 +8,8 @@ import { DRAFT_RETRY_DELAYS_MS, DRAFT_SAVE_DELAY_MS, DraftUnreadError, useFormDr
 
 const put = jest.fn();
 const get = jest.fn();
-jest.mock('@/lib/api/client', () => ({ api: { PUT: (...args: unknown[]) => put(...args), GET: (...args: unknown[]) => get(...args), DELETE: jest.fn().mockResolvedValue({}) } }));
+const remove = jest.fn();
+jest.mock('@/lib/api/client', () => ({ api: { PUT: (...args: unknown[]) => put(...args), GET: (...args: unknown[]) => get(...args), DELETE: (...args: unknown[]) => remove(...args) } }));
 
 const answer = (status: number) => ({ response: { ok: status < 400, status } });
 const wait = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
@@ -18,6 +19,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   put.mockReset();
   get.mockReset();
+  remove.mockReset().mockResolvedValue(answer(200));
 });
 afterEach(() => jest.useRealTimers());
 
@@ -63,6 +65,49 @@ it('does not repeat what the server refused', async () => {
 
   expect(put).toHaveBeenCalledTimes(1);
   expect(result.current).toMatchObject({ failed: true, retrying: false });
+});
+
+it('uses the saved version for the next draft write on this open page', async () => {
+  const firstVersion = 'a'.repeat(32);
+  const nextVersion = 'b'.repeat(32);
+  get.mockResolvedValue({
+    ...answer(200),
+    data: { data: { data: { supplier: 'Earlier' }, version: firstVersion } },
+  });
+  put
+    .mockResolvedValueOnce({ ...answer(200), data: { data: { version: nextVersion } } })
+    .mockResolvedValue(answer(200));
+  const { result } = renderHook(() => useFormDraft('7'));
+
+  await expect(result.current.load()).resolves.toMatchObject({ answers: { supplier: 'Earlier' } });
+  act(() => result.current.schedule({ supplier: 'First edit' }, 0));
+  await wait(DRAFT_SAVE_DELAY_MS);
+  act(() => result.current.schedule({ supplier: 'Second edit' }, 0));
+  await wait(DRAFT_SAVE_DELAY_MS);
+
+  const firstBody = (put.mock.calls[0]?.[1] as { body: { page: string; seen: string } }).body;
+  const secondBody = (put.mock.calls[1]?.[1] as { body: { page: string; seen: string } }).body;
+  expect(firstBody).toMatchObject({ page: expect.any(String), seen: firstVersion });
+  expect(secondBody).toMatchObject({ page: firstBody.page, seen: nextVersion });
+});
+
+it('pauses a normal draft when another open page has saved', async () => {
+  get.mockResolvedValue({
+    ...answer(200),
+    data: { data: { data: { supplier: 'Earlier' }, version: 'a'.repeat(32) } },
+  });
+  put.mockResolvedValue({
+    response: { ok: false, status: 409 },
+    error: { details: { reason: 'changed_elsewhere' } },
+  });
+  const { result } = renderHook(() => useFormDraft('7'));
+
+  await result.current.load();
+  act(() => result.current.schedule({ supplier: 'Mine' }, 0));
+  await wait(DRAFT_SAVE_DELAY_MS);
+
+  expect(result.current.behind).toBe('changed_elsewhere');
+  expect(put).toHaveBeenCalledTimes(1);
 });
 
 it('stops once the page is left, or the form is started over', async () => {

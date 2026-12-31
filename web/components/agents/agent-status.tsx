@@ -32,7 +32,7 @@ export function WorksFor({ people }: { people: { id: number; name: string | null
   const name = first.name ?? t('agents.worksFor.unknown', 'Someone');
   return (
     <span className="inline-flex items-center gap-2">
-      <Avatar name={name} size={28} />
+      <Avatar name={name} personId={first.id} size={28} />
       <span>{name}</span>
       {people.length > 1 && <span className="text-sm text-muted-foreground">{t('agents.worksFor.more', '+{n} more', { n: people.length - 1 })}</span>}
     </span>

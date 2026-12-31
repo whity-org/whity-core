@@ -20,9 +20,9 @@ import { Button } from '@whity/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Switch } from '@whity/ui/switch';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import {
   inventoryApi,
-  inventoryErrorText,
   nameIn,
   type InventoryCategory,
   type InventoryLocation,
@@ -43,6 +43,7 @@ export function CountStartDialog({
   onStarted: (count: InventoryOperation) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const [place, setPlace] = useState(String(places[0]?.id ?? ''));
   const [category, setCategory] = useState('all');
@@ -62,7 +63,7 @@ export function CountStartDialog({
         })
       );
     } catch (error) {
-      setProblem(inventoryErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }

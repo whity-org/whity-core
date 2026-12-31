@@ -14,7 +14,10 @@ use Whity\Mcp\Auth\AgentScopeGrant;
  * Names are the operation's own summary. `database/mcp-tool-names.json` holds
  * the Arabic for core's, and an English wording where the summary isn't plain.
  * A plugin gives its own with `title` and `titleAr`. A tool with neither shows its English name:
- * better than a guess, and the catalogue test keeps core's list from drifting.
+ * better than a guess, and the catalogue test keeps core's list from drifting. `counted` in the
+ * same file is the name for several at once, "Add 5 tasks", in each form the language has.
+ * Where a person decides something or reads what was done, a plugin's tool without a name gets
+ * a plain one: {@see forPeople()}.
  *
  * Read-only per worker: the file doesn't change while a worker lives.
  */
@@ -25,7 +28,10 @@ final class ToolCatalogue
     public const SUGGESTS = 'suggests';
     public const NEVER    = 'never';
 
-    /** @var array<string, array{en?: string, ar?: string}>|null */
+    /** Longer than this is no name but a description. */
+    private const MAX_NAME = 80;
+
+    /** @var array<string, array{en?: string, ar?: string, counted?: array{en: array<string, string>, ar: array<string, string>}}>|null */
     private static ?array $names = null;
 
     /**
@@ -51,6 +57,45 @@ final class ToolCatalogue
             'readOnly'          => $readOnly,
             'undoWindowSeconds' => $window,
         ];
+    }
+
+    /**
+     * The same, for a person who decides on a call or reads what was done (WHIT-2294).
+     * A description of a tool is written for AI apps, so it never stands in for a name:
+     * a plugin's tool without one is "A change in" its app, and `named` says so.
+     *
+     * @param array<string, mixed> $tool
+     * @param array{en?: string, ar?: string} $titles
+     * @return array<string, mixed> {@see describe()} with `named` and `counted`
+     */
+    public static function forPeople(array $tool, ?string $permission, array $titles, bool $pluginTool): array
+    {
+        $info  = self::describe($tool, $permission, $titles);
+        $name  = (string) ($tool['name'] ?? '');
+        $named = isset((self::names()[$name] ?? [])['en']) || isset($titles['en']) || (!$pluginTool && mb_strlen($info['plainName']) <= self::MAX_NAME);
+        if (!$named) {
+            $plain = self::unnamed($info['area']);
+            $info  = ['plainName' => $plain['en'], 'plainNameAr' => $info['plainNameAr'] ?? $plain['ar']] + $info;
+        }
+
+        return $info + ['named' => $named, 'counted' => self::names()[$name]['counted'] ?? null];
+    }
+
+    /** The name people read, from the names file or the plugin; null when there is none. */
+    public static function nameOf(string $tool): ?string
+    {
+        return self::names()[$tool]['en'] ?? null;
+    }
+
+    /**
+     * What a call is called when nobody gave it a name for people.
+     *
+     * @param array{title: string, titleAr: ?string} $area
+     * @return array{en: string, ar: string}
+     */
+    public static function unnamed(array $area): array
+    {
+        return ['en' => "A change in {$area['title']}", 'ar' => 'تغيير في ' . ($area['titleAr'] ?? $area['title'])];
     }
 
     /**
@@ -96,7 +141,7 @@ final class ToolCatalogue
         return rtrim($cut, '.');
     }
 
-    /** @return array<string, array{en?: string, ar?: string}> */
+    /** @return array<string, array{en?: string, ar?: string, counted?: array{en: array<string, string>, ar: array<string, string>}}> */
     private static function names(): array
     {
         if (self::$names === null) {

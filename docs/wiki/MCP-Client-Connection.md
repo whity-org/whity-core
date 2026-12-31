@@ -56,6 +56,7 @@ Owner decision, 6 December 2026. An app that signs in (Gemini, or any MCP client
 - The choice is remembered per person and app (the token's `client_id`), in `mcp_workspace_choices`, so the next conversation starts where the last one ended.
 - Every tool result then ends with `Workspace: Olive Grove (@olive-grove)` and carries `_meta["whity/workspace"]` (`id`, `name`, `handle`).
 - An app may name the workspace a request is for, in the request's own `_meta["whity/workspace"]` (`{"id": 7}`), on `tools/call` and `resources/read`. If the connection would act in another one, the request is refused before anything runs, and the refusal is in the audit log of the workspace it would have acted in (`mcp.workspace.refused`). Whity Desktop does this on every call. Without it, nothing changes.
+- **The choice is shared.** Everyone who uses the same sign-in from the same app shares it: choosing another workspace in one conversation moves all the others. So `ask_person` and `read_answers` take an optional `workspace` (id, `@handle` or name): that one call works there, after the same checks as if it were chosen (membership, the AI switch, an app whose access was removed, limits), and the choice stays as it was. A workspace this connection can't work in is refused, in the same words whether or not it exists, and is in the audit log. Both answers name the `workspace` they used.
 - The membership is checked on **every call**. Suspended or removed from the chosen workspace, the app must choose again; it never falls back to an older choice. Workspaces with MCP turned off are not offered. The system workspace (0) is never offered and cannot be chosen.
 - A workspace agent's own address (`/mcp/agents/<slug>`) still needs one workspace.
 
@@ -90,6 +91,16 @@ The endpoint `https://your-whity-host/mcp` gives the app `init_session`, a few e
 ### When a call answers with a proposal
 
 If you connect as an agent rather than as yourself, a write may not run straight away. `tools/call` then returns a normal result whose JSON has a top-level `proposal`, with an `id` and `status: "waiting"`. Nothing has happened yet: tell the person it's waiting for them. `get_proposal {id}` says whether it was approved, declined or expired. Once approved, `result` says whether it is done, which operation it was and a `reference`: the proposal's number, and the record's when there is one. What the operation answered is for the person, in Approvals.
+
+### When you need the person's choice
+
+Ask with `ask_person` and go on with other work; it waits in the person's Whity Inbox and their phone tells them. Read the answer later with `read_answers`. No answer is never a yes, and an answer is never an approval. See [MCP server](MCP-Server.md).
+
+### When a new tool is missing
+
+An app keeps the list of tools it got when it connected, so after an update it may not show a new one yet. The assistant can use it all the same: `search_operations` finds Whity's own tools too, and `call_operation` runs them by name (`ask_person`, for example). On `?tools=guided`, call the tool by its own name.
+
+To see it in the list, start a new session in the app. Reconnect only if that doesn't help. On `/mcp`, `?tools=guided` and `?tools=full`, Whity tells the app when the list has changed, but not every app listens.
 
 ### Per-app setup, and what is not yet confirmed
 

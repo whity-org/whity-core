@@ -36,7 +36,10 @@ final class CoreJobs
         ?PDO $pdo = null,
         ?TransportRegistry $transports = null,
         ?LoggerInterface $logger = null,
-        ?\Whity\Core\Document\Routing\RouteSubjectRegistry $routeSubjects = null
+        ?\Whity\Core\Document\Routing\RouteSubjectRegistry $routeSubjects = null,
+        // How emails and notifications sent from here look. Without it, a skin
+        // or a theme that came with a plugin isn't known.
+        ?\Whity\Core\Branding\BrandingService $branding = null
     ): void {
         // The diagnostic echo job is currently the only API-submittable core job
         // (it opts in via the third arg). Internal core jobs register WITHOUT that
@@ -68,10 +71,8 @@ final class CoreJobs
                 $logger
             );
             $coreSender->useGate(new \Whity\Core\Mail\EmailGate($mailSettings, $pdo));
-            $coreSender->useBranding(new \Whity\Core\Branding\BrandingService(
-                $mailSettings,
-                entitlements: new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo))
-            ));
+            $branding ??= \Whity\Core\Branding\BrandingService::forBackground($pdo);
+            $coreSender->useBranding($branding);
             $coreSender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($pdo));
             $transports ??= CoreTransports::make($logger, $coreSender, new \Whity\Core\Identity\ProfileEmailRepository($pdo));
             // WHIT-1910: tells a person by email that their sign-in started afresh.
@@ -84,7 +85,7 @@ final class CoreJobs
             // WHIT-1074: web push to the devices a person turned on, and the
             // one digest push for a burst the rate limit held back.
             if (!$transports->has(\Whity\Core\Notification\Push\PushTransport::CHANNEL)) {
-                $transports->register(\Whity\Core\Notification\Push\PushTransport::fromEnv($pdo, $logger, $_ENV));
+                $transports->register(\Whity\Core\Notification\Push\PushTransport::fromEnv($pdo, $logger, $_ENV, $branding));
             }
             $pushTransport = $transports->resolve(0, \Whity\Core\Notification\Push\PushTransport::CHANNEL);
             $registry->register(
@@ -188,10 +189,7 @@ final class CoreJobs
             );
             // E2: the same email gate as the web app (workspace, agent and person switches).
             $summarySender->useGate(new \Whity\Core\Mail\EmailGate($calendarSettings, $pdo));
-            $summarySender->useBranding(new \Whity\Core\Branding\BrandingService(
-                $calendarSettings,
-                entitlements: new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo))
-            ));
+            $summarySender->useBranding($branding);
             $summarySender->useWorkspaceNames(new \Whity\Core\Document\Print\WorkspaceName($pdo));
             $registry->register(
                 \Whity\Core\Notification\Jobs\AgentDailySummaryJob::NAME,

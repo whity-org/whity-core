@@ -248,10 +248,16 @@ final class FormSuggestionsRealEngineTest extends TestCase
         $request = $this->request([
             'data' => ['permit' => 'no', 'phone' => '1'],
             'suggested' => ['permit' => 'filled', 'phone' => 'changed', 'nobody' => 'filled', 'notes' => 'nonsense'],
+            'page' => 'suggestion-page-0001',
+            'seen' => null,
         ], self::NADIA);
         $saved = $this->body($drafts->save($request, ['id' => (string) $this->formId]));
         self::assertSame(['phone' => 'changed', 'permit' => 'filled'], $saved['suggested']);
-        self::assertSame([], $this->body($drafts->save($this->request(['data' => ['phone' => '1']], self::NADIA), ['id' => (string) $this->formId]))['suggested']);
+        self::assertSame([], $this->body($drafts->save($this->request([
+            'data' => ['phone' => '1'],
+            'page' => 'suggestion-page-0001',
+            'seen' => null,
+        ], self::NADIA), ['id' => (string) $this->formId]))['suggested']);
     }
 
     public function testTheTestCountsWhatWasKeptAndChanged(): void

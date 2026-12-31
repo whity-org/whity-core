@@ -12,6 +12,7 @@ import { useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { RolesScreen } from '@whity/features/roles';
 import type { Role, RoleScopeSeam, RoleTenantOption } from '@whity/features/roles';
+import { useAdapterInWords } from '@/components/use-people-refusal';
 import { webRolesAdapter } from '@/lib/roles-adapter';
 import { useAuth } from '@/lib/auth-context';
 import { apiFetch } from '@/lib/api/client';
@@ -40,6 +41,7 @@ const I18N_MISS = '__ROLES_I18N_MISS__';
 export default function Page() {
   const { hasPermission } = useCapabilities();
   const { addToast } = useToast();
+  const adapter = useAdapterInWords(webRolesAdapter);
   const router = useRouter();
   const { user } = useAuth();
   const isSystemAdmin = user?.tenant_id === SYSTEM_TENANT_ID;
@@ -100,7 +102,7 @@ export default function Page() {
 
   return (
     <RolesScreen
-      adapter={webRolesAdapter}
+      adapter={adapter}
       can={hasPermission}
       t={t}
       onNotify={addToast}

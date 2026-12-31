@@ -372,7 +372,7 @@ const TimePicker = React.forwardRef<HTMLDivElement, TimePickerProps>(
             data-slot="time-picker-trigger"
             disabled={disabled}
             className={cn(
-              "relative flex h-7 w-full items-center justify-start rounded-md border border-input bg-card ps-8 pe-8 py-0.5 text-xs font-medium text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
+              "relative flex h-7 w-full items-center justify-start rounded-control border border-input bg-card ps-8 pe-8 py-0.5 text-xs font-medium text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
               !selectedTime && "text-muted-foreground font-normal",
               clearable && selectedTime && !disabled && "pe-14",
               className
@@ -400,7 +400,7 @@ const TimePicker = React.forwardRef<HTMLDivElement, TimePickerProps>(
             </div>
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 p-3 shadow-lg border border-border bg-popover text-popover-foreground rounded-xl">
+        <PopoverContent align="start" className="w-64">
           {/* Header & 12H/24H format selector + AM/PM toggle */}
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-border/50">
             <span className="text-xs font-semibold text-foreground">{timeHeadingLabel}</span>

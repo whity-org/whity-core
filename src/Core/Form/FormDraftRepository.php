@@ -21,12 +21,12 @@ final class FormDraftRepository
     }
 
     /**
-     * @return array{form_id: int, data: array<string, mixed>|\stdClass, suggested: array<string, mixed>|\stdClass, step: int|null, updated_at: string}|null
+     * @return array{form_id: int, data: array<string, mixed>|\stdClass, suggested: array<string, mixed>|\stdClass, step: int|null, version: string|null, updated_at: string}|null
      */
     public function find(int $tenantId, int $profileId, int $formId): ?array
     {
         $stmt = $this->db->prepare(
-            'SELECT form_id, data, suggested, step, updated_at
+            'SELECT form_id, data, suggested, step, version, updated_at
                FROM form_drafts
               WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND form_id = :form_id
               LIMIT 1'
@@ -72,38 +72,83 @@ final class FormDraftRepository
     /**
      * @param array<string, mixed> $data
      * @param array<string, string> $suggested What became of each suggested answer (WHIT-1710).
+     * @param string|null $page Null for a page opened before drafts had versions: it saves as it always did.
+     * @return string|false The version written, or false when another page saved since.
      */
-    public function save(int $tenantId, int $profileId, int $formId, array $data, ?int $step, array $suggested = []): void
-    {
-        $json = json_encode($data === [] ? new \stdClass() : $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-
-        $stmt = $this->db->prepare(
-            'INSERT INTO form_drafts (tenant_id, form_id, profile_id, data, suggested, step, updated_at)
-             VALUES (:tenant_id, :form_id, :profile_id, :data, :suggested, :step, NOW())
-             ON CONFLICT (form_id, profile_id)
-             DO UPDATE SET data = excluded.data, suggested = excluded.suggested, step = excluded.step, updated_at = NOW()'
-        );
-        $stmt->execute([
+    public function save(
+        int $tenantId,
+        int $profileId,
+        int $formId,
+        array $data,
+        ?int $step,
+        array $suggested,
+        ?string $page,
+        ?string $seen,
+    ): string|false {
+        $json = json_encode($data === [] ? new \stdClass() : $data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        $suggestedJson = $suggested === [] ? null : json_encode($suggested, JSON_THROW_ON_ERROR);
+        $version = bin2hex(random_bytes(16));
+        $values = [
             ':tenant_id' => $tenantId,
             ':form_id' => $formId,
             ':profile_id' => $profileId,
-            ':data' => $json === false ? '{}' : $json,
-            ':suggested' => $suggested === [] ? null : (string) json_encode($suggested),
+            ':data' => $json,
+            ':suggested' => $suggestedJson,
             ':step' => $step,
-        ]);
+            ':version' => $version,
+            ':page' => $page,
+        ];
+
+        if ($seen !== null) {
+            $stmt = $this->db->prepare(
+                'UPDATE form_drafts
+                    SET data = :data, suggested = :suggested, step = :step, version = :version, page = :page, updated_at = NOW()
+                  WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND form_id = :form_id
+                    AND (page = :page_match OR version = :seen)'
+            );
+            $stmt->execute($values + [':page_match' => $page, ':seen' => $seen]);
+
+            return $stmt->rowCount() === 1 ? $version : false;
+        }
+
+        $unlessNewer = $page === null ? '' : ' AND (form_drafts.page = excluded.page OR form_drafts.version IS NULL)';
+        $stmt = $this->db->prepare(
+            'INSERT INTO form_drafts (tenant_id, form_id, profile_id, data, suggested, step, version, page, updated_at)
+             VALUES (:tenant_id, :form_id, :profile_id, :data, :suggested, :step, :version, :page, NOW())
+             ON CONFLICT (form_id, profile_id)
+             DO UPDATE SET data = excluded.data, suggested = excluded.suggested, step = excluded.step,
+                           version = excluded.version, page = excluded.page, updated_at = NOW()
+              WHERE form_drafts.tenant_id = excluded.tenant_id' . $unlessNewer
+        );
+        $stmt->execute($values);
+
+        return $stmt->rowCount() === 1 ? $version : false;
     }
 
-    public function delete(int $tenantId, int $profileId, int $formId): void
+    public function delete(int $tenantId, int $profileId, int $formId, ?string $page, ?string $seen): bool
     {
+        $values = [':tenant_id' => $tenantId, ':profile_id' => $profileId, ':form_id' => $formId];
+        $unlessNewer = '';
+        if ($page !== null) {
+            $values[':page'] = $page;
+            $unlessNewer = ' AND (page = :page OR version ' . ($seen === null ? 'IS NULL' : '= :seen') . ')';
+            if ($seen !== null) {
+                $values[':seen'] = $seen;
+            }
+        }
         $stmt = $this->db->prepare(
-            'DELETE FROM form_drafts WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND form_id = :form_id'
+            'DELETE FROM form_drafts
+              WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND form_id = :form_id' . $unlessNewer
         );
-        $stmt->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId, ':form_id' => $formId]);
+        $stmt->execute($values);
+
+        return $stmt->rowCount() === 1
+            || $this->find($tenantId, $profileId, $formId) === null;
     }
 
     /**
      * @param array<string, mixed> $row
-     * @return array{form_id: int, data: array<string, mixed>|\stdClass, suggested: array<string, mixed>|\stdClass, step: int|null, updated_at: string}
+     * @return array{form_id: int, data: array<string, mixed>|\stdClass, suggested: array<string, mixed>|\stdClass, step: int|null, version: string|null, updated_at: string}
      */
     private static function normalize(array $row): array
     {
@@ -115,6 +160,7 @@ final class FormDraftRepository
             'data' => is_array($decoded) && $decoded !== [] ? $decoded : new \stdClass(),
             'suggested' => is_array($suggested) && $suggested !== [] ? $suggested : new \stdClass(),
             'step' => $row['step'] === null ? null : (int) $row['step'],
+            'version' => $row['version'] === null ? null : (string) $row['version'],
             'updated_at' => (string) $row['updated_at'],
         ];
     }

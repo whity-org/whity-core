@@ -13,9 +13,10 @@ use Whity\Core\Text\SearchText;
  *
  * A source runs only when the caller holds its permission, so a type the caller
  * can't list contributes nothing, and not even its existence. Each source then
- * applies its own per-record rule. The query is folded once
- * ({@see SearchText::fold()}) and every source folds its columns the same way
- * in SQL.
+ * applies its own per-record rule, inside the query that matches.
+ *
+ * The query is read once ({@see SearchQuery}): words in any order, a slip of a
+ * letter, English for Arabic and back, "unpaid", "last month" (WHIT-2300).
  */
 final class SearchService
 {
@@ -29,21 +30,26 @@ final class SearchService
     }
 
     /**
-     * Results grouped by type, in source order, at most $limit per type.
+     * Results grouped by type, at most $limit per type: the type with the best
+     * result first, and the best first in each. `rank` counts over all types, from 1.
      *
      * @param list<string>|null $types Only these types; null for all.
      * @return list<array{type: string, label: array{en: string, ar: string}, results: list<array<string, mixed>>}>
      */
-    public function search(SearchContext $context, string $query, ?array $types = null, int $limit = self::DEFAULT_LIMIT): array
+    public function search(SearchContext $context, string $query, ?array $types = null, int $limit = self::DEFAULT_LIMIT, ?\DateTimeImmutable $now = null): array
     {
         $folded = SearchText::fold($query);
         if (mb_strlen($folded) < self::MIN_QUERY_LENGTH) {
             return [];
         }
-        $pattern = SearchText::containsPattern($folded);
+        $read    = SearchQuery::read($query, $now);
+        if ($read->terms === []) {
+            return [];
+        }
         $limit   = max(1, min(self::MAX_LIMIT, $limit));
 
-        $groups = [];
+        $sources = $found = [];
+        $nearly  = [];
         foreach (($this->sources)() as $source) {
             if ($types !== null && !in_array($source->type(), $types, true)) {
                 continue;
@@ -52,23 +58,65 @@ final class SearchService
                 continue;
             }
             try {
-                $hits = $source->search($context, $pattern, $limit);
+                if ($source instanceof RankedSearchSource) {
+                    $nearly[] = $source;
+                }
+                $matches = $source instanceof RankedSearchSource
+                    ? $source->find($context, $read, $limit)
+                    : self::wordByWord($source, $context, $read, $limit);
             } catch (\Throwable $e) {
                 // A plugin's search on a column that isn't there costs its own group, not everybody's search.
                 ScrubbedErrorLog::write('[SearchService] ' . $source->type() . ' could not be searched: ' . $e->getMessage());
                 continue;
             }
-            if ($hits === []) {
-                continue;
+            $sources[$source->type()] = $source;
+            array_push($found, ...$matches);
+        }
+        // Nobody has all of it: then a slip, or a word too many. That is the slow part, and next to a real match it is noise.
+        foreach ($found === [] ? $nearly : [] as $source) {
+            try {
+                array_push($found, ...$source->findNearly($context, $read, $limit));
+            } catch (\Throwable $e) {
+                ScrubbedErrorLog::write('[SearchService] ' . $source->type() . ' could not be searched: ' . $e->getMessage());
             }
-            $groups[] = [
-                'type'    => $source->type(),
-                'label'   => $source->label(),
-                'results' => array_map(static fn (SearchHit $hit): array => $hit->toArray(), $hits),
-            ];
         }
 
-        return $groups;
+        $groups = [];
+        foreach (SearchScore::best($found) as $place => $match) {
+            $type = $match->hit->type;
+            if (!isset($sources[$type])) {
+                continue;
+            }
+            $groups[$type] ??= ['type' => $type, 'label' => $sources[$type]->label(), 'results' => []];
+            $groups[$type]['results'][] = $match->hit->toArray() + ['rank' => $place + 1, 'at' => $match->at, 'why' => $match->why, 'words' => $match->words];
+        }
+
+        return array_values($groups);
+    }
+
+    /**
+     * A source written before WHIT-2300 knows one pattern at a time. It is asked for the whole and for each
+     * word, and what it gives is ranked by what a result shows.
+     *
+     * @return list<SearchMatch>
+     */
+    private static function wordByWord(SearchSource $source, SearchContext $context, SearchQuery $query, int $limit): array
+    {
+        $patterns = [$query->folded];
+        foreach ($query->terms as $term) {
+            array_push($patterns, $term->word, SearchText::stem($term->word), ...array_slice($term->same, 0, 3));
+        }
+        $matches = [];
+        foreach (array_slice(array_unique($patterns), 0, 12) as $pattern) {
+            foreach ($source->search($context, SearchText::containsPattern($pattern), self::MAX_LIMIT) as $hit) {
+                $matches[$hit->id] ??= SearchScore::of($query, $hit, [
+                    'title'    => [$hit->title, SearchableRecords::TITLE],
+                    'subtitle' => [(string) $hit->subtitle, SearchableRecords::SUBTITLE],
+                ]);
+            }
+        }
+
+        return array_slice(SearchScore::best(array_values(array_filter($matches))), 0, $limit);
     }
 
     /**

@@ -6,11 +6,6 @@ namespace Whity\Core\Notification\Push;
 
 use PDO;
 use Whity\Core\Branding\BrandingService;
-use Whity\Core\Entitlement\EntitlementService;
-use Whity\Core\Entitlement\TenantEntitlementRepository;
-use Whity\Core\Settings\GlobalSettingsRepository;
-use Whity\Core\Settings\SettingsService;
-use Whity\Core\Settings\TenantSettingsRepository;
 
 /**
  * How a push looks for one workspace (WHIT-1076): the name in its title, the
@@ -43,9 +38,10 @@ final class PushBranding
     ) {
     }
 
-    public static function fromPdo(PDO $pdo): self
+    /** Without `$branding`, a skin or a theme that came with a plugin isn't known here. */
+    public static function fromPdo(PDO $pdo, ?BrandingService $branding = null): self
     {
-        return new self($pdo, new BrandingService(new SettingsService(new GlobalSettingsRepository($pdo), new TenantSettingsRepository($pdo)), entitlements: new EntitlementService(new TenantEntitlementRepository($pdo))));
+        return new self($pdo, $branding ?? BrandingService::forBackground($pdo));
     }
 
     /**
