@@ -3299,6 +3299,69 @@ final class CoreApiSchemas
             ],
             [
                 'method' => 'GET',
+                'path' => '/api/me/picture',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The picture you chose for yourself (WHIT-2301)',
+                    'description' => 'Both are null when you chose nothing: the picture is then the pattern of your id.',
+                    'tags' => ['me'],
+                    'responses' => [200 => self::jsonResponse('Your picture', 'MyPictureResponse')] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PUT',
+                'path' => '/api/me/picture',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Choose a pattern or a photo as your picture, in every workspace (WHIT-2301)',
+                    'description' => 'Send `seed` for a pattern, which takes a photo\'s place, or `photo` for a photo. '
+                        . 'A null `photo` removes it for good and brings back the pattern before it.',
+                    'tags' => ['me'],
+                    'request' => 'MyPictureRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Your picture', 'MyPictureResponse'),
+                        403 => self::errorResponse('This session belongs to one workspace\'s own sign-in provider'),
+                        422 => self::errorResponse('Not a usable pattern or photo'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/people/pictures',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Who of these people chose their own picture (WHIT-2301)',
+                    'description' => 'Only people of your workspace, and yourself. Somebody left out has the pattern of their id.',
+                    'tags' => ['me'],
+                    'parameters' => [[
+                        'name' => 'ids', 'in' => 'query', 'required' => true, 'description' => 'Up to 100 people, by id, with commas',
+                        'schema' => ['type' => 'string'],
+                    ]],
+                    'responses' => [
+                        200 => self::jsonResponse('Their pictures', 'PeoplePicturesResponse'),
+                        422 => self::errorResponse('No ids, or too many'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/people/{id:\d+}/picture',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The photo somebody of your workspace chose (WHIT-2301)',
+                    'tags' => ['me'],
+                    'responses' => [
+                        200 => ['description' => 'The photo', 'content' => ['image/jpeg' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        404 => self::errorResponse('No photo, or not somebody of your workspace'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
                 'path' => '/api/me/away',
                 'requiredRole' => null,
                 'requiredPermission' => null,
@@ -6106,6 +6169,23 @@ final class CoreApiSchemas
                 'name' => self::str() + ['description' => 'One line, up to 100 characters.'],
                 'skip' => self::bool() + ['description' => 'True leaves the name as it is; you are not asked again.'],
             ], []),
+
+            // GET and PUT /api/me/picture, GET /api/people/pictures (WHIT-2301)
+            'MyPictureResponse' => self::dataEnvelope(self::object([
+                'seed' => self::str(true) + ['description' => 'The pattern you picked, or null.'],
+                'photo' => self::str(true) + ['description' => 'The version of your photo, or null.'],
+            ], ['seed', 'photo'])),
+            'MyPictureRequest' => self::object([
+                'seed' => self::str(true) + ['description' => 'A pattern: own- and 6 to 24 small letters and digits. Null for the pattern of your id.'],
+                'photo' => self::str(true) + ['description' => 'A square JPEG in base64, up to 400 pixels and 200 KB, without a camera\'s notes. Null removes it.'],
+            ], []),
+            'PeoplePicturesResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'seed' => self::str(true),
+                    'photo' => self::str(true) + ['description' => 'The version of their photo: add it to the address of the photo, so a new one is seen at once.'],
+                ], ['id', 'seed', 'photo'])],
+            ], ['data']),
 
             // PATCH /api/me — request body
             'MeUpdateRequest' => self::object([
