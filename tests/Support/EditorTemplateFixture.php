@@ -60,6 +60,9 @@ final class EditorTemplateFixture
     /** The issuing service's events; a test listens here. */
     public readonly HookManager $hooks;
 
+    /** The Record and Chart blocks' sources; a test adds its own. */
+    public readonly DocumentEmbedRegistry $embeds;
+
     private int $blockSeq = 0;
 
     public function __construct(
@@ -89,7 +92,7 @@ final class EditorTemplateFixture
 
         $this->hooks = new HookManager();
         $this->issuing = new DocumentIssuing(
-            new SourceDocumentPrinter($this->fields, new DocumentEmbedRegistry(), $settings),
+            new SourceDocumentPrinter($this->fields, $this->embeds = new DocumentEmbedRegistry(), $settings),
             $this->versions,
             $issuer,
             $settings,
@@ -99,6 +102,7 @@ final class EditorTemplateFixture
             $this->hooks,
             $documents,
             new DocumentArtifactRepository($pdo),
+            printed: new \Whity\Core\Document\Print\PrintedDataRepository($pdo),
         );
     }
 
