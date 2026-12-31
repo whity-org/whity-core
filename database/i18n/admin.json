@@ -5174,6 +5174,7 @@
         "money.refused.taxCodeLetters": "Use at most {limit} letters, digits, dots, dashes or underscores.",
         "money.refused.taxCodeTaken": "There is already a tax code {name}.",
         "money.refused.taxCodeUnusable": "This tax code can’t be used here. Choose another one.",
+        "money.refused.taxRateUnknown": "{name} was accepted at {rate} tax, and this workspace has no sales tax code for that rate. Add one in the tax settings, then make the invoice again.",
         "money.refused.termsRange": "Enter from 0 to {limit} days.",
         "money.refused.tooDeep": "There can be at most {limit} levels of accounts.",
         "money.refused.tooLong": "That text is too long. The most allowed is {limit} characters.",

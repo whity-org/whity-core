@@ -5175,6 +5175,7 @@
         "money.refused.taxCodeLetters": "استخدم {limit} خانة كحد أقصى من الأحرف اللاتينية والأرقام والنقاط والشرطات.",
         "money.refused.taxCodeTaken": "هناك رمز ضريبي باسم {name}.",
         "money.refused.taxCodeUnusable": "لا يمكن استخدام هذا الرمز الضريبي هنا. اختر غيره.",
+        "money.refused.taxRateUnknown": "وافق العميل على {name} بضريبة {rate}، ولا يوجد في مساحة العمل رمز ضريبة مبيعات بهذه النسبة. أضف واحداً في إعدادات الضريبة، ثم أنشئ الفاتورة من جديد.",
         "money.refused.termsRange": "أدخل من 0 إلى {limit} يومًا.",
         "money.refused.tooDeep": "لا يمكن أن تزيد مستويات الحسابات على {limit}.",
         "money.refused.tooLong": "النص طويل جدًا. الحد الأقصى {limit} حرفًا.",
