@@ -221,7 +221,7 @@ final class WaitingEmailJob implements JobInterface
             "SELECT o.reviewer_profile_id AS profile_id, o.route_id, o.step_id, o.requested_at AS created_at, dr.subject_type, dr.subject_id, 1 AS opinion,
                     CASE WHEN o.reminded_at >= :today OR o.late_told_at >= :today
                            OR (o.reminded_at IS NULL AND o.due_at >= :tomorrow AND o.due_at < :day_after)
-                           OR (o.late_told_at IS NULL AND o.due_at < :tomorrow) THEN 1 ELSE 0 END AS told
+                           OR (o.late_told_at IS NULL AND o.due_at >= :today AND o.due_at < :tomorrow) THEN 1 ELSE 0 END AS told
                FROM route_opinions o
                JOIN document_routes dr ON dr.id = o.route_id AND dr.tenant_id = o.tenant_id
                LEFT JOIN documents d ON d.id = dr.document_id AND d.tenant_id = o.tenant_id
