@@ -12,6 +12,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Security\EncryptedSecretStore;
 use Whity\Core\Security\SecretAddress;
+use Whity\Core\Settings\SettingWhy;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
 
@@ -97,19 +98,19 @@ final class IdentityProvidersApiHandler
         $clientId    = trim((string) ($body['client_id'] ?? ''));
         $issuer      = trim((string) ($body['issuer'] ?? ''));
         if ($displayName === '' || $clientId === '' || $issuer === '') {
-            return Response::error('display_name, client_id and issuer are required', 422);
+            return Response::error('display_name, client_id and issuer are required', 422, ['code' => 'provider_details_missing']);
         }
         if (!$this->isHttpsUrl($issuer)) {
-            return Response::error('issuer must be an https URL', 422);
+            return Response::error('issuer must be an https URL', 422, ['code' => 'provider_address']);
         }
         $discoveryUrl = isset($body['discovery_url']) ? trim((string) $body['discovery_url']) : '';
         if ($discoveryUrl !== '' && !$this->isHttpsUrl($discoveryUrl)) {
-            return Response::error('discovery_url must be an https URL', 422);
+            return Response::error('discovery_url must be an https URL', 422, ['code' => 'provider_address']);
         }
 
         $brand = $this->brand($body);
         if (is_string($brand)) {
-            return Response::error($brand, 422);
+            return Response::error($brand, 422, ['code' => 'provider_brand']);
         }
 
         $data = $brand + [
@@ -126,14 +127,14 @@ final class IdentityProvidersApiHandler
 
         $lengthError = $this->lengthViolation($data);
         if ($lengthError !== null) {
-            return Response::error($lengthError, 422);
+            return Response::error($lengthError, 422, SettingWhy::of($lengthError) ?? []);
         }
 
         try {
             $id = $this->repo->insert($tenantId, $data);
         } catch (\PDOException $e) {
             if (stripos($e->getMessage(), 'unique') !== false) {
-                return Response::error('This provider is already configured for your tenant', 409);
+                return Response::error('This provider is already configured for your tenant', 409, ['code' => 'provider_exists']);
             }
             \Whity\Core\Log\ScrubbedErrorLog::failure('[identity-providers] create failed', $e);
             return Response::error('Failed to create identity provider', 500);
@@ -173,7 +174,7 @@ final class IdentityProvidersApiHandler
             if (array_key_exists($field, $body)) {
                 $value = trim((string) $body[$field]);
                 if ($value === '') {
-                    return Response::error("{$field} cannot be empty", 422);
+                    return Response::error("{$field} cannot be empty", 422, ['code' => 'provider_details_missing']);
                 }
                 $data[$field] = $value;
             }
@@ -182,7 +183,7 @@ final class IdentityProvidersApiHandler
             if (array_key_exists($urlField, $body)) {
                 $value = trim((string) $body[$urlField]);
                 if ($value !== '' && !$this->isHttpsUrl($value)) {
-                    return Response::error("{$urlField} must be an https URL", 422);
+                    return Response::error("{$urlField} must be an https URL", 422, ['code' => 'provider_address']);
                 }
                 $data[$urlField] = $value !== '' ? $value : null;
             }
@@ -198,7 +199,7 @@ final class IdentityProvidersApiHandler
         }
         $brand = $this->brand($body);
         if (is_string($brand)) {
-            return Response::error($brand, 422);
+            return Response::error($brand, 422, ['code' => 'provider_brand']);
         }
         $data += $brand;
         // Only re-encrypt/replace the secret when the caller actually sends one.
@@ -212,7 +213,7 @@ final class IdentityProvidersApiHandler
 
         $lengthError = $this->lengthViolation($data);
         if ($lengthError !== null) {
-            return Response::error($lengthError, 422);
+            return Response::error($lengthError, 422, SettingWhy::of($lengthError) ?? []);
         }
 
         // The stored secret belongs to the address it was typed for, and is sent
@@ -227,14 +228,14 @@ final class IdentityProvidersApiHandler
             $affected = $this->repo->update($id, $tenantId, $data);
         } catch (\PDOException $e) {
             if (stripos($e->getMessage(), 'unique') !== false) {
-                return Response::error('This provider is already configured for your tenant', 409);
+                return Response::error('This provider is already configured for your tenant', 409, ['code' => 'provider_exists']);
             }
             \Whity\Core\Log\ScrubbedErrorLog::failure('[identity-providers] update failed', $e);
             return Response::error('Failed to update identity provider', 500);
         }
 
         if ($affected === 0) {
-            return Response::error('Identity provider not found', 404);
+            return Response::error('Identity provider not found', 404, ['code' => 'provider_gone']);
         }
         $row = $this->repo->findById($id, $tenantId);
         $this->audited('auth.identity_provider.updated', $tenantId, $id, $row, $data);
@@ -258,7 +259,7 @@ final class IdentityProvidersApiHandler
 
         $row = $this->repo->findById($id, $tenantId);
         if ($this->repo->delete($id, $tenantId) === 0) {
-            return Response::error('Identity provider not found', 404);
+            return Response::error('Identity provider not found', 404, ['code' => 'provider_gone']);
         }
         $this->audited('auth.identity_provider.deleted', $tenantId, $id, $row, []);
 

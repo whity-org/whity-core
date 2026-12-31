@@ -25,10 +25,10 @@ import { useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import {
   RegistrySettingControl,
-  errorMessage,
   type RegistryEntry,
   type SettingsMap,
 } from '../settings-shared';
+import { useSettingsRefusal } from '../use-settings-refusal';
 import { WhityIdConnectCard } from '@/components/admin/whity-id-connect-card';
 
 /** Only the system tenant (id 0) is the operator/global scope. */
@@ -126,15 +126,6 @@ function formForEdit(p: IdentityProvider): ProviderForm {
   };
 }
 
-/** Read the `{ error }` / `{ error, details }` envelope from a failed response's parsed body. */
-function readError(body: unknown, fallback: string): string {
-  if (body && typeof body === 'object' && 'error' in body) {
-    const value = (body as { error?: unknown }).error;
-    if (typeof value === 'string' && value !== '') return value;
-  }
-  return fallback;
-}
-
 /**
  * Identity providers (SSO / OIDC) admin — WC-7b3d9f2c.
  *
@@ -150,6 +141,7 @@ export default function SsoProvidersPage() {
   const { user } = useAuth();
   const { hasPermission, loading: capsLoading } = useCapabilities();
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
 
   const canManage = hasPermission(AUTH_PROVIDERS_MANAGE);
   const isSystemTenant = user?.tenant_id === SYSTEM_TENANT_ID;
@@ -172,7 +164,7 @@ export default function SsoProvidersPage() {
     const { data: body, response: res, error } = await api.GET('/api/v1/identity-providers');
     if (!res.ok) {
       throw new Error(
-        readError(error, t('settings.sso.error.load', 'Failed to load identity providers'))
+        refusal(error, t('settings.sso.error.load', 'Failed to load identity providers'), res.status)
       );
     }
     return body && typeof body === 'object' && Array.isArray((body as { data?: unknown }).data)
@@ -219,7 +211,7 @@ export default function SsoProvidersPage() {
     });
     if (!res.ok && res.status !== 204) {
       addToast(
-        readError(error, t('settings.sso.error.delete', 'Failed to delete provider')),
+        refusal(error, t('settings.sso.error.delete', 'Failed to delete provider'), res.status),
         'error'
       );
       return;
@@ -419,14 +411,15 @@ const SSO_ENABLED_KEY = 'auth.sso_enabled';
  */
 function SsoMasterToggle({ addToast }: { addToast: ReturnType<typeof useToast>['addToast'] }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
 
   const { data, error, refetch } = useFetch(async () => {
-    const { data: body, error: getError } = await api.GET('/api/v1/settings/global');
+    const { data: body, error: getError, response: answered } = await api.GET('/api/v1/settings/global');
     if (body === undefined) {
       throw new Error(
-        errorMessage(
+        refusal(
           getError,
-          t('settings.sso.masterToggle.error.load', 'Failed to load the SSO master switch')
+          t('settings.sso.masterToggle.error.load', 'Failed to load the SSO master switch'), answered.status
         )
       );
     }
@@ -450,12 +443,12 @@ function SsoMasterToggle({ addToast }: { addToast: ReturnType<typeof useToast>['
   const handleToggle = async (next: string) => {
     setSaving(true);
     try {
-      const { error: patchError } = await api.PATCH('/api/v1/settings/global', {
+      const { error: patchError, response: answered } = await api.PATCH('/api/v1/settings/global', {
         body: { settings: { [SSO_ENABLED_KEY]: next } },
       });
       if (patchError) {
         throw new Error(
-          errorMessage(patchError, t('settings.sso.masterToggle.error.save', 'Failed to save'))
+          refusal(patchError, t('settings.sso.masterToggle.error.save', 'Failed to save'), answered.status)
         );
       }
       addToast(
@@ -558,6 +551,7 @@ function ProviderFormCard({
   addToast: (m: string, t: 'success' | 'error' | 'info' | 'warning') => void;
 }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
   const [form, setForm] = useState<ProviderForm>(initial);
   const [saving, setSaving] = useState(false);
 
@@ -633,7 +627,7 @@ function ProviderFormCard({
         : await api.POST('/api/v1/identity-providers', { body: body as never });
       if (!res.ok) {
         addToast(
-          readError(error, t('settings.sso.form.error.save', 'Failed to save provider')),
+          refusal(error, t('settings.sso.form.error.save', 'Failed to save provider'), res.status),
           'error'
         );
         return;

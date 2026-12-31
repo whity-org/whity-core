@@ -15,6 +15,7 @@ use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Security\EncryptedSecretStore;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\SettingWhy;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
 
@@ -191,9 +192,9 @@ final class ErrorsApiHandler
             } else {
                 $trimmed = trim($dsn);
                 if (!\Whity\Core\Observability\SentryErrorTracker::isValidDsn($trimmed)) {
-                    return Response::error('Validation failed', 422, [
+                    return Response::error('Validation failed', 422, SettingWhy::details([
                         'dsn' => 'dsn must be a valid https:// Sentry DSN pointing to a public host.',
-                    ]);
+                    ]));
                 }
                 $this->globals->set(
                     ErrorTrackerConfig::DSN_SETTING_KEY,

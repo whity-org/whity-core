@@ -19,12 +19,11 @@ import {
   SYSTEM_TENANT_ID,
   RegistrySettingControl,
   groupRegistry,
-  errorMessage,
-  fieldErrorsFrom,
   type RegistryEntry,
   type SettingsMap,
   type AddToast,
 } from '../settings-shared';
+import { useSettingErrors, useSettingsRefusal } from '../use-settings-refusal';
 
 /**
  * Sign-up governance (formerly part of Global Settings' "General"/"Sign-up
@@ -98,16 +97,18 @@ export default function SignupSettingsPage() {
 
 function SignupSettingsForm({ addToast }: { addToast: AddToast }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
+  const errorsOf = useSettingErrors();
   const deleteLabels: Record<string, string> = {
     auto: t('settings.workspaces.selfDelete.auto', 'Only where people create their own'),
     on: t('settings.workspaces.selfDelete.on', 'Yes'),
     off: t('settings.workspaces.selfDelete.off', 'No'),
   };
   const { data, loading, error, refetch } = useFetch(async () => {
-    const { data: body, error: getError } = await api.GET('/api/v1/settings/global');
+    const { data: body, error: getError, response: answered } = await api.GET('/api/v1/settings/global');
     if (body === undefined) {
       throw new Error(
-        errorMessage(getError, t('settings.signup.loadFailed', 'Failed to load sign-up settings'))
+        refusal(getError, t('settings.signup.loadFailed', 'Failed to load sign-up settings'), answered.status)
       );
     }
     return body.data;
@@ -155,13 +156,13 @@ function SignupSettingsForm({ addToast }: { addToast: AddToast }) {
     setSaving(true);
     setFieldErrors({});
     try {
-      const { error: patchError } = await api.PATCH('/api/v1/settings/global', {
+      const { error: patchError, response: answered } = await api.PATCH('/api/v1/settings/global', {
         body: { settings },
       });
       if (patchError) {
-        setFieldErrors(fieldErrorsFrom(patchError));
+        setFieldErrors(errorsOf(patchError));
         throw new Error(
-          errorMessage(patchError, t('settings.signup.saveFailed', 'Failed to save sign-up settings'))
+          refusal(patchError, t('settings.signup.saveFailed', 'Failed to save sign-up settings'), answered.status)
         );
       }
       addToast(t('settings.signup.saved', 'Sign-up settings saved.'), 'success');

@@ -263,7 +263,7 @@ final class TranslationsApiHandler
         try {
             $language = $this->languageRepository->findByCode($languageCode);
             if ($language === null) {
-                return Response::error("Language '{$languageCode}' not found", 404);
+                return Response::error("Language '{$languageCode}' not found", 404, ['code' => 'language_gone']);
             }
 
             $systemDefaults = $this->translationRepository->findAllSystemDefaults($language->id)[$domain] ?? [];
@@ -464,14 +464,15 @@ final class TranslationsApiHandler
             return Response::error(
                 'domain is required and must be a bare slug (core, e.g. "auth") or a '
                 . 'plugin-namespaced one (e.g. "acme:catalog")',
-                422
+                422,
+                ['code' => 'domain_invalid']
             );
         }
         if ($key === '') {
-            return Response::error('key is required', 422);
+            return Response::error('key is required', 422, ['code' => 'key_missing']);
         }
         if ($text === '') {
-            return Response::error('translation is required', 422);
+            return Response::error('translation is required', 422, ['code' => 'text_missing']);
         }
         if ($tooLong = InputLimits::firstViolation([
             'domain' => [$domain, InputLimits::NAME_MAX],
@@ -484,14 +485,14 @@ final class TranslationsApiHandler
         try {
             $language = $this->languageRepository->findByCode($languageCode);
             if ($language === null) {
-                return Response::error("Language '{$languageCode}' not found", 404);
+                return Response::error("Language '{$languageCode}' not found", 404, ['code' => 'language_gone']);
             }
 
             $ownerTenantId = $tenantId === 0 ? null : $tenantId;
 
             $translation = $this->translationRepository->create($language->id, $domain, $key, $text, $ownerTenantId);
             if ($translation === null) {
-                return Response::error('A translation for this key already exists in this scope', 409);
+                return Response::error('A translation for this key already exists in this scope', 409, ['code' => 'translation_exists']);
             }
 
             $this->languageRegistry->invalidateCache();
@@ -526,24 +527,25 @@ final class TranslationsApiHandler
         try {
             $existing = $this->translationRepository->findVisibleTo($id, $tenantId);
             if ($existing === null) {
-                return Response::error('Translation not found', 404);
+                return Response::error('Translation not found', 404, ['code' => 'translation_gone']);
             }
 
             $access = self::writeAccessFor($existing->tenantId, $tenantId);
             if ($access === 'not_found') {
-                return Response::error('Translation not found', 404);
+                return Response::error('Translation not found', 404, ['code' => 'translation_gone']);
             }
             if ($access === 'wrong_scope') {
                 return Response::error(
                     'The system tenant has no per-tenant override layer; edit the system-default translation instead',
-                    422
+                    422,
+                    ['code' => 'shared_only']
                 );
             }
 
             $body = JsonBody::parsed($request);
             $text = is_string($body['translation'] ?? null) ? $body['translation'] : '';
             if ($text === '') {
-                return Response::error('translation is required and must be a non-empty string', 422);
+                return Response::error('translation is required and must be a non-empty string', 422, ['code' => 'text_missing']);
             }
             if ($tooLong = InputLimits::firstViolation(['translation' => [$text, InputLimits::TEXT_MAX]])) {
                 return $tooLong;
@@ -551,7 +553,7 @@ final class TranslationsApiHandler
 
             $expectedTenantId = $tenantId === 0 ? null : $tenantId;
             if (!$this->translationRepository->update($id, $text, $expectedTenantId)) {
-                return Response::error('Translation not found', 404);
+                return Response::error('Translation not found', 404, ['code' => 'translation_gone']);
             }
 
             $this->languageRegistry->invalidateCache();
@@ -584,23 +586,24 @@ final class TranslationsApiHandler
         try {
             $existing = $this->translationRepository->findVisibleTo($id, $tenantId);
             if ($existing === null) {
-                return Response::error('Translation not found', 404);
+                return Response::error('Translation not found', 404, ['code' => 'translation_gone']);
             }
 
             $access = self::writeAccessFor($existing->tenantId, $tenantId);
             if ($access === 'not_found') {
-                return Response::error('Translation not found', 404);
+                return Response::error('Translation not found', 404, ['code' => 'translation_gone']);
             }
             if ($access === 'wrong_scope') {
                 return Response::error(
                     'The system tenant has no per-tenant override layer; edit the system-default translation instead',
-                    422
+                    422,
+                    ['code' => 'shared_only']
                 );
             }
 
             $expectedTenantId = $tenantId === 0 ? null : $tenantId;
             if (!$this->translationRepository->delete($id, $expectedTenantId)) {
-                return Response::error('Translation not found', 404);
+                return Response::error('Translation not found', 404, ['code' => 'translation_gone']);
             }
 
             $this->languageRegistry->invalidateCache();

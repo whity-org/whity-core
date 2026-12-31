@@ -15,17 +15,16 @@ import { Badge } from '@whity/ui/badge';
 import { AccessDenied } from '@/components/ui/access-denied';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { IconAlertTriangle, IconBug, IconDeviceFloppy, IconInbox } from '@tabler/icons-react';
-import { useTranslation, type TranslateFn } from '@whity/features/i18n';
+import { useTranslation } from '@whity/features/i18n';
 import {
   SETTINGS_MANAGE,
   SYSTEM_TENANT_ID,
   RegistrySettingControl,
-  errorMessage,
-  fieldErrorsFrom,
   isTruthyFlag,
   type RegistryEntry,
   type SettingsMap,
 } from '../settings-shared';
+import { useSettingErrors, useSettingsRefusal } from '../use-settings-refusal';
 
 /**
  * Error-tracking settings (WC-error-tracking). Operator-only: `error_groups` is
@@ -114,12 +113,14 @@ function ErrorTrackingSettingsForm({
   addToast: ReturnType<typeof useToast>['addToast'];
 }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
+  const errorsOf = useSettingErrors();
 
   const { data, error, refetch } = useFetch(async () => {
-    const { data: body, error: getError } = await api.GET('/api/v1/settings/global');
+    const { data: body, error: getError, response: answered } = await api.GET('/api/v1/settings/global');
     if (body === undefined) {
       throw new Error(
-        errorMessage(getError, t('settings.errorTracking.loadFailed', 'Failed to load settings'))
+        refusal(getError, t('settings.errorTracking.loadFailed', 'Failed to load settings'), answered.status)
       );
     }
     return body.data;
@@ -201,13 +202,13 @@ function ErrorTrackingSettingsForm({
     setSaving(true);
     setFieldErrors({});
     try {
-      const { error: patchError } = await api.PATCH('/api/v1/settings/global', { body: { settings } });
+      const { error: patchError, response: answered } = await api.PATCH('/api/v1/settings/global', { body: { settings } });
       if (patchError) {
-        setFieldErrors(fieldErrorsFrom(patchError));
+        setFieldErrors(errorsOf(patchError));
         throw new Error(
-          errorMessage(
+          refusal(
             patchError,
-            t('settings.errorTracking.save.failed', 'Failed to save error-tracking settings')
+            t('settings.errorTracking.save.failed', 'Failed to save error-tracking settings'), answered.status
           )
         );
       }
@@ -237,7 +238,9 @@ function ErrorTrackingSettingsForm({
       });
       if (!res.ok && res.status !== 204) {
         addToast(
-          await readError(res, t('settings.errorTracking.dsn.saveFailed', 'Could not save the DSN'), t),
+          res.status === 404
+            ? t('settings.errorTracking.unavailable', 'Error tracking is not available on this server yet.')
+            : refusal(await res.json().catch(() => null), t('settings.errorTracking.dsn.saveFailed', 'Could not save the DSN'), res.status),
           'error'
         );
         return;
@@ -446,24 +449,4 @@ function ErrorTrackingSettingsForm({
       </div>
     </div>
   );
-}
-
-/** Read the `{ error }` envelope from a failed response; friendly 404 fallback. */
-async function readError(res: Response, fallback: string, t: TranslateFn): Promise<string> {
-  if (res.status === 404) {
-    return t(
-      'settings.errorTracking.unavailable',
-      'Error tracking is not available on this server yet.'
-    );
-  }
-  try {
-    const body: unknown = await res.json();
-    if (body && typeof body === 'object' && 'error' in body) {
-      const value = (body as { error?: unknown }).error;
-      if (typeof value === 'string' && value !== '') return value;
-    }
-  } catch {
-    // no JSON body
-  }
-  return fallback;
 }

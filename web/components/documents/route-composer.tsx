@@ -442,7 +442,7 @@ export function RouteComposer({
         fail(t('routing.compose.group.previewNetworkError', 'Who this group reaches could not be worked out.'));
       }
     },
-    [t]
+    [refused, t]
   );
 
   const rulesByKind = useMemo(() => {
