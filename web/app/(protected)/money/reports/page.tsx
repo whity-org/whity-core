@@ -49,10 +49,10 @@ import { Money } from '@whity/ui/money/money';
 import { Popover, PopoverContent, PopoverTrigger } from '@whity/ui/popover';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
 import {
   ACCOUNTING_READ,
   accountingApi,
-  accountingErrorText,
   isoDay,
   today,
   saveFile,
@@ -670,6 +670,7 @@ function Change({ now, then }: { now: number; then: number }) {
  * who may render documents; the rest needs nothing more than the report.
  */
 function SaveMenu({ report, query, books, partial = false }: { report: MoneyReportKey; query: MoneyReportQuery; books?: { from: string; to: string }; partial?: boolean }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const { has } = useCapabilities();
   const [busy, setBusy] = useState(false);

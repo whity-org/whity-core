@@ -43,6 +43,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { Code, accountName } from '@/components/money/ledger-bits';
 import { percentText } from '@/lib/sales/api';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
 import {
   BILLS_READ,
   BILLS_WRITE,
@@ -50,7 +51,6 @@ import {
   INVOICES_WRITE,
   PAYMENTS_WRITE,
   accountingApi,
-  accountingErrorText,
   type Invoice,
   type InvoiceLine,
   type Side,
@@ -61,6 +61,7 @@ function quantityText(line: InvoiceLine): string {
 }
 
 export function InvoiceRecord({ side, id }: { side: Side; id: number }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const toast = useToast();
   const dates = useDateDisplay();

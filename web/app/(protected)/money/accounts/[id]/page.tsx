@@ -27,11 +27,13 @@ import { Button } from '@whity/ui/button';
 import { Money } from '@whity/ui/money/money';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { ACCOUNTING_READ, ACCOUNTING_SETTINGS, accountingApi, accountingErrorText, type Statement } from '@/lib/accounting/api';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { ACCOUNTING_READ, ACCOUNTING_SETTINGS, accountingApi, type Statement } from '@/lib/accounting/api';
 
 type Line = Statement['lines'][number];
 
 export default function AccountPage({ params }: { params: Promise<{ id: string }> }) {
+  const accountingErrorText = useAccountingErrorText();
   const { id } = use(params);
   const accountId = Number(id);
   const t = useTranslation('admin');

@@ -117,10 +117,10 @@ final class Payments
         }
         $fee = $data['fee_minor'] ?? 0;
         if (!is_int($fee) || $fee < 0 || $fee >= $amount) {
-            throw AccountingRejectedException::field('fee_minor', 'fee_minor is what the provider kept, in minor units, from 0 to less than the amount');
+            throw AccountingRejectedException::field('fee_minor', 'fee_minor is what the provider kept, in minor units, from 0 to less than the amount')->because('fee_range');
         }
         if ($fee > 0 && ($out || !in_array($method, ['card', 'whity_pay'], true))) {
-            throw AccountingRejectedException::field('fee_minor', 'Only a card or Whity Pay payment has a provider\'s fee; record a bank\'s fee as its own entry');
+            throw AccountingRejectedException::field('fee_minor', 'Only a card or Whity Pay payment has a provider\'s fee; record a bank\'s fee as its own entry')->because('fee_not_here');
         }
         $cheque = null;
         if ($method === 'cheque') {
@@ -141,7 +141,7 @@ final class Payments
                 default => 'bank',
             });
         if ($out && $method === 'whity_pay') {
-            throw AccountingRejectedException::field('method', 'Whity Pay takes money in; pay a supplier by cash, transfer, CliQ, card or cheque');
+            throw AccountingRejectedException::field('method', 'Whity Pay takes money in; pay a supplier by cash, transfer, CliQ, card or cheque')->because('whity_pay_in_only');
         }
         $allocations = $this->wantedAllocations($data);
         $byInvoiceId = isset($data['invoice_id']);
@@ -149,7 +149,7 @@ final class Payments
         if ($branches !== null && $branches->isLimited()) {
             // A payment belongs with what it settles, so it has to settle something of theirs.
             if ($allocations === []) {
-                throw AccountingRejectedException::field('invoice_id', $out ? 'Choose the bill this pays' : 'Choose the invoice this pays');
+                throw AccountingRejectedException::field('invoice_id', $out ? 'Choose the bill this pays' : 'Choose the invoice this pays')->because($out ? 'choose_bill' : 'choose_invoice');
             }
             foreach ($allocations as $i => [$invoiceId]) {
                 $this->theirs($tenantId, $invoiceId, $branches, $out, $byInvoiceId ? 'invoice_id' : 'allocations[' . $i . ']');
@@ -257,7 +257,7 @@ final class Payments
         }
         $payment = $this->row($tenantId, $paymentId) ?? throw AccountingRejectedException::notFound('Payment');
         if (!in_array($payment['direction'], ['in', 'out'], true) || $payment['status'] !== 'posted') {
-            throw new AccountingRejectedException('Only a payment that stands can settle an invoice or a bill', 409);
+            throw (new AccountingRejectedException('Only a payment that stands can settle an invoice or a bill', 409))->because('payment_undone');
         }
         $out = $payment['direction'] === 'out';
         $invoice = $this->invoices->row($tenantId, $invoiceId);
@@ -265,10 +265,10 @@ final class Payments
             throw AccountingRejectedException::field($field, $field . ($out ? ' is not a supplier bill here' : ' is not a sales invoice here'), 404);
         }
         if ((int) $invoice['contact_id'] !== (int) $payment['contact_id']) {
-            throw AccountingRejectedException::field($field, $out ? 'This bill is another supplier\'s' : 'This invoice is another customer\'s');
+            throw AccountingRejectedException::field($field, $out ? 'This bill is another supplier\'s' : 'This invoice is another customer\'s')->because($out ? 'bill_of_another' : 'invoice_of_another');
         }
         if (!in_array($invoice['status'], Invoices::OPEN, true)) {
-            throw AccountingRejectedException::coded('conflict', 'Invoice ' . ($invoice['number'] ?? '') . ' has nothing left to pay', 409, $field);
+            throw AccountingRejectedException::coded('conflict', 'Invoice ' . ($invoice['number'] ?? '') . ' has nothing left to pay', 409, $field)->because('nothing_owed', ['name' => (string) ($invoice['number'] ?? '')]);
         }
         $owed = (int) $invoice['total_minor'] - (int) $invoice['paid_minor'] - (int) $invoice['credited_minor'];
         $left = $this->unallocated($tenantId, $paymentId);
@@ -277,7 +277,7 @@ final class Payments
             throw AccountingRejectedException::field(
                 $field,
                 'Allocate from 1 to ' . min($owed, $left) . ' minor units: the invoice owes ' . $owed . ' and the payment has ' . $left . ' left'
-            );
+            )->because('allocate_range');
         }
         $this->db->run(
             'INSERT INTO acc_allocations (tenant_id, invoice_id, payment_id, amount_minor, allocated_on, created_by_profile_id)
@@ -428,7 +428,7 @@ final class Payments
         $from = $this->moneyAccount($tenantId, $data['from_account_id'] ?? null, 'from_account_id');
         $to = $this->moneyAccount($tenantId, $data['to_account_id'] ?? null, 'to_account_id');
         if ($from === $to) {
-            throw AccountingRejectedException::field('to_account_id', 'A transfer goes to another account');
+            throw AccountingRejectedException::field('to_account_id', 'A transfer goes to another account')->because('transfer_same');
         }
         $amount = $this->amount($data, $currency, 'amount');
         $date = isset($data['paid_on']) && $data['paid_on'] !== '' ? Periods::date($data['paid_on'], 'paid_on') : $this->today($tenantId);
@@ -638,15 +638,15 @@ final class Payments
         }
         $typed = $data[$field] ?? null;
         if (!is_string($typed) && !is_int($typed)) {
-            throw AccountingRejectedException::field($field, $field . ' is what was paid, such as "125.500", or give amount_minor');
+            throw AccountingRejectedException::field($field, $field . ' is what was paid, such as "125.500", or give amount_minor')->because('amount_missing');
         }
         try {
             $minor = Currency::parse((string) $typed, $currency);
         } catch (MoneyException) {
-            throw AccountingRejectedException::field($field, $field . ' is an amount in ' . $currency . ' with its decimals, such as "125.500"');
+            throw AccountingRejectedException::field($field, $field . ' is an amount in ' . $currency . ' with its decimals, such as "125.500"')->because('amount_number', ['currency' => $currency]);
         }
         if ($minor <= 0) {
-            throw AccountingRejectedException::field($field, $field . ' must be more than 0');
+            throw AccountingRejectedException::field($field, $field . ' must be more than 0')->because('amount_zero');
         }
 
         return $minor;
@@ -662,7 +662,7 @@ final class Payments
             throw AccountingRejectedException::field('contact_id', 'contact_id is a ' . $who . ' here');
         }
         if (!DbBool::of($contact[$flag])) {
-            throw AccountingRejectedException::field('contact_id', $contact['name'] . ' is not marked as a ' . $who . '; mark them as one on their contact page first');
+            throw AccountingRejectedException::field('contact_id', $contact['name'] . ' is not marked as a ' . $who . '; mark them as one on their contact page first')->because($who === 'supplier' ? 'not_supplier' : 'not_customer', ['name' => (string) $contact['name']]);
         }
 
         return (int) $contact['id'];
@@ -679,7 +679,7 @@ final class Payments
             throw AccountingRejectedException::field($field, $field . ' is an account here that takes lines');
         }
         if ($row['type'] !== 'asset' || !in_array($row['subtype'], ['bank', 'cash', 'current_asset'], true)) {
-            throw AccountingRejectedException::field($field, $field . ' must be a bank, cash or money-in-transit account');
+            throw AccountingRejectedException::field($field, $field . ' must be a bank, cash or money-in-transit account')->because('account_not_money');
         }
 
         return (int) $row['id'];
@@ -723,7 +723,7 @@ final class Payments
     {
         if ($value === null || (is_string($value) && trim($value) === '')) {
             if ($required) {
-                throw AccountingRejectedException::field($field, $field . ' is needed');
+                throw AccountingRejectedException::field($field, $field . ' is needed')->because($field === 'cheque_number' ? 'cheque_number_missing' : 'missing');
             }
 
             return null;
@@ -754,7 +754,7 @@ final class Payments
     private static function assertWaiting(array $payment): void
     {
         if ($payment['method'] !== 'cheque' || $payment['cheque_status'] !== 'waiting' || $payment['status'] !== 'posted') {
-            throw new AccountingRejectedException('Only a cheque that is waiting can be deposited or cleared', 409);
+            throw (new AccountingRejectedException('Only a cheque that is waiting can be deposited or cleared', 409))->because('cheque_not_waiting');
         }
     }
 
@@ -762,7 +762,7 @@ final class Payments
     private static function assertStands(array $payment): void
     {
         if ($payment['method'] !== 'cheque' || !in_array($payment['cheque_status'], ['waiting', 'cleared'], true) || $payment['status'] !== 'posted') {
-            throw new AccountingRejectedException('Only a cheque that stands can bounce', 409);
+            throw (new AccountingRejectedException('Only a cheque that stands can bounce', 409))->because('cheque_undone');
         }
     }
 

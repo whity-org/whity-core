@@ -45,14 +45,14 @@ final class InvoiceSending
         $tenantId = $actor->tenantId;
         $invoice = $this->invoice($tenantId, $invoiceId);
         if ($invoice['kind'] !== 'sale') {
-            throw AccountingRejectedException::coded('not_an_invoice', 'Only a sales invoice is sent this way; print a credit note and send it yourself.', 409);
+            throw AccountingRejectedException::coded('not_an_invoice', 'Only a sales invoice is sent this way; print a credit note and send it yourself.', 409)->because('not_an_invoice');
         }
         if (!in_array($invoice['status'], ['issued', 'partly_paid', 'paid'], true)) {
-            throw AccountingRejectedException::coded('not_issued', 'Issue the invoice before you send it.', 409);
+            throw AccountingRejectedException::coded('not_issued', 'Issue the invoice before you send it.', 409)->because('not_issued');
         }
         $to = trim($to);
         if ($to === '' || mb_strlen($to) > 254 || !Field::isEmail($to)) {
-            throw AccountingRejectedException::field('to', 'Type the email address to send it to.');
+            throw AccountingRejectedException::field('to', 'Type the email address to send it to.')->because('email_invalid');
         }
         $lang = in_array($lang, InvoiceDocuments::LANGUAGES, true) ? $lang : 'en';
 
@@ -99,7 +99,7 @@ final class InvoiceSending
             }
         }
         if (!$emailed) {
-            throw AccountingRejectedException::coded('not_sent', 'The email could not be sent. Check the address, or that this workspace sends email, and try again.', 503);
+            throw AccountingRejectedException::coded('not_sent', 'The email could not be sent. Check the address, or that this workspace sends email, and try again.', 503)->because('not_sent');
         }
 
         $sends = $this->sends($tenantId, $invoiceId);

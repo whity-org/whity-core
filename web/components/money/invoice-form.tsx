@@ -33,7 +33,8 @@ import { parseMoney, toDecimalString } from '@whity/ui/money/currency';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Textarea } from '@whity/ui/textarea';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { accountingApi, accountingErrorText, isoDay, type Invoice, type InvoiceLineRequest, type InvoiceRequest, type Side, type TaxCode } from '@/lib/accounting/api';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { accountingApi, isoDay, type Invoice, type InvoiceLineRequest, type InvoiceRequest, type Side, type TaxCode } from '@/lib/accounting/api';
 
 /** "As the item says": the item's tax category picks the code on the server. */
 const ITEM_TAX = '__item';
@@ -105,6 +106,7 @@ export interface InvoiceFormProps {
 }
 
 export function InvoiceForm({ invoice, currency: workspaceCurrency, customerId, side = 'sale', saveLabel, onSave, onCancel }: InvoiceFormProps) {
+  const accountingErrorText = useAccountingErrorText();
   const buying = side === 'purchase';
   const t = useTranslation('admin');
   const language = useLanguageCode();
