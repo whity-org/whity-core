@@ -16,8 +16,11 @@ final class EmailSignInCodeMailer
     {
     }
 
-    /** @param string|null $workspace The form's workspace, whose name the mail carries; null for the site's. */
-    public function send(string $email, string $code, ?string $workspace, string $language): void
+    /**
+     * @param string|null $workspace The form's workspace, whose name the mail carries; null for the site's.
+     * @param string|null $messageId The Message-ID a report about this email will name ({@see \Whity\Auth\ReturnedCodeEmails}).
+     */
+    public function send(string $email, string $code, ?string $workspace, string $language, ?string $messageId = null): void
     {
         $branding = $this->sender->branding(0);
         $name = $workspace !== null && trim($workspace) !== '' ? trim($workspace) : $branding->siteName;
@@ -42,7 +45,10 @@ final class EmailSignInCodeMailer
                 notice: $arabic ? 'أُرسلت لأن أحدًا كتب هذا العنوان في ' . $name . '.' : 'Sent because someone entered this address on ' . $name . '.',
                 language: $arabic ? 'ar' : 'en',
             ),
-            new EmailOptions(branding: new EmailBranding($name, $branding->brandColor, $branding->supportEmail, $branding->footerText, $branding->whiteLabel)),
+            new EmailOptions(
+                branding: new EmailBranding($name, $branding->brandColor, $branding->supportEmail, $branding->footerText, $branding->whiteLabel),
+                messageId: $messageId,
+            ),
         );
     }
 }

@@ -34,7 +34,7 @@ import { Icon } from '@whity/ui/icon';
 import { EmptyFirstTime } from '@whity/ui/page-states';
 import { Skeleton } from '@whity/ui/skeleton';
 import { useTranslation } from '@whity/features/i18n';
-import { MeetingsNav, rolesOf, useBodiesWithMembers, useMeetingAccess, usePeopleNames } from './meetings-shared';
+import { MeetingsNav, membersIn, useBodiesWithMembers, useMeetingAccess, usePeopleNames } from './meetings-shared';
 
 export function BodiesScreen() {
   const t = useTranslation('meetings');
@@ -91,8 +91,8 @@ export function BodiesScreen() {
         <div className="grid gap-4 md:grid-cols-2">
           {bodies.data.map((body) => {
             const active = body.members.filter((m) => m.left_at === null);
-            const chair = rolesOf(body, 'chair', nameOf);
-            const secretary = rolesOf(body, 'secretary', nameOf);
+            const chair = membersIn(body, 'chair');
+            const secretary = membersIn(body, 'secretary');
             return (
               <Card key={body.id} data-testid={`body-${body.id}`}>
                 <CardHeader>
@@ -106,11 +106,11 @@ export function BodiesScreen() {
                   <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
                     <dt className="text-muted-foreground">{t('bodies.chair', 'Chair')}</dt>
                     <dd className="flex items-center gap-2 text-foreground">
-                      {chair.length === 0 ? '—' : chair.map((n) => <PersonChip key={n} name={n} />)}
+                      {chair.length === 0 ? '—' : chair.map((id) => <PersonChip key={id} personId={id} name={nameOf(id)} />)}
                     </dd>
                     <dt className="text-muted-foreground">{t('bodies.secretary', 'Secretary')}</dt>
                     <dd className="flex items-center gap-2 text-foreground">
-                      {secretary.length === 0 ? '—' : secretary.map((n) => <PersonChip key={n} name={n} />)}
+                      {secretary.length === 0 ? '—' : secretary.map((id) => <PersonChip key={id} personId={id} name={nameOf(id)} />)}
                     </dd>
                     <dt className="text-muted-foreground">{t('bodies.members', 'Members')}</dt>
                     <dd className="text-foreground tabular-nums">{active.length}</dd>
@@ -134,10 +134,10 @@ export function BodiesScreen() {
   );
 }
 
-function PersonChip({ name }: { name: string }) {
+function PersonChip({ name, personId }: { name: string; personId: number }) {
   return (
     <span className="inline-flex min-w-0 items-center gap-2">
-      <Avatar name={name} size={24} />
+      <Avatar name={name} personId={personId} size={24} />
       <span className="truncate">{name}</span>
     </span>
   );

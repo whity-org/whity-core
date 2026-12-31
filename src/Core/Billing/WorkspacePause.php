@@ -40,7 +40,7 @@ final class WorkspacePause
     /**
      * Null when the workspace is not paused.
      *
-     * @return array{status: string, reads_refused: bool, owners: list<array{name: string}>}|null
+     * @return array{status: string, reads_refused: bool, owners: list<array{profile_id: int, name: string}>}|null
      */
     public function stateFor(int $tenantId): ?array
     {
@@ -62,7 +62,7 @@ final class WorkspacePause
                 $name = $owner['email'];
             }
             if ($name !== '') {
-                $owners[] = ['name' => $name];
+                $owners[] = ['profile_id' => $owner['profile_id'], 'name' => $name];
             }
         }
 

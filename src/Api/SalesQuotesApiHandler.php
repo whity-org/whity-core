@@ -330,7 +330,7 @@ final class SalesQuotesApiHandler
         return $this->guard($request, 'quote:decide:', RateLimits::publicQuoteAnswerPerAddress(), function () use ($request, $params, $accepted): Response {
             $found = $this->quotes->byToken((string) ($params['token'] ?? ''));
             if ($found === null || $found['replaced']) {
-                return Response::error($found === null ? self::LINK_INVALID : 'A newer version of this quote has been sent. Open the newest link to answer.', $found === null ? 404 : 409);
+                return Response::error($found === null ? self::LINK_INVALID : 'A newer version of this quote has been sent. Open the newest link to answer.', $found === null ? 404 : 409, $found === null ? [] : ['code' => 'replaced']);
             }
             $checked = FieldValidator::check(JsonBody::parsed($request), [
                 'name' => Field::text()->required($accepted)->max(200)

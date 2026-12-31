@@ -79,21 +79,27 @@ const SERIF_FACES = [
   { weight: 400, style: 'italic', file: 'LiberationSerif-Italic.ttf' },
   { weight: 600, style: 'italic', file: 'LiberationSerif-BoldItalic.ttf' },
 ];
-const serifCss = new Map();
+/** Liberation Sans (OFL, the metrics of Arial) for the `certificate` block, embedded only with it. */
+const SANS_FACES = SERIF_FACES.filter((face) => face.style === 'normal' || face.weight === 600).map((face) => ({ ...face, file: face.file.replace('Serif', 'Sans') }));
+const liberationCss = new Map();
 
-function serifFaces(dir = fontDir()) {
-  if (!serifCss.has(dir)) {
-    serifCss.set(dir, SERIF_FACES.map((face) => {
+const serifFaces = (dir = fontDir()) => liberationFaces('Liberation Serif', SERIF_FACES, dir);
+const sansFaces = (dir = fontDir()) => liberationFaces('Liberation Sans', SANS_FACES, dir);
+
+function liberationFaces(family, faces, dir) {
+  const key = `${family}:${dir}`;
+  if (!liberationCss.has(key)) {
+    liberationCss.set(key, faces.map((face) => {
       try {
         const bytes = fs.readFileSync(path.join(dir, face.file)).toString('base64');
-        return `@font-face { font-family: 'Liberation Serif'; font-style: ${face.style}; font-weight: ${face.weight}; font-display: block; src: url(data:font/ttf;base64,${bytes}) format('truetype'); }`;
+        return `@font-face { font-family: '${family}'; font-style: ${face.style}; font-weight: ${face.weight}; font-display: block; src: url(data:font/ttf;base64,${bytes}) format('truetype'); }`;
       } catch {
-        console.warn(`[flow] ${face.file} not found in ${dir}, serif forms fall back to an installed serif`);
+        console.warn(`[flow] ${face.file} not found in ${dir}, falling back to an installed font`);
         return '';
       }
     }).join('\n'));
   }
-  return serifCss.get(dir);
+  return liberationCss.get(key);
 }
 
 /**
@@ -114,4 +120,4 @@ if (loaded.missing.length > 0) {
   console.warn(`[flow] document fonts not found in ${fontDir()}, falling back: ${loaded.missing.join(', ')}`);
 }
 
-module.exports = { FONT_FACES: loaded.css, fontFaces, FACES, serifFaces, SERIF_FACES, headingFontFaces };
+module.exports = { FONT_FACES: loaded.css, fontFaces, FACES, serifFaces, SERIF_FACES, sansFaces, SANS_FACES, headingFontFaces };

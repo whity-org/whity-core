@@ -685,7 +685,7 @@ function validateFormBlock(block, i) {
     const layoutErr = validateLetterheadLayout(block, at, validateImage);
     if (layoutErr) return layoutErr;
   }
-  return validateFormPrintBlock(block, i);
+  return validateFormPrintBlock(block, i, validateImage);
 }
 
 /** Each block's own checks; `at` names the array in messages ("content"). */

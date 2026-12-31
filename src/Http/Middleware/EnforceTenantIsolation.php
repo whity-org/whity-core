@@ -123,6 +123,7 @@ class EnforceTenantIsolation
         // the form the person came from names the workspace, never the body.
         '/api/v1/auth/email-code',
         '/api/v1/auth/email-code/verify',
+        '/api/v1/auth/email-code/returned',
         // WHIT-2175: the server's own sign-in page for apps. Nobody is signed in
         // yet; the steps are the ones of /login and /auth/email-code above.
         '/api/v1/auth/app/start',

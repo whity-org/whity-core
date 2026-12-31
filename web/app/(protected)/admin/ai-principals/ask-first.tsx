@@ -117,7 +117,7 @@ export function AskFirstRequirement({ required, onChanged }: { required: boolean
   };
 
   return (
-    <label htmlFor="ask-first-required" className="flex cursor-pointer items-start justify-between gap-4 rounded-lg border border-border p-4">
+    <label htmlFor="ask-first-required" className="flex cursor-pointer items-start justify-between gap-4 rounded-lg border border-border p-4 in-data-[slot=tabs-card]:rounded-none in-data-[slot=tabs-card]:border-x-0 in-data-[slot=tabs-card]:border-t-0">
       <span className="space-y-1">
         <span className="block text-sm font-medium">{t('aiPrincipals.require.title', 'Every AI app must ask first')}</span>
         <span className="block text-sm text-muted-foreground">

@@ -34,7 +34,7 @@ final class PasswordPolicy
      * Assert that $password satisfies the policy (min and max length).
      *
      * @param string $password The plaintext password to check (never logged).
-     * @throws \InvalidArgumentException when the password is too short or too long.
+     * @throws PasswordRefused when the password is too short or too long.
      */
     /** Set at boot (READINESS CE-7); null in tests and tools that set none. */
     private static ?Identity\BreachedPasswords $breached = null;
@@ -50,25 +50,27 @@ final class PasswordPolicy
      * Refuse a NEW password that is known to be breached or common. Call it
      * where a password is set or changed, never at sign-in.
      *
-     * @throws \InvalidArgumentException with {@see self::BREACHED_MESSAGE}
+     * @throws PasswordRefused with {@see self::BREACHED_MESSAGE}
      */
     public static function refuseBreached(#[\SensitiveParameter] string $password): void
     {
         if (self::$breached?->isBreached($password) === true) {
-            throw new \InvalidArgumentException(self::BREACHED_MESSAGE);
+            throw new PasswordRefused(self::BREACHED_MESSAGE, ['code' => 'password_known']);
         }
     }
 
     public static function validate(#[\SensitiveParameter] string $password): void
     {
         if (strlen($password) < self::MIN_LENGTH) {
-            throw new \InvalidArgumentException(
-                'Password must be at least ' . self::MIN_LENGTH . ' characters'
+            throw new PasswordRefused(
+                'Password must be at least ' . self::MIN_LENGTH . ' characters',
+                ['code' => 'password_short', 'limit' => self::MIN_LENGTH],
             );
         }
         if (strlen($password) > self::MAX_LENGTH) {
-            throw new \InvalidArgumentException(
-                'Password must be at most ' . self::MAX_LENGTH . ' characters'
+            throw new PasswordRefused(
+                'Password must be at most ' . self::MAX_LENGTH . ' characters',
+                ['code' => 'password_long', 'limit' => self::MAX_LENGTH],
             );
         }
         self::refuseBreached($password);

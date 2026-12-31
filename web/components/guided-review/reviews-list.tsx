@@ -19,10 +19,16 @@ import { reviewHref, reviewPage, useDays, useReviewLists, useReviewsTitle, useRe
 import { AllReviews } from './all-reviews';
 import { AskSeveral, canSendTogether, SendTogether, useTogetherStep } from './ask-several';
 import { useNotesCounted } from '@/lib/notes-counted';
+import { matches } from '@/lib/plain-text';
+import { Choices, Finder, NothingFound } from './list-finder';
 import { Buttons } from './parts';
 
 /** Beside the one that is next, before "Show the others". */
-const SHOWN = 4;
+const SHOWN = 8;
+
+/** In the order the server sends them: what came back is before what is new. */
+const GROUPS = ['give_opinion', 'returned', 'changed', 'opinions', 'certificate', 'decide', 'new'] as const;
+type Group = (typeof GROUPS)[number];
 
 /** The ordinary Inbox, for everything that isn't an application. */
 const INBOX = '/admin/inbox?tab=todo';
@@ -49,32 +55,74 @@ function Lists() {
 }
 
 /** On a phone both stay in view, on two lines if they must: neither goes into the strip's More menu. */
-const TAB = 'min-h-12 text-base focus-visible:ring-inset max-md:min-h-12 max-sm:shrink max-sm:grow max-sm:px-1 max-sm:text-sm max-sm:whitespace-normal';
+const TAB = 'min-h-12 text-base focus-visible:ring-inset max-md:min-h-12 max-sm:shrink max-sm:text-sm max-sm:whitespace-normal';
 
 export function ReviewsHome({ lists }: { lists: ReviewLists }) {
   const t = useTranslation('documents');
   const [tab, setTab] = useState('waiting');
   // Asked of a reviewer: it is among all applications until they answer.
   const waiting = lists.waiting.filter((item) => item.state !== 'asked');
-  const { applications, answered } = lists.all;
-  const list = <Waiting items={waiting} together={canSendTogether(lists.waiting)} answered={answered} />;
-  if (applications.length === 0) return list;
+  const { answered } = lists.all;
+  const { language, wordsOf } = useSearched();
+  const [words, setWords] = useState('');
+  const found = waiting.filter((item) => matches(words, wordsOf(item)));
+  const applications = lists.all.applications.filter((item) => matches(words, [...wordsOf(item), ...item.people]));
+  const list = (
+    <Waiting
+      items={waiting}
+      found={found}
+      words={words}
+      together={canSendTogether(lists.waiting)}
+      answered={answered.filter((item) => matches(words, [item.headline, localizedText(item.form, language, 'en', ''), item.to]))}
+    />
+  );
+  const finder = waiting.length + answered.length > 1 || lists.all.applications.length > 1 ? <Finder words={words} onWords={setWords} /> : null;
+  if (lists.all.applications.length === 0) {
+    return (
+      <div className="mx-auto grid w-full max-w-[53.75rem] gap-6">
+        {finder}
+        {list}
+      </div>
+    );
+  }
   return (
     <Tabs value={tab} onValueChange={setTab} className="mx-auto w-full max-w-[53.75rem] gap-6" data-easy-sizes="">
-      <TabsList variant="line" aria-label={t('easyReview.lists', 'Applications')} className="max-sm:w-full max-sm:justify-between">
+      {finder}
+      <TabsList variant="page" aria-label={t('easyReview.lists', 'Applications')}>
         <TabsTrigger value="waiting" className={TAB}>
-          {t('easyReview.lists.waiting', 'Waiting for you ({n})', { n: waiting.length })}
+          {t('easyReview.lists.waiting', 'Waiting for you')}{' '}
+          <span className="min-w-6 rounded-full bg-primary px-1.5 text-center text-sm leading-6 text-primary-foreground tabular-nums">{found.length}</span>
         </TabsTrigger>
         <TabsTrigger value="all" className={TAB}>
-          {t('easyReview.lists.all', 'All applications ({n})', { n: applications.length })}
+          {t('easyReview.lists.all', 'All applications')} <span className="text-sm font-normal tabular-nums">{applications.length}</span>
         </TabsTrigger>
       </TabsList>
       <TabsContent value="waiting">{list}</TabsContent>
       <TabsContent value="all">
-        <AllReviews applications={applications} />
+        <AllReviews applications={applications} words={words} />
       </TabsContent>
     </Tabs>
   );
+}
+
+/** What of an application a search looks in. */
+function useSearched() {
+  const language = useLanguageCode();
+  const wordsOf = (item: Pick<GuidedReviewItem, 'headline' | 'form' | 'reference' | 'applicant'>) => [item.headline, localizedText(item.form, language, 'en', ''), item.reference, item.applicant];
+  return { language, wordsOf };
+}
+
+function useGroupWords(): Record<Group, string> {
+  const t = useTranslation('documents');
+  return {
+    give_opinion: t('easyReview.group.opinion', 'Your opinion'),
+    returned: t('easyReview.group.returned', 'Returned to you'),
+    changed: t('easyReview.group.changed', 'Changed by the applicant'),
+    opinions: t('easyReview.group.answered', 'Reviewers answered'),
+    certificate: t('easyReview.group.certificate', 'Certificates to sign'),
+    decide: t('easyReview.group.decide', 'Your decision'),
+    new: t('easyReview.group.new', 'New'),
+  };
 }
 
 function useBy(): (item: GuidedReviewItem) => string {
@@ -89,7 +137,8 @@ function useBy(): (item: GuidedReviewItem) => string {
   };
 }
 
-function Waiting({ items, together, answered }: { items: GuidedReviewItem[]; together: boolean; answered: ReviewLists['all']['answered'] }) {
+/** `found` are the ones that match what was searched for, and all of them without a search. */
+function Waiting({ items, found, words: searched, together, answered }: { items: GuidedReviewItem[]; found: GuidedReviewItem[]; words: string; together: boolean; answered: ReviewLists['all']['answered'] }) {
   const t = useTranslation('documents');
   const language = useLanguageCode();
   const { date } = useDateDisplay();
@@ -98,38 +147,67 @@ function Waiting({ items, together, answered }: { items: GuidedReviewItem[]; tog
   const titleOf = useReviewsTitle();
   const by = useBy();
   const [all, setAll] = useState(false);
-  const [next, ...rest] = items;
+  const [chosen, setChosen] = useState<Group | null>(null);
+  const groupWords = useGroupWords();
+  const count = (one: Group) => found.filter((item) => item.state === one).length;
+  // A search can leave the chosen one empty: then all that match show.
+  const group = chosen !== null && count(chosen) > 0 ? chosen : null;
+  const finding = searched.trim() !== '' || group !== null;
+  const [next] = items;
+  const rest = !finding ? found.slice(1) : group === null ? found : found.filter((item) => item.state === group);
   const shown = all ? rest : rest.slice(0, SHOWN);
+  const grouped = GROUPS.filter((one) => count(one) > 0).length > 1;
+  const others = finding ? t('easyReview.list.found', 'What you are looking for') : t('easyReview.list.others', 'Or choose another');
+  const row = (item: GuidedReviewItem) => {
+    const { title, line } = words(item);
+    return {
+      key: String(item.route_id),
+      title,
+      line: (
+        <>
+          <span className="block">{by(item)}</span>
+          <span className="block font-semibold">{line}</span>
+        </>
+      ),
+      href: reviewHref(item),
+    };
+  };
   return (
     <EasyPage title={next === undefined ? t('easyReview.list.none', 'No application is waiting for you') : titleOf(items)} wide>
-      {next === undefined ? (
+      {items.length > 1 && grouped && (
+        <Choices
+          value={group}
+          onChange={(one) => {
+            setChosen(one);
+            setAll(false);
+          }}
+          total={found.length}
+          choices={GROUPS.map((one) => ({ key: one, label: groupWords[one], n: count(one) }))}
+        />
+      )}
+      {finding ? (
+        rest.length === 0 && answered.length === 0 && <NothingFound words={searched} />
+      ) : next === undefined ? (
         <Buttons>
           <EasyButton main label={t('easyReview.list.home', 'Go to Home')} href={home} />
         </Buttons>
       ) : (
         <Next item={next} />
       )}
-      {together && <SendTogether />}
+      {together && !finding && <SendTogether />}
       {rest.length > 0 && (
         <section className="grid gap-4">
-          <h2 className="text-lg font-semibold">{t('easyReview.list.others', 'Or choose another')}</h2>
-          <Rows
-            label={t('easyReview.list.others', 'Or choose another')}
-            rows={shown.map((item) => {
-              const { title, line } = words(item);
-              return {
-                key: String(item.route_id),
-                title,
-                line: (
-                  <>
-                    <span className="block">{by(item)}</span>
-                    <span className="block font-semibold">{line}</span>
-                  </>
-                ),
-                href: reviewHref(item),
-              };
-            })}
-          />
+          <h2 className={finding ? 'sr-only' : 'text-lg font-semibold'}>{others}</h2>
+          {grouped ? (
+            GROUPS.filter((one) => shown.some((item) => item.state === one)).map((one) => (
+              <section key={one} className="grid gap-2">
+                <h3 className="font-semibold">{groupWords[one]}</h3>
+                <Rows label={groupWords[one]} rows={shown.filter((item) => item.state === one).map(row)} />
+              </section>
+            ))
+          ) : (
+            <Rows label={others} rows={shown.map(row)} />
+          )}
           {shown.length < rest.length && (
             <Button variant="outline" className="h-auto min-h-14 px-6 py-3.5 text-base whitespace-normal sm:justify-self-start" onClick={() => setAll(true)}>
               {t('easyReview.list.more', 'Show the other {n}', { n: rest.length - shown.length })}

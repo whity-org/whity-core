@@ -186,7 +186,7 @@ final class ExpiredWorkspaceSwitchTest extends TestCase
         self::assertIsArray($state);
         self::assertSame('expired', $state['status']);
         self::assertTrue($state['reads_refused']);
-        self::assertSame([['name' => 'Amro Saleh']], $state['owners']);
+        self::assertSame([['profile_id' => $this->owner, 'name' => 'Amro Saleh']], $state['owners']);
     }
 
     public function testAnOwnerWithNoNameIsNamedByAddress(): void
@@ -194,7 +194,7 @@ final class ExpiredWorkspaceSwitchTest extends TestCase
         $this->expire(self::EXPIRED, SubscriptionService::MODE_BLOCK_WRITES);
         $this->pdo->exec("UPDATE profiles SET display_name = '' WHERE id = {$this->owner}");
 
-        self::assertSame([['name' => 'amro@example.test']], $this->pause()->stateFor(self::EXPIRED)['owners'] ?? null);
+        self::assertSame([['profile_id' => $this->owner, 'name' => 'amro@example.test']], $this->pause()->stateFor(self::EXPIRED)['owners'] ?? null);
     }
 
     public function testAWorkspaceThatIsPaidOrNotEnforcedIsNotPaused(): void

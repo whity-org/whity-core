@@ -194,7 +194,7 @@ export default function DataFeedPage() {
                     {keys.data?.all && (
                       <td className="px-4 py-2">
                         <span className="inline-flex items-center gap-2">
-                          <Avatar name={key.made_by.name ?? ''} size={24} />
+                          <Avatar name={key.made_by.name ?? ''} personId={key.made_by.profile_id} size={24} />
                           {key.made_by.name}
                         </span>
                       </td>

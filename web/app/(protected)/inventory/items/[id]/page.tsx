@@ -40,13 +40,13 @@ import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import {
   INVENTORY_READ,
   INVENTORY_WRITE,
   PURCHASES_READ,
   STOCK_ADJUST,
   inventoryApi,
-  inventoryErrorText,
   nameIn,
   yours,
   quantityText,
@@ -57,6 +57,7 @@ export default function InventoryItemPage({ params }: { params: Promise<{ id: st
   const { id } = use(params);
   const itemId = Number(id);
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const dates = useDateDisplay();
   const language = useLanguageCode();
   const toast = useToast();
@@ -134,7 +135,7 @@ export default function InventoryItemPage({ params }: { params: Promise<{ id: st
       await (archived ? inventoryApi.archiveItem(item.id) : inventoryApi.restoreItem(item.id));
       refetch();
     } catch (e) {
-      setProblem(inventoryErrorText(e));
+      setProblem(refused(e));
     } finally {
       setBusy(false);
     }
@@ -148,7 +149,7 @@ export default function InventoryItemPage({ params }: { params: Promise<{ id: st
       toast.addToast(t('inventory.undone', 'Undone. The stock is back as it was.'), 'success');
       refetch();
     } catch (e) {
-      setProblem(inventoryErrorText(e));
+      setProblem(refused(e));
     } finally {
       setBusy(false);
     }

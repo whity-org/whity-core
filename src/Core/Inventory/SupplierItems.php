@@ -70,7 +70,7 @@ final class SupplierItems
         $variantId = $data['variant_id'] ?? null;
         $found = is_int($variantId) ? $this->items->variantForStock($tenantId, $variantId) : null;
         if ($found === null || $found['item']['kind'] === 'service') {
-            throw InventoryRejectedException::field('variant_id', 'variant_id is not an item with stock here');
+            throw InventoryRejectedException::field('variant_id', 'variant_id is not an item with stock here', 422, 'item_gone');
         }
         $contactId = $data['contact_id'] ?? null;
         $this->supplier($tenantId, $contactId, 'contact_id');
@@ -78,23 +78,23 @@ final class SupplierItems
         $unit = $this->unitFor($tenantId, (int) $found['item']['id'], $found['unit'], $unitCode, 'unit');
         $price = $data['price_minor'] ?? null;
         if (!is_int($price) || $price < 0) {
-            throw InventoryRejectedException::field('price_minor', 'price_minor is the price of one ' . $unitCode . ' in minor units, 0 or more');
+            throw InventoryRejectedException::field('price_minor', 'price_minor is the price of one ' . $unitCode . ' in minor units, 0 or more', 422, 'price_invalid');
         }
         $currency = is_string($data['currency'] ?? null) && $data['currency'] !== '' ? strtoupper($data['currency']) : $defaultCurrency($tenantId);
         if (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-            throw InventoryRejectedException::field('currency', 'currency is a 3-letter code');
+            throw InventoryRejectedException::field('currency', 'currency is a 3-letter code', 422, 'currency_invalid');
         }
         $min = null;
         if (($data['min_quantity'] ?? null) !== null) {
             try {
                 $min = Quantity::parse((string) $data['min_quantity'], (int) $unit['decimals'])->steps;
             } catch (\InvalidArgumentException $e) {
-                throw InventoryRejectedException::field('min_quantity', 'min_quantity: ' . $e->getMessage());
+                throw InventoryRejectedException::field('min_quantity', 'min_quantity: ' . $e->getMessage(), 422, 'quantity_decimals', ['limit' => (int) $unit['decimals']]);
             }
         }
         $lead = $data['lead_days'] ?? null;
         if ($lead !== null && (!is_int($lead) || $lead < 0 || $lead > 365)) {
-            throw InventoryRejectedException::field('lead_days', 'lead_days is 0 to 365');
+            throw InventoryRejectedException::field('lead_days', 'lead_days is 0 to 365', 422, 'lead_days_invalid');
         }
         $preferred = $data['is_preferred'] ?? false;
         if (!is_bool($preferred)) {
@@ -186,10 +186,10 @@ final class SupplierItems
             [':tenant_id' => $tenantId, ':id' => $contactId]
         ) : null;
         if ($row === null || $row['archived_at'] !== null) {
-            throw InventoryRejectedException::field($field, $field . ' is not a contact here');
+            throw InventoryRejectedException::field($field, $field . ' is not a contact here', 422, 'supplier_gone');
         }
         if (!DbBool::of($row['is_supplier'])) {
-            throw InventoryRejectedException::field($field, $row['name'] . ' is not marked as a supplier; mark them as one on their contact page first');
+            throw InventoryRejectedException::field($field, $row['name'] . ' is not marked as a supplier; mark them as one on their contact page first', 422, 'not_a_supplier', ['name' => (string) $row['name']]);
         }
 
         return ['id' => (int) $row['id'], 'name' => (string) $row['name']];
@@ -205,7 +205,7 @@ final class SupplierItems
     {
         $unit = $this->units->rowByCode($tenantId, $code);
         if ($unit === null || $this->units->factorToBase($tenantId, $itemId, $baseUnit, $code) === null) {
-            throw InventoryRejectedException::field($field, '"' . $code . '" doesn\'t convert to ' . $baseUnit['code'] . ' for this item');
+            throw InventoryRejectedException::field($field, '"' . $code . '" doesn\'t convert to ' . $baseUnit['code'] . ' for this item', 422, 'unit_mismatch', ['unit' => $code, 'base' => (string) $baseUnit['code']]);
         }
 
         return $unit;

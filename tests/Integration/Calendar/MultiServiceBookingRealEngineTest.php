@@ -421,6 +421,30 @@ final class MultiServiceBookingRealEngineTest extends TestCase
         self::assertSame('confirmed', $this->service->bookingOrFail(1, (int) $held['id'])['status']);
     }
 
+    /** #3469: the hold ran out and someone took the room; the late payment takes the other one. */
+    public function testALatePaymentTakesAnotherFreeRoomForEachService(): void
+    {
+        $rooms = new \Whity\Core\Calendar\RoomRepository($this->pdo);
+        $chairs = [];
+        foreach (['One', 'Two'] as $i => $name) {
+            $chairs[] = $rooms->insert(1, ['name' => ['en' => $name], 'unit_id' => null, 'active' => true, 'sort_order' => $i, 'kind' => 'chair', 'group_key' => 'chairs']);
+        }
+        foreach ([$this->cut, $this->blowDry] as $service) {
+            $rooms->replaceRequirements(1, $service, [['resource_id' => null, 'group_key' => 'chairs']]);
+        }
+        $items = fn (int $person): array => [['service_id' => $this->cut, 'profile_id' => $person], ['service_id' => $this->blowDry, 'profile_id' => $person]];
+
+        $late = (int) $this->book($items(11), '2026-11-16T10:00:00+03:00')['id'];
+        self::assertSame([[$chairs[0]], [$chairs[0]]], $this->bookings->resourcesOf(1, $late));
+        $this->pdo->exec("UPDATE calendar_bookings SET status = 'expired' WHERE id = {$late}");
+        $other = (int) $this->book($items(12), '2026-11-16T10:00:00+03:00')['id'];
+        self::assertSame([[$chairs[0]], [$chairs[0]]], $this->bookings->resourcesOf(1, $other), 'the freed chair went to someone else');
+
+        self::assertTrue($this->service->confirmPaid(1, $late, 'pay_1'));
+        self::assertSame('confirmed', $this->service->bookingOrFail(1, $late)['status']);
+        self::assertSame([[$chairs[1]], [$chairs[1]]], $this->bookings->resourcesOf(1, $late));
+    }
+
     /**
      * #2256: on the HTTP routes too, a member of staff puts time off on their
      * own calendar with no calendar permission; their own extra hours, or

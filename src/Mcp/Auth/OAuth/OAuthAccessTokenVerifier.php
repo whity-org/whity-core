@@ -45,6 +45,13 @@ use Whity\Mcp\Auth\McpScope;
  * authority needs no membership row, so an outside server naming it would
  * otherwise grant cross-tenant power to any linked account.
  *
+ * Several, but not all: a token may list the workspaces the person picked in
+ * {@see self::WORKSPACES_CLAIM}. It then works as one covering all of them,
+ * with only those offered and chosen. The list wins over the tenant claim,
+ * which the server still sends with one of them, so an instance that does not
+ * know the list stays in that one instead of taking the token for all. A list
+ * that cannot be read, or none of whose workspaces is left, is refused.
+ *
  * Who acts (WHIT-825): a token whose client the authorization server marks
  * as an agent (`whity_agent: true`) is an `ai-agent` principal acting for the
  * token's person, under the agent model of MCP-TOOL-SURFACE §5.11. The token
@@ -65,6 +72,12 @@ use Whity\Mcp\Auth\McpScope;
 final class OAuthAccessTokenVerifier
 {
     public const DEFAULT_TENANT_CLAIM = 'tenant_id';
+
+    /**
+     * The workspaces the person picked, when they picked several but not all:
+     * a list of ids. Only ever narrows what the token reaches.
+     */
+    public const WORKSPACES_CLAIM = 'whity_workspaces';
 
     /** The claim the authorization server sets on an agent client's tokens. */
     public const AGENT_CLAIM = 'whity_agent';
@@ -182,7 +195,8 @@ final class OAuthAccessTokenVerifier
         $profileId = (int) $link['profile_id'];
         // WHIT-1532: a workspace agent's own resource stays in one workspace.
         $agentSplit = $split !== null && str_starts_with($split, self::AGENT_RESOURCE_PREFIX);
-        [$tenantId, $allWorkspaces, $chosen] = $this->tenantFor($profileId, $claims, !$agentSplit);
+        $picked = self::pickedWorkspaces($claims);
+        [$tenantId, $allWorkspaces, $chosen] = $this->tenantFor($profileId, $claims, !$agentSplit, $picked);
         $clientKey = $allWorkspaces ? WorkspaceChoices::clientKeyOf($claims) : null;
 
         $guard = new ActiveTenantMembershipGuard($this->db);
@@ -238,6 +252,7 @@ final class OAuthAccessTokenVerifier
                 allWorkspaces: $allWorkspaces,
                 workspaceChosen: $chosen,
                 clientKey: $clientKey,
+                onlyWorkspaces: $allWorkspaces ? $picked : null,
             );
         }
 
@@ -255,6 +270,7 @@ final class OAuthAccessTokenVerifier
             allWorkspaces: $allWorkspaces,
             workspaceChosen: $chosen,
             clientKey: $clientKey,
+            onlyWorkspaces: $allWorkspaces ? $picked : null,
             // WHIT-1670: which app, and since when, for the connected-apps list.
             clientId: is_string($claims['client_id'] ?? $claims['azp'] ?? null) && ($claims['client_id'] ?? $claims['azp']) !== '' ? (string) ($claims['client_id'] ?? $claims['azp']) : null,
             connectedAt: self::connectedAt($claims),
@@ -317,11 +333,27 @@ final class OAuthAccessTokenVerifier
      * workspaces, the person has chosen one].
      *
      * @param array<string, mixed> $claims
+     * @param list<int>|null       $picked The workspaces the token lists, null when it lists none.
      * @return array{0: int, 1: bool, 2: bool}
      * @throws OAuthTokenRefusedException
      */
-    private function tenantFor(int $profileId, array $claims, bool $allowAll): array
+    private function tenantFor(int $profileId, array $claims, bool $allowAll, ?array $picked): array
     {
+        if ($picked !== null) {
+            if (count($picked) === 1) {
+                return [$picked[0], false, true];
+            }
+            if ($this->choices === null || !$allowAll) {
+                throw new OAuthTokenRefusedException('This connection needs one workspace, and the token names several. Connect again and pick one.');
+            }
+            $available = $this->choices->available($profileId, $picked);
+            if ($available === []) {
+                throw new OAuthTokenRefusedException('You can no longer use any of the workspaces you picked for this app. Connect again and pick others.');
+            }
+
+            return $this->chosenAmong($profileId, $claims, $available);
+        }
+
         if (array_key_exists($this->tenantClaim, $claims)) {
             $value = $claims[$this->tenantClaim];
             $tenantId = is_int($value) ? $value : (is_string($value) && ctype_digit($value) ? (int) $value : null);
@@ -361,9 +393,47 @@ final class OAuthAccessTokenVerifier
         if ($available === []) {
             throw new OAuthTokenRefusedException('AI apps are turned off in all of your workspaces. Ask an admin to turn them on in one of them.');
         }
-        $chosen = $this->choices->current($profileId, WorkspaceChoices::clientKeyOf($claims), $available);
+
+        return $this->chosenAmong($profileId, $claims, $available);
+    }
+
+    /**
+     * @param array<string, mixed> $claims
+     * @param non-empty-list<array{id: int, name: string, slug: ?string}> $available
+     * @return array{0: int, 1: bool, 2: bool}
+     */
+    private function chosenAmong(int $profileId, array $claims, array $available): array
+    {
+        $chosen = $this->choices?->current($profileId, WorkspaceChoices::clientKeyOf($claims), $available);
 
         return $chosen !== null ? [$chosen, true, true] : [$available[0]['id'], true, false];
+    }
+
+    /**
+     * The workspaces the token lists, or null when it carries no list. A list
+     * that cannot be read is refused, never passed over: without it the token
+     * could reach more than the person picked.
+     *
+     * @param array<string, mixed> $claims
+     * @return non-empty-list<int>|null
+     * @throws OAuthTokenRefusedException
+     */
+    private static function pickedWorkspaces(array $claims): ?array
+    {
+        if (!array_key_exists(self::WORKSPACES_CLAIM, $claims)) {
+            return null;
+        }
+        $ids = $claims[self::WORKSPACES_CLAIM];
+        $readable = is_array($ids) && $ids !== [] && array_is_list($ids)
+            && array_filter($ids, static fn (mixed $id): bool => !is_int($id) || $id <= 0) === [];
+        if (!$readable) {
+            throw new OAuthTokenRefusedException(sprintf(
+                'The token\'s "%s" claim must list workspaces by their numbers. The system workspace cannot be used through sign-in; use an MCP token.',
+                self::WORKSPACES_CLAIM,
+            ));
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**

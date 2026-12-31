@@ -225,6 +225,8 @@ final class ChatInbox
         $stmt = $this->db->prepare(
             "SELECT c.id, c.channel, c.subject, c.status, c.contact_name, c.contact_address,
                     c.customer_profile_id, cp.display_name AS customer_name,
+                    (SELECT MIN(cc.contact_id) FROM conversation_contacts cc
+                      WHERE cc.tenant_id = c.tenant_id AND cc.conversation_id = c.id) AS contact_id,
                     c.assigned_profile_id, ap.display_name AS assigned_name,
                     c.last_message_at, c.last_inbound_at, c.created_at,
                     s.pinned_at,
@@ -290,6 +292,7 @@ final class ChatInbox
             'status' => $status,
             'subject' => $row['subject'] !== null ? (string) $row['subject'] : null,
             'contact' => [
+                'id' => $row['contact_id'] !== null ? (int) $row['contact_id'] : null,
                 'name' => $row['contact_name'] !== null ? (string) $row['contact_name'] : null,
                 'address' => (string) $row['contact_address'],
             ],

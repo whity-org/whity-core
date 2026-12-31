@@ -72,7 +72,7 @@ final class UnitCatalog
         $this->workspace->ensure($tenantId);
         $code = is_string($input['code'] ?? null) ? strtolower(trim($input['code'])) : '';
         if (preg_match('/^[a-z][a-z0-9_]{0,19}$/u', $code) !== 1) {
-            throw InventoryRejectedException::field('code', 'code is up to 20 lower-case letters, digits and _, starting with a letter');
+            throw InventoryRejectedException::field('code', 'code is up to 20 lower-case letters, digits and _, starting with a letter', 422, 'unit_code_invalid');
         }
         $names = InventoryNames::normalize($input['name'] ?? $code, 'name', 100);
         $dimension = is_string($input['dimension'] ?? null) ? $input['dimension'] : 'count';
@@ -94,7 +94,7 @@ final class UnitCatalog
             );
         } catch (\PDOException $e) {
             if (InventoryDb::isUniqueViolation($e)) {
-                throw new InventoryRejectedException('There is already a unit "' . $code . '"', 409, ['field' => 'code']);
+                throw new InventoryRejectedException('There is already a unit "' . $code . '"', 409, ['field' => 'code', 'code' => 'unit_code_taken', 'unit' => $code]);
             }
             throw $e;
         }
@@ -148,17 +148,23 @@ final class UnitCatalog
         $code = $unitCode ?? (string) $baseUnit['code'];
         $factor = $this->factorToBase($tenantId, $itemId, $baseUnit, $code);
         if ($factor === null) {
-            throw InventoryRejectedException::field($field, '"' . $code . '" doesn\'t convert to ' . $baseUnit['code'] . ' for this item');
+            throw InventoryRejectedException::field($field, '"' . $code . '" doesn\'t convert to ' . $baseUnit['code'] . ' for this item', 422, 'unit_mismatch', ['name' => $this->itemName($tenantId, $itemId), 'unit' => $code, 'base' => (string) $baseUnit['code']]);
         }
         [$num, $den, $unit] = $factor;
         try {
             $entered = Quantity::parse($quantity, (int) $unit['decimals']);
         } catch (\InvalidArgumentException $e) {
-            throw InventoryRejectedException::field($field, $e->getMessage());
+            throw InventoryRejectedException::field($field, $e->getMessage(), 422, 'quantity_decimals', ['name' => $this->itemName($tenantId, $itemId), 'limit' => (int) $unit['decimals']]);
         }
         $steps = Quantity::convert($entered->steps, (int) $unit['decimals'], $num, $den, (int) $baseUnit['decimals']);
 
         return ['steps' => $steps, 'unit_id' => (int) $unit['id'], 'entered_steps' => $entered->steps];
+    }
+
+    /** The item a refused quantity belongs to, so a screen with many lines can name it. */
+    private function itemName(int $tenantId, int $itemId): string
+    {
+        return (string) ($this->db->one('SELECT name FROM inv_items WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $itemId])['name'] ?? '');
     }
 
     /**
@@ -171,12 +177,12 @@ final class UnitCatalog
     {
         $text = is_int($raw) ? (string) $raw : (is_string($raw) ? trim($raw) : '');
         if (preg_match('/^(\d{1,12})(?:\.(\d{1,6}))?$/', $text, $m) !== 1) {
-            throw InventoryRejectedException::field($field, $field . ' must be a positive number such as 25 or 0.5');
+            throw InventoryRejectedException::field($field, $field . ' must be a positive number such as 25 or 0.5', 422, 'number_invalid');
         }
         $decimals = strlen($m[2] ?? '');
         $num = (int) ($m[1] . ($m[2] ?? ''));
         if ($num <= 0) {
-            throw InventoryRejectedException::field($field, $field . ' must be more than 0');
+            throw InventoryRejectedException::field($field, $field . ' must be more than 0', 422, 'quantity_zero');
         }
 
         return self::reduce($num, 10 ** $decimals);

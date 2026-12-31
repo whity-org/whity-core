@@ -38,10 +38,47 @@ phonePages('Administration lists', [
     name: 'invitations', path: '/admin/users', permissions: [], answers: { users: pages(users), invitations }, shows: 'maha@learnco.example.com',
     before: async (page) => page.locator('main').first().getByRole('tab').last().click(),
   },
+  {
+    name: 'my-agents', path: '/admin/my-agents', permissions: ['agents:manage'], shows: 'Order clerk',
+    answers: { 'me/agents': [agent(1, 'Order clerk', '', { nameAr: null, assignment: { id: 1, principalId: 'a', createdAt: at } }), agent(2, 'Stock clerk', '', { nameAr: null, assignment: null })] },
+  },
+  {
+    name: 'connected-apps', path: '/admin/ai-principals', permissions: ['mcp:manage'], shows: 'Bakery helper',
+    answers: { 'mcp/tokens': whole({ tokens: [{ jti: 'a', name: 'Bakery helper', principal_kind: 'token', scope: [], expires_at: null, created_at: at, last_used_at: at, asks_first: true }], ask_first_required: false }) },
+  },
+  {
+    name: 'tasks', path: '/tasks', permissions: ['tasks:read', 'tasks:write'], shows: 'Order flour for the week',
+    answers: { tasks: { tasks: ['Order flour for the week', 'Print the new price list'].map((title, i) => ({ id: `t${i}`, title, column: 'todo', due_date: i === 0 ? '2026-12-01' : null, completed_at: null, project: { id: 'p', name: 'Shop' }, assignee: { kind: 'person', name: 'Sara Haddad' }, gate: 'none', labels: [] })) } },
+  },
+  {
+    name: 'notes', path: '/admin/document-sources', permissions: ['documents:read', 'documents:write'], shows: 'How we open the shop',
+    answers: {
+      'document-sources': whole({
+        data: ([['How we open the shop', 'wiki'], ['Ideas for the new cake', 'note']] as const).map(([title, kind], i) => ({
+          id: i + 1, tenant_id: 1, kind, title, lang: 'en', default_view: 'page', full_width: false, scope: 'tenant', required_permission: null, ou_id: null, published_version: null, created_by: 501, created_at: at, updated_at: at,
+        })),
+        people: { 501: 'Sara Haddad' },
+      }),
+    },
+  },
+  {
+    name: 'agent-activity', path: '/admin/agent-activity', permissions: ['agents:manage'], shows: 'Added Learnco to the contacts', within: '[data-slot="tabs-card"]',
+    answers: {
+      'me/agent-proposals': [],
+      'me/agent-actions': [{ id: 1, status: 'done', tool: 'contacts_create', summary: 'Added Learnco to the contacts', agent: { name: 'Order clerk', nameAr: null }, permissions: ['contacts:write'], arguments: {}, proposalId: null, undoWindowSeconds: null, undoableUntil: null, undoneBy: null, undoneAt: null, createdAt: '2026-12-20T08:00:00Z', toolInfo: null }],
+    },
+  },
+  {
+    name: 'fields-tabs', path: '/admin/settings/fields', permissions: ['fields:manage', 'contacts:read'], shows: 'Delivery notes',
+    answers: {
+      'custom-fields/record-types': [{ key: 'contact', label: 'Contacts', label_ar: 'جهات الاتصال', count: 1 }, { key: 'item', label: 'Items', label_ar: 'الأصناف', count: 0 }],
+      'custom-fields': [{ id: 1, record_type: 'contact', key: 'delivery', label: { en: 'Delivery notes', ar: 'Delivery notes' }, kind: 'textarea', options: [], show_in_list: true, required: false, edit_permission: null, sort_order: 1, archived: false, merge_field: 'contact.delivery', used_by: 12, created_at: at }],
+    },
+  },
   { name: 'user-groups', path: '/admin/user-groups', permissions: [], answers: { 'user-groups': pages(groups), 'user-groups/usage': [{ id: 1, now: 12, route_templates: [{ id: 1, name: 'Leave' }] }, { id: 2, now: 0, route_templates: [] }] }, shows: 'Night bakers' },
   { name: 'roles', path: '/admin/roles', permissions: [], answers: {}, shows: '' },
   { name: 'agents', path: '/admin/agents', permissions: [], answers: { agents: [agent(1, 'Order clerk', 'موظف الطلبات'), agent(2, 'Stock clerk for the shop on Rainbow Street', 'موظف المخزون في محل شارع الرينبو', { paused: true, lastActiveAt: null })] }, shows: '12' },
   { name: 'documents', path: '/admin/document-library', permissions: [], answers: { documents: library }, shows: 'DN-2026-0142' },
   { name: 'delegations', path: '/admin/delegations', permissions: ['delegation:manage'], answers: { delegations, 'away-periods': [] }, shows: 'Emad Nasser' },
   { name: 'billing', path: '/billing', permissions: ['billing:read'], answers: { 'billing/invoices': bills }, shows: 'W-2026-0012' },
-]);
+], { computer: true });

@@ -215,8 +215,8 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
         json: {
           data: [
             row(14, title, names.author, kind === 'new' ? { can_ask: true } : kind === 'opinions' ? { state: kind, opinions: { undecided: 1, waiting: 0 }, answers: { people: [{ name: emad, overall: 'changes', notes: 2 }], sections: [{ title: { en: 'The people taking part', ar: 'المشاركون' }, notes: 1 }, { title: null, notes: 1 }] , notes: 2 } } : { state: kind, from: names.head }),
-            row(15, l('How people choose food in the canteen', 'كيف يختار الناس طعامهم في المقصف'), l('Yousef Adel', 'يوسف عادل'), { state: 'opinions', opinions: { undecided: 3, waiting: 0 }, answers: { people: [{ name: emad, overall: 'changes', notes: 3 }], sections: [{ title: { en: 'The people taking part', ar: 'المشاركون' }, notes: 3 }] , notes: 3 } }),
             row(16, l('Reading aloud and memory', 'القراءة بصوت مسموع والذاكرة'), l('Dina Karam', 'دينا كرم'), { state: 'changed' }),
+            row(15, l('How people choose food in the canteen', 'كيف يختار الناس طعامهم في المقصف'), l('Yousef Adel', 'يوسف عادل'), { state: 'opinions', opinions: { undecided: 3, waiting: 0 }, answers: { people: [{ name: emad, overall: 'changes', notes: 3 }], sections: [{ title: { en: 'The people taking part', ar: 'المشاركون' }, notes: 3 }] , notes: 3 } }),
             row(17, l('Music while studying', 'الموسيقى أثناء الدراسة'), l('Ziad Hatem', 'زياد حاتم')),
             row(18, l('Light in classrooms', 'الإضاءة في القاعات'), l('Faris Amin', 'فارس أمين')),
             row(19, l('Gardening and mood', 'العناية بالحديقة والمزاج'), l('Rima Odeh', 'ريما عودة'), { state: 'asked', opinions: { undecided: 0, waiting: 2 } }),
@@ -254,7 +254,8 @@ export async function showApplication(page: Page, language: 'en' | 'ar', kind: C
         },
       });
     }
-    if (path.endsWith('/certificate/preview') || path.endsWith('/5/paper')) return route.fulfill({ contentType: 'application/pdf', body: ONE_PAGE });
+    if (path.endsWith('/certificate/preview')) return route.fulfill({ json: { data: { pages: [ONE_PICTURE] } } });
+    if (path.endsWith('/5/paper')) return route.fulfill({ contentType: 'application/pdf', body: ONE_PAGE });
     if (path.endsWith('/certificate/paper')) {
       paper = { reason: null, note: null, ...(route.request().postDataJSON() as Record<string, unknown>), at: ago(0), by: names.me };
       return route.fulfill({ json: { data: paper } });
@@ -455,4 +456,5 @@ export const NOTE = { en: 'Ask if it can start after the exams.', ar: 'أسأل 
 const PIXELS = 'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP4//8/AwMDAAv+Af8xqR3rAAAAAElFTkSuQmCC';
 
 /** An empty page. */
+const ONE_PICTURE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const ONE_PAGE = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/MediaBox[0 0 595 842]/Parent 2 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF';

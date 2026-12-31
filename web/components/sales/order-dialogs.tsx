@@ -26,12 +26,12 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
+import { useSalesRefusal } from '@/components/sales/use-sales-refusal';
 import {
   lineReadyToInvoice,
   lineToDeliver,
   onceKey,
   quantityLeft,
-  salesErrorText,
   salesOrdersApi,
   type OrderLineQuantity,
   type SalesDelivery,
@@ -124,6 +124,7 @@ export function DeliverDialog({
   onDone: (delivery: SalesDelivery) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useSalesRefusal();
   const lines = order.lines.filter((l) => l.needs_delivery && Number(lineToDeliver(l)) > 0);
   const [amounts, setAmounts] = useState<Record<number, string>>(() => Object.fromEntries(lines.map((l) => [l.id, quantityText(lineToDeliver(l))])));
   const [note, setNote] = useState('');
@@ -148,7 +149,7 @@ export function DeliverDialog({
       );
       onDone(result.delivery);
     } catch (error) {
-      setProblem(salesErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }
@@ -220,6 +221,7 @@ export function InvoiceDialog({
   onDone: (invoice: { id: number; number?: string | null }) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useSalesRefusal();
   const lines = order.lines.filter((l) => Number(l.to_invoice ?? quantityLeft(l.quantity, l.invoiced)) > 0);
   const [amounts, setAmounts] = useState<Record<number, string>>(() =>
     Object.fromEntries(lines.map((l) => [l.id, Number(lineReadyToInvoice(l)) > 0 ? quantityText(lineReadyToInvoice(l)) : '']))
@@ -240,7 +242,7 @@ export function InvoiceDialog({
       const result = await salesOrdersApi.invoice(order.id, { lines: built.lines }, key);
       onDone(result.invoice);
     } catch (error) {
-      setProblem(salesErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }
@@ -293,6 +295,7 @@ export function InvoiceDialog({
 
 export function CancelOrderDialog({ order, onOpenChange, onDone }: { order: SalesOrder; onOpenChange: (open: boolean) => void; onDone: () => void }) {
   const t = useTranslation('admin');
+  const refused = useSalesRefusal();
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -304,7 +307,7 @@ export function CancelOrderDialog({ order, onOpenChange, onDone }: { order: Sale
       await salesOrdersApi.cancel(order.id, reason);
       onDone();
     } catch (error) {
-      setProblem(salesErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }

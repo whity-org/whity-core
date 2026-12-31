@@ -57,7 +57,7 @@ function ApprovalQueue({ items, currentId, onCurrentChange, label = "Approvals",
   const current = items[index]
 
   return (
-    <section data-slot="approval-queue" aria-label={label} className={cn("grid max-w-[560px] gap-2", className)}>
+    <section data-slot="approval-queue" aria-label={label} className={cn("grid max-w-[560px] grid-cols-[minmax(0,1fr)] gap-2", className)}>
       {!current ? (
         <EmptyState
           moment="all-caught-up"

@@ -20,6 +20,7 @@ use Whity\Sdk\Http\StreamedResponse;
 use Whity\Storage\StorageDriverInterface;
 use Whity\Storage\StorageException;
 use Whity\Storage\StreamingStorage;
+use Whity\Storage\TenantRoutingStorageDriver;
 
 /**
  * "Download everything" (WHIT-1367, design section 36, MW.5), for the owners
@@ -125,6 +126,8 @@ final class WorkspaceExportsApiHandler
         $storage = $this->storage;
         $key = (string) $export['storage_key'];
         try {
+            // Found once: while the file is being sent, the database is not asked.
+            $storage = $storage instanceof TenantRoutingStorageDriver ? $storage->placeOf($key) : $storage;
             if (!$storage instanceof StreamingStorage || !$storage->exists($key)) {
                 return Response::error('That copy is no longer there', 404, ['code' => 'export_gone']);
             }

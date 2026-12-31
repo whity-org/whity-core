@@ -105,7 +105,7 @@ final class PushTransport implements NotificationTransport
      *
      * @param array<string, mixed> $env
      */
-    public static function fromEnv(PDO $pdo, ?LoggerInterface $logger, array $env): self
+    public static function fromEnv(PDO $pdo, ?LoggerInterface $logger, array $env, ?\Whity\Core\Branding\BrandingService $branding = null): self
     {
         return new self(
             $pdo,
@@ -119,7 +119,7 @@ final class PushTransport implements NotificationTransport
             new QueueService(new \Whity\Core\Queue\JobRepository($pdo)),
             VapidAuth::subjectFrom($env),
             $logger,
-            PushBranding::fromPdo($pdo),
+            PushBranding::fromPdo($pdo, $branding),
             null,
             NativePush::fromEnv($pdo, $env, $logger),
         );

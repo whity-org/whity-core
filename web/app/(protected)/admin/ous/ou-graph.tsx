@@ -16,6 +16,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { cn } from '@/lib/utils';
+import { useIsDarkMode } from '@whity/ui/utils';
 import { Button } from '@whity/ui/button';
 import {
   DropdownMenu,
@@ -165,6 +166,7 @@ const nodeTypes: NodeTypes = { ouNode: OuFlowNode };
  * bundle and never runs on the server.
  */
 export default function OuGraph({ tree, selectedId, onSelect, onAction, canCreate = false, canEdit = false, canDelete = false }: OuViewProps) {
+  const dark = useIsDarkMode();
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<OuNodeData>>([]);
 
   // Computed tidy-tree positions, recomputed only when the tree structure changes.
@@ -209,6 +211,7 @@ export default function OuGraph({ tree, selectedId, onSelect, onAction, canCreat
   return (
     <div className="h-[32rem] w-full rounded-lg border border-border bg-card" data-testid="ou-graph">
       <ReactFlow
+        colorMode={dark ? 'dark' : 'light'}
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}

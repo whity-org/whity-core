@@ -6,6 +6,7 @@
  * setting. Shown only where a plugin ships one.
  */
 import { IconCheck } from '@tabler/icons-react';
+import { Alert, AlertDescription, AlertTitle } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
@@ -15,6 +16,8 @@ export interface SkinList {
   current: string;
   installation: string;
   items: { id: string; name: Record<string, string>; description?: Record<string, string> | null; preview: object }[];
+  /** Skins that are left out, and why. Only the installation gets them. */
+  problems?: { plugin: string; skin: string; problem: string }[];
 }
 
 export function SkinPicker({
@@ -64,6 +67,12 @@ export function SkinPicker({
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
+        {(skins.problems ?? []).map((item) => (
+          <Alert key={`${item.plugin}/${item.skin}`} variant="warning">
+            <AlertTitle>{t('skin.leftOut', 'The skin {skin} from {plugin} is left out', { skin: item.skin, plugin: item.plugin })}</AlertTitle>
+            <AlertDescription dir="auto">{item.problem}</AlertDescription>
+          </Alert>
+        ))}
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {choices.map((choice) => (
             <li key={choice.id} data-skin-id={choice.id} className="flex flex-col gap-3 rounded-card border bg-card p-3">

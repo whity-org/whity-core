@@ -131,6 +131,7 @@ function OtpInput({
               autoFocus={autoFocus && index === 0}
               aria-label={`${label} ${index + 1} / ${length}`}
               aria-invalid={errorText ? true : undefined}
+              data-slot="otp-digit"
               value={current[index] ?? ""}
               onChange={(event) => onType(index, event.target.value)}
               onKeyDown={(event) => onKeyDown(index, event)}

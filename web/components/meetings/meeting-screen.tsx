@@ -516,7 +516,7 @@ function AttendanceTab({
           const name = nameOf(invitation.profile_id);
           return (
             <li key={invitation.id} className="flex min-h-12 items-center gap-3 px-4 py-2">
-              <Avatar name={name} size={24} />
+              <Avatar name={name} personId={invitation.profile_id} size={24} />
               <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{name}</span>
               <span className="text-sm text-muted-foreground">{answerWords[invitation.status]}</span>
               {held && canManage && (

@@ -18,7 +18,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { useActionPermission } from '@/hooks/useActionPermission';
 import { api } from '@/lib/api/client';
-import { tasksResult, type TaskColumn, type TaskDetail } from './task-types';
+import { taskPersonId, tasksResult, type TaskColumn, type TaskDetail } from './task-types';
 import { useTaskaat } from './use-taskaat';
 import { GateBadge } from './task-status';
 import { TaskTime } from '@/components/time/task-time';
@@ -92,7 +92,7 @@ export function TaskPanel({ taskId, onClose, onChanged }: { taskId: string | nul
             <div className="space-y-6 px-4">
               {task.assignee && (
                 <div className="flex items-center gap-3">
-                  <Avatar name={task.assignee.name} kind={task.assignee.kind} size={32} />
+                  <Avatar name={task.assignee.name} kind={task.assignee.kind} personId={taskPersonId(task.assignee)} size={32} />
                   <div className="text-sm">
                     <div className="font-medium">{task.assignee.name}</div>
                     {task.assignee.for && (

@@ -149,7 +149,8 @@ final class RouteTemplateInstantiation
             // which is the thing they can go and fix.
             throw RouteTemplateRejectedException::because(
                 'This route template has no stages yet, so applying it would circulate the document to '
-                . 'nobody and record it as sent. Draw at least one stage on it first.'
+                . 'nobody and record it as sent. Draw at least one stage on it first.',
+                ['code' => 'template_empty']
             );
         }
 

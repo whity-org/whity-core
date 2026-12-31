@@ -43,6 +43,30 @@ interface WorkspaceContacts
     public function create(array $data, int $actingProfileId): Contact;
 
     /**
+     * Adds the contact unless a live one already has the same value in the field
+     * `$fieldKey`, and answers the one that has it (SDK 1.293). Nothing is
+     * changed on a contact that was there; its `id` tells you whose it is. The
+     * value is the one in `$data['fields'][$fieldKey]`, compared as
+     * {@see findByField()} does: ignoring case, and not among archived contacts.
+     *
+     *     $supplier = $ctx->contacts()->createUnlessExists([
+     *         'name' => 'Example Components', 'is_supplier' => true,
+     *         'fields' => ['northwind.supplier_code' => 'DK-0042'],
+     *     ], 'northwind.supplier_code', $profileId);
+     *
+     * Two calls at the same moment make one contact. It holds only among calls
+     * of this method: {@see create()}, {@see update()}, an import and a person
+     * can still give a second contact the same value.
+     *
+     * `$actingProfileId` needs the permissions {@see create()} asks for, also
+     * when the contact was there. A field with several choices can't be used.
+     *
+     * @param array<string, mixed> $data
+     * @throws ContactRejected also when the field is unknown or has no value in `$data`
+     */
+    public function createUnlessExists(array $data, string $fieldKey, int $actingProfileId): Contact;
+
+    /**
      * Changes a contact as `$actingProfileId`; only the keys in `$changes` change.
      *
      * @param array<string, mixed> $changes

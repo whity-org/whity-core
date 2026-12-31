@@ -147,7 +147,7 @@ export default function MorePage() {
           {!isHidden(MY_SETTINGS_HREF.profile) && (
           <li>
             <Link href={MY_SETTINGS_HREF.profile} className={`${ROW} min-h-16`} data-testid="more-account">
-              <Avatar name={displayName} size={40} />
+              <Avatar name={displayName} personId={user?.id} size={40} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-base font-medium">{displayName}</span>
                 {/* The card used to carry no label at all (the owner's failure path). */}

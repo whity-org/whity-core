@@ -950,7 +950,7 @@ export function UserRecordScreen({
         t={t}
         access={access}
         back={back}
-        icon={<Avatar name={current.name || current.email} size={40} />}
+        icon={<Avatar name={current.name || current.email} personId={current.id} size={40} />}
         className={className}
         actions={
           <div className="flex flex-wrap items-center gap-2">

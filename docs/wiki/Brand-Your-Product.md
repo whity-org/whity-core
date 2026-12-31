@@ -292,6 +292,13 @@ skin as far as it uses the tokens.
   COPY product.json /app/product.json
   ```
 
+  From the release after 0.2.43 you can add a last line, `RUN whity-entrypoint own-plugins`.
+  It gives the plugin folder to the app's user while the image is built. Without it every
+  new container does that before it answers, which can take a minute on a slow disk.
+- **Don't let git ignore your built screens inside `web/`.** The page's styles come from
+  the files in your plugin's `web/` folder, and a file that `web/.gitignore` names is
+  skipped. The build warns about it.
+
 ## Who decides
 
 An administrator can choose another skin for the installation, or none, and a

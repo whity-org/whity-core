@@ -16,7 +16,7 @@ use Whity\Storage\TenantStorageResolver;
  *
  * Plugin files live in the platform's ONE storage layer, under the key
  * `tenants/{tenant}/{plugin}/{path}` (see {@see \Whity\Storage\StorageKey}). The
- * driver for a workspace comes from {@see TenantStorageResolver::forTenant()}, so
+ * driver for a workspace comes from {@see TenantStorageResolver::filesOf()}, so
  * a workspace with its own bucket keeps its plugin files there too. Nothing here
  * is a second store.
  *

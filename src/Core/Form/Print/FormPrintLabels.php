@@ -70,10 +70,19 @@ final class FormPrintLabels
             'officeStrip' => 'For office use',
             'filesAttached' => '{n} file attached|{n} files attached',
             'certificate' => 'Certificate of approval',
+            'certificateReference' => 'Certificate Reference',
+            'quoted' => '“{text}”',
+            'formalDecision' => 'Committee Decision',
+            'decisionDate' => 'Decision Date',
+            'validUntil' => 'Valid Until',
+            'formalConditions' => 'Conditions / Remarks (if applicable)',
+            'committeeSignatures' => 'COMMITTEE SIGNATURES',
+            'signerName' => 'Name:',
             'certificateSubject' => 'Title',
             'certifyApproved' => 'This is to certify that {issuer} has reviewed the application below and approved it.',
             'certifyConditional' => 'This is to certify that {issuer} has reviewed the application below and approved it, subject to the conditions stated.',
             'certifyVerify' => 'Scan the code to check that this certificate is genuine.',
+            'approvalValid' => 'Approval valid',
             'conditionsInFull' => '(In full in the decision on the last page.)',
             'to' => '{from} to {to}',
             'sectionN' => 'Section {n}: {title}',
@@ -89,7 +98,10 @@ final class FormPrintLabels
             'referenceIs' => 'Reference {reference}',
             'scanToOpen' => 'Scan to open',
             // WHIT-2156: the certificate before it is issued, and a review on paper.
-            'givenOnApproval' => 'Given on approval',
+            'referencePreview' => 'Approved',
+            // WHIT-2256: the number the next approval would give, never shown as given.
+            'referenceExpected' => '{reference} (expected)',
+            'previewOnlyExpected' => 'Preview only. This is not a certificate. Nothing is issued until the application is approved. The reference shown is the expected one; the final reference and the code to check it are given then.',
             'previewOnly' => 'Preview only. This is not a certificate. Nothing is issued until the application is approved. The reference and the code to check it are added then.',
             'reviewOnPaper' => 'Review on paper',
             'reviewApplication' => 'Application',
@@ -166,10 +178,19 @@ final class FormPrintLabels
             'officeStrip' => 'لاستخدام المكتب',
             'filesAttached' => 'مرفق {n} ملف|مرفقة {n} ملفات',
             'certificate' => 'شهادة موافقة',
+            'certificateReference' => 'مرجع الشهادة',
+            'quoted' => '«{text}»',
+            'formalDecision' => 'قرار اللجنة',
+            'decisionDate' => 'تاريخ القرار',
+            'validUntil' => 'سارية حتى',
+            'formalConditions' => 'الشروط والملاحظات (إن وُجدت)',
+            'committeeSignatures' => 'توقيعات اللجنة',
+            'signerName' => 'الاسم:',
             'certificateSubject' => 'العنوان',
             'certifyApproved' => 'تشهد هذه الوثيقة بأنّ الطلب المبيّن أدناه قد رُوجع من قِبَل {issuer} وتمّت الموافقة عليه.',
             'certifyConditional' => 'تشهد هذه الوثيقة بأنّ الطلب المبيّن أدناه قد رُوجع من قِبَل {issuer} وتمّت الموافقة عليه وفق الشروط المذكورة.',
             'certifyVerify' => 'امسح الرمز للتحقق من صحة هذه الشهادة.',
+            'approvalValid' => 'سريان الموافقة',
             'conditionsInFull' => '(النص الكامل في القرار في الصفحة الأخيرة.)',
             'to' => 'من {from} إلى {to}',
             'sectionN' => 'القسم {n}' . "\u{200F}" . ': {title}',
@@ -184,7 +205,9 @@ final class FormPrintLabels
             'continuedShort' => '({word})',
             'referenceIs' => 'المرجع {reference}',
             'scanToOpen' => 'امسح للفتح',
-            'givenOnApproval' => 'يُعطى عند الموافقة',
+            'referencePreview' => 'تمت الموافقة',
+            'referenceExpected' => '{reference} (متوقع)',
+            'previewOnlyExpected' => 'معاينة فقط. هذه ليست شهادة. لا يصدر شيء قبل الموافقة على الطلب. المرجع الظاهر هو المتوقع، ويُعطى المرجع النهائي ورمز التحقق عند الموافقة.',
             'previewOnly' => 'معاينة فقط. هذه ليست شهادة. لا يصدر شيء قبل الموافقة على الطلب، وعندها يُضاف المرجع ورمز التحقق.',
             'reviewOnPaper' => 'المراجعة على الورق',
             'reviewApplication' => 'الطلب',
@@ -287,6 +310,49 @@ final class FormPrintLabels
             : $at->format('j') . ' ' . self::MONTHS[(int) $at->format('n') - 1] . ' ' . $at->format('Y');
 
         return $withTime && !$day ? $text . ($this->lang === 'ar' ? '، ' : ', ') . $at->format('H:i') : $text;
+    }
+
+    /**
+     * "30 Dec 2026 to 30 Dec 2027": so many months from the day of a stored
+     * moment, in the workspace's time zone. A month too short for that day ends
+     * on its last one. Empty without a date.
+     */
+    public function period(?string $iso, int $months): string
+    {
+        $days = $this->days($iso, $months);
+
+        return $days === null ? '' : $this->get('to', ['from' => $this->date($days[0]->format('Y-m-d')), 'to' => $this->date($days[1]->format('Y-m-d'))]);
+    }
+
+    /** "03-Nov-2026", so many months after the day of a stored moment; in Arabic, the date as elsewhere. */
+    public function shortDate(?string $iso, int $months = 0): string
+    {
+        $day = $this->days($iso, $months)[1] ?? null;
+
+        return match (true) {
+            $day === null => '',
+            $this->lang === 'ar' => $this->date($day->format('Y-m-d')),
+            default => $day->format('d-') . self::MONTHS[(int) $day->format('n') - 1] . $day->format('-Y'),
+        };
+    }
+
+    /** @return array{0: \DateTimeImmutable, 1: \DateTimeImmutable}|null the day, and the day so many months later */
+    private function days(?string $iso, int $months): ?array
+    {
+        if ($iso === null || trim($iso) === '') {
+            return null;
+        }
+        $iso = trim($iso);
+        try {
+            $from = new \DateTimeImmutable($iso, new \DateTimeZone('UTC'));
+        } catch (\Exception) {
+            return null;
+        }
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $iso) !== 1) {
+            $from = $from->setTimezone($this->zone);
+        }
+        $month = $from->modify('first day of this month')->modify("+{$months} months");
+        return [$from, $month->setDate((int) $month->format('Y'), (int) $month->format('n'), min((int) $from->format('j'), (int) $month->format('t')))];
     }
 
     /** A localized {en, ar} label in this printout's language, falling back to the other. */

@@ -65,7 +65,7 @@ final class MeWaitingApiRealEngineTest extends TestCase
             array_map(static fn (array $row): string => $row['item']['title'] ?? $row['proposal']['summary'], $body['data'])
         );
         self::assertSame(['inbox', 'proposal', 'inbox'], array_column($body['data'], 'kind'));
-        self::assertSame(['inbox' => 2, 'proposals' => 1, 'total' => 3], $body['counts']);
+        self::assertSame(['inbox' => 2, 'proposals' => 1, 'questions' => 0, 'total' => 3], $body['counts']);
         self::assertSame([], $body['unavailable']);
     }
 
@@ -129,7 +129,7 @@ final class MeWaitingApiRealEngineTest extends TestCase
             ['mine', 'my proposal'],
             array_map(static fn (array $row): string => $row['item']['title'] ?? $row['proposal']['summary'], $body['data'])
         );
-        self::assertSame(['inbox' => 1, 'proposals' => 1, 'total' => 2], $body['counts']);
+        self::assertSame(['inbox' => 1, 'proposals' => 1, 'questions' => 0, 'total' => 2], $body['counts']);
     }
 
     public function testAProposalAlreadyDecidedNoLongerWaits(): void
@@ -162,7 +162,7 @@ final class MeWaitingApiRealEngineTest extends TestCase
         } while ($cursor !== null && count($titles) < 10);
 
         self::assertSame(['a payment', 'new document', 'middle proposal', 'old document'], $titles);
-        self::assertSame(['inbox' => 3, 'proposals' => 1, 'total' => 4], $body['counts']);
+        self::assertSame(['inbox' => 3, 'proposals' => 1, 'questions' => 0, 'total' => 4], $body['counts']);
         self::assertSame(
             ['payments' => 1, 'routing' => 2, 'agent_proposals' => 1],
             array_column($body['types'], 'count', 'key')

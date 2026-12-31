@@ -72,7 +72,8 @@ export class InventoryRequestError extends Error {
     message: string,
     public readonly status: number,
     public readonly serverMessage: string | null,
-    public readonly code: string | null = null
+    public readonly code: string | null = null,
+    public readonly details: Record<string, unknown> = {}
   ) {
     super(message);
     this.name = 'InventoryRequestError';
@@ -95,10 +96,15 @@ function serverCode(error: unknown): string | null {
   return typeof details?.code === 'string' ? details.code : null;
 }
 
+function serverDetails(error: unknown): Record<string, unknown> {
+  const details = (error as { details?: unknown } | null | undefined)?.details;
+  return typeof details === 'object' && details !== null ? (details as Record<string, unknown>) : {};
+}
+
 function readBody<T>(result: Result, fallback: string): T {
   if (result.response.status === 403) throw new ForbiddenError();
   if (!result.response.ok) {
-    throw new InventoryRequestError(fallback, result.response.status, serverText(result.error), serverCode(result.error));
+    throw new InventoryRequestError(fallback, result.response.status, serverText(result.error), serverCode(result.error), serverDetails(result.error));
   }
   return result.data as T;
 }
@@ -119,7 +125,7 @@ export function yours(places: InventoryLocation[]): InventoryLocation[] {
 
 function send<T>(result: Result, fallback: string): T {
   if (!result.response.ok) {
-    throw new InventoryRequestError(fallback, result.response.status, serverText(result.error), serverCode(result.error));
+    throw new InventoryRequestError(fallback, result.response.status, serverText(result.error), serverCode(result.error), serverDetails(result.error));
   }
   return (result.data as { data: T }).data;
 }
@@ -137,7 +143,7 @@ export interface Printed {
 async function printed(result: Result, fallback: string): Promise<Printed> {
   if (result.response.status === 403) throw new ForbiddenError();
   if (!result.response.ok) {
-    throw new InventoryRequestError(fallback, result.response.status, serverText(result.error), serverCode(result.error));
+    throw new InventoryRequestError(fallback, result.response.status, serverText(result.error), serverCode(result.error), serverDetails(result.error));
   }
   if (result.response.status === 202) {
     const body = JSON.parse(await (result.data as Blob).text()) as { data: { document_id: number; number: string | null } };
@@ -430,7 +436,7 @@ export const inventoryApi = {
     });
     if (response.status === 403) throw new ForbiddenError();
     if (data === undefined || !response.ok) {
-      throw new InventoryRequestError('The labels could not be printed', response.status, serverText(error), serverCode(error));
+      throw new InventoryRequestError('The labels could not be printed', response.status, serverText(error), serverCode(error), serverDetails(error));
     }
     return data as Blob;
   },
@@ -460,7 +466,7 @@ export const inventoryApi = {
     });
     if (response.status === 403) throw new ForbiddenError();
     if (data === undefined || !response.ok) {
-      throw new InventoryRequestError('The labels could not be printed', response.status, serverText(error), serverCode(error));
+      throw new InventoryRequestError('The labels could not be printed', response.status, serverText(error), serverCode(error), serverDetails(error));
     }
     return data as Blob;
   },

@@ -1246,6 +1246,7 @@ final class DocumentOrganizerApiRealEngineTest extends TestCase
 
         $renamed = $this->call('update', self::AUDITOR, ['id' => (string) $starred['id']], ['name' => 'Favourites']);
         self::assertSame(409, $renamed->getStatusCode());
+        self::assertSame('collection_built_in', self::decode($renamed)['details']['code'] ?? null);
 
         $deleted = $this->call('delete', self::AUDITOR, ['id' => (string) $starred['id']]);
         self::assertSame(409, $deleted->getStatusCode());
@@ -1257,6 +1258,7 @@ final class DocumentOrganizerApiRealEngineTest extends TestCase
 
         $again = $this->call('create', self::AUDITOR, [], ['name' => 'Q3 audit']);
         self::assertSame(409, $again->getStatusCode());
+        self::assertSame('collection_name_taken', self::decode($again)['details']['code'] ?? null);
 
         // Somebody else's identically-named pile is a different pile.
         $other = $this->call('create', self::CLERK, [], ['name' => 'Q3 audit']);

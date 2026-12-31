@@ -19,7 +19,9 @@ use Whity\Core\Settings\SettingsService;
  * the workspace has falls back down that list and says so.
  *
  * Its values, each layer winning over the one before:
- *   Whity's standard theme, with the workspace main colour (2.8) as accent
+ *   Whity's standard theme
+ *   └ the app's theme or skin: its colour as accent and its `documents` block (TH.11)
+ *   └ the workspace main colour (2.8) as accent
  *   └ the workspace theme (one level; it extends whity.standard)
  *       └ the document's overrides (accent and letterhead only)
  *
@@ -32,10 +34,17 @@ use Whity\Core\Settings\SettingsService;
  */
 final class DocumentThemeResolver
 {
+    /** Where a token came from when the app's theme or skin gave it. */
+    private const LOOK = 'branding.theme';
+
     public function __construct(
         private readonly SettingsService $settings,
         // Without one, only Whity's standard theme resolves (tests, tools).
         private readonly ?DocumentThemeRepository $themes = null,
+        // The app's theme or skin (TH.11), asked for when a document needs it.
+        // Without it, only the workspace main colour is known.
+        /** @var (\Closure(): \Whity\Core\Branding\BrandingService)|null */
+        private readonly ?\Closure $branding = null,
     ) {
     }
 
@@ -83,15 +92,17 @@ final class DocumentThemeResolver
 
         $main = trim((string) ($settings[SettingsRegistry::BRANDING_MAIN_COLOR] ?? ''));
         $hasMain = preg_match('/^#[0-9A-Fa-f]{6}$/', $main) === 1;
-        $tokens = ['accent' => $hasMain ? strtolower($main) : TenantTheme::whityBlue()] + DocumentThemeTokens::STANDARD;
+        [$look, $defaults] = $this->look($tenantId);
+        $tokens = ['accent' => $hasMain ? strtolower($main) : ($look ?? TenantTheme::whityBlue())] + $defaults + DocumentThemeTokens::STANDARD;
         $sources = [
-            'accent' => $hasMain ? 'branding.main_color' : DocumentThemeRef::STANDARD,
+            'accent' => $hasMain ? 'branding.main_color' : ($look !== null ? self::LOOK : DocumentThemeRef::STANDARD),
             'accentUse' => DocumentThemeRef::STANDARD,
             'letterhead.logo' => DocumentThemeRef::STANDARD,
             'letterhead.lines' => DocumentThemeRef::STANDARD,
             'titleFace' => DocumentThemeRef::STANDARD,
             'largePrint' => DocumentThemeRef::STANDARD,
         ];
+        $sources = self::mark($sources, $defaults, self::LOOK);
 
         if ($row !== null) {
             if ($row['extends'] !== null && $row['extends'] !== DocumentThemeRef::STANDARD) {
@@ -148,6 +159,27 @@ final class DocumentThemeResolver
             'sources' => $sources,
             'adjustments' => $adjustments,
         ];
+    }
+
+    /**
+     * What the app's theme or skin gives a document: its colour, and the keys
+     * its `documents` block sets. A document still prints when it can't be read.
+     *
+     * @return array{0: ?string, 1: array<string, mixed>}
+     */
+    private function look(int $tenantId): array
+    {
+        try {
+            $brand = $this->branding === null ? null : ($this->branding)()->effective($tenantId);
+        } catch (\Throwable) {
+            return [null, []];
+        }
+        if ($brand === null) {
+            return [null, []];
+        }
+        $documents = array_intersect_key($brand->documents, ['accentUse' => 1, 'titleFace' => 1, 'largePrint' => 1]);
+
+        return [$brand->brandColour(), DocumentThemeTokens::errors($documents) === [] ? $documents : []];
     }
 
     /**

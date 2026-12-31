@@ -89,7 +89,7 @@ function MoneyInput({
         data-slot="money-input"
         data-invalid={tooMany ? "" : undefined}
         className={cn(
-          "flex h-10 items-stretch overflow-hidden rounded-control border border-input bg-card focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30 data-invalid:border-destructive has-disabled:cursor-not-allowed has-disabled:opacity-55",
+          "flex h-[var(--control-h,2.5rem)] items-stretch overflow-hidden rounded-control border border-input bg-card focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30 data-invalid:border-destructive has-disabled:cursor-not-allowed has-disabled:opacity-55",
           className
         )}
       >

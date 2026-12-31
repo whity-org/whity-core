@@ -1,0 +1,1 @@
+- **Quotes and orders say what went wrong in Arabic.** A quote that has already gone out, more than is left to deliver, a customer who is no longer there: Arabic readers saw an English sentence. A customer answering a quote reads it in their language too (#3480).

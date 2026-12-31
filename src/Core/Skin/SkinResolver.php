@@ -52,7 +52,8 @@ final class SkinResolver
      *   high: array{light: array<string, string>, dark: array<string, string>},
      *   mainColor: ?string,
      *   name: ?string,
-     *   logos: array<string, ?string>
+     *   logos: array<string, ?string>,
+     *   documents: array<string, mixed>
      * }|null
      */
     public static function resolve(int $tenantId, array $values, SettingsService $settings, SkinLibrary $library, ThemeLibrary $themes, bool $keepBrand = false, ?string $look = null): ?array
@@ -110,7 +111,7 @@ final class SkinResolver
      * @param \Closure(string): bool $byHand
      * @param array<string, mixed>|null $brandOf The skin whose name and logos show, when not this one's.
      * @param bool $given It is the person's look in a comparison: the colour of the menu is part of it.
-     * @return array{payload: array<string, mixed>, theme: array<string, mixed>, high: array{light: array<string, string>, dark: array<string, string>}, mainColor: ?string, name: ?string, logos: array<string, ?string>}
+     * @return array{payload: array<string, mixed>, theme: array<string, mixed>, high: array{light: array<string, string>, dark: array<string, string>}, mainColor: ?string, name: ?string, logos: array<string, ?string>, documents: array<string, mixed>}
      */
     private static function compile(array $skin, ?array $product, array $values, \Closure $byHand, SkinLibrary $library, ThemeLibrary $themes, int $tenantId, ?array $brandOf = null, bool $given = false): array
     {
@@ -182,6 +183,7 @@ final class SkinResolver
             'mainColor' => $standard['theme']['light']['brand'] ?? $standard['theme']['light']['primary'] ?? null,
             'name' => $name['en'] ?? null,
             'logos' => $logos,
+            'documents' => is_array($skin['theme']['documents'] ?? null) ? $skin['theme']['documents'] : [],
         ];
     }
 }

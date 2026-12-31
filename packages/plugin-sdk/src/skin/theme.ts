@@ -111,12 +111,14 @@ export function compileTheme(theme: ThemeChoices, primarySeed: string | null = n
   const scheme = colour.scheme ?? 'calm';
   const high = contrastLevel === 'high' || colour.contrast === 'high';
   const merged: Record<Mode, Tokens> = { light: {}, dark: {} };
+  const unknown: Adjustment[] = [];
   for (const mode of ['light', 'dark'] as const) {
     for (const [role, value] of Object.entries(colour.overrides?.[mode] ?? {})) {
       if (has(COLOUR_ROLES, role) && hex(value)) merged[mode][role] = value.toLowerCase();
+      else if (!has(COLOUR_ROLES, role)) unknown.push({ mode, role, change: 'unknown-role', was: String(value) });
     }
   }
-  const adjustments: Adjustment[] = [];
+  const adjustments: Adjustment[] = [...unknown];
   const out: Record<Mode, Tokens> = { light: {}, dark: {} };
   const hasSeed = Boolean(seeds.primary ?? seeds.secondary ?? seeds.tertiary);
   const neutral = neutralOf(colour.neutral, scheme, seeds.primary ?? WHITY_BLUE);
