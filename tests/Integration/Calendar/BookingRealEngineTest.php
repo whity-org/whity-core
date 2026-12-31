@@ -554,7 +554,8 @@ final class BookingRealEngineTest extends TestCase
         }
         self::assertCount(1, $sent, 'only the channel that is on');
         self::assertSame(['whatsapp', '+962 79 123 4567'], [$sent[0][0], $sent[0][1]]);
-        self::assertStringStartsWith('Reminder: Cake tasting on Mon 16 Nov, 10:00 with p11.', $sent[0][2]);
+        // The year is written once 2026 is over.
+        self::assertMatchesRegularExpression('/^Reminder: Cake tasting on Mon 16 Nov( 2026)?, 10:00 with p11\./', $sent[0][2]);
         self::assertSame(
             [['email', 'sent'], ['acme:whatsapp', 'sent']],
             array_map(static fn (array $r): array => [$r['channel'], $r['outcome']], $this->service->bookingOrFail(1, (int) $booking['id'])['reminders']),
