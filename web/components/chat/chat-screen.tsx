@@ -3110,6 +3110,8 @@ function ThreadPane({
 
   // Opens at the reply asked for, else at the first new one, else at the newest.
   const body = useRef<HTMLDivElement>(null);
+  /** What scrolls: the side pane around it. */
+  const pane = useRef<HTMLElement | null>(null);
   const newLine = useRef<HTMLDivElement>(null);
   const atNewest = useRef(false);
   const [firstAway, setFirstAway] = useState(false);
@@ -3119,6 +3121,7 @@ function ThreadPane({
     const inner = body.current;
     const el = inner?.parentElement;
     if (!loaded || !inner || !el) return undefined;
+    pane.current = el;
     let height = el.clientHeight;
     const look = () => {
       atNewest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
@@ -3150,14 +3153,14 @@ function ThreadPane({
 
   const toFirst = () => {
     atNewest.current = false;
-    body.current?.parentElement?.scrollTo?.({ top: 0 });
+    pane.current?.scrollTo?.({ top: 0 });
   };
   // What you send, you see, wherever you were reading.
   const newestPending = pending[pending.length - 1]?.message.client_id ?? undefined;
   useEffect(() => {
     if (newestPending === undefined) return;
     atNewest.current = true;
-    const el = body.current?.parentElement;
+    const el = pane.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [newestPending]);
 
