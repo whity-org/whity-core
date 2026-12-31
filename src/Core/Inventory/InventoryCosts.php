@@ -45,7 +45,7 @@ final class InventoryCosts
      * Runs inside the ledger's transaction, before the moves are written.
      *
      * @param list<array<string, mixed>> $lines each `variant_id`, `from_location_id`, `to_location_id`, `steps`,
-     *     `unit_cost_minor`, `currency`, optional `value_minor` (a reversal's)
+     *     `unit_cost_minor`, `currency`, optional `cost_minor` (the whole line's, when the cost of one is rounded), optional `value_minor` (a reversal's)
      * @param array<int, true> $virtual the workspace's virtual places
      * @return list<?int> per line
      */
@@ -204,6 +204,9 @@ final class InventoryCosts
     {
         $unit = $line['unit_cost_minor'] ?? null;
         $currency = is_string($line['currency'] ?? null) && $line['currency'] !== '' ? strtoupper($line['currency']) : $base;
+        if (is_int($line['cost_minor'] ?? null) && $currency === $base) {
+            return $line['cost_minor'];
+        }
         if (is_int($unit) && $currency === $base) {
             // The cost is of one base unit (a kilogram); the quantity is in its steps (grams).
             return self::divRound($unit * $steps, $this->scale($tenantId, (int) $line['variant_id']));
