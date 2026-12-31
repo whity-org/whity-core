@@ -83,7 +83,7 @@ final class KeepWhereFilesAre
         $db->exec('DROP TABLE IF EXISTS tenant_storage_config_new');
         // migration-lint: allow not-idempotent (SQLite only, and a half-made copy is dropped just above)
         $db->exec("
-            CREATE TABLE tenant_storage_config_new (
+            CREATE TABLE IF NOT EXISTS tenant_storage_config_new (
                 id               BIGSERIAL     NOT NULL PRIMARY KEY,
                 tenant_id        INTEGER       NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
                 driver           VARCHAR(32)   NOT NULL DEFAULT 's3',

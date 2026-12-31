@@ -17859,7 +17859,7 @@ final class CoreApiSchemas
                     404 => self::errorResponse('No storage configuration to remove'),
                 ] + self::authErrors(),
             ]),
-            self::permissionRoute('DELETE', '/api/storage-config/earlier/{id}', 'storage:manage', [
+            self::permissionRoute('DELETE', '/api/storage-config/earlier/{id:\d+}', 'storage:manage', [
                 'summary' => 'Remove a storage backend this tenant used earlier; with files in it, only after a 409 says how many could not be opened any more',
                 'tags' => ['storage'],
                 'parameters' => [
