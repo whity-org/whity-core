@@ -9,6 +9,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Search\MessagesSearchSource;
 use Whity\Core\Search\SearchContext;
+use Whity\Core\Search\SearchQuery;
 use Whity\Core\Search\SearchPace;
 use Whity\Core\Search\SearchService;
 use Whity\Core\Store\SharedStoreInterface;
@@ -70,13 +71,19 @@ final class SearchApiHandler
         if (is_string($query['types'] ?? null) && trim($query['types']) !== '') {
             $types = array_values(array_filter(array_map('trim', explode(',', $query['types'])), static fn (string $t): bool => $t !== ''));
         }
+        $time = is_string($query['time'] ?? null) && $query['time'] !== '' ? $query['time'] : null;
+        if ($time !== null && !in_array($time, SearchQuery::times(), true)) {
+            return Response::error('time must be one of ' . implode(', ', SearchQuery::times()), 422);
+        }
         $limit = isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : SearchService::DEFAULT_LIMIT;
 
         try {
             $pace = $this->db === null ? null : new SearchPace($this->db, $this->dropped($context, $request->getHeader(self::FIELD)));
-            $find = fn (): array => $this->search->search($context, $q, $types, $limit, pace: $pace);
+            $find = fn (): array => $this->search->search($context, $q, $types, $limit, pace: $pace, time: $time);
+            $found = $pace === null ? $find() : $pace->during($find);
+            $dates = array_merge(...array_map(static fn (array $group): array => array_column($group['results'], 'at'), $found));
 
-            return Response::json(['data' => $pace === null ? $find() : $pace->during($find)] + ($pace?->isCutShort() ? ['incomplete' => true] : []), 200);
+            return Response::json(['data' => $found, 'times' => SearchQuery::narrowing($dates)] + ($pace?->isCutShort() ? ['incomplete' => true] : []), 200);
         } catch (\Throwable $e) {
             error_log('[search] ' . $e->getMessage());
             return Response::error('Search failed', 500);

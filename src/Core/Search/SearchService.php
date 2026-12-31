@@ -35,15 +35,16 @@ final class SearchService
      *
      * @param list<string>|null $types Only these types; null for all.
      * @param SearchPace|null $pace  How long it may take; it says afterwards whether there was time for everything.
+     * @param string|null $time Only records of this time, one of {@see SearchQuery::times()}; a type whose records have no date gives none.
      * @return list<array{type: string, label: array{en: string, ar: string}, results: list<array<string, mixed>>}>
      */
-    public function search(SearchContext $context, string $query, ?array $types = null, int $limit = self::DEFAULT_LIMIT, ?\DateTimeImmutable $now = null, ?SearchPace $pace = null): array
+    public function search(SearchContext $context, string $query, ?array $types = null, int $limit = self::DEFAULT_LIMIT, ?\DateTimeImmutable $now = null, ?SearchPace $pace = null, ?string $time = null): array
     {
         $folded = SearchText::fold($query);
         if (mb_strlen($folded) < self::MIN_QUERY_LENGTH) {
             return [];
         }
-        $read    = SearchQuery::read($query, $now);
+        $read    = SearchQuery::read($query, $now, $time);
         if ($read->terms === []) {
             return [];
         }
@@ -56,6 +57,10 @@ final class SearchService
                 continue;
             }
             if (!$context->can($source->permission())) {
+                continue;
+            }
+            // A source written before WHIT-2300 doesn't know its records' dates.
+            if ($read->within !== null && !$source instanceof RankedSearchSource) {
                 continue;
             }
             if ($pace?->goesOn() === false) {

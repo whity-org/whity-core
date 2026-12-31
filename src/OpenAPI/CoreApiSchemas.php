@@ -9916,6 +9916,7 @@ final class CoreApiSchemas
             ], ['type', 'label', 'results']),
             'SearchResponse' => self::object([
                 'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('SearchGroup')],
+                'times' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => \Whity\Core\Search\SearchQuery::times()], 'description' => 'What to pass as `time` to be left with some of these results, not all'],
                 'incomplete' => ['type' => 'boolean', 'description' => 'Sent as true when there was no time to look everywhere: there may be more, and no result doesn\'t mean there is none'],
             ], ['data']),
             'SearchType' => self::object([
@@ -23186,6 +23187,7 @@ final class CoreApiSchemas
                     'parameters' => [
                         self::queryParam('q', 'string', 'REQUIRED. Words to look for, at least 2 characters after folding, at most 200', true),
                         self::queryParam('types', 'string', 'Comma-separated types to search (document, form, person, ou, or a plugin data-type key). Default: all you may list'),
+                        self::queryParam('time', 'string', 'Only records of this time: ' . implode(', ', \Whity\Core\Search\SearchQuery::times()) . '. Types whose records have no date give none'),
                         self::queryParam('limit', 'integer', 'Most results per type (default 5, max 20)'),
                     ],
                     'responses' => [

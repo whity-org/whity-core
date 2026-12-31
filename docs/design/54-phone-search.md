@@ -30,6 +30,15 @@ It extends PW.1 (the tab bar), PW.3 (the keyboard), PW.4 (lists) and M.7 (search
 
 **Decided by the coordinator, not by the owner:** Ctrl+K goes to the same field with the same rule, and Ctrl+K once more searches everywhere; the field says so.
 
+## What it found
+
+From the drawing the owner approved on 31 December 2026 (WHIT-2300). The same on a phone and a computer:
+
+- The best match first, whatever its kind. Each result says its kind, its name, a line about it, and why it was found when that isn't plain to see ("close to", "means the same", "is inside it", "fits"). The words that matched are underlined.
+- Buttons that leave one kind ("Only: Invoices 3") or one time ("Only: Last month"). Pressed again, everything is back. They stand beside the field, and other words start afresh. A time is offered only when it leaves some of the results and not all.
+- A number stands on a button only when it is all of them.
+- Nothing found says so and what to try. A search that stopped early, or didn't work, says that instead.
+
 ## Each screen's own text
 
 The owner's rule is above. **These details are the coordinator's:**

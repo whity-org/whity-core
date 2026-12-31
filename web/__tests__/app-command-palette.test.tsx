@@ -261,9 +261,50 @@ describe('AppCommandPalette', () => {
     jest.useRealTimers();
     expect(fetchMock).toHaveBeenCalledWith('/api/v1/search?q=inv&limit=5', expect.anything());
     const record = await screen.findByText('INV-1042 Example Clinic');
-    expect(screen.getByText('Documents · \u2068overdue\u2069')).toBeInTheDocument();
+    expect(screen.getByText('Best match · Documents')).toBeInTheDocument();
+    expect(screen.getByText('overdue')).toBeInTheDocument();
     fireEvent.click(record);
     await waitFor(() => expect(push).toHaveBeenCalledWith('/admin/document-library/42'));
+  });
+
+  it('puts the best first whatever its kind, says why, and narrows it down with a press', async () => {
+    const hit = (type: string, id: string, title: string, rank: number, why: unknown[] = [], words: string[] = []) => ({ type, id, title, subtitle: null, url: `/${id}`, rank, at: null, why, words });
+    const invoices = { type: 'invoice', label: { en: 'Invoices', ar: 'الفواتير' }, results: [hit('invoice', '1', 'INV-7 · Northwind', 1, [{ reason: 'close', word: 'northwind' }], ['northwind']), hit('invoice', '2', 'INV-8 · Orbit', 3)] };
+    const tasks = { type: 'item', label: { en: 'Items', ar: 'الأصناف' }, results: [hit('item', '3', 'Butter', 2)] };
+    const later = { ...invoices, results: [invoices.results[1], hit('invoice', '9', 'INV-9 · Orbit', 2)] };
+    fetchMock.mockImplementation(async (url: string) => ({ ok: true, json: async () => (url.includes('types=invoice') ? { data: [later], times: [] } : { data: [invoices, tasks], times: ['last_month'] }) }));
+    render(<AppCommandPalette />);
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    fireEvent.change(screen.getByTestId('command-palette-input'), { target: { value: 'nortwind' } });
+    const names = () => screen.getAllByTestId(/^command-item-record-/).map((row) => row.getAttribute('data-testid')?.replace('command-item-record-', ''));
+    await waitFor(() => expect(names()).toEqual(['invoice-1', 'item-3', 'invoice-2']));
+    expect(screen.getByText('Best match · Invoices')).toBeInTheDocument();
+    expect(screen.getByText('Why: close to “\u2068northwind\u2069”')).toBeInTheDocument();
+    expect(screen.getByText('Northwind').tagName).toBe('MARK');
+
+    const only = screen.getByRole('button', { name: 'Only: Invoices 2' });
+    fireEvent.click(only);
+    await waitFor(() => expect(names()).toEqual(['invoice-9', 'invoice-2']));
+    expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/search?q=nortwind&limit=20&types=invoice', expect.anything());
+    expect(only).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Only: Last month' }));
+    await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/search?q=nortwind&limit=20&types=invoice&time=last_month', expect.anything()));
+    // Enter on a button is that button, not the first result.
+    fireEvent.keyDown(only, { key: 'Enter' });
+    expect(push).not.toHaveBeenCalled();
+    // Other words are another search.
+    fireEvent.change(screen.getByTestId('command-palette-input'), { target: { value: 'orbit' } });
+    await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith('/api/v1/search?q=orbit&limit=5', expect.anything()));
+  });
+
+  it('says that nothing is close enough, with only the agent left', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ data: [], times: [] }) });
+    render(<AppCommandPalette />);
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    fireEvent.change(screen.getByTestId('command-palette-input'), { target: { value: 'zzzz' } });
+    expect(screen.getByRole('status')).toHaveTextContent('Searching…');
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Nothing close enough. Try another word, a name or a month.'));
+    expect(screen.getByText('Connect an agent')).toBeInTheDocument();
   });
 
   it.each([
@@ -281,7 +322,7 @@ describe('AppCommandPalette', () => {
     });
     jest.useRealTimers();
     expect(await screen.findByText(says)).toBeInTheDocument();
-    expect(screen.queryByText('Nothing matches')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nothing close enough/)).not.toBeInTheDocument();
     // The next words are a new search: nothing is known of it yet.
     fireEvent.change(screen.getByTestId('command-palette-input'), { target: { value: 'walnuts' } });
     expect(screen.queryByText(says)).not.toBeInTheDocument();

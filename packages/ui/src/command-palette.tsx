@@ -52,6 +52,15 @@ export interface CommandPaletteItem {
    * overdue"): what tells two records with similar names apart.
    */
   hint?: string
+  /** A record that search found, on lines of its own; `label` still names it. */
+  record?: {
+    /** What it is, above its name: "Best match · Invoices". */
+    kind: string
+    title: React.ReactNode
+    line?: React.ReactNode
+    /** Why it was found, when that isn't plain to see. */
+    why?: string
+  }
   /**
    * Shown whatever the query, and not filtered by it: the "Ask an agent" row,
    * which takes the words as they are (register 2.1c).
@@ -80,6 +89,10 @@ export interface CommandPaletteProps {
   emptyLabel?: string
   /** Said above the results, when they aren't all there is. An empty list says it as its `emptyLabel`. */
   note?: string
+  /** Said when the words found nothing and only the agent row is left. */
+  noneLabel?: string
+  /** Buttons that narrow the results down, beside the field. */
+  narrow?: React.ReactNode
   /** Accessible name for the dialog. */
   label?: string
   /**
@@ -186,6 +199,8 @@ export function CommandPalette({
   placeholder = "Type a command…",
   emptyLabel = "No matching command",
   note,
+  noneLabel,
+  narrow,
   label = "Command palette",
   onQueryChange,
   footer,
@@ -312,6 +327,8 @@ export function CommandPalette({
       return
     }
     if (e.key === "Enter") {
+      // On a button beside the field, Enter presses that button.
+      if (e.target instanceof HTMLButtonElement) return
       e.preventDefault()
       run(shown[cursor])
       return
@@ -387,11 +404,13 @@ export function CommandPalette({
     </span>
   )
 
-  const remark = note !== undefined && shown.length > 0 && (
+  const said = shown.every((item) => item.agent === true) ? (noneLabel ?? note) : note
+  const remark = said !== undefined && shown.length > 0 && (
     <p role="status" className="shrink-0 px-4 pt-2 text-sm text-muted-foreground" data-testid="command-palette-note">
-      {note}
+      {said}
     </p>
   )
+  const narrowing = narrow != null && <div className="shrink-0 px-3 pt-2">{narrow}</div>
 
   const list = (
     <div
@@ -400,7 +419,7 @@ export function CommandPalette({
       role="listbox"
       aria-label={label}
       // Reversed, the list starts at its bottom end, beside the field, and is still read from the best result on.
-      className={cn("overflow-y-auto p-1", phone ? "flex min-h-0 flex-col-reverse overscroll-contain px-2" : "max-h-80")}
+      className={cn("overflow-y-auto p-1", phone ? "flex min-h-0 flex-col-reverse overscroll-contain px-2" : shown.some((item) => item.record) ? "max-h-[min(30rem,60vh)]" : "max-h-80")}
     >
       {shown.length === 0 && (
         <p className="px-3 py-6 text-center text-sm text-muted-foreground" data-testid="command-palette-empty">
@@ -437,6 +456,15 @@ export function CommandPalette({
               )}
             >
               {item.icon !== undefined && <span className="shrink-0 text-muted-foreground">{item.icon}</span>}
+              {item.record ? (
+                <span className="grid min-w-0 flex-1 gap-0.5 text-start text-foreground">
+                  <span className="truncate text-sm text-muted-foreground">{item.record.kind}</span>
+                  {/* On the side of the page's language, whatever language the name starts in. */}
+                  <span className="line-clamp-2 font-semibold break-words"><bdi>{item.record.title}</bdi></span>
+                  {item.record.line !== undefined && <span className="line-clamp-2 text-sm break-words"><bdi>{item.record.line}</bdi></span>}
+                  {item.record.why !== undefined && <span className="text-sm text-primary">{item.record.why}</span>}
+                </span>
+              ) : (
               <span className="min-w-0 flex-1 truncate">
                 {/* A command is written with its slash first in Arabic too. */}
                 {typeof item.label === "string" && item.label.startsWith("/") ? <bdi dir="ltr">{item.label}</bdi> : item.label}
@@ -444,6 +472,7 @@ export function CommandPalette({
                   <span className={cn("text-muted-foreground", phone ? "block truncate text-sm" : "ms-2 text-[0.8125rem]")}>{item.hint}</span>
                 )}
               </span>
+              )}
               {item.shortcut !== undefined && (
                 <span className="shrink-0 text-xs text-muted-foreground">{item.shortcut}</span>
               )}
@@ -522,6 +551,7 @@ export function CommandPalette({
               </button>
             </div>
             {scope !== undefined && <div className="shrink-0 px-3 pt-1.5">{scope}</div>}
+            {narrowing}
             {count}
             {remark}
             {list}
@@ -553,6 +583,7 @@ export function CommandPalette({
       >
         <div className="flex items-center gap-2 border-b border-border px-4">{field}</div>
         {scope !== undefined && <div className="px-3 pt-2">{scope}</div>}
+        {narrowing}
         {count}
         {remark}
         {list}

@@ -56,4 +56,17 @@ final class SearchableRecords
         public readonly string $newest = 'at DESC, id DESC',
     ) {
     }
+
+    /**
+     * Only those of a time. A record without a date is of none.
+     *
+     * @param array{string, string} $time from and until
+     */
+    public function within(array $time): self
+    {
+        return new self(...array_merge(get_object_vars($this), [
+            'where'  => "({$this->where}) AND " . ($this->at === null ? 'FALSE' : "{$this->at} >= :within_from AND {$this->at} < :within_until"),
+            'params' => $this->params + ($this->at === null ? [] : [':within_from' => $time[0], ':within_until' => $time[1]]),
+        ]));
+    }
 }

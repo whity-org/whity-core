@@ -122,6 +122,41 @@ final class SearchMessagesRealEngineTest extends TestCase
         self::assertArrayNotHasKey('chat', $this->ids('walnut'));
     }
 
+    /** Narrowed by a time: only what is from then, and no time is offered because of what they can't see. */
+    public function testATimeLeavesOnlyWhatIsFromThen(): void
+    {
+        $dated = function (int $chat, string $text, string $when, int $tenant = 1): int {
+            $id = $this->line($chat, $text, tenant: $tenant);
+            $this->pdo->prepare('UPDATE messages SET created_at = ? WHERE id = ?')->execute([gmdate('Y-m-d H:i:s', (int) strtotime($when)), $id]);
+
+            return $id;
+        };
+        $new = $dated(1, 'Walnut cake', 'now');
+        $dated(1, 'Walnut bread', '-3 years');
+        $this->chat(3, 'group', 'Walnut', [self::PEER]);
+        $roles = $this->createStub(RoleChecker::class);
+        $roles->method('hasPermissionForProfile')->willReturn(true);
+        $handler = new SearchApiHandler($this->service(), $roles);
+        TenantContext::setTenantId(1);
+        $ask = static function (string $more) use ($handler): array {
+            $request = new Request('GET', "/api/search?q=walnut{$more}", [], '');
+            $request->user = (object) ['profile_id' => self::ME, 'type' => 'access'];
+            $response = $handler->search($request);
+            $body = json_decode($response->getBody(), true);
+
+            return [$response->getStatusCode(), array_map(intval(...), array_column($body['data'][0]['results'] ?? [], 'id')), $body['times'] ?? null];
+        };
+
+        [$status, $all, $times] = $ask('');
+        self::assertSame([200, 2], [$status, count($all)]);
+        self::assertSame(['this_week', 'this_month', 'this_year'], $times);
+        self::assertSame([200, [$new], []], $ask('&time=this_month'), 'all of them are from then: nothing more to leave out');
+        $dated(3, 'Walnut pie', 'first day of last month');
+        self::assertSame($times, $ask('')[2]);
+        self::assertSame([200, [], []], $ask('&time=last_month'));
+        self::assertSame(422, $ask('&time=someday')[0]);
+    }
+
     /** An assistant isn't in the person's chats. What it may read of customers follows its own scope. */
     public function testAnAssistantNeverSearchesThePersonsChats(): void
     {

@@ -1,0 +1,1 @@
+- **Search shows the best match first and says why.** The words that matched are underlined, and a press leaves one kind ("Only: Invoices") or one time ("Only: Last month"). When nothing is close enough, it says so.

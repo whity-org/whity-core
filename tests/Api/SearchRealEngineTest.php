@@ -12,8 +12,10 @@ use Whity\Core\Form\FormRepository;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Search\CoreSearchSources;
 use Whity\Core\Search\DocumentsSearchSource;
+use Whity\Core\Search\RankedSearchSource;
 use Whity\Core\Search\SearchContext;
 use Whity\Core\Search\SearchIndex;
+use Whity\Core\Search\SearchQuery;
 use Whity\Core\Search\SearchService;
 use Whity\Core\Text\SearchText;
 
@@ -310,6 +312,26 @@ final class SearchRealEngineTest extends TestCase
         self::assertSame([], $this->search('a', $everything));
         self::assertSame([], $this->search('%%', $everything));
         self::assertSame([], $this->search('__', $everything));
+    }
+
+    /** Records without a date are of no time. They are left out, not refused by the database: that would look like a search that stopped early. */
+    public function testEverySourceCanBeNarrowedByATime(): void
+    {
+        $context = new SearchContext(1, self::ME, static fn (): bool => true);
+        $sources = CoreSearchSources::all($this->pdo, new BranchAccess($this->pdo, static fn (): array => [null]), static fn (): \DateTimeZone => new \DateTimeZone('Asia/Amman'));
+        self::assertNotSame([], $sources);
+        foreach (SearchQuery::times() as $time) {
+            foreach (['example', 'example bakery', 'ahmed 522'] as $typed) {
+                $query = SearchQuery::read($typed, time: $time);
+                foreach ($sources as $source) {
+                    self::assertInstanceOf(RankedSearchSource::class, $source);
+                    $found = [...$source->find($context, $query, 5), ...$source->findInside($context, $query, 5), ...$source->findNearly($context, $query, 5)];
+                    if (in_array($source->type(), ['person', 'ou', 'item'], true)) {
+                        self::assertSame([], $found, $source->type());
+                    }
+                }
+            }
+        }
     }
 
     public function testTheTypesFilterAndLimitApply(): void
