@@ -3299,6 +3299,69 @@ final class CoreApiSchemas
             ],
             [
                 'method' => 'GET',
+                'path' => '/api/me/picture',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The picture you chose for yourself (WHIT-2301)',
+                    'description' => 'Both are null when you chose nothing: the picture is then the pattern of your id.',
+                    'tags' => ['me'],
+                    'responses' => [200 => self::jsonResponse('Your picture', 'MyPictureResponse')] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'PUT',
+                'path' => '/api/me/picture',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Choose a pattern or a photo as your picture, in every workspace (WHIT-2301)',
+                    'description' => 'Send `seed` for a pattern, which takes a photo\'s place, or `photo` for a photo. '
+                        . 'A null `photo` removes it for good and brings back the pattern before it.',
+                    'tags' => ['me'],
+                    'request' => 'MyPictureRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Your picture', 'MyPictureResponse'),
+                        403 => self::errorResponse('This session belongs to one workspace\'s own sign-in provider'),
+                        422 => self::errorResponse('Not a usable pattern or photo'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/people/pictures',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Who of these people chose their own picture (WHIT-2301)',
+                    'description' => 'Only people of your workspace, and yourself. Somebody left out has the pattern of their id.',
+                    'tags' => ['me'],
+                    'parameters' => [[
+                        'name' => 'ids', 'in' => 'query', 'required' => true, 'description' => 'Up to 100 people, by id, with commas',
+                        'schema' => ['type' => 'string'],
+                    ]],
+                    'responses' => [
+                        200 => self::jsonResponse('Their pictures', 'PeoplePicturesResponse'),
+                        422 => self::errorResponse('No ids, or too many'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/people/{id:\d+}/picture',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'The photo somebody of your workspace chose (WHIT-2301)',
+                    'tags' => ['me'],
+                    'responses' => [
+                        200 => ['description' => 'The photo', 'content' => ['image/jpeg' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        404 => self::errorResponse('No photo, or not somebody of your workspace'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
                 'path' => '/api/me/away',
                 'requiredRole' => null,
                 'requiredPermission' => null,
@@ -5877,6 +5940,16 @@ final class CoreApiSchemas
                 ], ['id', 'excerpt'])],
                 'milestones' => ['type' => 'array', 'items' => self::object(['index' => self::int(), 'text' => self::str(), 'done' => self::bool()], ['index', 'text', 'done'])],
                 'gate_history' => ['type' => 'array', 'items' => self::object(['verdict' => self::str(), 'by' => self::str(true), 'note' => self::str(true), 'at' => self::str(true)], ['verdict'])],
+                'blocked_by' => ['type' => 'array', 'items' => self::object([
+                    'hidden' => array_merge(self::bool(), ['description' => 'true: a task this workspace\'s Taskaat connection can\'t open. Nothing else is said about it; count it as not done.']),
+                    'id' => self::str(true),
+                    'short_id' => self::str(true),
+                    'title' => self::str(true),
+                    'status' => ['type' => 'string', 'nullable' => true, 'enum' => ['pending', 'in_progress', 'done', null]],
+                    'enforced' => array_merge(self::bool(), ['description' => 'true: the task can\'t be closed while this one is open. false: for information only.']),
+                ], ['hidden', 'id', 'short_id', 'title', 'status', 'enforced']), 'description' => 'The tasks this one waits for; empty when there are none. Left out when Taskaat is too old to say: `needs_update` then has `links`.'],
+                'agent_ready' => array_merge(self::bool(), ['description' => 'Whether a person said a runner may start this task by itself. Left out when Taskaat is too old to say: `needs_update` then has `ready`.']),
+                'needs_update' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['links', 'ready']], 'description' => 'What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none.'],
             ], ['id', 'short_id', 'title', 'column', 'gate', 'url', 'checks', 'evidence'])),
             'TaskAssigneeRequest' => array_merge(self::object([
                 'kind' => ['type' => 'string', 'enum' => ['person', 'agent']],
@@ -5903,6 +5976,9 @@ final class CoreApiSchemas
                 'priority' => ['type' => 'string', 'enum' => ['rush', 'high', 'medium', 'low']],
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
                 'labels' => array_merge(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'maxItems' => 20], ['description' => 'Label ids from the board (`labels[].id`). Replaces the task\'s labels; an empty list clears them. A Taskaat that cannot set labels yet answers 501.']),
+                'blocked_by' => ['type' => 'array', 'items' => self::str(), 'maxItems' => 50, 'description' => 'The tasks this one waits for, by short id or id. Replaces the list; an empty one removes them all. Links to tasks that are `hidden` stay. Send `enforce_blocked_by` with it.'],
+                'agent_ready' => array_merge(self::bool(), ['description' => 'true: a runner may start this task by itself. Only a person signed in to Whity can send true; an API key or an AI app gets 403.']),
+                'enforce_blocked_by' => array_merge(self::bool(), ['description' => 'true: the task can\'t be closed until those it waits for are done. false: for information only. For all its links.']),
                 'column' => array_merge(['type' => 'string', 'enum' => ['todo', 'doing', 'done']], ['description' => 'Awaiting review is reached by submitting evidence, never by moving the card.']),
             ], []),
             'TaskChecklistAddRequest' => self::object(['text' => self::str()], ['text']),
@@ -6095,6 +6171,23 @@ final class CoreApiSchemas
                 'name' => self::str() + ['description' => 'One line, up to 100 characters.'],
                 'skip' => self::bool() + ['description' => 'True leaves the name as it is; you are not asked again.'],
             ], []),
+
+            // GET and PUT /api/me/picture, GET /api/people/pictures (WHIT-2301)
+            'MyPictureResponse' => self::dataEnvelope(self::object([
+                'seed' => self::str(true) + ['description' => 'The pattern you picked, or null.'],
+                'photo' => self::str(true) + ['description' => 'The version of your photo, or null.'],
+            ], ['seed', 'photo'])),
+            'MyPictureRequest' => self::object([
+                'seed' => self::str(true) + ['description' => 'A pattern: own- and 6 to 24 small letters and digits. Null for the pattern of your id.'],
+                'photo' => self::str(true) + ['description' => 'A square JPEG in base64, up to 400 pixels and 200 KB, without a camera\'s notes. Null removes it.'],
+            ], []),
+            'PeoplePicturesResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'seed' => self::str(true),
+                    'photo' => self::str(true) + ['description' => 'The version of their photo: add it to the address of the photo, so a new one is seen at once.'],
+                ], ['id', 'seed', 'photo'])],
+            ], ['data']),
 
             // PATCH /api/me — request body
             'MeUpdateRequest' => self::object([
@@ -25768,7 +25861,7 @@ final class CoreApiSchemas
             ]),
             self::permissionRoute('PATCH', '/api/tasks/{task}', 'tasks:write', [
                 'summary' => 'Change a task, or move it between To do, Doing and Done',
-                'description' => 'Moving to Done runs Taskaat\'s gates: a task with a check and no passing evidence is refused, or closes as Done, unverified.',
+                'description' => 'Moving to Done runs Taskaat\'s gates: a task with a check and no passing evidence is refused, or closes as Done, unverified. A link is refused, and nothing is saved, when the other task isn\'t there (code `taskaat_link_not_found`), is the task itself (`taskaat_link_self`), or waits for this one, directly or through others (`taskaat_link_circle`).',
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'request' => 'TaskUpdateRequest',

@@ -161,6 +161,7 @@ final class TenantConfinedSessionTest extends TestCase
             ['POST', '/api/v1/auth/2fa/setup'],
             ['POST', '/api/v1/auth/2fa/disable'],
             ['PUT', '/api/v1/me/phone'],
+            ['PUT', '/api/v1/me/picture'],
             // TM-9: a new workspace and a long-lived agent credential.
             ['POST', '/api/v1/workspaces'],
             ['POST', '/api/workspaces'],
