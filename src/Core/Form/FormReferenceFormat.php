@@ -27,6 +27,8 @@ namespace Whity\Core\Form;
  *  - `{STEP:key}` (WHIT-1017): a value a reviewer entered at a flow step
  *    (`route.value.<key>`, WHIT-1016). Only on a form whose references are given
  *    on approval, because nothing has been entered when a form is sent.
+ *  - `{STEP:key:n}` (WHIT-2275): the same, and a value that is only digits is
+ *    zero-padded to n of them, as `{SEQ:n}` is. Any other value prints as typed.
  * Any other brace is refused, so a typo like `{YEAR}` is an error an author sees
  * rather than text printed on every reference.
  *
@@ -64,7 +66,7 @@ final class FormReferenceFormat
     /** `{ANSWER:key}` or `{ANSWER:key|value=text|…}`. Group 1 is the key, group 2 the list. */
     private const ANSWER = '/\{ANSWER:([a-z][a-z0-9_]{0,127})((?:\|[^|{}=]+=[^|{}=]*)*)\}/u';
 
-    private const STEP = '/\{STEP:([a-z][a-z0-9_]{0,39})\}/';
+    private const STEP = '/\{STEP:([a-z][a-z0-9_]{0,39})(?::([1-9]|1[0-2]))?\}/';
 
     /**
      * Static helper only — never instantiated.
@@ -111,7 +113,7 @@ final class FormReferenceFormat
             throw new FormRejectedException(
                 'reference_format may only use {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n} with n from 1 to 12, '
                 . '{AY:m} with m the month the academic year starts, {ANSWER:question} or '
-                . '{ANSWER:question|answer=text|*=text}, and {STEP:value}'
+                . '{ANSWER:question|answer=text|*=text}, and {STEP:value} or {STEP:value:n}'
             );
         }
 
@@ -156,7 +158,11 @@ final class FormReferenceFormat
         $text = self::withAnswers(self::withDates($format, $at), $answers);
         $text = (string) preg_replace_callback(
             self::STEP,
-            static fn (array $match): string => self::clean($stepValues[$match[1]] ?? ''),
+            static function (array $match) use ($stepValues): string {
+                $value = self::clean($stepValues[$match[1]] ?? '');
+
+                return ctype_digit($value) ? str_pad($value, (int) ($match[2] ?? 1), '0', STR_PAD_LEFT) : $value;
+            },
             $text,
         );
 
