@@ -265,7 +265,7 @@ function RuleHistoryDialog({ rule, onClose }: { rule: PlatformRule; onClose: () 
                 {entry.from && t('marketplace.rule.since', 'From {date}', { date: dates.date(entry.from) ?? '' })}
                 {entry.set_by && (
                   <span className="inline-flex items-center gap-2 text-foreground">
-                    <Avatar name={entry.set_by.name} size={24} />
+                    <Avatar name={entry.set_by.name} personId={entry.set_by.id} size={24} />
                     {entry.set_by.name}
                   </span>
                 )}

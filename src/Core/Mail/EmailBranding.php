@@ -17,7 +17,7 @@ use Whity\Core\Settings\SettingsService;
  *
  * Two sources. {@see fromSettings()} reads the instance's own settings (the
  * account emails a person gets before they are in a workspace). {@see forTenant()}
- * reads the workspace's branding: its name and main colour, and white-label from
+ * reads the workspace's branding: its name and brand colour, and white-label from
  * its plan (`brand.remove_badge`, the same grant that removes "Built on Whity"
  * from its public pages).
  *
@@ -73,7 +73,7 @@ final class EmailBranding
     }
 
     /**
-     * The workspace's brand: its name and main colour over the instance's mail
+     * The workspace's brand: its name and colour (its own, else its theme's) over the instance's mail
      * settings, and white-label from its plan. Falls back to {@see fromSettings()}
      * for the system tenant or when the workspace's branding can't be read.
      *
@@ -99,7 +99,7 @@ final class EmailBranding
                 return $base;
             }
             // And its colour, until somebody sets the emails' own (WHIT-2201).
-            $colour = strcasecmp($base->brandColor, self::DEFAULT_COLOR) === 0 ? $effective->mainColor : null;
+            $colour = strcasecmp($base->brandColor, self::DEFAULT_COLOR) === 0 ? $effective->brandColour() : null;
 
             return new self($names['en'], $colour !== null ? self::color($colour) : $base->brandColor, $base->supportEmail, $base->footerText, names: $names);
         }
@@ -115,7 +115,7 @@ final class EmailBranding
 
         return new self(
             siteName: $name !== '' ? $name : $base->siteName,
-            brandColor: $effective->mainColor !== null ? self::color($effective->mainColor) : $base->brandColor,
+            brandColor: self::color($effective->brandColour() ?? $base->brandColor),
             supportEmail: $base->supportEmail,
             footerText: $base->footerText,
             whiteLabel: !$effective->builtOnWhity,

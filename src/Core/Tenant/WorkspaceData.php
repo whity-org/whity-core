@@ -34,7 +34,7 @@ final class WorkspaceData
             'acc_balances', 'calendar_booking_reminders', 'calendar_busy_check_failures', 'calendar_holds', 'chat_link_previews',
             'chat_presence', 'connection_sync_jobs', 'connection_sync_log', 'connection_sync_sending', 'data_type_restore_states', 'deployments', 'device_events',
             'document_agent_requests', 'document_issue_batch_items', 'document_issue_batches', 'document_route_effect_attempts',
-            'domain_events', 'event_outbox', 'feed_deletions', 'import_job_changes', 'import_jobs', 'jobs', 'migration_rollbacks',
+            'domain_events', 'event_listener_runs', 'event_outbox', 'feed_deletions', 'import_job_changes', 'import_jobs', 'jobs', 'migration_rollbacks',
             'notification_deliveries', 'plugin_automation_runs', 'plugin_document_links', 'plugin_starter_seeds',
             'print_jobs', 'print_printer_plugins', 'print_printer_roles', 'print_printers', 'route_finalisations',
             'scheduled_jobs', 'sequence_counters', 'webhook_deliveries', 'workspace_exports', 'workspace_template_items', 'workspace_template_parts',
@@ -46,12 +46,15 @@ final class WorkspaceData
         "Invitations to a plugin's list that waited or went out: a hash of each address. The invitations themselves are exported." => [
             'chat_list_invites',
         ],
+        'Which storage each file is in; the files themselves are in the export.' => [
+            'stored_file_places',
+        ],
         'Counters Whity keeps to run the service.' => [
             'api_key_usage_daily', 'document_qr_scans', 'feed_usage_daily', 'tenant_monthly_customers', 'tenant_storage_usage',
             'usage_ledger',
         ],
         "One person's own, which nobody else in the workspace sees." => [
-            'assistant_tasks', 'calendar_outside_syncs', 'calendar_view_preferences', 'chat_drafts', 'chat_person_state', 'chat_profile_settings', 'chat_reminders',
+            'agent_questions', 'assistant_tasks', 'calendar_outside_syncs', 'calendar_view_preferences', 'chat_drafts', 'chat_person_state', 'chat_profile_settings', 'chat_reminders',
             'chat_saved', 'chat_scheduled', 'chat_thread_follows', 'dashboard_layout', 'document_collection_items', 'document_collections',
             'form_draft_reminders', 'form_drafts', 'form_submission_changes', 'notifications', 'plugin_document_readers', 'review_notes', 'saved_signatures', 'two_factor_reminders', 'user_notification_preferences',
         ],

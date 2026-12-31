@@ -216,7 +216,7 @@ function LeadRecord({ lead, onChanged }: { lead: CrmLead; onChanged: () => void 
         </Fact>
         <Fact label={t('deals.sourceLabel', 'Where it came from')}>{sourceLabel(lead.source)}</Fact>
         <Fact label={t('deals.column.owner', 'Owner')}>
-          <DealOwner name={lead.owner_name} />
+          <DealOwner name={lead.owner_name} personId={lead.owner_profile_id} />
         </Fact>
         <Fact label={t('deals.added', 'Added')}>{dates.date(lead.created_at) ?? ''}</Fact>
       </dl>

@@ -15,7 +15,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Avatar } from '@whity/ui/avatar';
+import { Avatar, type PersonIdentity } from '@whity/ui/avatar';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Icon, type IconName } from '@whity/ui/icon';
@@ -85,10 +85,10 @@ export function channelIcon(channel: string): IconName {
 }
 
 /** A customer's picture with their channel as a small badge on its corner (UC.1). */
-export function CustomerAvatar({ name, channel, size, label }: { name: string; channel: string; size: number; label?: string }) {
+export function CustomerAvatar({ name, contactId, personId, channel, size, label }: PersonIdentity & { name: string; channel: string; size: number; label?: string }) {
   return (
     <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
-      <Avatar name={name} size={size} />
+      <Avatar name={name} contactId={contactId} personId={personId} size={size} />
       <span
         className="absolute -bottom-0.5 -end-0.5 grid size-4 place-items-center rounded-full border-2 border-card bg-card text-success-text"
         title={label}
@@ -332,7 +332,7 @@ export function CustomerChat({
       <section aria-label={name} className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-3 border-b border-border px-4 py-2.5">
           <IconButton tooltip="bottom" icon="chevron-left" label={tc('action.back', 'Back to chats')} className="md:hidden" onClick={onBack} />
-          <CustomerAvatar name={name} channel={conversation.channel} size={40} label={channel} />
+          <CustomerAvatar name={name} contactId={conversation.contact.id} personId={conversation.customer?.id} channel={conversation.channel} size={40} label={channel} />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-base font-semibold text-heading">{name}</h2>
             <p dir="auto" className="truncate text-start text-sm text-muted-foreground">
@@ -890,7 +890,7 @@ function CustomerDetails({
   return (
     <ChatSidePane title={name} subtitle={tc('customer.kind', 'Customer')} onClose={onClose} closeLabel={tc('details.close', 'Close details')}>
       <div className="flex items-center gap-3">
-        <CustomerAvatar name={name} channel={conversation.channel} size={48} label={channel} />
+        <CustomerAvatar name={name} contactId={conversation.contact.id} personId={conversation.customer?.id} channel={conversation.channel} size={48} label={channel} />
         <div className="min-w-0">
           <p className="truncate text-lg font-semibold">{name}</p>
           <p className="text-sm text-muted-foreground">{tc('customer.since', 'Customer since {date}', { date: date(conversation.created_at) ?? '' })}</p>

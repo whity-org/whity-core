@@ -59,6 +59,7 @@ const UNIT_WORDS = {
   approvals: 'approvals list',
   officeStrip: 'office details',
   signByHand: 'place to sign by hand',
+  certificate: 'certificate',
   letterhead: 'letterhead',
 };
 

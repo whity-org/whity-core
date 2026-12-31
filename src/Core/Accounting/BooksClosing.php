@@ -135,6 +135,8 @@ final class BooksClosing
     public function closeYear(int $tenantId, int $yearId, ?int $actor, ?string $today = null): array
     {
         [$year, $entryId, $profit] = $this->db->transaction(function () use ($tenantId, $yearId, $actor, $today): array {
+            // Before the year is checked: an entry being written now is finished first, and the next one waits (#3469).
+            $this->db->holdBooks($tenantId);
             if ($this->db->isPostgres()) {
                 $this->db->run(
                     'SELECT id FROM acc_fiscal_years WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE',

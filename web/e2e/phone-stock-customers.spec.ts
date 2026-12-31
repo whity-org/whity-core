@@ -106,4 +106,4 @@ phonePages('Stock and customers', [
   { name: 'loyalty', path: '/sales/loyalty', permissions: sees, answers: { 'loyalty/programs': [program], 'loyalty/members': whole({ data: members, meta: { total: 2, limit: 50, offset: 0 } }) }, shows: 'FRESH-001' },
   { name: 'loyalty-programs', path: '/sales/loyalty/programs', permissions: sees, answers: { 'loyalty/programs': [program] }, shows: '240' },
   { name: 'accounts', path: '/money/accounts', permissions: sees, answers: { 'accounting/accounts': accounts, 'accounting/books': { base_currency: 'JOD' } }, shows: '1110' },
-]);
+], { computer: true });

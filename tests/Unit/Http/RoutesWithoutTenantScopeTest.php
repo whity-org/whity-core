@@ -47,7 +47,7 @@ final class RoutesWithoutTenantScopeTest extends TestCase
                 . 'person\'s own memberships, a one-time code or an invitation token, never from the request.',
                 [
                     'POST /api/v1/auth/2fa-recovery/confirm', 'POST /api/v1/auth/2fa-recovery/request', 'POST /api/v1/auth/email-code',
-                    'POST /api/v1/auth/email-code/verify', 'POST /api/v1/auth/logout',
+                    'POST /api/v1/auth/email-code/returned', 'POST /api/v1/auth/email-code/verify', 'POST /api/v1/auth/logout',
                     'POST /api/v1/auth/operator-link', 'POST /api/v1/auth/password/forgot', 'POST /api/v1/auth/password/reset',
                     'POST /api/v1/auth/refresh', 'GET /api/v1/auth/select-tenant', 'POST /api/v1/auth/select-tenant',
                     'POST /api/v1/auth/sso/native/exchange', 'GET /api/v1/auth/sso/providers', 'GET /api/v1/auth/sso/workspace',
@@ -201,7 +201,8 @@ final class RoutesWithoutTenantScopeTest extends TestCase
         // 129: a customer getting new codes for their own loyalty cards (WHIT-1988).
         // 130: an invitation page saying it was opened; the invited person isn't signed in, and every token gets the same answer (WHIT-2025).
         // 137: a computer that prints: pairing with a one-time code, then its own jobs with its own credential (WHIT-2155).
-        self::assertLessThanOrEqual(137, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
+        // 138: whether the email with a sign-in code came back, told only to the browser that asked for the code (WHIT-2260).
+        self::assertLessThanOrEqual(138, array_sum(array_map(static fn(array $f): int => count($f[1]), self::allowed())));
     }
 
     /** @return list<string> "METHOD /path" for every catalogued operation the middleware lets through untouched */

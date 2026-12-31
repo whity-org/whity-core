@@ -25,6 +25,7 @@ import { useCallback, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { RoleRecordScreen } from '@whity/features/roles';
 import { GivenPermissions } from '@/components/roles/given-permissions';
+import { useAdapterInWords } from '@/components/use-people-refusal';
 import { webRolesAdapter } from '@/lib/roles-adapter';
 import { useTranslation } from '@whity/features/i18n';
 import { useToast } from '@/lib/toast-context';
@@ -42,6 +43,7 @@ export default function Page() {
   const params = useParams<{ id: string | string[] }>();
   const router = useRouter();
   const { addToast } = useToast();
+  const adapter = useAdapterInWords(webRolesAdapter);
 
   // Back from signing in again to confirm it's them, which is asked for under Access.
   const [backFromSignIn] = useState(
@@ -102,7 +104,7 @@ export default function Page() {
   // after two round trips.
   return (
     <RoleRecordScreen
-      adapter={webRolesAdapter}
+      adapter={adapter}
       roleId={roleId}
       t={t}
       onNotify={addToast}

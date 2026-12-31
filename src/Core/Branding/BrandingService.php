@@ -45,6 +45,27 @@ final class BrandingService
     }
 
     /**
+     * The branding as the queue worker and the command line read it: the same
+     * themes, plugins' themes and skins the web shows, so an email sent later
+     * looks like one sent at once.
+     *
+     * @param (\Closure(): list<array{plugin: string, theme: array<string, mixed>}>)|null $pluginThemes
+     */
+    public static function forBackground(\PDO $pdo, ?\Closure $pluginThemes = null, ?SkinLibrary $skins = null): self
+    {
+        return new self(
+            new SettingsService(
+                new \Whity\Core\Settings\GlobalSettingsRepository($pdo),
+                new \Whity\Core\Settings\TenantSettingsRepository($pdo),
+            ),
+            entitlements: new EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo)),
+            themes: new ThemeRepository($pdo),
+            pluginThemes: $pluginThemes,
+            skins: $skins,
+        );
+    }
+
+    /**
      * Whether this workspace's public pages show "Built on Whity".
      *
      * The system tenant (Whity's own layer) answers true: whether its pages
@@ -167,6 +188,7 @@ final class BrandingService
             logoWideSize: in_array($wideSize, SettingsRegistry::LOGO_WIDE_SIZES, true) ? $wideSize : 'standard',
             productName: $this->productName(),
             skin: $skin['payload'] ?? null,
+            documents: $resolved['documents'],
         );
     }
 
@@ -221,7 +243,7 @@ final class BrandingService
             'name' => $ownName ? $effective->siteName : $workspaceName,
             'logo_wide_url' => $effective->logoWideUrl,
             'logo_square_url' => $effective->logoSquareUrl,
-            'main_color' => $effective->mainColor,
+            'main_color' => $effective->brandColour(),
             'theme' => $effective->theme,
             'built_on_whity' => $effective->builtOnWhity,
             // WHIT-1837: the page may be on another workspace's address, so its

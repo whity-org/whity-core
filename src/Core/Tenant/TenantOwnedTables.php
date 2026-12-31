@@ -242,6 +242,7 @@ final class TenantOwnedTables
         // Files, photos and voice sent in Chat (UC.10).
         'chat_attachments' => '279_create_chat_attachments.php',
         'stored_files' => '298_create_stored_files.php',
+        'stored_file_places' => '531_keep_where_files_are.php',
         // The usage ledger and stored bytes (section 33 §5, WHIT-1325).
         'usage_ledger' => '332_create_usage_ledger.php',
         'tenant_storage_usage' => '333_create_tenant_storage_usage.php',
@@ -350,6 +351,8 @@ final class TenantOwnedTables
         // WHIT-784: an agent's Ask-first calls, waiting for the person who
         // granted it (migration 176).
         'agent_proposals' => '176_create_agent_proposals.php',
+        // WHIT-2274: what an assistant asks the person it acts for (migration 528).
+        'agent_questions' => '528_create_agent_questions.php',
         // WHIT-1177: how a person arranged their dashboard, per workspace
         // (migration 303; it replaced home_card_hidden).
         'dashboard_layout' => '303_create_dashboard_layout.php',
@@ -409,6 +412,8 @@ final class TenantOwnedTables
         // tenant-wide documents:read:all grant).
         'documents'          => '108_create_documents.php',
         'document_artifacts' => '108_create_documents.php',
+        // What a document's PDF was printed from, beyond its values (#3475).
+        'document_print_data' => '530_create_document_print_data.php',
 
         // #947 item 3 — the document ROUTING engine (migration 112). Four
         // tables, all tenant-owned with an explicit `tenant_id` rather than one
@@ -538,6 +543,8 @@ final class TenantOwnedTables
         // before any tenant-scoped handler runs — the same model as `jobs`.
         'domain_events' => '066_create_domain_events.php',
         'event_outbox'  => '066_create_domain_events.php',
+        // Which listeners are done with an event; the relay's own, like the two above (#3445).
+        'event_listener_runs' => '529_create_event_listener_runs.php',
 
         // WC-scheduler (#a934420e) — the cron-tick scheduled_jobs registry
         // (migration 069). Tenant-scoped CRUD binds tenant_id; the schedule:run

@@ -149,7 +149,7 @@ function PluginDetail() {
 
           <div className="grid gap-6 md:grid-cols-[1fr_20rem]">
             <Tabs defaultValue="overview">
-              <TabsList variant="line">
+              <TabsList>
                 <TabsTrigger value="overview">{t('pluginDetail.overview', 'Overview')}</TabsTrigger>
                 <TabsTrigger value="permissions">
                   {t('pluginDetail.permissions', 'Permissions ({count})', { count: (plugin.permissions ?? []).length })}

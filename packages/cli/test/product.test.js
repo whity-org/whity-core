@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readable } from '../src/commands/dev.js';
+import { firstError, readable } from '../src/commands/dev.js';
 import { main } from '../src/cli.js';
 import { namesFor, newProductFiles, recordNames } from '../src/product.js';
 import { fakeDeps, indexOfCall } from './support.js';
@@ -180,4 +180,16 @@ test('what dev cannot use is named', async (t) => {
   assert.equal(await main(['dev', '--dir', dir], broken), 1);
   assert.match(broken.logs.join('\n'), /product\.json can't be used/);
   assert.ok(existsSync(dir));
+});
+
+test('a start that fails shows the first error of the log, with its file', async (t) => {
+  const log = 'app-1  | {"level":"info","msg":"ready"}\nweb-1  | \u001b[31m⨯\u001b[0m ./plugins/Learnco/web/screens/items.tsx:3:1\n'
+    + "web-1  | Module not found: Can't resolve 'left-pad'\nweb-1  | Module not found: Can't resolve 'left-pad'\n";
+  const dir = await made(t);
+  const fake = deps({ fail: { '--wait-timeout 420': { code: 1, stderr: 'container learnco-dev-web-1 is unhealthy' }, 'logs --no-color': { code: 0, stdout: log } } });
+  assert.equal(await main(['dev', '--dir', dir], fake), 1);
+  const said = fake.logs.at(-1);
+  assert.match(said, /items\.tsx:3:1\nweb {2}Module not found: Can't resolve 'left-pad'\ncontainer learnco-dev-web-1 is unhealthy/);
+  assert.equal(said.match(/Module not found/g).length, 1);
+  assert.equal(firstError('web-1  |  GET /login 200\n'), null);
 });

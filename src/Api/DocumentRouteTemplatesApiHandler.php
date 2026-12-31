@@ -190,7 +190,7 @@ final class DocumentRouteTemplatesApiHandler
         }
 
         if ($this->templates->findByName($name, $tenantId) !== null) {
-            return Response::error('A route template named "' . $name . '" already exists in this tenant.', 409);
+            return Response::error('A route template named "' . $name . '" already exists in this tenant.', 409, ['code' => 'route_name_taken']);
         }
 
         $id = $this->templates->create($tenantId, $name, $description, $callerId);
@@ -240,7 +240,7 @@ final class DocumentRouteTemplatesApiHandler
 
         $existing = $this->templates->findByName($name, $tenantId);
         if ($existing !== null && (int) $existing['id'] !== (int) $template['id']) {
-            return Response::error('A route template named "' . $name . '" already exists in this tenant.', 409);
+            return Response::error('A route template named "' . $name . '" already exists in this tenant.', 409, ['code' => 'route_name_taken']);
         }
 
         // WHIT-1857. Turning it on needs a shape the easy pages can show. Turning
@@ -327,7 +327,7 @@ final class DocumentRouteTemplatesApiHandler
             // author, or a rule resolver's own text about its own config — never
             // an arbitrary throwable's. See the exception's docblock for why that
             // distinction has its own field.
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         }
 
         $id = (int) $template['id'];
@@ -337,7 +337,7 @@ final class DocumentRouteTemplatesApiHandler
             $final = $step['final_template_id'] ?? null;
             if ($final !== null && !in_array($final, $chosen, true)
                 && $this->sources?->mayChooseTemplate($final, $tenantId, $callerId) !== true) {
-                return Response::error("Step {$step['position']}: 'final_template_id' must be a document template you can open.", 422);
+                return Response::error("Step {$step['position']}: 'final_template_id' must be a document template you can open.", 422, ['code' => 'final_template_closed', 'step' => $step['position']]);
             }
         }
         $this->templates->replaceGraph($id, $tenantId, $validated['steps'], $validated['edges']);
@@ -389,7 +389,7 @@ final class DocumentRouteTemplatesApiHandler
         $effective = $this->settings->effective($tenantId);
         foreach (SettingsRegistry::APPROVAL_ROUTE_KEYS as $key) {
             if ((int) ($effective[$key] ?? 0) === $id) {
-                return Response::error('This route is chosen for approvals in the settings. Choose another one there first, then delete it.', 409);
+                return Response::error('This route is chosen for approvals in the settings. Choose another one there first, then delete it.', 409, ['code' => 'route_in_use']);
             }
         }
         $this->templates->delete($id, $tenantId);
@@ -439,7 +439,7 @@ final class DocumentRouteTemplatesApiHandler
         $id = (int) ($params['id'] ?? 0);
         $template = $id > 0 ? $this->templates->findById($id, $tenantId) : null;
         if ($template === null) {
-            return Response::error('Route template not found', 404);
+            return Response::error('Route template not found', 404, ['code' => 'route_gone']);
         }
 
         return [$tenantId, $callerId, $template];
@@ -458,10 +458,10 @@ final class DocumentRouteTemplatesApiHandler
         }
         $name = trim($name);
         if ($name === '') {
-            return Response::error("'name' cannot be empty", 422);
+            return Response::error("'name' cannot be empty", 422, ['code' => 'name_missing']);
         }
         if (mb_strlen($name) > self::NAME_MAX) {
-            return Response::error("'name' must be " . self::NAME_MAX . ' characters or fewer', 422);
+            return Response::error("'name' must be " . self::NAME_MAX . ' characters or fewer', 422, ['code' => 'name_too_long']);
         }
 
         return $name;
@@ -488,7 +488,8 @@ final class DocumentRouteTemplatesApiHandler
         if (mb_strlen($description) > self::DESCRIPTION_MAX) {
             return Response::error(
                 "'description' must be " . self::DESCRIPTION_MAX . ' characters or fewer',
-                422
+                422,
+                ['code' => 'description_too_long', 'limit' => self::DESCRIPTION_MAX]
             );
         }
 

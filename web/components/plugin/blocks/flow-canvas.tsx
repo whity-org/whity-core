@@ -16,6 +16,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { cn } from '@/lib/utils';
+import { useIsDarkMode } from '@whity/ui/utils';
 import type { FlowModel, FlowNodeModel } from '@/components/plugin/blocks/flow-model';
 
 /**
@@ -156,6 +157,7 @@ export default function FlowCanvas({
   onActivate?: (row: Record<string, string>) => void;
   renderNodeActions?: (row: Record<string, string>) => React.ReactNode;
 }) {
+  const dark = useIsDarkMode();
   const horizontal = orientation === 'horizontal';
   const nodeHeight =
     LABEL_HEIGHT +
@@ -208,6 +210,7 @@ export default function FlowCanvas({
       data-slot="block-flow-canvas"
     >
       <ReactFlow
+        colorMode={dark ? 'dark' : 'light'}
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}

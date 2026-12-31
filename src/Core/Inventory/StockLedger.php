@@ -102,7 +102,7 @@ final class StockLedger
             return ['batch_key' => $done, 'moves' => $this->batch($tenantId, $done), 'repeated' => true];
         }
         if ($rawLines === [] || count($rawLines) > self::MAX_LINES) {
-            throw InventoryRejectedException::field('lines', 'Send 1 to ' . self::MAX_LINES . ' lines');
+            throw InventoryRejectedException::field('lines', 'Send 1 to ' . self::MAX_LINES . ' lines', 422, 'lines_count', ['limit' => self::MAX_LINES]);
         }
         $lines = [];
         foreach ($rawLines as $i => $raw) {
@@ -129,7 +129,7 @@ final class StockLedger
         }
         $this->workspace->ensure($tenantId);
         if ($rawLines === [] || count($rawLines) > self::MAX_LINES) {
-            throw InventoryRejectedException::field('lines', 'Send 1 to ' . self::MAX_LINES . ' lines');
+            throw InventoryRejectedException::field('lines', 'Send 1 to ' . self::MAX_LINES . ' lines', 422, 'lines_count', ['limit' => self::MAX_LINES]);
         }
         $lines = [];
         $directions = [];
@@ -142,7 +142,7 @@ final class StockLedger
             $negative = str_starts_with($change, '-');
             $amount = ltrim($change, '-+');
             if ($kind === 'opening' && $negative) {
-                throw InventoryRejectedException::field($field, 'Opening stock is a positive amount');
+                throw InventoryRejectedException::field($field, 'Opening stock is a positive amount', 422, 'quantity_negative');
             }
             $place = is_int($raw['location_id'] ?? null) ? $raw['location_id'] : 0;
             $other = $this->workspace->virtualId($tenantId, $kind === 'opening' ? 'opening' : ($negative ? 'loss' : 'found'));
@@ -200,7 +200,7 @@ final class StockLedger
             }
             foreach ($original as $move) {
                 if ($move['reverses_move_id'] !== null) {
-                    throw new InventoryRejectedException('This is already an undo; post the stock again instead', 409);
+                    throw new InventoryRejectedException('This is already an undo; post the stock again instead', 409, ['code' => 'undo_of_undo']);
                 }
             }
             $ids = array_map(static fn (array $m): int => (int) $m['id'], $original);
@@ -209,7 +209,7 @@ final class StockLedger
                 [':tenant_id' => $tenantId, ':first' => $ids[0]]
             );
             if ($already !== null) {
-                throw new InventoryRejectedException('This stock change was already undone', 409, ['batch_key' => (string) $already['batch_key']]);
+                throw new InventoryRejectedException('This stock change was already undone', 409, ['batch_key' => (string) $already['batch_key'], 'code' => 'already_undone']);
             }
             $lines = array_map(static fn (array $m): array => [
                 'variant_id' => (int) $m['variant_id'],
@@ -276,12 +276,12 @@ final class StockLedger
     {
         $this->workspace->ensure($tenantId);
         if ($lines === [] || count($lines) > StockOperations::MAX_LINES) {
-            throw InventoryRejectedException::field('lines', 'Send 1 to ' . StockOperations::MAX_LINES . ' lines');
+            throw InventoryRejectedException::field('lines', 'Send 1 to ' . StockOperations::MAX_LINES . ' lines', 422, 'lines_count', ['limit' => StockOperations::MAX_LINES]);
         }
         $ready = [];
         foreach ($lines as $line) {
             if ($line['steps'] <= 0) {
-                throw InventoryRejectedException::field('lines', 'Each line moves more than 0');
+                throw InventoryRejectedException::field('lines', 'Each line moves more than 0', 422, 'quantity_zero');
             }
             $ready[] = $line + ['entered_unit_id' => null, 'entered_quantity' => null, 'unit_cost_minor' => null, 'currency' => null, 'note' => ''];
         }
@@ -338,7 +338,7 @@ final class StockLedger
                     $lines = $this->withLots($tenantId, $lines, substr($occurredAt, 0, 10));
                 }
                 if (count($lines) > self::MAX_LINES * 4) {
-                    throw InventoryRejectedException::field('lines', 'This takes from too many batches at once; send it in parts');
+                    throw InventoryRejectedException::field('lines', 'This takes from too many batches at once; send it in parts', 422, 'too_many_batches');
                 }
                 $this->hooks?->dispatch(Events::STOCK_MOVING, [
                     'tenant_id' => $tenantId, 'batch_key' => $batchKey, 'source_type' => $sourceType, 'source_id' => $sourceId,
@@ -451,18 +451,18 @@ final class StockLedger
         $variantId = $raw['variant_id'] ?? null;
         $found = is_int($variantId) ? $this->items->variantForStock($tenantId, $variantId) : null;
         if ($found === null) {
-            throw InventoryRejectedException::field($field, $field . '.variant_id is not an item here');
+            throw InventoryRejectedException::field($field, $field . '.variant_id is not an item here', 422, 'item_gone');
         }
         if ($found['variant']['archived_at'] !== null || $found['item']['archived_at'] !== null) {
-            throw InventoryRejectedException::field($field, $field . ': ' . $found['item']['name'] . ' is archived');
+            throw InventoryRejectedException::field($field, $field . ': ' . $found['item']['name'] . ' is archived', 422, 'item_archived', ['name' => (string) $found['item']['name']]);
         }
         if ($found['item']['kind'] === 'service') {
-            throw InventoryRejectedException::field($field, $field . ': ' . $found['item']['name'] . ' is a service and has no stock');
+            throw InventoryRejectedException::field($field, $field . ': ' . $found['item']['name'] . ' is a service and has no stock', 422, 'item_service', ['name' => (string) $found['item']['name']]);
         }
         $from = $this->place($tenantId, $raw['from_location_id'] ?? null, $field . '.from_location_id');
         $to = $this->place($tenantId, $raw['to_location_id'] ?? null, $field . '.to_location_id');
         if ($from['id'] === $to['id']) {
-            throw InventoryRejectedException::field($field, $field . ': stock has to go somewhere else');
+            throw InventoryRejectedException::field($field, $field . ': stock has to go somewhere else', 422, 'same_place');
         }
         if ($from['kind'] === 'virtual' && $to['kind'] === 'virtual') {
             throw InventoryRejectedException::field($field, $field . ': one side must be a real place');
@@ -471,15 +471,15 @@ final class StockLedger
         $unit = is_string($raw['unit'] ?? null) && $raw['unit'] !== '' ? $raw['unit'] : null;
         $converted = $this->units->toBaseSteps($tenantId, (int) $found['item']['id'], $found['unit'], $quantity, $unit, $field . '.quantity');
         if ($converted['steps'] <= 0) {
-            throw InventoryRejectedException::field($field, $field . '.quantity must be more than 0');
+            throw InventoryRejectedException::field($field, $field . '.quantity must be more than 0', 422, 'quantity_zero', ['name' => (string) $found['item']['name']]);
         }
         $cost = $raw['unit_cost_minor'] ?? null;
         if ($cost !== null && (!is_int($cost) || $cost < 0)) {
-            throw InventoryRejectedException::field($field, $field . '.unit_cost_minor is a whole number of minor units');
+            throw InventoryRejectedException::field($field, $field . '.unit_cost_minor is a whole number of minor units', 422, 'price_invalid');
         }
         $currency = $raw['currency'] ?? null;
         if ($currency !== null && (!is_string($currency) || preg_match('/^[A-Z]{3}$/', $currency) !== 1)) {
-            throw InventoryRejectedException::field($field, $field . '.currency is a 3-letter code');
+            throw InventoryRejectedException::field($field, $field . '.currency is a 3-letter code', 422, 'currency_invalid');
         }
 
         return [
@@ -523,10 +523,10 @@ final class StockLedger
             [':tenant_id' => $tenantId, ':id' => $id]
         ) : null;
         if ($row === null) {
-            throw InventoryRejectedException::field($field, $field . ' is not a place here');
+            throw InventoryRejectedException::field($field, $field . ' is not a place here', 422, 'place_gone');
         }
         if ($row['kind'] !== 'virtual' && !DbBool::of($row['is_active'])) {
-            throw InventoryRejectedException::field($field, $field . ' is a place that is no longer in use');
+            throw InventoryRejectedException::field($field, $field . ' is a place that is no longer in use', 422, 'place_closed');
         }
 
         return ['id' => (int) $row['id'], 'kind' => (string) $row['kind']];
@@ -552,7 +552,7 @@ final class StockLedger
             }
             $variantId = (int) $line['variant_id'];
             $found[$variantId] ??= $this->items->variantForStock($tenantId, $variantId)
-                ?? throw InventoryRejectedException::field('lines', 'lines[' . $i . '].variant_id is not an item here');
+                ?? throw InventoryRejectedException::field('lines', 'lines[' . $i . '].variant_id is not an item here', 422, 'item_gone');
         }
         $this->holdBatched($tenantId, $found);
         foreach ($lines as $i => $line) {
@@ -877,11 +877,11 @@ final class StockLedger
             $at = null;
         }
         if ($at === null) {
-            throw InventoryRejectedException::field('occurred_at', 'occurred_at is a date and time such as 2026-11-19T08:20:00Z');
+            throw InventoryRejectedException::field('occurred_at', 'occurred_at is a date and time such as 2026-11-19T08:20:00Z', 422, 'date_invalid');
         }
         $at = $at->setTimezone(new \DateTimeZone('UTC'));
         if ($at > $now->modify('+1 day')) {
-            throw InventoryRejectedException::field('occurred_at', 'occurred_at can\'t be in the future');
+            throw InventoryRejectedException::field('occurred_at', 'occurred_at can\'t be in the future', 422, 'date_future');
         }
 
         return $at->format('Y-m-d H:i:s');

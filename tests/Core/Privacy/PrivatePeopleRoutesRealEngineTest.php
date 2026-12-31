@@ -144,7 +144,7 @@ final class PrivatePeopleRoutesRealEngineTest extends TestCase
 
         self::assertNull(self::data($api->pause($this->as(self::LEARNER))));
         $subscriptions->setSubscription(self::SCHOOL, ['status' => SubscriptionService::STATUS_EXPIRED, 'enforcement_mode' => SubscriptionService::MODE_BLOCK_ALL]);
-        self::assertSame([['name' => 'Tala Teacher']], self::data($api->pause($this->as(self::SAMI)))['owners']);
+        self::assertSame([['profile_id' => self::TALA, 'name' => 'Tala Teacher']], self::data($api->pause($this->as(self::SAMI)))['owners']);
         self::assertSame([], self::data($api->pause($this->as(self::LEARNER)))['owners'], 'told that it is paused, not who owns it');
     }
 

@@ -542,7 +542,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $id = $this->askedFor('Orders');
 
         self::assertSame(200, $this->approve($id)->getStatusCode());
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'no_longer_waiting'], self::refusedWith($this->approve($id)));
         self::assertSame(['form Orders'], $this->ran);
     }
 
@@ -551,7 +551,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $id = $this->askedFor('Orders');
         $this->apps->revoke($this->appId(), self::TENANT, self::RANA, self::RANA);
 
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'connection_ended'], self::refusedWith($this->approve($id)));
         self::assertSame([], $this->ran);
         self::assertSame([$id], $this->waiting(), 'it can still be declined');
     }
@@ -563,7 +563,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $id           = $this->askedFor('Orders');
         self::assertTrue($this->keys->revoke($jti, self::RANA, self::TENANT));
 
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'connection_ended'], self::refusedWith($this->approve($id)));
         self::assertSame([], $this->ran);
     }
 
@@ -577,7 +577,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $admin = new AiPrincipalsApiHandler($this->pdo, $roles);
         self::assertSame(204, $admin->revoke($this->http('DELETE', profile: self::OMAR), ['jti' => $jti])->getStatusCode());
 
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'connection_ended'], self::refusedWith($this->approve($id)));
         self::assertSame([], $this->ran);
         self::assertSame([$id], $this->waiting(), 'it can still be declined');
     }
@@ -597,7 +597,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $id           = $this->askedFor('Orders');
         $this->pdo->prepare($sql)->execute([$jti]);
 
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'connection_ended'], self::refusedWith($this->approve($id)));
         self::assertSame([], $this->ran);
     }
 
@@ -608,7 +608,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $id           = $this->listAskedFor();
         $this->keys->revoke($jti, self::RANA, self::TENANT);
 
-        self::assertSame(409, $this->approveList($id)->getStatusCode());
+        self::assertSame([409, 'connection_ended'], self::refusedWith($this->approveList($id)));
         self::assertSame([], $this->ran);
     }
 
@@ -622,7 +622,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
             $this->apps->revoke($app['id'], self::TENANT, null, self::OMAR);
         }
 
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'connection_ended'], self::refusedWith($this->approve($id)));
         self::assertSame([], $this->ran);
     }
 
@@ -664,7 +664,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         $id = $this->askedFor('Orders');
         $this->pdo->exec('DELETE FROM memberships WHERE profile_id = 101');
 
-        self::assertSame(403, $this->approve($id)->getStatusCode());
+        self::assertSame([403, 'left_workspace'], self::refusedWith($this->approve($id)));
         self::assertSame([], $this->ran);
     }
 
@@ -774,7 +774,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame(200, $this->approve($id)->getStatusCode());
         self::assertSame(['record'], $this->ran);
         self::assertSame([], $this->waiting(), 'approving asks nothing more');
-        self::assertSame(409, $this->approve($id)->getStatusCode());
+        self::assertSame([409, 'no_longer_waiting'], self::refusedWith($this->approve($id)));
         self::assertSame(['record'], $this->ran, 'done once');
     }
 
@@ -1239,5 +1239,15 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         self::assertSame(201, $response->getStatusCode(), $response->getBody());
 
         return json_decode($response->getBody(), true);
+    }
+
+    /**
+     * Its status and the fixed code a screen words in the reader's language.
+     *
+     * @return array{int, ?string}
+     */
+    private static function refusedWith(Response $answer): array
+    {
+        return [$answer->getStatusCode(), json_decode($answer->getBody(), true)['details']['code'] ?? null];
     }
 }

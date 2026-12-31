@@ -187,6 +187,7 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         ]));
 
         $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame('role_gone', json_decode($response->getBody(), true)['details']['code'] ?? null);
         $this->assertSame(
             0,
             (int) $this->pdo->query("SELECT COUNT(*) FROM profile_emails WHERE email = 'create-ghost@example.com'")->fetchColumn(),
@@ -321,6 +322,7 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         ]));
 
         $this->assertSame(409, $response->getStatusCode(), 'A duplicate active membership must be rejected.');
+        $this->assertSame('already_here', json_decode($response->getBody(), true)['details']['code'] ?? null);
         $this->assertSame(
             1,
             (int) $this->pdo->query("SELECT COUNT(*) FROM memberships WHERE profile_id = 501 AND tenant_id = 1")->fetchColumn(),
@@ -670,6 +672,7 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         );
 
         $this->assertSame(404, $response->getStatusCode());
+        $this->assertSame('person_gone', json_decode($response->getBody(), true)['details']['code'] ?? null);
         $this->assertSame(
             2,
             $this->countRows('SELECT role_id FROM memberships WHERE profile_id = 20 AND tenant_id = 2'),
@@ -1652,6 +1655,7 @@ final class UsersApiHandlerRealEngineTest extends TestCase
         );
 
         $this->assertSame(409, $response->getStatusCode());
+        $this->assertSame('membership_main', json_decode($response->getBody(), true)['details']['code'] ?? null);
 
         $still = $this->countRows('SELECT COUNT(*) FROM memberships WHERE id = ' . $primaryId);
         $this->assertSame(1, $still, 'the primary row is still there');

@@ -31,8 +31,10 @@ interface DelegationRow {
   permission: string;
   /** Who gave it, by name, or a plain word when there is none to show. */
   grantor: string;
+  grantorId: number | null;
   /** The grantee's name, or a plain word when there is none to show. */
   grantee: string;
+  granteeId: number | null;
   granteeIsRole: boolean;
   scope: string;
   grantedAt: string | null;
@@ -131,6 +133,8 @@ export default function DelegationsPage() {
       delegations.map((d): DelegationRow => ({
         id: d.id,
         permission: d.permission,
+        grantorId: d.grantorUserId,
+        granteeId: d.granteeType === 'user' ? d.granteeId : null,
         grantor: d.grantorName ?? t('delegations.grantee.user', 'A person'),
         grantee:
           d.granteeName ??
@@ -170,6 +174,8 @@ export default function DelegationsPage() {
                       : t('away.cover.documents', 'Documents to sign'),
               )
               .join(', '),
+            grantorId: a.profile.id,
+            granteeId: a.delegate.id,
             grantor: a.profile.name ?? t('delegations.grantee.user', 'A person'),
             grantee: a.delegate.name,
             granteeIsRole: false,
@@ -196,7 +202,7 @@ export default function DelegationsPage() {
       enableSorting: true,
       cell: (row) => (
         <div className="flex items-center gap-3">
-          <Avatar name={row.grantor} size={28} />
+          <Avatar name={row.grantor} personId={row.grantorId} size={28} />
           <span className="font-medium text-foreground">{row.grantor}</span>
         </div>
       ),
@@ -211,7 +217,7 @@ export default function DelegationsPage() {
             <Badge variant="outline">{row.granteeIsRole ? roleLabel(row.grantee) : row.grantee}</Badge>
           ) : (
             <>
-              <Avatar name={row.grantee} size={28} />
+              <Avatar name={row.grantee} personId={row.granteeId} size={28} />
               <span className="font-medium text-foreground">{row.grantee}</span>
             </>
           )}

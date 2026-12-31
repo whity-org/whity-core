@@ -182,6 +182,24 @@ export function renderSources(found) {
     .join('')}`;
 }
 
+/**
+ * A warning for each extension whose own `web/.gitignore` names files, besides
+ * node_modules: Tailwind skips those, so classes only they use lose their styles.
+ */
+export function ignoredFileWarnings(found, pluginsDir = PLUGINS) {
+  return found.flatMap(({ plugin }) => {
+    const file = path.join(pluginsDir, plugin, 'web', '.gitignore');
+    if (!existsSync(file)) return [];
+    const named = readFileSync(file, 'utf8')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter((line) => line !== '' && !/^[#!]/.test(line) && !/^\/?node_modules\/?$/.test(line));
+    return named.length === 0
+      ? []
+      : [`Warning: plugins/${plugin}/web/.gitignore names ${named.join(', ')}. Styles used only in those files are left out of the page. Leave the file out of the build if they hold screens.`];
+  });
+}
+
 function main(argv) {
   const listAt = argv.indexOf('--list');
   if (listAt !== -1) {
@@ -226,6 +244,7 @@ function main(argv) {
   mkdirSync(OUT_DIR, { recursive: true });
   for (const [file, text] of files) if (read(file) !== text) writeFileSync(file, text);
   copyAssets(found);
+  for (const warning of ignoredFileWarnings(found)) console.warn(warning);
   console.log(`plugin web extensions: ${found.length === 0 ? 'none' : found.map((f) => f.plugin).join(', ')}`);
   return 0;
 }

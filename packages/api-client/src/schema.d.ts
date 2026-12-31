@@ -2366,6 +2366,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/email-code/returned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether the email with a code came back, for the page that asked for it */
+        post: operations["post_api_v1_auth_email_code_returned"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/email-code/verify": {
         parameters: {
             query?: never;
@@ -13844,6 +13861,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/agent-questions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One question an assistant asked the caller, whatever became of it
+         * @description What waits is in GET /api/me/waiting. For the signed-in person only, never an AI app, an agent or an API key.
+         */
+        get: operations["get_api_v1_me_agent_questions_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/agent-questions/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer what an assistant asked, or change the answer while it has not read it
+         * @description Runs and approves nothing: the assistant reads the answer the next time it looks.
+         */
+        post: operations["post_api_v1_me_agent_questions_id_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/agent-questions/{id}/later": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put a question off: out of the list until then */
+        post: operations["post_api_v1_me_agent_questions_id_later"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/agent-toolsets": {
         parameters: {
             query?: never;
@@ -14509,13 +14583,13 @@ export interface paths {
         get: operations["get_api_v1_me_forms_id_draft"];
         /**
          * Save the caller's unsent answers
-         * @description Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). Sending the form deletes the draft.
+         * @description Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). A save names the version this page read; a save from a page that is behind is refused with 409. Sending the form deletes the draft.
          */
         put: operations["put_api_v1_me_forms_id_draft"];
         post?: never;
         /**
          * Throw away the caller's draft
-         * @description Idempotent, and works on a form that has since closed.
+         * @description Idempotent, works on a form that has since closed, and refuses if another open page has saved since this one last read.
          */
         delete: operations["delete_api_v1_me_forms_id_draft"];
         options?: never;
@@ -15969,7 +16043,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * What is waiting for the caller: every inbox source and their agent proposals, oldest first
+         * What is waiting for the caller: every inbox source, their agent proposals and what assistants ask them, oldest first
          * @description At most `limit` rows, with the real totals in `counts`. A source that fails is named in `unavailable` and the rest is still served. With `order`, the Inbox's list: urgent first, then the newest or the longest waiting, paged by `next_cursor`, with `types` naming each kind in the list and how many it has. Longest waiting counts a form from the day it was first sent.
          */
         get: operations["get_api_v1_me_waiting"];
@@ -17013,7 +17087,7 @@ export interface paths {
         };
         /**
          * List the workspaces of a person, for the consent screen of the OAuth authorization server
-         * @description Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. 404 while OAuth is off.
+         * @description Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.
          */
         get: operations["get_api_v1_oauth_workspaces"];
         put?: never;
@@ -22037,7 +22111,7 @@ export interface paths {
         put?: never;
         /**
          * The certificate as approving now would make it
-         * @description For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.
+         * @description For whoever decides on it, before they do: pictures of its pages to show on a screen, never a PDF. Nothing is issued, numbered or stored.
          */
         post: operations["post_api_v1_routes_routeid_certificate_preview"];
         delete?: never;
@@ -23437,8 +23511,25 @@ export interface paths {
         /** Set or replace this tenant's storage backend */
         put: operations["put_api_v1_storage_config"];
         post?: never;
-        /** Remove this tenant's storage backend (revert to platform default) */
+        /** Stop using this tenant's storage backend: new files go to the platform default, and files already in it still open */
         delete: operations["delete_api_v1_storage_config"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/storage-config/earlier/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a storage backend this tenant used earlier; with files in it, only after a 409 says how many could not be opened any more */
+        delete: operations["delete_api_v1_storage_config_earlier_id"];
         options?: never;
         head?: never;
         patch?: never;
@@ -27826,6 +27917,57 @@ export interface components {
         AgentProposalResponse: {
             data: components["schemas"]["AgentProposal"];
         };
+        AgentQuestion: {
+            id: number;
+            agent: {
+                name: string | null;
+                nameAr: string | null;
+            };
+            /**
+             * @description `closed`: it was open when the assistant lost its access, so nobody would read an answer
+             * @enum {string}
+             */
+            status: "open" | "answered" | "taken_back" | "closed";
+            question: string;
+            reason: string | null;
+            /** @description Two to four answers to choose from */
+            options: string[];
+            /** @description The option the assistant suggests, counted from 0 */
+            suggested: number;
+            suggestedWhy: string | null;
+            /** @description What the assistant says it did not check */
+            notChecked: string | null;
+            /** @description Its best reason against its own suggestion */
+            against: string | null;
+            /** @description An https page to look at first */
+            link: string | null;
+            dueAt: string | null;
+            urgent: boolean;
+            /** @description The option the person chose, counted from 0 */
+            answer: number | null;
+            note: string | null;
+            answeredAt: string | null;
+            /** @description When the assistant read the answer. It can not be changed after */
+            readAt: string | null;
+            /** @description Put off until then */
+            laterUntil: string | null;
+            createdAt: string;
+        };
+        AgentQuestionAnswerRequest: {
+            /** @description Which option, counted from 0 */
+            option: number;
+            note?: string | null;
+        };
+        AgentQuestionLaterRequest: {
+            /**
+             * Format: date-time
+             * @description Within a month, with its time zone
+             */
+            until: string;
+        };
+        AgentQuestionResponse: {
+            data: components["schemas"]["AgentQuestion"];
+        };
         AgentResponse: {
             data: components["schemas"]["Agent"];
         };
@@ -30396,6 +30538,12 @@ export interface components {
                 [key: string]: string;
             };
         };
+        CertificatePreviewResponse: {
+            data: {
+                /** @description Each page as a PNG. */
+                pages: string[];
+            };
+        };
         Chat: {
             id: number;
             /** @enum {string} */
@@ -30778,6 +30926,8 @@ export interface components {
             status?: "open" | "pending" | "closed";
             subject?: string | null;
             contact?: {
+                /** @description The saved contact, when the address is in Contacts. */
+                id?: number | null;
                 name?: string | null;
                 address: string;
             };
@@ -35294,6 +35444,10 @@ export interface components {
             featureId: string | null;
             reason: string;
         };
+        EarlierStorage: components["schemas"]["StorageConfig"] & {
+            retired_at: string;
+            known_files: number;
+        };
         EasyModeAction: {
             key: string;
             plugin: string;
@@ -35320,6 +35474,15 @@ export interface components {
             language?: "en" | "ar";
             bot_token?: string;
         };
+        EmailCodeReturnedRequest: {
+            challenge: string;
+        };
+        EmailCodeReturnedResponse: {
+            data: {
+                /** @enum {string|null} */
+                returned: "no_address" | "not_delivered" | null;
+            };
+        };
         EmailCodeSentResponse: {
             data: {
                 /** @description Send it back with the code. */
@@ -35328,6 +35491,8 @@ export interface components {
                 message: string;
                 /** @description From the sign-in page: the address's domain is not one the site's workspace takes sign-ups from. Says nothing about whether it has an account. */
                 outside_domains?: boolean;
+                /** @description Whether /auth/email-code/returned can hear that the email came back. False: don't ask. */
+                watch?: boolean;
             };
         };
         EmailCodeVerifyRequest: {
@@ -35541,6 +35706,8 @@ export interface components {
                 [key: string]: "filled" | "kept" | "changed" | "own";
             };
             step?: number | null;
+            /** @description The version the last save made; null for an older draft not yet changed. */
+            version: string | null;
             updated_at: string;
             /** @description Each attached file still held, by its upload reference (WHIT-1684). */
             files?: {
@@ -35575,6 +35742,10 @@ export interface components {
             suggested?: {
                 [key: string]: "filled" | "kept" | "changed" | "own";
             };
+            /** @description Random id for this open page. Without it the save is not checked against other pages. */
+            page?: string;
+            /** @description Version read from the draft; null before a first save. */
+            seen?: string | null;
         };
         FormField: {
             id: number;
@@ -36284,7 +36455,7 @@ export interface components {
             banner?: components["schemas"]["FormBannerInput"];
             /** @description The title and description of each section, by `section_key`. */
             sections?: components["schemas"]["FormSectionText"][];
-            /** @description The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none. */
+            /** @description The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review, or {STEP:key:n} to write one that is only digits with at least n of them (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none. */
             reference_format?: string | null;
             /**
              * @description When the reference is given: `submit` (default) when the form is sent, or `approval` when its route finishes approved, before the final document is made.
@@ -40043,6 +40214,8 @@ export interface components {
             /** @enum {string} */
             status: "open" | "pending" | "closed";
             contact: {
+                /** @description The saved contact, when the address is in Contacts. */
+                id?: number | null;
                 name?: string | null;
                 address: string;
             };
@@ -40591,6 +40764,7 @@ export interface components {
         OAuthWorkspacesResponse: {
             linked: boolean;
             workspaces: components["schemas"]["OAuthWorkspace"][];
+            several: boolean;
         };
         OfferedProduct: {
             key: string;
@@ -45598,7 +45772,7 @@ export interface components {
             name: string;
             logo_wide_url: string | null;
             logo_square_url: string | null;
-            /** @description The workspace main colour as #rrggbb, or null for Whity Blue. */
+            /** @description The colour of the workspace as #rrggbb: its main colour, else the one of its theme or skin, or null for Whity Blue. */
             main_color: string | null;
             /** @description Token values derived from the main colour (decision 2.8), keyed by token name without the leading dashes; null when no main colour is set. */
             theme: {
@@ -46131,7 +46305,7 @@ export interface components {
                     } | null;
                 };
             };
-            /** @description Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, or `branding.main_color` */
+            /** @description Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, `branding.theme` for the theme or skin of the app, or `branding.main_color` */
             sources: {
                 [key: string]: string;
             };
@@ -48593,6 +48767,7 @@ export interface components {
                 config: components["schemas"]["StorageConfig"] | null;
                 entitled: boolean;
                 drivers: string[];
+                earlier: components["schemas"]["EarlierStorage"][];
             };
         };
         StoreAllowedHostsResponse: {
@@ -48916,6 +49091,11 @@ export interface components {
         TaskCreateRequest: {
             /** @description The board: a Taskaat project prefix, slug or id. */
             board: string;
+            /**
+             * Format: uuid
+             * @description The section to put the task in: the id of one of the board's sections (`sections[].id`). One that is not on the board answers 404 and no task is made. Without it Taskaat chooses.
+             */
+            section?: string;
             title: string;
             detail?: string;
             /** @description YYYY-MM-DD. */
@@ -48929,6 +49109,8 @@ export interface components {
         TaskCreatedResponse: {
             data: {
                 created: boolean;
+                /** @description The new task's short id, like OPS-12. Absent when Taskaat did not name it. */
+                task?: string;
             };
         };
         TaskDeletedResponse: {
@@ -49477,6 +49659,12 @@ export interface components {
                         preview: {
                             [key: string]: unknown;
                         };
+                    }[];
+                    /** @description The skins that are left out, with the first thing wrong with each. Only for the installation. */
+                    problems: {
+                        plugin: string;
+                        skin: string;
+                        problem: string;
                     }[];
                 };
                 tweaks?: {
@@ -50478,6 +50666,7 @@ export interface components {
             counts: {
                 inbox: number;
                 proposals: number;
+                questions: number;
                 total: number;
             };
             unavailable: string[];
@@ -50497,11 +50686,12 @@ export interface components {
         WaitingRow: {
             key: string;
             /** @enum {string} */
-            kind: "inbox" | "proposal";
+            kind: "inbox" | "proposal" | "question";
             at: string;
             source?: string;
             item?: components["schemas"]["InboxItem"];
             proposal?: components["schemas"]["AgentProposal"];
+            question?: components["schemas"]["AgentQuestion"];
         };
         Webhook: {
             id: number;
@@ -50955,8 +51145,9 @@ export interface components {
             status: string;
             /** @description The wall refuses reads too, not only changes */
             reads_refused: boolean;
-            /** @description The owners who can pay, by name */
+            /** @description The owners who can pay, by name; the id is for their picture */
             owners: {
+                profile_id: number;
                 name: string;
             }[];
         };
@@ -63096,6 +63287,75 @@ export interface operations {
             };
             /** @description The code could not be sent */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_auth_email_code_returned: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeReturnedRequest"];
+            };
+        };
+        responses: {
+            /** @description Why it came back, or null when nothing says it did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailCodeReturnedResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Turned off on this server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Asked too often */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -125040,6 +125300,272 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_agent_questions_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the question. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The question */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentQuestionResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such question asked of you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_agent_questions_id_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the question. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentQuestionAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description The question as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentQuestionResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such question asked of you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The assistant read the answer (code already_read), took the question back (code taken_back), or lost its access (code assistant_gone) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such option, or a note that is too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_agent_questions_id_later: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the question. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentQuestionLaterRequest"];
+            };
+        };
+        responses: {
+            /** @description The question as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentQuestionResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such question asked of you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It no longer waits (code not_waiting) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a time to come within a month */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_agent_toolsets: {
         parameters: {
             query?: never;
@@ -128507,6 +129033,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description The draft changed on another open page */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Malformed, larger than 256 KB, or a file that is not the caller's unsent upload on this form */
             422: {
                 headers: {
@@ -128529,7 +129064,12 @@ export interface operations {
     };
     delete_api_v1_me_forms_id_draft: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Random id for this open page. Without it the draft goes whichever page saved it. */
+                page?: string;
+                /** @description Version read from the draft; omitted before a first save. */
+                seen?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -128574,6 +129114,24 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The draft changed on another open page */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A malformed page or version */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -168463,13 +169021,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The PDF */
+            /** @description Its pages, as pictures */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/pdf": string;
+                    "application/json": components["schemas"]["CertificatePreviewResponse"];
                 };
             };
             /** @description Invalid request body */
@@ -176369,6 +176927,92 @@ export interface operations {
             };
         };
     };
+    delete_api_v1_storage_config_earlier_id: {
+        parameters: {
+            query?: {
+                /** @description The number of files the 409 named, to go ahead */
+                files?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The earlier storage was removed; its files stay in it */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Tenant context is required */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This is not a storage you used earlier */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Files in it could not be opened any more; `details.files` says how many */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_subscription: {
         parameters: {
             query?: never;
@@ -177748,7 +178392,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such board */
+            /** @description No such board, or no such section on it */
             404: {
                 headers: {
                     [name: string]: unknown;

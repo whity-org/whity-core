@@ -44,6 +44,11 @@ use Whity\Core\Tenant\TenantContext;
  * the event: `fail()` reschedules it after a backoff until `max_attempts`, then
  * marks it `dead` with the error on the row. A dead row is a question for an
  * operator, not a silent drop.
+ *
+ * EACH LISTENER ONCE (#3445). A listener that is done is written down before the
+ * next one starts, and a retry passes it over. Only a worker that dies between
+ * the two can run one again, which is why a listener also gets the event's id.
+ * A listener that is gone by the retry, its plugin removed, holds up nothing.
  */
 final class EventRelay
 {
@@ -94,6 +99,29 @@ final class EventRelay
             return true;
         }
 
+        // Another worker may still be on it: one slow listener outlasts the
+        // reservation. The event waits, and this doesn't count as a try.
+        if (!$this->store->hold($eventId)) {
+            $this->store->putBack($eventId, $this->backoffSeconds);
+
+            return true;
+        }
+        try {
+            // It may have been settled between the claim and the hold.
+            if ($this->store->isReserved($eventId)) {
+                $this->relay($event, $eventId, $eventName, $tenantId);
+            }
+        } finally {
+            $this->store->letGo($eventId);
+        }
+
+        return true;
+    }
+
+    /** @param array<string, mixed> $event */
+    private function relay(array $event, string $eventId, string $eventName, int $tenantId): void
+    {
+        $attempts = (int) ($event['attempts'] ?? 1);
         $payload = $event['payload'] ?? [];
         if (!is_array($payload)) {
             $payload = [];
@@ -132,7 +160,26 @@ final class EventRelay
             if ($actor !== null) {
                 AuditContext::setActor($actor);
             }
-            $this->hooks->deliver($eventName, $payload, $eventId);
+            $failed = [];
+            $first = null;
+            $clean = !$this->store->inTransaction();
+            $this->hooks->deliver($eventName, $payload, $eventId, $this->store->doneListeners($eventId), $attempts <= 1, function (string $listener, ?\Throwable $error) use ($eventId, $tenantId, $clean, &$failed, &$first): void {
+                // Left open, it would take the next listeners' work and our own notes with it.
+                if ($clean && $this->store->inTransaction()) {
+                    $this->store->rollBack();
+                    $error ??= new \RuntimeException('It left a database transaction open, so nothing it wrote was kept.');
+                }
+                if ($error === null) {
+                    $this->store->listenerDone($eventId, $listener, $tenantId);
+
+                    return;
+                }
+                $first ??= $error;
+                $failed[] = $listener . ': ' . $error->getMessage();
+            });
+            if ($first !== null) {
+                throw new \RuntimeException(implode("\n", $failed), 0, $first);
+            }
             $this->store->markRelayed($eventId);
 
             $this->logger->info('[events:relay] relayed', [
@@ -146,7 +193,7 @@ final class EventRelay
             // silent drop this class exists to remove.
             $this->store->fail(
                 $eventId,
-                (int) ($event['attempts'] ?? 1),
+                $attempts,
                 (int) ($event['max_attempts'] ?? 1),
                 $this->backoffSeconds,
                 $e->getMessage(),
@@ -169,8 +216,6 @@ final class EventRelay
             // And nothing an event's listeners resolved outlives the event.
             self::resetPerEventState();
         }
-
-        return true;
     }
 
     /**

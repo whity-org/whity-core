@@ -171,102 +171,102 @@ export default function AgentsPage() {
           )
         }
       />
-      <AgentsTabs active="everyone" counts={{ everyone: agents.loading ? undefined : list.filter((a) => a.status === 'active').length }} />
-
-      {agents.error !== null ? (
-        <LoadProblem forbidden={agents.forbidden} message={agents.error} onRetry={agents.refetch} area={t('agents.area', 'agents')} />
-      ) : agents.loading ? (
-        <LoadingRows
-          headers={[t('agents.table.agent', 'Agent'), t('agents.table.worksFor', 'Works for'), t('agents.table.onItsOwn', 'On its own'), t('agents.table.status', 'Status')]}
-          label={t('agents.loading', 'Loading…')}
-        />
-      ) : empty ? (
-        <EmptyFirstTime
-          icon="robot"
-          moment="agents-propose"
-          onceEver="agents-first"
-          title={t('agents.empty.title', 'No agents yet')}
-          description={t('agents.empty.description', 'Start from a ready-made agent. It asks you before doing anything that matters.')}
-        />
-      ) : (
-        <>
-          <div className="flex flex-wrap items-center gap-3">
-            <SearchField
-              className="w-full max-w-sm"
-              value={query}
-              onValueChange={setQuery}
-              label={t('agents.search', 'Search agents')}
-              placeholder={t('agents.search', 'Search agents')}
-              clearLabel={t('agents.search.clear', 'Clear search')}
-            />
-            <Select value={person} onValueChange={setPerson}>
-              <SelectTrigger aria-label={t('agents.table.worksFor', 'Works for')} className="w-56">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ANYONE}>{t('agents.filter.anyone', 'Works for anyone')}</SelectItem>
-                {people.map(([id, name]) => (
-                  <SelectItem key={id} value={String(id)}>
-                    {name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <ToggleGroup
-              label={t('agents.filter.label', 'Show')}
-              value={filter}
-              required
-              onChange={(value) => typeof value === 'string' && setFilter(value as Filter)}
-              options={[
-                { value: 'all', label: t('agents.filter.all', 'All') },
-                { value: 'working', label: t('agents.status.working', 'Working') },
-                { value: 'paused', label: t('agents.status.paused', 'Paused') },
-                { value: 'archived', label: t('agents.filter.archived', 'Archived') },
-              ]}
-            />
-          </div>
-          {shown.length === 0 ? (
-            <EmptyFiltered
-              title={t('agents.filtered.title', 'No agents match')}
-              description={t('agents.filtered.description', 'Try another search or show all agents.')}
-              clearLabel={t('agents.filtered.clear', 'Clear filters')}
-              onClear={() => {
-                setQuery('');
-                setFilter('all');
-                setPerson(ANYONE);
-              }}
-            />
-          ) : (
-            <DataTable
-              columns={columns}
-              data={shown}
-              getRowId={(agent) => String(agent.id)}
-              onRowClick={(agent) => router.push(`/admin/agents/${agent.id}`)}
-              rowActions={(agent) => (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label={t('agents.row.menu', 'More actions')}>
-                      <Icon name="more" size={16} />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => router.push(`/admin/agents/${agent.id}`)}>{t('agents.action.open', 'Open')}</DropdownMenuItem>
-                    {agent.status === 'active' && (
-                      <DropdownMenuItem onClick={() => void setPaused(agent, !agent.paused)}>
-                        {agent.paused ? t('agents.action.resume', 'Resume') : t('agents.action.pause', 'Pause')}
+      <AgentsTabs active="everyone" counts={{ everyone: agents.loading ? undefined : list.filter((a) => a.status === 'active').length }}>
+        {agents.error !== null ? (
+          <LoadProblem forbidden={agents.forbidden} message={agents.error} onRetry={agents.refetch} area={t('agents.area', 'agents')} />
+        ) : agents.loading ? (
+          <LoadingRows
+            headers={[t('agents.table.agent', 'Agent'), t('agents.table.worksFor', 'Works for'), t('agents.table.onItsOwn', 'On its own'), t('agents.table.status', 'Status')]}
+            label={t('agents.loading', 'Loading…')}
+          />
+        ) : empty ? (
+          <EmptyFirstTime
+            icon="robot"
+            moment="agents-propose"
+            onceEver="agents-first"
+            title={t('agents.empty.title', 'No agents yet')}
+            description={t('agents.empty.description', 'Start from a ready-made agent. It asks you before doing anything that matters.')}
+          />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-3 p-4">
+              <SearchField
+                className="w-full max-w-sm"
+                value={query}
+                onValueChange={setQuery}
+                label={t('agents.search', 'Search agents')}
+                placeholder={t('agents.search', 'Search agents')}
+                clearLabel={t('agents.search.clear', 'Clear search')}
+              />
+              <Select value={person} onValueChange={setPerson}>
+                <SelectTrigger aria-label={t('agents.table.worksFor', 'Works for')} className="w-56">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ANYONE}>{t('agents.filter.anyone', 'Works for anyone')}</SelectItem>
+                  {people.map(([id, name]) => (
+                    <SelectItem key={id} value={String(id)}>
+                      {name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <ToggleGroup
+                label={t('agents.filter.label', 'Show')}
+                value={filter}
+                required
+                onChange={(value) => typeof value === 'string' && setFilter(value as Filter)}
+                options={[
+                  { value: 'all', label: t('agents.filter.all', 'All') },
+                  { value: 'working', label: t('agents.status.working', 'Working') },
+                  { value: 'paused', label: t('agents.status.paused', 'Paused') },
+                  { value: 'archived', label: t('agents.filter.archived', 'Archived') },
+                ]}
+              />
+            </div>
+            {shown.length === 0 ? (
+              <EmptyFiltered
+                title={t('agents.filtered.title', 'No agents match')}
+                description={t('agents.filtered.description', 'Try another search or show all agents.')}
+                clearLabel={t('agents.filtered.clear', 'Clear filters')}
+                onClear={() => {
+                  setQuery('');
+                  setFilter('all');
+                  setPerson(ANYONE);
+                }}
+              />
+            ) : (
+              <DataTable
+                columns={columns}
+                data={shown}
+                getRowId={(agent) => String(agent.id)}
+                onRowClick={(agent) => router.push(`/admin/agents/${agent.id}`)}
+                rowActions={(agent) => (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" aria-label={t('agents.row.menu', 'More actions')}>
+                        <Icon name="more" size={16} />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => router.push(`/admin/agents/${agent.id}`)}>{t('agents.action.open', 'Open')}</DropdownMenuItem>
+                      {agent.status === 'active' && (
+                        <DropdownMenuItem onClick={() => void setPaused(agent, !agent.paused)}>
+                          {agent.paused ? t('agents.action.resume', 'Resume') : t('agents.action.pause', 'Pause')}
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem onClick={() => void setArchived(agent, agent.status !== 'archived')}>
+                        {agent.status === 'archived' ? t('agents.action.restore', 'Restore') : t('agents.action.archive', 'Archive')}
                       </DropdownMenuItem>
-                    )}
-                    <DropdownMenuItem onClick={() => void setArchived(agent, agent.status !== 'archived')}>
-                      {agent.status === 'archived' ? t('agents.action.restore', 'Restore') : t('agents.action.archive', 'Archive')}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              pagination={{ pageSize: 25 }}
-            />
-          )}
-        </>
-      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+                pagination={{ pageSize: 25 }}
+              />
+            )}
+          </>
+        )}
+      </AgentsTabs>
 
       <AgentPresetGallery open={choosing} onOpenChange={setChoosing} />
     </div>

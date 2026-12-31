@@ -23,6 +23,9 @@ final class WebPdo extends PDO
     /** In force until the open transaction ends. */
     private ?QueryLimits $inTransaction = null;
 
+    /** A statement failed in the open transaction, so it may keep nothing. */
+    private bool $mayBeLost = false;
+
     /** @param array<int, mixed> $options */
     public function __construct(string $dsn, string $user, string $password, array $options, public readonly QueryLimits $limits)
     {
@@ -33,6 +36,7 @@ final class WebPdo extends PDO
 
     public function note(PDOException $e): void
     {
+        $this->mayBeLost = $this->mayBeLost || $this->inTransaction();
         QueryLimits::note($e, $this->inTransaction() ? $this->inTransaction ?? $this->now : $this->now);
     }
 
@@ -76,12 +80,26 @@ final class WebPdo extends PDO
     public function beginTransaction(): bool
     {
         $this->inTransaction = null;
+        $this->mayBeLost = false;
 
         return parent::beginTransaction();
     }
 
+    /**
+     * PostgreSQL answers the commit of a transaction it gave up with a rollback
+     * and no error, so whoever caught the failed statement would go on as if it
+     * were saved (#3446). That is an error here.
+     */
     public function commit(): bool
     {
+        if ($this->mayBeLost && $this->inTransaction()) {
+            try {
+                parent::exec('SELECT 1');
+            } catch (PDOException $e) {
+                parent::rollBack();
+                throw $e;
+            }
+        }
         try {
             $kept = parent::commit();
             Outcome::done();

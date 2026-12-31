@@ -6,6 +6,14 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.293
+
+YOUR OWN ORDER REFERENCES (WHIT-2243): `$ctx->sales()` gives `Sales\SalesOrders` as your plugin. A web shop and a till that both take order `1001` with `create()` each get their own order, and `sourcePlugin` says which plugin took it. Through the container (`\Whity\app(SalesOrders::class)`) the host can't tell who asks, so there the second plugin still gets the first one's order: move to `$ctx->sales()`, or put your plugin's name in the reference. An order you took through the container isn't known to `$ctx->sales()`, because nobody noted whose it was; retry it the way you took it. If you declare your services, add `sales`.
+
+ADD A CONTACT ONLY ONCE (#3426): `$ctx->contacts()->createUnlessExists($data, 'northwind.supplier_code', $profileId)` adds the contact, or answers the live one that already has that value in the field. Two requests at the same moment make one contact. It holds only among calls of this method: `create()`, `update()`, an import and a person can still give a second contact the same value. The person needs `contacts:write` also when the contact was there, and nothing on that contact changes.
+
+Additive: one method on `Context\PluginScope` and one on `Contacts\WorkspaceContacts`, which only the host implements, and one name in `Context\Service`. `\Whity\app(SalesOrders::class)` works as before. A test double of your own that implements `WorkspaceContacts` needs the new method. Require `^1.293`.
+
 ## 1.292
 
 A PRIVATE ANSWER IS REFUSED BEFORE IT RUNS (WHIT-1892): the host keeps no copy of a `PrivateAnswer`, so once a person approved an AI app's call there was nobody to give it to: the call ran and its answer was lost. Say `'answersPrivately' => true`, on a tool in `getMcpTools()` or under `mcp` in a route's schema, and a call that would have to be asked for first is refused before it runs, with the reason. An app that does not ask first is given the answer as before. For one that does, offer a read of its own that hands the answer over; reads are not asked about. It can't be used together with `resultAfterApproval`.

@@ -212,6 +212,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
             $this->jsonRequest('POST', '/api/me/emails', ['email' => 'not-an-email', 'current_password' => 'x'])
         );
         self::assertSame(422, $res->getStatusCode());
+        self::assertSame(['code' => 'email_invalid'], $this->decode($res)['details']);
     }
 
     public function testAddRejectsAlreadyRegisteredEmailEvenForAnotherProfile(): void
@@ -222,6 +223,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
             $this->jsonRequest('POST', '/api/me/emails', ['email' => 'taken@example.com', 'current_password' => 'x'])
         );
         self::assertSame(409, $res->getStatusCode());
+        self::assertSame(['code' => 'email_taken'], $this->decode($res)['details']);
     }
 
     public function testAddEnforcesTheMaximumEmailsCap(): void
@@ -234,6 +236,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
             $this->jsonRequest('POST', '/api/me/emails', ['email' => 'overflow@example.com', 'current_password' => 'x'])
         );
         self::assertSame(422, $res->getStatusCode());
+        self::assertSame(['code' => 'too_many_emails', 'limit' => 10], $this->decode($res)['details']);
     }
 
     // ==================== resend-verification ====================
@@ -260,6 +263,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
             ['id' => (string) $id]
         );
         self::assertSame(400, $res->getStatusCode());
+        self::assertSame(['code' => 'email_confirmed'], $this->decode($res)['details']);
     }
 
     public function testResendVerificationOnForeignEmailIs404(): void
@@ -387,6 +391,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
             ['id' => (string) $id]
         );
         self::assertSame(400, $res->getStatusCode());
+        self::assertSame(['code' => 'email_unconfirmed'], $this->decode($res)['details']);
     }
 
     public function testCannotSetForeignEmailAsPrimary(): void
@@ -398,6 +403,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
             ['id' => (string) $foreignId]
         );
         self::assertSame(404, $res->getStatusCode());
+        self::assertSame(['code' => 'email_gone'], $this->decode($res)['details']);
     }
 
     // ==================== remove ====================
@@ -430,6 +436,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
             ['id' => (string) $id]
         );
         self::assertSame(409, $res->getStatusCode());
+        self::assertSame(['code' => 'email_managed'], $this->decode($res)['details']);
         self::assertNotNull($this->emails->findById($id));
     }
 
@@ -442,6 +449,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
             ['id' => (string) $id]
         );
         self::assertSame(409, $res->getStatusCode());
+        self::assertSame(['code' => 'email_only'], $this->decode($res)['details']);
         self::assertNotNull($this->emails->findById($id));
     }
 
@@ -455,6 +463,7 @@ final class MeEmailsApiHandlerRealEngineTest extends TestCase
             ['id' => (string) $primaryId]
         );
         self::assertSame(409, $res->getStatusCode());
+        self::assertSame(['code' => 'email_primary'], $this->decode($res)['details']);
         self::assertNotNull($this->emails->findById($primaryId));
     }
 

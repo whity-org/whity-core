@@ -130,8 +130,8 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
   ];
 
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-2">
+    <div>
+      <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
         <FilterMenu
           testId="decided-filter-outcome"
           label={t('approvals.decided.outcome', 'Outcome')}
@@ -167,9 +167,9 @@ export function DecidedList({ proposals, words, me, now, undoingId, onUndo }: De
         />
       ) : (
         groups.map((group) => (
-          <section key={group.key} className="grid gap-2" aria-label={heading(group.key, group.sample)}>
-            <h3 className="text-sm text-muted-foreground">{heading(group.key, group.sample)}</h3>
-            <ul className="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
+          <section key={group.key} className="[&+&]:border-t [&+&]:border-border" aria-label={heading(group.key, group.sample)}>
+            <h3 className="px-4 pt-3 text-sm font-semibold text-muted-foreground">{heading(group.key, group.sample)}</h3>
+            <ul className="divide-y divide-border">
               {group.items.map((proposal) => {
                 const outcome = proposal.status as DecidedOutcome;
                 const action = proposal.action ?? null;

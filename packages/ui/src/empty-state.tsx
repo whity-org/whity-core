@@ -18,7 +18,7 @@ import { cn } from "./utils"
  * platform-appropriate default icon/action per variant.
  */
 const emptyStateVariants = cva(
-  "flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-8 text-center",
+  "flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-8 text-center in-data-[slot=tabs-card]:border-0",
   {
     variants: {
       variant: {

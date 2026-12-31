@@ -11,6 +11,7 @@ use Whity\Core\Document\Routing\RouteStepExclusions;
 use Whity\Core\Document\Routing\RouteStepInputs;
 use Whity\Core\Document\Routing\RouteStepKind;
 use Whity\Core\Document\Routing\RouteStepOpinions;
+use Whity\Core\Document\Routing\RouteStepRefused;
 use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Document\Routing\RoutingRuleRegistry;
 use Whity\Core\Form\Print\ApprovalCertificate;
@@ -152,7 +153,8 @@ final class RouteTemplateGraph
         if (count($steps) > $maxSteps) {
             throw RouteTemplateRejectedException::because(
                 'A template may declare at most ' . $maxSteps . ' steps, and this one declares '
-                . count($steps) . '. Simplify the flow, or raise documents.routing_max_steps.'
+                . count($steps) . '. Simplify the flow, or raise documents.routing_max_steps.',
+                ['code' => 'too_many_steps', 'count' => count($steps), 'limit' => $maxSteps],
             );
         }
 
@@ -213,7 +215,8 @@ final class RouteTemplateGraph
             if (!$this->rules->has($kind)) {
                 throw RouteTemplateRejectedException::because(
                     "Step {$position}: no routing rule '{$kind}' is registered on this instance. "
-                    . 'A plugin that contributed it may be disabled.'
+                    . 'A plugin that contributed it may be disabled.',
+                    ['code' => 'rule_missing', 'step' => $position],
                 );
             }
 
@@ -239,13 +242,14 @@ final class RouteTemplateGraph
                 // pretended otherwise would be a lie PHPStan would have to be
                 // told to ignore.
                 throw RouteTemplateRejectedException::because(
-                    "Step {$position}: no routing rule '{$kind}' is registered on this instance."
+                    "Step {$position}: no routing rule '{$kind}' is registered on this instance.",
+                    ['code' => 'rule_missing', 'step' => $position],
                 );
             }
             try {
                 $resolver->validate($config);
             } catch (InvalidArgumentException $e) {
-                throw RouteTemplateRejectedException::because("Step {$position}: " . $e->getMessage());
+                throw RouteTemplateRejectedException::because("Step {$position}: " . $e->getMessage(), RouteStepRefused::detailsOf($e, $position, $resolver));
             }
 
             $label = $step['label'] ?? null;
@@ -254,7 +258,8 @@ final class RouteTemplateGraph
             }
             if (is_string($label) && mb_strlen($label) > 160) {
                 throw RouteTemplateRejectedException::because(
-                    "Step {$position}: 'label' must be 160 characters or fewer."
+                    "Step {$position}: 'label' must be 160 characters or fewer.",
+                    ['code' => 'step_name_too_long', 'step' => $position, 'limit' => 160],
                 );
             }
 
@@ -286,7 +291,7 @@ final class RouteTemplateGraph
                     . 'both — a decision needs somebody holding the item to answer it, and a delivery '
                     . 'stage closes every item the moment it is sent. Drop one of the two.',
                     $position,
-                ));
+                ), ['code' => 'decides_and_tells', 'step' => $position]);
             }
 
             // WHIT-919: whether people at this stage may send it back to the
@@ -328,7 +333,7 @@ final class RouteTemplateGraph
                 // WHIT-1712: whose opinion may be asked for here.
                 $opinions = RouteStepOpinions::parse($step, $decision, $satisfiedBy, null);
             } catch (InvalidArgumentException $e) {
-                throw RouteTemplateRejectedException::because("Step {$position}: " . $e->getMessage());
+                throw RouteTemplateRejectedException::because("Step {$position}: " . $e->getMessage(), RouteStepRefused::detailsOf($e, $position));
             }
 
             $out[] = [
@@ -357,12 +362,14 @@ final class RouteTemplateGraph
         ));
         if (count($finalise) > 1) {
             throw RouteTemplateRejectedException::because(
-                'A route makes one final document, so it can have only one final document stage.'
+                'A route makes one final document, so it can have only one final document stage.',
+                ['code' => 'one_final_only'],
             );
         }
         if ($finalise !== [] && $finalise[0]['position'] !== max([0, ...array_column($out, 'position')])) {
             throw RouteTemplateRejectedException::because(
-                'The final document stage must be the last stage: it is made once everything before it is done.'
+                'The final document stage must be the last stage: it is made once everything before it is done.',
+                ['code' => 'final_not_last'],
             );
         }
 
@@ -382,7 +389,8 @@ final class RouteTemplateGraph
         if ($this->finaliseAvailable === null || !($this->finaliseAvailable)($tenantId)) {
             throw RouteTemplateRejectedException::because(
                 'PDFs can\'t be made on this install, so a route cannot end with a final document. '
-                . 'Ask your administrator to set up the render service.'
+                . 'Ask your administrator to set up the render service.',
+                ['code' => 'final_unavailable'],
             );
         }
         if (($step['decision'] ?? false) !== false || ($step['decision_quorum'] ?? null) !== null
@@ -405,7 +413,8 @@ final class RouteTemplateGraph
         $label = $step['label'] ?? null;
         if ($label !== null && (!is_string($label) || mb_strlen($label) > 160)) {
             throw RouteTemplateRejectedException::because(
-                "Step {$position}: 'label' must be text of 160 characters or fewer."
+                "Step {$position}: 'label' must be text of 160 characters or fewer.",
+                ['code' => 'step_name_too_long', 'step' => $position, 'limit' => 160],
             );
         }
         // The approval certificate's options, the only thing a final document
@@ -424,7 +433,7 @@ final class RouteTemplateGraph
             $certificate = ApprovalCertificate::config($config['certificate'] ?? null);
             $opinions = RouteStepOpinions::parse($step, false, RouteSatisfaction::ACT, RouteStepKind::FINALISE);
         } catch (InvalidArgumentException $e) {
-            throw RouteTemplateRejectedException::because("Step {$position}: " . $e->getMessage());
+            throw RouteTemplateRejectedException::because("Step {$position}: " . $e->getMessage(), RouteStepRefused::detailsOf($e, $position));
         }
         $templateId = $step['final_template_id'] ?? null;
         if ($templateId !== null && (!is_int($templateId) || $templateId < 1)) {
@@ -507,27 +516,31 @@ final class RouteTemplateGraph
             }
             if ($from === $to) {
                 throw RouteTemplateRejectedException::because(
-                    "Edge {$nth}: a step cannot lead to itself."
+                    "Edge {$nth}: a step cannot lead to itself.",
+                    ['code' => 'step_to_itself', 'step' => $from],
                 );
             }
             if ($decisionByPosition[$from] === false) {
                 throw RouteTemplateRejectedException::because(
                     "Edge {$nth}: step {$from} is not a decision step, so it never produces a verdict and this "
-                    . 'edge could never be taken. Mark step ' . $from . ' as a decision, or remove the edge.'
+                    . 'edge could never be taken. Mark step ' . $from . ' as a decision, or remove the edge.',
+                    ['code' => 'not_a_decision', 'step' => $from],
                 );
             }
 
             if ($verdict === RouteVerdict::REJECTED && isset($finaliseAt[$to])) {
                 // WHIT-921: a final document is made from what was approved.
                 throw RouteTemplateRejectedException::because(
-                    "Edge {$nth}: a rejection cannot lead to the final document stage."
+                    "Edge {$nth}: a rejection cannot lead to the final document stage.",
+                    ['code' => 'rejection_to_final', 'step' => $from],
                 );
             }
 
             $key = $from . ':' . $verdict;
             if (isset($seen[$key])) {
                 throw RouteTemplateRejectedException::because(
-                    "Step {$from} has two '{$verdict}' edges. A step has one destination per verdict."
+                    "Step {$from} has two '{$verdict}' edges. A step has one destination per verdict.",
+                    ['code' => 'two_ways', 'step' => $from],
                 );
             }
             $seen[$key] = true;

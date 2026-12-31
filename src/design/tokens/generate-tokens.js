@@ -498,7 +498,7 @@ const SHAPE_FAMILIES = {
   buttons: ['button', 'icon-button'],
   fields: [
     'input', 'textarea', 'select-trigger', 'search-field', 'tag-input', 'bilingual-input',
-    'phone-input', 'otp-input', 'date-picker-trigger', 'time-picker-trigger',
+    'phone-input', 'money-input', 'otp-input', 'date-picker-trigger', 'time-picker-trigger',
   ],
   chips: ['badge', 'actor-chip', 'data-table-phone-chips'],
   cards: ['card'],

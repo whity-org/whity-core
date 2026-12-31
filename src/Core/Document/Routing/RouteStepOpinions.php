@@ -58,8 +58,9 @@ final class RouteStepOpinions
 
         $acts = $satisfiedBy === RouteSatisfaction::ACT && $kind === null;
         if ($roleId !== null && (!$acts || $decision)) {
-            throw new InvalidArgumentException(
-                'Opinions are asked for at a stage where people review and pass it on. This stage decides, signs or only tells.'
+            throw RouteStepRefused::because(
+                'Opinions are asked for at a stage where people review and pass it on. This stage decides, signs or only tells.',
+                'opinions_not_here',
             );
         }
         if ($firstCloses && !$acts) {
@@ -84,7 +85,7 @@ final class RouteStepOpinions
     public static function assertDays(mixed $days, string $name = "'days'"): void
     {
         if (!is_int($days) || $days < 1 || $days > self::MAX_DAYS) {
-            throw new InvalidArgumentException($name . ' must be a whole number from 1 to ' . self::MAX_DAYS . '.');
+            throw RouteStepRefused::because($name . ' must be a whole number from 1 to ' . self::MAX_DAYS . '.', 'days_out_of_range', ['limit' => self::MAX_DAYS]);
         }
     }
 

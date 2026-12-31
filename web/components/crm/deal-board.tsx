@@ -476,7 +476,7 @@ function DealCard({ deal, lifted, onOpen, menu }: { deal: CrmDeal; lifted: boole
             )}
           </div>
           <div className="flex items-center justify-between gap-2">
-            {deal.owner_name ? <Avatar name={deal.owner_name} size={24} /> : <span />}
+            {deal.owner_name ? <Avatar name={deal.owner_name} personId={deal.owner_profile_id} size={24} /> : <span />}
             {menu}
           </div>
         </div>

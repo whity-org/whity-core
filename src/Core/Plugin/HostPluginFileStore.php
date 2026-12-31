@@ -86,7 +86,7 @@ final class HostPluginFileStore implements PluginFileStore
 
     private function driver(int $tenantId): \Whity\Storage\StorageDriverInterface
     {
-        return ($this->storage)()->forTenant($tenantId);
+        return ($this->storage)()->filesOf($tenantId);
     }
 
     /** @throws \LogicException when no workspace is in scope */

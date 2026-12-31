@@ -34,7 +34,8 @@ export class SalesRequestError extends Error {
     message: string,
     public readonly status: number,
     public readonly serverMessage: string | null,
-    public readonly code: string | null = null
+    public readonly code: string | null = null,
+    public readonly details: Record<string, unknown> = {}
   ) {
     super(message);
     this.name = 'SalesRequestError';
@@ -57,8 +58,13 @@ function serverCode(error: unknown): string | null {
   return typeof details?.code === 'string' ? details.code : null;
 }
 
+function serverDetails(error: unknown): Record<string, unknown> {
+  const details = (error as { details?: unknown } | null | undefined)?.details;
+  return typeof details === 'object' && details !== null ? (details as Record<string, unknown>) : {};
+}
+
 function refused(result: Result, fallback: string): SalesRequestError {
-  return new SalesRequestError(fallback, result.response.status, serverText(result.error), serverCode(result.error));
+  return new SalesRequestError(fallback, result.response.status, serverText(result.error), serverCode(result.error), serverDetails(result.error));
 }
 
 function read<T>(result: Result, fallback: string): T {

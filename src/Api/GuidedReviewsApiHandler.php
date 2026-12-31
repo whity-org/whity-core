@@ -33,7 +33,7 @@ use Whity\Http\JsonBody;
  *   GET /api/v1/routes/{routeId}/certificate   the certificate somebody signs by hand
  *   POST /api/v1/routes/{routeId}/certificate  it is signed: tell the applicant where to collect it
  *   POST /api/v1/routes/{routeId}/certificate/paper    whether it is printed and signed, or why not yet (WHIT-2156)
- *   POST /api/v1/routes/{routeId}/certificate/preview  the certificate as approving now would make it, as a PDF
+ *   POST /api/v1/routes/{routeId}/certificate/preview  the certificate as approving now would make it, as pictures
  *   GET /api/v1/routes/{routeId}/paper      the application and the caller's questions, to review with a pen, as a PDF
  *
  * Session-gated: a person reads only what they hold, or hold for somebody away.
@@ -153,7 +153,8 @@ final class GuidedReviewsApiHandler
 
     /**
      * For whoever decides on it, before they do. Nothing is issued, numbered or
-     * kept, and the page says that it is only a preview.
+     * kept. It goes out as pictures and never as a PDF, so nobody prints it and
+     * takes it for the certificate (WHIT-2257).
      *
      * @param array<string, string> $params
      */
@@ -166,7 +167,7 @@ final class GuidedReviewsApiHandler
         $values = JsonBody::parsed($request)['values'] ?? [];
         $payload = $this->papers?->certificate($caller[0], $caller[1], (int) ($params['routeId'] ?? 0), is_array($values) ? $values : []);
 
-        return $payload === null || $this->pdf === null ? Response::error('Route not found', 404) : $this->pdf->of($caller[0], $payload, 'certificate-preview.pdf');
+        return $payload === null || $this->pdf === null ? Response::error('Route not found', 404) : $this->pdf->pictures($caller[0], $payload);
     }
 
     /**

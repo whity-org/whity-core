@@ -277,7 +277,7 @@ final class ItemService
         $unitCode = is_string($input['unit'] ?? null) && $input['unit'] !== '' ? $input['unit'] : 'pc';
         $unit = $this->units->rowByCode($tenantId, $unitCode);
         if ($unit === null || $unit['archived_at'] !== null) {
-            throw InventoryRejectedException::field('unit', 'There is no unit "' . $unitCode . '"');
+            throw InventoryRejectedException::field('unit', 'There is no unit "' . $unitCode . '"', 422, 'unit_gone', ['unit' => $unitCode]);
         }
         $common = $this->commonFields($tenantId, $input, null);
         $variants = $this->variantInputs($input, null);
@@ -346,11 +346,11 @@ final class ItemService
         if (array_key_exists('unit', $input)) {
             $unit = is_string($input['unit']) ? $this->units->rowByCode($tenantId, $input['unit']) : null;
             if ($unit === null || $unit['archived_at'] !== null) {
-                throw InventoryRejectedException::field('unit', 'There is no unit "' . (is_string($input['unit']) ? $input['unit'] : '') . '"');
+                throw InventoryRejectedException::field('unit', 'There is no unit "' . (is_string($input['unit']) ? $input['unit'] : '') . '"', 422, 'unit_gone', ['unit' => is_string($input['unit']) ? $input['unit'] : '']);
             }
             if ((int) $unit['id'] !== (int) $row['base_unit_id']) {
                 if ($this->hasMoves($tenantId, $itemId)) {
-                    throw new InventoryRejectedException('The unit can\'t change once the item has stock history. Add the new unit under units instead.', 409, ['field' => 'unit']);
+                    throw new InventoryRejectedException('The unit can\'t change once the item has stock history. Add the new unit under units instead.', 409, ['field' => 'unit', 'code' => 'unit_in_use']);
                 }
                 $sets[] = 'base_unit_id = :unit_id';
                 $params[':unit_id'] = (int) $unit['id'];
@@ -442,7 +442,7 @@ final class ItemService
         $names = InventoryNames::normalize($input['name'] ?? null, 'name', 100);
         $parent = $input['parent_id'] ?? null;
         if ($parent !== null && (!is_int($parent) || !$this->categoryExists($tenantId, $parent))) {
-            throw InventoryRejectedException::field('parent_id', 'parent_id is not a category here');
+            throw InventoryRejectedException::field('parent_id', 'parent_id is not a category here', 422, 'category_gone');
         }
         $id = $this->db->insert(
             'INSERT INTO inv_categories (tenant_id, parent_id, name, names) VALUES (:tenant_id, :parent_id, :name, :names)',
@@ -587,14 +587,14 @@ final class ItemService
         if (array_key_exists('description', $input)) {
             $text = is_string($input['description']) ? trim($input['description']) : '';
             if (mb_strlen($text) > 4000) {
-                throw InventoryRejectedException::field('description', 'description must be 4000 characters or fewer');
+                throw InventoryRejectedException::field('description', 'description must be 4000 characters or fewer', 422, 'text_too_long', ['limit' => 4000]);
             }
             $out['description'] = $text;
         }
         if (array_key_exists('category_id', $input)) {
             $category = $input['category_id'];
             if ($category !== null && (!is_int($category) || !$this->categoryExists($tenantId, $category))) {
-                throw InventoryRejectedException::field('category_id', 'category_id is not a category here');
+                throw InventoryRejectedException::field('category_id', 'category_id is not a category here', 422, 'category_gone');
             }
             $out['category_id'] = $category;
         }
@@ -613,7 +613,7 @@ final class ItemService
         if (array_key_exists('shelf_life_days', $input)) {
             $days = $input['shelf_life_days'];
             if ($days !== null && (!is_int($days) || $days < 1 || $days > 36500)) {
-                throw InventoryRejectedException::field('shelf_life_days', 'shelf_life_days must be a whole number of days from 1');
+                throw InventoryRejectedException::field('shelf_life_days', 'shelf_life_days must be a whole number of days from 1', 422, 'shelf_life_invalid');
             }
             $out['shelf_life_days'] = $days;
         }
@@ -630,14 +630,14 @@ final class ItemService
                 $currency = ($this->defaultCurrency)($tenantId);
             }
             if ($currency !== null && (!is_string($currency) || preg_match('/^[A-Z]{3}$/', $currency) !== 1)) {
-                throw InventoryRejectedException::field('currency', 'currency is a 3-letter code such as USD or JOD');
+                throw InventoryRejectedException::field('currency', 'currency is a 3-letter code such as USD or JOD', 422, 'currency_invalid');
             }
             $out['currency'] = $currency;
         }
         if (array_key_exists('tax_category', $input)) {
             $tax = is_string($input['tax_category']) ? trim($input['tax_category']) : '';
             if (mb_strlen($tax) > 40) {
-                throw InventoryRejectedException::field('tax_category', 'tax_category must be 40 characters or fewer');
+                throw InventoryRejectedException::field('tax_category', 'tax_category must be 40 characters or fewer', 422, 'text_too_long', ['limit' => 40]);
             }
             $out['tax_category'] = $tax;
         }
@@ -661,10 +661,10 @@ final class ItemService
             $raw = [['sku' => $input['sku'] ?? null, 'barcodes' => $input['barcodes'] ?? ($input['barcode'] ?? null)]];
         }
         if (!is_array($raw) || !array_is_list($raw) || $raw === []) {
-            throw InventoryRejectedException::field('variants', 'variants must be a list with at least one variant');
+            throw InventoryRejectedException::field('variants', 'variants must be a list with at least one variant', 422, 'variant_needed');
         }
         if (count($raw) > self::MAX_VARIANTS) {
-            throw InventoryRejectedException::field('variants', 'An item can have at most ' . self::MAX_VARIANTS . ' variants');
+            throw InventoryRejectedException::field('variants', 'An item can have at most ' . self::MAX_VARIANTS . ' variants', 422, 'too_many_variants', ['limit' => self::MAX_VARIANTS]);
         }
         $out = [];
         $skus = [];
@@ -677,10 +677,10 @@ final class ItemService
             if ($sku !== null) {
                 $sku = is_string($sku) ? trim($sku) : '';
                 if (preg_match('/^[\p{L}\p{N}][\p{L}\p{N}._\-\/]{0,63}$/u', $sku) !== 1) {
-                    throw InventoryRejectedException::field('variants', 'variants[' . $i . '].sku is up to 64 letters, digits and . _ - /');
+                    throw InventoryRejectedException::field('variants', 'variants[' . $i . '].sku is up to 64 letters, digits and . _ - /', 422, 'sku_invalid');
                 }
                 if (isset($skus[$sku])) {
-                    throw InventoryRejectedException::field('variants', 'SKU "' . $sku . '" is used twice');
+                    throw InventoryRejectedException::field('variants', 'SKU "' . $sku . '" is used twice', 422, 'sku_twice', ['sku' => $sku]);
                 }
                 $skus[$sku] = true;
             }
@@ -692,16 +692,16 @@ final class ItemService
                 $options[trim($axis)] = trim((string) $value);
             }
             if (count($options) > self::MAX_OPTION_AXES) {
-                throw InventoryRejectedException::field('variants', 'A variant has at most ' . self::MAX_OPTION_AXES . ' options');
+                throw InventoryRejectedException::field('variants', 'A variant has at most ' . self::MAX_OPTION_AXES . ' options', 422, 'too_many_options', ['limit' => self::MAX_OPTION_AXES]);
             }
             $keys = array_keys($options);
             sort($keys);
             if ($axes !== null && $axes !== $keys) {
-                throw InventoryRejectedException::field('variants', 'Every variant needs the same options (for example size and colour)');
+                throw InventoryRejectedException::field('variants', 'Every variant needs the same options (for example size and colour)', 422, 'options_differ');
             }
             $axes = $keys;
             if (count($raw) > 1 && $options === []) {
-                throw InventoryRejectedException::field('variants', 'With more than one variant, each needs its options (size, colour)');
+                throw InventoryRejectedException::field('variants', 'With more than one variant, each needs its options (size, colour)', 422, 'options_needed');
             }
             $out[] = [
                 'id' => is_int($v['id'] ?? null) ? $v['id'] : null,
@@ -733,7 +733,7 @@ final class ItemService
             );
         } catch (\PDOException $e) {
             if (InventoryDb::isUniqueViolation($e)) {
-                throw new InventoryRejectedException('SKU "' . $sku . '" is already used by another item', 409, ['field' => 'sku']);
+                throw new InventoryRejectedException('SKU "' . $sku . '" is already used by another item', 409, ['field' => 'sku', 'code' => 'sku_taken', 'sku' => $sku]);
             }
             throw $e;
         }
@@ -759,7 +759,7 @@ final class ItemService
                 continue;
             }
             if (!isset($existing[$variant['id']])) {
-                throw InventoryRejectedException::field('variants', 'Variant ' . $variant['id'] . ' is not part of this item');
+                throw InventoryRejectedException::field('variants', 'Variant ' . $variant['id'] . ' is not part of this item', 422, 'variant_gone');
             }
             $kept[$variant['id']] = true;
             try {
@@ -776,7 +776,7 @@ final class ItemService
                 );
             } catch (\PDOException $e) {
                 if (InventoryDb::isUniqueViolation($e)) {
-                    throw new InventoryRejectedException('SKU "' . $variant['sku'] . '" is already used by another item', 409, ['field' => 'sku']);
+                    throw new InventoryRejectedException('SKU "' . $variant['sku'] . '" is already used by another item', 409, ['field' => 'sku', 'code' => 'sku_taken', 'sku' => $variant['sku']]);
                 }
                 throw $e;
             }
@@ -802,7 +802,7 @@ final class ItemService
             if ($barcode['unit'] !== null) {
                 $unit = $this->units->rowByCode($tenantId, $barcode['unit']);
                 if ($unit === null) {
-                    throw InventoryRejectedException::field('barcodes', 'There is no unit "' . $barcode['unit'] . '"');
+                    throw InventoryRejectedException::field('barcodes', 'There is no unit "' . $barcode['unit'] . '"', 422, 'unit_gone', ['unit' => (string) $barcode['unit']]);
                 }
                 $unitId = (int) $unit['id'];
             }
@@ -813,7 +813,7 @@ final class ItemService
                 );
             } catch (\PDOException $e) {
                 if (InventoryDb::isUniqueViolation($e)) {
-                    throw new InventoryRejectedException('Barcode ' . $barcode['code'] . ' is already used', 409, ['field' => 'barcodes']);
+                    throw new InventoryRejectedException('Barcode ' . $barcode['code'] . ' is already used', 409, ['field' => 'barcodes', 'code' => 'barcode_taken', 'barcode' => (string) $barcode['code']]);
                 }
                 throw $e;
             }
@@ -824,14 +824,14 @@ final class ItemService
     private function replaceItemUnits(int $tenantId, int $itemId, array $baseUnit, mixed $raw): void
     {
         if (!is_array($raw) || !array_is_list($raw) || count($raw) > 10) {
-            throw InventoryRejectedException::field('units', 'units is a list of at most 10 {unit, per}');
+            throw InventoryRejectedException::field('units', 'units is a list of at most 10 {unit, per}', 422, 'too_many_units');
         }
         $this->db->run('DELETE FROM inv_item_units WHERE tenant_id = :tenant_id AND item_id = :item_id', [':tenant_id' => $tenantId, ':item_id' => $itemId]);
         foreach ($raw as $i => $entry) {
             $code = is_array($entry) && is_string($entry['unit'] ?? null) ? $entry['unit'] : '';
             $unit = $this->units->rowByCode($tenantId, $code);
             if ($unit === null || (int) $unit['id'] === (int) $baseUnit['id']) {
-                throw InventoryRejectedException::field('units', 'units[' . $i . '].unit must be another unit of this workspace');
+                throw InventoryRejectedException::field('units', 'units[' . $i . '].unit must be another unit of this workspace', 422, 'unit_other');
             }
             [$num, $den] = UnitCatalog::fraction(is_array($entry) ? ($entry['per'] ?? null) : null, 'units[' . $i . '].per');
             $purpose = is_array($entry) && in_array($entry['purpose'] ?? 'both', ['purchase', 'sale', 'both'], true) ? (string) ($entry['purpose'] ?? 'both') : 'both';
@@ -844,7 +844,7 @@ final class ItemService
                 );
             } catch (\PDOException $e) {
                 if (InventoryDb::isUniqueViolation($e)) {
-                    throw InventoryRejectedException::field('units', 'units lists "' . $code . '" twice');
+                    throw InventoryRejectedException::field('units', 'units lists "' . $code . '" twice', 422, 'unit_twice', ['unit' => $code]);
                 }
                 throw $e;
             }
@@ -872,7 +872,7 @@ final class ItemService
             $to === 'none' => $row['name'] . ' has stock in batches, so batches can\'t be turned off. Bring its stock to 0 first.',
             default => $row['name'] . ' has stock, so this can\'t change now. Bring its stock to 0 first.',
         };
-        throw new InventoryRejectedException($message, 409, ['field' => 'tracking']);
+        throw new InventoryRejectedException($message, 409, ['field' => 'tracking', 'code' => $to === 'serial' ? 'serial_has_stock' : 'has_stock', 'name' => (string) $row['name']]);
     }
 
     private function hasStock(int $tenantId, int $itemId): bool
@@ -936,7 +936,7 @@ final class ItemService
             return null;
         }
         if (!is_int($value) || $value < 0) {
-            throw InventoryRejectedException::field($field, $field . ' is a whole number of minor units (cents), 0 or more');
+            throw InventoryRejectedException::field($field, $field . ' is a whole number of minor units (cents), 0 or more', 422, 'price_invalid');
         }
 
         return $value;
@@ -952,13 +952,13 @@ final class ItemService
             $raw = [$raw];
         }
         if (!is_array($raw) || !array_is_list($raw) || count($raw) > self::MAX_BARCODES) {
-            throw InventoryRejectedException::field('barcodes', $field . ' is a list of at most ' . self::MAX_BARCODES . ' barcodes');
+            throw InventoryRejectedException::field('barcodes', $field . ' is a list of at most ' . self::MAX_BARCODES . ' barcodes', 422, 'too_many_barcodes', ['limit' => self::MAX_BARCODES]);
         }
         $out = [];
         foreach ($raw as $entry) {
             $code = self::barcodeText(is_array($entry) ? ($entry['code'] ?? '') : $entry);
             if (preg_match('/^[A-Za-z0-9.\-\/+]{1,64}$/', $code) !== 1) {
-                throw InventoryRejectedException::field('barcodes', 'A barcode is up to 64 letters and digits');
+                throw InventoryRejectedException::field('barcodes', 'A barcode is up to 64 letters and digits', 422, 'barcode_invalid');
             }
             $out[] = ['code' => $code, 'unit' => is_array($entry) && is_string($entry['unit'] ?? null) ? $entry['unit'] : null];
         }

@@ -7,6 +7,7 @@ import { Button } from '@whity/ui/button';
 import { Badge } from '@whity/ui/badge';
 import { Input } from '@/components/ui/input';
 import { useTranslation } from '@whity/features/i18n';
+import { useAccountRefusal } from '@/components/use-account-refusal';
 import { WHITY_ID_ADDRESSES_HREF } from '@/components/sso-login-buttons';
 import { IconExternalLink, IconMail, IconPlus } from '@tabler/icons-react';
 
@@ -35,6 +36,7 @@ interface ProfileEmail {
 export function EmailAddressesSettings() {
   const { addToast } = useToast();
   const t = useTranslation('auth');
+  const refused = useAccountRefusal();
   const [emails, setEmails] = useState<ProfileEmail[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -83,7 +85,7 @@ export function EmailAddressesSettings() {
         body: passwordNeeded ? { email, current_password: password } : { email },
       });
       if (!res.ok) {
-        const body = (error ?? {}) as { error?: string; details?: { reason?: string } };
+        const body = (error ?? {}) as { details?: { reason?: string } };
         if (body.details?.reason === 'password_needed') {
           setPasswordNeeded(true);
           return;
@@ -94,10 +96,12 @@ export function EmailAddressesSettings() {
           return;
         }
         addToast(
-          body.error ||
+          refused(
+            error,
             t('emails.add.errorWithStatus', 'Failed to add email address ({status}).', {
               status: res.status,
-            }),
+            })
+          ),
           'error'
         );
         return;
@@ -124,9 +128,8 @@ export function EmailAddressesSettings() {
         params: { path: { id: item.id } },
       });
       if (!res.ok) {
-        const body = (error ?? {}) as { error?: string };
         addToast(
-          body.error || t('emails.resend.error', 'Failed to resend verification email.'),
+          refused(error, t('emails.resend.error', 'Failed to resend verification email.')),
           'error'
         );
         return;
@@ -146,8 +149,7 @@ export function EmailAddressesSettings() {
         params: { path: { id: item.id } },
       });
       if (!res.ok) {
-        const body = (error ?? {}) as { error?: string };
-        addToast(body.error || t('emails.setPrimary.error', 'Failed to set as primary.'), 'error');
+        addToast(refused(error, t('emails.setPrimary.error', 'Failed to set as primary.')), 'error');
         return;
       }
       addToast(t('emails.setPrimary.success', 'Primary email updated.'), 'success');
@@ -166,8 +168,7 @@ export function EmailAddressesSettings() {
         params: { path: { id: item.id } },
       });
       if (!res.ok && res.status !== 404) {
-        const body = (error ?? {}) as { error?: string };
-        addToast(body.error || t('emails.remove.error', 'Failed to remove email address.'), 'error');
+        addToast(refused(error, t('emails.remove.error', 'Failed to remove email address.')), 'error');
         return;
       }
       addToast(t('emails.remove.success', 'Email address removed.'), 'success');

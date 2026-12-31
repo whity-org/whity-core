@@ -11,6 +11,7 @@ use Tests\Support\SchemaFromMigrations;
 use Whity\Api\DocumentSourcesApiHandler;
 use Whity\Api\DocumentThemesApiHandler;
 use Whity\Auth\RoleChecker;
+use Whity\Core\Branding\BrandingService;
 use Whity\Core\Branding\TenantTheme;
 use Whity\Core\Document\DocumentAccessPolicy;
 use Whity\Core\Document\DocumentSourceRepository;
@@ -115,6 +116,29 @@ final class DocumentThemesRealEngineTest extends TestCase
             ['+962 6 555 0100'],
             $printer->letterhead(self::TENANT, ['letterhead' => ['lines' => ['phone']]])['lines'],
         );
+    }
+
+    /** WHIT-2265 (TH.11): a document starts from the app's theme; what the workspace sets itself still wins. */
+    public function testADocumentTakesTheAppsThemeUntilSomethingCloserSaysOtherwise(): void
+    {
+        $resolver = new DocumentThemeResolver($this->settings, $this->themes, fn (): BrandingService => BrandingService::forBackground($this->pdo));
+        self::assertSame($this->resolver->resolve(self::TENANT), $resolver->resolve(self::TENANT), 'no theme chosen: nothing moves, the hash included');
+
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::BRANDING_THEME, 'whity.counsel');
+        $shown = $resolver->resolve(self::TENANT);
+        self::assertNotSame(TenantTheme::whityBlue(), $shown['tokens']['accent']);
+        self::assertSame('branding.theme', $shown['sources']['accent']);
+        self::assertSame('title-and-headings', $shown['tokens']['accentUse']);
+        self::assertSame('branding.theme', $shown['sources']['accentUse']);
+        self::assertTrue(TenantTheme::readableOnWhite($shown['tokens']['accent'])['adjusted'] === false, 'reads on white');
+
+        $printer = new SourceDocumentPrinter(new DocumentFieldRegistry(), new DocumentEmbedRegistry(), $this->settings, themes: $resolver);
+        self::assertSame($shown, $printer->theme(self::TENANT, null, null), 'printing and the editor agree');
+
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::BRANDING_MAIN_COLOR, self::ORANGE);
+        self::assertSame([self::ORANGE, 'branding.main_color'], [$resolver->resolve(self::TENANT)['tokens']['accent'], $resolver->resolve(self::TENANT)['sources']['accent']]);
+        $own = $resolver->resolve(self::TENANT, ['ref' => 'whity.standard', 'overrides' => ['accent' => '#1f4bb8']]);
+        self::assertSame('#1f4bb8', $own['tokens']['accent']);
     }
 
     public function testWithNothingSetADocumentPrintsInWhityBlueWithTheStandardLetterhead(): void

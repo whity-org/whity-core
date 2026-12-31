@@ -56,7 +56,10 @@ RUN echo "apt refresh ${APT_REFRESH}" && apt-get update \
     && cp -L /usr/share/fonts/truetype/liberation2/LiberationSerif-Regular.ttf \
         /usr/share/fonts/truetype/liberation2/LiberationSerif-Bold.ttf \
         /usr/share/fonts/truetype/liberation2/LiberationSerif-Italic.ttf \
-        /usr/share/fonts/truetype/liberation2/LiberationSerif-BoldItalic.ttf /fonts/ \
+        /usr/share/fonts/truetype/liberation2/LiberationSerif-BoldItalic.ttf \
+        /usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf \
+        /usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf \
+        /usr/share/fonts/truetype/liberation2/LiberationSans-BoldItalic.ttf /fonts/ \
     && cp /usr/share/doc/fonts-liberation2/copyright /fonts/LICENSE-liberation-serif.txt \
     && rm -rf /var/lib/apt/lists/*
 

@@ -1109,7 +1109,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
     /** @param array<string, mixed> $answers */
     private function keepDraft(int $formId, array $answers, int $profileId = self::APPLICANT): void
     {
-        (new FormDraftRepository($this->pdo))->save(self::TENANT, $profileId, $formId, $answers, 0);
+        (new FormDraftRepository($this->pdo))->save(self::TENANT, $profileId, $formId, $answers, 0, [], 'upload-test-page', null);
     }
 
     /** @return array{swept: int, unreachable: int} */
@@ -1169,7 +1169,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
         $formId = $this->publishedFormWithFileField();
         $held = $this->upload($formId, self::PAPER);
         $this->keepDraft($formId, ['paper' => [$held]]);
-        (new FormDraftRepository($this->pdo))->delete(self::TENANT, self::APPLICANT, $formId);
+        (new FormDraftRepository($this->pdo))->delete(self::TENANT, self::APPLICANT, $formId, 'upload-test-page', null);
 
         self::assertSame(1, $this->sweepOld()['swept']);
         self::assertFalse($this->storage->exists($held));

@@ -139,7 +139,7 @@ final class PurchaseOrders
                 ]
             );
             if ($updated->rowCount() !== 1) {
-                throw new InventoryRejectedException('Only a draft can be changed; this one has been sent', 409);
+                throw new InventoryRejectedException('Only a draft can be changed; this one has been sent', 409, ['code' => 'not_draft']);
             }
             if ($lines !== null) {
                 $this->db->run('DELETE FROM inv_order_lines WHERE tenant_id = :tenant_id AND order_id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
@@ -162,7 +162,7 @@ final class PurchaseOrders
         }
         $order = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Purchase order');
         if ($order['status'] !== 'draft') {
-            throw new InventoryRejectedException($refusal, 409);
+            throw new InventoryRejectedException($refusal, 409, ['code' => 'not_draft']);
         }
 
         return $order;
@@ -201,7 +201,7 @@ final class PurchaseOrders
                 [':tenant_id' => $tenantId, ':id' => $id]
             );
             if ($updated->rowCount() !== 1) {
-                throw new InventoryRejectedException('Only a draft can be sent', 409);
+                throw new InventoryRejectedException('Only a draft can be sent', 409, ['code' => 'not_draft']);
             }
             $routeId = $this->approvals?->issue($tenantId, $actor, ['id' => $id, 'kind' => 'purchase', 'number' => $view['number']]);
             if ($routeId === null) {
@@ -227,7 +227,7 @@ final class PurchaseOrders
         );
         $order = $this->row($tenantId, $id);
         if ($order === null || $order['status'] !== 'approved') {
-            throw new InventoryRejectedException('This purchase order has already been decided', 409);
+            throw new InventoryRejectedException('This purchase order has already been decided', 409, ['code' => 'decided']);
         }
         $this->event(Events::INVENTORY_ORDER_APPROVED, $tenantId, $id, $by);
     }
@@ -253,7 +253,8 @@ final class PurchaseOrders
         if (in_array($order['status'], ['partly_done', 'done', 'cancelled'], true)) {
             throw new InventoryRejectedException(
                 $order['status'] === 'partly_done' ? 'Part of it has arrived; close the lines that won\'t come instead' : 'This order is already ' . $order['status'],
-                409
+                409,
+                ['code' => match ($order['status']) { 'partly_done' => 'partly_received', 'done' => 'received', default => 'cancelled' }]
             );
         }
         $updated = $this->db->run(
@@ -262,7 +263,7 @@ final class PurchaseOrders
             [':tenant_id' => $tenantId, ':id' => $id]
         );
         if ($updated->rowCount() !== 1) {
-            throw new InventoryRejectedException('This order was updated by someone else meanwhile; open it again', 409);
+            throw new InventoryRejectedException('This order was updated by someone else meanwhile; open it again', 409, ['code' => 'changed_meanwhile']);
         }
         $this->event(Events::INVENTORY_ORDER_CANCELLED, $tenantId, $id, $actor);
 
@@ -281,7 +282,7 @@ final class PurchaseOrders
     public function receive(int $tenantId, int $id, ?int $actor, array $rawLines, bool $allowOver = false, string $note = '', ?string $occurredAt = null, array $meta = []): array
     {
         if ($rawLines === [] || count($rawLines) > self::MAX_LINES) {
-            throw InventoryRejectedException::field('lines', 'Receive 1 to ' . self::MAX_LINES . ' lines');
+            throw InventoryRejectedException::field('lines', 'Receive 1 to ' . self::MAX_LINES . ' lines', 422, 'lines_count', ['limit' => self::MAX_LINES]);
         }
         $tolerance = (int) ($this->setting($tenantId, SettingsRegistry::INVENTORY_OVER_RECEIPT_PERCENT) ?? '0');
 
@@ -302,7 +303,7 @@ final class PurchaseOrders
                 }
             }
             if (!in_array($order['status'], ['approved', 'partly_done'], true)) {
-                throw new InventoryRejectedException('Only an approved order can be received', 409);
+                throw new InventoryRejectedException('Only an approved order can be received', 409, ['code' => 'not_approved']);
             }
             $lines = $this->lineRows($tenantId, $id);
             $byId = [];
@@ -317,16 +318,16 @@ final class PurchaseOrders
                 $lineId = is_array($raw) ? ($raw['line_id'] ?? null) : null;
                 $line = is_int($lineId) ? ($byId[$lineId] ?? null) : null;
                 if ($line === null) {
-                    throw InventoryRejectedException::field($field, $field . '.line_id is not a line of this order');
+                    throw InventoryRejectedException::field($field, $field . '.line_id is not a line of this order', 422, 'line_gone');
                 }
                 if ($line['is_closed']) {
-                    throw InventoryRejectedException::field($field, $field . ': ' . $line['item_name'] . ' was closed as not coming');
+                    throw InventoryRejectedException::field($field, $field . ': ' . $line['item_name'] . ' was closed as not coming', 422, 'line_closed', ['name' => (string) $line['item_name']]);
                 }
                 $quantity = is_string($raw['quantity'] ?? null) || is_int($raw['quantity'] ?? null) ? trim((string) $raw['quantity']) : '';
                 $unit = is_string($raw['unit'] ?? null) && $raw['unit'] !== '' ? $raw['unit'] : $line['unit'];
                 $steps = $this->units->toBaseSteps($tenantId, $line['item_id'], $line['base_unit'], $quantity, $unit, $field . '.quantity');
                 if ($steps['steps'] <= 0) {
-                    throw InventoryRejectedException::field($field, $field . '.quantity must be more than 0');
+                    throw InventoryRejectedException::field($field, $field . '.quantity must be more than 0', 422, 'quantity_zero', ['name' => (string) $line['item_name']]);
                 }
                 $after = $line['done'] + ($added[$line['id']] ?? 0) + $steps['steps'];
                 $limit = intdiv($line['quantity'] * (100 + $tolerance), 100);
@@ -334,7 +335,7 @@ final class PurchaseOrders
                     throw new InventoryRejectedException(
                         $field . ': that is more ' . $line['item_name'] . ' than ordered. Check it, and send allow_over to receive it anyway.',
                         409,
-                        ['field' => $field . '.quantity', 'code' => 'over_receipt']
+                        ['field' => $field . '.quantity', 'code' => 'over_receipt', 'name' => (string) $line['item_name']]
                     );
                 }
                 $added[$line['id']] = ($added[$line['id']] ?? 0) + $steps['steps'];
@@ -377,7 +378,7 @@ final class PurchaseOrders
             }
             $order = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Purchase order');
             if (!in_array($order['status'], ['approved', 'partly_done'], true)) {
-                throw new InventoryRejectedException('Only lines of an approved order can be closed', 409);
+                throw new InventoryRejectedException('Only lines of an approved order can be closed', 409, ['code' => 'not_approved']);
             }
             $closed = $this->db->run(
                 'UPDATE inv_order_lines SET is_closed = TRUE, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND order_id = :order_id AND id = :id',
@@ -505,19 +506,19 @@ final class PurchaseOrders
             [':tenant_id' => $tenantId, ':id' => $place]
         ) : null;
         if ($row === null || $row['kind'] === 'virtual' || !DbBool::of($row['is_active'])) {
-            throw InventoryRejectedException::field('location_id', 'location_id is a place here, where it is received');
+            throw InventoryRejectedException::field('location_id', 'location_id is a place here, where it is received', 422, 'place_gone');
         }
         $expected = $data['expected_on'] ?? null;
         if ($expected !== null && $expected !== '') {
             if (!is_string($expected) || \DateTimeImmutable::createFromFormat('!Y-m-d', $expected) === false) {
-                throw InventoryRejectedException::field('expected_on', 'expected_on is a date such as 2026-11-25');
+                throw InventoryRejectedException::field('expected_on', 'expected_on is a date such as 2026-11-25', 422, 'date_invalid');
             }
         } else {
             $expected = null;
         }
         $currency = is_string($data['currency'] ?? null) && $data['currency'] !== '' ? strtoupper($data['currency']) : ($this->defaultCurrency)($tenantId);
         if (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-            throw InventoryRejectedException::field('currency', 'currency is a 3-letter code');
+            throw InventoryRejectedException::field('currency', 'currency is a 3-letter code', 422, 'currency_invalid');
         }
 
         return [
@@ -538,7 +539,7 @@ final class PurchaseOrders
     private function lines(int $tenantId, mixed $raw, int $contactId): array
     {
         if (!is_array($raw) || !array_is_list($raw) || $raw === [] || count($raw) > self::MAX_LINES) {
-            throw InventoryRejectedException::field('lines', 'lines is a list of 1 to ' . self::MAX_LINES . ' {variant_id, quantity, unit, price_minor}');
+            throw InventoryRejectedException::field('lines', 'lines is a list of 1 to ' . self::MAX_LINES . ' {variant_id, quantity, unit, price_minor}', 422, 'lines_count', ['limit' => self::MAX_LINES]);
         }
         $out = [];
         foreach ($raw as $i => $line) {
@@ -549,14 +550,14 @@ final class PurchaseOrders
             $variantId = $line['variant_id'] ?? null;
             $found = is_int($variantId) ? $this->items->variantForStock($tenantId, $variantId) : null;
             if ($found === null || $found['item']['kind'] === 'service' || $found['item']['archived_at'] !== null || $found['variant']['archived_at'] !== null) {
-                throw InventoryRejectedException::field($field, $field . '.variant_id is not an item with stock here');
+                throw InventoryRejectedException::field($field, $field . '.variant_id is not an item with stock here', 422, 'item_gone');
             }
             $itemId = (int) $found['item']['id'];
             $unitCode = is_string($line['unit'] ?? null) && $line['unit'] !== '' ? $line['unit'] : (string) $found['unit']['code'];
             $quantity = is_string($line['quantity'] ?? null) || is_int($line['quantity'] ?? null) ? trim((string) $line['quantity']) : '';
             $steps = $this->units->toBaseSteps($tenantId, $itemId, $found['unit'], $quantity, $unitCode, $field . '.quantity');
             if ($steps['steps'] <= 0) {
-                throw InventoryRejectedException::field($field, $field . '.quantity must be more than 0');
+                throw InventoryRejectedException::field($field, $field . '.quantity must be more than 0', 422, 'quantity_zero', ['name' => (string) $found['item']['name']]);
             }
             $price = $line['price_minor'] ?? null;
             if ($price === null) {
@@ -565,12 +566,12 @@ final class PurchaseOrders
                     ?? 0;
             }
             if (!is_int($price) || $price < 0) {
-                throw InventoryRejectedException::field($field, $field . '.price_minor is the price of one ' . $unitCode . ' in minor units');
+                throw InventoryRejectedException::field($field, $field . '.price_minor is the price of one ' . $unitCode . ' in minor units', 422, 'price_invalid');
             }
             foreach (['discount_bp', 'tax_bp'] as $bp) {
                 $v = $line[$bp] ?? 0;
                 if (!is_int($v) || $v < 0 || $v > 10000) {
-                    throw InventoryRejectedException::field($field, $field . '.' . $bp . ' is basis points, 0 to 10000');
+                    throw InventoryRejectedException::field($field, $field . '.' . $bp . ' is basis points, 0 to 10000', 422, 'percent_invalid');
                 }
             }
             $out[] = [

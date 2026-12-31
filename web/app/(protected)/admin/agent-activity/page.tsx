@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@whity/ui/tabs';
+import { TabsCard, TabsCardContent, TabsCardList, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { AgentActivityPanel } from '@/components/agents/agent-activity-panel';
@@ -48,21 +48,21 @@ function ActivityPage() {
         }
       />
       {canManage ? (
-        <Tabs
+        <TabsCard
           defaultValue={agent > 0 || everyone ? 'everyone' : 'mine'}
           onValueChange={(value) => router.replace(value === 'everyone' ? '/admin/agent-activity?tab=everyone' : '/admin/agent-activity')}
         >
-          <TabsList aria-label={t('agentActivity.title', 'Agent activity')}>
+          <TabsCardList aria-label={t('agentActivity.title', 'Agent activity')}>
             <TabsTrigger value="mine">{t('agentActivity.tab.mine', 'Mine')}</TabsTrigger>
             <TabsTrigger value="everyone">{t('agentActivity.tab.everyone', 'Everyone’s')}</TabsTrigger>
-          </TabsList>
-          <TabsContent value="mine" className="mt-6">
+          </TabsCardList>
+          <TabsCardContent value="mine">
             <AgentActivityPanel />
-          </TabsContent>
-          <TabsContent value="everyone" className="mt-6">
+          </TabsCardContent>
+          <TabsCardContent value="everyone">
             <WorkspaceActivityPanel initialAgent={agent > 0 ? agent : undefined} />
-          </TabsContent>
-        </Tabs>
+          </TabsCardContent>
+        </TabsCard>
       ) : (
         <AgentActivityPanel />
       )}

@@ -1278,6 +1278,19 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         return $out;
     }
 
+    /**
+     * The skins that were left out when their plugin loaded, each with its first problem.
+     *
+     * @return list<array{plugin: string, skin: string, problem: string}>
+     */
+    public function getSkinProblems(): array
+    {
+        return $this->skinProblems;
+    }
+
+    /** @var list<array{plugin: string, skin: string, problem: string}> */
+    private array $skinProblems = [];
+
     /** @return list<string> */
     private function collectSkins(PluginInterface $plugin, string $pluginKey): array
     {
@@ -1299,6 +1312,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 $problems[] = ['message' => 'Ids starting with "whity." are Whity\'s own.', 'fix' => 'Start the id with your own name.'];
             }
             if ($problems !== []) {
+                $this->skinProblems[] = ['plugin' => $pluginKey, 'skin' => is_string($folder) ? basename($folder) : (string) $i, 'problem' => $problems[0]['message'] . ' ' . $problems[0]['fix']]; // @phpstan-ignore function.alreadyNarrowedType (plugin-supplied value)
                 $this->logWarning("[Plugin:{$pluginKey}] getSkins(): skin {$i} dropped: " . implode(' ', array_map(static fn (array $p): string => $p['message'] . ' ' . $p['fix'], array_slice($problems, 0, 5))));
                 continue;
             }
@@ -1631,6 +1645,17 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      * is whether someone outside the workspace may come in (WHIT-1519).
      */
     private const REFUSES_WHEN_BROKEN = [\Whity\Sdk\Hooks\Events::PLATFORM_VENDOR_APPROVING];
+
+    /**
+     * Deletes a broken listener takes back (#3446): its own rows have no foreign
+     * key, so if its cleanup failed the unit or role has to stay too.
+     */
+    private const UNDONE_WHEN_BROKEN = ['ou.deleting', 'ou.deleted', 'role.deleting', 'role.deleted'];
+
+    /** @var (\Closure(): ?\PDO)|null the connection plugins' listeners write to */
+    private ?\Closure $listenerConnection = null;
+
+    private int $savepoints = 0;
 
     /** @var array<string, \Whity\Core\Platform\PlatformPart|null> what each plugin adds to platforms (SDK 1.198) */
     private array $platformParts = [];
@@ -8201,11 +8226,13 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
      *        {@see REFUSES_WHEN_BROKEN}: a fault then vetoes it. It isn't counted
      *        as the plugin's error, because what the plugin is given there
      *        comes from another workspace.
+     * @param bool $undoes The event is one of {@see UNDONE_WHEN_BROKEN}: a fault
+     *        goes on to the dispatcher, which takes the delete back.
      * @return callable(array<mixed>, array<mixed>): array<mixed>
      */
-    private function wrapHookCallback(string $pluginKey, callable $callback, ?string $refuse = null): callable
+    private function wrapHookCallback(string $pluginKey, callable $callback, ?string $refuse = null, bool $undoes = false): callable
     {
-        return function (array $data, array $context = []) use ($pluginKey, $callback, $refuse): array {
+        return function (array $data, array $context = []) use ($pluginKey, $callback, $refuse, $undoes): array {
             $lifecycle = $this->lifecycles[$pluginKey] ?? null;
 
             if ($lifecycle !== null && $lifecycle->isFailed() && !$this->isPausedForWorkspace($pluginKey, self::hookTenant($context))) {
@@ -8219,7 +8246,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             }
 
             try {
-                $result = $callback($data, $context);
+                $result = $this->guarded(static fn (): mixed => $callback($data, $context));
                 $lifecycle?->recordSuccess();
                 return is_array($result) ? $result : $data;
             } catch (HookVetoException $e) {
@@ -8229,9 +8256,102 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
                 throw $e;
             } catch (Throwable $e) {
                 $this->handlePluginThrowable($pluginKey, $e, 'hook callback', $refuse === null);
+                if ($undoes) {
+                    throw $e;
+                }
                 return $refuse === null ? $data : throw self::brokenCheck($refuse);
             }
         };
+    }
+
+    /**
+     * A plugin's listener as the relay runs it, for a queued event (#3445).
+     *
+     * Nothing waits for a queued event, so an error doesn't need hiding: it goes
+     * on to the relay, which tries this listener again later. So does the event
+     * of a plugin that is marked failed. Of the tries for one event only the
+     * first counts among the plugin's errors.
+     *
+     * @return \Closure(array<mixed>, array<mixed>, bool): void
+     */
+    private function wrapQueuedCallback(string $pluginKey, callable $callback, bool $observe): \Closure
+    {
+        return function (array $data, array $context, bool $firstTry) use ($pluginKey, $callback, $observe): void {
+            // Off for this workspace: it isn't owed the event.
+            if ($this->isPausedForWorkspace($pluginKey, self::hookTenant($context))) {
+                return;
+            }
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($lifecycle !== null && $lifecycle->isFailed()) {
+                throw new \RuntimeException('The plugin is marked as failed, so its listeners do not run.');
+            }
+            try {
+                $this->guarded(static fn (): mixed => $callback($data, $context));
+                $lifecycle?->recordSuccess();
+            } catch (HookVetoException $e) {
+                $lifecycle?->recordSuccess();
+                $this->logVeto($pluginKey, $e);
+                if (!$observe) {
+                    throw $e;
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'hook callback', $firstTry);
+                throw $e;
+            }
+        };
+    }
+
+    /** @param \Closure(): ?\PDO $connection the connection plugins' listeners write to */
+    public function setListenerConnection(\Closure $connection): void
+    {
+        $this->listenerConnection = $connection;
+    }
+
+    /**
+     * Runs a listener so that its failed statement costs core nothing (#3446).
+     * Inside a transaction PostgreSQL refuses everything after a statement that
+     * failed, and the commit then quietly keeps nothing. A savepoint limits that
+     * to what the listener itself did.
+     *
+     * @param \Closure(): mixed $listener
+     */
+    private function guarded(\Closure $listener): mixed
+    {
+        $pdo = $this->listenerConnection === null ? null : ($this->listenerConnection)();
+        if ($pdo === null || !$pdo->inTransaction()) {
+            return $listener();
+        }
+        $name = 'plugin_listener_' . ++$this->savepoints;
+        $pdo->exec('SAVEPOINT ' . $name);
+        try {
+            $result = $listener();
+            if (self::stillOpen($pdo)) {
+                // Fails when the listener caught its own failed statement and went on.
+                $pdo->exec('RELEASE SAVEPOINT ' . $name);
+            }
+
+            return $result;
+        } catch (Throwable $e) {
+            if (self::stillOpen($pdo)) {
+                try {
+                    $pdo->exec('ROLLBACK TO SAVEPOINT ' . $name);
+                    $pdo->exec('RELEASE SAVEPOINT ' . $name);
+                } catch (\PDOException) {
+                    // The listener ended core's transaction and opened one of its own.
+                }
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * A listener can have ended the transaction meanwhile.
+     *
+     * @phpstan-impure
+     */
+    private static function stillOpen(\PDO $pdo): bool
+    {
+        return $pdo->inTransaction();
     }
 
     private static function brokenCheck(string $event): HookVetoException
@@ -8267,7 +8387,7 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             }
 
             try {
-                $callback($data, $context);
+                $this->guarded(static fn (): mixed => $callback($data, $context));
                 $lifecycle?->recordSuccess();
             } catch (HookVetoException $e) {
                 $lifecycle?->recordSuccess();
@@ -8474,8 +8594,12 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         $subscribe = function (callable $callback, int $priority = 10, bool $observe = false) use ($hooks, $pluginKey, $eventName, &$registered): void {
             $wrapped = $observe
                 ? $this->wrapObserveOnlyCallback($pluginKey, $callback)
-                : $this->wrapHookCallback($pluginKey, $callback, in_array($eventName, self::REFUSES_WHEN_BROKEN, true) ? $eventName : null);
-            $hooks->listen($eventName, $wrapped, $priority);
+                : $this->wrapHookCallback($pluginKey, $callback, in_array($eventName, self::REFUSES_WHEN_BROKEN, true) ? $eventName : null, in_array($eventName, self::UNDONE_WHEN_BROKEN, true));
+            $hooks->listen($eventName, $wrapped, $priority, [
+                // The method, never the class: a reload gives the class a new name.
+                $pluginKey . (is_array($callback) ? '::' . $callback[1] : ''),
+                $this->wrapQueuedCallback($pluginKey, $callback, $observe),
+            ]);
             $registered[] = $wrapped;
         };
 

@@ -1,0 +1,1 @@
+- **Stock says what went wrong in Arabic.** An SKU that is already used, a batch without its expiry date, a count someone else changed: Arabic readers saw an English sentence, on some lines with names only a program needs. It names the item, too (#3480).

@@ -9,6 +9,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Auth\SessionService;
 use Whity\Auth\TwoFactorRequirementReader;
 use Whity\Core\PasswordPolicy;
+use Whity\Core\PasswordRefused;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Hooks\HookManager;
@@ -714,7 +715,7 @@ class UsersApiHandler
             }
             $row = $this->fetchMembershipRow((int)$id, $tenantId);
             if ($row === null) {
-                return Response::error('User not found', 404);
+                return Response::error('User not found', 404, ['code' => 'person_gone']);
             }
 
             return Response::json(['data' => $this->toPublicUser($row)], 200);
@@ -762,13 +763,13 @@ class UsersApiHandler
 
             try {
                 PasswordPolicy::validate($body['password']);
-            } catch (\InvalidArgumentException $e) {
+            } catch (PasswordRefused $e) {
                 $validationError = $e->getMessage();
-                return Response::error($validationError, 400);
+                return Response::error($validationError, 400, $e->details);
             }
 
             if (!filter_var($body['email'], FILTER_VALIDATE_EMAIL)) {
-                return Response::error('Invalid email format', 400);
+                return Response::error('Invalid email format', 400, ['code' => 'email_invalid']);
             }
 
             // WHIT-1590: stored and looked up in one form, so `Foo@x.test` here
@@ -824,7 +825,7 @@ class UsersApiHandler
             $roleDefaulted = false;
             $roleId = $roleNamed ? $this->resolveVisibleRoleId($roleRef, $tenantId, $tenantId) : null;
             if ($roleNamed && $roleId === null) {
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
             // #2235: a role the caller names must be one they hold. The default
             // role is the workspace's choice, not the caller's, so it is not asked.
@@ -877,7 +878,7 @@ class UsersApiHandler
                 return Response::error(
                     'Cannot create user: blocked by an installed plugin',
                     409,
-                    ['reason' => $e->reason()]
+                    ['code' => 'add_on_refused', 'reason' => $e->reason()]
                 );
             }
 
@@ -920,7 +921,7 @@ class UsersApiHandler
                     if ($ownTx && $this->db->inTransaction()) {
                         $this->db->rollBack();
                     }
-                    return Response::error('User already exists for this tenant', 409);
+                    return Response::error('User already exists for this tenant', 409, ['code' => 'already_here']);
                 }
                 if (($noSeat = $this->seatRefusal($tenantId, $profileId)) !== null) {
                     if ($ownTx && $this->db->inTransaction()) {
@@ -1105,7 +1106,7 @@ class UsersApiHandler
             // membership here is reported as 404 so tenant existence never leaks.
             $membership = $this->fetchMembershipRow($profileId, $currentTenantId);
             if ($membership === null) {
-                return Response::error('User not found', 404);
+                return Response::error('User not found', 404, ['code' => 'person_gone']);
             }
 
             // The owning tenant of the target membership scopes role visibility and
@@ -1141,14 +1142,14 @@ class UsersApiHandler
                     // not their sign-in address. Writing here would change the sign-in
                     // address, which this workspace never sees, and leave this one as it was.
                     if (!empty($membership['contact_email'])) {
-                        return Response::error('Only this person can change the email address they joined with', 409);
+                        return Response::error('Only this person can change the email address they joined with', 409, ['code' => 'email_own_only']);
                     }
                     // Bound the email (VARCHAR(255)) before the write.
                     if ($tooLong = InputLimits::firstViolation(['email' => [$candidateEmail, InputLimits::NAME_MAX]])) {
                         return $tooLong;
                     }
                     if (!\Whity\Http\Validation\Field::isEmail($candidateEmail)) {
-                        return Response::error('Invalid email format', 400);
+                        return Response::error('Invalid email format', 400, ['code' => 'email_invalid']);
                     }
                     // Profile_emails is a sanctioned GLOBAL identity table (ADR 0005 §2); UNIQUE(email)
                     $checkStmt = $this->db->prepare(
@@ -1156,7 +1157,7 @@ class UsersApiHandler
                     );
                     $checkStmt->execute([$candidateEmail, $profileId]);
                     if ($checkStmt->fetch()) {
-                        return Response::error('Email already exists', 409);
+                        return Response::error('Email already exists', 409, ['code' => 'email_taken']);
                     }
                     $newEmail = $candidateEmail;
                     $emailChanged = true;
@@ -1167,9 +1168,9 @@ class UsersApiHandler
             if (isset($body['password']) && !empty($body['password'])) {
                 try {
                     PasswordPolicy::validate($body['password']);
-                } catch (\InvalidArgumentException $e) {
+                } catch (PasswordRefused $e) {
                     $validationError = $e->getMessage();
-                    return Response::error($validationError, 400);
+                    return Response::error($validationError, 400, $e->details);
                 }
 
                 // #917 — THE defect this endpoint carried. An account that signs
@@ -1195,7 +1196,8 @@ class UsersApiHandler
                         . 'Setting one creates a second way in that the provider does not control and cannot '
                         . 'revoke. Resend `' . self::IDP_PASSWORD_OVERRIDE . '`: true with the password if that '
                         . 'is genuinely intended.',
-                        409
+                        409,
+                        ['code' => 'other_sign_in']
                     );
                 }
                 // Recorded so an operator can find, after the fact, every
@@ -1219,7 +1221,7 @@ class UsersApiHandler
             if (array_key_exists('displayName', $body)) {
                 $requested = is_string($body['displayName']) ? trim($body['displayName']) : '';
                 if ($requested === '') {
-                    return Response::error('Display name cannot be empty', 422);
+                    return Response::error('Display name cannot be empty', 422, ['code' => 'name_missing']);
                 }
                 if ($tooLong = InputLimits::firstViolation(['displayName' => [$requested, InputLimits::NAME_MAX]])) {
                     return $tooLong;
@@ -1244,7 +1246,7 @@ class UsersApiHandler
             if ($roleRef !== null && $roleRef !== '') {
                 $resolved = $this->resolveVisibleRoleId($roleRef, $currentTenantId, $ownerTenantId);
                 if ($resolved === null) {
-                    return Response::error('Role not found', 404);
+                    return Response::error('Role not found', 404, ['code' => 'role_gone']);
                 }
                 if ($resolved !== (int)$membership['role_id']) {
                     // #2314: the person's CURRENT role must not outrank the
@@ -1616,7 +1618,7 @@ class UsersApiHandler
             // Guard: the membership must exist in the caller's tenant.
             $membership = $this->fetchMembershipRow($profileId, $currentTenantId);
             if ($membership === null) {
-                return Response::error('User not found', 404);
+                return Response::error('User not found', 404, ['code' => 'person_gone']);
             }
             $ownerTenantId = (int)$membership['tenant_id'];
 
@@ -1820,7 +1822,7 @@ class UsersApiHandler
         $ownTx = false;
         try {
             if (\Whity\Core\Privacy\PrivatePeople::hides($this->db, $profileId, $tenantId) || $this->fetchMembershipInTenant($profileId, $tenantId) === null) {
-                return Response::error('User not found', 404);
+                return Response::error('User not found', 404, ['code' => 'person_gone']);
             }
             $ownTx = !$this->db->inTransaction() && $this->db->beginTransaction();
             $done = $change($tenantId, $profileId);
@@ -1885,13 +1887,13 @@ class UsersApiHandler
             // hides the very thing both a reviewer and the guard are looking for.
             if ($currentTenantId === self::SYSTEM_TENANT_ID) {
                 if (\Whity\Core\Privacy\PrivatePeople::hides($this->db, $profileId, $currentTenantId)) {
-                    return Response::error('User not found', 404);
+                    return Response::error('User not found', 404, ['code' => 'person_gone']);
                 }
                 // A profile with no membership anywhere is an empty list, not a
                 // 404: "this person is in no tenant" is an answer the operator
                 // needs, and it is exactly the state a repair leaves behind.
                 if (!$this->profileExists($profileId)) {
-                    return Response::error('User not found', 404);
+                    return Response::error('User not found', 404, ['code' => 'person_gone']);
                 }
 
                 // @tenant-guard-ignore: system-tenant (id 0) lists a profile's memberships across all tenants; scoped else-branch binds m.tenant_id = ?
@@ -1908,7 +1910,7 @@ class UsersApiHandler
             } else {
                 $membership = $this->fetchMembershipRow($profileId, $currentTenantId);
                 if ($membership === null) {
-                    return Response::error('User not found', 404);
+                    return Response::error('User not found', 404, ['code' => 'person_gone']);
                 }
                 $ownerTenantId = (int) $membership['tenant_id'];
 
@@ -1981,7 +1983,7 @@ class UsersApiHandler
 
             $membership = $this->fetchMembershipRow($profileId, $currentTenantId);
             if ($membership === null) {
-                return Response::error('User not found', 404);
+                return Response::error('User not found', 404, ['code' => 'person_gone']);
             }
             $ownerTenantId = (int) $membership['tenant_id'];
 
@@ -1992,7 +1994,7 @@ class UsersApiHandler
             }
             $roleId = $this->resolveVisibleRoleId($roleRef, $currentTenantId, $ownerTenantId);
             if ($roleId === null) {
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
 
             if (!$this->isCustomerOnly($profileId, $ownerTenantId)) {
@@ -2150,7 +2152,7 @@ class UsersApiHandler
                 // already be in it.
                 $membership = $this->fetchMembershipRow($profileId, $currentTenantId);
                 if ($membership === null) {
-                    return Response::error('User not found', 404);
+                    return Response::error('User not found', 404, ['code' => 'person_gone']);
                 }
                 $ownerTenantId = (int) $membership['tenant_id'];
                 $isCrossTenant = false;
@@ -2170,14 +2172,14 @@ class UsersApiHandler
 
                 $ownerTenantId = (int) $requestedTenantId;
                 if (!$this->tenantExists($ownerTenantId)) {
-                    return Response::error('Tenant not found', 404);
+                    return Response::error('Tenant not found', 404, ['code' => 'workspace_gone']);
                 }
 
                 // The profile need NOT be in the target tenant — that is the
                 // whole point — so its existence is checked against the global
                 // identity table instead of a membership.
                 if (!$this->profileExists($profileId)) {
-                    return Response::error('User not found', 404);
+                    return Response::error('User not found', 404, ['code' => 'person_gone']);
                 }
 
                 $isCrossTenant = true;
@@ -2206,7 +2208,7 @@ class UsersApiHandler
                 ? $this->resolveRoleIdVisibleToTenant($roleRef, $ownerTenantId)
                 : $this->resolveVisibleRoleId($roleRef, $currentTenantId, $ownerTenantId);
             if ($roleId === null) {
-                return Response::error('Role not found', 404);
+                return Response::error('Role not found', 404, ['code' => 'role_gone']);
             }
             // #2235: a second role is a grant like any other.
             if (($refused = $this->refuseRoleGrant($request, $roleId, $currentTenantId)) !== null) {
@@ -2366,12 +2368,12 @@ class UsersApiHandler
             if ($currentTenantId === self::SYSTEM_TENANT_ID) {
                 $ownerTenantId = $this->tenantOfMembership($membershipId, $profileId);
                 if ($ownerTenantId === null) {
-                    return Response::error('Membership not found', 404);
+                    return Response::error('Membership not found', 404, ['code' => 'membership_gone']);
                 }
             } else {
                 $membership = $this->fetchMembershipRow($profileId, $currentTenantId);
                 if ($membership === null) {
-                    return Response::error('User not found', 404);
+                    return Response::error('User not found', 404, ['code' => 'person_gone']);
                 }
                 $ownerTenantId = (int) $membership['tenant_id'];
             }
@@ -2402,13 +2404,14 @@ class UsersApiHandler
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if ($row === false) {
-                return Response::error('Membership not found', 404);
+                return Response::error('Membership not found', 404, ['code' => 'membership_gone']);
             }
 
             if (DbBool::of($row['is_primary'])) {
                 return Response::error(
                     'Cannot remove the primary membership; use DELETE /api/users/{id} to remove the user from this tenant',
-                    409
+                    409,
+                    ['code' => 'membership_main']
                 );
             }
 
@@ -2863,7 +2866,7 @@ class UsersApiHandler
         // instead of an "invalid input syntax for integer" driver error surfacing
         // as an opaque 500 on PostgreSQL.
         if (!is_int($ouRef) && !(is_string($ouRef) && ctype_digit($ouRef))) {
-            return Response::error('Invalid ou_id', 400);
+            return Response::error('Invalid ou_id', 400, ['code' => 'unit_gone']);
         }
 
         $ouId = (int)$ouRef;
@@ -2879,7 +2882,7 @@ class UsersApiHandler
         );
         $stmtCheckOu->execute([$ouId, $ownerTenantId]);
         if (!$stmtCheckOu->fetch()) {
-            return Response::error('OU does not belong to current tenant', 403);
+            return Response::error('OU does not belong to current tenant', 403, ['code' => 'unit_gone']);
         }
 
         return $ouId;

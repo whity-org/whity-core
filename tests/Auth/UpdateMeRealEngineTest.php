@@ -335,6 +335,7 @@ final class UpdateMeRealEngineTest extends TestCase
         );
 
         $this->assertSame(401, $response->getStatusCode());
+        $this->assertSame(['code' => 'password_wrong'], json_decode($response->getBody(), true)['details']);
     }
 
     // ==================== validation ====================
@@ -350,6 +351,7 @@ final class UpdateMeRealEngineTest extends TestCase
         );
 
         $this->assertSame(409, $response->getStatusCode());
+        $this->assertSame(['code' => 'email_taken'], json_decode($response->getBody(), true)['details']);
 
         $stmt = $this->pdo->prepare('SELECT email FROM profile_emails WHERE profile_id = ? AND is_primary = true');
         $stmt->execute([$profileB]);
@@ -370,6 +372,7 @@ final class UpdateMeRealEngineTest extends TestCase
         );
 
         $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame(['code' => 'email_invalid'], json_decode($response->getBody(), true)['details']);
     }
 
     public function testTooShortPasswordIsRejected(): void
@@ -382,6 +385,7 @@ final class UpdateMeRealEngineTest extends TestCase
         );
 
         $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame(['code' => 'password_short', 'limit' => 12], json_decode($response->getBody(), true)['details']);
 
         // The original password still verifies.
         $stmt = $this->pdo->prepare('SELECT password_hash FROM profiles WHERE id = ?');
@@ -399,6 +403,7 @@ final class UpdateMeRealEngineTest extends TestCase
         );
 
         $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame(['code' => 'no_changes'], json_decode($response->getBody(), true)['details']);
     }
 
     // ==================== Helpers ====================
@@ -492,6 +497,7 @@ final class UpdateMeRealEngineTest extends TestCase
         );
 
         $this->assertSame(409, $response->getStatusCode(), $response->getBody());
+        $this->assertSame(['code' => 'no_password_here'], json_decode($response->getBody(), true)['details']);
         $this->assertStringContainsString('identity provider', $response->getBody());
 
         $stmt = $this->pdo->prepare('SELECT password_hash, auth_method FROM profiles WHERE id = ?');

@@ -20,7 +20,8 @@ import { Input } from '@/components/ui/input';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { inventoryApi, inventoryErrorText, nameIn, quantityText, type InventoryOperation } from '@/lib/inventory/api';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
+import { inventoryApi, nameIn, quantityText, type InventoryOperation } from '@/lib/inventory/api';
 
 export function ReceiveTransferDialog({
   transfer,
@@ -35,6 +36,7 @@ export function ReceiveTransferDialog({
   onDone: (transfer: InventoryOperation) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const lines = transfer.lines ?? [];
   const [received, setReceived] = useState<Record<number, string>>(
@@ -58,7 +60,7 @@ export function ReceiveTransferDialog({
             )
       );
     } catch (error) {
-      setProblem(inventoryErrorText(error));
+      setProblem(refused(error));
     } finally {
       setWorking(null);
     }
