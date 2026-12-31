@@ -192,6 +192,7 @@ final class AgentUndoRealEngineTest extends TestCase
 
         self::assertSame(409, $response->getStatusCode());
         self::assertStringContainsString('changed since', $response->getBody());
+        self::assertSame('undo_changed', json_decode($response->getBody(), true)['details']['code']);
         self::assertSame('Cake order for Friday', $this->notes[1]['name']);
         self::assertSame('done', $this->actions->find($actionId, self::TENANT)['status'] ?? null);
     }
@@ -249,6 +250,7 @@ final class AgentUndoRealEngineTest extends TestCase
         $response = $this->undo($late, self::RANA);
         self::assertSame(409, $response->getStatusCode());
         self::assertStringContainsString('window has closed', $response->getBody());
+        self::assertSame('undo_late', json_decode($response->getBody(), true)['details']['code']);
     }
 
     public function testAFailedInverseLeavesTheActionDone(): void
@@ -260,6 +262,7 @@ final class AgentUndoRealEngineTest extends TestCase
 
         self::assertSame(422, $response->getStatusCode());
         self::assertStringContainsString('It is in use', $response->getBody());
+        self::assertSame('undo_refused', json_decode($response->getBody(), true)['details']['code']);
         self::assertSame('done', $this->actions->find($actionId, self::TENANT)['status'] ?? null);
     }
 

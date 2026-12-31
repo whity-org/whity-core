@@ -84,7 +84,7 @@ export function AgentCredentialWizard() {
   const [name, setName] = useState('');
   const [nameError, setNameError] = useState<string | null>(null);
   const [chosen, setChosen] = useState<Record<string, GrantMode>>({});
-  const [refused, setRefused] = useState<string | null>(null);
+  const [refused, setRefused] = useState(false);
   const [making, setMaking] = useState(false);
   const [issued, setIssued] = useState<IssuedKey | null>(null);
   const [safe, setSafe] = useState(false);
@@ -156,7 +156,7 @@ export function AgentCredentialWizard() {
   const make = async () => {
     if (!starting.data) return;
     setMaking(true);
-    setRefused(null);
+    setRefused(false);
     try {
       const response = await apiFetch('/api/v1/mcp/tokens', {
         method: 'POST',
@@ -167,10 +167,11 @@ export function AgentCredentialWizard() {
           scope: [...starting.data.scope, ...startingEntries(starting.data.permissions, chosen)],
         }),
       });
-      const body = (await response.json().catch(() => null)) as (IssuedKey & { error?: string; code?: string }) | null;
+      const body = (await response.json().catch(() => null)) as (IssuedKey & { error?: string; details?: { code?: string } }) | null;
       if (!response.ok || body === null || !body.token) {
-        if (response.status === 422 && body?.code === 'grant_above_issuer') {
-          setRefused(body.error ?? null);
+        if (response.status === 422 && body?.details?.code === 'grant_above_issuer') {
+          // The server lists permission codes; people get words.
+          setRefused(true);
           return;
         }
         addToast(body?.error ?? t('agentKey.error.make', 'The key could not be made. Try again.'), 'error', 6000);
@@ -303,10 +304,12 @@ export function AgentCredentialWizard() {
                 </AlertDescription>
               </Alert>
             )}
-            {refused !== null && (
+            {refused && (
               <Alert variant="destructive">
                 <AlertTitle>{t('agentKey.refused.title', 'That’s more than you can give')}</AlertTitle>
-                <AlertDescription>{refused}</AlertDescription>
+                <AlertDescription>
+                  {t('agentKey.refused.body', 'You chose more for this agent than you may give. Choose less, then try again.')}
+                </AlertDescription>
               </Alert>
             )}
           </>

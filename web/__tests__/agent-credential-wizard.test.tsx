@@ -134,12 +134,14 @@ describe('New key for an unattended agent', () => {
   it('shows a refusal above the issuer on the grant step and issues nothing', async () => {
     mockApiClient.mockImplementation((_url: string, init?: RequestInit) =>
       init?.method === 'POST'
-        ? json(422, { error: "stock:read: You don't have this permission", code: 'grant_above_issuer' })
+        ? json(422, { error: "stock:read: You don't have this permission", details: { code: 'grant_above_issuer' } })
         : json(200, { data: starting }),
     );
     await toGrantStep();
     fireEvent.click(screen.getByRole('button', { name: 'Make the key' }));
     expect(await screen.findByText('That’s more than you can give')).toBeInTheDocument();
+    expect(screen.getByText('You chose more for this agent than you may give. Choose less, then try again.')).toBeInTheDocument();
+    expect(screen.queryByText(/stock:read:/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Make the key' })).toBeInTheDocument();
     expect(screen.queryByText('Copy the key now')).not.toBeInTheDocument();
   });
