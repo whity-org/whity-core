@@ -584,12 +584,23 @@ final class HeldProposalsRealEngineTest extends TestCase
         self::assertSame(['waiting', 'not_checked'], [$this->listed($id)['status'], $this->listed($id)['cameBack']]);
     }
 
+    public function testWhenWhatItActsOnCanNotBeReadNothingIsApproved(): void
+    {
+        $id = $this->propose();
+        $this->pdo->exec('ALTER TABLE acc_invoice_lines RENAME TO acc_invoice_lines_away');
+
+        self::assertSame([503, 'could_not_read'], self::refusal($this->inbox->approve($this->as(self::AMRO, ['hold' => true]), ['id' => (string) $id])));
+        $this->pdo->exec('ALTER TABLE acc_invoice_lines_away RENAME TO acc_invoice_lines');
+        self::assertSame('waiting', $this->listed($id)['status']);
+        self::assertSame([], $this->queued);
+    }
+
     public function testWhenItCanNotBeQueuedNothingIsApproved(): void
     {
         $this->queueWorks = false;
         $id = $this->propose();
 
-        self::assertSame(503, $this->inbox->approve($this->as(self::AMRO, ['hold' => true]), ['id' => (string) $id])->getStatusCode());
+        self::assertSame([503, 'could_not_queue'], self::refusal($this->inbox->approve($this->as(self::AMRO, ['hold' => true]), ['id' => (string) $id])));
         self::assertSame('waiting', $this->listed($id)['status']);
         self::assertSame([], $this->sent);
     }
@@ -804,5 +815,15 @@ final class HeldProposalsRealEngineTest extends TestCase
         $request->user = (object) ['profile_id' => $profileId];
 
         return $request;
+    }
+
+    /**
+     * Its status and the fixed code a screen words in the reader's language.
+     *
+     * @return array{int, ?string}
+     */
+    private static function refusal(\Whity\Core\Response $answer): array
+    {
+        return [$answer->getStatusCode(), json_decode($answer->getBody(), true)['details']['code'] ?? null];
     }
 }
