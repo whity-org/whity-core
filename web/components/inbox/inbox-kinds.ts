@@ -12,6 +12,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { changesInRow, type RowChange } from '@/components/agents/decide-in-row';
 import { plainSummary, type AgentProposal } from '@/components/agents/proposals';
+import { questionAsker } from '@/lib/question-asker';
 import type { AgentQuestion } from './question-view';
 import { useWhereText } from '@/components/documents/route-where';
 import { routingMeta, type InboxItem } from '@/components/documents/routing-wire';
@@ -175,7 +176,7 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
           title: question.question,
           state: done && chosen !== undefined ? t('inbox.state.answered', 'Your answer: {answer}', { answer: chosen }) : null,
           detail: null,
-          from: (arabic && question.agent.nameAr) || question.agent.name || kind,
+          from: questionAsker(question, arabic, kind),
           action: done ? null : t('inbox.action.answer', 'Answer'),
           href: `/admin/inbox?tab=${done ? 'done' : 'todo'}&question=${question.id}`,
           urgent: !done && question.urgent,

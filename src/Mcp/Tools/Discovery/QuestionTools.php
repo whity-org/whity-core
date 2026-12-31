@@ -6,6 +6,7 @@ namespace Whity\Mcp\Tools\Discovery;
 
 use Whity\Core\Agent\AgentQuestionDraft;
 use Whity\Core\Agent\AgentQuestionRepository;
+use Whity\Core\Agent\AskerName;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Mcp\Auth\ConnectedApps;
@@ -37,6 +38,7 @@ final class QuestionTools
     /** @return list<array<string, mixed>> */
     public static function definitions(): array
     {
+        $name = ['type' => 'string', 'maxLength' => AskerName::MAX_LENGTH, 'description' => 'A short name for yourself ("Marketing"), if several assistants may share this connection. Use the same one in both tools.'];
         $text = static fn (string $says): array => ['type' => 'string', 'description' => $says];
 
         return [
@@ -44,7 +46,7 @@ final class QuestionTools
                 'name'        => self::ASK,
                 'description' => 'Ask the person you act for to choose between 2 to 4 answers. It waits in their Whity Inbox; go on with other work and look later with read_answers. '
                     . 'No answer is never a yes. An answer is never an approval: changes still wait in Approvals. '
-                    . 'Never ask for passwords, codes or keys. At most three open questions. Write in the person\'s language.',
+                    . 'Never ask for passwords, codes or keys. At most three open questions for each name. Write in the person\'s language.',
                 'inputSchema' => [
                     'type'       => 'object',
                     'properties' => [
@@ -57,6 +59,7 @@ final class QuestionTools
                         'against'    => $text('The best reason against your suggestion.'),
                         'link'       => $text('An https page to look at first.'),
                         'due'        => $text('When you need it, with time zone.'),
+                        'name'       => $name,
                         'urgent'     => ['type' => 'boolean', 'description' => 'Only if waiting does harm.'],
                     ],
                     'required'             => ['question', 'options', 'suggested'],
@@ -66,13 +69,14 @@ final class QuestionTools
             ],
             [
                 'name'        => self::READ,
-                'description' => 'Your own questions: new answers, and what still waits. Reading an answer marks it as read, and the person can\'t change it after. '
+                'description' => 'Your own questions: new answers, and what still waits. Reading an answer marks it as read, and the person can\'t change it after. Only what you asked under the same name. '
                     . 'With id, that one again. With takeBack, take back a question you no longer need.',
                 'inputSchema' => [
                     'type'       => 'object',
                     'properties' => [
                         'id'       => ['type' => 'integer', 'minimum' => 1],
                         'takeBack' => ['type' => 'integer', 'minimum' => 1, 'description' => 'The id of an open question.'],
+                        'name'     => $name,
                     ],
                     'additionalProperties' => false,
                 ],
@@ -90,13 +94,17 @@ final class QuestionTools
     {
         $now    = $this->clock !== null ? ($this->clock)() : time();
         $draft  = AgentQuestionDraft::from($arguments, $now);
+        $name   = AskerName::from($arguments['name'] ?? null);
         $asker  = ConnectedApps::askerOf($principal);
-        $same   = $this->questions->openLike($principal->tenantId, $asker, $principal->profileId, $draft);
+        $same   = $this->questions->openLike($principal->tenantId, $asker, $principal->profileId, $draft, $name);
         if ($same !== null) {
             return ['id' => $same, 'status' => 'waiting', 'message' => 'You asked this already, and it still waits. It was not asked again.'];
         }
-        $id     = $this->questions->ask($principal->tenantId, $asker, $principal->profileId, $draft);
+        $id     = $this->questions->ask($principal->tenantId, $asker, $principal->profileId, $draft, $name);
         if ($id === null) {
+            if ($this->questions->connectionIsFull($principal->tenantId, $asker, $principal->profileId)) {
+                throw new \InvalidArgumentException('This connection has ' . AgentQuestionRepository::MOST_OPEN_TOGETHER . ' open questions already, from everyone who uses it. Wait until the person has answered some.');
+            }
             throw new \InvalidArgumentException('You have three open questions already. Wait for an answer, or take one back with read_answers and takeBack.');
         }
         $this->record('agent.question.asked', $principal, $id);
@@ -122,10 +130,11 @@ final class QuestionTools
     public function read(McpPrincipal $principal, array $arguments): array
     {
         $asker = ConnectedApps::askerOf($principal);
+        $name  = AskerName::from($arguments['name'] ?? null);
         $take  = self::id($arguments, 'takeBack');
         if ($take !== null) {
-            if (!$this->questions->takeBack($principal->tenantId, $asker, $principal->profileId, $take)) {
-                throw new \InvalidArgumentException('No open question of yours has that id. If it was answered, read it with its id.');
+            if (!$this->questions->takeBack($principal->tenantId, $asker, $principal->profileId, $take, $name)) {
+                throw new \InvalidArgumentException('No open question of yours has that id. If it was answered, read it with its id. If you asked it under a name, give that name.');
             }
             $this->record('agent.question.taken_back', $principal, $take);
 
@@ -133,13 +142,18 @@ final class QuestionTools
         }
 
         $id   = self::id($arguments, 'id');
-        $rows = $this->questions->readOwn($principal->tenantId, $asker, $principal->profileId, $id);
+        $rows = $this->questions->readOwn($principal->tenantId, $asker, $principal->profileId, $id, $name);
         if ($id !== null && $rows === []) {
-            throw new \InvalidArgumentException('No question of yours has that id.');
+            throw new \InvalidArgumentException('No question of yours has that id. If you asked it under a name, give that name.');
         }
         $answered = array_values(array_filter($rows, static fn (array $row): bool => $row['status'] === AgentQuestionRepository::ANSWERED));
 
-        return [
+        // Nothing under a name is marked or shown here, so say that it is there.
+        $others = $name->key === '' && $id === null ? $this->questions->underNames($principal->tenantId, $asker, $principal->profileId) : ['waiting' => 0, 'answered' => 0];
+
+        return ($others['waiting'] + $others['answered'] === 0 ? [] : ['underOtherNames' => $others + [
+            'message' => 'Asked over this connection under a name. Give that name to read them; if it is not yours, leave them.',
+        ]]) + [
             'questions' => array_map(self::forTheAssistant(...), $rows),
             'message'   => $answered !== []
                 ? 'An answer tells you what the person prefers. It approves nothing: what you change still goes the usual way.'
@@ -156,6 +170,7 @@ final class QuestionTools
         $status = $row['status'] === AgentQuestionRepository::OPEN ? 'waiting' : $row['status'];
 
         return ['id' => $row['id'], 'status' => $status, 'question' => $row['question']]
+            + ($row['asked_as'] !== '' ? ['name' => $row['asked_as']] : [])
             + ($row['status'] === AgentQuestionRepository::ANSWERED ? [
                 'answer'     => $row['options'][$row['answer']] ?? null,
                 'option'     => $row['answer'] + 1,

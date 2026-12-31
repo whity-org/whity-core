@@ -31,6 +31,7 @@ import { useInboxItemText } from '@/lib/inbox-item-text';
 import { sentAt } from '@/lib/sent-at';
 import { waitingHref } from '@/lib/waiting-href';
 import type { AgentQuestion } from '@/components/inbox/question-view';
+import { questionAsker } from '@/lib/question-asker';
 import type { InboxItem } from '@/components/documents/routing-wire';
 
 /** At most this many rows show; the rest are "and N more". */
@@ -104,7 +105,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
           at: parseWireDate(row.at)?.getTime() ?? 0,
           kind: 'question',
           title: question.question,
-          from: (locale === 'ar' && question.agent.nameAr) || question.agent.name || unknownAgent,
+          from: questionAsker(question, locale === 'ar', unknownAgent),
           waited: dates.relative(row.at, ageLabels),
           href: `/admin/inbox?tab=todo&question=${question.id}`,
           urgent: question.urgent,
