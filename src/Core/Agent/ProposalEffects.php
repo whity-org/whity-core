@@ -33,12 +33,16 @@ final class ProposalEffects
     /** Taskaat's own tools => every argument core knows the meaning of. One it doesn't know makes the call not known. */
     private const TASKS = [
         'taskaat_create_task'        => ['project_id', 'text', 'detail', 'priority', 'due_date', 'section_id', 'milestones'],
-        'taskaat_update_task'        => ['task_id', 'text', 'detail', 'priority', 'status', 'due_date'],
+        'taskaat_update_task'        => ['task_id', 'text', 'detail', 'priority', 'status', 'due_date', 'blocked_by', 'enforce_blocked_by'],
         'taskaat_complete_task'      => ['task_id'],
         'taskaat_uncomplete_task'    => ['task_id'],
         'taskaat_add_milestone'      => ['task_id', 'text'],
         'taskaat_complete_milestone' => ['task_id', 'index'],
+        self::RULES                  => ['task_id', 'contract'],
     ];
+
+    /** Sets the whole list of what "done" means, so rules somebody wrote may go: never "deletes nothing". */
+    private const RULES = 'taskaat_set_output_contract';
 
     /**
      * @param string|null          $path        the route it runs, or null when it runs none
@@ -50,9 +54,13 @@ final class ProposalEffects
     public static function of(string $tool, ?string $path, ?string $method, array $arguments, array $permissions, ?int $undoWindowSeconds): array
     {
         if ($path === null) {
+            // Taken back it starts nothing; given, a runner may start the task by itself, and what that costs core can't see.
+            if (($arguments['agent_ready'] ?? null) === false) {
+                unset($arguments['agent_ready']);
+            }
             $known = isset(self::TASKS[$tool]) && array_diff(array_map('strval', array_keys($arguments)), self::TASKS[$tool]) === [];
 
-            return ['money' => $known ? self::NO : self::UNKNOWN, 'message' => self::UNKNOWN, 'deletes' => $known ? self::NO : self::UNKNOWN];
+            return ['money' => $known ? self::NO : self::UNKNOWN, 'message' => self::UNKNOWN, 'deletes' => $known && $tool !== self::RULES ? self::NO : self::UNKNOWN];
         }
 
         $kind     = ProposalKind::of($path, ProposalTier::of($permissions, $undoWindowSeconds));
