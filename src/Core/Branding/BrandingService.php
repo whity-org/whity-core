@@ -230,7 +230,7 @@ final class BrandingService
      * brand on any host (verify, join, booking) drops it as the workspace's
      * own host does.
      *
-     * @return array{name: string, logo_wide_url: ?string, logo_square_url: ?string, main_color: ?string, theme: array<string, mixed>|null, built_on_whity: bool, country: ?string, arabic_months: string, skin?: array<string, mixed>}
+     * @return array{name: string, logo_wide_url: ?string, logo_square_url: ?string, main_color: ?string, theme: array<string, mixed>|null, built_on_whity: bool, country: ?string, arabic_months: string, theme_high?: array{light?: array<string, string>, dark?: array<string, string>}, skin?: array<string, mixed>}
      */
     public function forPublicPage(int $tenantId, string $workspaceName): array
     {
@@ -251,6 +251,12 @@ final class BrandingService
             'country' => $country = (new WorkspaceCountry($this->settings))->country($tenantId),
             'arabic_months' => ArabicMonths::forCountry($country)->set(),
         ];
+
+        // WHIT-2312: the reader's Higher contrast (TH.12), when this theme changes for it.
+        $high = array_filter($effective->themeHigh);
+        if ($high !== []) {
+            $brand['theme_high'] = $high;
+        }
 
         // Only with a skin, so the answer without one is what it always was.
         return $effective->skin === null ? $brand : [...$brand, 'skin' => $effective->skin];
