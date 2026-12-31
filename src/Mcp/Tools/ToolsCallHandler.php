@@ -1650,7 +1650,7 @@ final class ToolsCallHandler implements MethodHandler
                         . "The person you act for approves or declines it in Whity, under Approvals: {$this->approvalsUrl} . "
                         . 'Tell them it is waiting, and wait: do not call it again and do not try another way. '
                         . "Afterwards get_proposal with id {$id} says what they decided. "
-                        . 'For the same change to several items, ask once with call_operation_for_list.',
+                        . 'For the same change to several items, ask once with call_operation_for_list, at most five at a time.',
                 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             ]],
         ];
@@ -1874,16 +1874,20 @@ final class ToolsCallHandler implements MethodHandler
     }
 
     /**
-     * What the person reads on the card: the plugin's title for it (SDK 1.249),
-     * else the description the app reads.
+     * What the person reads on the card: its name for people, from core or the
+     * plugin (SDK 1.249). A plugin's description is written for AI apps, so without a
+     * name it is a plain sentence with the app's name (WHIT-2294). A route's is its summary.
      *
      * @param array<string, mixed> $tool
      */
     private function summaryOf(string $toolName, array $tool): string
     {
+        if ($this->toolDeriver->findDeclarationByName($toolName) === null && ($own = $this->authoredTools?->get($toolName)) !== null) {
+            return ToolCatalogue::nameOf($toolName) ?? $own['titles']['en'] ?? ToolCatalogue::unnamed(ToolCatalogue::area($own['toolset']))['en'];
+        }
         $description = $tool['description'] ?? null;
 
-        return $this->authoredTools?->titlesOf($toolName)['en'] ?? (is_string($description) && $description !== '' ? $description : $toolName);
+        return is_string($description) && $description !== '' ? $description : $toolName;
     }
 
     /** @return array{content: list<array{type: string, text: string}>, isError: true} */

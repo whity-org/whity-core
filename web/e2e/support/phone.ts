@@ -122,3 +122,31 @@ export async function still(page: Page): Promise<void> {
     return same;
   }, { intervals: [600] }).toBe(true);
 }
+
+/** The words and buttons that stand outside the screen, or outside a part that cuts them off. */
+export const cutOff = (page: Page) =>
+  page.evaluate(() => {
+    const found: string[] = [];
+    const walker = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const holder = node.parentElement!;
+      if (!node.textContent?.trim() || !holder.checkVisibility({ visibilityProperty: true }) || holder.closest('.sr-only, [aria-hidden="true"], script, style')) continue;
+      let left = 0;
+      let right = window.innerWidth;
+      let skip = false;
+      for (let part: Element | null = holder; part; part = part.parentElement) {
+        const style = getComputedStyle(part);
+        if (style.textOverflow === 'ellipsis' || ['auto', 'scroll'].includes(style.overflowX)) skip = true;
+        if (['clip', 'hidden'].includes(style.overflowX)) {
+          const box = part.getBoundingClientRect();
+          left = Math.max(left, box.left);
+          right = Math.min(right, box.right);
+        }
+      }
+      if (skip) continue;
+      const words = document.createRange();
+      words.selectNodeContents(node);
+      if ([...words.getClientRects()].some((box) => box.width > 1 && (box.left < left - 1 || box.right > right + 1))) found.push(node.textContent.trim().slice(0, 60));
+    }
+    return found;
+  });

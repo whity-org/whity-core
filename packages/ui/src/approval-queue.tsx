@@ -1,5 +1,7 @@
 "use client"
 
+import * as React from "react"
+
 import { ActionProposal, type ActionProposalProps } from "./action-proposal"
 import { Button } from "./button"
 import { EmptyState } from "./empty-state"
@@ -19,6 +21,8 @@ import { cn } from "./utils"
 
 export interface ApprovalQueueItem extends ActionProposalProps {
   id: string
+  /** Takes the card's place, such as a list that is gone through one item at a time. */
+  card?: React.ReactNode
 }
 
 export interface ApprovalQueueLabels {
@@ -55,6 +59,7 @@ function ApprovalQueue({ items, currentId, onCurrentChange, label = "Approvals",
   const found = items.findIndex((item) => item.id === currentId)
   const index = found >= 0 ? found : 0
   const current = items[index]
+  const { card, ...proposal } = current ?? ({} as ApprovalQueueItem)
 
   return (
     <section data-slot="approval-queue" aria-label={label} className={cn("grid max-w-[560px] grid-cols-[minmax(0,1fr)] gap-2", className)}>
@@ -93,7 +98,7 @@ function ApprovalQueue({ items, currentId, onCurrentChange, label = "Approvals",
             </span>
           </div>
           {/* key: a new card per proposal, so its "Show all" starts folded. */}
-          <ActionProposal key={current.id} {...current} />
+          {card ? <React.Fragment key={current.id}>{card}</React.Fragment> : <ActionProposal key={current.id} {...proposal} />}
           {items.length > 1 && (
             <div aria-hidden="true" className="relative mx-3 -mt-2 h-2 rounded-b-card border border-t-0 border-border bg-card" />
           )}

@@ -12,6 +12,8 @@ use Whity\Auth\RoleChecker;
 use Whity\Auth\TokenValidator;
 use Whity\Core\Agent\AgentActionRepository;
 use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Agent\ProposalAmounts;
+use Whity\Core\Agent\ProposalChecks;
 use Whity\Core\Agent\ProposalList;
 use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Request;
@@ -93,7 +95,7 @@ final class ListApprovalRealEngineTest extends TestCase
             'requiredPermission' => $permission,
             'annotations'        => ['readOnlyHint' => $readOnly],
         ];
-        self::assertNull($authored->register($tool('lessons_approve', 'lessons:manage'), self::PLUGIN));
+        self::assertNull($authored->register(['title' => 'Approve a question'] + $tool('lessons_approve', 'lessons:manage'), self::PLUGIN));
         self::assertNull($authored->register(['resultAfterApproval' => 'full'] + $tool('lessons_check', 'lessons:manage'), self::PLUGIN));
         self::assertStringContainsString('resultAfterApproval', (string) $authored->register(['resultAfterApproval' => 'everything'] + $tool('lessons_wrong', 'lessons:manage'), self::PLUGIN));
         self::assertNull($authored->register($tool('lessons_read', 'lessons:manage', true), self::PLUGIN));
@@ -133,7 +135,7 @@ final class ListApprovalRealEngineTest extends TestCase
         $actions         = new AgentActionRepository($this->pdo);
         $calls           = new ToolsCallHandler($deriver, $router, $roles, $tokens, auditLogger: $audit, authoredTools: $authored, proposals: $this->proposals, proposalDiffs: $previews, actions: $actions, approvalsUrl: 'https://learnco.test/admin/approvals');
         $this->discovery = new DiscoveryTools(new ToolsListHandler($deriver, $roles, $tokens, $authored), $calls, $tokens, proposals: $this->proposals);
-        $this->inbox     = new AgentProposalsApiHandler($this->proposals, $calls, $audit, actions: $actions);
+        $this->inbox     = new AgentProposalsApiHandler($this->proposals, $calls, $audit, actions: $actions, checks: new ProposalChecks(static fn (string $tool): ?string => null, new ProposalAmounts($this->pdo)));
     }
 
     protected function tearDown(): void
@@ -177,6 +179,34 @@ final class ListApprovalRealEngineTest extends TestCase
 
         self::assertSame(409, $this->approve($answer['proposal']['id'], [2])[0], 'Decided once.');
         self::assertSame([3, 8], $this->ran);
+    }
+
+    /** WHIT-2294: what a plugin wrote for AI apps is never the title a person reads. */
+    public function testAnOperationWithoutANameSaysWhichAppItIsIn(): void
+    {
+        $this->ask([3, 5], 'lessons_check');
+        self::assertSame('A change in Lessons × 2', $this->inboxList()[0]['summary']);
+    }
+
+    /** WHIT-2294: the first screen speaks from the server's record; the person's app says what it showed. */
+    public function testAListSaysWhatEachItemDoesAndRefusesOneThatIsNotWhatWasRead(): void
+    {
+        $id   = $this->ask([3, 5])['proposal']['id'];
+        $card = $this->inboxList()[0];
+
+        self::assertNull($card['listFacts']['place']);
+        self::assertSame([1, 2], array_column($card['listFacts']['items'], 'item'));
+        self::assertSame(['unknown', 'unknown'], array_column($card['listFacts']['items'], 'money'), 'Core can not tell what a plugin does, and says so.');
+        $prints = array_column($card['listFacts']['items'], 'fingerprint');
+        self::assertCount(2, array_unique($prints));
+
+        $changed = json_decode($this->inbox->approve($this->request(['items' => [1, 2], 'fingerprint' => $prints[0]]), ['id' => (string) $id])->getBody(), true);
+        self::assertSame('changed', $changed['details']['code']);
+        self::assertSame([], $this->ran);
+
+        self::assertSame(200, $this->inbox->approve($this->request(['items' => [2], 'fingerprint' => $card['fingerprint']]), ['id' => (string) $id])->getStatusCode());
+        self::assertSame([5], $this->ran);
+        self::assertNull(array_values(array_filter($this->inboxList(), static fn (array $row): bool => $row['id'] === $id))[0]['listFacts'] ?? null);
     }
 
     public function testApprovingNeedsTheItemsThePersonSaw(): void

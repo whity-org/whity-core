@@ -69,6 +69,8 @@ import { ApprovalsList } from './approvals-list';
 import { DecidedList } from './decided-list';
 import { useDateWords } from '@/components/agents/date-words';
 import { ListItems } from './list-items';
+import { ListReview } from './list-review';
+import { keepChoices } from '@/lib/list-review-choices';
 import { useAuth } from '@/lib/auth-context';
 import {
   ConfirmItsYouDialog,
@@ -280,7 +282,7 @@ function Approvals() {
     proposal: AgentProposal,
     verdict: 'approve' | 'decline',
     args?: Record<string, unknown>,
-    extra: { acknowledgedDestructive?: boolean; reason?: string; code?: string; items?: number[] } = {},
+    extra: { acknowledgedDestructive?: boolean; reason?: string; code?: string; items?: number[]; fingerprint?: string } = {},
   ) => {
     setBusyId(proposal.id);
     try {
@@ -313,8 +315,11 @@ function Approvals() {
           'error',
           6000,
         );
+        // Something in a list changed, or it was decided elsewhere: show it as it is now.
+        if (proposal.items) proposals.refetch();
         return;
       }
+      if (proposal.items && user) keepChoices(user.id, proposal.id, {});
       const result = body?.data?.result as { isError?: boolean } | null | undefined;
       const ranItems = verdict === 'approve' ? (body?.data?.items ?? null) : null;
       if (ranItems !== null) {
@@ -474,6 +479,22 @@ function Approvals() {
                 proposal={proposal}
                 leftOut={out}
                 onLeftOutChange={(next) => setLeftOut((current) => new Map(current).set(proposal.id, next))}
+              />
+            ),
+          }
+        : {}),
+      // WHIT-2294: one thing at a time, for whoever the server says what each item does.
+      ...(proposal.items && proposal.listFacts && !proposal.previewFailed && user
+        ? {
+            card: (
+              <ListReview
+                proposal={proposal}
+                profileId={user.id}
+                words={words}
+                askedAt={clock(proposal.createdAt)}
+                busy={busyId === proposal.id}
+                onApprove={(items) => void decide(proposal, 'approve', undefined, { items, ...(proposal.fingerprint ? { fingerprint: proposal.fingerprint } : {}) })}
+                onDecline={() => void decide(proposal, 'decline')}
               />
             ),
           }

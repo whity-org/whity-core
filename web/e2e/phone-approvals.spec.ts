@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PICTURES, picture } from './support/pictures';
-import { PHONE, answer, speak, still, whole, type Language } from './support/phone';
+import { PHONE, answer, cutOff, speak, still, whole, type Language } from './support/phone';
 import { sampleProposal } from './support/sample-inbox';
 
 /**
@@ -36,34 +36,6 @@ const one = (id: number, language: Language, more: object = {}) =>
     tool: 'patch_api_contacts_id', summary: 'Change a contact', subject: `${LINK} · Northwind`, permissions: ['contacts:write'],
     toolInfo: { plainName: 'Change a contact', plainNameAr: 'تعديل جهة اتصال' }, arguments: { id: 5, website: LINK, notes: ID },
     diff: [{ field: 'website', before: LINK, after: `${LINK}/${ID}` }, { field: 'notes', before: LONG[language], after: ID }], ...more,
-  });
-
-/** The words and buttons that stand outside the screen, or outside a part that cuts them off. */
-const cutOff = (page: Page) =>
-  page.evaluate(() => {
-    const found: string[] = [];
-    const walker = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const holder = node.parentElement!;
-      if (!node.textContent?.trim() || !holder.checkVisibility({ visibilityProperty: true }) || holder.closest('.sr-only, [aria-hidden="true"], script, style')) continue;
-      let left = 0;
-      let right = window.innerWidth;
-      let skip = false;
-      for (let part: Element | null = holder; part; part = part.parentElement) {
-        const style = getComputedStyle(part);
-        if (style.textOverflow === 'ellipsis' || ['auto', 'scroll'].includes(style.overflowX)) skip = true;
-        if (['clip', 'hidden'].includes(style.overflowX)) {
-          const box = part.getBoundingClientRect();
-          left = Math.max(left, box.left);
-          right = Math.min(right, box.right);
-        }
-      }
-      if (skip) continue;
-      const words = document.createRange();
-      words.selectNodeContents(node);
-      if ([...words.getClientRects()].some((box) => box.width > 1 && (box.left < left - 1 || box.right > right + 1))) found.push(node.textContent.trim().slice(0, 60));
-    }
-    return found;
   });
 
 /** Approvals, one at a time, then the list, then what was decided. */

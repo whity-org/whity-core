@@ -17,7 +17,7 @@ import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { AnswerLinks, AnswerLost } from '@/components/agents/answer-links';
 import { useDateWords } from '@/components/agents/date-words';
 import { OtherLanguages } from '@/components/agents/other-languages';
-import { otherTexts, proposalChanges, readableText } from '@/components/agents/proposal-changes';
+import { listItemWords } from '@/components/agents/list-item-words';
 import { SentInFull } from '@/components/agents/sent-in-full';
 import type { AgentProposal } from '@/components/agents/proposals';
 
@@ -76,17 +76,8 @@ export function ListItems({ proposal, leftOut = new Set(), onLeftOutChange }: Li
       <ul aria-label={label} className="m-0 list-none divide-y divide-border rounded-control border border-divider p-0">
         {items.map((row) => {
           const number = t('approvals.items.number', 'Item {n}').replace('{n}', String(row.item));
-          const name = row.name ? readableText(row.name, language) : null;
           const id = `proposal-${proposal.id}-item-${row.item}`;
-          // What the preview says, without the row that is the name already. With
-          // no preview, all the call carries: a name says which record, not what is
-          // done to it. Only the id goes, when the name stands for it (WHIT-2008).
-          const { id: record, ...rest } = (row.arguments ?? {}) as Record<string, unknown>;
-          const carried = name || record === undefined ? rest : { id: record, ...rest };
-          const nameOthers = row.name ? otherTexts({ after: row.name }, language) : undefined;
-          const details = proposalChanges({ ...proposal, diff: row.diff, arguments: carried }, language, dates).filter(
-            (change) => change.before != null || change.after !== name || JSON.stringify(change.others) !== JSON.stringify(nameOthers),
-          );
+          const { name, nameOthers, details } = listItemWords(proposal, row, language, dates);
           const body = (
             <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-0.5 py-2">
               <span className="wrap-anywhere">{name ? <bdi>{name}</bdi> : number}</span>
