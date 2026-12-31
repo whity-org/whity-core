@@ -317,7 +317,7 @@ final class TasksApiHandler
     {
         $task = (string) ($params['task'] ?? '');
         if (preg_match(self::ID, $task) !== 1) {
-            return Response::error('No such task.', 404);
+            return Response::error('No such task.', 404, ['code' => TaskaatException::TASK_GONE]);
         }
 
         return $this->run($request, fn (int $tenantId): Response => $this->record($tenantId, $task));
@@ -384,7 +384,7 @@ final class TasksApiHandler
     {
         $task = (string) ($params['task'] ?? '');
         if (preg_match(self::ID, $task) !== 1) {
-            return Response::error('No such task.', 404);
+            return Response::error('No such task.', 404, ['code' => TaskaatException::TASK_GONE]);
         }
 
         return $this->run($request, function (int $tenantId, int $actor) use ($request, $task): Response {
@@ -472,7 +472,7 @@ final class TasksApiHandler
     {
         $task = (string) ($params['task'] ?? '');
         if (preg_match(self::ID, $task) !== 1) {
-            return Response::error('No such task.', 404);
+            return Response::error('No such task.', 404, ['code' => TaskaatException::TASK_GONE]);
         }
 
         return $this->run($request, function (int $tenantId, int $actor) use ($request, $task): Response {
@@ -568,7 +568,7 @@ final class TasksApiHandler
     {
         $task = (string) ($params['task'] ?? '');
         if (preg_match(self::ID, $task) !== 1) {
-            return Response::error('No such task.', 404);
+            return Response::error('No such task.', 404, ['code' => TaskaatException::TASK_GONE]);
         }
 
         return $this->run($request, function (int $tenantId) use ($request, $task): Response {
@@ -621,7 +621,7 @@ final class TasksApiHandler
     {
         $task = (string) ($params['task'] ?? '');
         if (preg_match(self::ID, $task) !== 1) {
-            return Response::error('No such task.', 404);
+            return Response::error('No such task.', 404, ['code' => TaskaatException::TASK_GONE]);
         }
 
         return $this->run($request, function (int $tenantId) use ($task): Response {
@@ -640,7 +640,7 @@ final class TasksApiHandler
     {
         $task = (string) ($params['task'] ?? '');
         if (preg_match(self::ID, $task) !== 1) {
-            return Response::error('No such task.', 404);
+            return Response::error('No such task.', 404, ['code' => TaskaatException::TASK_GONE]);
         }
 
         return $this->run($request, function (int $tenantId) use ($request, $task): Response {
@@ -730,7 +730,7 @@ final class TasksApiHandler
     {
         $task = (string) ($params['task'] ?? '');
         if (preg_match(self::ID, $task) !== 1) {
-            return Response::error('No such task.', 404);
+            return Response::error('No such task.', 404, ['code' => TaskaatException::TASK_GONE]);
         }
 
         return $this->run($request, fn (int $tenantId): Response => Response::json([
@@ -743,7 +743,7 @@ final class TasksApiHandler
     {
         $task = (string) ($params['task'] ?? '');
         if (preg_match(self::ID, $task) !== 1) {
-            return Response::error('No such task.', 404);
+            return Response::error('No such task.', 404, ['code' => TaskaatException::TASK_GONE]);
         }
 
         return $this->run($request, function (int $tenantId, int $actor) use ($request, $task): Response {
@@ -760,7 +760,7 @@ final class TasksApiHandler
             ], static fn (mixed $v): bool => $v !== null));
             // Taskaat answers a refusal here as plain text, not as an error.
             if (TaskActivityText::isMissingTask($logged)) {
-                return Response::error('No such task.', 404);
+                return Response::error('No such task.', 404, ['code' => TaskaatException::TASK_GONE]);
             }
             if (preg_match('/^(Invalid type|body is required)/i', $logged) === 1) {
                 return Response::error(mb_substr($logged, 0, 500), 422);
@@ -787,7 +787,7 @@ final class TasksApiHandler
     {
         $task = (string) ($params['task'] ?? '');
         if (preg_match(self::ID, $task) !== 1) {
-            return Response::error('No such task.', 404);
+            return Response::error('No such task.', 404, ['code' => TaskaatException::TASK_GONE]);
         }
 
         return $this->run($request, function (int $tenantId) use ($request, $task): Response {
@@ -979,7 +979,7 @@ final class TasksApiHandler
         }
         $who = $value['kind'] === 'person' ? $this->people->person($tenantId, $value['id']) : $this->people->agent($tenantId, $value['id']);
         if ($who === null) {
-            return Response::error($value['kind'] === 'person' ? 'That person is not in this workspace.' : 'That agent is not in this workspace.', 422);
+            return Response::error($value['kind'] === 'person' ? 'That person is not in this workspace.' : 'That agent is not in this workspace.', 422, ['code' => 'assignee_gone']);
         }
         $by = $this->people->person($tenantId, $actor);
 
@@ -1095,11 +1095,11 @@ final class TasksApiHandler
             return $parsed;
         }
         if (TaskActivityText::isMissingTask($answer['text'])) {
-            throw new TaskaatException('No such task.', 404);
+            throw new TaskaatException('No such task.', 404, TaskaatException::TASK_GONE);
         }
         \Whity\Core\Log\ScrubbedErrorLog::write('[TasksApiHandler] get_task_activity answered in an unknown shape: ' . mb_substr($answer['text'], 0, 300));
 
-        throw new TaskaatException('Taskaat answered in a way Whity cannot read yet. Open the task in Taskaat meanwhile.', 502);
+        throw new TaskaatException('Taskaat answered in a way Whity cannot read yet. Open the task in Taskaat meanwhile.', 502, TaskaatException::UNREADABLE);
     }
 
     /**
@@ -1216,7 +1216,7 @@ final class TasksApiHandler
         } catch (\Throwable $e) {
             error_log('[TasksApiHandler] failed: ' . $e->getMessage());
 
-            return Response::error('Taskaat could not be reached. Try again in a minute.', 500);
+            return Response::error('Taskaat could not be reached. Try again in a minute.', 500, ['code' => TaskaatException::NOT_ANSWERING]);
         }
     }
 }

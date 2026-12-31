@@ -21,6 +21,7 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { useActionPermission } from '@/hooks/useActionPermission';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
+import { useTasksRefusal } from './use-tasks-refusal';
 
 interface Connection {
   connected: boolean;
@@ -31,15 +32,16 @@ interface Connection {
 
 export function TaskaatConnection() {
   const t = useTranslation('tasks');
+  const refused = useTasksRefusal();
   const dates = useDateDisplay();
   const manage = useActionPermission('tasks:manage');
   const loaded = useFetch<Connection>(async () => {
     const { data, error: loadError } = await api.GET('/api/v1/taskaat/connection');
     if (loadError || !data) {
-      throw new Error(loadError?.error || t('error.load', 'Could not check the Taskaat connection. Try again.'));
+      throw new Error(refused(loadError, t('error.load', 'Could not check the Taskaat connection. Try again.')));
     }
     return data.data;
-  }, [t]);
+  }, [refused, t]);
   // After a disconnect, what the server answered, until the next load.
   const [changed, setChanged] = useState<Connection | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -53,7 +55,7 @@ export function TaskaatConnection() {
     const { data, error: connectError } = await api.POST('/api/v1/taskaat/connect');
     if (connectError || !data) {
       setBusy(false);
-      setActionError(connectError?.error || t('error.connect', 'Taskaat did not answer. Try again in a minute.'));
+      setActionError(refused(connectError, t('error.connect', 'Taskaat did not answer. Try again in a minute.')));
       return;
     }
     window.location.assign(data.data.authorize_url);
@@ -62,7 +64,7 @@ export function TaskaatConnection() {
   const disconnect = async () => {
     const { data, error: disconnectError } = await api.DELETE('/api/v1/taskaat/connection');
     if (disconnectError || !data) {
-      setActionError(disconnectError?.error || t('error.disconnect', 'Could not disconnect Taskaat. Try again.'));
+      setActionError(refused(disconnectError, t('error.disconnect', 'Could not disconnect Taskaat. Try again.')));
       return;
     }
     setChanged(data.data);

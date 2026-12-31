@@ -139,7 +139,7 @@ final class MyAgentsApiHandler
 
         $existing = $this->assignments->findFor($agent['id'], $profileId, $tenantId);
         if ($existing !== null && $existing['revoked_at'] === null) {
-            return Response::error('You already use this agent', 409);
+            return Response::error('You already use this agent', 409, ['code' => 'agent_used_already']);
         }
 
         $grant = $this->clamp($agent['grant'], $profileId, $tenantId);
@@ -213,6 +213,7 @@ final class MyAgentsApiHandler
         $grant  = $before;
         $view   = new AgentGrantView(($this->agentOperations)());
         $errors = [];
+        $why    = null;
         foreach ($body as $permission => $mode) {
             $permission = (string) $permission;
             if (!is_string($mode) || !in_array($mode, [...AgentScopeGrant::MODES, 'default'], true)) {
@@ -227,12 +228,13 @@ final class MyAgentsApiHandler
             $choices = $view->choices($permission, $scope, $this->held([$permission], $profileId, $tenantId));
             if (!in_array($mode, $choices['modes'], true)) {
                 $errors[] = "{$permission}: " . ($choices['withheld'][$mode]['message'] ?? 'not possible');
+                $why ??= $choices['withheld'][$mode]['reason'] ?? null;
                 continue;
             }
             $grant[$permission] = $mode;
         }
         if ($errors !== []) {
-            return Response::error(implode('; ', $errors), 422);
+            return Response::error(implode('; ', $errors), 422, $why === null ? [] : ['code' => $why]);
         }
 
         $this->assignments->setGrant($assignment['id'], $tenantId, $profileId, $grant);
@@ -262,7 +264,7 @@ final class MyAgentsApiHandler
         [$agent, $assignment, $tenantId, $profileId] = $found;
 
         if ($agent['paused_at'] !== null) {
-            return Response::error('This agent is paused, so it can\'t connect. Someone who manages agents can resume it.', 409);
+            return Response::error('This agent is paused, so it can\'t connect. Someone who manages agents can resume it.', 409, ['code' => 'agent_paused']);
         }
 
         $body = json_decode($request->getBody(), true);
@@ -352,7 +354,7 @@ final class MyAgentsApiHandler
         [$tenantId, $profileId] = $caller;
         $agent = $this->agents->find((int) ($params['id'] ?? 0), $tenantId);
         if ($agent === null || $agent['status'] !== AgentRepository::ACTIVE || !($stopping || $this->assignments->areFor($profileId, $tenantId))) {
-            return Response::error('Agent not found', 404);
+            return Response::error('Agent not found', 404, ['code' => 'agent_gone']);
         }
 
         return [$agent, $tenantId, $profileId];
@@ -373,7 +375,7 @@ final class MyAgentsApiHandler
         [$agent, $tenantId, $profileId] = $found;
         $assignment = $this->assignments->findFor($agent['id'], $profileId, $tenantId);
         if ($assignment === null || $assignment['revoked_at'] !== null) {
-            return Response::error('You don\'t use this agent', 404);
+            return Response::error('You don\'t use this agent', 404, ['code' => 'agent_gone']);
         }
 
         return [$agent, $assignment, $tenantId, $profileId];

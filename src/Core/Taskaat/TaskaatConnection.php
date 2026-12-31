@@ -125,7 +125,7 @@ final class TaskaatConnection
     public function start(int $tenantId, ?int $actor): string
     {
         if ($this->redirectUri === '') {
-            throw new TaskaatException('Whity does not know its own web address, so Taskaat cannot send you back. Set FRONTEND_URL.', 503);
+            throw new TaskaatException('Whity does not know its own web address, so Taskaat cannot send you back. Set FRONTEND_URL.', 503, TaskaatException::NO_ADDRESS);
         }
 
         $endpoints = $this->discover();
@@ -166,15 +166,15 @@ final class TaskaatConnection
         // so a stray or forged callback can't cancel someone else's.
         $pending = $this->pending($tenantId);
         if ($pending === null || !hash_equals((string) $pending['state'], hash('sha256', $state))) {
-            throw new TaskaatException('This sign-in has expired or was not started here. Connect again.', 422);
+            throw new TaskaatException('This sign-in has expired or was not started here. Connect again.', 422, TaskaatException::SIGN_IN_ENDED);
         }
         if ((int) $pending['expires_at'] < ($this->clock)()) {
             $this->settings->delete($tenantId, self::PENDING_KEY);
-            throw new TaskaatException('This sign-in has expired or was not started here. Connect again.', 422);
+            throw new TaskaatException('This sign-in has expired or was not started here. Connect again.', 422, TaskaatException::SIGN_IN_ENDED);
         }
         // Started by a person: only that person finishes it, never a caller with no person behind it.
         if ($pending['actor'] !== null && ($actor === null || (int) $pending['actor'] !== $actor)) {
-            throw new TaskaatException('Finish connecting as the person who started it.', 403);
+            throw new TaskaatException('Finish connecting as the person who started it.', 403, TaskaatException::OTHER_PERSON);
         }
         // The state matched: it is used once, whatever Taskaat or Whity ID answers next.
         $this->settings->delete($tenantId, self::PENDING_KEY);
@@ -189,7 +189,7 @@ final class TaskaatConnection
         $accessToken = $response['access_token'] ?? null;
         $refreshToken = $response['refresh_token'] ?? null;
         if (!is_string($accessToken) || $accessToken === '' || !is_string($refreshToken) || $refreshToken === '') {
-            throw new TaskaatException('Taskaat did not connect this workspace. Try again.', 502);
+            throw new TaskaatException('Taskaat did not connect this workspace. Try again.', 502, TaskaatException::CONNECT_FAILED);
         }
 
         $now = ($this->clock)();
@@ -361,14 +361,14 @@ final class TaskaatConnection
             $meta = null;
         }
         if (!is_array($meta)) {
-            throw new TaskaatException('Taskaat is not answering. Try again in a minute.', 502);
+            throw new TaskaatException('Taskaat is not answering. Try again in a minute.', 502, TaskaatException::NOT_ANSWERING);
         }
 
         $endpoints = [];
         foreach (['authorization_endpoint', 'token_endpoint', 'registration_endpoint'] as $name) {
             $url = $meta[$name] ?? null;
             if (!is_string($url) || !str_starts_with($url, $this->origin . '/')) {
-                throw new TaskaatException('Taskaat sent sign-in details this workspace cannot use.', 502);
+                throw new TaskaatException('Taskaat sent sign-in details this workspace cannot use.', 502, TaskaatException::CONNECT_FAILED);
             }
             $endpoints[$name] = $url;
         }
@@ -388,7 +388,7 @@ final class TaskaatConnection
         ]);
         $clientId = $response['client_id'] ?? null;
         if (!is_string($clientId) || $clientId === '') {
-            throw new TaskaatException('Taskaat did not accept Whity as an app. Try again.', 502);
+            throw new TaskaatException('Taskaat did not accept Whity as an app. Try again.', 502, TaskaatException::CONNECT_FAILED);
         }
 
         return $clientId;
@@ -468,12 +468,12 @@ final class TaskaatConnection
             $response = null;
         }
         if (!is_array($response)) {
-            throw new TaskaatException('Taskaat is not answering. Try again in a minute.', 502);
+            throw new TaskaatException('Taskaat is not answering. Try again in a minute.', 502, TaskaatException::NOT_ANSWERING);
         }
         if (isset($response['error'])) {
             error_log('[Taskaat] ' . $url . ' refused: ' . (is_string($response['error']) ? $response['error'] : 'error')
                 . (is_string($response['error_description'] ?? null) ? ' (' . $response['error_description'] . ')' : ''));
-            throw new TaskaatException('Taskaat refused to connect this workspace. Connect again.', 422);
+            throw new TaskaatException('Taskaat refused to connect this workspace. Connect again.', 422, TaskaatException::CONNECT_FAILED);
         }
 
         return $response;

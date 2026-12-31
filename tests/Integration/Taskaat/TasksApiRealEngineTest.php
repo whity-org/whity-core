@@ -721,7 +721,7 @@ final class TasksApiRealEngineTest extends TestCase
         $response = $api->create($this->request('POST', '/api/tasks', ['board' => 'BAKE', 'title' => 'Count the flour']));
 
         self::assertSame(502, $response->getStatusCode());
-        self::assertArrayNotHasKey('details', self::body($response));
+        self::assertSame(['code' => 'taskaat_not_answering'], self::body($response)['details'] ?? null);
     }
 
     public function testADuplicateRefusalWithoutAShortIdIsStillAConflict(): void
