@@ -384,6 +384,7 @@ final class CoreTables
         'platform_vendors' => '406_create_platforms.php',
         'platforms' => '406_create_platforms.php',
         'plans' => '055_create_plans.php',
+        'person_pictures' => '533_create_person_pictures.php',
         'profile_emails' => '029_create_profile_emails.php',
         'promo_redemptions' => '410_create_shop_promotions.php',
         'promo_rules' => '410_create_shop_promotions.php',

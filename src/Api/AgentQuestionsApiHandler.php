@@ -120,6 +120,8 @@ final class AgentQuestionsApiHandler
         return [
             'id'           => $question['id'],
             'agent'        => $names[$question['agent_principal_id']] ?? ['name' => null, 'nameAr' => null],
+            // What the assistant calls itself. A label: always shown after the name above.
+            'askedAs'      => $question['asked_as'] !== '' ? $question['asked_as'] : null,
             // Open, and nobody could read the answer: shown as over, not as waiting.
             'status'       => $gone && $question['status'] === AgentQuestionRepository::OPEN ? 'closed' : $question['status'],
             'question'     => $question['question'],

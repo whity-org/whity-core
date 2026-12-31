@@ -1,3 +1,6 @@
+"use client"
+
+import * as React from "react"
 import { avatarPatternShapes } from "./avatar-pattern"
 import { Icon } from "./icon"
 import { Mark } from "./mark"
@@ -53,6 +56,42 @@ function personSeed({ personId, contactId }: PersonIdentity): string | undefined
   return undefined
 }
 
+/** The picture somebody chose for themselves (M.34): another pattern, or a photo. */
+export interface PersonPicture {
+  /** The seed of the pattern they picked. */
+  seed?: string | null
+  /** The address of their photo. */
+  src?: string | null
+}
+
+/**
+ * Where an app keeps the pictures people chose. An Avatar asks here by profile
+ * id, so a new screen shows them without doing anything for it.
+ */
+export interface PersonPictureStore {
+  /** Somebody is on the screen: find out what they chose. */
+  want: (personId: string) => void
+  /** What is known now; undefined shows the pattern of their id. The same object until it changes. */
+  get: (personId: string) => PersonPicture | undefined
+  subscribe: (changed: () => void) => () => void
+}
+
+const PersonPictureContext = React.createContext<PersonPictureStore | null>(null)
+
+/** Gives every Avatar below it the pictures people chose. */
+const PersonPictureProvider = PersonPictureContext.Provider
+
+const nothingToWatch = () => () => {}
+
+function useChosenPicture(personId: string | null): PersonPicture | undefined {
+  const store = React.useContext(PersonPictureContext)
+  const read = () => (personId == null ? undefined : store?.get(personId))
+  React.useEffect(() => {
+    if (personId != null) store?.want(personId)
+  }, [store, personId])
+  return React.useSyncExternalStore(store?.subscribe ?? nothingToWatch, read, () => undefined)
+}
+
 /** Up to two initials, from the first letters of the first two words. */
 function initials(name: string): string {
   return (
@@ -102,7 +141,12 @@ function Avatar({
   className?: string
 }) {
   const L = { agent: "agent", ...labels }
-  const seed = pattern ?? personSeed({ personId, contactId })
+  // What the screen gives wins, and a contact is not asked about: only people choose a picture.
+  const asked = kind === "person" && !src && pattern == null && contactId == null && personId != null && personId !== ""
+  const chosen = useChosenPicture(asked ? String(personId) : null)
+  const [missing, setMissing] = React.useState<string | null>(null)
+  const photo = src ?? chosen?.src ?? undefined
+  const seed = pattern ?? chosen?.seed ?? personSeed({ personId, contactId })
   return (
     <span
       data-slot="avatar"
@@ -123,8 +167,8 @@ function Avatar({
         <Icon name="robot" size={Math.round(size * 0.56)} stroke={2} />
       ) : kind === "system" ? (
         <Mark size={Math.round(size * 0.62)} label="" />
-      ) : src ? (
-        <img src={src} alt="" className="size-full rounded-full object-cover" />
+      ) : photo && photo !== missing ? (
+        <img src={photo} alt="" onError={() => setMissing(photo)} className="size-full rounded-full object-cover" />
       ) : seed != null ? (
         <AvatarPattern seed={seed} hue={hue} />
       ) : (
@@ -143,4 +187,4 @@ function Avatar({
   )
 }
 
-export { Avatar, initials, personSeed }
+export { Avatar, PersonPictureProvider, initials, personSeed }

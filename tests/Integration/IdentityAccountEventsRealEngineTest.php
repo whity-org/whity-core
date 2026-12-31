@@ -130,8 +130,14 @@ final class IdentityAccountEventsRealEngineTest extends TestCase
         $this->session($rania, 'r1');
         $epoch = $this->epoch($rania);
         $this->unsentChanges($rania, $amro);
+        $pictures = new \Whity\Core\Identity\PersonPicture($this->pdo);
+        $pictures->usePhoto($rania, 'her photo');
+        $pictures->usePhoto($amro, 'his photo');
 
         self::assertSame(202, $this->call($this->event('account.deleted', 'sub-rania'))->getStatusCode());
+
+        self::assertSame(0, $this->rows('SELECT COUNT(*) FROM person_pictures WHERE profile_id = ?', $rania), 'a photo is of a person');
+        self::assertSame(1, $this->rows('SELECT COUNT(*) FROM person_pictures WHERE profile_id = ?', $amro));
 
         self::assertSame(0, $this->rows('SELECT COUNT(*) FROM form_submission_changes WHERE profile_id = ?', $rania), 'what was never sent goes');
         self::assertSame(1, $this->rows('SELECT COUNT(*) FROM form_submission_changes WHERE profile_id = ?', $amro));

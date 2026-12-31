@@ -2021,9 +2021,9 @@ function MessageRow({
   // What only some messages carry: an agent's held line, a proposal card. Dashed: not happened yet.
   const extra =
     held || (message.kind === 'proposal' && message.proposal) || message.status === 'declined' ? (
-      <div className={cn(message.status === 'declined' && 'text-muted-foreground line-through')}>
+      <div className={cn('min-w-0 wrap-anywhere', message.status === 'declined' && 'text-muted-foreground line-through')}>
         {held ? (
-          <div className="grid max-w-[32.5rem] gap-1.5 rounded-card border-[1.5px] border-dashed border-input bg-background px-3.5 py-3">
+          <div className="grid max-w-[32.5rem] grid-cols-[minmax(0,1fr)] gap-1.5 rounded-card border-[1.5px] border-dashed border-input bg-background px-3.5 py-3">
             <MessageBody text={message.body} mentions={message.mentions} highlight={highlight} />
             <footer className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <Badge variant="warning">

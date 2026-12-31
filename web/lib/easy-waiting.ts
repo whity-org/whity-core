@@ -12,6 +12,7 @@ import { routingMeta, type InboxItem, type RoutingItemMeta } from '@/components/
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import type { AgentQuestion } from '@/components/inbox/question-view';
+import { questionAsker } from './question-asker';
 import { useInboxItemText } from '@/lib/inbox-item-text';
 import { sentAt } from '@/lib/sent-at';
 import { waitingHref } from '@/lib/waiting-href';
@@ -85,7 +86,7 @@ export function useEasyWaiting(limit: number) {
               urgent: question.urgent,
               title: question.question,
               line: question.reason,
-              who: (arabic && question.agent.nameAr) || question.agent.name,
+              who: question.agent.name === null ? null : questionAsker(question, arabic, question.agent.name),
               href: `${EASY_ANSWER_PATH}?question=${question.id}`,
               proposal: null,
               question,

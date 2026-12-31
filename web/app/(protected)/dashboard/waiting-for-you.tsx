@@ -31,6 +31,7 @@ import { useInboxItemText } from '@/lib/inbox-item-text';
 import { sentAt } from '@/lib/sent-at';
 import { waitingHref } from '@/lib/waiting-href';
 import type { AgentQuestion } from '@/components/inbox/question-view';
+import { questionAsker } from '@/lib/question-asker';
 import type { InboxItem } from '@/components/documents/routing-wire';
 
 /** At most this many rows show; the rest are "and N more". */
@@ -104,7 +105,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
           at: parseWireDate(row.at)?.getTime() ?? 0,
           kind: 'question',
           title: question.question,
-          from: (locale === 'ar' && question.agent.nameAr) || question.agent.name || unknownAgent,
+          from: questionAsker(question, locale === 'ar', unknownAgent),
           waited: dates.relative(row.at, ageLabels),
           href: `/admin/inbox?tab=todo&question=${question.id}`,
           urgent: question.urgent,
@@ -198,7 +199,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
             : t('dashboard.waiting.hint', 'Urgent first, then newest. Agents’ suggestions are dashed until you decide.')}
         </p>
       </div>
-      <ul className="grid gap-3">
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
         {shown.map((row) => {
           const changes = row.proposal !== undefined ? changesInRow(row.proposal) : null;
           return (
@@ -220,10 +221,10 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
             >
               <Icon name={row.kind !== 'document' ? 'robot' : 'document'} size={16} />
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 wrap-anywhere">
               <p className="font-medium text-foreground">{row.title}</p>
               {row.proposal?.subject && (
-                <p className="text-sm break-words text-foreground">
+                <p className="text-sm text-foreground">
                   <SubjectParts subject={row.proposal.subject} />
                 </p>
               )}

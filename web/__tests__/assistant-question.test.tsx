@@ -4,6 +4,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QuestionView } from '@/components/inbox/question-view';
+import { questionAsker } from '@/lib/question-asker';
 import { laterChoices } from '@/lib/later-choices';
 
 const mockGet = jest.fn();
@@ -11,7 +12,7 @@ const mockPost = jest.fn();
 jest.mock('@/lib/api/client', () => ({ api: { GET: (...a: unknown[]) => mockGet(...a), POST: (...a: unknown[]) => mockPost(...a) } }));
 
 const asked = {
-  id: 7, agent: { name: 'Website assistant', nameAr: 'مساعد الموقع' }, status: 'open', question: 'Which photo?', reason: 'The page waits.',
+  id: 7, agent: { name: 'Website assistant', nameAr: 'مساعد الموقع' }, askedAs: null, status: 'open', question: 'Which photo?', reason: 'The page waits.',
   options: ['The oven', 'The bread shelf'], suggested: 1, suggestedWhy: 'It stays clear.', notChecked: 'The print.', against: 'The oven feels warmer.',
   link: null, dueAt: null, urgent: false, answer: null, note: null, answeredAt: null, readAt: null, laterUntil: null, createdAt: '2026-12-31T08:00:00Z',
 };
@@ -41,6 +42,14 @@ test('says the doubts, puts the suggested answer first, and sends the answer wit
   await userEvent.click(screen.getByRole('button', { name: 'Change my answer' }));
   await userEvent.click(screen.getByRole('button', { name: 'The oven' }));
   expect(await screen.findByText('Sent: The oven')).toBeInTheDocument();
+});
+
+test('the name an assistant gave itself stands in quotation marks after the real app', async () => {
+  now = { ...asked, agent: { name: 'Claude', nameAr: null }, askedAs: 'Marketing' };
+  render(<QuestionView id={7} />);
+  expect(await screen.findByText('Claude (“\u2068Marketing\u2069”)')).toBeInTheDocument();
+  expect(questionAsker({ agent: { name: null, nameAr: null }, askedAs: 'التسويق' }, true, 'مساعد')).toBe('\u200fمساعد («\u2068التسويق\u2069»)');
+  expect(questionAsker({ agent: { name: 'Claude', nameAr: null }, askedAs: null }, false, 'Assistant')).toBe('Claude');
 });
 
 test('an answer the assistant has read can not be changed', async () => {

@@ -15167,6 +15167,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The picture you chose for yourself (WHIT-2301)
+         * @description Both are null when you chose nothing: the picture is then the pattern of your id.
+         */
+        get: operations["get_api_v1_me_picture"];
+        /**
+         * Choose a pattern or a photo as your picture, in every workspace (WHIT-2301)
+         * @description Send `seed` for a pattern, which takes a photo's place, or `photo` for a photo. A null `photo` removes it for good and brings back the pattern before it.
+         */
+        put: operations["put_api_v1_me_picture"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/platforms": {
         parameters: {
             query?: never;
@@ -17568,6 +17592,43 @@ export interface paths {
          * @description UNAUTHENTICATED BY NECESSITY — a bank cannot hold a session. What makes it safe is that verification happens inside the adapter BEFORE anything is parsed, and there is no way to obtain events from a payload without it: the interface has no separate verify step to forget. IT IS ALSO OUTSIDE THE PAYMENT WALL, deliberately. The wall answers 402 for a tenant that has not paid, so guarding this route would mean the payment that lifts the wall can never be recorded — a locked tenant would stay locked forever having paid. A REDELIVERY ANSWERS 200: providers retry until they get a success, and a duplicate is the system working, not an error. So does a verified callback carrying nothing we act on.
          */
         post: operations["post_api_v1_payments_webhook_provider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who of these people chose their own picture (WHIT-2301)
+         * @description Only people of your workspace, and yourself. Somebody left out has the pattern of their id.
+         */
+        get: operations["get_api_v1_people_pictures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The photo somebody of your workspace chose (WHIT-2301) */
+        get: operations["get_api_v1_people_id_picture"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -27923,6 +27984,8 @@ export interface components {
                 name: string | null;
                 nameAr: string | null;
             };
+            /** @description A label the assistant gave itself, not an identity: show it only after the name in `agent` */
+            askedAs: string | null;
             /**
              * @description `closed`: it was open when the assistant lost its access, so nobody would read an answer
              * @enum {string}
@@ -40528,6 +40591,20 @@ export interface components {
                 phone: string | null;
             };
         };
+        MyPictureRequest: {
+            /** @description A pattern: own- and 6 to 24 small letters and digits. Null for the pattern of your id. */
+            seed?: string | null;
+            /** @description A square JPEG in base64, up to 400 pixels and 200 KB, without a camera's notes. Null removes it. */
+            photo?: string | null;
+        };
+        MyPictureResponse: {
+            data: {
+                /** @description The pattern you picked, or null. */
+                seed: string | null;
+                /** @description The version of your photo, or null. */
+                photo: string | null;
+            };
+        };
         MyPlatform: {
             id: number;
             name: string;
@@ -41432,6 +41509,14 @@ export interface components {
         PendingTwoFactorRecoveryListResponse: {
             data: components["schemas"]["PendingTwoFactorRecoveryItem"][];
             pagination: components["schemas"]["Pagination"];
+        };
+        PeoplePicturesResponse: {
+            data: {
+                id: number;
+                seed: string | null;
+                /** @description The version of their photo: add it to the address of the photo, so a new one is seen at once. */
+                photo: string | null;
+            }[];
         };
         Permission: {
             id: number;
@@ -131868,6 +131953,158 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPictureResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_me_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyPictureRequest"];
+            };
+        };
+        responses: {
+            /** @description Your picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPictureResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This session belongs to one workspace's own sign-in provider */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a usable pattern or photo */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_platforms: {
         parameters: {
             query?: never;
@@ -145531,6 +145768,150 @@ export interface operations {
             };
             /** @description Authentic but unintelligible */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_people_pictures: {
+        parameters: {
+            query: {
+                /** @description Up to 100 people, by id, with commas */
+                ids: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their pictures */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeoplePicturesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No ids, or too many */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_people_id_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No photo, or not somebody of your workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };

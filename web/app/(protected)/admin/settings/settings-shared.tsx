@@ -283,7 +283,7 @@ export function fieldMeta(t: TranslateFn): Record<string, FieldMeta> {
       label: t('settings.meta.documents.waiting_email.label', 'Email people once a day about what waits for them'),
       help: t(
         'settings.meta.documents.waiting_email.help',
-        'Anyone with a request or document waiting since before today gets one email on work days: how many, how long the oldest has waited, and one button. Each person can stop it in their preferences.'
+        'Anyone with a request, a document or an opinion waiting since before today gets one email on work days, not on weekends or closed days: how many, how long the oldest has waited, and one button. Each person can stop it in their preferences.'
       ),
     },
     'documents.answer_days': {
