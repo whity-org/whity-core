@@ -10,7 +10,7 @@ namespace Whity\Storage;
  *
  * Every canonical key is `tenants/{id}/...` ({@see StorageKey}), so this driver
  * needs no tenant CONTEXT — it reads the tenant straight off the key and asks the
- * {@see TenantStorageResolver} for that tenant's driver. That is what lets it sit
+ * {@see TenantStorageResolver} for that tenant's files. That is what lets it sit
  * transparently behind the EXISTING branding consumers (which already build
  * tenant-scoped keys) with no constructor changes, AND serve the PUBLIC,
  * context-less asset path correctly (the tenant is in the URL-derived key, not
@@ -118,6 +118,22 @@ final class TenantRoutingStorageDriver implements StorageDriverInterface, Stream
         return $this->driverForKey($key)->publicUrl($key);
     }
 
+    /** Whether a new file can't have this name; see {@see WorkspaceStorageDriver::isTaken()}. */
+    public function isTaken(string $key): bool
+    {
+        $driver = $this->driverForKey($key);
+
+        return $driver instanceof WorkspaceStorageDriver ? $driver->isTaken($key) : $driver->exists($key);
+    }
+
+    /** The storage the file is in; see {@see WorkspaceStorageDriver::placeOf()}. */
+    public function placeOf(string $key): StorageDriverInterface
+    {
+        $driver = $this->driverForKey($key);
+
+        return $driver instanceof WorkspaceStorageDriver ? $driver->placeOf($key) : $driver;
+    }
+
     /**
      * The backend for the tenant encoded in $key, or the platform default when
      * the key carries no tenant segment.
@@ -126,6 +142,6 @@ final class TenantRoutingStorageDriver implements StorageDriverInterface, Stream
     {
         $tenantId = StorageKey::tenantId($key);
 
-        return $tenantId !== null ? $this->resolver->forTenant($tenantId) : $this->default;
+        return $tenantId !== null ? $this->resolver->filesOf($tenantId) : $this->default;
     }
 }

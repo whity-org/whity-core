@@ -8,6 +8,7 @@ use PDO;
 use Whity\Storage\StorageDriverInterface;
 use Whity\Storage\StorageException;
 use Whity\Storage\StorageKey;
+use Whity\Storage\TenantRoutingStorageDriver;
 
 /**
  * The one file store (merge map plumbing, WHIT-1159; migration 298).
@@ -100,7 +101,7 @@ final class StoredFiles
         $name = bin2hex(random_bytes(self::KEY_ENTROPY_BYTES)) . ($suffix !== '' ? '.' . $suffix : '');
         $key = StorageKey::build($tenantId, $segment . '/' . $owner, $name);
 
-        if ($storage->exists($key)) {
+        if ($storage instanceof TenantRoutingStorageDriver ? $storage->isTaken($key) : $storage->exists($key)) {
             // Unreachable short of a broken random source, and loud rather
             // than a silent overwrite of something people rely on.
             throw new StorageException('Refusing to overwrite a stored file; a stored file is immutable.');

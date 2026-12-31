@@ -23511,8 +23511,25 @@ export interface paths {
         /** Set or replace this tenant's storage backend */
         put: operations["put_api_v1_storage_config"];
         post?: never;
-        /** Remove this tenant's storage backend (revert to platform default) */
+        /** Stop using this tenant's storage backend: new files go to the platform default, and files already in it still open */
         delete: operations["delete_api_v1_storage_config"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/storage-config/earlier/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a storage backend this tenant used earlier; with files in it, only after a 409 says how many could not be opened any more */
+        delete: operations["delete_api_v1_storage_config_earlier_id"];
         options?: never;
         head?: never;
         patch?: never;
@@ -35404,6 +35421,10 @@ export interface components {
             plugin: string;
             featureId: string | null;
             reason: string;
+        };
+        EarlierStorage: components["schemas"]["StorageConfig"] & {
+            retired_at: string;
+            known_files: number;
         };
         EasyModeAction: {
             key: string;
@@ -48722,6 +48743,7 @@ export interface components {
                 config: components["schemas"]["StorageConfig"] | null;
                 entitled: boolean;
                 drivers: string[];
+                earlier: components["schemas"]["EarlierStorage"][];
             };
         };
         StoreAllowedHostsResponse: {
@@ -176782,6 +176804,93 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete_api_v1_storage_config_earlier_id: {
+        parameters: {
+            query?: {
+                /** @description The number of files the 409 named, to go ahead */
+                files?: number;
+            };
+            header?: never;
+            path: {
+                /** @description The earlier storage */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The earlier storage was removed; its files stay in it */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Tenant context is required */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This is not a storage you used earlier */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Files in it could not be opened any more; `details.files` says how many */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

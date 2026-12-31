@@ -6696,7 +6696,13 @@ final class CoreApiSchemas
                 'config' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('StorageConfig')]],
                 'entitled' => self::bool(),
                 'drivers' => ['type' => 'array', 'items' => self::str()],
-            ], ['config', 'entitled', 'drivers'])),
+                // Used before, and kept while files are in them (issue 3473).
+                'earlier' => ['type' => 'array', 'items' => SchemaBuilder::ref('EarlierStorage')],
+            ], ['config', 'entitled', 'drivers', 'earlier'])),
+            'EarlierStorage' => ['allOf' => [
+                SchemaBuilder::ref('StorageConfig'),
+                self::object(['retired_at' => self::str(), 'known_files' => self::int()], ['retired_at', 'known_files']),
+            ]],
             'StorageConfigDataResponse' => self::dataEnvelope(SchemaBuilder::ref('StorageConfig')),
             // endpoint/public_base_url must be https; secret is write-only and may
             // be omitted on update to keep the stored one.
@@ -17845,12 +17851,26 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('DELETE', '/api/storage-config', 'storage:manage', [
-                'summary' => 'Remove this tenant\'s storage backend (revert to platform default)',
+                'summary' => 'Stop using this tenant\'s storage backend: new files go to the platform default, and files already in it still open',
                 'tags' => ['storage'],
                 'responses' => [
                     204 => ['description' => 'Storage configuration removed'],
                     400 => self::errorResponse('Tenant context is required'),
                     404 => self::errorResponse('No storage configuration to remove'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/storage-config/earlier/{id}', 'storage:manage', [
+                'summary' => 'Remove a storage backend this tenant used earlier; with files in it, only after a 409 says how many could not be opened any more',
+                'tags' => ['storage'],
+                'parameters' => [
+                    ['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer'], 'description' => 'The earlier storage'],
+                    ['name' => 'files', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer', 'minimum' => 0], 'description' => 'The number of files the 409 named, to go ahead'],
+                ],
+                'responses' => [
+                    204 => ['description' => 'The earlier storage was removed; its files stay in it'],
+                    400 => self::errorResponse('Tenant context is required'),
+                    404 => self::errorResponse('This is not a storage you used earlier'),
+                    409 => self::errorResponse('Files in it could not be opened any more; `details.files` says how many'),
                 ] + self::authErrors(),
             ]),
         ];

@@ -6,6 +6,7 @@ namespace Tests\Api;
 
 use PDO;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\MemoryStorage;
 use Tests\Support\SchemaFromMigrations;
 use Whity\Api\TenantStorageConfigApiHandler;
 use Whity\Core\Entitlement\EntitlementRegistry;
@@ -14,6 +15,8 @@ use Whity\Core\Entitlement\TenantEntitlementRepository;
 use Whity\Core\Request;
 use Whity\Core\Security\EncryptedSecretStore;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Storage\S3\S3Config;
+use Whity\Storage\StoredFilePlaces;
 
 /**
  * Real-engine tests for {@see TenantStorageConfigApiHandler} (WC-storage): the
@@ -31,6 +34,9 @@ final class TenantStorageConfigApiHandlerRealEngineTest extends TestCase
     private TenantStorageConfigApiHandler $handler;
     private int $tenantId;
 
+    /** @var array<string, MemoryStorage> */
+    private array $buckets = [];
+
     protected function setUp(): void
     {
         $this->pdo = SchemaFromMigrations::make(true);
@@ -38,7 +44,7 @@ final class TenantStorageConfigApiHandlerRealEngineTest extends TestCase
         $this->entitlements = new EntitlementService(new TenantEntitlementRepository($this->pdo));
         // Name resolution without the network: s3.example.com is public,
         // the others are on the deployment's own network.
-        $this->handler = new TenantStorageConfigApiHandler($this->pdo, $this->secrets, $this->entitlements, self::endpoints());
+        $this->handler = new TenantStorageConfigApiHandler($this->pdo, $this->secrets, $this->entitlements, self::endpoints(), fn (S3Config $s3): MemoryStorage => $this->buckets[$s3->bucket] ??= new MemoryStorage());
 
         $stmt = $this->pdo->prepare('INSERT INTO tenants (name, slug, created_at) VALUES (:n, :s, NOW())');
         self::assertNotFalse($stmt);
@@ -250,5 +256,93 @@ final class TenantStorageConfigApiHandlerRealEngineTest extends TestCase
     {
         TenantContext::reset();
         self::assertSame(400, $this->get()->getStatusCode());
+    }
+
+    public function testSettingsThatDoNotWorkAreNotSaved(): void
+    {
+        $this->entitle();
+        self::assertSame(200, $this->put($this->validBody())->getStatusCode());
+
+        foreach (['write', 'read', 'delete'] as $step) {
+            $this->buckets['other'] = new MemoryStorage(refuses: $step);
+            $res = $this->put($this->validBody(['bucket' => 'other']));
+
+            self::assertSame(422, $res->getStatusCode(), $step);
+            self::assertSame(['code' => 'storage_not_working', 'step' => $step], $this->decode($res)['details']);
+            self::assertSame('acme-bucket', $this->decode($this->get())['data']['config']['bucket']);
+            self::assertSame([], $this->decode($this->get())['data']['earlier']);
+        }
+        self::assertSame([], $this->buckets['acme-bucket']->files, 'the test file is gone');
+    }
+
+    public function testAStorageWithFilesIsKeptWhenAnotherIsSetAndOneBackInUseKeepsItsNumber(): void
+    {
+        $this->entitle();
+        $first = $this->decode($this->put($this->validBody()))['data']['id'];
+        $this->put($this->validBody(['bucket' => 'second']));
+
+        $data = $this->decode($this->get())['data'];
+        self::assertSame('second', $data['config']['bucket']);
+        self::assertSame([$first], array_column($data['earlier'], 'id'));
+        self::assertStringNotContainsString('secret_encrypted', $this->get()->getBody());
+
+        self::assertSame($first, $this->decode($this->put($this->validBody()))['data']['id']);
+        self::assertSame(['second'], array_column($this->decode($this->get())['data']['earlier'], 'bucket'));
+    }
+
+    public function testRemovingAnEarlierStorageSaysHowManyFilesFirst(): void
+    {
+        $this->entitle();
+        $id = (int) $this->decode($this->put($this->validBody()))['data']['id'];
+        foreach (['a', 'b', 'c'] as $name) {
+            $this->buckets['acme-bucket']->put("tenants/{$this->tenantId}/documents/{$name}.pdf", $name);
+        }
+        // Another workspace's file in the same bucket, and one that was written anew elsewhere.
+        $this->buckets['acme-bucket']->put('tenants/9' . $this->tenantId . '/documents/a.pdf', 'not ours');
+        (new StoredFilePlaces($this->pdo))->written($this->tenantId, "tenants/{$this->tenantId}/documents/c.pdf", 0);
+        self::assertSame(404, $this->forget($id)->getStatusCode(), 'the one in use is not an earlier one');
+
+        self::assertSame(204, $this->handler->delete(new Request('DELETE', '/api/storage-config', [], ''))->getStatusCode());
+        self::assertSame([$id], array_column($this->decode($this->get())['data']['earlier'], 'id'));
+
+        $res = $this->forget($id);
+        self::assertSame(409, $res->getStatusCode());
+        self::assertSame(['code' => 'storage_holds_files', 'files' => 2, 'sure' => true], $this->decode($res)['details']);
+        self::assertSame(409, $this->forget($id, '1')->getStatusCode(), 'another number is no yes');
+
+        self::assertSame(204, $this->forget($id, '2')->getStatusCode());
+        self::assertSame([], $this->decode($this->get())['data']['earlier']);
+        self::assertCount(4, $this->buckets['acme-bucket']->files, 'the files stay in the storage');
+    }
+
+    public function testAnEarlierStorageThatDoesNotAnswerSaysHowManyItCanBe(): void
+    {
+        $this->entitle();
+        $id = (int) $this->decode($this->put($this->validBody()))['data']['id'];
+        (new StoredFilePlaces($this->pdo))->written($this->tenantId, "tenants/{$this->tenantId}/documents/a.pdf", $id);
+        $this->pdo->exec("INSERT INTO stored_files (tenant_id, kind, storage_key, content_type, byte_size) VALUES ({$this->tenantId}, 'form_upload', 'tenants/{$this->tenantId}/old.pdf', 'application/pdf', 1)");
+        $this->buckets['acme-bucket']->down = true;
+        self::assertSame(204, $this->handler->delete(new Request('DELETE', '/api/storage-config', [], ''))->getStatusCode());
+
+        self::assertSame(['code' => 'storage_holds_files', 'files' => 2, 'sure' => false], $this->decode($this->forget($id))['details']);
+        self::assertSame(204, $this->forget($id, '2')->getStatusCode());
+    }
+
+    public function testAnotherWorkspacesEarlierStorageIsNotThere(): void
+    {
+        $this->entitle();
+        $id = (int) $this->decode($this->put($this->validBody()))['data']['id'];
+        $this->put($this->validBody(['bucket' => 'second']));
+        $this->pdo->exec("INSERT INTO tenants (name, slug, created_at) VALUES ('Other', 'other', NOW())");
+        TenantContext::reset();
+        TenantContext::setTenantId((int) $this->pdo->lastInsertId());
+
+        self::assertSame(404, $this->forget($id)->getStatusCode());
+        self::assertSame([], $this->decode($this->get())['data']['earlier']);
+    }
+
+    private function forget(int $id, ?string $files = null): \Whity\Sdk\Http\Response
+    {
+        return $this->handler->forgetEarlier(new Request('DELETE', "/api/storage-config/earlier/{$id}" . ($files === null ? '' : "?files={$files}"), [], ''), ['id' => (string) $id]);
     }
 }

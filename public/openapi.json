@@ -166454,7 +166454,7 @@
         "/api/v1/storage-config": {
             "delete": {
                 "operationId": "delete_api_v1_storage_config",
-                "summary": "Remove this tenant's storage backend (revert to platform default)",
+                "summary": "Stop using this tenant's storage backend: new files go to the platform default, and files already in it still open",
                 "tags": [
                     "storage"
                 ],
@@ -166692,6 +166692,124 @@
                     },
                     "422": {
                         "description": "Validation failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/storage-config/earlier/{id}": {
+            "delete": {
+                "operationId": "delete_api_v1_storage_config_earlier_id",
+                "summary": "Remove a storage backend this tenant used earlier; with files in it, only after a 409 says how many could not be opened any more",
+                "tags": [
+                    "storage"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        },
+                        "description": "The earlier storage"
+                    },
+                    {
+                        "name": "files",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "description": "The number of files the 409 named, to go ahead"
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The earlier storage was removed; its files stay in it"
+                    },
+                    "400": {
+                        "description": "Tenant context is required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This is not a storage you used earlier",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Files in it could not be opened any more; `details.files` says how many",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -216249,6 +216367,28 @@
                     "reason"
                 ]
             },
+            "EarlierStorage": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/StorageConfig"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "retired_at": {
+                                "type": "string"
+                            },
+                            "known_files": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "retired_at",
+                            "known_files"
+                        ]
+                    }
+                ]
+            },
             "EasyModeAction": {
                 "type": "object",
                 "properties": {
@@ -261601,12 +261741,19 @@
                                 "items": {
                                     "type": "string"
                                 }
+                            },
+                            "earlier": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/EarlierStorage"
+                                }
                             }
                         },
                         "required": [
                             "config",
                             "entitled",
-                            "drivers"
+                            "drivers",
+                            "earlier"
                         ]
                     }
                 },

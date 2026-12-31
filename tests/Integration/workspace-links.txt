@@ -374,6 +374,7 @@ sales_quotes.route_id -> document_routes SET NULL
 saved_block_uses.saved_block_id -> saved_blocks CASCADE
 saved_block_uses.source_id -> document_sources CASCADE
 saved_block_versions.saved_block_id -> saved_blocks CASCADE
+stored_file_places.connection_id -> tenant_storage_config CASCADE
 tags.group_id -> tag_groups CASCADE
 splash_answers.splash_id -> splashes CASCADE
 splash_roles.role_id -> roles CASCADE
