@@ -201,6 +201,7 @@ final class QueueWorkCommand implements CliCommand
                 getenv('STORAGE_ROOT') ?: (dirname(__DIR__, 3) . '/storage'),
                 $this->logger,
                 $jobPlugin,
+                $workerBranding,
             );
             // Messages (ADR 0016): the worker hands queued messages to their
             // channels. Core's email and web chat are built here; a plugin's

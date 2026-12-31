@@ -87,7 +87,7 @@ final class DocumentIssuingEntryPointWiringTest extends TestCase
     {
         $worker = $this->read('src/Cli/Commands/QueueWorkCommand.php');
         self::assertStringContainsString('$plugin = $registry->sourceOf($job);', $worker);
-        self::assertMatchesRegularExpression('/WorkerDocumentServices::register\([^;]*\$jobPlugin,\s*\);/s', $worker);
+        self::assertMatchesRegularExpression('/WorkerDocumentServices::register\([^;]*\$jobPlugin,\s*(?:\$workerBranding,\s*)?\);/s', $worker);
     }
 
     public function testBothEntryPointsGiveTheLoaderTheDocumentRegistriesBeforeLoading(): void

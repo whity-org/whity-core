@@ -70,6 +70,14 @@ final readonly class Branding
         public string $productName = 'Whity',
         /** @var array<string, mixed>|null WHIT-1722: the skin in use (SkinResolver), or null for none. */
         public ?array $skin = null,
+        /**
+         * What the theme says about printed documents (its `documents` block:
+         * accentUse, titleFace, largePrint). Only the document themes read it
+         * ({@see \Whity\Core\Document\Theme\DocumentThemeResolver}).
+         *
+         * @var array<string, mixed>
+         */
+        public array $documents = [],
     ) {
     }
 

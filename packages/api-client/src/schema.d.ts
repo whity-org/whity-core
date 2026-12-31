@@ -46152,7 +46152,7 @@ export interface components {
                     } | null;
                 };
             };
-            /** @description Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, or `branding.main_color` */
+            /** @description Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, `branding.theme` for the theme or skin of the app, or `branding.main_color` */
             sources: {
                 [key: string]: string;
             };
