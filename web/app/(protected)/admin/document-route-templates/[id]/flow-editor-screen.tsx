@@ -92,6 +92,7 @@ import { routeSentence } from '@/lib/documents/route-sentence';
 import type { RoutingRule } from '@/components/documents/routing-wire';
 import { AudienceGroupPicker, type AudienceGroupPreview } from '@whity/ui/audience-group-picker';
 import { ExplicitPeopleInspector, PluginRuleSummary } from './stage-rule-inspectors';
+import { useRouteRefusal } from '../use-route-refusal';
 import {
   DEFAULT_OPINION_DAYS,
   audiencePreviewRequest,
@@ -284,6 +285,7 @@ function RouteFlowBody({
   const { dir } = useDirection();
   const t = useTranslation('admin');
   const roleLabel = useRoleLabel();
+  const refused = useRouteRefusal();
 
   const [graph, setGraph] = useState<RouteFlowGraph>(() => toFlowGraph(template));
   const [selected, setSelected] = useState<number | null>(null);
@@ -485,8 +487,7 @@ function RouteFlowBody({
           body: { name: name.trim() },
         });
         if (!renamed.ok) {
-          const body = (renameError ?? null) as { error?: string } | null;
-          addToast(body?.error ?? t('routeTemplates.error.rename', 'The route could not be renamed'), 'error');
+          addToast(refused(renameError, t('routeTemplates.error.rename', 'The route could not be renamed')), 'error');
           return;
         }
         setSavedName(name);
@@ -500,11 +501,7 @@ function RouteFlowBody({
         // The server's 422 names the stage and the reason ("Step 3: the 'group'
         // rule needs a 'group_id' ..."), which is exactly what an author needs
         // to act. Shown verbatim rather than replaced.
-        const body = (error ?? null) as { error?: string } | null;
-        addToast(
-          body?.error ?? t('routeTemplates.error.save', 'The flow could not be saved'),
-          'error'
-        );
+        addToast(refused(error, t('routeTemplates.error.save', 'The flow could not be saved')), 'error');
         return;
       }
 
@@ -516,7 +513,7 @@ function RouteFlowBody({
     } finally {
       setSaving(false);
     }
-  }, [addToast, graph, name, savedName, t, templateId]);
+  }, [addToast, graph, name, refused, savedName, t, templateId]);
 
   const selectedStep = useMemo(
     () => graph.steps.find((s) => s.position === selected) ?? null,

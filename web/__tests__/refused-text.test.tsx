@@ -10,6 +10,7 @@ jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/client-via-moc
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 jest.mock('next/navigation', () => ({ ...jest.requireActual('next/navigation'), useSearchParams: () => new URLSearchParams() }));
 
+import { useLibraryRefusal } from '@/app/(protected)/admin/document-library/use-library-refusal';
 import ApprovalsPage from '@/app/(protected)/admin/approvals/page';
 
 const words = { already_gone: 'فات أوان التراجع عن هذا.' };
@@ -43,4 +44,21 @@ it('says that Approvals could not load in Arabic, though the texts arrive after 
   await waitFor(() => expect(screen.getByText('Your approvals could not be loaded.')).toBeInTheDocument());
   rerender(page(true));
   expect(screen.getByText('تعذّر تحميل الموافقات.')).toBeInTheDocument();
+});
+
+it('tells an Arabic reader that a collection name is taken', () => {
+  const taken = { error: 'You already have a collection with that name', details: { code: 'collection_name_taken' } };
+  const Shown = () => <p>{useLibraryRefusal()(taken, 'x')}</p>;
+  const context = {
+    currentLanguage: 'ar',
+    ensureDomain: () => undefined,
+    getTranslation: (_domain: string, key: string, fallback?: string) =>
+      key === 'organizer.refused.nameTaken' ? 'لديك مجموعة بهذا الاسم من قبل.' : (fallback ?? key),
+  } as unknown as React.ContextType<typeof LanguageContext>;
+  render(
+    <LanguageContext.Provider value={context}>
+      <Shown />
+    </LanguageContext.Provider>
+  );
+  expect(screen.getByText('لديك مجموعة بهذا الاسم من قبل.')).toBeInTheDocument();
 });
