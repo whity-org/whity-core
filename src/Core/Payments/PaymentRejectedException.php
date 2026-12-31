@@ -34,4 +34,15 @@ final class PaymentRejectedException extends \RuntimeException
     {
         return new self($message, $status, ['code' => $code]);
     }
+
+    /**
+     * The same refusal with `why`, a fixed word a screen turns into the reader's
+     * language (#3480), and what that sentence names. `code` stays as it was.
+     *
+     * @param array<string, string|int> $names
+     */
+    public function because(string $why, array $names = []): self
+    {
+        return new self($this->clientMessage, $this->status, $this->extra + ['why' => $why] + $names);
+    }
 }

@@ -116,13 +116,13 @@ final class PaymentIntents
     {
         $later = ($payment['capture'] ?? CaptureMode::Now) === CaptureMode::Later;
         $gateway = $this->gateways->usable($tenantId, $payment['gateway'])
-            ?? throw PaymentRejectedException::field('gateway', 'This way of paying is not turned on, or not set up.');
+            ?? throw PaymentRejectedException::field('gateway', 'This way of paying is not turned on, or not set up.')->because('way_off');
         $can = $gateway->capabilities($tenantId);
         if ($later && !$can->holds) {
-            throw PaymentRejectedException::field('capture', 'This way of paying can\'t reserve money and take it later.');
+            throw PaymentRejectedException::field('capture', 'This way of paying can\'t reserve money and take it later.')->because('cannot_reserve');
         }
         if (!$can->accepts($payment['currency'], $payment['amount_minor'])) {
-            throw PaymentRejectedException::field('amount_minor', 'This way of paying doesn\'t take this amount in ' . $payment['currency'] . '.');
+            throw PaymentRejectedException::field('amount_minor', 'This way of paying doesn\'t take this amount in ' . $payment['currency'] . '.')->because('amount_not_taken', ['currency' => (string) $payment['currency']]);
         }
         if ($can->redirect && ($payment['return_url'] ?? null) === null) {
             throw PaymentRejectedException::field('return_url', 'Say where the customer comes back to after paying.');
@@ -211,11 +211,11 @@ final class PaymentIntents
             }
             $amount = $amountMinor ?? $intent['amount_minor'];
             if ($amount <= 0 || $amount > $intent['amount_minor']) {
-                throw PaymentRejectedException::field('amount_minor', 'Take more than nothing, and no more than was reserved.');
+                throw PaymentRejectedException::field('amount_minor', 'Take more than nothing, and no more than was reserved.')->because('take_range');
             }
             $gateway = $this->gateway($intent);
             if ($amount !== $intent['amount_minor'] && !$gateway->capabilities($intent['tenant_id'])->partialCapture) {
-                throw PaymentRejectedException::field('amount_minor', 'This way of paying takes all of what was reserved, or none of it.');
+                throw PaymentRejectedException::field('amount_minor', 'This way of paying takes all of what was reserved, or none of it.')->because('take_all');
             }
             $ref = self::ref($intent);
 
@@ -349,7 +349,7 @@ final class PaymentIntents
             }
             $amount = $amountMinor ?? $left;
             if ($amount <= 0 || $amount > $left) {
-                throw PaymentRejectedException::field('amount_minor', 'No more than ' . Currency::format($left, $intent['currency']) . ' can be given back.');
+                throw PaymentRejectedException::field('amount_minor', 'No more than ' . Currency::format($left, $intent['currency']) . ' can be given back.')->because('refund_range', ['amount' => Currency::format($left, $intent['currency'])]);
             }
             if (!$outside) {
                 $can = $this->gateway($intent)->capabilities($tenantId);
@@ -357,7 +357,7 @@ final class PaymentIntents
                     throw PaymentRejectedException::coded('refund_outside', 'This provider can\'t give money back from here. Do it there, then record it.');
                 }
                 if ($amount !== $intent['captured_minor'] && !$can->partialRefund) {
-                    throw PaymentRejectedException::field('amount_minor', 'This provider gives back all of it or nothing.');
+                    throw PaymentRejectedException::field('amount_minor', 'This provider gives back all of it or nothing.')->because('refund_all');
                 }
             }
             $refundId = $this->store->insertRefund([
