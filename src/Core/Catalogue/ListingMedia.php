@@ -55,23 +55,23 @@ final class ListingMedia
     {
         $this->listing($tenantId, $listingId);
         if (count($this->ofListings($tenantId, [$listingId])[$listingId]) >= self::MAX_PHOTOS) {
-            throw CatalogueRejectedException::field('file', 'There are ' . self::MAX_PHOTOS . ' photos already. Remove one first.');
+            throw CatalogueRejectedException::field('file', 'There are ' . self::MAX_PHOTOS . ' photos already. Remove one first.', code: 'photos_many', values: ['max' => self::MAX_PHOTOS]);
         }
         if (strlen($bytes) > self::MAX_BYTES) {
-            throw CatalogueRejectedException::field('file', 'A photo can be up to 10 MB.');
+            throw CatalogueRejectedException::field('file', 'A photo can be up to 10 MB.', code: 'photo_large');
         }
         $size = @getimagesizefromstring($bytes);
         $type = $size === false ? null : self::TYPES[$size[2]] ?? null;
         if ($size === false || $type === null || $size[0] < 1 || $size[1] < 1 || max($size[0], $size[1]) > self::MAX_SIDE) {
-            throw CatalogueRejectedException::field('file', 'Choose a JPEG, PNG or WebP photo, at most ' . self::MAX_SIDE . ' pixels on a side.');
+            throw CatalogueRejectedException::field('file', 'Choose a JPEG, PNG or WebP photo, at most ' . self::MAX_SIDE . ' pixels on a side.', code: 'photo_kind', values: ['max' => self::MAX_SIDE]);
         }
         if ($this->storage === null) {
-            throw new CatalogueRejectedException('Photos can\'t be kept here right now.', 503);
+            throw new CatalogueRejectedException('Photos can\'t be kept here right now.', 503, ['code' => 'no_storage']);
         }
         try {
             $stored = StoredFiles::store($this->storage, $tenantId, self::STORAGE_SEGMENT, (string) $listingId, PictureMetadata::strip($bytes), $type[0], $type[1]);
         } catch (StorageException) {
-            throw new CatalogueRejectedException('The photo could not be kept. Try again.', 503);
+            throw new CatalogueRejectedException('The photo could not be kept. Try again.', 503, ['code' => 'photo_not_kept']);
         }
         $fileId = StoredFiles::remember($this->db->pdo, $tenantId, StoredFiles::CATALOGUE_PHOTO, $stored, StoredFiles::safeFilename($filename), $actor);
         $this->db->run(

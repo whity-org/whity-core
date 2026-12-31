@@ -7,7 +7,7 @@
 
 import { useState } from 'react';
 import QRCode from 'react-qr-code';
-import { catalogueApi, catalogueErrorText } from '@/lib/catalogue/api';
+import { catalogueApi } from '@/lib/catalogue/api';
 import type { MenuBasics } from '@/lib/catalogue/use-menu-basics';
 import { useToast } from '@/lib/toast-context';
 import { Button } from '@whity/ui/button';
@@ -15,9 +15,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whit
 import { Icon } from '@whity/ui/icon';
 import { useTranslation } from '@whity/features/i18n';
 import { SwitchRow } from './switch-row';
+import { useCatalogueErrorText } from './use-catalogue-refusal';
 
 export function PageTab({ basics, canManage, onChanged }: { basics: MenuBasics; canManage: boolean; onChanged: () => Promise<void> }) {
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const { addToast } = useToast();
   const [busy, setBusy] = useState(false);
   const { menu_page_enabled: on, menu_page_url: link } = basics.settings;

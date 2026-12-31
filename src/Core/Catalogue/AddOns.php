@@ -146,16 +146,16 @@ final class AddOns
     public function setForListing(int $tenantId, int $listingId, string $currency, mixed $groupIds): void
     {
         if (!is_array($groupIds) || !array_is_list($groupIds) || count($groupIds) > self::MAX_GROUPS || count(array_unique($groupIds, SORT_REGULAR)) !== count($groupIds)) {
-            throw CatalogueRejectedException::field('addon_group_ids', 'addon_group_ids is a list of at most ' . self::MAX_GROUPS . ' different add-on groups');
+            throw CatalogueRejectedException::field('addon_group_ids', 'addon_group_ids is a list of at most ' . self::MAX_GROUPS . ' different add-on groups', code: 'addons_many', values: ['max' => self::MAX_GROUPS]);
         }
         $groups = array_column($this->list($tenantId), null, 'id');
         foreach ($groupIds as $id) {
             $group = is_int($id) ? $groups[$id] ?? null : null;
             if ($group === null) {
-                throw CatalogueRejectedException::field('addon_group_ids', 'There are no such add-ons here');
+                throw CatalogueRejectedException::field('addon_group_ids', 'There are no such add-ons here', code: 'addons_gone');
             }
             if ($group['currency'] !== $currency) {
-                throw CatalogueRejectedException::field('addon_group_ids', 'These add-ons are priced in ' . $group['currency'] . ' and this is sold in ' . $currency);
+                throw CatalogueRejectedException::field('addon_group_ids', 'These add-ons are priced in ' . $group['currency'] . ' and this is sold in ' . $currency, code: 'addons_currency', values: ['theirs' => (string) $group['currency'], 'ours' => $currency]);
             }
         }
         $this->db->run('DELETE FROM cat_listing_groups WHERE tenant_id = :tenant_id AND listing_id = :listing', [':tenant_id' => $tenantId, ':listing' => $listingId]);
@@ -216,7 +216,7 @@ final class AddOns
     private function choices(int $tenantId, mixed $raw, array $had): array
     {
         if (!is_array($raw) || !array_is_list($raw) || $raw === [] || count($raw) > self::MAX_CHOICES) {
-            throw CatalogueRejectedException::field('choices', 'choices is a list of 1 to ' . self::MAX_CHOICES);
+            throw CatalogueRejectedException::field('choices', 'choices is a list of 1 to ' . self::MAX_CHOICES, code: 'choices_many', values: ['max' => self::MAX_CHOICES]);
         }
         $out = [];
         $seen = [];
@@ -226,14 +226,14 @@ final class AddOns
             }
             $id = $c['id'] ?? null;
             if ($id !== null && (!in_array($id, $had, true) || isset($seen[$id]))) {
-                throw CatalogueRejectedException::field('choices', 'A choice with an id is one this group has, once');
+                throw CatalogueRejectedException::field('choices', 'A choice with an id is one this group has, once', code: 'choice_gone');
             }
             if ($id !== null) {
                 $seen[$id] = true;
             }
             $price = $c['price_minor'] ?? 0;
             if (!is_int($price) || $price < 0 || $price > Listings::MAX_PRICE) {
-                throw CatalogueRejectedException::field('choices', 'price_minor is a whole number from 0');
+                throw CatalogueRejectedException::field('choices', 'price_minor is a whole number from 0', code: 'price_wrong');
             }
             $default = $c['is_default'] ?? false;
             $available = $c['available'] ?? true;
@@ -260,16 +260,16 @@ final class AddOns
         }
         $found = is_int($variantId) ? $this->items->variantForStock($tenantId, $variantId) : null;
         if ($found === null) {
-            throw CatalogueRejectedException::field('choices', 'There is no such item here to take from stock');
+            throw CatalogueRejectedException::field('choices', 'There is no such item here to take from stock', code: 'stock_item_gone');
         }
         $quantity = $choice['variant_quantity'] ?? '1';
         try {
             $steps = Quantity::parse(is_string($quantity) || is_int($quantity) ? (string) $quantity : '', (int) $found['unit']['decimals'])->steps;
         } catch (\InvalidArgumentException $e) {
-            throw CatalogueRejectedException::field('choices', $e->getMessage());
+            throw CatalogueRejectedException::field('choices', $e->getMessage(), code: 'quantity_decimals', values: ['limit' => (int) $found['unit']['decimals']]);
         }
         if ($steps <= 0) {
-            throw CatalogueRejectedException::field('choices', 'variant_quantity is more than 0');
+            throw CatalogueRejectedException::field('choices', 'variant_quantity is more than 0', code: 'quantity_zero');
         }
 
         return ['variant_id' => $variantId, 'variant_steps' => $steps];
@@ -316,10 +316,10 @@ final class AddOns
         $min = $input['min_choices'] ?? $min;
         $max = array_key_exists('max_choices', $input) ? $input['max_choices'] : $max;
         if (!is_int($min) || $min < 0 || $min > $choices) {
-            throw CatalogueRejectedException::field('min_choices', 'min_choices is from 0 to how many choices there are');
+            throw CatalogueRejectedException::field('min_choices', 'min_choices is from 0 to how many choices there are', code: 'fewest_choices', values: ['max' => $choices]);
         }
         if ($max !== null && (!is_int($max) || $max < max(1, $min))) {
-            throw CatalogueRejectedException::field('max_choices', 'max_choices is at least 1 and not less than min_choices; leave it out for no limit');
+            throw CatalogueRejectedException::field('max_choices', 'max_choices is at least 1 and not less than min_choices; leave it out for no limit', code: 'most_choices');
         }
 
         return [$min, $max];

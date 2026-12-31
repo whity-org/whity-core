@@ -28,9 +28,13 @@ final class CatalogueRejectedException extends \RuntimeException
         return new self($what . ' not found', 404);
     }
 
-    public static function field(string $field, string $message): self
+    /**
+     * @param string|null $code what a screen words the refusal by (#3480)
+     * @param array<string, int|string> $values what those words need
+     */
+    public static function field(string $field, string $message, ?string $code = null, array $values = []): self
     {
-        return new self($message, 422, ['field' => $field]);
+        return new self($message, 422, ['field' => $field] + ($code === null ? [] : ['code' => $code]) + $values);
     }
 
     /**
@@ -46,7 +50,7 @@ final class CatalogueRejectedException extends \RuntimeException
         try {
             return LocalizedText::normalize($raw, $field, 'en', LocalizedText::BILINGUAL, $max, $required);
         } catch (LocalizedTextRejected $e) {
-            throw self::field($field, $e->getMessage());
+            throw self::field($field, $e->getMessage(), $e->details['code'] ?? null, isset($e->details['max']) ? ['max' => $e->details['max']] : []);
         }
     }
 }

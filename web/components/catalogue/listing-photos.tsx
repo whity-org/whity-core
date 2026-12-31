@@ -4,7 +4,7 @@
 
 import { useRef, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { catalogueApi, catalogueErrorText, type Listing } from '@/lib/catalogue/api';
+import { catalogueApi, type Listing } from '@/lib/catalogue/api';
 import { useToast } from '@/lib/toast-context';
 import type { BilingualValue } from '@whity/ui/bilingual-input';
 import { Button } from '@whity/ui/button';
@@ -14,11 +14,13 @@ import { cleanLocalizedText } from '@whity/ui/localized-text';
 import { useTranslation } from '@whity/features/i18n';
 import { useText } from './bits';
 import { WordsInput } from './fields';
+import { useCatalogueErrorText } from './use-catalogue-refusal';
 
 type Photo = Listing['media'][number];
 
 export function ListingPhotos({ listing, canWrite, onChanged }: { listing: Listing; canWrite: boolean; onChanged: () => Promise<void> }) {
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const text = useText();
   const { addToast } = useToast();
   const file = useRef<HTMLInputElement>(null);

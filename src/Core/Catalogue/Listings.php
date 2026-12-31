@@ -187,9 +187,9 @@ final class Listings
             $variantId = $this->variant($item, $input['variant_id'] ?? null);
             $itemCurrency = $item['currency'] ?? $this->items->currencyFor($tenantId);
             $currency = $input['currency'] ?? $itemCurrency;
-            $input['price_minor'] ??= ($currency === $itemCurrency ? $this->priceOf($item, $variantId) : null) ?? throw CatalogueRejectedException::field('price_minor', 'What does it cost?');
+            $input['price_minor'] ??= ($currency === $itemCurrency ? $this->priceOf($item, $variantId) : null) ?? throw CatalogueRejectedException::field('price_minor', 'What does it cost?', code: 'price_needed');
             if (!is_string($currency) || preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-                throw CatalogueRejectedException::field('currency', 'currency is a 3-letter code such as USD or JOD');
+                throw CatalogueRejectedException::field('currency', 'currency is a 3-letter code such as USD or JOD', code: 'currency_invalid');
             }
             $values = $this->values($tenantId, $input, $item, ['sell_by' => 'unit']) + [
                 'names' => null, 'description' => null, 'tax_code' => (string) $item['tax_category'], 'sell_by' => 'unit', 'min_steps' => null,
@@ -228,7 +228,7 @@ final class Listings
     {
         $row = $this->row($tenantId, $id);
         if (array_key_exists('currency', $input) && $input['currency'] !== $row['currency']) {
-            throw CatalogueRejectedException::field('currency', 'A listing keeps its currency; make a new one to sell in another');
+            throw CatalogueRejectedException::field('currency', 'A listing keeps its currency; make a new one to sell in another', code: 'currency_kept');
         }
         if (array_key_exists('status', $input) && $input['status'] !== $row['status']) {
             throw CatalogueRejectedException::field('status', 'Putting it on sale, hiding it and marking it sold out are steps of their own');
@@ -326,10 +326,10 @@ final class Listings
     private function makeItem(int $tenantId, array $input, ?int $actor, callable $hasPermission): array
     {
         if (($input['name'] ?? null) === null) {
-            throw CatalogueRejectedException::field('name', 'What is it called?');
+            throw CatalogueRejectedException::field('name', 'What is it called?', code: 'name_needed');
         }
         if (!$hasPermission(CorePermissions::INVENTORY_WRITE)) {
-            throw new CatalogueRejectedException('You can sell items that are already there, but not add new ones. Ask someone who keeps the items.', 403, ['field' => 'item_id']);
+            throw new CatalogueRejectedException('You can sell items that are already there, but not add new ones. Ask someone who keeps the items.', 403, ['field' => 'item_id', 'code' => 'needs_items']);
         }
 
         return $this->items->create($tenantId, array_filter([
@@ -343,7 +343,7 @@ final class Listings
     {
         $item = is_int($itemId) ? $this->items->byIds($tenantId, [$itemId])[$itemId] ?? null : null;
         if ($item === null || ($item['archived'] && !$withArchived)) {
-            throw CatalogueRejectedException::field('item_id', 'There is no such item here');
+            throw CatalogueRejectedException::field('item_id', 'There is no such item here', code: 'item_gone');
         }
 
         return $item;
@@ -353,7 +353,7 @@ final class Listings
     private function variant(array $item, mixed $variantId): ?int
     {
         if ($variantId !== null && !in_array($variantId, array_column(self::liveVariants($item), 'id'), true)) {
-            throw CatalogueRejectedException::field('variant_id', 'This item has no such variant');
+            throw CatalogueRejectedException::field('variant_id', 'This item has no such variant', code: 'variant_gone');
         }
 
         return $variantId;
@@ -385,14 +385,14 @@ final class Listings
         if (array_key_exists('price_minor', $input)) {
             $price = $input['price_minor'];
             if (!is_int($price) || $price < 0 || $price > self::MAX_PRICE) {
-                throw CatalogueRejectedException::field('price_minor', 'price_minor is a whole number from 0');
+                throw CatalogueRejectedException::field('price_minor', 'price_minor is a whole number from 0', code: 'price_wrong');
             }
             $out['price_minor'] = $price;
         }
         if (array_key_exists('tax_code', $input)) {
             $tax = $input['tax_code'] ?? '';
             if (!is_string($tax) || mb_strlen(trim($tax)) > 40) {
-                throw CatalogueRejectedException::field('tax_code', 'tax_code is at most 40 characters');
+                throw CatalogueRejectedException::field('tax_code', 'tax_code is at most 40 characters', code: 'text_long', values: ['max' => 40]);
             }
             $out['tax_code'] = trim($tax);
         }
@@ -408,14 +408,14 @@ final class Listings
         if (array_key_exists('pricing_key', $input)) {
             $key = $input['pricing_key'];
             if ($key !== null && $key !== ($row['pricing_key'] ?? null) && (!is_string($key) || $this->rule($tenantId, $key) === null)) {
-                throw CatalogueRejectedException::field('pricing_key', 'There is no such way to price here');
+                throw CatalogueRejectedException::field('pricing_key', 'There is no such way to price here', code: 'pricing_gone');
             }
             $out['pricing_key'] = $key;
         }
         if (array_key_exists('category_id', $input)) {
             $category = $input['category_id'];
             if ($category !== null && (!is_int($category) || !$this->categories->exists($tenantId, $category))) {
-                throw CatalogueRejectedException::field('category_id', 'There is no such section here');
+                throw CatalogueRejectedException::field('category_id', 'There is no such section here', code: 'section_gone');
             }
             $out['category_id'] = $category;
         }
@@ -433,7 +433,7 @@ final class Listings
     private function limits(array $input, int $decimals, string $unit, string $sellBy, array $row): array
     {
         if ($sellBy === 'weight' && $decimals === 0) {
-            throw CatalogueRejectedException::field('sell_by', 'The item is counted in ' . $unit . ', which can\'t be sold in parts');
+            throw CatalogueRejectedException::field('sell_by', 'The item is counted in ' . $unit . ', which can\'t be sold in parts', code: 'sold_whole_unit', values: ['unit' => $unit]);
         }
         $out = [];
         $limits = [];
@@ -443,11 +443,11 @@ final class Listings
                 $limits[$field] = $out[$column] = self::steps($input[$field], $field, $decimals);
             }
             if ($sellBy === 'unit' && $limits[$field] !== null && $limits[$field] % 10 ** $decimals !== 0) {
-                throw CatalogueRejectedException::field($field, 'This is sold whole, so use a whole number');
+                throw CatalogueRejectedException::field($field, 'This is sold whole, so use a whole number', code: 'sold_whole');
             }
         }
         if ($limits['min_quantity'] !== null && $limits['max_quantity'] !== null && $limits['max_quantity'] < $limits['min_quantity']) {
-            throw CatalogueRejectedException::field('max_quantity', 'The most can\'t be less than the least');
+            throw CatalogueRejectedException::field('max_quantity', 'The most can\'t be less than the least', code: 'most_under_least');
         }
 
         return $out;
@@ -461,10 +461,10 @@ final class Listings
         try {
             $steps = Quantity::parse(is_string($value) || is_int($value) ? (string) $value : 'x', $decimals)->steps;
         } catch (\InvalidArgumentException $e) {
-            throw CatalogueRejectedException::field($field, $e->getMessage());
+            throw CatalogueRejectedException::field($field, $e->getMessage(), code: 'quantity_decimals', values: ['limit' => $decimals]);
         }
 
-        return $steps > 0 ? $steps : throw CatalogueRejectedException::field($field, $field . ' is more than 0');
+        return $steps > 0 ? $steps : throw CatalogueRejectedException::field($field, $field . ' is more than 0', code: 'quantity_zero');
     }
 
     /**

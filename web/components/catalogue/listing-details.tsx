@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { FieldSelect } from '@/components/field-select';
 import { Input } from '@/components/ui/input';
 import { useCapabilities } from '@/hooks/useCapabilities';
-import { catalogueApi, catalogueErrorText, quantityText, type Listing, type ListingUpdate } from '@/lib/catalogue/api';
+import { catalogueApi, quantityText, type Listing, type ListingUpdate } from '@/lib/catalogue/api';
 import type { MenuBasics } from '@/lib/catalogue/use-menu-basics';
 import { INVENTORY_READ } from '@/lib/inventory/api';
 import { useToast } from '@/lib/toast-context';
@@ -26,6 +26,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useChoiceRule } from './addons-tab';
 import { Field, useText } from './bits';
 import { PriceInput, WordsArea, WordsInput, minorOf, priceText } from './fields';
+import { useCatalogueErrorText } from './use-catalogue-refusal';
 
 const NONE = 'none';
 
@@ -63,6 +64,7 @@ const sameWords = (a: BilingualValue, b: BilingualValue) => (['ar', 'en'] as con
 
 export function ListingDetails({ listing, basics, canWrite, onSaved }: { listing: Listing; basics: MenuBasics; canWrite: boolean; onSaved: () => Promise<void> }) {
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const text = useText();
   const choiceRule = useChoiceRule();
   const { has } = useCapabilities();
