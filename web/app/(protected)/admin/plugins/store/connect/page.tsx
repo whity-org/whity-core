@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api/client';
 import { useTranslation } from '@whity/features/i18n';
+import { useStoreRefusal } from '@/components/plugins/use-store-refusal';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { Button } from '@whity/ui/button';
 import { Skeleton } from '@whity/ui/skeleton';
@@ -16,6 +17,7 @@ import { Skeleton } from '@whity/ui/skeleton';
  */
 function StoreConnectInner() {
   const t = useTranslation('admin');
+  const refusal = useStoreRefusal();
   const router = useRouter();
   const params = useSearchParams();
   const [error, setError] = useState<string | null>(null);
@@ -44,12 +46,12 @@ function StoreConnectInner() {
         body: { code, state },
       });
       if (completeError) {
-        setError(completeError.error || t('pluginStore.connect.failed', 'Whity ID did not connect this installation.'));
+        setError(refusal(completeError, t('pluginStore.connect.failed', 'Whity ID did not connect this installation.')));
         return;
       }
       router.replace('/admin/plugins/store');
     })();
-  }, [params, router, t]);
+  }, [params, refusal, router, t]);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 pb-16 md:px-0">

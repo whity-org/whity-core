@@ -7,6 +7,7 @@ import { useParams, useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api/client';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useTranslation } from '@whity/features/i18n';
+import { useStoreRefusal } from '@/components/plugins/use-store-refusal';
 import { PluginsTabs } from '@/components/plugins/plugins-tabs';
 import { InstallPluginDialog } from '@/components/plugins/install-plugin-dialog';
 import { InstallButton, type CataloguePlugin, usePluginAddsLabels, usePriceLabel, useUsageLabel } from '@/components/plugins/plugin-facts';
@@ -24,6 +25,7 @@ const PLUGINS_READ = 'plugins:read';
 
 function PluginDetail() {
   const t = useTranslation('admin');
+  const refusal = useStoreRefusal();
   const params = useParams<{ plugin: string }>();
   const searchParams = useSearchParams();
   const slug = decodeURIComponent(params.plugin);
@@ -63,14 +65,14 @@ function PluginDetail() {
         params: { query: { store_url: store, q: slug } },
       });
       if (catalogueError || !data) {
-        setError(catalogueError?.error || t('pluginStore.error.catalogue', 'The store catalogue could not be loaded.'));
+        setError(refusal(catalogueError, t('pluginStore.error.catalogue', 'The store catalogue could not be loaded.')));
         return;
       }
       setPlugin(data.data.find((p) => p.slug === slug) ?? null);
     } finally {
       setLoading(false);
     }
-  }, [storeUrl, slug, t]);
+  }, [refusal, storeUrl, slug, t]);
 
   useEffect(() => {
     if (!hasAccess) return;

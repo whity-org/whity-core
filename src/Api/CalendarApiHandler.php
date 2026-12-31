@@ -1691,7 +1691,9 @@ final class CalendarApiHandler
             return $work($tenantId, $actor);
         } catch (CalendarRejectedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
-        } catch (FormRejectedException | LocalizedTextRejected $e) {
+        } catch (LocalizedTextRejected $e) {
+            return Response::error($e->clientMessage, 422, $e->details);
+        } catch (FormRejectedException $e) {
             return Response::error($e->clientMessage, 422);
         } catch (\Throwable $e) {
             error_log('[CalendarApiHandler] ' . $area . ' failed: ' . $e->getMessage());

@@ -1,0 +1,1 @@
+- **The last screens that explained a refusal only in English now say it in your language.** This covers plans, prices, promotions, affiliates, payouts and cash payments, the plugin store, loyalty reports, rows an import of supplier prices skips, and names written in several languages. English readers and connected agents get the same sentences as before.

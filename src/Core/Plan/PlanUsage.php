@@ -78,6 +78,17 @@ final class PlanUsage
         return $this->invoices > 0;
     }
 
+    /** The fixed code a screen words {@see self::refusalReason()} by (#3480). */
+    public function refusalCode(): ?string
+    {
+        return match (true) {
+            $this->isDeletable() => null,
+            $this->invoices === 0 => 'tier_in_use',
+            $this->subscribers === 0 => 'tier_was_billed',
+            default => 'tier_in_use_and_billed',
+        };
+    }
+
     /**
      * Why a delete was refused, in the words somebody needs to act on.
      *

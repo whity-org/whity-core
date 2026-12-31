@@ -809,7 +809,7 @@ class TenantsApiHandler
                 'nameLanguage'
             );
         } catch (LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         }
     }
 

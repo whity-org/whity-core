@@ -41,7 +41,7 @@ final class PluginOperatorGate
             return null;
         }
 
-        return Response::error('Plugins are installed and changed by the platform operator.', 403);
+        return Response::error('Plugins are installed and changed by the platform operator.', 403, ['code' => 'operator_only']);
     }
 
     /** The profile acting on this request, for the deployment's plugin records. */

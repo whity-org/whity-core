@@ -25,6 +25,7 @@ import {
 } from '@/components/ui/dialog';
 import { IconPlus } from '@tabler/icons-react';
 import { useTranslation } from '@whity/features/i18n';
+import { useOperatorRefusal } from '@/components/billing/use-operator-refusal';
 
 /**
  * PROMOTIONS: early birds, offers and promo codes — one list, because they are
@@ -67,6 +68,7 @@ export default function PromotionsPage() {
   const { addToast } = useToast();
   const { hasPermission } = useCapabilities();
   const t = useTranslation('admin');
+  const refusal = useOperatorRefusal();
   const canManage = hasPermission(PLANS_MANAGE);
 
   const { data, loading, error, refetch } = useFetch(async () => {
@@ -148,8 +150,7 @@ export default function PromotionsPage() {
             params: { path: { id: promotion.id } },
           });
           if (!res.ok) {
-            const body = (error ?? null) as { error?: string } | null;
-            addToast(body?.error ?? t('promotions.retireFailed', 'Could not retire this promotion.'), 'error');
+            addToast(refusal(error, t('promotions.retireFailed', 'Could not retire this promotion.')), 'error');
             return;
           }
           // "Retired", not "deleted" — the row survives and the list will show
@@ -235,6 +236,7 @@ export default function PromotionsPage() {
 function CreatePromotionDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refusal = useOperatorRefusal();
 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -408,16 +410,7 @@ function CreatePromotionDialog({ onClose, onSaved }: { onClose: () => void; onSa
               setSaving(false);
 
               if (!res.ok) {
-                const body = (error ?? null) as
-                  | { error?: string; details?: Record<string, string> }
-                  | null;
-                // The server's own words. A 409 explains that the code is taken
-                // and what to do; a 422 names the field.
-                const detail = body?.details ? Object.values(body.details)[0] : undefined;
-                addToast(
-                  detail ?? body?.error ?? t('promotions.saveFailed', 'Could not create this promotion.'),
-                  'error'
-                );
+                addToast(refusal(error, t('promotions.saveFailed', 'Could not create this promotion.')), 'error');
                 return;
               }
 

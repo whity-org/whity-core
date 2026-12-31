@@ -94,6 +94,7 @@ final class OuLocalizedNamesRealEngineTest extends TestCase
         $response = $this->update(10, ['names' => ['en' => self::EN], 'name_language' => 'ar']);
 
         $this->assertSame(422, $response->getStatusCode());
+        $this->assertSame('text_empty', json_decode($response->getBody(), true)['details']['code'] ?? null);
         $this->assertSame('Kitchen', $this->scalar('SELECT name FROM organizational_units WHERE id = 10'));
     }
 

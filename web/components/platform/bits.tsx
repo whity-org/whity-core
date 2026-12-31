@@ -110,6 +110,12 @@ export function usePlatformErrorText(): (error: unknown) => string {
           return t('marketplace.error.alreadyPaid', 'This plan is paid for already.');
         case 'not_sold':
           return t('marketplace.error.notSold', 'This platform can’t take payments yet. Ask the platform how to pay.');
+        case 'text_empty':
+          return t('marketplace.error.textEmpty', 'Write something here first.');
+        case 'text_long':
+          return t('marketplace.error.textLong', 'This is too long. Use at most {max} characters.', {
+            max: String((known.body as { details?: { max?: unknown } } | null | undefined)?.details?.max ?? ''),
+          });
         default:
           return known !== null && known.status >= 400 && known.status < 500 && known.serverMessage !== null
             ? known.serverMessage

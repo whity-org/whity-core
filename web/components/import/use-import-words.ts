@@ -117,6 +117,7 @@ export function useImportWords(fieldName: (key: string) => string) {
           supplier_unknown: t('import.why.supplierUnknown', 'There is no contact called “{name}”. Add the supplier first', { name: text('name') }),
           supplier_twice: t('import.why.supplierTwice', 'More than one contact is called “{name}”. Give them different names, or choose the supplier for the whole file', { name: text('name') }),
           not_a_supplier: t('import.why.notASupplier', '{name} isn’t marked as a supplier. Mark them as one on their contact page first.', { name: text('name') }),
+          supplier_gone: t('import.why.supplierGone', 'This supplier is no longer here'),
           no_supplier: t('import.why.noSupplier', 'No supplier'),
           account_no_name: t('import.why.accountNoName', 'No account name'),
           account_no_type: t('import.why.accountNoType', 'No account type'),

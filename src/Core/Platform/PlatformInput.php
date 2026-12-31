@@ -22,14 +22,14 @@ final class PlatformInput
         try {
             $text = LocalizedText::label($raw, $field);
         } catch (LocalizedTextRejected $e) {
-            throw PlatformRejectedException::field($field, $e->getMessage());
+            throw PlatformRejectedException::field($field, $e->getMessage(), code: $e->details['code'] ?? null, values: isset($e->details['max']) ? ['max' => $e->details['max']] : []);
         }
         if (is_string($raw)) {
             $text += $existing;
         }
         foreach ($text as $value) {
             if (mb_strlen($value) > $max) {
-                throw PlatformRejectedException::field($field, "{$field} is at most {$max} characters");
+                throw PlatformRejectedException::field($field, "{$field} is at most {$max} characters", code: 'text_long', values: ['max' => $max]);
             }
         }
 

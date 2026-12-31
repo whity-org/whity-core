@@ -349,7 +349,7 @@ final class LoyaltyPrograms
         try {
             return LocalizedText::normalize($value, $field, 'en', LocalizedText::BILINGUAL, $most);
         } catch (LocalizedTextRejected $e) {
-            throw LoyaltyRejectedException::field($field, $e->getMessage());
+            throw LoyaltyRejectedException::field($field, $e->getMessage(), $e->details['code'] ?? null, isset($e->details['max']) ? ['most' => $e->details['max']] : []);
         }
     }
 

@@ -6,6 +6,7 @@ import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import { useToast } from '@/lib/toast-context';
 import { useFetch } from '@/hooks/useFetch';
 import { useTranslation } from '@whity/features/i18n';
+import { useOperatorRefusal } from '@/components/billing/use-operator-refusal';
 import { Button } from '@whity/ui/button';
 import { Checkbox } from '@whity/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -39,6 +40,7 @@ export function PlanAudienceDialog({
   onSaved: () => void;
 }) {
   const t = useTranslation('admin');
+  const refusal = useOperatorRefusal();
   const { addToast } = useToast();
   const [isPrivate, setIsPrivate] = useState(plan.is_private === true);
   // Null until somebody ticks: what is saved now is what the server sent.
@@ -76,11 +78,8 @@ export function PlanAudienceDialog({
         body: isPrivate ? { is_private: true, offered_to: chosen } : { is_private: false },
       });
       if (!response.ok) {
-        const body = (failure ?? null) as { error?: string; details?: Record<string, string> } | null;
         addToast(
-          Object.values(body?.details ?? {})[0] ??
-            body?.error ??
-            t('billing.audience.saveFailed', 'Could not save who sees this plan.'),
+          refusal(failure, t('billing.audience.saveFailed', 'Could not save who sees this plan.')),
           'error'
         );
         return;

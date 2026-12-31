@@ -100,19 +100,24 @@ final class AffiliatesApiHandler
         $name = self::text($body['name'] ?? null);
 
         $errors = [];
+        $why = null;
         if ($code === null) {
             $errors['code'] = 'A code is required — it is what goes in the link.';
+            $why = ['reason' => 'code_missing'];
         } elseif (mb_strlen($code) > 64) {
             $errors['code'] = 'A code must be 64 characters or fewer.';
+            $why = ['reason' => 'code_long', 'max' => 64];
         } elseif (preg_match('/^[A-Za-z0-9._-]+$/', $code) !== 1) {
             // A CODE TRAVELS IN A URL AND IS TYPED BY HAND. Anything needing
             // escaping produces a link that breaks in somebody's email client,
             // and the affiliate is the last to find out.
             $errors['code'] = 'A code may use letters, digits, dots, dashes and underscores only.';
+            $why = ['reason' => 'code_wrong'];
         }
 
         if ($name === null) {
             $errors['name'] = 'A name is required — it is who the payout is for.';
+            $why ??= ['reason' => 'name_missing'];
         }
 
         $rate = $body['commission_bp'] ?? null;
@@ -125,15 +130,18 @@ final class AffiliatesApiHandler
                 'A rate is basis points, 1 to %d (2000 = 20%%).',
                 self::MAX_COMMISSION_BP
             );
+            $why ??= ['reason' => 'rate_wrong', 'max' => self::MAX_COMMISSION_BP];
         }
 
         $window = $body['window_months'] ?? 12;
         if (!is_int($window) || $window < 1 || $window > self::MAX_WINDOW_MONTHS) {
             $errors['window_months'] = sprintf('A window is 1 to %d months.', self::MAX_WINDOW_MONTHS);
+            $why ??= ['reason' => 'window_wrong', 'max' => self::MAX_WINDOW_MONTHS];
         }
 
         if ($errors !== []) {
-            return Response::error('Validation failed', 422, $errors);
+            // The code goes with the first mistake, the one a screen shows (#3480).
+            return Response::error('Validation failed', 422, $errors + ($why ?? []));
         }
 
         /** @var string $code */
@@ -149,7 +157,8 @@ final class AffiliatesApiHandler
         if ($this->affiliates->codeExists($code)) {
             return Response::error(
                 'Another affiliate already uses that code. Codes are matched without regard to case.',
-                409
+                409,
+                ['reason' => 'code_taken']
             );
         }
 
@@ -166,7 +175,8 @@ final class AffiliatesApiHandler
         } catch (\PDOException) {
             return Response::error(
                 'Another affiliate already uses that code. Codes are matched without regard to case.',
-                409
+                409,
+                ['reason' => 'code_taken']
             );
         }
 
@@ -198,7 +208,7 @@ final class AffiliatesApiHandler
         $id = (int) ($params['id'] ?? 0);
         $existing = $this->affiliates->findById($id);
         if ($existing === null) {
-            return Response::error('Affiliate not found', 404);
+            return Response::error('Affiliate not found', 404, ['reason' => 'affiliate_gone']);
         }
 
         $body = JsonBody::parsed($request);
@@ -264,12 +274,12 @@ final class AffiliatesApiHandler
         }
 
         if ($this->payouts === null) {
-            return Response::error('Payouts are not available on this deployment', 501);
+            return Response::error('Payouts are not available on this deployment', 501, ['reason' => 'no_payouts']);
         }
 
         $id = (int) ($params['id'] ?? 0);
         if ($this->affiliates->findById($id) === null) {
-            return Response::error('Affiliate not found', 404);
+            return Response::error('Affiliate not found', 404, ['reason' => 'affiliate_gone']);
         }
 
         return Response::json(['data' => $this->payouts->listFor($id)]);
@@ -295,12 +305,12 @@ final class AffiliatesApiHandler
         }
 
         if ($this->payouts === null) {
-            return Response::error('Payouts are not available on this deployment', 501);
+            return Response::error('Payouts are not available on this deployment', 501, ['reason' => 'no_payouts']);
         }
 
         $id = (int) ($params['id'] ?? 0);
         if ($this->affiliates->findById($id) === null) {
-            return Response::error('Affiliate not found', 404);
+            return Response::error('Affiliate not found', 404, ['reason' => 'affiliate_gone']);
         }
 
         $body = JsonBody::parsed($request);
@@ -309,6 +319,7 @@ final class AffiliatesApiHandler
         if ($currency === null || preg_match('/^[A-Za-z]{3}$/', $currency) !== 1) {
             return Response::error('Validation failed', 422, [
                 'currency' => 'A three-letter currency code is required — a payout covers one currency.',
+                'reason' => 'currency_wrong',
             ]);
         }
 
@@ -331,7 +342,8 @@ final class AffiliatesApiHandler
             return Response::error(
                 'Another payout claimed some of these commissions while this one was being assembled. '
                 . 'Nothing was created — ask again to see the balance as it now stands.',
-                409
+                409,
+                ['reason' => 'payout_race']
             );
         }
 
@@ -342,7 +354,8 @@ final class AffiliatesApiHandler
             // beats an empty 201 that looks like a payout was made.
             return Response::error(
                 'There is nothing payable in that currency. A balance reduced to zero or below by refunds carries forward to the next payout.',
-                422
+                422,
+                ['reason' => 'nothing_payable']
             );
         }
 
@@ -362,7 +375,7 @@ final class AffiliatesApiHandler
         }
 
         if ($this->payouts === null) {
-            return Response::error('Payouts are not available on this deployment', 501);
+            return Response::error('Payouts are not available on this deployment', 501, ['reason' => 'no_payouts']);
         }
 
         $body = JsonBody::parsed($request);
@@ -374,6 +387,7 @@ final class AffiliatesApiHandler
             // what gets quoted back when an affiliate asks where their money is.
             return Response::error('Validation failed', 422, [
                 'reference' => 'A payment reference is required — it is what answers "where did my money go?".',
+                'reason' => 'reference_missing',
             ]);
         }
 
@@ -389,11 +403,12 @@ final class AffiliatesApiHandler
             // a client sees is written here; the exception only says which case
             // it is.
             return $e->reason === PayoutStateException::NOT_FOUND
-                ? Response::error('Payout not found', 404)
+                ? Response::error('Payout not found', 404, ['reason' => 'payout_gone'])
                 : Response::error(
                     'This payout is already marked paid. Re-recording it would overwrite the reference '
                     . 'of a transfer that really happened.',
-                    409
+                    409,
+                    ['reason' => 'already_paid']
                 );
         }
 
@@ -413,18 +428,19 @@ final class AffiliatesApiHandler
         }
 
         if ($this->payouts === null) {
-            return Response::error('Payouts are not available on this deployment', 501);
+            return Response::error('Payouts are not available on this deployment', 501, ['reason' => 'no_payouts']);
         }
 
         try {
             $this->payouts->discardDraft((int) ($params['id'] ?? 0));
         } catch (PayoutStateException $e) {
             return $e->reason === PayoutStateException::NOT_FOUND
-                ? Response::error('Payout not found', 404)
+                ? Response::error('Payout not found', 404, ['reason' => 'payout_gone'])
                 : Response::error(
                     'A payout that has been paid cannot be discarded. The money has gone, and releasing '
                     . 'its commissions would put an amount already transferred back on the balance.',
-                    409
+                    409,
+                    ['reason' => 'paid_stays']
                 );
         }
 

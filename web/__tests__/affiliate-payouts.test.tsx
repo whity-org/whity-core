@@ -33,6 +33,7 @@ jest.mock('@/lib/toast-context', () => ({
 }));
 
 jest.mock('@whity/features/i18n', () => ({
+  useLanguageCode: () => 'en',
   useTranslation:
     () =>
     (_key: string, fallback: string, vars?: Record<string, string | number>) =>

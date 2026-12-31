@@ -38,6 +38,7 @@ jest.mock('@/lib/toast-context', () => ({
 }));
 
 jest.mock('@whity/features/i18n', () => ({
+  useLanguageCode: () => 'en',
   // The fallback text with its placeholders filled, so assertions read as the
   // English an operator actually sees.
   useTranslation:

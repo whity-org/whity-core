@@ -461,7 +461,7 @@ final class KpiPeriodCalendars
         try {
             return LocalizedText::normalize($name, $field, 'en', ['en', 'ar'], 200, true);
         } catch (LocalizedTextRejected $e) {
-            throw GoalsRejectedException::field($field, $e->getMessage());
+            throw GoalsRejectedException::field($field, $e->getMessage(), code: $e->details['code'] ?? null, values: isset($e->details['max']) ? ['max' => $e->details['max']] : []);
         }
     }
 

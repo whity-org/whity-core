@@ -164,6 +164,7 @@ final class InstallFromStoreApiHandlerTest extends TestCase
             'version' => '1.0.0',
         ]));
         self::assertSame(403, $res->getStatusCode());
+        self::assertSame('no_stores', json_decode($res->getBody(), true)['details']['code'] ?? null);
         self::assertSame([], $calls, 'no outbound request when the feature is disabled');
     }
 
@@ -198,6 +199,7 @@ final class InstallFromStoreApiHandlerTest extends TestCase
         // Reaches the fetch step (502, fetcher stub returns null) rather than
         // being refused by the flag — proves 'true' truly allows the request.
         self::assertSame(502, $res->getStatusCode());
+        self::assertSame('store_refused', json_decode($res->getBody(), true)['details']['code'] ?? null);
         self::assertCount(1, $calls);
     }
 
@@ -212,6 +214,7 @@ final class InstallFromStoreApiHandlerTest extends TestCase
             'version' => '1.0.0',
         ]));
         self::assertSame(403, $res->getStatusCode());
+        self::assertSame('store_not_trusted', json_decode($res->getBody(), true)['details']['code'] ?? null);
         self::assertSame([], $calls, 'the allowlist must block before any fetch');
     }
 
@@ -241,6 +244,7 @@ final class InstallFromStoreApiHandlerTest extends TestCase
             'version' => '1.0.0',
         ]));
         self::assertSame(422, $res->getStatusCode());
+        self::assertSame('store_address_wrong', json_decode($res->getBody(), true)['details']['code'] ?? null);
         self::assertSame([], $calls);
     }
 

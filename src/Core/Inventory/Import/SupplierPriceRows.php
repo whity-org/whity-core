@@ -320,9 +320,11 @@ final class SupplierPriceRows
         try {
             return $this->supplierItems->supplier($tenantId, $id, 'contact_id');
         } catch (InventoryRejectedException $e) {
-            return ($e->extra['code'] ?? null) === 'not_a_supplier'
-                ? ImportWhy::skip('not_a_supplier', ['name' => (string) $e->extra['name']])
-                : ['action' => 'skip', 'reason' => $e->clientMessage];
+            return match ($e->extra['code'] ?? null) {
+                'not_a_supplier' => ImportWhy::skip('not_a_supplier', ['name' => (string) $e->extra['name']]),
+                'supplier_gone' => ImportWhy::skip('supplier_gone'),
+                default => ['action' => 'skip', 'reason' => $e->clientMessage],
+            };
         }
     }
 

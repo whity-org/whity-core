@@ -14,7 +14,7 @@ export function useStructureRefusal(): (answer: unknown, fallback: string) => st
 
   return useCallback(
     (answer, fallback) => {
-      const details = (answer as { details?: { count?: unknown; limit?: unknown; fields_ar?: { slug?: unknown } } } | null | undefined)?.details ?? {};
+      const details = (answer as { details?: { count?: unknown; limit?: unknown; max?: unknown; fields_ar?: { slug?: unknown } } } | null | undefined)?.details ?? {};
       // The rules of a workspace's handle come with their own Arabic.
       if (language === 'ar' && typeof details.fields_ar?.slug === 'string') return details.fields_ar.slug;
       const words = {
@@ -30,6 +30,8 @@ export function useStructureRefusal(): (answer: unknown, fallback: string) => st
         exceeds_your_access: t('people.refused.exceedsYourAccess', 'This needs access you don’t have yourself. Ask somebody who has it.'),
         unit_gone: t('people.refused.unitGone', 'This unit isn’t in the workspace. Choose another one.'),
         name_missing: t('people.refused.nameMissing', 'Enter a name.'),
+        text_empty: t('people.refused.nameMissing', 'Enter a name.'),
+        text_long: t('people.refused.tooLong', 'That text is too long. The most allowed is {limit} characters.', { limit: String(details.max ?? '') }),
         role_gone: t('people.refused.roleGone', 'This role no longer exists. Choose another one.'),
         too_long: t('people.refused.tooLong', 'That text is too long. The most allowed is {limit} characters.', { limit: String(details.limit ?? '') }),
         add_on_refused: t('people.refused.addOnRefused', 'An add-on in this workspace doesn’t allow this.'),

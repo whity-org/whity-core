@@ -222,7 +222,8 @@ class PluginsApiHandler
         return Response::error(
             "The plugin was {$verb} on this node, but the change could not be persisted for other workers "
             . '(check the plugins directory is writable), so it may not take effect fleet-wide. Please retry.',
-            500
+            500,
+            ['code' => 'change_not_kept']
         );
     }
 
@@ -399,7 +400,7 @@ class PluginsApiHandler
             return Response::error('Plugin identifier required', 400);
         }
         if ($this->isRemoved($identifier)) {
-            return Response::error('This plugin was uninstalled. Reinstall it to turn it on.', 409);
+            return Response::error('This plugin was uninstalled. Reinstall it to turn it on.', 409, ['code' => 'plugin_uninstalled']);
         }
 
         // Prefer the live loader: re-enable a runtime-disabled/failed plugin.
@@ -425,7 +426,7 @@ class PluginsApiHandler
 
                     try {
                         if (!$loader->reEnablePlugin($key)) {
-                            return Response::error('Plugin could not be enabled', 422);
+                            return Response::error('Plugin could not be enabled', 422, ['code' => 'turn_on_failed']);
                         }
                     } catch (PluginPersistenceException $e) {
                         return $this->persistenceFailed('enabled', $e);
@@ -549,7 +550,7 @@ class PluginsApiHandler
                 if ($key !== null) {
                     try {
                         if (!$this->pluginLoader->disablePlugin($key)) {
-                            return Response::error('Plugin not found', 404);
+                            return Response::error('Plugin not found', 404, ['code' => 'plugin_gone']);
                         }
                     } catch (PluginPersistenceException $e) {
                         return $this->persistenceFailed('disabled', $e);
@@ -570,7 +571,7 @@ class PluginsApiHandler
                 // A loader is present but the plugin is not loaded in-memory; only
                 // fall through to the filesystem path when a matching file exists.
                 if (!$this->hasPluginFile($identifier)) {
-                    return Response::error('Plugin not found', 404);
+                    return Response::error('Plugin not found', 404, ['code' => 'plugin_gone']);
                 }
             }
 
@@ -615,7 +616,7 @@ class PluginsApiHandler
             return Response::error('Plugin lifecycle management is unavailable', 503);
         }
         if ($this->isRemoved($id)) {
-            return Response::error('This plugin was uninstalled. Reinstall it to turn it on.', 409);
+            return Response::error('This plugin was uninstalled. Reinstall it to turn it on.', 409, ['code' => 'plugin_uninstalled']);
         }
 
         return $this->withPluginOperationLock($id, function () use ($id, $loader): Response {
@@ -632,7 +633,7 @@ class PluginsApiHandler
 
             try {
                 if (!$loader->reEnablePlugin($id)) {
-                    return Response::error('Plugin not found', 404);
+                    return Response::error('Plugin not found', 404, ['code' => 'plugin_gone']);
                 }
             } catch (PluginPersistenceException $e) {
                 return $this->persistenceFailed('re-enabled', $e);
@@ -792,7 +793,7 @@ class PluginsApiHandler
                 ) {
                     return Response::error('Invalid plugin identifier', 400);
                 }
-                return Response::error('Plugin not found', 404);
+                return Response::error('Plugin not found', 404, ['code' => 'plugin_gone']);
             }
 
             // Plugin is on disk but not in the loader — perform a filesystem-only
@@ -863,7 +864,7 @@ class PluginsApiHandler
         if ($dryRun) {
             $plan = $loader->planUninstall($key);
             if ($plan === null) {
-                return Response::error('Plugin not found', 404);
+                return Response::error('Plugin not found', 404, ['code' => 'plugin_gone']);
             }
 
             return Response::json(['data' => $plan], 200);
@@ -1117,7 +1118,7 @@ class PluginsApiHandler
         $name = $params['name'] ?? '';
         $removal = $this->records?->removal($name);
         if ($this->records === null || $removal === null) {
-            return Response::error('Plugin not found', 404);
+            return Response::error('Plugin not found', 404, ['code' => 'plugin_gone']);
         }
 
         $this->records->forgetRemoval($name);
@@ -1165,7 +1166,7 @@ class PluginsApiHandler
             && $this->safePluginPath($identifier, '.php.disabled') === null
             && $this->safePluginPath($identifier) === null
         ) {
-            return Response::error('Plugin not found', 404);
+            return Response::error('Plugin not found', 404, ['code' => 'plugin_gone']);
         }
 
         if ($this->records->removal($name) !== null) {
@@ -1609,14 +1610,14 @@ class PluginsApiHandler
 
         $disabledPath = $this->safePluginPath($id, '.php.disabled');
         if ($disabledPath === null) {
-            return Response::error('Plugin not found', 404);
+            return Response::error('Plugin not found', 404, ['code' => 'plugin_gone']);
         }
 
         if (rename($disabledPath, $this->pluginDir . '/' . $id . '.php')) {
             return Response::json(['data' => ['message' => "Plugin {$id} enabled"]], 200);
         }
 
-        return Response::error('Failed to enable plugin', 500);
+        return Response::error('Failed to enable plugin', 500, ['code' => 'turn_on_failed']);
     }
 
     /**
@@ -1637,7 +1638,7 @@ class PluginsApiHandler
 
         $enabledPath = $this->safePluginPath($id, '.php');
         if ($enabledPath === null) {
-            return Response::error('Plugin not found', 404);
+            return Response::error('Plugin not found', 404, ['code' => 'plugin_gone']);
         }
 
         if (rename($enabledPath, $this->pluginDir . '/' . $id . '.php.disabled')) {

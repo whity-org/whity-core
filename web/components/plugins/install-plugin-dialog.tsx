@@ -9,6 +9,7 @@ import { useNavigation } from '@/lib/navigation-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { PaidPluginLicence } from '@/components/plugins/paid-plugin-licence';
 import { useTranslation } from '@whity/features/i18n';
+import { useStoreRefusal } from '@/components/plugins/use-store-refusal';
 import { Button } from '@whity/ui/button';
 import { Badge } from '@whity/ui/badge';
 import { Stepper } from '@whity/ui/stepper';
@@ -36,6 +37,7 @@ export interface InstallPluginDialogProps {
  */
 export function InstallPluginDialog({ plugin, storeUrl, connected = false, onOpenChange }: InstallPluginDialogProps) {
   const t = useTranslation('admin');
+  const refusal = useStoreRefusal();
   const { addToast } = useToast();
   const { hasPermission } = useCapabilities();
   const { refresh: refreshNavigation } = useNavigation();
@@ -108,8 +110,7 @@ export function InstallPluginDialog({ plugin, storeUrl, connected = false, onOpe
         });
         if (installError) {
           setError(
-            installError.error ||
-              t('pluginStore.error.install', 'Failed to install "{name}".', { name: plugin.name }),
+            refusal(installError, t('pluginStore.error.install', 'Failed to install "{name}".', { name: plugin.name })),
           );
           return;
         }
@@ -121,10 +122,9 @@ export function InstallPluginDialog({ plugin, storeUrl, connected = false, onOpe
         body: { store_url: storeUrl, slug: plugin.slug, version: plugin.latest_version, token: token || undefined },
       });
       if (installError) {
-        // The backend's own reason: no token, already installed, allowlist.
+        // The reason: no token, already installed, allowlist.
         setError(
-          installError.error ||
-            t('pluginStore.error.install', 'Failed to install "{name}".', { name: plugin.name }),
+          refusal(installError, t('pluginStore.error.install', 'Failed to install "{name}".', { name: plugin.name })),
         );
         return;
       }
@@ -143,7 +143,7 @@ export function InstallPluginDialog({ plugin, storeUrl, connected = false, onOpe
         ? await api.POST('/api/v1/workspace-plugins/{plugin}/enable', { params: { path: { plugin: installedSlug } } })
         : await api.POST('/api/v1/plugins/{name}/enable', { params: { path: { name: installed?.id ?? '' } } });
       if (enableError) {
-        addToast(enableError.error || t('plugins.error.enable', 'Failed to enable plugin'), 'error');
+        addToast(refusal(enableError, t('plugins.error.enable', 'Failed to enable plugin')), 'error');
         return;
       }
       setTurnedOn(true);
