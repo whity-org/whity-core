@@ -128,6 +128,15 @@ describe('A list an AI app asks for, one thing at a time', () => {
     expect(readChoices(4, 7)).toEqual({});
   });
 
+  it('drops the choice of an item that turned out to be risky, although its words are the same', () => {
+    const { rerender } = render(show(list(3)));
+    press('See the short list');
+    rerender(show(list(3, (item) => (item === 2 ? { money: 'yes' } : {}))));
+    expect(screen.getByRole('status')).toHaveTextContent('Tag 2');
+    press('See the short list');
+    expect(screen.getByRole('checkbox', { name: /Tag 2/ })).toBeDisabled();
+  });
+
   it('drops the choice of an item that changed in between, and says which', () => {
     const { rerender } = render(show(list(3)));
     press('See the short list');

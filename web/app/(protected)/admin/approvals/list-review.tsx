@@ -44,6 +44,11 @@ export interface ListReviewProps {
   onDecline: () => void;
 }
 
+/** What a choice was made about: the item, and what was known of it. When either is different, the choice goes. */
+function printOf(proposal: AgentProposal, facts: Facts | undefined): string {
+  return facts ? [facts.fingerprint, facts.money, facts.message, facts.deletes, proposal.tier, proposal.undoWindowSeconds ?? 0].join('|') : '';
+}
+
 /** Whether the item must be opened before it can be kept. */
 export function needsOpening(proposal: AgentProposal, facts: Facts | undefined): boolean {
   return (
@@ -73,7 +78,7 @@ export function ListReview({ proposal, profileId, words, askedAt, busy, onApprov
 
   // A choice stands only for the item as it was read. Checked on every render, so
   // an answer of the server can never leave an old choice standing.
-  const { choices, changed: justChanged } = stillStanding(saved, new Map(items.map((row) => [row.item, facts.get(row.item)?.fingerprint ?? null])));
+  const { choices, changed: justChanged } = stillStanding(saved, new Map(items.map((row) => [row.item, printOf(proposal, facts.get(row.item))])));
   if (justChanged.length > 0) {
     setSaved(choices);
     setChanged([...new Set([...changed, ...justChanged])]);
@@ -83,9 +88,15 @@ export function ListReview({ proposal, profileId, words, askedAt, busy, onApprov
 
   // Each step begins at its heading, also for a screen reader and the keyboard.
   const heading = useRef<HTMLHeadingElement>(null);
+  const card = useRef<HTMLElement>(null);
   const moved = useRef(false);
   useEffect(() => {
-    if (moved.current) heading.current?.focus();
+    if (moved.current) {
+      heading.current?.focus({ preventScroll: true });
+      // The bar at the top would cover a heading the browser itself counts as in view.
+      const top = card.current;
+      if (top && top.getBoundingClientRect().top < (parseFloat(getComputedStyle(top).scrollMarginTop) || 0)) top.scrollIntoView?.({ block: 'start' });
+    }
     moved.current = false;
   }, [step, index]);
   const go = (next: typeof step, at = index) => {
@@ -107,7 +118,7 @@ export function ListReview({ proposal, profileId, words, askedAt, busy, onApprov
 
   const mustOpen = (item: number) => needsOpening(proposal, facts.get(item)) && choices[item]?.opened !== true;
   const set = (item: number, change: Partial<ItemChoice>) => {
-    const now = choices[item] ?? { keep: null, opened: false, fingerprint: facts.get(item)?.fingerprint ?? '' };
+    const now = choices[item] ?? { keep: null, opened: false, fingerprint: printOf(proposal, facts.get(item)) };
     return { ...choices, [item]: { ...now, ...change } };
   };
   const decidedCount = items.filter((row) => (choices[row.item]?.keep ?? null) !== null).length;
@@ -124,7 +135,7 @@ export function ListReview({ proposal, profileId, words, askedAt, busy, onApprov
     let next = choices;
     for (const row of items) {
       if ((next[row.item]?.keep ?? null) === null && !mustOpen(row.item)) {
-        next = { ...next, [row.item]: { keep: true, opened: next[row.item]?.opened ?? false, fingerprint: facts.get(row.item)?.fingerprint ?? '' } };
+        next = { ...next, [row.item]: { keep: true, opened: next[row.item]?.opened ?? false, fingerprint: printOf(proposal, facts.get(row.item)) } };
       }
     }
     setSaved(next);
@@ -423,9 +434,10 @@ export function ListReview({ proposal, profileId, words, askedAt, busy, onApprov
 
   return (
     <article
+      ref={card}
       aria-labelledby={titleId}
       data-slot="list-review"
-      className="grid max-w-[560px] grid-cols-[minmax(0,1fr)] gap-4 rounded-card border-[1.5px] border-dashed border-brand/60 bg-card p-4 wrap-anywhere text-card-foreground max-sm:text-[1.0625rem]"
+      className="scroll-mt-[calc(var(--shell-top,0px)+0.5rem)] grid max-w-[560px] grid-cols-[minmax(0,1fr)] gap-4 rounded-card border-[1.5px] border-dashed border-brand/60 bg-card p-4 wrap-anywhere text-card-foreground max-sm:text-[1.0625rem]"
     >
       <header className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <ActorChip kind="agent" name={agentName(proposal, words)} onBehalfOf labels={{ forYou: t('approvals.list.forYou', 'for you') }} />

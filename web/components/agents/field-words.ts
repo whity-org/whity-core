@@ -455,6 +455,7 @@ export const ARABIC_FIELD_WORDS: Readonly<Record<string, string>> = {
   times: 'الأوقات',
   title: 'العنوان',
   project: 'المشروع',
+  project_id: 'رمز المشروع',
   titles: 'العناوين',
   to: 'إلى',
   to_account: 'إلى حساب',
