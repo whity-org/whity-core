@@ -459,8 +459,9 @@ export function CommandPalette({
               {item.record ? (
                 <span className="grid min-w-0 flex-1 gap-0.5 text-start text-foreground">
                   <span className="truncate text-sm text-muted-foreground">{item.record.kind}</span>
-                  <span dir="auto" className="line-clamp-2 text-start font-semibold break-words">{item.record.title}</span>
-                  {item.record.line !== undefined && <span dir="auto" className="line-clamp-2 text-start text-sm break-words">{item.record.line}</span>}
+                  {/* On the side of the page's language, whatever language the name starts in. */}
+                  <span className="line-clamp-2 font-semibold break-words"><bdi>{item.record.title}</bdi></span>
+                  {item.record.line !== undefined && <span className="line-clamp-2 text-sm break-words"><bdi>{item.record.line}</bdi></span>}
                   {item.record.why !== undefined && <span className="text-sm text-primary">{item.record.why}</span>}
                 </span>
               ) : (

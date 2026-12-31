@@ -54,7 +54,11 @@ const records = (page: Page) => results(page).locator('[data-testid^="command-it
 async function open(page: Page, phone: boolean) {
   await page.goto('/dashboard');
   if (phone) await page.getByTestId('phone-search').tap();
-  else await page.keyboard.press('Control+k');
+  else {
+    // Before the field is there, nothing listens to the keys.
+    await expect(page.locator('[data-search-anchor]').filter({ visible: true }).first()).toBeVisible();
+    await page.keyboard.press('Control+k');
+  }
   await expect(box(page)).toBeFocused();
 }
 
