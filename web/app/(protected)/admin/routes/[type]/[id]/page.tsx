@@ -47,6 +47,7 @@ import { CertificateNotice } from '@/components/guided-review/certificate';
 import { AnswerText } from '@/components/guided-review/reading';
 import { certificateRoute, guidedOpinion, guidedRoute, type GuidedForm, type GuidedRoute, type GuidedView } from '@/components/guided-review/model';
 import type { Answer } from '@/components/forms/form-fields';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 type Localized = Record<string, string> | string | null | undefined;
 
@@ -750,6 +751,7 @@ function SendBack({
  */
 function TryFinalAgain({ routeId, onQueued }: { routeId: number; onQueued: () => void }) {
   const t = useTranslation('documents');
+  const refused = useRoutingRefusal();
   const { addToast } = useToast();
   const [busy, setBusy] = useState(false);
 
@@ -760,8 +762,7 @@ function TryFinalAgain({ routeId, onQueued }: { routeId: number; onQueued: () =>
         params: { path: { routeId } },
       });
       if (!response.ok) {
-        const body = (error ?? null) as { error?: string } | null;
-        addToast(body?.error ?? t('subject.final.retryFailed', 'It could not be tried again. Try once more.'), 'error');
+        addToast(refused(error, t('subject.final.retryFailed', 'It could not be tried again. Try once more.')), 'error');
         return;
       }
       addToast(t('subject.final.retried', 'The final document will be made again shortly.'), 'success');

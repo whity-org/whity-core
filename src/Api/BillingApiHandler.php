@@ -167,13 +167,13 @@ final class BillingApiHandler
             return Response::error(
                 "This invoice is {$invoice['status']} and cannot be paid.",
                 409,
-                ['status' => (string) $invoice['status']]
+                ['code' => $invoice['status'] === InvoiceRepository::STATUS_PAID ? 'invoice_paid' : 'invoice_not_open', 'status' => (string) $invoice['status']]
             );
         }
 
         $balance = $this->reconciler->balanceFor($context, $invoiceId);
         if ($balance <= 0) {
-            return Response::error('This invoice has already been paid in full.', 409);
+            return Response::error('This invoice has already been paid in full.', 409, ['code' => 'invoice_paid']);
         }
 
         $body = JsonBody::parsed($request);
@@ -192,7 +192,7 @@ final class BillingApiHandler
             return Response::error(
                 'That payment method is not available on this instance.',
                 422,
-                ['provider' => $providerName]
+                ['code' => 'method_unavailable', 'provider' => $providerName]
             );
         }
 
@@ -223,7 +223,7 @@ final class BillingApiHandler
             return Response::error(
                 'That payment method cannot take this payment.',
                 422,
-                ['provider' => $providerName]
+                ['code' => 'method_unavailable', 'provider' => $providerName]
             );
         } catch (PaymentProviderException) {
             return Response::error('The payment could not be started. Please try again.', 502);

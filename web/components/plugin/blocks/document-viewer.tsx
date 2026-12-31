@@ -116,6 +116,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@whity/ui/select';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 /** One immutable artifact, as `DocumentPresenter::artifact()` puts it on the wire. */
 export interface DocumentArtifact {
@@ -741,6 +742,7 @@ function ViewerFailureState({
   const t = useTranslation('plugin');
   const { addToast } = useToast();
   const [asking, setAsking] = React.useState(false);
+  const refused = useRoutingRefusal();
 
   /*
    * A route's final document with no PDF (WHIT-1370): "Try again" asks the
@@ -756,8 +758,7 @@ function ViewerFailureState({
         params: { path: { routeId } },
       });
       if (!response.ok) {
-        const body = error as { error?: string } | undefined;
-        addToast(body?.error ?? t('blocks.documentViewer.retryFailed', 'It could not be tried again. Try once more.'), 'error');
+        addToast(refused(error, t('blocks.documentViewer.retryFailed', 'It could not be tried again. Try once more.')), 'error');
         return;
       }
       addToast(t('blocks.documentViewer.retried', 'The PDF will be made again shortly. Check back in a minute.'), 'success');

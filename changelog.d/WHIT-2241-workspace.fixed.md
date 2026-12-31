@@ -1,0 +1,1 @@
+- **Plugins, paying an invoice and final documents say why something didn't work in your language.** A plugin that can't be turned on or off names the other plugins as the list does. Paying an invoice that is already paid now says so, and that nothing was taken.

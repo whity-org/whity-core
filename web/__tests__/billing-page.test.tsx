@@ -270,6 +270,28 @@ describe('paying', () => {
     );
   });
 
+  // #3480: the server's sentence is English; its code decides the words here.
+  it.each([
+    ['invoice_paid', 'This invoice is already paid, so nothing was taken.'],
+    ['method_unavailable', 'This way of paying can’t be used for this invoice. Choose another one.'],
+    [undefined, 'The payment could not be started'],
+  ])('says why a payment did not start (%s)', async (code, words) => {
+    const user = userEvent.setup();
+    routeApi({
+      '/api/v1/billing/invoices/7/pay': () =>
+        Promise.resolve({ ok: false, json: () => Promise.resolve({ error: 'English only', details: { code } }) }),
+      '/api/v1/billing/invoices': [OPEN_INVOICE],
+      '/api/v1/billing/methods': [
+        { provider: 'cliq', uses_redirect: false, uses_push_transfer: true, supports_unattended_charge: false },
+      ],
+    });
+    render(<BillingPage />);
+    await user.click(await screen.findByTestId('pay-7'));
+    await user.click(await screen.findByTestId('method-cliq'));
+
+    await waitFor(() => expect(addToast).toHaveBeenCalledWith(words, 'error'));
+  });
+
   /**
    * An honest empty state. No rail configured is an operator problem the
    * customer cannot solve by pressing the button again.

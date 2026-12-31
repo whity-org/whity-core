@@ -27,6 +27,8 @@ export function useRoutingRefusal(): (answer: unknown, fallback: string) => stri
         final_no_template: t('routing.refused.finalNoTemplate', 'This route ends with a final document, but no template is chosen for it. Choose one on the route first.'),
         final_template_gone: t('routing.refused.finalTemplateGone', 'The template for the final document no longer exists. Choose another one on the route.'),
         final_template_unpublished: t('routing.refused.finalTemplateUnpublished', 'The template for the final document isn’t published yet. Publish it first.'),
+        final_nothing_to_retry: t('routing.refused.finalNothingToRetry', 'There is no final document to try again. Load the page again to see how it stands.'),
+        final_not_yours: t('routing.refused.finalNotYours', 'Only somebody who manages this route can try again.'),
         title_too_long: t('routing.refused.titleTooLong', 'That title is too long. Use a shorter one.'),
         route_gone: t('routing.refused.routeGone', 'This route no longer exists. Choose another one.'),
         nobody_at_step:

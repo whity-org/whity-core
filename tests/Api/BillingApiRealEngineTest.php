@@ -243,6 +243,7 @@ final class BillingApiRealEngineTest extends TestCase
         $response = $this->pay($invoiceId, 'mock');
 
         self::assertSame(409, $response->getStatusCode());
+        self::assertSame('invoice_paid', json_decode($response->getBody(), true)['details']['code']);
     }
 
     public function testADraftCannotBePaid(): void

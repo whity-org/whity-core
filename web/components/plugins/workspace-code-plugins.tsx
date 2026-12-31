@@ -138,6 +138,31 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
     }
   };
 
+  /** Why a plugin stayed as it was, in the reader's language and with the names the list shows (#3480). */
+  const whyNot = (plugin: WorkspaceCodePlugin, body: unknown, fallback: string): string => {
+    const details = (body as { details?: { reason?: unknown; plugin?: unknown; plugins?: unknown } } | null | undefined)?.details ?? {};
+    const shown = (name: unknown): string => (data ?? []).find((one) => one.name === name)?.displayName ?? String(name ?? '');
+    switch (details.reason) {
+      case 'trial_unavailable':
+        return t('plugins.refused.trial', 'There is no trial left for {name} in this workspace.', { name: plugin.displayName });
+      case 'always_on':
+        return t('plugins.refused.alwaysOn', '{name} is on for every workspace, so it can’t be switched here.', { name: plugin.displayName });
+      case 'needs_purchase':
+        return t('plugins.refused.needsPurchase', '{name} needs a plan that includes it, a purchase or a trial first.', { name: plugin.displayName });
+      case 'required_by':
+        return t('plugins.refused.requiredBy', 'Other plugins need {name}. Turn these off first: {others}.', {
+          name: plugin.displayName,
+          others: (Array.isArray(details.plugins) ? details.plugins : []).map(shown).join(' · '),
+        });
+      case 'dependency_unavailable':
+        return t('plugins.refused.dependencyUnavailable', '{name} needs {other}, which workspaces here can’t use.', { name: plugin.displayName, other: shown(details.plugin) });
+      case 'dependency_needs_purchase':
+        return t('plugins.refused.dependencyFirst', '{name} needs {other} first. Get {other}, then try again.', { name: plugin.displayName, other: shown(details.plugin) });
+      default:
+        return (body as { error?: string } | null | undefined)?.error || fallback;
+    }
+  };
+
   const startTrial = async (plugin: WorkspaceCodePlugin) => {
     if (pendingPlugins.has(plugin.name)) return;
     markPending(plugin.name);
@@ -146,7 +171,7 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
         params: { path: { plugin: plugin.name } },
       });
       if (trialError) {
-        addToast(trialError.error || t('plugins.paid.trialError', 'The trial could not be started. Try again.'), 'error');
+        addToast(whyNot(plugin, trialError, t('plugins.paid.trialError', 'The trial could not be started. Try again.')), 'error');
         return;
       }
       addToast(
@@ -220,8 +245,7 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
         : await api.POST('/api/v1/workspace/code-plugins/{plugin}/disable', path);
       if (switchError) {
         addToast(
-          switchError.error ||
-            (on ? t('plugins.error.enable', 'Failed to enable plugin') : t('plugins.error.disable', 'Failed to disable plugin')),
+          whyNot(plugin, switchError, on ? t('plugins.error.enable', 'Failed to enable plugin') : t('plugins.error.disable', 'Failed to disable plugin')),
           'error',
         );
         return;

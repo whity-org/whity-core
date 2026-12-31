@@ -2166,6 +2166,8 @@
         "routing.refused.chooseWho": "اختر من جديد لمن تذهب الخطوة {step}. لم يُختَر أحد، أو لا يمكن استخدام هذا الاختيار.",
         "routing.refused.finalNoTemplate": "ينتهي هذا المسار بمستند نهائي، لكن لم يُختَر له قالب. اختر قالباً في المسار أولاً.",
         "routing.refused.finalNotPossible": "ينتهي هذا المسار بمستند نهائي، لكن لا يمكن إنشاء مستند نهائي لهذا العنصر.",
+        "routing.refused.finalNotYours": "لا يمكن إعادة المحاولة إلا لمن يدير هذا المسار.",
+        "routing.refused.finalNothingToRetry": "لا يوجد مستند نهائي لإعادة المحاولة. أعد تحميل الصفحة لترى حالته.",
         "routing.refused.finalTemplateGone": "لم يعد قالب المستند النهائي موجوداً. اختر قالباً آخر في المسار.",
         "routing.refused.finalTemplateUnpublished": "لم يُنشَر قالب المستند النهائي بعد. انشره أولاً.",
         "routing.refused.finalUnavailable": "ينتهي هذا المسار بمستند نهائي، لكن إنشاء ملفات PDF غير متاح هنا. أزل تلك الخطوة، أو اطلب من المسؤول إعداد ملفات PDF.",
