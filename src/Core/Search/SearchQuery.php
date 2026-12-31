@@ -68,6 +68,12 @@ final class SearchQuery
         return new self($folded, array_slice($terms === [] ? $fillers : $terms, 0, self::MOST_TERMS));
     }
 
+    /** The same search for one of its words. */
+    public static function only(SearchTerm $term): self
+    {
+        return new self($term->word, [$term]);
+    }
+
     /** How many of the terms a record must satisfy: at least half, as people remember only part of it right. */
     public function enough(): int
     {

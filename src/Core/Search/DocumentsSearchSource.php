@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Core\Search;
 
+use Whity\Core\Document\DocumentSourceVersionRepository;
+use Whity\Core\Document\Print\WhityDocumentPrinter;
 use Whity\Core\RBAC\CorePermissions;
 
 /**
@@ -52,8 +54,9 @@ final class DocumentsSearchSource extends RecordSource
                 'title'         => ['documents.title', SearchableRecords::TITLE],
                 'template_name' => ['documents.template_name', SearchableRecords::SUBTITLE],
                 'number'        => ['documents.number', SearchableRecords::DETAIL],
-                // What was filled in. A sheet of thousands of labels is not read through.
-                'filled_in'     => ['CASE WHEN LENGTH(CAST(documents.variable_data AS TEXT)) <= 200000 THEN CAST(documents.variable_data AS TEXT) END', SearchableRecords::INSIDE, true],
+                // What was filled in, where it is printed: a document keeps every field of its record,
+                // and some may not be for the reader. A sheet of thousands of labels is not read through.
+                'filled_in'     => ['CASE WHEN LENGTH(CAST(documents.variable_data AS TEXT)) <= 200000 THEN CAST(documents.variable_data AS TEXT) END', SearchableRecords::INSIDE, $this->printed($context->tenantId)],
             ],
             $where,
             $params,
@@ -64,9 +67,41 @@ final class DocumentsSearchSource extends RecordSource
                 (string) $row['template_name'],
                 '/admin/document-library/' . (int) $row['id'],
             ),
+            also: ['source_id' => 'documents.document_source_id', 'source_version' => 'documents.document_source_version'],
             at: 'documents.created_at',
             states: ['withdrawn' => 'documents.withdrawn_at IS NOT NULL'],
             table: ['documents', 'documents'],
         );
+    }
+
+    /**
+     * What everybody who may open the document reads on its page, by the same rule
+     * as {@see \Whity\Core\Document\DocumentKeyFacts}: the fields that the version it was made from prints.
+     *
+     * @return \Closure(mixed, array<string, mixed>): string
+     */
+    private function printed(int $tenantId): \Closure
+    {
+        $paths = [];
+
+        return function (mixed $kept, array $row) use ($tenantId, &$paths): string {
+            $rows = is_string($kept) ? json_decode($kept, true) : null;
+            if (!is_array($rows) || !isset($row['source_id'], $row['source_version'])) {
+                return '';
+            }
+            $version = "{$row['source_id']} {$row['source_version']}";
+            $paths[$version] ??= array_fill_keys(array_column(WhityDocumentPrinter::fieldRefs(
+                (new DocumentSourceVersionRepository($this->db))->find((int) $row['source_id'], $tenantId, (int) $row['source_version'])['blocks'] ?? []
+            ), 'path'), true);
+            $texts = [];
+            foreach ($rows as $values) {
+                foreach (is_array($values) ? array_intersect_key($values, $paths[$version]) : [] as $text) {
+                    // A picture kept as text says nothing.
+                    $texts[] = is_scalar($text) && !str_starts_with((string) $text, 'data:') ? (string) $text : '';
+                }
+            }
+
+            return implode(' ', $texts);
+        };
     }
 }

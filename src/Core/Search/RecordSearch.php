@@ -58,7 +58,7 @@ final class RecordSearch
             self::LIKELY
         );
 
-        return array_slice(self::judge($db, $records, $query, array_column($newest, 'id')), 0, $limit);
+        return array_slice(SearchScore::best(self::judge($db, $records, $query, array_column($newest, 'id'), $inside)), 0, $limit);
     }
 
     /** @return array<int, SearchTerm> without those that name the kind of record: every record of it meets them */
@@ -83,11 +83,17 @@ final class RecordSearch
         $times = $counts = [];
         foreach ($terms as $i => $term) {
             $rows = count($terms) === 1 ? [] : self::having($db, $records, self::met($db, $records, $query, $i, $term, false, $params), $params);
+            // The longer texts only for a word that stands in no name.
+            $texts = $rows === [];
+            foreach ($texts ? self::inside($db, $records, $i, $term, $params) : [] as $need) {
+                $rows = [...$rows, ...self::having($db, $records, $need, $params, self::TEXTS)];
+            }
+            if ($texts && $rows !== [] && self::guesses($records)) {
+                $sure = array_map(static fn (SearchMatch $match): string => $match->hit->id, self::judge($db, $records, SearchQuery::only($term), array_column($rows, 'id')));
+                $rows = array_filter($rows, static fn (array $row): bool => in_array((string) $row['id'], $sure, true));
+            }
             if ($rows === [] && $term->forgives()) {
                 $rows = self::having($db, $records, self::met($db, $records, $query, $i, $term, true, $params), $params);
-            }
-            foreach (self::inside($db, $records, $i, $term, $params) as $need) {
-                $rows = [...$rows, ...self::having($db, $records, $need, $params, self::TEXTS)];
             }
             foreach (array_column($rows, null, 'id') as $row) {
                 $times[$row['id']] = (string) $row['at'];
@@ -101,7 +107,7 @@ final class RecordSearch
                 continue;
             }
             usort($ids, static fn (int|string $a, int|string $b): int => [$times[$b], $b] <=> [$times[$a], $a]);
-            $found = self::judge($db, $records, $query, array_slice($ids, 0, self::LIKELY));
+            $found = SearchScore::best(self::judge($db, $records, $query, array_slice($ids, 0, self::LIKELY)));
             if ($found !== []) {
                 return array_slice($found, 0, $limit);
             }
@@ -131,24 +137,29 @@ final class RecordSearch
 
     /**
      * @param list<mixed> $ids
-     * @return list<SearchMatch> best first
+     * @return list<SearchMatch> those that fit, by what the caller can read of them
      */
-    private static function judge(PDO $db, SearchableRecords $records, SearchQuery $query, array $ids): array
+    private static function judge(PDO $db, SearchableRecords $records, SearchQuery $query, array $ids, bool $whole = false): array
     {
         $matches = [];
         foreach (self::read($db, $records, $ids) as $row) {
             $fields = [];
             foreach ($records->fields as $name => $field) {
-                $fields[$name] = [($field[2] ?? false) ? self::texts($row[$name]) : (string) ($row[$name] ?? ''), $field[1]];
+                $read = $field[2] ?? false;
+                $fields[$name] = [match (true) {
+                    $read instanceof \Closure => $read($row[$name], $row),
+                    $read                     => self::texts($row[$name]),
+                    default                   => (string) ($row[$name] ?? ''),
+                }, $field[1]];
             }
             $states = array_values(array_filter(array_keys($records->states), static fn (string $state): bool => (int) $row["is_{$state}"] === 1));
-            $match = SearchScore::of($query, ($records->hit)($row), $fields, $states, isset($row['at']) ? substr((string) $row['at'], 0, 19) : null);
+            $match = SearchScore::of($query, ($records->hit)($row), $fields, $states, isset($row['at']) ? substr((string) $row['at'], 0, 19) : null, $whole);
             if ($match !== null) {
                 $matches[] = $match;
             }
         }
 
-        return SearchScore::best($matches);
+        return $matches;
     }
 
     /**
@@ -203,6 +214,12 @@ final class RecordSearch
         $conditions = array_values(array_filter($conditions, static fn (string $sql): bool => $sql !== 'FALSE'));
 
         return $conditions === [] ? 'FALSE' : '(' . implode(' OR ', $conditions) . ')';
+    }
+
+    /** Whether a match in the database may be in a text the caller can't read. */
+    private static function guesses(SearchableRecords $records): bool
+    {
+        return array_filter($records->fields, static fn (array $field): bool => ($field[2] ?? null) instanceof \Closure) !== [];
     }
 
     private static function hasTexts(SearchableRecords $records): bool
@@ -354,8 +371,7 @@ final class RecordSearch
         $decoded = is_string($json) ? json_decode($json, true) : null;
         if (is_array($decoded)) {
             array_walk_recursive($decoded, static function (mixed $text) use (&$texts): void {
-                // A picture kept as text says nothing.
-                $texts[] = is_scalar($text) && !str_starts_with((string) $text, 'data:') ? (string) $text : '';
+                $texts[] = is_scalar($text) ? (string) $text : '';
             });
         }
 

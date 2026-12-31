@@ -150,7 +150,10 @@ final class RealLifeSearches
             $found["form:{$key}"] = ['form', (string) $add('forms', $t + ['form_key' => $key, 'name' => $text($en, $ar), 'status' => 'published'])];
         }
 
-        // What a document says stands in its values, as they were when it was issued.
+        // What a document says stands in its values, as they were when it was issued, where its version prints them.
+        $prints = (string) json_encode([['type' => 'paragraph', 'content' => [['type' => 'field', 'path' => 'text']]]]);
+        $source = $add('document_sources', $t + ['kind' => 'template', 'blocks' => $prints]);
+        $add('document_source_versions', $t + ['source_id' => $source, 'version' => 1, 'title' => 'Letter', 'blocks' => $prints]);
         foreach ([
             'lease'    => ['Shop lease agreement', 'Agreement', 'The rent goes up by 5% each year. The owner repairs the roof.', '2026-03-02'],
             'holiday'  => ['Holiday request, Ibrahim Mansour', 'Leave', 'Three days, from 4 to 6 January.', '2026-12-20'],
@@ -161,7 +164,7 @@ final class RealLifeSearches
             'letter'   => ['Letter to the city about parking', 'Letter', 'Delivery vans need ten minutes each morning.', '2026-08-19'],
             'recipe'   => ['Sourdough recipe', 'Recipe', 'Rest the dough for eighteen hours.', '2026-05-05'],
         ] as $key => [$title, $template, $inside, $day]) {
-            $found["document:{$key}"] = ['document', (string) $add('documents', $t + ['template_name' => $template, 'title' => $title, 'created_by' => self::ME, 'created_at' => "{$day} 10:00:00", 'variable_data' => (string) json_encode(['text' => $inside], JSON_UNESCAPED_UNICODE)])];
+            $found["document:{$key}"] = ['document', (string) $add('documents', $t + ['template_name' => $template, 'title' => $title, 'created_by' => self::ME, 'created_at' => "{$day} 10:00:00", 'document_source_id' => $source, 'document_source_version' => 1, 'variable_data' => (string) json_encode([['text' => $inside]], JSON_UNESCAPED_UNICODE)])];
         }
 
         /** @var array<string, int> $contacts */

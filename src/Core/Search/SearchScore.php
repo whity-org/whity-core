@@ -21,8 +21,9 @@ final class SearchScore
     /**
      * @param array<string, array{0: string, 1: float}> $fields its texts, and how much a match in each counts
      * @param list<string>                              $states the names of the states it is in
+     * @param bool                                      $whole  whether nothing typed may be missing
      */
-    public static function of(SearchQuery $query, SearchHit $hit, array $fields, array $states = [], ?string $at = null): ?SearchMatch
+    public static function of(SearchQuery $query, SearchHit $hit, array $fields, array $states = [], ?string $at = null, bool $whole = false): ?SearchMatch
     {
         $texts = [];
         foreach ($fields as [$text, $weight]) {
@@ -70,7 +71,7 @@ final class SearchScore
                 $describingMatched += $score > 0 ? 1 : 0;
             }
         }
-        if ($matched === 0) {
+        if ($matched === 0 || ($whole && $matched < count($query->terms))) {
             return null;
         }
         // Half of the words is enough, but a word has to be there. With descriptions alone, all of them count.

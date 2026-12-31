@@ -24,7 +24,9 @@ final class SearchableRecords
     public const INSIDE   = 0.9;
 
     /**
-     * @param array<string, array{0: string, 1: float, 2?: bool}> $fields by column name: its SQL, how much a match in it counts, and whether it holds JSON of texts
+     * @param array<string, array{0: string, 1: float, 2?: bool|\Closure(mixed, array<string, mixed>): string}> $fields by column name: its SQL, how much a match in it counts,
+     *     and whether it holds JSON of texts. Where it holds more than everybody who may open the record can read there: what they can read, from the value and its row.
+     *     Then a match in the database is only a guess, and nothing is found, counted or left out by it before that is looked at.
      * @param array<string, int|string>                           $params
      * @param \Closure(array<string, mixed>): SearchHit            $hit    from a row holding `id`, `at`, $fields and $also
      * @param array<string, string>                               $also   more columns for the hit, not searched
