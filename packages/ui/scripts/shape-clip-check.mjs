@@ -102,44 +102,62 @@ if (!devUrl) await new Promise((r) => server.listen(0, "127.0.0.1", r))
 const base = devUrl ?? `http://127.0.0.1:${server.address().port}`
 
 mkdirSync(outDir, { recursive: true })
+// A page is opened once and then takes every preset in turn: opening it is
+// slow, and a preset only sets CSS variables.
+const chosen = Object.entries(presets).filter(([preset]) => !onlyPreset || preset === onlyPreset)
 const jobs = []
-for (const [preset, vars] of Object.entries(presets)) {
-  if (onlyPreset && preset !== onlyPreset) continue
-  for (const mode of MODES) {
-    for (const id of STORIES) jobs.push({ preset, vars, mode, id, width: 1100, height: 800, size: "desktop" })
-    for (const id of PHONE) jobs.push({ preset, vars, mode, id, width: 390, height: 844, size: "phone" })
-  }
+for (const mode of MODES) {
+  for (const id of STORIES) jobs.push({ mode, id, width: 1100, height: 800, size: "desktop" })
+  for (const id of PHONE) jobs.push({ mode, id, width: 390, height: 844, size: "phone" })
 }
 
 const browser = await chromium.launch()
 const failures = []
+const clip = `(${probe.slice(probe.indexOf("function clipProbe"))})()`
+const wear = async (page, vars) => {
+  await page.evaluate(async (text) => {
+    let style = document.getElementById("shape-clip-preset")
+    if (!style) {
+      style = document.createElement("style")
+      style.id = "shape-clip-preset"
+    }
+    style.textContent = text
+    // Last in the head, after any style the story added meanwhile.
+    document.head.append(style)
+    // Two frames: what measures itself has followed the new sizes.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    await document.fonts.ready
+  }, css(vars) + "*,*::before,*::after{transition:none!important;animation:none!important}")
+}
 const run = async () => {
   const page = await browser.newPage()
   for (let job = jobs.shift(); job; job = jobs.shift()) {
-    const { preset, vars, mode, id, width, height, size } = job
-    await page.setViewportSize({ width, height })
-    const shot = join(outDir, `${preset}__${mode.name}__${size}__${id}.png`)
+    const { mode, id, width, height, size } = job
+    const left = [...chosen]
     try {
+      await page.setViewportSize({ width, height })
       await page.goto(`${base}/iframe.html?id=${id}&viewMode=story&globals=${mode.globals}`, { waitUntil: "load" })
       // Drawers and sheets render in a portal, outside the story root.
       await page.waitForSelector("#storybook-root > *, body > [role=dialog], [data-slot=sheet-content], [data-slot=drawer-content]", { state: "attached", timeout: 15000 })
       await page.waitForTimeout(300)
-      await page.addStyleTag({ content: css(vars) + "*,*::before,*::after{transition:none!important;animation:none!important}" })
-      await page.evaluate(() => document.fonts.ready)
-      const found = await page.evaluate(`(${probe.slice(probe.indexOf("function clipProbe"))})()`)
-      if (found.length) {
-        failures.push({ preset, mode: mode.name, size, id, found })
-        await page.screenshot({ path: shot, fullPage: true })
-      } else if (allShots) {
-        await page.screenshot({ path: shot, fullPage: true })
+      for (; left.length; left.shift()) {
+        const [preset, vars] = left[0]
+        await wear(page, vars)
+        const found = await page.evaluate(clip)
+        if (found.length) failures.push({ preset, mode: mode.name, size, id, found })
+        if (found.length || allShots) {
+          await page.screenshot({ path: join(outDir, `${preset}__${mode.name}__${size}__${id}.png`), fullPage: true })
+        }
       }
     } catch (e) {
-      failures.push({ preset, mode: mode.name, size, id, found: [{ error: String(e.message).split("\n")[0] }] })
+      // The presets not looked at yet were not checked, so they fail too.
+      const error = String(e.message).split("\n")[0]
+      for (const [preset] of left) failures.push({ preset, mode: mode.name, size, id, found: [{ error }] })
     }
   }
   await page.close()
 }
-const total = jobs.length
+const total = jobs.length * chosen.length
 await Promise.all(Array.from({ length: 4 }, run))
 await browser.close()
 if (!devUrl) server.close()
@@ -155,4 +173,4 @@ if (failures.length) {
   console.error(`Screenshots and findings.json in ${outDir}`)
   process.exit(1)
 }
-console.log(`OK: ${total} renders across ${Object.keys(presets).length} shape presets, nothing cut by a rounded corner.`)
+console.log(`OK: ${total} renders across ${chosen.length} shape presets, nothing cut by a rounded corner.`)
