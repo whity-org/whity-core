@@ -22,6 +22,7 @@ import {
   isIdentityCheckFailure,
   isMoreAccessRefusal,
   startIdentityCheck,
+  useIdentityCheckProblem,
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
@@ -74,6 +75,7 @@ export default function TwoFactorRecoveryApprovalsPage() {
   const { user } = useAuth();
   const { hasPermission, loading: isCapabilitiesLoading } = useCapabilities();
   const t = useTranslation('admin');
+  const checkProblem = useIdentityCheckProblem();
   const dates = useDateDisplay();
 
   const canApprove = hasPermission(TWO_FACTOR_RECOVERY_APPROVE);
@@ -147,7 +149,7 @@ export default function TwoFactorRecoveryApprovalsPage() {
           addToast(moreAccess, 'error', 10000);
           return;
         }
-        addToast(started.error ?? t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.'), 'error');
+        addToast(checkProblem(started.body) ?? started.error ?? t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.'), 'error');
         return;
       }
       setCodeError(null);
@@ -173,7 +175,7 @@ export default function TwoFactorRecoveryApprovalsPage() {
           return;
         }
         setConfirming(null);
-        addToast(isMoreAccessRefusal(body) ? moreAccess : body?.error ?? t('twoStep.approve.failed', 'The approval could not be saved.'), 'error', 8000);
+        addToast(isMoreAccessRefusal(body) ? moreAccess : checkProblem(body) ?? body?.error ?? t('twoStep.approve.failed', 'The approval could not be saved.'), 'error', 8000);
         void load();
         return;
       }

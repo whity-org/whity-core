@@ -23,6 +23,7 @@ import {
   ConfirmItsYouDialog,
   isIdentityCheckFailure,
   startIdentityCheck,
+  useIdentityCheckProblem,
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
@@ -61,6 +62,7 @@ export function useLeaveWorkspace(onLeft: () => void): {
   dialogs: React.ReactNode;
 } {
   const t = useTranslation('common');
+  const checkProblem = useIdentityCheckProblem();
   const nameOf = useWorkspaceName();
   const { addToast } = useToast();
   const { sessionChanged, refreshAuth, logout } = useAuth();
@@ -165,7 +167,7 @@ export function useLeaveWorkspace(onLeft: () => void): {
     );
     setBusy(false);
     if ('error' in started) {
-      addToast(failed, 'error');
+      addToast(checkProblem(started.body) ?? failed, 'error');
       return;
     }
     setOpen(null);

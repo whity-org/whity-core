@@ -23,6 +23,9 @@ final class GatedApprovalHttp
 {
     public const REASON_FAILED = 'identity_check_failed';
     public const REASON_THROTTLED = 'identity_check_throttled';
+    /** No code went out: too many already did, or the account has no email address. */
+    public const REASON_NOT_SENT = 'identity_check_not_sent';
+    public const REASON_OFF = 'identity_check_off';
 
     private function __construct()
     {
@@ -35,7 +38,7 @@ final class GatedApprovalHttp
         }
         $started = $gate->start($tenantId, $approverId, $kind, $subject);
         if ($started === null) {
-            return Response::error('Too many codes were sent, or your account has no email address. Wait a few minutes and try again.', 429);
+            return Response::error('Too many codes were sent, or your account has no email address. Wait a few minutes and try again.', 429, ['reason' => self::REASON_NOT_SENT]);
         }
 
         return Response::json(['data' => $started], 200);
@@ -67,6 +70,6 @@ final class GatedApprovalHttp
 
     private static function unavailable(): Response
     {
-        return Response::error('Confirming it is you is not available, so nothing can be approved', 503);
+        return Response::error('Confirming it is you is not available, so nothing can be approved', 503, ['reason' => self::REASON_OFF]);
     }
 }

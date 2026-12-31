@@ -354,6 +354,7 @@ final class AuthHandlerRealEngineTest extends TestCase
 
         $this->assertSame(401, $response->getStatusCode());
         $this->assertSame('Invalid or expired temporary token', json_decode($response->getBody(), true)['error']);
+        $this->assertSame('sign_in_expired', json_decode($response->getBody(), true)['details']['reason']);
     }
 
     // ==================== helpers ====================

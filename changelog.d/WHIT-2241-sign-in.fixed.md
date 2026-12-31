@@ -1,0 +1,1 @@
+- **Signing in says what is really wrong.** Too many tries, a paused access, a closing workspace and a sign-in that took too long each have their own words, in English and Arabic. Before, a sign-in that had run out said the code was wrong. When "Confirm it's you" can't send a code, every screen that asks for one now says why.

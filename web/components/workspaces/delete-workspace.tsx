@@ -16,6 +16,7 @@ import {
   ConfirmItsYouDialog,
   isIdentityCheckFailure,
   startIdentityCheck,
+  useIdentityCheckProblem,
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
@@ -56,6 +57,7 @@ export function DeleteWorkspace({
   onChanged: () => void;
 }) {
   const t = useTranslation('common');
+  const checkProblem = useIdentityCheckProblem();
   const { addToast } = useToast();
   const { data, error, refetch, refetchSilent } = useFetch<Deletion>(async () => {
     const { data: body, response } = await api.GET('/api/v1/me/workspaces/{workspaceId}/deletion', {
@@ -98,7 +100,7 @@ export function DeleteWorkspace({
         );
         return;
       default:
-        addToast(t('myWorkspaces.error.generic', 'That didn’t work. Nothing changed. Try again in a minute.'), 'error');
+        addToast(checkProblem(problem) ?? t('myWorkspaces.error.generic', 'That didn’t work. Nothing changed. Try again in a minute.'), 'error');
     }
   };
 

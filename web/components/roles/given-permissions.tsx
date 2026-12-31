@@ -28,6 +28,7 @@ import {
   ConfirmItsYouDialog,
   isIdentityCheckFailure,
   startIdentityCheck,
+  useIdentityCheckProblem,
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
@@ -48,6 +49,7 @@ interface Pending {
 
 export function GivenPermissions({ roleId, permissions, onGiven, onPeopleAdded }: RoleAccessPanelProps) {
   const t = useTranslation('admin');
+  const checkProblem = useIdentityCheckProblem();
   const { addToast } = useToast();
   const [answer, setAnswer] = useState<{ roleId: number; data: Given } | null>(null);
   const [asking, setAsking] = useState(false);
@@ -96,7 +98,7 @@ export function GivenPermissions({ roleId, permissions, onGiven, onPeopleAdded }
     setBusy(false);
     setAsking(false);
     if ('error' in started) {
-      addToast(failed, 'error');
+      addToast(checkProblem(started.body) ?? failed, 'error');
       return;
     }
     setCodeError(null);
@@ -117,7 +119,7 @@ export function GivenPermissions({ roleId, permissions, onGiven, onPeopleAdded }
           return;
         }
         setPending(null);
-        addToast(failed, 'error');
+        addToast(checkProblem(error) ?? failed, 'error');
         return;
       }
       setPending(null);
