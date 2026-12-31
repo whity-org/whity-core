@@ -2700,7 +2700,8 @@ final class DocumentRouter
 
         if ($this->subjects?->get($subjectType)?->isWithdrawn($tenantId, $subjectId) === true) {
             throw RoutingRejectedException::because(
-                'This has been withdrawn, so nothing further can happen on its routes.'
+                'This has been withdrawn, so nothing further can happen on its routes.',
+                ['code' => 'withdrawn']
             );
         }
     }
@@ -2873,7 +2874,8 @@ final class DocumentRouter
             $provider = $this->subjects?->get($subjectType);
             if (!$provider instanceof RouteSubjectFinaliseInterface) {
                 throw RoutingRejectedException::because(
-                    'This route ends with a final document, but what it travels on cannot have one.'
+                    'This route ends with a final document, but what it travels on cannot have one.',
+                    ['code' => 'final_not_possible']
                 );
             }
             $templateId = $step['final_template_id'] ?? $provider->finalTemplateId($tenantId, $subjectId);
@@ -2885,7 +2887,8 @@ final class DocumentRouter
             if ($templateId === null) {
                 throw RoutingRejectedException::because(
                     'This route ends with a final document, but no template is chosen for it. '
-                    . 'Choose one in the final document stage, or set the form\'s final document template.'
+                    . 'Choose one in the final document stage, or set the form\'s final document template.',
+                    ['code' => 'final_no_template']
                 );
             }
             $stmt = $this->db->prepare(
@@ -2897,12 +2900,14 @@ final class DocumentRouter
             $stmt->closeCursor();
             if ($published === false) {
                 throw RoutingRejectedException::because(
-                    'The template chosen for the final document no longer exists. Choose another one.'
+                    'The template chosen for the final document no longer exists. Choose another one.',
+                    ['code' => 'final_template_gone']
                 );
             }
             if ($published === null) {
                 throw RoutingRejectedException::because(
-                    'The template chosen for the final document has not been published yet. Publish it first.'
+                    'The template chosen for the final document has not been published yet. Publish it first.',
+                    ['code' => 'final_template_unpublished']
                 );
             }
             $declared[$i]['final_template_id'] = (int) $templateId;
@@ -3344,7 +3349,7 @@ final class DocumentRouter
 
         $withdrawnAt = $stmt->fetchColumn();
         if ($withdrawnAt !== false && $withdrawnAt !== null) {
-            throw RoutingRejectedException::because('This document has been withdrawn, so nothing further can happen on its routes.');
+            throw RoutingRejectedException::because('This document has been withdrawn, so nothing further can happen on its routes.', ['code' => 'withdrawn']);
         }
     }
 
@@ -3627,7 +3632,7 @@ final class DocumentRouter
                 $position,
                 count($members),
                 $ceiling,
-            ));
+            ), ['code' => 'too_many_people', 'step' => $position, 'count' => count($members), 'limit' => $ceiling]);
         }
 
         $units = [];
@@ -3836,7 +3841,7 @@ final class DocumentRouter
                 . 'The plugin that supplied it may have been removed.',
                 $position,
                 $kind,
-            ));
+            ), ['code' => 'rule_missing', 'step' => $position]);
         }
 
         /** @var array<string, mixed> $config */
@@ -3874,7 +3879,7 @@ final class DocumentRouter
                 "Step %d could not be resolved by the routing rule '%s'.",
                 $position,
                 $kind,
-            ));
+            ), ['code' => 'step_unresolved', 'step' => $position]);
         }
     }
 
@@ -3906,7 +3911,8 @@ final class DocumentRouter
         if ($steps === []) {
             throw RoutingRejectedException::because(
                 'A route needs at least one step. A route with none would issue a document to nobody '
-                . 'and record it as sent.'
+                . 'and record it as sent.',
+                ['code' => 'no_steps']
             );
         }
 
@@ -3917,7 +3923,7 @@ final class DocumentRouter
                 . 'Raise documents.routing_max_steps if the route genuinely needs them.',
                 count($steps),
                 $maxSteps,
-            ));
+            ), ['code' => 'too_many_steps', 'count' => count($steps), 'limit' => $maxSteps]);
         }
 
         $finaliseSteps = array_filter(
@@ -3963,7 +3969,7 @@ final class DocumentRouter
                     "Step %d names the routing rule '%s', which nothing on this instance provides.",
                     $position,
                     $kind,
-                ));
+                ), ['code' => 'rule_missing', 'step' => $position]);
             }
 
             $config = $step['rule_config'] ?? [];
@@ -4283,7 +4289,8 @@ final class DocumentRouter
         if ($this->finaliser === null || !$this->finaliser->isAvailable($tenantId)) {
             throw RoutingRejectedException::because(
                 'This route ends with a final document, but PDFs can\'t be made on this install. '
-                . 'Remove the final document step, or ask your administrator to set up the render service.'
+                . 'Remove the final document step, or ask your administrator to set up the render service.',
+                ['code' => 'final_unavailable']
             );
         }
         if (($step['decision'] ?? false) !== false || ($step['decision_quorum'] ?? null) !== null
