@@ -27918,6 +27918,29 @@ export interface components {
                     lines: string;
                 } | null;
             } | null;
+            /** @description For a waiting list: what each item does, from the server's own record of the operation, never from the assistant's words. Null for one call, and once it is decided */
+            listFacts?: {
+                /** @description Where all of it goes, by its own name, such as the project of new tasks; null when core can't say or it differs */
+                place: string | null;
+                items: {
+                    item: number;
+                    /**
+                     * @description Whether it costs money. `unknown`: say that it is not known, never that it does not
+                     * @enum {string}
+                     */
+                    money: "yes" | "no" | "unknown";
+                    /**
+                     * @description Whether it sends a message to anyone
+                     * @enum {string}
+                     */
+                    message: "yes" | "no" | "unknown";
+                    /** @enum {string} */
+                    deletes: "yes" | "no" | "unknown";
+                    highPriority: boolean;
+                    /** @description One value for what this item shows and the record it acts on. Another one now means the item changed. Null when it can't be read */
+                    fingerprint: string | null;
+                }[];
+            } | null;
             /** @description The agent is paused, so this can be declined but not approved until it is resumed */
             agentPaused?: boolean;
             /** @description What it would run, in plain words */
@@ -28029,6 +28052,17 @@ export interface components {
             agentAccess: "can" | "proposes" | "suggests" | "never";
             readOnly: boolean;
             undoWindowSeconds: number | null;
+            /** @description Whether the name was written for people. When not, `plainName` only says which app it is a change in */
+            named?: boolean;
+            /** @description The name for several at once, such as "Add {n} tasks", by plural form (`one`, `two`, `few`, `other`); null when it has none */
+            counted?: {
+                en: {
+                    [key: string]: string;
+                };
+                ar: {
+                    [key: string]: string;
+                };
+            } | null;
         };
         AgentToolset: {
             id: string;

@@ -9989,6 +9989,18 @@ final class CoreApiSchemas
                         'lines' => self::str(),
                     ], ['total', 'lines']) + ['nullable' => true, 'description' => 'The total is not what its lines add up to. Approving is refused'],
                 ], ['text', 'contact', 'unusual', 'mismatch']) + ['nullable' => true, 'description' => 'What core checked about the amount of a waiting proposal. Null: nothing was checked, so do not say it was'],
+                // WHIT-2294
+                'listFacts' => self::object([
+                    'place' => self::str(true) + ['description' => 'Where all of it goes, by its own name, such as the project of new tasks; null when core can\'t say or it differs'],
+                    'items' => ['type' => 'array', 'items' => self::object([
+                        'item' => self::int(),
+                        'money' => ['type' => 'string', 'enum' => ['yes', 'no', 'unknown'], 'description' => 'Whether it costs money. `unknown`: say that it is not known, never that it does not'],
+                        'message' => ['type' => 'string', 'enum' => ['yes', 'no', 'unknown'], 'description' => 'Whether it sends a message to anyone'],
+                        'deletes' => ['type' => 'string', 'enum' => ['yes', 'no', 'unknown']],
+                        'highPriority' => ['type' => 'boolean'],
+                        'fingerprint' => self::str(true) + ['description' => 'One value for what this item shows and the record it acts on. Another one now means the item changed. Null when it can\'t be read'],
+                    ], ['item', 'money', 'message', 'deletes', 'highPriority', 'fingerprint'])],
+                ], ['place', 'items']) + ['nullable' => true, 'description' => 'For a waiting list: what each item does, from the server\'s own record of the operation, never from the assistant\'s words. Null for one call, and once it is decided'],
                 'agentPaused' => ['type' => 'boolean', 'description' => 'The agent is paused, so this can be declined but not approved until it is resumed'],
                 'toolInfo' => ['allOf' => [SchemaBuilder::ref('AgentToolInfo')], 'nullable' => true, 'description' => 'What it would run, in plain words'],
             ], ['id', 'agent', 'status', 'tool', 'tier', 'summary', 'arguments', 'diff', 'permissions', 'undoWindowSeconds', 'result', 'decidedAt', 'expiresAt', 'createdAt', 'action']),
@@ -10020,6 +10032,11 @@ final class CoreApiSchemas
                 'agentAccess' => ['type' => 'string', 'enum' => ['can', 'proposes', 'suggests', 'never'], 'description' => 'The most an agent can ever do with it, whatever a person grants'],
                 'readOnly' => ['type' => 'boolean'],
                 'undoWindowSeconds' => self::int(true),
+                'named' => ['type' => 'boolean', 'description' => 'Whether the name was written for people. When not, `plainName` only says which app it is a change in'],
+                'counted' => self::object([
+                    'en' => ['type' => 'object', 'additionalProperties' => self::str()],
+                    'ar' => ['type' => 'object', 'additionalProperties' => self::str()],
+                ], ['en', 'ar']) + ['nullable' => true, 'description' => 'The name for several at once, such as "Add {n} tasks", by plural form (`one`, `two`, `few`, `other`); null when it has none'],
             ], ['plainName', 'plainNameAr', 'area', 'agentAccess', 'readOnly', 'undoWindowSeconds']),
             'AgentActivityItem' => self::object([
                 'id' => self::str(),

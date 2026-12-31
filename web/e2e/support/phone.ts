@@ -122,3 +122,36 @@ export async function still(page: Page): Promise<void> {
     return same;
   }, { intervals: [600] }).toBe(true);
 }
+
+/**
+ * The words and buttons that stand outside the screen, or outside a part that cuts them off.
+ * A part that scrolls cuts them off too: a page or a chat that scrolls up and down says it
+ * scrolls sideways as well. Only tables and strips of tabs are meant to.
+ */
+export const cutOff = (page: Page) =>
+  page.evaluate(() => {
+    const found: string[] = [];
+    const walker = document.createTreeWalker(document.querySelector('main')!, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const holder = node.parentElement!;
+      if (!node.textContent?.trim() || !holder.checkVisibility({ visibilityProperty: true }) || holder.closest('.sr-only, [aria-hidden="true"], script, style')) continue;
+      let left = 0;
+      let right = window.innerWidth;
+      let skip = false;
+      for (let part: Element | null = holder; part; part = part.parentElement) {
+        const style = getComputedStyle(part);
+        const sideways = ['auto', 'scroll'].includes(style.overflowX) && (part.matches('[role="tablist"]') || part.querySelector(':scope > table, :scope > [role="tablist"]') !== null);
+        if (style.textOverflow === 'ellipsis' || sideways) skip = true;
+        if (style.overflowX !== 'visible') {
+          const box = part.getBoundingClientRect();
+          left = Math.max(left, box.left);
+          right = Math.min(right, box.right);
+        }
+      }
+      if (skip) continue;
+      const words = document.createRange();
+      words.selectNodeContents(node);
+      if ([...words.getClientRects()].some((box) => box.width > 1 && (box.left < left - 1 || box.right > right + 1))) found.push(node.textContent.trim().slice(0, 60));
+    }
+    return found;
+  });

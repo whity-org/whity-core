@@ -10069,11 +10069,11 @@ $mcpAgentOperations = static function () use ($toolDeriver, $authoredMcpTools): 
 // come and go while a worker lives.
 $mcpToolCatalogue = static function () use ($toolDeriver, $authoredMcpTools): array {
     $catalogue = [];
-    foreach ([[$toolDeriver->deriveTools(), $toolDeriver->buildAccessMap()], [$authoredMcpTools->toolObjects(), $authoredMcpTools->accessMap()]] as [$tools, $access]) {
+    foreach ([[$toolDeriver->deriveTools(), $toolDeriver->buildAccessMap(), false], [$authoredMcpTools->toolObjects(), $authoredMcpTools->accessMap(), true]] as [$tools, $access, $pluginTool]) {
         foreach ($tools as $tool) {
             $name = (string) ($tool['name'] ?? '');
             $permission = $access[$name]['requiredPermission'] ?? null;
-            $catalogue[$name] = \Whity\Mcp\Tools\ToolCatalogue::describe($tool, is_string($permission) ? $permission : null, $authoredMcpTools->titlesOf($name));
+            $catalogue[$name] = \Whity\Mcp\Tools\ToolCatalogue::forPeople($tool, is_string($permission) ? $permission : null, $authoredMcpTools->titlesOf($name), $pluginTool);
         }
     }
     return $catalogue;
@@ -10144,6 +10144,8 @@ $proposalDiffs->useAuthoredTools($authoredMcpTools, new \Whity\Mcp\Tools\ReadOnl
     $manifestImpact,
     $manifestTestRunner
 ))->registerOn($proposalDiffs);
+// WHIT-2294: a new task by its title, and its project by the name Taskaat has for it.
+(new \Whity\Core\Taskaat\TaskProposalPreviews($taskaatClient))->registerOn($proposalDiffs);
 // WHIT-812: what an agent did that its person can still undo.
 $agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo(), $secretToolFields);
 $mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), approvalsUrl: $frontendUrls->base() . '/admin/approvals', readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()), askFirst: $mcpAskFirst);
@@ -10169,11 +10171,16 @@ $agentProposalRoute = static function (string $tool) use ($toolDeriver): ?string
 
     return is_string($path) ? $path : null;
 };
+$agentProposalMethod = static function (string $tool) use ($toolDeriver): ?string {
+    $method = $toolDeriver->findDeclarationByName($tool)['method'] ?? null;
+
+    return is_string($method) ? $method : null;
+};
 $agentProposalSubjects = new \Whity\Core\Agent\ProposalSubjects($db->getPdo(), $agentProposalRoute, $branchedInvoices);
 // WHIT-2154: what kind of thing each asks for and what is known about its amount,
 // and an approved order, letter or message that goes after half an hour, when the
 // app asks for that. The worker runs it through this same handler.
-$agentProposalChecks = new \Whity\Core\Agent\ProposalChecks($agentProposalRoute, new \Whity\Core\Agent\ProposalAmounts($db->getPdo(), $branchedInvoices, $branchedPlaces), may: static fn (int $tenantId, int $profileId, string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId));
+$agentProposalChecks = new \Whity\Core\Agent\ProposalChecks($agentProposalRoute, new \Whity\Core\Agent\ProposalAmounts($db->getPdo(), $branchedInvoices, $branchedPlaces), may: static fn (int $tenantId, int $profileId, string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId), methodOf: $agentProposalMethod);
 $agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler(
     $agentProposals,
     $mcpToolsCallHandler,

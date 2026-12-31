@@ -12,6 +12,7 @@ export function useProposalRefusal(): (answer: unknown, fallback: string) => str
     can_not_wait: t('proposalRefused.canNotWait', 'Nothing was approved. This can’t wait with a new hidden value or a file in it. Undo that change, or decline it and ask again with what you want.'),
     hidden_value_moved: t('proposalRefused.hiddenValueMoved', 'Nothing ran. We can’t tell which hidden value the dots stand for. Undo your change to that list or field, or type the hidden value again.'),
     changed_since_asked: t('proposalRefused.changedSinceAsked', 'Nothing was approved. What this acts on changed after the assistant asked. Ask for it again.'),
+    changed: t('proposalRefused.changed', 'Nothing was approved. Something in it changed after you read it. Read it again.'),
     already_gone: t('proposalRefused.alreadyGone', 'It is too late to take this back.'),
     total_mismatch: t('proposalRefused.totalMismatch', 'The total is not what the lines add up to, so it can not be approved. Send it back to be corrected.'),
     preview_failed: t('proposalRefused.previewFailed', 'What this changes could not be shown, so it can not be approved. Try again to see it, or decline it.'),

@@ -614,6 +614,7 @@
         "proposalRefused.agentPaused": "This agent is paused, so nothing can run. Resume the agent, then approve this.",
         "proposalRefused.alreadyGone": "It is too late to take this back.",
         "proposalRefused.canNotWait": "Nothing was approved. This can’t wait with a new hidden value or a file in it. Undo that change, or decline it and ask again with what you want.",
+        "proposalRefused.changed": "Nothing was approved. Something in it changed after you read it. Read it again.",
         "proposalRefused.changedSinceAsked": "Nothing was approved. What this acts on changed after the assistant asked. Ask for it again.",
         "proposalRefused.chooseItems": "This is a list. Open it in Approvals, choose what to keep, then approve.",
         "proposalRefused.connectionEnded": "This connection was disconnected or has expired, so nothing can run. Decline it, or connect again and ask again.",
