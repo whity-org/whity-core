@@ -48,7 +48,7 @@ final class InputLimits
                 return Response::error(
                     ucfirst($label) . " must be {$max} characters or fewer",
                     422,
-                    ['field' => $label]
+                    ['code' => 'too_long', 'field' => $label, 'limit' => $max]
                 );
             }
         }

@@ -19,3 +19,14 @@ export function refusedText(
 
   return language === 'en' ? server : (own ?? server);
 }
+
+/** A refused request, with the server's whole answer for the screen to word. */
+export class RefusedAnswer extends Error {
+  constructor(
+    message: string,
+    public readonly answer: unknown
+  ) {
+    super(message);
+    this.name = 'RefusedAnswer';
+  }
+}
