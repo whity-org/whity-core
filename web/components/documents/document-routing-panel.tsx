@@ -60,6 +60,7 @@ import { RouteComposer, type RoleOption } from '@/components/documents/route-com
 import { RouteFanout } from '@/components/documents/route-fanout';
 import { RouteActPanel } from '@/components/documents/route-act-panel';
 import { configuredRoleId } from '@/components/documents/routing-wire';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 import type {
   RecipientsResponse,
   RouteRecipient,
@@ -102,6 +103,7 @@ export interface DocumentRoutingPanelProps {
 
 export function DocumentRoutingPanel({ documentId, documentTitle, withdrawn = false, onChanged }: DocumentRoutingPanelProps) {
   const t = useTranslation('documents');
+  const refused = useRoutingRefusal();
   const dates = useDateDisplay();
   const { user } = useAuth();
   const { has, loading: capsLoading } = useCapabilities();
@@ -117,8 +119,7 @@ export function DocumentRoutingPanel({ documentId, documentTitle, withdrawn = fa
       params: { path: { id: documentId } },
     });
     if (!response.ok) {
-      const body = (error ?? null) as { error?: string } | null;
-      throw new Error(body?.error ?? t('routing.error.routes', 'This document’s routes could not be loaded.'));
+      throw new Error(refused(error, t('routing.error.routes', 'This document’s routes could not be loaded.'), response.status));
     }
     return data as unknown as RoutesResponse;
   }, [documentId, version]);
@@ -128,9 +129,8 @@ export function DocumentRoutingPanel({ documentId, documentTitle, withdrawn = fa
       params: { path: { id: documentId } },
     });
     if (!response.ok) {
-      const body = (error ?? null) as { error?: string } | null;
       throw new Error(
-        body?.error ?? t('routing.error.recipients', 'The recipients of this document could not be loaded.')
+        refused(error, t('routing.error.recipients', 'The recipients of this document could not be loaded.'), response.status)
       );
     }
     return data as unknown as RecipientsResponse;
@@ -139,8 +139,7 @@ export function DocumentRoutingPanel({ documentId, documentTitle, withdrawn = fa
   const rules = useFetch<RoutingRulesResponse>(async () => {
     const { data, error, response } = await api.GET('/api/v1/routing-rules');
     if (!response.ok) {
-      const body = (error ?? null) as { error?: string } | null;
-      throw new Error(body?.error ?? t('routing.error.rules', 'The routing rules could not be loaded.'));
+      throw new Error(refused(error, t('routing.error.rules', 'The routing rules could not be loaded.'), response.status));
     }
     return data as unknown as RoutingRulesResponse;
   }, []);
@@ -157,7 +156,7 @@ export function DocumentRoutingPanel({ documentId, documentTitle, withdrawn = fa
   const rolesResult = useFetch<PickerCatalogue<RoleOption>>(async () => {
     const { error: probeError, response: probe } = await api.GET('/api/v1/roles', { params: { query: { page: 1 } } });
     if (!probe.ok) {
-      const body = (probeError ?? null) as { error?: string; required?: string } | null;
+      const body = (probeError ?? null) as { required?: string } | null;
       const required = body?.required;
       return {
         items: [],
@@ -178,7 +177,7 @@ export function DocumentRoutingPanel({ documentId, documentTitle, withdrawn = fa
                     'routing.compose.roles.forbidden',
                     'You cannot list roles here, so a rule cannot name one. An administrator would need to grant you permission to read roles.'
                   )
-            : (body?.error ?? t('routing.compose.roles.error', 'Roles could not be loaded.')),
+            : refused(probeError, t('routing.compose.roles.error', 'Roles could not be loaded.'), probe.status),
       };
     }
 
@@ -211,7 +210,7 @@ export function DocumentRoutingPanel({ documentId, documentTitle, withdrawn = fa
   const groupsResult = useFetch<PickerCatalogue<AudienceGroupOption>>(async () => {
     const { error: probeError, response: probe } = await api.GET('/api/v1/user-groups', { params: { query: { page: 1 } } });
     if (!probe.ok) {
-      const body = (probeError ?? null) as { error?: string; required?: string } | null;
+      const body = (probeError ?? null) as { required?: string } | null;
       const required = body?.required;
       return {
         items: [],
@@ -228,8 +227,7 @@ export function DocumentRoutingPanel({ documentId, documentTitle, withdrawn = fa
                   'routing.compose.groups.forbidden',
                   'You cannot list user groups here, so a step cannot name one. An administrator would need to grant you permission to read user groups.'
                 )
-            : (body?.error ??
-              t('routing.compose.groups.error', 'User groups could not be loaded.')),
+            : refused(probeError, t('routing.compose.groups.error', 'User groups could not be loaded.'), probe.status),
       };
     }
 
@@ -268,7 +266,7 @@ export function DocumentRoutingPanel({ documentId, documentTitle, withdrawn = fa
       params: { query: { page: 1 } },
     });
     if (!probe.ok) {
-      const body = (probeError ?? null) as { error?: string; required?: string } | null;
+      const body = (probeError ?? null) as { required?: string } | null;
       const required = body?.required;
       return {
         items: [],
@@ -285,8 +283,7 @@ export function DocumentRoutingPanel({ documentId, documentTitle, withdrawn = fa
                   'routing.compose.templates.forbidden',
                   'You cannot read this tenant’s route templates, so a design cannot be applied here. An administrator would need to grant you permission to read route templates.'
                 )
-            : (body?.error ??
-              t('routing.compose.templates.error', 'Route templates could not be loaded.')),
+            : refused(probeError, t('routing.compose.templates.error', 'Route templates could not be loaded.'), probe.status),
       };
     }
 
@@ -323,7 +320,7 @@ export function DocumentRoutingPanel({ documentId, documentTitle, withdrawn = fa
   >(async () => {
     const { error: probeError, response: probe } = await api.GET('/api/v1/users', { params: { query: { page: 1 } } });
     if (!probe.ok) {
-      const body = (probeError ?? null) as { error?: string; required?: string } | null;
+      const body = (probeError ?? null) as { required?: string } | null;
       const required = body?.required;
       return {
         items: [],
@@ -341,7 +338,7 @@ export function DocumentRoutingPanel({ documentId, documentTitle, withdrawn = fa
                   'routing.compose.people.forbidden',
                   'You cannot list people here, so a step cannot name one by name. An administrator would need to grant you permission to read people.'
                 )
-            : (body?.error ?? t('routing.compose.people.error', 'People could not be loaded.')),
+            : refused(probeError, t('routing.compose.people.error', 'People could not be loaded.'), probe.status),
       };
     }
 

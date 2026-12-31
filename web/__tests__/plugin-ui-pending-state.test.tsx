@@ -173,7 +173,7 @@ describe('Plugin UI pending state and feature refresh (#2523, #2524, #2525)', ()
         response: { ok: true },
       }) as never
     );
-    mockApiPost.mockResolvedValue({ error: { error: 'English only', details: { reason: 'required_by', plugins: ['TillPlus'] } } } as never);
+    mockApiPost.mockResolvedValue({ error: { error: 'English only', details: { reason: 'required_by', plugins: ['TillPlus'] } }, response: { status: 409 } } as never);
     render(
       <PluginFeaturesProvider>
         <WorkspaceCodePlugins canEnable canDisable />

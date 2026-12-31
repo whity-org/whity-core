@@ -9,16 +9,18 @@ import { refusedText } from '@/lib/refused-text';
  * in the reader’s language (#3480). A store’s own sentence has no code, so it
  * stays as that store wrote it.
  */
-export function useStoreRefusal(): (answer: unknown, fallback: string) => string {
+export function useStoreRefusal(): (answer: unknown, fallback: string, status?: number) => string {
   const t = useTranslation('admin');
   const language = useLanguageCode();
 
   return useCallback(
-    (answer, fallback) => {
+    (answer, fallback, status) => {
       const details = (answer as { details?: Record<string, unknown> | null } | null | undefined)?.details ?? {};
       const value = (key: string): string => String(details[key] ?? '');
+      const pluginGone = t('pluginStore.refused.pluginGone', 'This plugin is no longer here. Load the page again.');
       const badSignature = t('pluginStore.refused.badSignature', 'The signature doesn’t match this package, so it can’t be installed.');
       const words = {
+        not_allowed: t('pluginStore.refused.notAllowed', 'You don’t have the permission for this. Ask an administrator.'),
         operator_only: t('pluginStore.refused.operatorOnly', 'Only whoever runs this {product} can install and change plugins.'),
         choose_workspace: t('pluginStore.refused.chooseWorkspace', 'Open a workspace first, then try again.'),
         not_available: t('pluginStore.refused.notAvailable', 'This isn’t available on this installation.'),
@@ -60,7 +62,12 @@ export function useStoreRefusal(): (answer: unknown, fallback: string) => string
         other_version: t('pluginStore.refused.otherVersion', 'The store sent a different version. Load the page again.'),
         install_failed: t('pluginStore.refused.installFailed', 'The plugin wasn’t installed. Try again, or check the server’s log.'),
 
-        plugin_gone: t('pluginStore.refused.pluginGone', 'This plugin is no longer here. Load the page again.'),
+        plugin_gone: pluginGone,
+        // The same, for a plugin that belongs to one workspace.
+        not_found: pluginGone,
+        version_withdrawn: t('pluginStore.refused.versionWithdrawn', 'This version was withdrawn for a security reason, so it can’t be turned on.'),
+        already_uninstalled: t('pluginStore.refused.alreadyUninstalled', 'This plugin was uninstalled already. Load the page again.'),
+        person_only: t('pluginStore.refused.personOnly', 'Only a person signed in here can remove a plugin and its data at once.'),
         plugin_uninstalled: t('pluginStore.refused.uninstalled', 'This plugin was uninstalled. Reinstall it first.'),
         plugin_setup_failed: t('pluginStore.refused.setupFailed', 'The plugin couldn’t set up its data, so it stays off. Check the server’s log.'),
         turn_on_failed: t('plugins.error.enable', 'Failed to enable plugin'),
@@ -78,7 +85,7 @@ export function useStoreRefusal(): (answer: unknown, fallback: string) => string
         update_failed: t('pluginUpdate.error', 'The update could not be installed.'),
       };
 
-      return refusedText(answer, language, words, fallback);
+      return refusedText(answer, language, words, fallback, status);
     },
     [language, t]
   );

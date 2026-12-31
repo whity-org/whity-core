@@ -591,6 +591,6 @@ final class WorkspaceCodePluginsApiHandler
 
     private static function notFound(): Response
     {
-        return Response::error('Not Found', 404);
+        return Response::error('Not Found', 404, ['code' => 'plugin_gone']);
     }
 }

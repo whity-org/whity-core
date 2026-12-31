@@ -5,12 +5,12 @@ import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { refusedText } from '@/lib/refused-text';
 
 /** Why a route could not be made, changed or deleted, in the reader’s language (#3480). */
-export function useRouteRefusal(): (answer: unknown, fallback: string) => string {
+export function useRouteRefusal(): (answer: unknown, fallback: string, status?: number) => string {
   const t = useTranslation('admin');
   const language = useLanguageCode();
 
   return useCallback(
-    (answer, fallback) => {
+    (answer, fallback, status) => {
       const details = (answer as { details?: Record<string, unknown> } | null | undefined)?.details ?? {};
       const value = (key: string): string => String(details[key] ?? '');
       // Mistakes in the drawing. The server words these for whoever calls the API, so English readers get ours too.
@@ -43,13 +43,16 @@ export function useRouteRefusal(): (answer: unknown, fallback: string) => string
       if (Object.hasOwn(drawing, code)) return drawing[code];
 
       const words = {
+        not_allowed: t('routeTemplates.refused.notAllowed', 'You don’t have the permission for this. Ask an administrator.'),
+        group_gone: t('routeTemplates.refused.groupGone', 'This group no longer exists. Choose another one.'),
+        rule_refused: t('routeTemplates.refused.ruleRefused', 'This rule can’t be used. Check what you chose, or choose another rule.'),
         route_name_taken: t('routeTemplates.refused.nameTaken', 'There is already a route with that name.'),
         route_in_use: t('routeTemplates.refused.inUse', 'This route is chosen for approvals in the settings. Choose another one there first, then delete it.'),
         route_gone: t('routeTemplates.refused.gone', 'This route no longer exists.'),
         name_missing: t('routeTemplates.refused.nameMissing', 'Write a name first.'),
         name_too_long: t('routeTemplates.refused.nameTooLong', 'That name is too long. Use a shorter one.'),
       };
-      return refusedText(answer, language, words, fallback);
+      return refusedText(answer, language, words, fallback, status);
     },
     [language, t]
   );

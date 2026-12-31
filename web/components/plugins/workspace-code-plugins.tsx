@@ -20,6 +20,7 @@ import { Button } from '@whity/ui/button';
 import { Switch } from '@whity/ui/switch';
 import { Checkbox } from '@whity/ui/checkbox';
 import { AreaError, LoadingRows } from '@whity/ui/page-states';
+import { useStoreRefusal } from '@/components/plugins/use-store-refusal';
 import { PaidLabel } from '@whity/ui/paid-label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@whity/ui/sheet';
@@ -138,8 +139,10 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
     }
   };
 
+  const refusal = useStoreRefusal();
+
   /** Why a plugin stayed as it was, in the reader's language and with the names the list shows (#3480). */
-  const whyNot = (plugin: WorkspaceCodePlugin, body: unknown, fallback: string): string => {
+  const whyNot = (plugin: WorkspaceCodePlugin, body: unknown, fallback: string, status: number): string => {
     const details = (body as { details?: { reason?: unknown; plugin?: unknown; plugins?: unknown } } | null | undefined)?.details ?? {};
     const shown = (name: unknown): string => (data ?? []).find((one) => one.name === name)?.displayName ?? String(name ?? '');
     switch (details.reason) {
@@ -159,7 +162,7 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
       case 'dependency_needs_purchase':
         return t('plugins.refused.dependencyFirst', '{name} needs {other} first. Get {other}, then try again.', { name: plugin.displayName, other: shown(details.plugin) });
       default:
-        return (body as { error?: string } | null | undefined)?.error || fallback;
+        return refusal(body, fallback, status);
     }
   };
 
@@ -167,11 +170,11 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
     if (pendingPlugins.has(plugin.name)) return;
     markPending(plugin.name);
     try {
-      const { error: trialError } = await api.POST('/api/v1/workspace/code-plugins/{plugin}/trial', {
+      const { error: trialError, response: tried } = await api.POST('/api/v1/workspace/code-plugins/{plugin}/trial', {
         params: { path: { plugin: plugin.name } },
       });
       if (trialError) {
-        addToast(whyNot(plugin, trialError, t('plugins.paid.trialError', 'The trial could not be started. Try again.')), 'error');
+        addToast(whyNot(plugin, trialError, t('plugins.paid.trialError', 'The trial could not be started. Try again.'), tried.status), 'error');
         return;
       }
       addToast(
@@ -240,12 +243,12 @@ export function WorkspaceCodePlugins({ canEnable, canDisable }: { canEnable: boo
     markPending(plugin.name);
     try {
       const path = { params: { path: { plugin: plugin.name } } };
-      const { error: switchError } = on
+      const { error: switchError, response: switched } = on
         ? await api.POST('/api/v1/workspace/code-plugins/{plugin}/enable', path)
         : await api.POST('/api/v1/workspace/code-plugins/{plugin}/disable', path);
       if (switchError) {
         addToast(
-          whyNot(plugin, switchError, on ? t('plugins.error.enable', 'Failed to enable plugin') : t('plugins.error.disable', 'Failed to disable plugin')),
+          whyNot(plugin, switchError, on ? t('plugins.error.enable', 'Failed to enable plugin') : t('plugins.error.disable', 'Failed to disable plugin'), switched.status),
           'error',
         );
         return;
@@ -485,6 +488,7 @@ function PluginHistorySheet({ plugin, onClose }: { plugin: string | null; onClos
  */
 export function PluginWorkspaceAccess({ canChange }: { canChange: boolean }) {
   const t = useTranslation('admin');
+  const refusal = useStoreRefusal();
   const { addToast } = useToast();
   const [pendingPlugins, setPendingPlugins] = useState<Set<string>>(() => new Set());
   const { data, loading, refetchSilent } = useFetch(async () => {
@@ -506,12 +510,12 @@ export function PluginWorkspaceAccess({ canChange }: { canChange: boolean }) {
       return next;
     });
     try {
-      const { error: saveError } = await api.PUT('/api/v1/plugins/{plugin}/workspace-access', {
+      const { error: saveError, response: saved } = await api.PUT('/api/v1/plugins/{plugin}/workspace-access', {
         params: { path: { plugin: plugin.name } },
         body: { access, freeForAll },
       });
       if (saveError) {
-        addToast(saveError.error || t('plugins.access.error', 'That could not be saved. Try again.'), 'error');
+        addToast(refusal(saveError, t('plugins.access.error', 'That could not be saved. Try again.'), saved.status), 'error');
         return;
       }
       addToast(t('plugins.access.saved', '{name}: {access}', { name: plugin.name, access: labels[access] }), 'success');

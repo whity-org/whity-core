@@ -342,7 +342,7 @@ function RouteFlowBody({
           const response = await apiFetch(request.url, request.init);
 
           if (!response.ok) {
-            const body = (await response.json().catch(() => null)) as { error?: string } | null;
+            const body: unknown = await response.json().catch(() => null);
             setAudiences((prev) => ({
               ...prev,
               [key]: {
@@ -353,8 +353,7 @@ function RouteFlowBody({
                         'routeTemplates.audience.forbidden',
                         'You cannot preview audiences here, so the size of this stage is not shown.'
                       )
-                    : (body?.error ??
-                      t('routeTemplates.audience.error', 'Audience size could not be resolved.')),
+                    : refused(body, t('routeTemplates.audience.error', 'Audience size could not be resolved.'), response.status),
               },
             }));
             return;
@@ -369,7 +368,7 @@ function RouteFlowBody({
         }
       })();
     }
-  }, [audienceKey, audiences, graph, t]);
+  }, [audienceKey, audiences, graph, refused, t]);
 
   const audienceFor = useCallback(
     (step: RouteFlowStep): RouteFlowAudience | undefined => audiences[audienceKey(step)],

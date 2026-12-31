@@ -307,7 +307,7 @@ final class TenantPluginVersionsApiHandler
 
     private static function withdrawn(): Response
     {
-        return Response::error('This version was withdrawn for a security reason.', 409);
+        return Response::error('This version was withdrawn for a security reason.', 409, ['code' => 'version_withdrawn']);
     }
 
     /**
