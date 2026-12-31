@@ -241,6 +241,11 @@ final class UserGroupsApiRealEngineTest extends TestCase
         ]);
 
         self::assertSame(409, $response->getStatusCode());
+        // For the screen's own words in the reader's language (#3480).
+        self::assertSame(
+            ['code' => 'group_name_taken', 'name' => 'Instructors'],
+            json_decode($response->getBody(), true)['details'] ?? null
+        );
     }
 
     public function testAConfigTheRuleRefusesIsA422CarryingTheRulesOwnMessage(): void

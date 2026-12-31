@@ -1,0 +1,1 @@
+- **Online payments say why something was refused, in Arabic too.** Refunds, reserved money and ways to pay used to answer some refusals in English only.
