@@ -87,5 +87,6 @@ final class TaskProposalPreviewsRealEngineTest extends TestCase
         $this->down = true;
         self::assertSame([['label' => 'title', 'after' => 'Order the shop sign']], $this->previews->newTask(['project_id' => 'SHOP', 'text' => 'Order the shop sign'], self::BAKERY));
         self::assertNull($this->previews->newTask(['project_id' => 'SHOP'], self::BAKERY));
+        self::assertSame('Order the sign', $this->previews->newTask(['text' => "Order\n\u{202E}the sign "], self::BAKERY)[0]['after'] ?? null, 'one line, in its own direction');
     }
 }
