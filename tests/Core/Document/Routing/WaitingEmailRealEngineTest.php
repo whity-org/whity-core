@@ -152,7 +152,7 @@ final class WaitingEmailRealEngineTest extends TestCase
         self::assertSame(0, $this->hour());
 
         $this->clock = '2026-12-27 10:00:00';
-        self::assertSame(2, $this->hour());
+        self::assertSame(3, $this->hour(), 'both coordinators, and the reviewer whose day has passed');
     }
 
     /** WHIT-2302: whoever was asked for an opinion has something waiting too. */
