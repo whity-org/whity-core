@@ -156,7 +156,7 @@ final class SourceImportsRealEngineTest extends TestCase
 
         $again = $this->checked('hubspot', 'contacts', 'hubspot-contacts.csv');
         self::assertSame([0, 0, 3], $this->counts($again));
-        self::assertSame(['Brought in already', 'Brought in already', 'The email address doesn’t look right'], $this->reasons($again));
+        self::assertSame(['Brought in already', 'Brought in already', 'The email address doesn\'t look right'], $this->reasons($again));
         self::assertSame(4, (int) $this->value('SELECT COUNT(*) FROM contacts WHERE tenant_id = 1'));
     }
 
