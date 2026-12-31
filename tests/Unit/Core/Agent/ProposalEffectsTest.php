@@ -19,6 +19,11 @@ final class ProposalEffectsTest extends TestCase
         $task = ['project_id' => 'SHOP', 'text' => 'Order the sign'];
         yield 'a new task'                    => ['taskaat_create_task', null, null, $task, ['tasks:write'], null, ['no', 'unknown', 'no']];
         yield 'one with an argument we don\'t know' => ['taskaat_create_task', null, null, $task + ['relay_context' => 'x'], ['tasks:write'], null, ['unknown', 'unknown', 'unknown']];
+        yield 'a task that waits for others'  => ['taskaat_update_task', null, null, ['task_id' => 'SHOP-1', 'blocked_by' => ['SHOP-2'], 'enforce_blocked_by' => true], ['tasks:write'], null, ['no', 'unknown', 'no']];
+        yield 'a task a runner may start'     => ['taskaat_update_task', null, null, ['task_id' => 'SHOP-1', 'agent_ready' => true], ['tasks:write'], null, ['unknown', 'unknown', 'unknown']];
+        yield 'or that word in a text'        => ['taskaat_update_task', null, null, ['task_id' => 'SHOP-1', 'agent_ready' => 'false'], ['tasks:write'], null, ['unknown', 'unknown', 'unknown']];
+        yield 'and one it may not'            => ['taskaat_update_task', null, null, ['task_id' => 'SHOP-1', 'agent_ready' => false], ['tasks:write'], null, ['no', 'unknown', 'no']];
+        yield 'what done means, over the old' => ['taskaat_set_output_contract', null, null, ['task_id' => 'SHOP-1', 'contract' => ['rules' => []]], ['tasks:write'], null, ['no', 'unknown', 'unknown']];
         yield 'a plugin\'s own tool'          => ['lessons_publish', null, null, [], ['lessons:manage'], self::DAY, ['unknown', 'unknown', 'unknown']];
         yield 'a tag'                         => ['post_api_tags', '/api/tags', 'POST', [], ['tags:write'], self::DAY, ['no', 'no', 'no']];
         yield 'a tag with no undo'            => ['post_api_tags', '/api/tags', 'POST', [], ['tags:write'], null, ['unknown', 'unknown', 'unknown']];
