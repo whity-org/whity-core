@@ -102,9 +102,15 @@ final class ProposalChecks
      * @param array<string, mixed>       $proposal
      * @param list<array<string, mixed>> $calls
      */
-    private static function hashOf(array $proposal, array $calls): string
+    private static function hashOf(array $proposal, array $calls): ?string
     {
-        return RouteSubjectVersionRepository::hash(['tool' => (string) $proposal['tool'], 'calls' => $calls]);
+        try {
+            return RouteSubjectVersionRepository::hash(['tool' => (string) $proposal['tool'], 'calls' => $calls]);
+        } catch (Throwable $e) {
+            ScrubbedErrorLog::failure("[ProposalChecks] proposal {$proposal['id']}", $e);
+
+            return null;
+        }
     }
 
     /**

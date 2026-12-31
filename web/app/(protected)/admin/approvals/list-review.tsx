@@ -22,6 +22,7 @@ import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { useDateWords } from '@/components/agents/date-words';
 import { listItemWords, sentWords } from '@/components/agents/list-item-words';
 import { OtherLanguages } from '@/components/agents/other-languages';
+import type { ReadableChange } from '@/components/agents/proposal-changes';
 import { agentName, listTitle, undoWindowWords, type AgentProposal, type ProposalWords } from '@/components/agents/proposals';
 import { firstWords, useCounted } from '@/lib/easy-words';
 import { keepChoices, readChoices, stillStanding, type ItemChoice, type ListChoices } from '@/lib/list-review-choices';
@@ -263,7 +264,7 @@ export function ListReview({ proposal, profileId, words, askedAt, busy, onApprov
     const row = items[index];
     const one = facts.get(row.item);
     const { name, nameOthers, details } = wordsOf(row);
-    const sent = sentWords(proposal, row, language, dates);
+    const { sent, ids } = sentWords(proposal, row, { highPriority: one?.highPriority === true }, language, dates);
     // With a preview, what it says comes first; without one, what was sent is all there is.
     const top = row.diff ? details : [];
     const rest = row.diff ? sent : details;
@@ -312,6 +313,11 @@ export function ListReview({ proposal, profileId, words, askedAt, busy, onApprov
           {lead.length > 0 && <p className="m-0"><bdi>{lead.join(' ')}</bdi></p>}
           <Rows rows={top} />
           {!hidden && <Rows rows={rest} />}
+          {ids.length > 0 && (
+            <TechnicalDetails>
+              <Rows rows={ids} />
+            </TechnicalDetails>
+          )}
           {folded && (
             <Button
               variant="link"
@@ -466,7 +472,7 @@ function Heading({ id, innerRef, children }: { id: string; innerRef: React.Ref<H
   );
 }
 
-function Rows({ rows }: { rows: ReturnType<typeof sentWords> }) {
+function Rows({ rows }: { rows: ReadableChange[] }) {
   if (rows.length === 0) return null;
   return (
     <dl className="m-0 grid grid-cols-[minmax(0,1fr)] gap-2">
