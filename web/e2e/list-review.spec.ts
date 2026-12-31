@@ -47,7 +47,7 @@ function tasks(language: Language, count: number, over: (item: number) => Fact =
     },
     items: rows.map(([, detail, priority], i) => ({
       item: i + 1, name: name(i), status: 'waiting', message: null, links: [],
-      arguments: { project_id: 'SHOP', text: name(i), detail: hard ? `${detail} ${LINK} ${ID}` : detail, priority },
+      arguments: { project_id: 'SHOP', text: name(i), detail: hard ? `${detail} ${LINK} ${ID} ${LINK} ${ID}` : detail, priority },
       diff: [{ label: 'title', after: name(i) }, { label: 'project', after: 'Shop opening' }],
     })),
     listFacts: {
