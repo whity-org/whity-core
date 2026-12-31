@@ -3201,7 +3201,8 @@ function ThreadPane({
               </Button>
             </div>
           )}
-          <div className="grid gap-3 px-4 pt-4">
+          {/* The reply box stands the pane's padding above its end: the last reply needs as much under it. */}
+          <div className="grid gap-3 px-4 py-4">
             <Button type="button" variant="outline" size="sm" className="justify-self-start max-sm:h-12" onClick={() => follow(!following)}>
               {following ? t('thread.unfollow', 'Stop following') : t('thread.follow', 'Follow this thread')}
             </Button>
@@ -3256,7 +3257,7 @@ function ThreadPane({
             </p>
           )}
           {canReplyIn(chat) && (
-            <div className="sticky bottom-0 mt-auto bg-card pt-3">
+            <div data-thread-reply="" className="sticky bottom-0 mt-auto bg-card pt-3">
               <Composer
                 t={t}
                 api={api}
