@@ -245,6 +245,7 @@
         "agentKey.notHeld.listMore": "{list} و{n} غيرها.",
         "agentKey.notHeld.titleMany": "لا يمكنك منح {n} من هذه",
         "agentKey.notHeld.titleOne": "لا يمكنك منح «{name}»",
+        "agentKey.refused.body": "اخترت لهذا المساعد أكثر مما يحق لك منحه. اختر له أقل، ثم حاول مجدداً.",
         "agentKey.refused.title": "هذا أكثر مما يمكنك منحه",
         "agentKey.step.actsFor": "باسم من يعمل",
         "agentKey.step.grant": "ما يمكنه فعله",

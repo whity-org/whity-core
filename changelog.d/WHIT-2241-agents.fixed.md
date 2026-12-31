@@ -1,0 +1,1 @@
+- **Undoing what an agent did says why it couldn't, in your language.** It tells apart a change whose time to undo has ended, one that was already undone, and one that has changed since. Making an agent key with more than you may give now shows that on the form, as it was meant to, in words instead of permission codes.

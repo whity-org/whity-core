@@ -244,6 +244,7 @@
         "agentKey.notHeld.listMore": "{list} and {n} more.",
         "agentKey.notHeld.titleMany": "You can’t give {n} of these",
         "agentKey.notHeld.titleOne": "You can’t give “{name}”",
+        "agentKey.refused.body": "You chose more for this agent than you may give. Choose less, then try again.",
         "agentKey.refused.title": "That’s more than you can give",
         "agentKey.step.actsFor": "Who it acts for",
         "agentKey.step.grant": "What it may do",
