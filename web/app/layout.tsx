@@ -7,6 +7,7 @@ import { AuthProvider } from "@/lib/auth-context";
 import { ToastProvider } from "@/lib/toast-context";
 import { NavigationProvider } from "@/lib/navigation-context";
 import { DirectionProvider } from "@/lib/direction-context";
+import { PeoplePicturesProvider } from "@/lib/people-pictures";
 import { PluginFeaturesProvider } from "@/lib/plugin-features-context";
 import { CapabilitiesProvider } from "@/lib/capabilities-context";
 import { SessionScope } from "@/lib/session-scope";
@@ -334,7 +335,7 @@ export default async function RootLayout({
                           <NavigationProvider>
                             <KeepPage />
                             <PluginFeaturesProvider>
-                              {children}
+                              <PeoplePicturesProvider>{children}</PeoplePicturesProvider>
                             </PluginFeaturesProvider>
                           </NavigationProvider>
                         </CapabilitiesProvider>

@@ -114,12 +114,12 @@ final class AgentQuestionPushRealEngineTest extends TestCase
         return $browser;
     }
 
-    private function ask(string $question, bool $urgent = false): int
+    private function ask(string $question, bool $urgent = false, ?string $name = null): int
     {
         $id = $this->questions->ask(self::TENANT, $this->principal, $this->profileId, AgentQuestionDraft::from(
             ['question' => $question, 'options' => ['The cake counter', 'The bread shelf'], 'suggested' => 2, 'urgent' => $urgent],
             time(),
-        ));
+        ), \Whity\Core\Agent\AskerName::from($name));
         self::assertNotNull($id);
         $this->notifier->asked(self::TENANT, $this->profileId);
         $this->work();
@@ -179,6 +179,22 @@ final class AgentQuestionPushRealEngineTest extends TestCase
 
         $this->halfAnHourLater();
         self::assertCount(2, $browser->received, 'each question is told once');
+    }
+
+    /** Many assistants on one connection still ring once, and once more for the rest (WHIT-2282). */
+    public function testFiftyQuestionsAreTwoNotifications(): void
+    {
+        $browser = $this->device();
+        for ($i = 0; $i < 50; $i++) {
+            $this->ask("Question {$i}?", $i === 7, 'Desk ' . intdiv($i, 3));
+        }
+        self::assertCount(1, $browser->received);
+        self::assertStringEndsWith("Website assistant (“\u{2068}Desk 0\u{2069}”) asks you", $browser->received[0]['title']);
+
+        $this->halfAnHourLater();
+        self::assertCount(2, $browser->received);
+        self::assertStringEndsWith('50 questions wait for you', $browser->received[1]['title']);
+        self::assertStringEndsWith('Question 7?', $browser->received[1]['body'], 'the urgent one is named');
     }
 
     public function testWhatWasAnsweredMeanwhileIsNotTold(): void

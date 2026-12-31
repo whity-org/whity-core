@@ -31,7 +31,7 @@ export function sampleProposal(id: number, ago: number, more: Row): Row & { id: 
 export function sampleQuestions(ar: boolean): (Row & { id: number })[] {
   const L = (en: string, arabic: string) => (ar ? arabic : en);
   const ask = (id: number, ago: number, more: Row) => ({
-    id, status: 'open', link: null, dueAt: null, urgent: false, suggested: 0, answer: null, note: null, answeredAt: null, readAt: null, laterUntil: null,
+    id, askedAs: null, status: 'open', link: null, dueAt: null, urgent: false, suggested: 0, answer: null, note: null, answeredAt: null, readAt: null, laterUntil: null,
     createdAt: `${at(ago).replace(' ', 'T')}Z`, ...more,
   });
   return [
@@ -45,7 +45,7 @@ export function sampleQuestions(ar: boolean): (Row & { id: number })[] {
       against: L('The oven picture feels warmer.', 'صورة الفرن أكثر دفئًا.'),
     }),
     ask(72, 20, {
-      agent: { name: 'Stock assistant', nameAr: 'مساعد المخزون' },
+      agent: { name: 'Claude', nameAr: null }, askedAs: L('Stock count', 'جرد المخزون'),
       question: L('Count the stock on Friday or on Saturday?', 'هل نجرد المخزون يوم الجمعة أم السبت؟'),
       reason: L('The count takes about two hours and the shop stays open.', 'يستغرق الجرد نحو ساعتين، ويبقى المحل مفتوحًا.'),
       options: [L('Friday morning', 'صباح الجمعة'), L('Saturday', 'السبت'), L('Another day', 'يوم آخر')],

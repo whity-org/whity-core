@@ -8256,7 +8256,7 @@
         "settings.meta.documents.qr_public_detail.label": "What the check shows",
         "settings.meta.documents.qr_public_signer_names.help": "Off: the check says “Signed as Director”. On: it also says who that was.",
         "settings.meta.documents.qr_public_signer_names.label": "Show the names of people who signed",
-        "settings.meta.documents.waiting_email.help": "Anyone with a request or document waiting since before today gets one email on work days: how many, how long the oldest has waited, and one button. Each person can stop it in their preferences.",
+        "settings.meta.documents.waiting_email.help": "Anyone with a request, a document or an opinion waiting since before today gets one email on work days, not on weekends or closed days: how many, how long the oldest has waited, and one button. Each person can stop it in their preferences.",
         "settings.meta.documents.waiting_email.label": "Email people once a day about what waits for them",
         "settings.meta.documents.whity_credit.help": "One small grey line at the foot of every page of a PDF or printed paper. Automatic shows it unless your plan removes Whity’s name. Papers already made don’t change.",
         "settings.meta.documents.whity_credit.label": "Show whity.dev on printed papers",
