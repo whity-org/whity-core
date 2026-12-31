@@ -1,0 +1,1 @@
+- **Saving a contact, and importing into your own fields, says why it didn't work in your language.** The contact form, the Fields settings and an import now give the reason in Arabic, with the field's Arabic name. An import that stops part way names the row in Arabic too.

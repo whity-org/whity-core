@@ -106,6 +106,19 @@ final class ImportWhy
         'option_no_group' => 'A new option needs its phase or heading',
         'needs_missing' => 'It needs "{key}", which is not in the catalog or coming in from this file',
         'replaces_missing' => 'It is instead of "{key}", which is not in the catalog or coming in from this file',
+        // The workspace's own fields: `name` is the field's name, `name_ar` its Arabic one.
+        'own_not_text' => '{name} must be text',
+        'own_long' => '{name} is longer than {max} characters',
+        'own_not_number' => '{name} must be a number',
+        'own_not_date' => '{name} must be a date, such as 2026-11-12',
+        'own_not_yes_no' => '{name} must be yes or no',
+        'own_not_choice' => '{name} must be one of: {choices}',
+        'own_not_list' => '{name} must be a list of choices',
+        'own_choice_unknown' => '"{value}" is not one of the choices for {name}',
+        'own_not_person' => '{name} must be someone in this workspace',
+        'own_closed' => '{name} can\'t be filled in here',
+        'own_gone' => 'That field is no longer there',
+        'own_locked' => 'You do not have permission to edit this field',
     ];
 
     /**

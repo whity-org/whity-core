@@ -8,6 +8,7 @@ use PDO;
 use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Form\FieldType;
+use Whity\Core\Import\ImportWhy;
 
 /**
  * The workspace's own fields on its records (WHIT-954, design 3.3 A9).
@@ -193,14 +194,14 @@ final class CustomFieldService
         }
         $label = self::label($input['label'] ?? null);
         if ($this->fields->workspaceFieldCount($tenantId, $recordType) >= self::MAX_FIELDS) {
-            throw new ContactRejectedException('A record can have at most ' . self::MAX_FIELDS . ' fields of your own', 422);
+            throw new ContactRejectedException('A record can have at most ' . self::MAX_FIELDS . ' fields of your own', 422, ['code' => 'fields_many', 'max' => self::MAX_FIELDS]);
         }
         $key = is_string($input['key'] ?? null) && $input['key'] !== '' ? $input['key'] : self::keyFrom($label['en'] !== '' ? $label['en'] : $label['ar']);
         if (preg_match('/^[a-z][a-z0-9_]{0,63}$/', $key) !== 1) {
             throw new ContactRejectedException('key is lower-case letters, digits and _, starting with a letter', 422, ['field' => 'key']);
         }
         if (in_array($key, $type->reservedKeys, true)) {
-            throw new ContactRejectedException('"' . $key . '" is already one of the record\'s own fields; choose another name', 409, ['field' => 'key']);
+            throw new ContactRejectedException('"' . $key . '" is already one of the record\'s own fields; choose another name', 409, ['field' => 'key', 'code' => 'field_name_taken']);
         }
         $base = $key;
         for ($n = 2; $this->fields->keyTaken($tenantId, $recordType, $key); $n++) {
@@ -274,7 +275,7 @@ final class CustomFieldService
             throw new ContactRejectedException(
                 'This field belongs to a plugin. It is hidden when the plugin is turned off and back when it is turned on.',
                 409,
-                ['field' => 'archived', 'owner_plugin' => (string) $row['owner_plugin']],
+                ['field' => 'archived', 'owner_plugin' => (string) $row['owner_plugin'], 'code' => 'field_of_plugin'],
             );
         }
         $this->fields->setArchived($tenantId, $id, $archived);
@@ -327,25 +328,25 @@ final class CustomFieldService
                 throw new ContactRejectedException('There is no field "' . $key . '"', 422, ['field' => 'fields.' . $key]);
             }
             if ($def['edit_permission'] !== null && !$hasPermission((string) $def['edit_permission'])) {
-                throw new ContactRejectedException('You can\'t change ' . self::labelText($def) . '', 403, ['field' => 'fields.' . $key, 'required' => $def['edit_permission']]);
+                throw new ContactRejectedException('You can\'t change ' . self::labelText($def) . '', 403, ['field' => 'fields.' . $key, 'required' => $def['edit_permission'], 'code' => 'own_locked']);
             }
             if ($raw === null || $raw === '' || $raw === []) {
                 if (DbBool::of($def['is_required'])) {
-                    throw new ContactRejectedException(self::labelText($def) . ' is required', 422, ['field' => 'fields.' . $key]);
+                    throw new ContactRejectedException(self::labelText($def) . ' is required', 422, ['field' => 'fields.' . $key, 'code' => 'own_needed'] + self::names($def));
                 }
                 $this->fields->clearValue($tenantId, (int) $def['id'], $recordId);
                 continue;
             }
             $checked = $this->check($tenantId, $def, $raw);
             if (isset($checked['error'])) {
-                throw new ContactRejectedException($checked['error'], 422, ['field' => 'fields.' . $key]);
+                throw new ContactRejectedException($checked['error'], 422, ['field' => 'fields.' . $key] + $checked['why']);
             }
             $this->fields->setValue($tenantId, (int) $def['id'], $recordType, $recordId, $checked['value'], $checked['text']);
         }
         if ($isNew) {
             foreach ($definitions as $key => $def) {
                 if (DbBool::of($def['is_required']) && !array_key_exists($key, $input)) {
-                    throw new ContactRejectedException(self::labelText($def) . ' is required', 422, ['field' => 'fields.' . $key]);
+                    throw new ContactRejectedException(self::labelText($def) . ' is required', 422, ['field' => 'fields.' . $key, 'code' => 'own_needed'] + self::names($def));
                 }
             }
         }
@@ -427,7 +428,7 @@ final class CustomFieldService
             }
             $checked = $raw === null ? ['text' => ''] : $this->check($tenantId, $def, $raw);
             if (isset($checked['error'])) {
-                throw new ContactRejectedException($checked['error'], 422, ['field' => $key]);
+                throw new ContactRejectedException($checked['error'], 422, ['field' => $key] + $checked['why']);
             }
             $text = $checked['text'];
             if ($text === '') {
@@ -445,31 +446,31 @@ final class CustomFieldService
      * too, so numbers, dates and yes-or-no read the usual ways of writing them.
      *
      * @param array<string, mixed> $def
-     * @return array{value: mixed, text: string}|array{error: string}
+     * @return array{value: mixed, text: string}|array{error: string, why: array<string, int|string>}
+     *         `why` is the refusal's fixed code with its values, for a screen to word
      */
     public function check(int $tenantId, array $def, mixed $raw): array
     {
         $kind = (string) $def['kind'];
-        $name = self::labelText($def);
         /** @var list<string> $choices */
         $choices = json_decode((string) $def['options_json'], true) ?: [];
         switch ($kind) {
             case FieldType::TEXT:
             case FieldType::TEXTAREA:
                 if (!is_string($raw) && !is_int($raw) && !is_float($raw)) {
-                    return ['error' => $name . ' must be text'];
+                    return self::no($def, 'own_not_text');
                 }
                 $text = trim((string) $raw);
                 $max = $kind === FieldType::TEXT ? self::MAX_TEXT : self::MAX_LONG_TEXT;
                 if (mb_strlen($text) > $max) {
-                    return ['error' => $name . ' is longer than ' . $max . ' characters'];
+                    return self::no($def, 'own_long', ['max' => $max]);
                 }
 
                 return ['value' => $text, 'text' => $text];
             case FieldType::NUMBER:
                 $text = is_string($raw) ? str_replace([',', ' '], '', trim($raw)) : $raw;
                 if (!is_numeric($text)) {
-                    return ['error' => $name . ' must be a number'];
+                    return self::no($def, 'own_not_number');
                 }
                 $number = (string) $text;
 
@@ -477,28 +478,28 @@ final class CustomFieldService
             case FieldType::DATE:
                 $date = is_string($raw) ? self::date(trim($raw)) : null;
                 if ($date === null) {
-                    return ['error' => $name . ' must be a date, such as 2026-11-12'];
+                    return self::no($def, 'own_not_date');
                 }
 
                 return ['value' => $date, 'text' => $date];
             case FieldType::CHECKBOX:
                 $bool = self::yesNo($raw);
                 if ($bool === null) {
-                    return ['error' => $name . ' must be yes or no'];
+                    return self::no($def, 'own_not_yes_no');
                 }
 
                 return ['value' => $bool, 'text' => $bool ? 'Yes' : 'No'];
             case FieldType::SELECT:
                 $pick = is_string($raw) ? self::choice(trim($raw), $choices) : null;
                 if ($pick === null) {
-                    return ['error' => $name . ' must be one of: ' . implode(', ', $choices)];
+                    return self::no($def, 'own_not_choice', ['choices' => implode(', ', $choices)]);
                 }
 
                 return ['value' => $pick, 'text' => $pick];
             case FieldType::MULTISELECT:
                 $list = is_string($raw) ? (preg_split('/[,;|،]/u', $raw) ?: []) : $raw;
                 if (!is_array($list)) {
-                    return ['error' => $name . ' must be a list of choices'];
+                    return self::no($def, 'own_not_list');
                 }
                 $picked = [];
                 foreach ($list as $item) {
@@ -507,7 +508,7 @@ final class CustomFieldService
                     }
                     $pick = self::choice(trim($item), $choices);
                     if ($pick === null) {
-                        return ['error' => '"' . trim($item) . '" is not one of the choices for ' . $name];
+                        return self::no($def, 'own_choice_unknown', ['value' => trim($item)]);
                     }
                     $picked[$pick] = true;
                 }
@@ -517,13 +518,34 @@ final class CustomFieldService
             case FieldType::PROFILE_REF:
                 $profileId = is_int($raw) ? $raw : (is_string($raw) && ctype_digit($raw) ? (int) $raw : null);
                 if ($profileId === null || !$this->isMember($tenantId, $profileId)) {
-                    return ['error' => $name . ' must be someone in this workspace'];
+                    return self::no($def, 'own_not_person');
                 }
 
                 return ['value' => $profileId, 'text' => (string) $profileId];
         }
 
-        return ['error' => $name . ' can\'t be filled in here'];
+        return self::no($def, 'own_closed');
+    }
+
+    /**
+     * @param array<string, mixed> $def
+     * @param array<string, int|string> $values
+     * @return array{error: string, why: array<string, int|string>}
+     */
+    private static function no(array $def, string $code, array $values = []): array
+    {
+        $no = ImportWhy::skip($code, self::names($def) + $values);
+
+        return ['error' => $no['reason'], 'why' => $no['why']];
+    }
+
+    /**
+     * @param array<string, mixed> $def
+     * @return array{name: string, name_ar: string}
+     */
+    private static function names(array $def): array
+    {
+        return ['name' => self::labelText($def), 'name_ar' => self::labelText($def, 'ar')];
     }
 
     /** The plain text of a value, as a document shows it. */
@@ -593,15 +615,15 @@ final class CustomFieldService
             $label = ['en' => $label];
         }
         if (!is_array($label)) {
-            throw new ContactRejectedException('A field needs a name', 422, ['field' => 'label']);
+            throw new ContactRejectedException('A field needs a name', 422, ['field' => 'label', 'code' => 'field_no_name']);
         }
         $en = trim((string) ($label['en'] ?? ''));
         $ar = trim((string) ($label['ar'] ?? ''));
         if ($en === '' && $ar === '') {
-            throw new ContactRejectedException('A field needs a name', 422, ['field' => 'label']);
+            throw new ContactRejectedException('A field needs a name', 422, ['field' => 'label', 'code' => 'field_no_name']);
         }
         if (mb_strlen($en) > 100 || mb_strlen($ar) > 100) {
-            throw new ContactRejectedException('A field\'s name is at most 100 characters', 422, ['field' => 'label']);
+            throw new ContactRejectedException('A field\'s name is at most 100 characters', 422, ['field' => 'label', 'code' => 'field_name_long', 'max' => 100]);
         }
 
         return ['en' => $en, 'ar' => $ar];
@@ -628,10 +650,10 @@ final class CustomFieldService
             $out[mb_strtolower($option)] = $option;
         }
         if ($out === []) {
-            throw new ContactRejectedException('Add at least one choice', 422, ['field' => 'options']);
+            throw new ContactRejectedException('Add at least one choice', 422, ['field' => 'options', 'code' => 'field_no_choices']);
         }
         if (count($out) > self::MAX_CHOICES) {
-            throw new ContactRejectedException('A field can have at most ' . self::MAX_CHOICES . ' choices', 422, ['field' => 'options']);
+            throw new ContactRejectedException('A field can have at most ' . self::MAX_CHOICES . ' choices', 422, ['field' => 'options', 'code' => 'field_choices_many', 'max' => self::MAX_CHOICES]);
         }
 
         return array_values($out);

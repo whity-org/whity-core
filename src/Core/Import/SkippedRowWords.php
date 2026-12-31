@@ -59,6 +59,10 @@ final class SkippedRowWords
                 $values['{' . $name . '}'] = (string) $value;
             }
         }
+        // A workspace's own field has a name in each language.
+        if (is_string($why['name_' . $language] ?? null)) {
+            $values['{name}'] = $why['name_' . $language];
+        }
         if (is_string($why['field'] ?? null)) {
             $label = $this->kinds->get($kind)?->targets[$why['field']] ?? null;
             $values['{field}'] = $label[$language] ?? $label['en'] ?? $why['field'];
