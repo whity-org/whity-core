@@ -45,6 +45,8 @@ $data = $hookManager->dispatch('role.creating', [
 $hookManager->dispatchAsync('role.created.async', ['id' => 12, 'tenant_id' => 7]);
 ```
 
+**Repeats.** The relay writes down each listener that is done with an event. When a listener throws, core's or a plugin's, the others still run, and only the one that threw is tried again: every 30 seconds, 25 times in all. After that the event stands with the stopped jobs, where the operator can run it again. Each listener gets the event as it was raised, never what another listener returned. A listener can still run twice if the worker dies right after it, or if it failed halfway, so use `$context['event_id']`, which stays the same, to notice a repeat. A plugin that was removed, or is off for the workspace, holds up nothing.
+
 ## Priority-based execution
 
 Listeners run in ascending priority order (lower runs first); the default priority is `10`. Internally listeners are bucketed by priority and the buckets are `ksort`ed at dispatch time.

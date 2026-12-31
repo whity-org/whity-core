@@ -34,7 +34,7 @@ final class WorkspaceData
             'acc_balances', 'calendar_booking_reminders', 'calendar_busy_check_failures', 'calendar_holds', 'chat_link_previews',
             'chat_presence', 'connection_sync_jobs', 'connection_sync_log', 'connection_sync_sending', 'data_type_restore_states', 'deployments', 'device_events',
             'document_agent_requests', 'document_issue_batch_items', 'document_issue_batches', 'document_route_effect_attempts',
-            'domain_events', 'event_outbox', 'feed_deletions', 'import_job_changes', 'import_jobs', 'jobs', 'migration_rollbacks',
+            'domain_events', 'event_listener_runs', 'event_outbox', 'feed_deletions', 'import_job_changes', 'import_jobs', 'jobs', 'migration_rollbacks',
             'notification_deliveries', 'plugin_automation_runs', 'plugin_document_links', 'plugin_starter_seeds',
             'print_jobs', 'print_printer_plugins', 'print_printer_roles', 'print_printers', 'route_finalisations',
             'scheduled_jobs', 'sequence_counters', 'webhook_deliveries', 'workspace_exports', 'workspace_template_items', 'workspace_template_parts',

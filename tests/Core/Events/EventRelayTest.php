@@ -96,6 +96,7 @@ final class EventRelayTest extends TestCase
                 updated_at TEXT NOT NULL
             )"
         );
+        $this->pdo->exec('CREATE TABLE event_listener_runs (event_id TEXT NOT NULL, listener TEXT NOT NULL, tenant_id INTEGER NOT NULL, done_at TEXT, PRIMARY KEY (event_id, listener))');
     }
 
     /** @param array<string, mixed> $payload */

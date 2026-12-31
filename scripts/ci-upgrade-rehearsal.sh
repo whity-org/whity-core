@@ -95,7 +95,7 @@ counts() { # rows in every table, one per line
 }
 
 # Tables whose rows come and go while the app runs.
-PASSING='^(sessions|jobs|job_|queue|event_outbox|shared_store|kv_|cache|health_|service_health|rate_|scheduled_|refresh_tokens|revoked_)'
+PASSING='^(sessions|jobs|job_|queue|event_outbox|event_listener_runs|shared_store|kv_|cache|health_|service_health|rate_|scheduled_|refresh_tokens|revoked_)'
 
 none_lost() { # <before> <after> <when>
   local lost
