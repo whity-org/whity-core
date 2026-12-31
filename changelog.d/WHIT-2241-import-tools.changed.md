@@ -1,0 +1,1 @@
+- **Rows from other tools say why they were left out in your language.** Files from HubSpot, Odoo and QuickBooks, and proposal options, now give each reason in Arabic too. The file of skipped rows is still in English.

@@ -11,6 +11,7 @@ use Whity\Core\Contacts\Import\SpreadsheetReader;
 use Whity\Core\Import\ArchivedContacts;
 use Whity\Core\Import\ImportJobRepository;
 use Whity\Core\Import\ImportUndo;
+use Whity\Core\Import\ImportWhy;
 use Whity\Database\LongWork;
 use Whity\Database\QueryLimits;
 
@@ -281,17 +282,17 @@ final class SourceImports
             $external = mb_substr(mb_strtolower(trim($external)), 0, 160);
             $base = ['row' => $rowNumber, 'external_id' => $external];
             if ($external === '') {
-                $plan[] = $base + ['action' => 'skip', 'name' => '', 'reason' => 'Nothing in it says which ' . self::recordWord($file) . ' it is'];
+                $plan[] = $base + ImportWhy::skip('no_id', [], self::recordWord($file)) + ['name' => ''];
                 continue;
             }
             if (isset($seenIds[$external])) {
-                $plan[] = $base + ['action' => 'skip', 'name' => $external, 'reason' => 'Same as row ' . $seenIds[$external]];
+                $plan[] = $base + ImportWhy::skip('same_row', ['row' => $seenIds[$external]]) + ['name' => $external];
                 continue;
             }
             $seenIds[$external] = $rowNumber;
             $linked = $this->links->find($tenantId, $file->source, $file->file, $external);
             if ($linked !== null && $writer->exists($tenantId, $linked)) {
-                $plan[] = $base + ['action' => 'skip', 'name' => $external, 'reason' => 'Brought in already', 'entity_id' => $linked];
+                $plan[] = $base + ImportWhy::skip('brought_in') + ['name' => $external, 'entity_id' => $linked];
                 continue;
             }
             $worked = $writer->plan($tenantId, $file, $cells, ['external_id' => $external] + $options, $memory);
@@ -299,7 +300,7 @@ final class SourceImports
             unset($worked['key']);
             if ($worked['action'] !== 'skip' && $key !== null) {
                 if (isset($seenKeys[$key])) {
-                    $plan[] = $base + ['action' => 'skip', 'name' => $worked['name'], 'reason' => 'Same ' . self::recordWord($file) . ' as row ' . $seenKeys[$key]];
+                    $plan[] = $base + ImportWhy::skip('same_record', ['row' => $seenKeys[$key]], self::recordWord($file)) + ['name' => $worked['name']];
                     continue;
                 }
                 $seenKeys[$key] = $rowNumber;
@@ -330,6 +331,7 @@ final class SourceImports
                     'action' => $row['action'],
                     'name' => $row['name'],
                     'reason' => $row['reason'] ?? null,
+                    'why' => $row['why'] ?? null,
                     'changes' => ($row['changes'] ?? []) !== [] ? $row['changes'] : null,
                 ], static fn ($v): bool => $v !== null);
             }

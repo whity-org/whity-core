@@ -144,7 +144,7 @@ final class SourceImportsRealEngineTest extends TestCase
 
         $people = $this->checked('hubspot', 'contacts', 'hubspot-contacts.csv');
         self::assertSame([2, 0, 1], $this->counts($people), 'nothing is written by a check');
-        self::assertSame(['The email address doesn’t look right'], $this->reasons($people));
+        self::assertSame(['The email address doesn\'t look right'], $this->reasons($people));
         self::assertNull($this->contacts->findBy(1, 'email', 'ahmad@examplecafe.com'));
         $this->imports->run(1, SourceImports::file('hubspot', 'contacts'), $people['id'], self::AMRO);
 
@@ -156,7 +156,7 @@ final class SourceImportsRealEngineTest extends TestCase
 
         $again = $this->checked('hubspot', 'contacts', 'hubspot-contacts.csv');
         self::assertSame([0, 0, 3], $this->counts($again));
-        self::assertSame(['Brought in already', 'Brought in already', 'The email address doesn’t look right'], $this->reasons($again));
+        self::assertSame(['Brought in already', 'Brought in already', 'The email address doesn\'t look right'], $this->reasons($again));
         self::assertSame(4, (int) $this->value('SELECT COUNT(*) FROM contacts WHERE tenant_id = 1'));
     }
 

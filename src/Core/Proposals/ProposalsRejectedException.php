@@ -26,9 +26,10 @@ final class ProposalsRejectedException extends \RuntimeException
         return new self($what . ' not found', 404);
     }
 
-    public static function field(string $field, string $message, int $status = 422): self
+    /** @param array<string, int|string> $more */
+    public static function field(string $field, string $message, int $status = 422, ?string $code = null, array $more = []): self
     {
-        return new self($message, $status, ['field' => $field]);
+        return new self($message, $status, ['field' => $field] + ($code === null ? [] : ['code' => $code] + $more));
     }
 
     public static function conflict(string $message, string $code): self
