@@ -947,6 +947,7 @@
         "thread.also": "Also send to {chat}",
         "thread.close": "Close the thread",
         "thread.empty": "No messages yet. Say hello.",
+        "thread.first": "First message",
         "thread.follow": "Follow this thread",
         "thread.latest": "Jump to latest",
         "thread.missed": "{count} new messages",

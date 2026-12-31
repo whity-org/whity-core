@@ -9036,6 +9036,7 @@ final class CoreApiSchemas
                 'root' => SchemaBuilder::ref('ChatMessage'),
                 'replies' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage')],
                 'following' => self::bool() + ['description' => 'Whether it is in your Threads.'],
+                'read_to' => self::int(true) + ['description' => 'The last message you read in it. Null when you do not follow it.'],
             ], ['root', 'replies', 'following'])),
             'ChatLaterSummary' => self::object([
                 'due' => self::int() + ['description' => 'Reminders that came and are not done.'],

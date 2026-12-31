@@ -31505,6 +31505,8 @@ export interface components {
                 replies: components["schemas"]["ChatMessage"][];
                 /** @description Whether it is in your Threads. */
                 following: boolean;
+                /** @description The last message you read in it. Null when you do not follow it. */
+                read_to?: number | null;
             };
         };
         ChatTranscriptRequest: {
