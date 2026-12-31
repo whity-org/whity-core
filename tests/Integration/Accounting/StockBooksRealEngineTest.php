@@ -218,6 +218,28 @@ final class StockBooksRealEngineTest extends TestCase
         }
     }
 
+    /** WHIT-2194: what came in was worth no more than all that was there. */
+    public function testMoreStockComingInThanIsThereKeepsTheAverage(): void
+    {
+        $this->receive(10, 1000);
+        $this->booked->adjust(1, self::AMRO, 'adjustment', [['variant_id' => $this->flour, 'location_id' => $this->kitchen, 'change' => '50']], 'found', '', null, null);
+
+        self::assertSame(['quantity' => 60, 'value_minor' => 60000, 'average_minor' => 1000, 'currency' => 'JOD'], $this->costs->of(1, $this->flour));
+        self::assertSame(60000, $this->balance('1300'), 'and the books say the same');
+
+        // In another currency there is no cost to use either.
+        $this->booked->post(1, self::AMRO, [[
+            'variant_id' => $this->flour, 'quantity' => '90',
+            'from_location_id' => $this->places->virtualId(1, 'supplier'), 'to_location_id' => $this->kitchen,
+            'unit_cost_minor' => 200, 'currency' => 'USD',
+        ]], ['source_type' => 'receipt']);
+        self::assertSame(150000, $this->costs->of(1, $this->flour)['value_minor']);
+
+        // More going out than is there still takes all there is, and no more.
+        $out = $this->booked->adjust(1, self::AMRO, 'adjustment', [['variant_id' => $this->flour, 'location_id' => $this->kitchen, 'change' => '-150']], 'damaged', '', null, null);
+        self::assertSame(150000, $this->moveValue($out['batch_key']));
+    }
+
     public function testACostPerKilogramValuesStockKeptInGrams(): void
     {
         $sugar = (int) $this->items->create(1, ['name' => 'Sugar', 'unit' => 'kg', 'purchase_price_minor' => 800], self::AMRO)['variants'][0]['id'];

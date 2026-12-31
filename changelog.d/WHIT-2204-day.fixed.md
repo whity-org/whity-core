@@ -1,0 +1,1 @@
+- **Quotes, orders, invoices and payments take today's date from the workspace's time zone.** They used UTC, so in Amman anything made between midnight and 3 in the morning was dated the day before, and on the first of a month it landed in the month before.

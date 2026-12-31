@@ -41,6 +41,12 @@ final class WorkspaceTimeZone
         }
     }
 
+    /** The time now on the workspace's own clock, so its date is the day people there are in (#3466). */
+    public function now(int $tenantId): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable('now', new \DateTimeZone($this->name($tenantId)));
+    }
+
     /**
      * The zone in a workspace's effective settings.
      *

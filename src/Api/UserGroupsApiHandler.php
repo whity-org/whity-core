@@ -292,7 +292,7 @@ final class UserGroupsApiHandler
         // read. The UNIQUE constraint is still the authority and still closes the
         // race a concurrent create opens.
         if ($this->groups->findByName($name, $tenantId) !== null) {
-            return Response::error("A user group called '{$name}' already exists in this tenant", 409);
+            return Response::error("A user group called '{$name}' already exists in this tenant", 409, ['code' => 'group_name_taken', 'name' => $name]);
         }
 
         try {
@@ -305,7 +305,7 @@ final class UserGroupsApiHandler
             // ->clientMessage, never ->getMessage(): the exception wraps text a
             // PLUGIN wrote, so the two strings have to stay distinguishable. See
             // the exception's docblock.
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, ['code' => 'rule_refused']);
         }
 
         $id = $this->groups->create($tenantId, $name, $description, $kind, $config, $callerId);
@@ -383,7 +383,7 @@ final class UserGroupsApiHandler
         }
 
         if ($name !== (string) $group['name'] && $this->groups->findByName($name, $tenantId) !== null) {
-            return Response::error("A user group called '{$name}' already exists in this tenant", 409);
+            return Response::error("A user group called '{$name}' already exists in this tenant", 409, ['code' => 'group_name_taken', 'name' => $name]);
         }
 
         try {
@@ -394,7 +394,7 @@ final class UserGroupsApiHandler
             // resolve.
             $this->resolver->validateExpression($kind, $config);
         } catch (GroupRejectedException $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, ['code' => 'rule_refused']);
         }
 
         $this->groups->update((int) $group['id'], $tenantId, $name, $description, $kind, $config);
@@ -527,7 +527,7 @@ final class UserGroupsApiHandler
                 $this->previewSampleSize($tenantId),
             );
         } catch (GroupRejectedException $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, ['code' => 'rule_refused']);
         }
 
         // The count is a fact about the rule; the people in the sample are not (WHIT-1735).
@@ -636,13 +636,14 @@ final class UserGroupsApiHandler
     {
         $name = $body['name'] ?? null;
         if (!is_string($name) || trim($name) === '') {
-            return Response::error("'name' is required", 422);
+            return Response::error("'name' is required", 422, ['code' => 'name_missing']);
         }
         $name = trim($name);
         if (mb_strlen($name) > self::MAX_NAME_LENGTH) {
             return Response::error(
                 "'name' must be " . self::MAX_NAME_LENGTH . ' characters or fewer',
-                422
+                422,
+                ['code' => 'too_long', 'limit' => self::MAX_NAME_LENGTH]
             );
         }
 
@@ -672,7 +673,8 @@ final class UserGroupsApiHandler
         if (mb_strlen($description) > self::MAX_DESCRIPTION_LENGTH) {
             return Response::error(
                 "'description' must be " . self::MAX_DESCRIPTION_LENGTH . ' characters or fewer',
-                422
+                422,
+                ['code' => 'too_long', 'limit' => self::MAX_DESCRIPTION_LENGTH]
             );
         }
 

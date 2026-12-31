@@ -28,6 +28,10 @@ use Whity\Core\Settings\SettingsService;
 use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Subscription\SubscriptionRepository;
 use Whity\Core\Subscription\SubscriptionService;
+use Whity\Core\Security\EncryptedSecretStore;
+use Whity\Core\Taskaat\TaskRulesSetBy;
+use Whity\Core\Taskaat\TaskaatClient;
+use Whity\Core\Taskaat\TaskaatConnection;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Database\Database;
 use Whity\Http\Middleware\PaymentWall;
@@ -990,7 +994,7 @@ final class AskBeforeChangesRealEngineTest extends TestCase
             ], $plugin));
         }
 
-        foreach (['taskaat_update_task', 'taskaat_create_task'] as $name) {
+        foreach (['taskaat_update_task', 'taskaat_create_task', 'taskaat_set_output_contract'] as $name) {
             self::assertNull($authored->register([
                 'name'               => $name,
                 'description'        => 'Changes a task.',
@@ -1038,6 +1042,45 @@ final class AskBeforeChangesRealEngineTest extends TestCase
         // Saying yes once doesn't cover the next one.
         $call('taskaat_update_task', ['task_id' => 'BAKE-9', 'agent_ready' => true]);
         self::assertCount(3, $this->ran);
+    }
+
+    /** WHIT-2200: approving what "done" means puts it in the person's name, one by one and in a list. */
+    public function testApprovedRulesOfATaskAreThePersonsOwn(): void
+    {
+        $settings   = new TenantSettingsRepository($this->pdo);
+        $connection = new TaskaatConnection(
+            $settings,
+            new EncryptedSecretStore(['v1' => str_repeat('k', 32)], 'v1'),
+            'https://taskaat.test',
+            'https://bakery.example.test/tasks/connect',
+            'Whity',
+            static fn (): array => ['authorization_endpoint' => 'https://taskaat.test/a', 'token_endpoint' => 'https://taskaat.test/t', 'registration_endpoint' => 'https://taskaat.test/r'],
+            static fn (): array => ['access_token' => 'at', 'refresh_token' => 'rt', 'expires_in' => 86400],
+            static fn (): array => ['client_id' => 'c1'],
+        );
+        parse_str((string) parse_url($connection->start(self::TENANT, self::RANA), PHP_URL_QUERY), $query);
+        self::assertIsString($query['state'] ?? null);
+        $connection->complete(self::TENANT, 'code', $query['state'], self::RANA);
+        $rule   = ['id' => 'r1', 'label' => 'Signed.', 'rule' => 'Signed.', 'description' => null, 'kind' => 'judgment', 'severity' => 'blocker'];
+        $record = static fn (string $task): array => ['id' => $task, 'status' => 'pending', 'contract' => ['rules' => [$rule], 'edited_at' => 'T1']];
+        $client = new TaskaatClient($connection, static fn (string $url, array $payload): array => ['jsonrpc' => '2.0', 'id' => 1, 'result' => ['content' => [], 'structuredContent' => $record((string) ((array) $payload['params']['arguments'])['task_id'])]]);
+        $setBy  = new TaskRulesSetBy($this->pdo, $client);
+        $inbox  = new AgentProposalsApiHandler($this->proposals, $this->toolsCall, connectedApps: $this->apps, membership: new ActiveTenantMembershipGuard($this->pdo), rulesSetBy: $setBy);
+        $asked  = static fn (string $task): array => ['task_id' => $task, 'contract' => ['rules' => [['rule' => 'Signed.']]]];
+
+        ($this->toolsCall)(['name' => 'taskaat_set_output_contract', 'arguments' => $asked('BAKE-1')], 'bearer');
+        $this->tool('call_operation_for_list', ['operationId' => 'taskaat_set_output_contract', 'items' => [$asked('BAKE-2'), $asked('BAKE-3')]]);
+        [$one, $list] = $this->waiting();
+        self::assertSame('not_recorded', $setBy->of(self::TENANT, $record('BAKE-1'))['state'] ?? null);
+
+        self::assertSame(200, $inbox->approve($this->http('POST'), ['id' => (string) $one])->getStatusCode());
+        self::assertSame(200, $inbox->approve($this->http('POST', ['items' => [1]]), ['id' => (string) $list])->getStatusCode());
+
+        foreach (['BAKE-1', 'BAKE-2'] as $task) {
+            $set = $setBy->of(self::TENANT, $record($task));
+            self::assertSame(['person', 'Rana'], [$set['state'] ?? null, $set['name'] ?? null], $task);
+        }
+        self::assertSame('not_recorded', $setBy->of(self::TENANT, $record('BAKE-3'))['state'] ?? null, 'left out of the list');
     }
 
     public function testAListWithATaskToMarkReadyWaits(): void
