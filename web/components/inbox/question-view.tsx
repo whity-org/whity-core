@@ -171,7 +171,7 @@ function Question({ question, onChanged }: { question: AgentQuestion; onChanged:
   const due = question.dueAt === null ? null : dates.dateTime(question.dueAt);
 
   return (
-    <Card className="gap-4 p-4 sm:p-5" data-testid="question">
+    <Card className="gap-4 p-4 text-base sm:p-5" data-testid="question">
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-card bg-primary-tint text-primary-tint-foreground">
           <Icon name="robot" size={16} />
@@ -241,8 +241,9 @@ function Question({ question, onChanged }: { question: AgentQuestion; onChanged:
               <Input
                 value={note}
                 maxLength={NOTE_MAX}
-                dir="auto"
-                className="max-sm:h-12"
+                // Empty, it follows the page: "auto" would put an Arabic hint on the left.
+                dir={note === '' ? undefined : 'auto'}
+                className="text-base max-sm:h-12"
                 placeholder={t('question.note', 'Add a note (optional)')}
                 aria-label={t('question.note', 'Add a note (optional)')}
                 onChange={(event) => setNote(event.target.value)}

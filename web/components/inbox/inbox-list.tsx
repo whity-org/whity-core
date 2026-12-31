@@ -225,8 +225,8 @@ function Row({ row, narrow, open, source, words, order, busy, locked, onAnswer, 
             </Button>
           </div>
         )}
-        {words.action !== null && (
-          <div className={cn('flex gap-2', !narrow && 'sm:w-48 sm:justify-end', answers ? 'max-sm:mt-1' : narrow ? 'hidden' : 'max-sm:hidden')}>
+        {words.action !== null && (answers || !narrow) && (
+          <div className={cn('flex gap-2', !narrow && 'sm:w-48 sm:justify-end', answers ? 'max-sm:mt-1' : 'max-sm:hidden')}>
             {answers ? (
               // Above the row's own link.
               <div className="relative flex gap-2 max-sm:w-full">
@@ -251,7 +251,7 @@ function Row({ row, narrow, open, source, words, order, busy, locked, onAnswer, 
           </div>
         )}
       </div>
-      {!answers && words.action !== null && <span aria-hidden="true" className={cn('mt-2 text-sm font-medium text-primary', row.question ? !narrow && 'sm:hidden' : narrow ? 'max-sm:hidden' : 'hidden')}>{words.action}</span>}
+      {!answers && words.action !== null && (narrow || row.question) && <span aria-hidden="true" className={cn('mt-2 text-sm font-medium text-primary', row.question ? !narrow && 'sm:hidden' : 'max-sm:hidden')}>{words.action}</span>}
       {!answers && <Icon name="chevron-right" size={16} className={cn('mt-2.5 text-muted-foreground', !narrow && 'sm:hidden')} />}
     </li>
   );
