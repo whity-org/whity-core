@@ -3866,7 +3866,7 @@ final class DocumentRouter
         } catch (InvalidArgumentException $e) {
             // The rule is telling the caller its config is unusable, in words
             // written for them. Same treatment as authoring-time validation.
-            throw RoutingRejectedException::because(sprintf('Step %d: %s', $position, $e->getMessage()));
+            throw RoutingRejectedException::because(sprintf('Step %d: %s', $position, $e->getMessage()), RouteStepRefused::detailsOf($e, $position, $resolver));
         } catch (Throwable $e) {
             // A resolver failing at RUN time is plugin code misbehaving, not a
             // message for the caller — so its text is logged and withheld. The
@@ -3982,7 +3982,7 @@ final class DocumentRouter
             try {
                 $resolver->validate($config);
             } catch (InvalidArgumentException $e) {
-                throw RoutingRejectedException::because(sprintf('Step %d: %s', $position, $e->getMessage()));
+                throw RoutingRejectedException::because(sprintf('Step %d: %s', $position, $e->getMessage()), RouteStepRefused::detailsOf($e, $position, $resolver));
             }
 
             $label = $step['label'] ?? null;
@@ -4209,7 +4209,7 @@ final class DocumentRouter
                 // WHIT-1712: whose opinion may be asked for here.
                 $opinions = RouteStepOpinions::parse($step, $decision, $satisfiedBy, $namedKind);
             } catch (InvalidArgumentException $e) {
-                throw RoutingRejectedException::because(sprintf('Step %d: %s', $position, $e->getMessage()));
+                throw RoutingRejectedException::because(sprintf('Step %d: %s', $position, $e->getMessage()), RouteStepRefused::detailsOf($e, $position));
             }
 
             /** @var array<string, mixed> $config */
@@ -4337,7 +4337,7 @@ final class DocumentRouter
             $certificate = \Whity\Core\Form\Print\ApprovalCertificate::config($config['certificate'] ?? null);
             $opinions = RouteStepOpinions::parse($step, false, RouteSatisfaction::ACT, RouteStepKind::FINALISE);
         } catch (\InvalidArgumentException $e) {
-            throw RoutingRejectedException::because("Step {$position}: " . $e->getMessage());
+            throw RoutingRejectedException::because("Step {$position}: " . $e->getMessage(), RouteStepRefused::detailsOf($e, $position));
         }
 
         return [

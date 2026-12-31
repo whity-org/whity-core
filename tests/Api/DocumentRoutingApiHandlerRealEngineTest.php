@@ -236,6 +236,7 @@ final class DocumentRoutingApiHandlerRealEngineTest extends TestCase
         $error = $this->json($response)['error'];
         self::assertStringContainsString('Step 1', $error, 'the failing step is named');
         self::assertStringContainsString('role_id', $error);
+        self::assertSame(['code' => 'choose_who', 'step' => 1], $this->json($response)['details'] ?? null);
     }
 
     public function testStepsMustBeAJsonArrayRatherThanAnObject(): void

@@ -299,24 +299,26 @@ final class FormDocumentFitApiRealEngineTest extends TestCase
     public function testARouteDesignOnlyTakesATemplateItsEditorCanOpen(): void
     {
         $design = (new RouteTemplateRepository($this->pdo))->create(self::TENANT, 'Supplier approval', null, null);
-        $save = function (int $templateId, int $caller) use ($design): int {
+        $save = function (int $templateId, int $caller) use ($design): \Whity\Core\Response {
             $stage = ['rule_kind' => 'explicit', 'rule_config' => ['profile_ids' => [self::OWNER]], 'decision' => true];
             $final = ['kind' => 'finalise', 'final_template_id' => $templateId];
 
             return $this->designsApi->replaceGraph(
                 $this->request($caller, ['steps' => [['position' => 1] + $stage, ['position' => 2] + $final], 'edges' => []], self::TENANT),
                 ['id' => (string) $design],
-            )->getStatusCode();
+            );
         };
         $stored = fn (): array => array_column((new RouteTemplateRepository($this->pdo))->stepsFor($design, self::TENANT), 'final_template_id');
 
         $id = 0;
         foreach ($this->restricted() as $why => $id) {
-            self::assertSame(422, $save($id, self::AUTHOR), $why);
+            $refused = $save($id, self::AUTHOR);
+            self::assertSame(422, $refused->getStatusCode(), $why);
+            self::assertSame(['code' => 'final_template_closed', 'step' => 2], json_decode($refused->getBody(), true)['details'], $why);
             self::assertSame([], $stored(), $why);
         }
-        self::assertSame(200, $save($id, self::OWNER), 'somebody who can open it');
-        self::assertSame(200, $save($id, self::AUTHOR), 'the one already chosen stays');
+        self::assertSame(200, $save($id, self::OWNER)->getStatusCode(), 'somebody who can open it');
+        self::assertSame(200, $save($id, self::AUTHOR)->getStatusCode(), 'the one already chosen stays');
         self::assertSame([null, $id], $stored());
     }
 

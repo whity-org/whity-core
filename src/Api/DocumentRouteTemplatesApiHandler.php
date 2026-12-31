@@ -327,7 +327,7 @@ final class DocumentRouteTemplatesApiHandler
             // author, or a rule resolver's own text about its own config — never
             // an arbitrary throwable's. See the exception's docblock for why that
             // distinction has its own field.
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         }
 
         $id = (int) $template['id'];
@@ -337,7 +337,7 @@ final class DocumentRouteTemplatesApiHandler
             $final = $step['final_template_id'] ?? null;
             if ($final !== null && !in_array($final, $chosen, true)
                 && $this->sources?->mayChooseTemplate($final, $tenantId, $callerId) !== true) {
-                return Response::error("Step {$step['position']}: 'final_template_id' must be a document template you can open.", 422);
+                return Response::error("Step {$step['position']}: 'final_template_id' must be a document template you can open.", 422, ['code' => 'final_template_closed', 'step' => $step['position']]);
             }
         }
         $this->templates->replaceGraph($id, $tenantId, $validated['steps'], $validated['edges']);
@@ -488,7 +488,8 @@ final class DocumentRouteTemplatesApiHandler
         if (mb_strlen($description) > self::DESCRIPTION_MAX) {
             return Response::error(
                 "'description' must be " . self::DESCRIPTION_MAX . ' characters or fewer',
-                422
+                422,
+                ['code' => 'description_too_long', 'limit' => self::DESCRIPTION_MAX]
             );
         }
 
