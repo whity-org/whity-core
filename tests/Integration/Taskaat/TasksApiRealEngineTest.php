@@ -840,6 +840,82 @@ final class TasksApiRealEngineTest extends TestCase
         self::assertSame([self::LABEL], $this->call('create_task')['arguments']['labels']);
     }
 
+    /** WHIT-2195 */
+    public function testATaskSaysWhatItWaitsForAndWhatAnOlderTaskaatCanNot(): void
+    {
+        $rows = [
+            ['hidden' => false, 'id' => 'u2', 'short_id' => 'BAKE-2', 'title' => 'Order flour', 'status' => 'pending', 'enforced' => true],
+            ['hidden' => true, 'id' => null, 'short_id' => null, 'title' => null, 'status' => null, 'enforced' => false],
+        ];
+        $this->json('get_task_record', ['id' => 'u1', 'blocked_by' => $rows]);
+        $this->json('get_task_record', ['id' => 'u1']);
+
+        $data = self::body($this->api->show($this->request('GET', '/x'), ['task' => 'BAKE-3']))['data'];
+        self::assertSame($rows, $data['blocked_by']);
+        self::assertSame([], $data['needs_update']);
+
+        $old = self::body($this->api->show($this->request('GET', '/x'), ['task' => 'BAKE-3']))['data'];
+        self::assertArrayNotHasKey('blocked_by', $old);
+        self::assertSame(['links'], $old['needs_update']);
+    }
+
+    public function testTheTasksItWaitsForAreSetAndClearedTogether(): void
+    {
+        foreach ([1, 2, 3, 4, 5, 6] as $ignored) {
+            $this->json('get_task_record', ['id' => 'u1', 'blocked_by' => []]);
+        }
+
+        self::assertSame(200, $this->api->update($this->request('PATCH', '/x', ['blocked_by' => ['BAKE-1', 'BAKE-2', 'BAKE-1'], 'enforce_blocked_by' => true]), ['task' => 'BAKE-3'])->getStatusCode());
+        self::assertSame(['task_id' => 'BAKE-3', 'enforce_blocked_by' => true, 'blocked_by' => ['BAKE-1', 'BAKE-2']], $this->call('update_task')['arguments']);
+
+        $this->api->update($this->request('PATCH', '/x', ['blocked_by' => [], 'enforce_blocked_by' => false]), ['task' => 'BAKE-3']);
+        self::assertSame(['task_id' => 'BAKE-3', 'enforce_blocked_by' => false, 'blocked_by' => []], $this->call('update_task')['arguments']);
+
+        $this->api->update($this->request('PATCH', '/x', ['enforce_blocked_by' => true]), ['task' => 'BAKE-3']);
+        self::assertSame(['task_id' => 'BAKE-3', 'enforce_blocked_by' => true], $this->call('update_task')['arguments']);
+    }
+
+    public function testMalformedLinksAreRefusedBeforeTaskaat(): void
+    {
+        foreach ([['blocked_by' => ['BAKE-1']], ['blocked_by' => ['BAKE-1'], 'enforce_blocked_by' => 'yes'], ['enforce_blocked_by' => null],
+            ...array_map(static fn (mixed $ids): array => ['blocked_by' => $ids, 'enforce_blocked_by' => true], ['BAKE-1', null, [7], ['a b'], ['x' => 'BAKE-1'], array_fill(0, 51, 'BAKE-1')])] as $body) {
+            self::assertSame(422, $this->api->update($this->request('PATCH', '/x', $body), ['task' => 'BAKE-3'])->getStatusCode());
+        }
+        self::assertSame([], $this->calls);
+    }
+
+    /** It would take the list and drop what it can't find without a word. */
+    public function testAnOlderTaskaatIsNotGivenLinks(): void
+    {
+        $this->json('get_task_record', ['id' => 'u1']);
+
+        $response = $this->api->update($this->request('PATCH', '/x', ['title' => 'Count', 'blocked_by' => ['BAKE-1'], 'enforce_blocked_by' => true]), ['task' => 'BAKE-3']);
+
+        self::assertSame(501, $response->getStatusCode());
+        self::assertSame(['code' => 'taskaat_update_needed'], self::body($response)['details']);
+        self::assertSame(['get_task_record'], array_column($this->calls, 'name'));
+    }
+
+    public function testALinkTaskaatRefusesIsSaidInPlainWords(): void
+    {
+        foreach ([
+            "blocked_by_circle: BAKE-3 > hidden > BAKE-3\nThese tasks block each other. Nothing was saved." => ['taskaat_link_circle', 'none could start: BAKE-3 > hidden > BAKE-3. Nothing'],
+            'blocked_by_circle' => ['taskaat_link_circle', 'none could start. '],
+            "blocked_by_self\nA task cannot be blocked by itself. Nothing was saved." => ['taskaat_link_self', 'wait for itself'],
+            "blocked_by_not_found: BAKE-99, x\nNot found: BAKE-99, x. Nothing was saved." => ['taskaat_link_not_found', 'open here: BAKE-99, x. Nothing'],
+        ] as $refusal => [$code, $words]) {
+            $this->json('get_task_record', ['id' => 'u1', 'blocked_by' => []]);
+            $this->text('update_task', 'Error: ' . $refusal, true);
+
+            $response = $this->api->update($this->request('PATCH', '/x', ['blocked_by' => ['BAKE-7'], 'enforce_blocked_by' => true]), ['task' => 'BAKE-3']);
+
+            self::assertSame(422, $response->getStatusCode());
+            self::assertSame(['code' => $code], self::body($response)['details']);
+            self::assertStringContainsString($words, self::body($response)['error']);
+            self::assertStringNotContainsString('blocked_by', self::body($response)['error']);
+        }
+    }
+
     public function testMalformedLabelsAreRefusedBeforeTaskaat(): void
     {
         foreach ([self::LABEL, ['urgent'], [1], array_fill(0, 21, self::LABEL), ['a' => self::LABEL]] as $labels) {
