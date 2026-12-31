@@ -107786,6 +107786,178 @@
                 }
             }
         },
+        "/api/v1/me/picture": {
+            "get": {
+                "operationId": "get_api_v1_me_picture",
+                "summary": "The picture you chose for yourself (WHIT-2301)",
+                "tags": [
+                    "me"
+                ],
+                "description": "Both are null when you chose nothing: the picture is then the pattern of your id.",
+                "responses": {
+                    "200": {
+                        "description": "Your picture",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MyPictureResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "put_api_v1_me_picture",
+                "summary": "Choose a pattern or a photo as your picture, in every workspace (WHIT-2301)",
+                "tags": [
+                    "me"
+                ],
+                "description": "Send `seed` for a pattern, which takes a photo's place, or `photo` for a photo. A null `photo` removes it for good and brings back the pattern before it.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MyPictureRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Your picture",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MyPictureResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "This session belongs to one workspace's own sign-in provider",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a usable pattern or photo",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/platforms": {
             "get": {
                 "operationId": "get_api_v1_me_platforms",
@@ -124984,6 +125156,181 @@
                     },
                     "422": {
                         "description": "Authentic but unintelligible",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/pictures": {
+            "get": {
+                "operationId": "get_api_v1_people_pictures",
+                "summary": "Who of these people chose their own picture (WHIT-2301)",
+                "tags": [
+                    "me"
+                ],
+                "description": "Only people of your workspace, and yourself. Somebody left out has the pattern of their id.",
+                "parameters": [
+                    {
+                        "name": "ids",
+                        "in": "query",
+                        "required": true,
+                        "description": "Up to 100 people, by id, with commas",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Their pictures",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PeoplePicturesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No ids, or too many",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/{id}/picture": {
+            "get": {
+                "operationId": "get_api_v1_people_id_picture",
+                "summary": "The photo somebody of your workspace chose (WHIT-2301)",
+                "tags": [
+                    "me"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The photo",
+                        "content": {
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No photo, or not somebody of your workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -233671,6 +234018,48 @@
                     "data"
                 ]
             },
+            "MyPictureRequest": {
+                "type": "object",
+                "properties": {
+                    "seed": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "A pattern: own- and 6 to 24 small letters and digits. Null for the pattern of your id."
+                    },
+                    "photo": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "A square JPEG in base64, up to 400 pixels and 200 KB, without a camera's notes. Null removes it."
+                    }
+                }
+            },
+            "MyPictureResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "seed": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "The pattern you picked, or null."
+                            },
+                            "photo": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "The version of your photo, or null."
+                            }
+                        },
+                        "required": [
+                            "seed",
+                            "photo"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "MyPlatform": {
                 "type": "object",
                 "properties": {
@@ -236855,6 +237244,39 @@
                 "required": [
                     "data",
                     "pagination"
+                ]
+            },
+            "PeoplePicturesResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "seed": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "photo": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "The version of their photo: add it to the address of the photo, so a new one is seen at once."
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "seed",
+                                "photo"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "data"
                 ]
             },
             "Permission": {
