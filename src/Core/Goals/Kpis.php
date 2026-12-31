@@ -166,7 +166,7 @@ final class Kpis
     {
         $count = (int) ($this->db->one('SELECT COUNT(*) AS n FROM kpis WHERE tenant_id = :tenant_id AND archived_at IS NULL', [':tenant_id' => $tenantId])['n'] ?? 0);
         if ($count >= self::MAX_KPIS) {
-            throw new GoalsRejectedException('This workspace has ' . self::MAX_KPIS . ' KPIs. Archive one that nobody looks at first.', 409);
+            throw new GoalsRejectedException('This workspace has ' . self::MAX_KPIS . ' KPIs. Archive one that nobody looks at first.', 409, ['code' => 'most_kpis', 'max' => self::MAX_KPIS]);
         }
         $source = self::oneOf($data['source'] ?? null, [KpiValues::COUNTED, KpiValues::TYPED, KpiValues::SENT], 'source', 'Choose where the number comes from: counted, typed or sent');
         $metric = null;
@@ -176,7 +176,7 @@ final class Kpis
             $metric = $this->metrics->get($metricKey, $tenantId);
             // A metric the person can't see answers like one that isn't there.
             if ($metric === null || !$viewer->may($metric->permission())) {
-                throw GoalsRejectedException::field('metric', 'Choose what Whity should count');
+                throw GoalsRejectedException::field('metric', 'Choose what Whity should count', code: 'choose_count');
             }
             $unit = $metric->unit();
             $direction = $metric->direction();
@@ -189,10 +189,10 @@ final class Kpis
         if ($cadence === Metric::PERIOD) {
             $calendar = $data['period_calendar_id'] ?? null;
             if (!is_int($calendar) || !$this->calendars->exists($tenantId, $calendar)) {
-                throw GoalsRejectedException::field('period_calendar_id', 'Choose the calendar whose periods it is counted for');
+                throw GoalsRejectedException::field('period_calendar_id', 'Choose the calendar whose periods it is counted for', code: 'choose_calendar');
             }
         } elseif (($data['period_calendar_id'] ?? null) !== null) {
-            throw GoalsRejectedException::field('period_calendar_id', 'A calendar is only for a KPI counted by period');
+            throw GoalsRejectedException::field('period_calendar_id', 'A calendar is only for a KPI counted by period', code: 'calendar_not_used');
         }
         $currency = null;
         if ($unit === MetricValue::MONEY) {
@@ -203,17 +203,17 @@ final class Kpis
         }
         $branch = $this->branch($tenantId, $viewer, $data['branch_id'] ?? null, 'branch_id');
         if ($branch !== null && $metric !== null && !$metric->byBranch()) {
-            throw GoalsRejectedException::field('branch_id', 'This is counted for the whole company only');
+            throw GoalsRejectedException::field('branch_id', 'This is counted for the whole company only', code: 'whole_company');
         }
         $ou = $this->branch($tenantId, $viewer, $data['ou_id'] ?? null, 'ou_id');
         if ($ou !== null && $branch !== null) {
-            throw GoalsRejectedException::field('ou_id', 'Choose a branch or a unit with the units beneath it, not both');
+            throw GoalsRejectedException::field('ou_id', 'Choose a branch or a unit with the units beneath it, not both', code: 'one_place');
         }
         if ($ou !== null && $metric !== null && !self::byOu($metric)) {
-            throw GoalsRejectedException::field('ou_id', 'This can\'t be counted for a unit and the units beneath it');
+            throw GoalsRejectedException::field('ou_id', 'This can\'t be counted for a unit and the units beneath it', code: 'no_units');
         }
         if ($metric !== null && !$viewer->reads($metric->permission(), $branch ?? $ou)) {
-            throw GoalsRejectedException::field('branch_id', 'Choose a branch whose numbers you can see');
+            throw GoalsRejectedException::field('branch_id', 'Choose a branch whose numbers you can see', code: 'choose_branch');
         }
         $name = self::name($data['name'] ?? null);
         $shown = self::flag($data['shown_to_all'] ?? ($metric === null), 'shown_to_all');
@@ -259,7 +259,7 @@ final class Kpis
         $row = $this->visibleRow($tenantId, $id, $viewer);
         foreach (self::FIXED as $field) {
             if (array_key_exists($field, $changes)) {
-                throw GoalsRejectedException::field($field, 'This is fixed when the KPI is made, because its old numbers depend on it. Make a new KPI instead.');
+                throw GoalsRejectedException::field($field, 'This is fixed when the KPI is made, because its old numbers depend on it. Make a new KPI instead.', code: 'fixed_kpi');
             }
         }
         $sets = [];
@@ -279,7 +279,7 @@ final class Kpis
         }
         if (array_key_exists('direction', $changes)) {
             if ($row['source'] === KpiValues::COUNTED) {
-                throw GoalsRejectedException::field('direction', 'Whity knows whether more or less of this is better');
+                throw GoalsRejectedException::field('direction', 'Whity knows whether more or less of this is better', code: 'direction_known');
             }
             if (!KpiView::sees($row, $viewer)) {
                 throw GoalsRejectedException::forbidden('Changing this needs permission to see the number');
@@ -350,10 +350,10 @@ final class Kpis
         $row = $this->visibleRow($tenantId, $id, $viewer);
         $source = (string) $row['source'];
         if ($source === KpiValues::COUNTED) {
-            throw new GoalsRejectedException('Whity counts this KPI, so its number can\'t be typed', 409);
+            throw new GoalsRejectedException('Whity counts this KPI, so its number can\'t be typed', 409, ['code' => 'whity_counts']);
         }
         if ($row['archived_at'] !== null) {
-            throw new GoalsRejectedException('This KPI is archived. Bring it back to add a number.', 409);
+            throw new GoalsRejectedException('This KPI is archived. Bring it back to add a number.', 409, ['code' => 'kpi_archived']);
         }
         if ($source === KpiValues::SENT && !$viewer->system) {
             throw GoalsRejectedException::forbidden('This KPI\'s numbers are sent by another system');
@@ -368,7 +368,7 @@ final class Kpis
         $today = $this->today($tenantId);
         $period = $this->periodOf($tenantId, $row, $date);
         if ($period[0] > $today) {
-            throw GoalsRejectedException::field('date', 'This period hasn\'t started yet');
+            throw GoalsRejectedException::field('date', 'This period hasn\'t started yet', code: 'period_ahead');
         }
         $amount = KpiAmount::parse($data['value'] ?? null, (string) $row['unit'], self::nullable($row['currency']), 'value');
         $this->values->record($tenantId, $id, $period, $amount, $source, $period[1] >= $today, $viewer->profileId, self::text($data['note'] ?? '', 'note', 500));
@@ -383,10 +383,10 @@ final class Kpis
     {
         $row = $this->visibleRow($tenantId, $id, $viewer);
         if ($row['source'] !== KpiValues::COUNTED) {
-            throw new GoalsRejectedException('This KPI\'s numbers are not counted by Whity', 409);
+            throw new GoalsRejectedException('This KPI\'s numbers are not counted by Whity', 409, ['code' => 'not_counted']);
         }
         if ($row['archived_at'] !== null) {
-            throw new GoalsRejectedException('This KPI is archived. Bring it back to count it.', 409);
+            throw new GoalsRejectedException('This KPI is archived. Bring it back to count it.', 409, ['code' => 'kpi_archived']);
         }
         if (!KpiView::answersFor($row, $viewer)) {
             throw GoalsRejectedException::forbidden('Only the KPI\'s owner or a manager has it counted again');
@@ -410,7 +410,7 @@ final class Kpis
         $calendar = InventoryDb::int($row['period_calendar_id']);
         $period = $calendar === null ? null : $this->calendars->containing($tenantId, $calendar, $date);
         if ($period === null) {
-            throw GoalsRejectedException::field('date', 'That day is in none of the calendar\'s periods');
+            throw GoalsRejectedException::field('date', 'That day is in none of the calendar\'s periods', code: 'no_period');
         }
 
         return [$period['from'], $period['to']];
@@ -563,16 +563,16 @@ final class Kpis
     private static function cleanTargets(mixed $targets, string $unit, ?string $currency): array
     {
         if (!is_array($targets) || !array_is_list($targets) || count($targets) > self::MAX_TARGETS) {
-            throw GoalsRejectedException::field('targets', 'targets is a list of at most ' . self::MAX_TARGETS);
+            throw GoalsRejectedException::field('targets', 'targets is a list of at most ' . self::MAX_TARGETS, code: 'most_targets', values: ['max' => self::MAX_TARGETS]);
         }
         $out = [];
         foreach ($targets as $i => $t) {
             $by = is_array($t) ? ($t['by_date'] ?? null) : null;
             if (!is_array($t) || !is_string($by) || !KpiPeriods::isDay($by)) {
-                throw GoalsRejectedException::field("targets[{$i}].by_date", 'Choose the date to reach it by');
+                throw GoalsRejectedException::field("targets[{$i}].by_date", 'Choose the date to reach it by', code: 'choose_end');
             }
             if (isset($out[$by])) {
-                throw GoalsRejectedException::field("targets[{$i}].by_date", 'There is already a target for this date');
+                throw GoalsRejectedException::field("targets[{$i}].by_date", 'There is already a target for this date', code: 'target_twice');
             }
             $out[$by] = ['by_date' => $by, 'amount' => KpiAmount::parse($t['value'] ?? null, $unit, $currency, "targets[{$i}].value")];
         }
@@ -587,14 +587,14 @@ final class Kpis
         try {
             return LocalizedText::normalize($name, 'name', 'en', ['en', 'ar'], 200, true);
         } catch (LocalizedTextRejected $e) {
-            throw GoalsRejectedException::field('name', $e->getMessage());
+            throw GoalsRejectedException::field('name', $e->getMessage(), code: $e->details['code'] ?? null, values: isset($e->details['max']) ? ['max' => $e->details['max']] : []);
         }
     }
 
     private static function text(mixed $value, string $field, int $max): string
     {
         if (!is_string($value) || mb_strlen(trim($value)) > $max) {
-            throw GoalsRejectedException::field($field, "{$field} is text of at most {$max} characters");
+            throw GoalsRejectedException::field($field, "{$field} is text of at most {$max} characters", code: 'text_long', values: ['max' => $max]);
         }
 
         return trim($value);
@@ -613,7 +613,7 @@ final class Kpis
     private static function oneOf(mixed $value, array $allowed, string $field, string $message): string
     {
         if (!is_string($value) || !in_array($value, $allowed, true)) {
-            throw GoalsRejectedException::field($field, $message);
+            throw GoalsRejectedException::field($field, $message, code: 'choose_one');
         }
 
         return $value;
@@ -628,7 +628,7 @@ final class Kpis
             "SELECT 1 AS hit FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active'",
             [':tenant_id' => $tenantId, ':profile_id' => $id]
         ) === null) {
-            throw GoalsRejectedException::field('owner_profile_id', 'Choose someone who works here');
+            throw GoalsRejectedException::field('owner_profile_id', 'Choose someone who works here', code: 'choose_person');
         }
 
         return $id;
@@ -641,7 +641,7 @@ final class Kpis
         }
         if (!is_int($id) || !$viewer->reaches($id)
             || $this->db->one('SELECT 1 AS hit FROM organizational_units WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]) === null) {
-            throw GoalsRejectedException::field($field, 'Choose a branch or team of this company');
+            throw GoalsRejectedException::field($field, 'Choose a branch or team of this company', code: 'choose_branch');
         }
 
         return $id;

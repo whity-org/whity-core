@@ -105,11 +105,11 @@ final class GoalProgress
             $value = (string) $value;
         }
         if (!is_string($value) || preg_match('/^\s*(\d{1,3})(?:\.(\d{1,2}))?\s*%?\s*$/', $value, $m) !== 1) {
-            throw GoalsRejectedException::field('progress', 'Type how far it has come, from 0 to 100');
+            throw GoalsRejectedException::field('progress', 'Type how far it has come, from 0 to 100', code: 'percentage');
         }
         $bp = (int) $m[1] * 100 + (int) str_pad($m[2] ?? '', 2, '0');
         if ($bp > self::FULL) {
-            throw GoalsRejectedException::field('progress', 'Type how far it has come, from 0 to 100');
+            throw GoalsRejectedException::field('progress', 'Type how far it has come, from 0 to 100', code: 'percentage');
         }
 
         return $bp;

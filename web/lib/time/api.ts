@@ -29,7 +29,9 @@ export class TimeRequestError extends Error {
     message: string,
     public readonly status: number,
     public readonly serverMessage: string | null,
-    public readonly field: string | null = null
+    public readonly field: string | null = null,
+    /** The server's `details`: the code, and the values its words need (#3480). */
+    public readonly details: Readonly<Record<string, unknown>> = {}
   ) {
     super(message);
     this.name = 'TimeRequestError';
@@ -43,10 +45,10 @@ interface Result {
 }
 
 function refused(result: Result, fallback: string): TimeRequestError {
-  const error = result.error as { error?: unknown; details?: { field?: unknown } } | null | undefined;
+  const error = result.error as { error?: unknown; details?: Record<string, unknown> | null } | null | undefined;
   const text = typeof error?.error === 'string' && error.error !== '' ? error.error : null;
   const field = typeof error?.details?.field === 'string' ? error.details.field : null;
-  return new TimeRequestError(fallback, result.response.status, text, field);
+  return new TimeRequestError(fallback, result.response.status, text, field, error?.details ?? {});
 }
 
 function read<T>(result: Result, fallback: string): T {
@@ -84,14 +86,6 @@ export const timeApi = {
     send<{ entry: TimeEntry; stopped: TimeEntry | null }>(await api.POST('/api/v1/time/timer/start', { body: { time_code_id: timeCodeId, note, work_date: dayKey(new Date()) } }), 'The timer could not start'),
   stop: async () => send<TimeEntry>(await api.POST('/api/v1/time/timer/stop'), 'The timer could not stop'),
 };
-
-/** The server's sentence for a refusal worth showing (409, 422), else our own words. */
-export function timeErrorText(error: unknown): string {
-  if (error instanceof TimeRequestError) {
-    return (error.status === 422 || error.status === 409) && error.serverMessage !== null ? error.serverMessage : error.message;
-  }
-  return error instanceof Error ? error.message : String(error);
-}
 
 /** Minutes as hours and minutes, digits only: 90 → "1:30". */
 export function hoursMinutes(minutes: number): string {

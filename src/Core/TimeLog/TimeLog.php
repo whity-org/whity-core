@@ -681,14 +681,14 @@ final class TimeLog
     private function openCode(int $tenantId, mixed $id): array
     {
         if (!is_int($id) || $id <= 0) {
-            throw TimeLogRejectedException::field('time_code_id', 'Choose what the time was for');
+            throw TimeLogRejectedException::field('time_code_id', 'Choose what the time was for', code: 'choose_code');
         }
         $row = $this->db->one('SELECT * FROM time_codes WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
         if ($row === null) {
-            throw TimeLogRejectedException::field('time_code_id', 'Choose what the time was for');
+            throw TimeLogRejectedException::field('time_code_id', 'Choose what the time was for', code: 'choose_code');
         }
         if ($row['closed_at'] !== null) {
-            throw TimeLogRejectedException::field('time_code_id', 'This code is closed and takes no new time', 409);
+            throw TimeLogRejectedException::field('time_code_id', 'This code is closed and takes no new time', 409, code: 'code_closed');
         }
 
         return $row;
@@ -728,7 +728,7 @@ final class TimeLog
             [':tenant_id' => $tenantId, ':profile_id' => $profileId, ':work_date' => $date, ':except' => $exceptId ?? 0]
         )['n'] ?? 0);
         if ($used + $minutes > self::MAX_DAY_MINUTES) {
-            throw TimeLogRejectedException::field('minutes', 'A day holds at most 24 hours; ' . intdiv($used, 60) . 'h ' . ($used % 60) . 'm are logged already');
+            throw TimeLogRejectedException::field('minutes', 'A day holds at most 24 hours; ' . intdiv($used, 60) . 'h ' . ($used % 60) . 'm are logged already', code: 'day_full', values: ['hours' => intdiv($used, 60), 'minutes' => $used % 60]);
         }
     }
 
@@ -748,7 +748,7 @@ final class TimeLog
             return null;
         }
         if (!is_int($id) || $this->db->one('SELECT id FROM contacts WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id]) === null) {
-            throw TimeLogRejectedException::field('contact_id', 'Choose a contact in this workspace');
+            throw TimeLogRejectedException::field('contact_id', 'Choose a contact in this workspace', code: 'choose_contact');
         }
 
         return $id;
@@ -774,15 +774,15 @@ final class TimeLog
     private function date(mixed $value, string $field): string
     {
         if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
-            throw TimeLogRejectedException::field($field, $field . ' is a day, YYYY-MM-DD');
+            throw TimeLogRejectedException::field($field, $field . ' is a day, YYYY-MM-DD', code: 'choose_day');
         }
         $day = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, new \DateTimeZone('UTC'));
         if ($day === false || $day->format('Y-m-d') !== $value) {
-            throw TimeLogRejectedException::field($field, $field . ' is a day, YYYY-MM-DD');
+            throw TimeLogRejectedException::field($field, $field . ' is a day, YYYY-MM-DD', code: 'choose_day');
         }
         // Time zones put "today" up to a day ahead of UTC; nothing further.
         if ($day > ($this->now)()->setTime(0, 0)->modify('+1 day')) {
-            throw TimeLogRejectedException::field($field, 'Time can\'t be logged for a day that hasn\'t come yet');
+            throw TimeLogRejectedException::field($field, 'Time can\'t be logged for a day that hasn\'t come yet', code: 'day_ahead');
         }
 
         return $value;
@@ -797,7 +797,7 @@ final class TimeLog
         }
         $day = $this->date($given, 'work_date');
         if ($day < $now->modify('-1 day')->format('Y-m-d')) {
-            throw TimeLogRejectedException::field('work_date', 'A timer starts today; log earlier time by hand');
+            throw TimeLogRejectedException::field('work_date', 'A timer starts today; log earlier time by hand', code: 'timer_today');
         }
 
         return $day;
@@ -806,7 +806,7 @@ final class TimeLog
     private function minutes(mixed $value): int
     {
         if (!is_int($value) || $value < 1 || $value > self::MAX_DAY_MINUTES) {
-            throw TimeLogRejectedException::field('minutes', 'minutes is a whole number from 1 to 1440');
+            throw TimeLogRejectedException::field('minutes', 'minutes is a whole number from 1 to 1440', code: 'minutes_range');
         }
 
         return $value;
@@ -815,7 +815,7 @@ final class TimeLog
     private function note(mixed $value): string
     {
         if (!is_string($value) || mb_strlen($value) > 1000) {
-            throw TimeLogRejectedException::field('note', 'note is text of up to 1,000 characters');
+            throw TimeLogRejectedException::field('note', 'note is text of up to 1,000 characters', code: 'text_long', values: ['max' => 1000]);
         }
 
         return trim($value);
@@ -831,7 +831,7 @@ final class TimeLog
         $to = $filter['to'] ?? null;
         foreach (['from' => $from, 'to' => $to] as $field => $value) {
             if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1 || \DateTimeImmutable::createFromFormat('!Y-m-d', $value) === false) {
-                throw TimeLogRejectedException::field($field, $field . ' is a day, YYYY-MM-DD');
+                throw TimeLogRejectedException::field($field, $field . ' is a day, YYYY-MM-DD', code: 'choose_day');
             }
         }
         /** @var string $from */
