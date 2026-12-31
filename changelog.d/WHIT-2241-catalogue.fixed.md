@@ -1,0 +1,1 @@
+- **The menu, coupons and opening hours say why in the reader's language.** When something on the menu, an add-on, a photo, a coupon or the opening hours can't be saved, Arabic readers now see the reason and what to do in Arabic.

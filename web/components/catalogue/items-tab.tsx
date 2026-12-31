@@ -14,7 +14,7 @@ import { LoadProblem } from '@/components/load-problem';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
-import { catalogueApi, catalogueErrorText, quantityText, type Listing } from '@/lib/catalogue/api';
+import { catalogueApi, quantityText, type Listing } from '@/lib/catalogue/api';
 import type { MenuBasics } from '@/lib/catalogue/use-menu-basics';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
@@ -25,6 +25,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { ListingPhoto, ListingStatus, useStateLabel, useText } from './bits';
 import { NewListingDialog } from './new-listing-dialog';
 import { SectionsDialog } from './sections-dialog';
+import { useCatalogueErrorText } from './use-catalogue-refusal';
 
 const ALL = 'all';
 
@@ -42,6 +43,7 @@ export function ItemsTab({
   onBasicsChanged: () => Promise<void>;
 }) {
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const text = useText();
   const router = useRouter();
   const { addToast } = useToast();

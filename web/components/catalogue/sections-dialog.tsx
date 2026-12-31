@@ -4,7 +4,7 @@
 
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { catalogueApi, catalogueErrorText, type Section } from '@/lib/catalogue/api';
+import { catalogueApi, type Section } from '@/lib/catalogue/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import type { BilingualValue } from '@whity/ui/bilingual-input';
 import { Button } from '@whity/ui/button';
@@ -14,9 +14,11 @@ import { cleanLocalizedText } from '@whity/ui/localized-text';
 import { useTranslation } from '@whity/features/i18n';
 import { useText } from './bits';
 import { WordsInput } from './fields';
+import { useCatalogueErrorText } from './use-catalogue-refusal';
 
 export function SectionsDialog({ sections, onChanged, onClose }: { sections: Section[]; onChanged: () => Promise<void> | void; onClose: () => void }) {
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const text = useText();
   const [editing, setEditing] = useState<number | 'new' | null>(sections.length === 0 ? 'new' : null);
   const [name, setName] = useState<BilingualValue>({});

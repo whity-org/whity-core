@@ -4,17 +4,19 @@
 
 import { useState } from 'react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { catalogueApi, catalogueErrorText, type Listing } from '@/lib/catalogue/api';
+import { catalogueApi, type Listing } from '@/lib/catalogue/api';
 import { useToast } from '@/lib/toast-context';
 import { Button } from '@whity/ui/button';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
 import { Field, useText } from './bits';
+import { useCatalogueErrorText } from './use-catalogue-refusal';
 
 type Step = NonNullable<Listing['steps']>[number];
 
 export function StepButtons({ listing, onChanged }: { listing: Listing; onChanged: () => Promise<void> }) {
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const text = useText();
   const { addToast } = useToast();
   const [busy, setBusy] = useState<string | null>(null);

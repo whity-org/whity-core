@@ -21,7 +21,7 @@ import { NoAccess } from '@/components/no-access';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
-import { CATALOGUE_READ, CATALOGUE_WRITE, catalogueApi, catalogueErrorText } from '@/lib/catalogue/api';
+import { CATALOGUE_READ, CATALOGUE_WRITE, catalogueApi } from '@/lib/catalogue/api';
 import { useMenuBasics } from '@/lib/catalogue/use-menu-basics';
 import { useToast } from '@/lib/toast-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -32,10 +32,12 @@ import { Icon } from '@whity/ui/icon';
 import { Skeleton } from '@whity/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
+import { useCatalogueErrorText } from '@/components/catalogue/use-catalogue-refusal';
 
 export default function ListingPage({ params }: { params: Promise<{ id: string }> }) {
   const id = Number(use(params).id);
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const text = useText();
   const router = useRouter();
   const { addToast } = useToast();

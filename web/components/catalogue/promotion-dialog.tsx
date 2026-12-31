@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { useFetch } from '@/hooks/useFetch';
 import { addDays, dateInZone, dateKey, parseDateKey, zonedIsoFor } from '@/lib/calendar/layout';
-import { catalogueApi, catalogueErrorText, type Promotion, type PromotionCondition, type PromotionRequest, type PromotionUpdate } from '@/lib/catalogue/api';
+import { catalogueApi, type Promotion, type PromotionCondition, type PromotionRequest, type PromotionUpdate } from '@/lib/catalogue/api';
 import type { MenuBasics } from '@/lib/catalogue/use-menu-basics';
 import { percentText, percentToBp } from '@/lib/sales/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -27,6 +27,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useText } from './bits';
 import { PriceInput, WordsInput, minorOf, priceText, wholeOf } from './fields';
 import { SwitchRow } from './switch-row';
+import { useCatalogueErrorText } from './use-catalogue-refusal';
 
 type Kind = Promotion['kind'];
 
@@ -51,6 +52,7 @@ export function PromotionDialog({
   onSaved: () => Promise<void>;
 }) {
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const text = useText();
   const kindLabel = useKindLabel();
   const currency = promotion?.currency ?? basics.settings.currency;

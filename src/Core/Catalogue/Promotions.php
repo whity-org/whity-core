@@ -97,7 +97,7 @@ final class Promotions
     {
         $kind = $input['kind'] ?? null;
         if (!is_string($kind) || !in_array($kind, self::KINDS, true)) {
-            throw CatalogueRejectedException::field('kind', 'Choose a code, an automatic offer or free delivery.');
+            throw CatalogueRejectedException::field('kind', 'Choose a code, an automatic offer or free delivery.', code: 'kind_needed');
         }
         $values = $this->values($tenantId, $input, $kind, null) + ['currency' => ($this->currencyFor)($tenantId), 'kind' => $kind, 'created_by_profile_id' => $actor];
         $columns = array_keys($values);
@@ -340,23 +340,23 @@ final class Promotions
         $name = CatalogueRejectedException::text($in['name'] ?? null, 'name', 100);
         $code = self::code($in['code'] ?? null);
         if ($kind === Promotion::CODE && $code === null) {
-            throw CatalogueRejectedException::field('code', 'What do people type?');
+            throw CatalogueRejectedException::field('code', 'What do people type?', code: 'code_needed');
         }
         if ($kind === Promotion::AUTOMATIC && $code !== null) {
-            throw CatalogueRejectedException::field('code', 'An automatic offer has no code.');
+            throw CatalogueRejectedException::field('code', 'An automatic offer has no code.', code: 'code_not_allowed');
         }
-        $percent = self::number($in['percent_bp'] ?? null, 'percent_bp', self::MAX_PERCENT_BP, 'Between 0.01% and 100%.');
-        $amount = self::number($in['amount_minor'] ?? null, 'amount_minor', Listings::MAX_PRICE, 'More than nothing.');
+        $percent = self::number($in['percent_bp'] ?? null, 'percent_bp', self::MAX_PERCENT_BP, 'Between 0.01% and 100%.', 'percent_range');
+        $amount = self::number($in['amount_minor'] ?? null, 'amount_minor', Listings::MAX_PRICE, 'More than nothing.', 'amount_wrong');
         if ($kind === Promotion::FREE_DELIVERY && ($percent ?? $amount) !== null) {
-            throw CatalogueRejectedException::field('percent_bp', 'Free delivery has no amount.');
+            throw CatalogueRejectedException::field('percent_bp', 'Free delivery has no amount.', code: 'free_delivery_amount');
         }
         if ($kind !== Promotion::FREE_DELIVERY && ($percent === null) === ($amount === null)) {
-            throw CatalogueRejectedException::field('percent_bp', 'Say how much comes off: a percentage or an amount.');
+            throw CatalogueRejectedException::field('percent_bp', 'Say how much comes off: a percentage or an amount.', code: 'off_needed');
         }
         $starts = self::time($in['starts_at'] ?? null, 'starts_at');
         $ends = self::time($in['ends_at'] ?? null, 'ends_at');
         if ($starts !== null && $ends !== null && $ends <= $starts) {
-            throw CatalogueRejectedException::field('ends_at', 'It ends before it starts.');
+            throw CatalogueRejectedException::field('ends_at', 'It ends before it starts.', code: 'ends_first');
         }
 
         return [
@@ -371,11 +371,11 @@ final class Promotions
                 'first_order' => self::yes($in['first_order'] ?? false, 'first_order'),
                 'conditions' => self::keys($in['conditions'] ?? [], [...($had->conditions ?? []), ...array_column($this->conditions($tenantId), 'key')]),
             ], JSON_THROW_ON_ERROR),
-            'min_subtotal_minor' => self::number($in['min_subtotal_minor'] ?? null, 'min_subtotal_minor', Listings::MAX_PRICE, 'More than nothing, or leave it empty.'),
+            'min_subtotal_minor' => self::number($in['min_subtotal_minor'] ?? null, 'min_subtotal_minor', Listings::MAX_PRICE, 'More than nothing, or leave it empty.', 'minimum_wrong'),
             'starts_at' => $starts,
             'ends_at' => $ends,
-            'max_uses' => self::number($in['max_uses'] ?? null, 'max_uses', 1_000_000_000, 'At least 1, or leave it empty for no limit.'),
-            'max_per_customer' => self::number($in['max_per_customer'] ?? null, 'max_per_customer', 1_000_000, 'At least 1, or leave it empty for no limit.'),
+            'max_uses' => self::number($in['max_uses'] ?? null, 'max_uses', 1_000_000_000, 'At least 1, or leave it empty for no limit.', 'limit_wrong'),
+            'max_per_customer' => self::number($in['max_per_customer'] ?? null, 'max_per_customer', 1_000_000, 'At least 1, or leave it empty for no limit.', 'limit_wrong'),
             'paused' => self::yes($in['paused'] ?? false, 'paused'),
         ];
     }
@@ -384,7 +384,7 @@ final class Promotions
     {
         $code = is_string($raw) || $raw === null ? PromotionRules::normalizeCode($raw) : '';
         if ($code !== null && preg_match('/^[A-Z0-9][A-Z0-9_-]{2,31}$/D', $code) !== 1) {
-            throw CatalogueRejectedException::field('code', 'A code is 3 to 32 letters and digits, such as WELCOME10.');
+            throw CatalogueRejectedException::field('code', 'A code is 3 to 32 letters and digits, such as WELCOME10.', code: 'code_wrong');
         }
 
         return $code;
@@ -395,10 +395,10 @@ final class Promotions
         return is_bool($raw) ? $raw : throw CatalogueRejectedException::field($field, 'Yes or no.');
     }
 
-    private static function number(mixed $raw, string $field, int $max, string $why): ?int
+    private static function number(mixed $raw, string $field, int $max, string $why, string $code): ?int
     {
         if ($raw !== null && (!is_int($raw) || $raw < 1 || $raw > $max)) {
-            throw CatalogueRejectedException::field($field, $why);
+            throw CatalogueRejectedException::field($field, $why, code: $code);
         }
 
         return $raw;
@@ -413,7 +413,7 @@ final class Promotions
         $at = is_string($raw) ? Interval::fromApi($raw) : null;
 
         return $at?->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s')
-            ?? throw CatalogueRejectedException::field($field, 'Send a time with its offset, such as 2027-01-10T00:00:00+03:00.');
+            ?? throw CatalogueRejectedException::field($field, 'Send a time with its offset, such as 2027-01-10T00:00:00+03:00.', code: 'time_wrong');
     }
 
     /**
@@ -424,12 +424,12 @@ final class Promotions
     private static function ids(mixed $raw, string $field, array $had, \Closure $exists): array
     {
         if (!is_array($raw) || count($raw) > self::MAX_TARGETS) {
-            throw CatalogueRejectedException::field($field, 'Choose up to ' . self::MAX_TARGETS . '.');
+            throw CatalogueRejectedException::field($field, 'Choose up to ' . self::MAX_TARGETS . '.', code: 'targets_many', values: ['max' => self::MAX_TARGETS]);
         }
         $ids = [];
         foreach ($raw as $id) {
             if (!is_int($id) || (!in_array($id, $had, true) && !$exists($id))) {
-                throw CatalogueRejectedException::field($field, 'One of these is not on the menu.');
+                throw CatalogueRejectedException::field($field, 'One of these is not on the menu.', code: 'target_gone');
             }
             $ids[$id] = $id;
         }
@@ -446,7 +446,7 @@ final class Promotions
         $keys = [];
         foreach (is_array($raw) ? $raw : [null] as $key) {
             if (!is_string($key) || !in_array($key, $known, true)) {
-                throw CatalogueRejectedException::field('conditions', 'One of these conditions is not here any more.');
+                throw CatalogueRejectedException::field('conditions', 'One of these conditions is not here any more.', code: 'condition_gone');
             }
             $keys[$key] = $key;
         }
@@ -474,7 +474,7 @@ final class Promotions
             return $write();
         } catch (\PDOException $e) {
             if (InventoryDb::isUniqueViolation($e)) {
-                throw CatalogueRejectedException::field('code', 'Another promotion has this code.');
+                throw CatalogueRejectedException::field('code', 'Another promotion has this code.', code: 'code_taken');
             }
 
             throw $e;

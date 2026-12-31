@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/lib/toast-context';
-import { catalogueApi, catalogueErrorText, type AddonGroup, type AddonGroupRequest } from '@/lib/catalogue/api';
+import { catalogueApi, type AddonGroup, type AddonGroupRequest } from '@/lib/catalogue/api';
 import type { MenuBasics } from '@/lib/catalogue/use-menu-basics';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import type { BilingualValue } from '@whity/ui/bilingual-input';
@@ -26,6 +26,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useText } from './bits';
 import { PriceInput, WordsInput, minorOf, priceText, wholeOf } from './fields';
 import { SwitchRow } from './switch-row';
+import { useCatalogueErrorText } from './use-catalogue-refusal';
 
 type Choice = AddonGroup['choices'][number];
 
@@ -52,6 +53,7 @@ const kept = (c: Choice) => ({
 
 export function AddonsTab({ basics, canWrite, adding, onAdding, onChanged }: { basics: MenuBasics; canWrite: boolean; adding: boolean; onAdding: (open: boolean) => void; onChanged: () => Promise<void> }) {
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const text = useText();
   const rule = useChoiceRule();
   const { addToast } = useToast();
@@ -177,6 +179,7 @@ interface Row {
 
 function AddonGroupDialog({ group, currency, onClose, onSaved }: { group: AddonGroup | null; currency: string; onClose: () => void; onSaved: () => Promise<void> }) {
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const text = useText();
   const [name, setName] = useState<BilingualValue>({ ...(group?.name ?? {}) });
   const [must, setMust] = useState((group?.min_choices ?? 1) > 0);

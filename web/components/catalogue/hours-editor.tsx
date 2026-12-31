@@ -16,7 +16,7 @@ import { useFetch } from '@/hooks/useFetch';
 import { weekOrder } from '@/lib/calendar/hours';
 import { isoWeekdayOf, labelInstant, parseDateKey } from '@/lib/calendar/layout';
 import { timeOptions } from '@/lib/calendar/times';
-import { catalogueApi, catalogueErrorText, type Hours } from '@/lib/catalogue/api';
+import { catalogueApi, type Hours } from '@/lib/catalogue/api';
 import { draftOf, pastMidnight, requestOf, type HoursDate } from '@/lib/catalogue/hours';
 import { useToast } from '@/lib/toast-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -30,6 +30,7 @@ import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { Field } from './bits';
 import { WordsInput } from './fields';
 import { SwitchRow } from './switch-row';
+import { useCatalogueErrorText } from './use-catalogue-refusal';
 
 type Subject = 'workspace' | 'ou' | 'listing';
 
@@ -45,6 +46,7 @@ export function HoursEditor({ type, id, weekStart, canWrite }: { type: Subject; 
 
 function Form({ loaded, type, id, weekStart, canWrite }: { loaded: Hours; type: Subject; id: number; weekStart: string; canWrite: boolean }) {
   const t = useTranslation('admin');
+  const catalogueErrorText = useCatalogueErrorText();
   const { addToast } = useToast();
   const [hours, setHours] = useState(loaded);
   const [draft, setDraft] = useState(() => draftOf(loaded.own));
