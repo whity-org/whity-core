@@ -8087,7 +8087,7 @@
         "settings.meta.documents.qr_public_detail.label": "ما يعرضه التحقق",
         "settings.meta.documents.qr_public_signer_names.help": "عند الإيقاف يقول التحقق «وقّع بصفته مديرًا». وعند التشغيل يذكر أيضًا من هو.",
         "settings.meta.documents.qr_public_signer_names.label": "عرض أسماء من وقّعوا",
-        "settings.meta.documents.waiting_email.help": "من لديه طلب أو مستند ينتظره منذ ما قبل اليوم تصله رسالة واحدة في أيام العمل: كم ينتظره، ومنذ متى ينتظر أقدمها، مع زر واحد. يستطيع كل شخص إيقافها من تفضيلاته.",
+        "settings.meta.documents.waiting_email.help": "من لديه طلب أو مستند أو رأي ينتظره منذ ما قبل اليوم تصله رسالة واحدة في أيام العمل، لا في العطل الأسبوعية أو أيام الإغلاق: كم ينتظره، ومنذ متى ينتظر أقدمها، مع زر واحد. يستطيع كل شخص إيقافها من تفضيلاته.",
         "settings.meta.documents.waiting_email.label": "أرسل للناس بريدًا واحدًا في اليوم بما ينتظرهم",
         "settings.meta.documents.whity_credit.help": "سطر رمادي صغير واحد أسفل كل صفحة من ملف PDF أو ورقة مطبوعة. الخيار التلقائي يظهره ما لم تكن خطتك تزيل اسم Whity. لا تتغير الأوراق المنشأة من قبل.",
         "settings.meta.documents.whity_credit.label": "إظهار whity.dev على الأوراق المطبوعة",

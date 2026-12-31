@@ -43,7 +43,7 @@ final class WaitingEmailRealEngineTest extends TestCase
         $this->flow = new Flow();
         $this->store = new ArraySharedStore();
         TenantContext::setTenantId(Flow::TENANT);
-        foreach ([Flow::COORDINATOR => 'rana', Flow::COORDINATOR_TWO => 'sami', Flow::HEAD => 'lina', Flow::MEMBER => 'zaid'] as $id => $name) {
+        foreach ([Flow::COORDINATOR => 'rana', Flow::COORDINATOR_TWO => 'sami', Flow::HEAD => 'lina', Flow::MEMBER => 'zaid', Flow::REVIEWER => 'omar'] as $id => $name) {
             $this->flow->pdo->exec("INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
                 VALUES ({$id}, '{$name}@example.test', TRUE, TRUE, CURRENT_TIMESTAMP)");
         }
@@ -152,6 +152,85 @@ final class WaitingEmailRealEngineTest extends TestCase
         self::assertSame(0, $this->hour());
 
         $this->clock = '2026-12-27 10:00:00';
+        self::assertSame(2, $this->hour());
+    }
+
+    /** WHIT-2302: whoever was asked for an opinion has something waiting too. */
+    public function testWhoeverWasAskedForAnOpinionHearsOfIt(): void
+    {
+        $this->on();
+        $first = $this->ask('2026-12-14 08:00:00', '2026-12-30 08:00:00');
+        self::assertSame(1, $this->hour());
+        [$mail] = $this->to('omar');
+        self::assertSame('1 request waits for you', $mail['subject']);
+        self::assertStringContainsString('It came to you 9 days ago.', $mail['body']);
+        self::assertStringContainsString("/admin/routes/form_submission/{$first}", $mail['body']);
+        self::assertStringNotContainsString('Huda', $mail['body']);
+
+        // Asked today: that has its own email. Given: nothing waits any more.
+        $this->clock = '2026-12-24 10:00:00';
+        $this->ask('2026-12-24 07:00:00', '2026-12-30 08:00:00');
+        self::assertSame(1, $this->hour());
+        self::assertSame('1 request waits for you', $this->to('omar')[1]['subject']);
+        $this->clock = '2026-12-27 10:00:00';
+        $this->flow->pdo->exec("UPDATE route_opinions SET closed_at = '2026-12-26 08:00:00'");
+        $this->hour();
+        self::assertCount(2, $this->to('omar'));
+    }
+
+    /** WHIT-2302: no second email on the day an opinion's own reminder or late notice goes. */
+    public function testNotOnTheDayOfTheOpinionsOwnReminder(): void
+    {
+        $this->on();
+        // Due the next day: reminded today, earlier or later.
+        $this->ask('2026-12-20 08:00:00', '2026-12-24 15:00:00');
+        self::assertSame(0, $this->hour());
+        $this->flow->pdo->exec("UPDATE route_opinions SET reminded_at = '2026-12-23 08:00:00'");
+        self::assertSame(0, $this->hour());
+
+        // Something else waits as well: one email, and it counts both.
+        $this->ask('2026-12-20 08:00:00', '2026-12-30 08:00:00');
+        self::assertSame(1, $this->hour());
+        self::assertSame('2 requests wait for you', $this->to('omar')[0]['subject']);
+
+        // Told that the first is late on the 24th; the first work day after that counts both again.
+        $this->flow->pdo->exec("DELETE FROM route_opinions WHERE due_at = '2026-12-30 08:00:00'");
+        $this->clock = '2026-12-24 10:00:00';
+        $this->hour();
+        self::assertCount(1, $this->to('omar'));
+        $this->flow->pdo->exec("UPDATE route_opinions SET late_told_at = '2026-12-24 15:00:00'");
+        $this->clock = '2026-12-27 10:00:00';
+        $this->hour();
+        self::assertCount(2, $this->to('omar'));
+    }
+
+    /** WHIT-2302: nobody can give an opinion for somebody else, so nobody is told while they are away. */
+    public function testAnOpinionOfSomebodyAwayWaitsUntilTheyAreBack(): void
+    {
+        $this->on();
+        $this->ask('2026-12-14 08:00:00', '2026-12-30 08:00:00');
+        self::assertIsArray((new AwayService($this->flow->pdo))->start(
+            Flow::TENANT, Flow::REVIEWER, Flow::MEMBER, '2026-12-22', '2026-12-24', [AwayService::FLOWS], null, '2026-12-22'
+        ));
+        self::assertSame(0, $this->hour());
+
+        $this->clock = '2026-12-24 10:00:00';
+        self::assertSame(1, $this->hour());
+        self::assertCount(1, $this->to('omar'));
+    }
+
+    /** WHIT-2302: a day the calendar marks as closed is no work day. */
+    public function testNotOnADayTheWorkspaceIsClosed(): void
+    {
+        $this->on();
+        $this->send('2026-12-14 08:00:00');
+        $this->flow->pdo->exec("INSERT INTO calendar_shared_categories (tenant_id, names, closes) VALUES (" . Flow::TENANT . ", '{\"en\":\"Holidays\"}', TRUE)");
+        $category = $this->flow->count('SELECT MAX(id) FROM calendar_shared_categories');
+        $this->flow->pdo->exec("INSERT INTO calendar_shared_events (tenant_id, category_id, titles, start_date, end_date)
+            VALUES (" . Flow::TENANT . ", {$category}, '{\"en\":\"Holiday\"}', '2026-12-23', '2026-12-23')");
+        self::assertSame(0, $this->hour());
+
+        $this->clock = '2026-12-24 10:00:00';
         self::assertSame(2, $this->hour());
     }
 
@@ -308,6 +387,19 @@ final class WaitingEmailRealEngineTest extends TestCase
         $this->flow->pdo->exec("UPDATE document_route_recipients SET created_at = '{$since}' WHERE route_id = " . (int) $route['id']);
 
         return [$submission, $route];
+    }
+
+    /** The coordinator asks the reviewer about a new request, and waits for them. Returns the request. */
+    private function ask(string $at, string $due): int
+    {
+        [$submission, $route] = $this->send($at);
+        $step = $this->flow->count('SELECT step_id FROM document_route_recipients WHERE route_id = ' . (int) $route['id'] . ' AND profile_id = ' . Flow::COORDINATOR);
+        // The coordinators are not what this is about.
+        $this->flow->pdo->exec("UPDATE document_route_recipients SET created_at = '2027-06-01 08:00:00' WHERE route_id = " . (int) $route['id']);
+        $this->flow->pdo->exec('INSERT INTO route_opinions (tenant_id, route_id, step_id, reviewer_profile_id, requested_by, requested_at, due_at)
+            VALUES (' . Flow::TENANT . ", {$route['id']}, {$step}, " . Flow::REVIEWER . ', ' . Flow::COORDINATOR . ", '{$at}', '{$due}')");
+
+        return $submission;
     }
 
     /** @return list<array{to: string, subject: string, body: string}> */
