@@ -30,7 +30,7 @@ import { TaskaatConnection } from './taskaat-connection';
 import { TaskaatUpdateNote } from './taskaat-update-note';
 import { TaskPanel } from './task-panel';
 import { GateBadge } from './task-status';
-import { tasksResult, type TaskRecord } from './task-types';
+import { taskPersonId, tasksResult, type TaskRecord } from './task-types';
 import { useTaskaat } from './use-taskaat';
 
 type View = 'mine' | 'by_me' | 'agents' | 'all';
@@ -169,7 +169,7 @@ export function TasksScreen() {
                         </span>
                         <GateBadge gate={task.gate} column={task.column} />
                         {task.project?.name && <LabelChip name={task.project.name} />}
-                        {task.assignee && <Avatar name={task.assignee.name} kind={task.assignee.kind} size={24} />}
+                        {task.assignee && <Avatar name={task.assignee.name} kind={task.assignee.kind} personId={taskPersonId(task.assignee)} size={24} />}
                         {task.due_date && dates.date(task.due_date) && (
                           <span className={group === 'overdue' ? 'text-sm text-error-text' : 'text-sm text-muted-foreground'}>{dates.date(task.due_date)}</span>
                         )}

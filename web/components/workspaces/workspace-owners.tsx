@@ -254,7 +254,7 @@ export function WorkspaceOwners({
               const me = o.profile_id === user?.id;
               return (
                 <li key={o.profile_id} className="flex min-h-12 flex-wrap items-center gap-3 py-2">
-                  <Avatar name={o.name || o.email} size={32} />
+                  <Avatar name={o.name || o.email} personId={o.profile_id} size={32} />
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-foreground">
                       {o.name || o.email}
@@ -291,7 +291,7 @@ export function WorkspaceOwners({
             <ul className="divide-y divide-border" data-testid="owners-offers">
               {data.offers.map((offer) => (
                 <li key={offer.id} className="flex min-h-12 flex-wrap items-center gap-3 py-2">
-                  <Avatar name={offer.to.name} size={32} />
+                  <Avatar name={offer.to.name} personId={offer.to.profile_id} size={32} />
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-foreground">
                       {offer.kind === 'transfer'

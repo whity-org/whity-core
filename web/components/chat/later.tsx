@@ -392,7 +392,7 @@ function SavedItem({ t, api, saved, onOpen, change, tryTo }: { t: TranslateFn; a
         }
       >
         <span className="grid grid-cols-[1.5rem_minmax(0,1fr)] gap-2">
-          <Avatar name={m.author?.name ?? ''} kind={m.author?.type === 'agent' ? 'agent' : 'person'} size={24} />
+          <Avatar name={m.author?.name ?? ''} kind={m.author?.type === 'agent' ? 'agent' : 'person'} personId={m.author?.profile_id} size={24} />
           <span className="min-w-0">
             <span className="block truncate text-sm font-medium">{m.author?.name}</span>
             <span dir="auto" className="line-clamp-3 text-start text-base break-words">

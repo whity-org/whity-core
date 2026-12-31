@@ -192,7 +192,7 @@ export default function OwnershipOfferPage() {
     <div className="mx-auto max-w-xl space-y-6" data-testid="ownership-offer">
       <Card>
         <CardHeader className="items-center text-center">
-          <Avatar name={offer.from.name} size={56} />
+          <Avatar name={offer.from.name} personId={offer.from.profile_id} size={56} />
           <CardTitle className="mt-3">
             {transfer
               ? t('ownershipOffer.title.transfer', '{name} wants to hand {workspace} over to you', {

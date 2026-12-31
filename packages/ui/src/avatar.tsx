@@ -34,6 +34,25 @@ function AvatarPattern({ seed, hue }: { seed: string; hue?: number }) {
 
 export type ActorKind = "person" | "agent" | "system"
 
+/** Who a picture is of. Ids only: never an email address or a name. */
+export interface PersonIdentity {
+  /** The person's profile id, the same in every workspace. */
+  personId?: number | string | null
+  /** The contact's id, for a customer or supplier. It wins, so they look as they do in Contacts. */
+  contactId?: number | string | null
+}
+
+/**
+ * The one rule for a person's generated picture (M.35): the same person looks the
+ * same on every screen. Undefined when only a name is known, and then the Avatar
+ * shows initials.
+ */
+function personSeed({ personId, contactId }: PersonIdentity): string | undefined {
+  if (contactId != null && contactId !== "") return `contact-${contactId}`
+  if (personId != null && personId !== "") return String(personId)
+  return undefined
+}
+
 /** Up to two initials, from the first letters of the first two words. */
 function initials(name: string): string {
   return (
@@ -48,9 +67,10 @@ function initials(name: string): string {
 }
 
 /**
- * Who did something, at a glance: people get their initials on grey (or a
- * photo, or a seeded Whity pattern, M.34), agents the robot face on the tint,
- * and the system the Whity mark.
+ * Who did something, at a glance: people get their own Whity pattern (M.34) or a
+ * photo, agents the robot face on the tint, and the system the Whity mark.
+ * Pass `personId` (or `contactId`) for every person: initials are only for
+ * somebody known by nothing but a name.
  * Agents never get a human face or a photo (stage 8). An optional dot shows
  * presence. The reference is docs/design/components/Avatar (`.wy-avatar`).
  */
@@ -58,21 +78,20 @@ function Avatar({
   name,
   kind = "person",
   src,
+  personId,
+  contactId,
   pattern,
   hue,
   size = 32,
   status,
   labels,
   className,
-}: {
+}: PersonIdentity & {
   name: string
   kind?: ActorKind
   /** A photo, for people only. */
   src?: string
-  /**
-   * A stable seed (the Whity ID, or the person id): people without a photo get
-   * the seeded pattern instead of initials (M.34).
-   */
+  /** Another stable seed, for somebody who is neither a person nor a contact yet. Never an email address. */
   pattern?: string
   /** The hue of the installation colour where the account was made (`brandHue`); Whity Blue by default. */
   hue?: number
@@ -83,6 +102,7 @@ function Avatar({
   className?: string
 }) {
   const L = { agent: "agent", ...labels }
+  const seed = pattern ?? personSeed({ personId, contactId })
   return (
     <span
       data-slot="avatar"
@@ -105,8 +125,8 @@ function Avatar({
         <Mark size={Math.round(size * 0.62)} label="" />
       ) : src ? (
         <img src={src} alt="" className="size-full rounded-full object-cover" />
-      ) : pattern != null ? (
-        <AvatarPattern seed={pattern} hue={hue} />
+      ) : seed != null ? (
+        <AvatarPattern seed={seed} hue={hue} />
       ) : (
         initials(name)
       )}
@@ -123,4 +143,4 @@ function Avatar({
   )
 }
 
-export { Avatar, initials }
+export { Avatar, initials, personSeed }

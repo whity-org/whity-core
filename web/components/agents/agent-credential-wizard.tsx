@@ -230,7 +230,7 @@ export function AgentCredentialWizard() {
       <>
         <h2 className="text-lg font-semibold">{t('agentKey.actsFor.title', 'Who it acts for')}</h2>
         <div className="flex items-center gap-3">
-          <Avatar name={person} size={40} />
+          <Avatar name={person} personId={user?.id} size={40} />
           <div className="min-w-0">
             <p className="font-semibold">{t('agentKey.actsFor.you', 'You, {name}', { name: person })}</p>
             <p className="text-sm text-muted-foreground">

@@ -168,6 +168,8 @@ final class ActivitiesRealEngineTest extends TestCase
         $types = array_column($timeline['items'], 'type');
         self::assertContains('note', $types);
         self::assertContains('stage', $types);
+        // Who moved it, by id as well as by name: their picture is drawn from it.
+        self::assertArrayHasKey('by_profile_id', $timeline['items'][(int) array_search('stage', $types, true)]);
         self::assertContains('quote', $types);
 
         // Without quotes:read or invoices:read, those lines are left out, not shown empty.

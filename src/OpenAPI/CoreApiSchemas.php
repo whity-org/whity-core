@@ -7356,8 +7356,8 @@ final class CoreApiSchemas
                 'reads_refused' => self::bool() + ['description' => 'The wall refuses reads too, not only changes'],
                 'owners' => [
                     'type' => 'array',
-                    'description' => 'The owners who can pay, by name',
-                    'items' => self::object(['name' => self::str()], ['name']),
+                    'description' => 'The owners who can pay, by name; the id is for their picture',
+                    'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
                 ],
             ], ['status', 'reads_refused', 'owners']),
             'WorkspacePauseResponse' => self::object([
@@ -9067,7 +9067,7 @@ final class CoreApiSchemas
                 'channel' => self::str() + ['description' => 'Customer conversations: email, webchat or a plugin channel.'],
                 'status' => ['type' => 'string', 'enum' => ['open', 'pending', 'closed']],
                 'subject' => self::str(true),
-                'contact' => self::object(['name' => self::str(true), 'address' => self::str()], ['address']),
+                'contact' => self::object(['id' => self::int(true) + ['description' => 'The saved contact, when the address is in Contacts.'], 'name' => self::str(true), 'address' => self::str()], ['address']),
                 'customer' => ['oneOf' => [SchemaBuilder::ref('MessagingPerson'), ['type' => 'null']]],
                 'assignee' => ['oneOf' => [SchemaBuilder::ref('MessagingPerson'), ['type' => 'null']]],
                 'waiting_since' => self::str(true) + ['description' => 'The customer wrote last and nobody has answered since.'],
@@ -9158,7 +9158,7 @@ final class CoreApiSchemas
                 'channel' => self::str(),
                 'subject' => self::str(true),
                 'status' => ['type' => 'string', 'enum' => ['open', 'pending', 'closed']],
-                'contact' => self::object(['name' => self::str(true), 'address' => self::str()], ['address']),
+                'contact' => self::object(['id' => self::int(true) + ['description' => 'The saved contact, when the address is in Contacts.'], 'name' => self::str(true), 'address' => self::str()], ['address']),
                 'customer' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('MessagingPerson')]],
                 'assignee' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('MessagingPerson')]],
                 'last_message_at' => self::str(),

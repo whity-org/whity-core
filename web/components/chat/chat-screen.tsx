@@ -843,7 +843,7 @@ function ListRow({ item, active, draft, onOpen, t }: { item: ChatInboxItem; acti
       )}
     >
       {item.kind === 'customer' ? (
-        <CustomerAvatar name={title} channel={item.channel} size={40} label={channelName(item.channel, ta)} />
+        <CustomerAvatar name={title} contactId={item.contact.id} personId={item.customer?.id} channel={item.channel} size={40} label={channelName(item.channel, ta)} />
       ) : (
         <ChatIcon chat={item} size={40} />
       )}
@@ -879,7 +879,7 @@ function ListRow({ item, active, draft, onOpen, t }: { item: ChatInboxItem; acti
         <span className="flex items-center gap-1">
           {item.kind === 'customer' && item.assignee && (
             <span title={item.assignee.name} className="inline-flex">
-              <Avatar name={item.assignee.name} size={20} />
+              <Avatar name={item.assignee.name} personId={item.assignee.id} size={20} />
               <span className="sr-only">{item.assignee.name}</span>
             </span>
           )}
@@ -938,7 +938,7 @@ function ChatIcon({ chat, size }: { chat: Pick<ChatSummary, 'type' | 'with' | 'l
   const isActive = useIsActive();
   if (chat.type === 'channel') return <ChannelGlyph visibility={chat.channel_info?.visibility ?? 'public'} size={size} />;
   if (chat.type === 'direct' && chat.with) {
-    return <Avatar name={chat.with.name} kind={chat.with.type === 'agent' ? 'agent' : 'person'} size={size} status={isActive(otherPerson(chat)) ? 'online' : undefined} />;
+    return <Avatar name={chat.with.name} kind={chat.with.type === 'agent' ? 'agent' : 'person'} personId={chat.with.type === 'person' ? chat.with.profile_id : null} size={size} status={isActive(otherPerson(chat)) ? 'online' : undefined} />;
   }
   return (
     <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-full bg-muted text-foreground" style={{ width: size, height: size }}>
@@ -2675,7 +2675,7 @@ function Composer({
                       <Icon name="users" size={14} />
                     </span>
                   ) : (
-                    <Avatar name={c.name} kind={c.type === 'agent' ? 'agent' : 'person'} size={24} />
+                    <Avatar name={c.name} kind={c.type === 'agent' ? 'agent' : 'person'} personId={c.type === 'person' ? c.id : null} size={24} />
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{c.type === 'everyone' ? '@everyone' : c.name}</span>
@@ -3077,7 +3077,7 @@ function SearchPane({
                 from === p.profile_id ? 'border-primary-tint bg-primary-tint text-primary-tint-foreground' : 'border-border hover:bg-muted'
               )}
             >
-              <Avatar name={p.name} size={20} />
+              <Avatar name={p.name} personId={p.profile_id} size={20} />
               {p.name.split(' ')[0]}
             </button>
           ) : null
@@ -3173,6 +3173,7 @@ function SidePanel({
               <div className="min-w-0 flex-1">
                 <Member
                   name={p.name}
+                  personId={p.profile_id}
                   active={isActive(p.profile_id) ? t('active.now', 'Active now') : undefined}
                   tag={<StatusMark profileId={p.profile_id} />}
                   sub={
@@ -3221,6 +3222,7 @@ function SidePanel({
                 >
                   <Member
                     name={agentName(a)}
+                    personId={null}
                     agent
                     tag={<AgentTag t={t} />}
                     sub={
@@ -3327,10 +3329,10 @@ function PhotosAndFiles({ t, api, chatId }: { t: TranslateFn; api: ChatApi; chat
   );
 }
 
-function Member({ name, sub, agent, tag, active }: { name: string; sub: string; agent?: boolean; tag?: ReactNode; active?: string }) {
+function Member({ name, personId, sub, agent, tag, active }: { name: string; personId: number | null; sub: string; agent?: boolean; tag?: ReactNode; active?: string }) {
   return (
     <span className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-2.5 text-sm">
-      <Avatar name={name} kind={agent ? 'agent' : 'person'} size={32} status={active ? 'online' : undefined} />
+      <Avatar name={name} kind={agent ? 'agent' : 'person'} personId={personId} size={32} status={active ? 'online' : undefined} />
       <span className="min-w-0">
         <span className="flex items-center gap-1.5">
           <b className="truncate font-medium">{name}</b>

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { Avatar, type ActorKind } from "./avatar"
+import { Avatar, type ActorKind, type PersonIdentity } from "./avatar"
 import { Icon, type IconName } from "./icon"
 import { cn } from "./utils"
 
@@ -17,7 +17,7 @@ import { cn } from "./utils"
  * An agent's proposal in the thread is a dashed card (not happened yet).
  */
 
-export interface MessageAuthor {
+export interface MessageAuthor extends PersonIdentity {
   name: string
   kind?: ActorKind
   src?: string
@@ -81,6 +81,8 @@ function Message({ author, onBehalfOf, time, children, attachment, labels, class
         name={author.name}
         kind={author.kind}
         src={author.src}
+        personId={author.personId}
+        contactId={author.contactId}
         pattern={author.pattern}
         hue={author.hue}
         size={32}
@@ -158,7 +160,7 @@ function SystemLine({ icon = "info", children, className }: { icon?: IconName; c
 function AgentWorking({ author, children, className }: { author: MessageAuthor; children: React.ReactNode; className?: string }) {
   return (
     <div data-slot="agent-working" role="status" className={cn("flex items-center gap-2 text-xs text-primary", className)}>
-      <Avatar name={author.name} kind={author.kind ?? "agent"} size={20} />
+      <Avatar name={author.name} kind={author.kind ?? "agent"} personId={author.personId} size={20} />
       <span>{children}</span>
       <span aria-hidden="true" className="inline-flex gap-[3px]">
         <i className="block size-[5px] rounded-full bg-primary opacity-50" />

@@ -91,7 +91,7 @@ export default function LeadsPage() {
     },
     { id: 'source', header: t('leads.column.source', 'From'), cell: (row) => <span>{sourceLabel(row.source)}</span> },
     { id: 'status', phone: 'top-end', header: t('leads.column.status', 'Status'), cell: (row) => <LeadStatusBadge status={row.status as LeadStatus} /> },
-    { id: 'owner', header: t('deals.column.owner', 'Owner'), cell: (row) => <DealOwner name={row.owner_name} /> },
+    { id: 'owner', header: t('deals.column.owner', 'Owner'), cell: (row) => <DealOwner name={row.owner_name} personId={row.owner_profile_id} /> },
   ];
 
   return (

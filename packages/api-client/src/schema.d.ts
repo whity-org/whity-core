@@ -30906,6 +30906,8 @@ export interface components {
             status?: "open" | "pending" | "closed";
             subject?: string | null;
             contact?: {
+                /** @description The saved contact, when the address is in Contacts. */
+                id?: number | null;
                 name?: string | null;
                 address: string;
             };
@@ -40192,6 +40194,8 @@ export interface components {
             /** @enum {string} */
             status: "open" | "pending" | "closed";
             contact: {
+                /** @description The saved contact, when the address is in Contacts. */
+                id?: number | null;
                 name?: string | null;
                 address: string;
             };
@@ -51041,8 +51045,9 @@ export interface components {
             status: string;
             /** @description The wall refuses reads too, not only changes */
             reads_refused: boolean;
-            /** @description The owners who can pay, by name */
+            /** @description The owners who can pay, by name; the id is for their picture */
             owners: {
+                profile_id: number;
                 name: string;
             }[];
         };

@@ -256,7 +256,7 @@ function DealRecord({ deal, pipelines, canWrite, onChanged }: { deal: CrmDeal; p
           )}
         </Fact>
         <Fact label={t('deals.column.owner', 'Owner')}>
-          <DealOwner name={deal.owner_name} />
+          <DealOwner name={deal.owner_name} personId={deal.owner_profile_id} />
         </Fact>
       </dl>
 
