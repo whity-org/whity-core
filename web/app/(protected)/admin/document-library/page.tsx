@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { NoAccess } from '@/components/no-access';
 import { ForbiddenError, throwUnlessOk } from '@/lib/forbidden';
+import { useLibraryRefusal } from './use-library-refusal';
 import { TechnicalDetails } from '@whity/ui/display-preferences';
 import { useAuth } from '@/lib/auth-context';
 import { useToast } from '@/lib/toast-context';
@@ -181,6 +182,7 @@ export default function DocumentLibraryPage() {
   const { user } = useAuth();
   const { addToast } = useToast();
   const t = useTranslation('documents');
+  const refused = useLibraryRefusal();
   const dates = useDateDisplay();
   const router = useRouter();
   // UI hints only — the server is authoritative on both. `has()` fails CLOSED, so
@@ -223,6 +225,8 @@ export default function DocumentLibraryPage() {
   const [deletingCollection, setDeletingCollection] = useState<DocumentCollection | null>(null);
   const [filingDocument, setFilingDocument] = useState<DocumentRow | null>(null);
   const [busy, setBusy] = useState(false);
+  // What the server answered when the list could not load.
+  const [listAnswer, setListAnswer] = useState<unknown>(null);
 
   // ── the rail ────────────────────────────────────────────────────────────
 
@@ -345,6 +349,7 @@ export default function DocumentLibraryPage() {
       if (sortDirection !== null) query.direction = sortDirection;
     }
 
+    setListAnswer(null);
     const { data, error, response } = await api.GET('/api/v1/documents', { params: { query } });
     if (response.status === 403) throw new ForbiddenError();
     if (!response.ok) {
@@ -352,8 +357,8 @@ export default function DocumentLibraryPage() {
       // organizational unit" — and surfacing it verbatim is the point: a
       // generic "failed to load" would put this screen back in the position
       // #951 describes, where three unrelated causes read the same.
-      const body = (error ?? null) as { error?: string } | null;
-      throw new Error(body?.error ?? t('organizer.error.list', 'Failed to load documents'));
+      setListAnswer(error ?? null);
+      throw new Error('list');
     }
     return data as unknown as DocumentListResponse;
   }, [viewKey, collectionId, anchorOuId, page, appliedSearch, sortField, sortDirection]);
@@ -465,22 +470,22 @@ export default function DocumentLibraryPage() {
       try {
         const { response, error } = await send();
         if (!response.ok) {
-          const failure = (error ?? null) as { error?: string } | null;
-          throw new Error(failure?.error ?? fallbackMessage);
+          addToast(refused(error, fallbackMessage), 'error');
+          return false;
         }
         refetchDocuments();
         // The rail shows a count and the starred collection may have just come
         // into existence — it is created on first star, not seeded.
         refetchCollections();
         return true;
-      } catch (error) {
-        addToast(error instanceof Error ? error.message : String(error), 'error');
+      } catch {
+        addToast(fallbackMessage, 'error');
         return false;
       } finally {
         setBusy(false);
       }
     },
-    [addToast, refetchDocuments, refetchCollections]
+    [addToast, refetchDocuments, refetchCollections, refused]
   );
 
   const toggleStar = useCallback(
@@ -681,7 +686,9 @@ export default function DocumentLibraryPage() {
     [busy, dates, ouName, people, t, toggleStar, user?.id]
   );
 
-  const listError = documents.error;
+  // Worded here, not when the load failed: the texts can arrive after that.
+  const listError =
+    documents.error === null ? null : refused(listAnswer, t('organizer.error.list', 'Failed to load documents'));
   const rows = documents.data?.data ?? [];
   const pagination = documents.data?.pagination ?? null;
 
@@ -722,7 +729,9 @@ export default function DocumentLibraryPage() {
         onOpenChange={setCreatingDocument}
         templates={templates.data ?? []}
         templatesLoading={templates.loading}
-        templatesError={templates.error}
+        templatesError={
+          templates.error === null ? null : t('organizer.error.templates', 'Failed to load the full template list')
+        }
         // Issuing happens in the editor (M4c): the published version, previewed
         // with the record, with the template's own fields and Issue.
         onChoose={(template) => router.push(issueHref(template.id))}
@@ -733,7 +742,7 @@ export default function DocumentLibraryPage() {
       ) : (
         views.error && (
           <p className="mb-4 rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-            {views.error}
+            {t('organizer.error.views', 'Failed to load the document folders')}
           </p>
         )
       )}

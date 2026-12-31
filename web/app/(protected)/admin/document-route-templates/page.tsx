@@ -49,12 +49,14 @@ import {
 import { routeSentence } from '@/lib/documents/route-sentence';
 import { useTranslation } from '@whity/features/i18n';
 import type { RouteTemplateGraphWire, RouteTemplateSummary } from './types';
+import { useRouteRefusal } from './use-route-refusal';
 
 export default function RouteTemplatesPage() {
   const { addToast } = useToast();
   const { hasPermission } = useCapabilities();
   const router = useRouter();
   const t = useTranslation('admin');
+  const refused = useRouteRefusal();
 
   const canWrite = hasPermission(ROUTE_TEMPLATES_WRITE);
 
@@ -148,20 +150,20 @@ export default function RouteTemplatesPage() {
     [addToast, router, t]
   );
 
-  const remove = useCallback(async () => {
+  const remove = async () => {
     if (deleting === null) return;
-    const { response } = await api.DELETE('/api/v1/document-route-templates/{id}', {
+    const { error: failure, response } = await api.DELETE('/api/v1/document-route-templates/{id}', {
       params: { path: { id: deleting.id } },
     });
     if (!response.ok) {
-      addToast(t('routeTemplates.error.delete', 'The route could not be deleted'), 'error');
+      addToast(refused(failure, t('routeTemplates.error.delete', 'The route could not be deleted')), 'error');
       return;
     }
     setDeleting(null);
     refetch();
-  }, [addToast, deleting, refetch, t]);
+  };
 
-  const create = useCallback(async () => {
+  const create = async () => {
     setSaving(true);
     try {
       const { data, error: failure, response } = await api.POST('/api/v1/document-route-templates', {
@@ -169,14 +171,7 @@ export default function RouteTemplatesPage() {
       });
 
       if (!response.ok) {
-        // The server's message names the conflict or the field, so it is shown
-        // verbatim rather than replaced with a generic failure.
-        const body = (failure ?? null) as { error?: unknown } | null;
-        const message =
-          typeof body?.error === 'string'
-            ? body.error
-            : t('routeTemplates.error.create', 'Failed to create the route template');
-        addToast(message, 'error');
+        addToast(refused(failure, t('routeTemplates.error.create', 'Failed to create the route template')), 'error');
         return;
       }
 
@@ -189,7 +184,7 @@ export default function RouteTemplatesPage() {
     } finally {
       setSaving(false);
     }
-  }, [addToast, name, router, t]);
+  };
 
   const columns: DataTableColumn<RouteTemplateSummary>[] = [
     {
@@ -253,7 +248,7 @@ export default function RouteTemplatesPage() {
       />
 
       {error !== null ? (
-        <p className="text-sm text-destructive">{error}</p>
+        <p className="text-sm text-destructive">{t('routeTemplates.error.load', 'Failed to load route templates')}</p>
       ) : (
         <DataTable
           columns={columns}

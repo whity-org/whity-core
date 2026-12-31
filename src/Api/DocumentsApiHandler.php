@@ -493,7 +493,7 @@ final class DocumentsApiHandler
         $collectionId = self::intParam($query, 'collection_id');
         if ($collectionId !== null
             && $this->collections->findOwned($collectionId, $tenantId, $callerId) === null) {
-            return Response::error('Collection not found', 404);
+            return Response::error('Collection not found', 404, ['code' => 'collection_gone']);
         }
 
         $viewContext = $this->viewContext($request, $tenantId, $callerId, $collectionId);
