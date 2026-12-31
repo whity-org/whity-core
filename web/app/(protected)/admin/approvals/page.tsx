@@ -586,7 +586,7 @@ function Approvals() {
                   now={now}
                 />
               ) : (
-                <div className="grid gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)]">
+                <div className="grid grid-cols-[minmax(0,1fr)] gap-6 p-4 sm:p-6 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)]">
                   <ApprovalQueue
                     items={queueItems}
                     currentId={currentId}
@@ -604,7 +604,7 @@ function Approvals() {
                       ),
                     }}
                   />
-                  <section className="grid h-fit gap-3 border-t border-border pt-6 lg:border-s lg:border-t-0 lg:ps-6 lg:pt-0">
+                  <section className="grid h-fit grid-cols-[minmax(0,1fr)] gap-3 border-t border-border pt-6 lg:border-s lg:border-t-0 lg:ps-6 lg:pt-0">
                     <div>
                       <h2 className="text-lg font-semibold">{t('approvals.today.title', 'Today')}</h2>
                       <p className="text-sm text-muted-foreground">

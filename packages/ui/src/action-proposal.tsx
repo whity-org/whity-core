@@ -223,7 +223,8 @@ function ActionProposal({
       data-status={status}
       aria-labelledby={titleId}
       className={cn(
-        "grid max-w-[560px] gap-3 rounded-card border-[1.5px] bg-card p-4 text-card-foreground",
+        // One long link or id breaks inside the card, never widens it.
+        "grid max-w-[560px] grid-cols-[minmax(0,1fr)] gap-3 rounded-card border-[1.5px] bg-card p-4 [overflow-wrap:anywhere] text-card-foreground",
         "transition-[box-shadow,border-color,margin] duration-200 ease-out-whity",
         status === "waiting" && "border-dashed border-brand/60",
         // Set down: solid brand edge on the plane (4.3). The plane never mirrors.
@@ -275,7 +276,7 @@ function ActionProposal({
                     <Icon name="arrow-right" size={12} className="text-muted-foreground rtl:-scale-x-100" />
                   </>
                 )}
-                <span className="min-w-0 font-semibold break-words">
+                <span className="min-w-0 font-semibold">
                   {change.before != null && <span className="sr-only">{L.after}: </span>}
                   {own(change.after)}
                 </span>

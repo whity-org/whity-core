@@ -119,7 +119,7 @@ function AgentActivity({ items, filter = false, label = "Agent activity", labels
                 onBehalfOf={item.onBehalfOf}
                 labels={{ for: L.for, forYou: L.forYou }}
               />
-              <span className={cn("text-sm", item.kind === "read" && "text-muted-foreground")}>{item.text}</span>
+              <span className={cn("min-w-0 text-sm [overflow-wrap:anywhere]", item.kind === "read" && "text-muted-foreground")}>{item.text}</span>
             </div>
             <div className="flex flex-wrap gap-2 text-muted-foreground tabular-nums">
               <ActivityTime item={item} />
