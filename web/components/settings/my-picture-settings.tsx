@@ -152,7 +152,7 @@ export function MyPictureSettings() {
                 chosen && 'ring-primary focus-visible:ring-primary'
               )}
             >
-              <span aria-hidden="true" className="block">
+              <span aria-hidden="true" className="flex">
                 <Avatar name="" pattern={seed ?? personSeed({ personId: me })} size={44} />
               </span>
             </button>
