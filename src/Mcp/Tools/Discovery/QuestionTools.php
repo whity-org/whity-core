@@ -43,7 +43,7 @@ final class QuestionTools
     public static function definitions(): array
     {
         $name = ['type' => 'string', 'maxLength' => AskerName::MAX_LENGTH, 'description' => 'A short name for yourself ("Marketing"), if several assistants may share this connection. Use the same one in both tools.'];
-        $where = ['type' => ['integer', 'string'], 'description' => 'The workspace this is for, by id or @handle, if this connection covers several. Changes nothing for others. Without it, the chosen one.'];
+        $where = ['type' => ['integer', 'string'], 'description' => 'The workspace this is for, by id or @handle. Needed if this connection covers several. Never guess it.'];
         $text = static fn (string $says): array => ['type' => 'string', 'description' => $says];
 
         return [

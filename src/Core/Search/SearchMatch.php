@@ -26,6 +26,8 @@ final class SearchMatch
         public readonly array $why = [],
         public readonly array $words = [],
         public readonly ?string $at = null,
+        /** How many of the words typed it has. */
+        public readonly int $matched = 1,
     ) {
     }
 

@@ -15,14 +15,15 @@ final class SearchScore
     /** A record that fits this much less than the best one is noise. */
     private const NOISE = 0.35;
 
-    /** @var \WeakMap<SearchTerm, array<string, array{float, bool}>>|null */
+    /** @var \WeakMap<SearchTerm, \ArrayObject<string, array{float, bool}>>|null */
     private static ?\WeakMap $judged = null;
 
     /**
      * @param array<string, array{0: string, 1: float}> $fields its texts, and how much a match in each counts
      * @param list<string>                              $states the names of the states it is in
+     * @param bool                                      $whole  whether nothing typed may be missing
      */
-    public static function of(SearchQuery $query, SearchHit $hit, array $fields, array $states = [], ?string $at = null): ?SearchMatch
+    public static function of(SearchQuery $query, SearchHit $hit, array $fields, array $states = [], ?string $at = null, bool $whole = false): ?SearchMatch
     {
         $texts = [];
         foreach ($fields as [$text, $weight]) {
@@ -70,7 +71,7 @@ final class SearchScore
                 $describingMatched += $score > 0 ? 1 : 0;
             }
         }
-        if ($matched === 0) {
+        if ($matched === 0 || ($whole && $matched < count($query->terms))) {
             return null;
         }
         // Half of the words is enough, but a word has to be there. With descriptions alone, all of them count.
@@ -91,7 +92,7 @@ final class SearchScore
             $score += 0.2 * count(array_intersect($titleWords, $words)) / count($titleWords);
         }
 
-        return new SearchMatch($hit, $score, self::once($why), array_values(array_unique($words)), $at);
+        return new SearchMatch($hit, $score, self::once($why), array_values(array_unique($words)), $at, $matched);
     }
 
     /**
@@ -122,8 +123,8 @@ final class SearchScore
         };
         foreach ($texts as [$text, $words, $weight]) {
             $inside = $weight <= SearchableRecords::INSIDE ? SearchMatch::INSIDE : null;
-            foreach ($words as $word) {
-                [$score, $close] = self::word($term, $word);
+            foreach ($inside !== null && !self::mayHold($text, $term->word) ? [] : $words as $word) {
+                [$score, $close] = self::word($term, $word, $inside === null);
                 if ($score > 0) {
                     $keep($score * $weight, $word, $close ? SearchMatch::CLOSE : $inside);
                 }
@@ -146,22 +147,30 @@ final class SearchScore
         return $best;
     }
 
+    /** Whether a long text can have the word at all, before each of its words is compared. Those keep the first letters. */
+    private static function mayHold(string $text, string $typed): bool
+    {
+        return ctype_digit($typed)
+            || str_contains($text, mb_substr($typed, 0, 3))
+            || str_contains($text, mb_substr(SearchText::stem($typed), 0, 3));
+    }
+
     /** @return array{float, bool} how well, and whether it is only close */
-    private static function word(SearchTerm $term, string $word): array
+    private static function word(SearchTerm $term, string $word, bool $slips): array
     {
         // The same words stand on many records.
         self::$judged ??= new \WeakMap();
-        $known = self::$judged[$term] ?? [];
-        if (!isset($known[$word])) {
-            $known[$word] = self::compare($term, $word);
-            self::$judged[$term] = $known;
+        $known = self::$judged[$term] ??= new \ArrayObject();
+        $key = ($slips ? '~' : '=') . $word;
+        if (!isset($known[$key])) {
+            $known[$key] = self::compare($term, $word, $slips);
         }
 
-        return $known[$word];
+        return $known[$key];
     }
 
     /** @return array{float, bool} */
-    private static function compare(SearchTerm $term, string $word): array
+    private static function compare(SearchTerm $term, string $word, bool $slips): array
     {
         $typed = $term->word;
         if ($typed === $word) {
@@ -186,7 +195,7 @@ final class SearchScore
         if (mb_strlen($b) >= 4 && str_starts_with($a, $b)) {
             return [0.8, false];
         }
-        if ($term->forgives() && self::isClose($a, $b)) {
+        if ($slips && $term->forgives() && self::isClose($a, $b)) {
             return [0.65, true];
         }
 

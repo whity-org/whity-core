@@ -20,7 +20,7 @@ use Whity\Core\Search\SearchService;
 final class RealLifeSearchesRealEngineTest extends TestCase
 {
     /** How many of the list are right: 60 found, and 3 where nothing is right. */
-    private const FOUND = 63;
+    private const FOUND = 71;
 
     private PDO $pdo;
 

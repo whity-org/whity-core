@@ -725,6 +725,7 @@
         "approvals.list.approveN": "Approve {count}",
         "approvals.list.clear": "Clear",
         "approvals.list.forYou": "for you",
+        "approvals.list.forYouIn": "for you in {workspace}",
         "approvals.list.kind": "Kind",
         "approvals.list.onlyOrdinary": "Only ordinary items can be approved together",
         "approvals.list.onlyOrdinaryDescription": "Anything to check first, that needs verifying, or that doesn’t fit here in full opens on its own so you see its details.",

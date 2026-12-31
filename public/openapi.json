@@ -191878,6 +191878,22 @@
                     "id": {
                         "type": "integer"
                     },
+                    "workspace": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer"
+                            },
+                            "name": {
+                                "type": "string"
+                            }
+                        },
+                        "required": [
+                            "id",
+                            "name"
+                        ],
+                        "description": "The workspace it was asked for, and the only one it can be decided in"
+                    },
                     "agent": {
                         "type": "object",
                         "properties": {
@@ -202679,6 +202695,10 @@
                             }
                         ]
                     },
+                    "started": {
+                        "type": "boolean",
+                        "description": "This person started the chat (people only, in an opened chat)."
+                    },
                     "joined_at": {
                         "type": "string",
                         "nullable": true
@@ -203922,6 +203942,11 @@
                             "following": {
                                 "type": "boolean",
                                 "description": "Whether it is in your Threads."
+                            },
+                            "read_to": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The last message you read in it. Null when you do not follow it."
                             }
                         },
                         "required": [
@@ -252434,6 +252459,24 @@
                             "dark"
                         ]
                     },
+                    "theme_high": {
+                        "type": "object",
+                        "description": "The tokens a person's Higher contrast changes (TH.12), per mode. Absent when it changes none.",
+                        "properties": {
+                            "light": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "string"
+                                }
+                            },
+                            "dark": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
                     "built_on_whity": {
                         "type": "boolean",
                         "description": "False when the plan of the workspace removes \"Built on Whity\" (brand.remove_badge)."
@@ -259550,6 +259593,10 @@
                         "items": {
                             "$ref": "#/components/schemas/SearchGroup"
                         }
+                    },
+                    "incomplete": {
+                        "type": "boolean",
+                        "description": "Sent as true when there was no time to look everywhere: there may be more, and no result doesn't mean there is none"
                     }
                 },
                 "required": [

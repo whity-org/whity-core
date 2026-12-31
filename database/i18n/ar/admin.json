@@ -726,6 +726,7 @@
         "approvals.list.approveN": "وافِق على {count}",
         "approvals.list.clear": "مسح",
         "approvals.list.forYou": "نيابةً عنك",
+        "approvals.list.forYouIn": "نيابةً عنك في {workspace}",
         "approvals.list.kind": "النوع",
         "approvals.list.onlyOrdinary": "يمكن الموافقة معاً على البنود العادية فقط",
         "approvals.list.onlyOrdinaryDescription": "ما يحتاج إلى مراجعة أو تحقق، أو لا يظهر هنا كاملًا، يُفتح وحده لترى تفاصيله.",

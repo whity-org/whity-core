@@ -258,7 +258,7 @@ final class GetProposalRealEngineTest extends TestCase
         $answer = $this->waiting();
 
         self::assertSame([$second, $first], array_column($answer['waiting'], 'id'), 'newest first, only what waits');
-        self::assertSame(['id', 'status', 'tool', 'summary', 'createdAt', 'expiresAt', 'approveAt'], array_keys($answer['waiting'][0]));
+        self::assertSame(['id', 'workspace', 'status', 'tool', 'summary', 'createdAt', 'expiresAt', 'approveAt'], array_keys($answer['waiting'][0]));
         self::assertSame('waiting', $answer['waiting'][0]['status']);
         self::assertSame("/admin/approvals?proposal={$second}", $answer['waiting'][0]['approveAt']);
         self::assertStringNotContainsString('Feedback', (string) json_encode($answer), 'no arguments and no preview');

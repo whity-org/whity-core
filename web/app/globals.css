@@ -684,6 +684,48 @@ body:has([data-whity-focus]) [data-shell-content] {
   }
 }
 
+/* Chat on a phone (WHIT-2295, UC.13): the list takes the room between the bars,
+   whatever stands above it, and an open conversation takes the whole screen. A
+   screen slides in from the end of the line and back out, one time; the bars it
+   covers can't be reached until it has gone. Reduced motion makes --dur-slow 0. */
+@media (width < 40rem) {
+  main:has([data-chat-phone]) {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  main:has([data-chat-phone]) > [data-shell-content] {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    padding: 0;
+    max-width: none;
+  }
+  [data-shell-root]:has([data-chat-screen="still"]) :is([data-shell-chrome] > *, [data-slot="phone-tab-bar"]) {
+    visibility: hidden;
+  }
+  :is([data-chat-screen], [data-chat-pane]) {
+    --chat-aside: 100%;
+  }
+  :is([data-chat-screen], [data-chat-pane]):dir(rtl) {
+    --chat-aside: -100%;
+  }
+  :is([data-chat-screen="in"], [data-chat-pane="in"]) {
+    animation: chat-screen var(--dur-slow) var(--ease-out-whity) both;
+  }
+  :is([data-chat-screen="out"], [data-chat-pane="out"]) {
+    animation: chat-screen var(--dur-slow) var(--ease-out-whity) reverse both;
+  }
+  :root[data-motion="off"] :is([data-chat-screen], [data-chat-pane]) {
+    animation-duration: 0s;
+  }
+}
+@keyframes chat-screen {
+  from {
+    transform: translateX(var(--chat-aside));
+  }
+}
+
 /* One search field (WHIT-1813): a list hands its search to the app's field, and the
    frame that held the list's own field goes when nothing else is in it. */
 :is(div, label):has(> [data-search-handed-over]:only-child) {

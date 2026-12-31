@@ -55,6 +55,7 @@ import {
   type AgentProposal,
   type ProposalWords,
 } from '@/components/agents/proposals';
+import { useForYou } from '@/components/agents/use-for-you';
 import { useProposalRefusal } from '@/components/agents/use-proposal-refusal';
 import { cardChanges } from '@/components/agents/other-languages';
 import { proposalChanges } from '@/components/agents/proposal-changes';
@@ -91,6 +92,7 @@ export default function ApprovalsPage() {
 
 function Approvals() {
   const t = useTranslation('admin');
+  const forYou = useForYou();
   const language = useFormattingLocale();
   const dateWords = useDateWords();
   const dates = useDateDisplay();
@@ -253,7 +255,7 @@ function Approvals() {
     undoneBy: action?.undoneBy?.name ?? undefined,
     busy: action !== null && undoingId === action.id,
     onUndo: canUndo && action !== null ? () => void undo(action) : undefined,
-    labels,
+    labels: { ...labels, forYou: forYou(proposal) },
     // WHIT-1042: decided, a Whity Builder publish or roll back still reads as its plan.
     ...(() => {
       const plan = impactPlanOf(proposal);

@@ -233,9 +233,13 @@ export function AppCommandPalette() {
     unknownAgent: t('dashboard.agent.unknown', 'An agent'),
   });
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The search on its way: typing on ends it, here and by this name on the server. */
+  const asked = useRef<AbortController | null>(null);
+  const [field] = useState(() => `field-${Math.random().toString(36).slice(2, 12).padEnd(8, '0')}`);
 
   const search = useCallback((text: string) => {
     if (timer.current) clearTimeout(timer.current);
+    asked.current?.abort();
     const q = text.trim();
     const id = ++request.current;
     // A command is not a record: `/new` asks nothing of the server.
@@ -246,10 +250,14 @@ export function AppCommandPalette() {
       return;
     }
     timer.current = setTimeout(() => {
+      const mine = new AbortController();
+      asked.current = mine;
       void (async () => {
         try {
           const { data, response } = await api.GET('/api/v1/search', {
             params: { query: { q, limit: 5 } },
+            headers: { 'X-Search-Field': field },
+            signal: mine.signal,
           });
           if (!response.ok) return;
           const body = (data ?? {}) as { data?: SearchGroup[] };
@@ -262,10 +270,11 @@ export function AppCommandPalette() {
         }
       })();
     }, DEBOUNCE_MS);
-  }, []);
+  }, [field]);
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
+    asked.current?.abort();
   }, []);
 
   const onQueryChange = useCallback(

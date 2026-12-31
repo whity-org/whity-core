@@ -265,6 +265,28 @@ describe('AppCommandPalette', () => {
     fireEvent.click(record);
     await waitFor(() => expect(push).toHaveBeenCalledWith('/admin/document-library/42'));
   });
+
+  it('ends the search on its way when the person types on, and names its field to the server', async () => {
+    jest.useFakeTimers();
+    fetchMock.mockReset();
+    fetchMock.mockImplementation(() => new Promise(() => undefined));
+    const { unmount } = render(<AppCommandPalette />);
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    for (const value of ['harb', 'harbour']) {
+      fireEvent.change(screen.getByTestId('command-palette-input'), { target: { value } });
+      await act(async () => {
+        jest.advanceTimersByTime(250);
+      });
+    }
+    jest.useRealTimers();
+    const [first, second] = fetchMock.mock.calls.map((call) => call[1] as { signal: AbortSignal; headers: Record<string, string> });
+    expect(first.signal.aborted).toBe(true);
+    expect(second.signal.aborted).toBe(false);
+    expect(first.headers['X-Search-Field']).toMatch(/^[a-z0-9-]{8,40}$/);
+    expect(second.headers['X-Search-Field']).toBe(first.headers['X-Search-Field']);
+    unmount();
+    expect(second.signal.aborted).toBe(true);
+  });
 });
 
 /** WHIT-1069: typing / switches to commands. */

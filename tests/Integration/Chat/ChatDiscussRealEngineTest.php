@@ -75,6 +75,8 @@ final class ChatDiscussRealEngineTest extends TestCase
         self::assertSame([$first['id'], false], [$awss['id'], $awss['created']]);
         self::assertSame([self::AMRO, self::AWSS], $this->people($first['id']), 'each person once');
         self::assertContains('Awss Haddad joined.', $this->lines($first['id']), 'the chat says who joined');
+        $members = $this->chat->show(self::A, ChatViewer::person(self::AWSS), $first['id'])['members'];
+        self::assertSame([self::AMRO => true, self::AWSS => false], array_column($members, 'started', 'profile_id'), 'one person started it');
     }
 
     public function testSomeoneAddedToAOneToOneChatDoesNotGetItsHistory(): void

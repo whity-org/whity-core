@@ -65,6 +65,25 @@ describe('a public page of another workspace', () => {
     expect(root.dataset.skin).toBeUndefined();
   });
 
+  // WHIT-2312: a theme names only what it changes, so an outer one would show through the gaps.
+  test('nothing of a theme without a skin around it stays either', () => {
+    const themed = (brand: object | null) => (
+      <BrandingProvider initial={{ ...host, skin: null }} initialThemeCss=":root{--font-sans:var(--font-cairo);}">
+        {brand ? <WorkspaceBrandProvider brand={{ ...other, ...brand }}>page</WorkspaceBrandProvider> : 'page'}
+      </BrandingProvider>
+    );
+    const { rerender } = render(themed({ theme: { light: { primary: '#1f6f43' }, dark: {} } }));
+    expect(styles()).toContain('#1f6f43');
+    expect(styles()).not.toContain('--font-sans');
+    rerender(themed(null));
+    expect(styles()).toContain('--font-sans');
+  });
+
+  test('the reader’s Higher contrast is in the page’s own colours', () => {
+    render(page({ theme: { light: { primary: '#1f6f43' }, dark: {} }, theme_high: { light: { primary: '#0f3f23' }, dark: {} } }));
+    expect(styles()).toContain('[data-contrast="high"]{--primary:#0f3f23;}');
+  });
+
   test('with its own skin it shows that one', () => {
     render(page({ skin: compiled.fernlight.payload }));
     expect(root.dataset.skin).toBe(compiled.fernlight.payload.id);

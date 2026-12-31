@@ -19,33 +19,49 @@ final class RecordSearch
     /** How many likely records are looked at closely. */
     private const LIKELY = 100;
 
+    /** Alone, a word that stands in more texts than this tells little. */
+    private const TEXTS = 300;
+
+    /** More sets of words than this take longer to plan than to count. */
+    private const SETS = 10;
+
     /** @var \WeakMap<SearchQuery, array<string, list<int>>>|null linked records found for a query, by what was looked for */
     private static ?\WeakMap $linked = null;
 
-    /** @return list<SearchMatch> the records with every word, best first */
-    public static function find(PDO $db, SearchableRecords $records, SearchQuery $query, int $limit): array
+    /**
+     * @param bool $inside whether the longer texts count too, which is slower
+     * @return list<SearchMatch> the records with every word, best first
+     */
+    public static function find(PDO $db, SearchableRecords $records, SearchQuery $query, int $limit, bool $inside = false): array
     {
-        if ($query->terms === []) {
+        if ($query->terms === [] || ($inside && !self::hasTexts($records))) {
             return [];
         }
         $params = $records->params;
         $needs = [];
+        $more = false;
         foreach (self::telling($records, $query) as $i => $term) {
-            $needs[$i] = self::met($db, $records, $query, $i, $term, false, $params);
+            $alone = self::met($db, $records, $query, $i, $term, false, $params);
+            $texts = $inside ? self::inside($db, $records, $i, $term, $params) : [];
+            $more = $more || $texts !== [];
+            $needs[$i] = self::either([$alone, ...$texts]);
             if ($needs[$i] === 'FALSE') {
                 return [];
             }
+        }
+        if ($inside && !$more) {
+            return []; // Nothing to look for in the texts: it would find the same again.
         }
         // Source-written SQL; its $where holds the tenant and the caller's own view.
         $newest = CoreSearchSources::fetch(
             $db,
             'SELECT ' . self::idAndTime($records) . " FROM {$records->from} WHERE " . implode(' AND ', ["({$records->where})", ...$needs]) . '
-              ORDER BY CASE WHEN LOWER(' . (array_values($records->fields)[0][0] ?? "''") . ') = :typed_ THEN 0 ELSE 1 END, at DESC, id DESC LIMIT :limit',
-            $params + [':typed_' => $query->folded],
+              ORDER BY ' . ($inside ? '' : 'CASE WHEN LOWER(' . (array_values($records->fields)[0][0] ?? "''") . ') = :typed_ THEN 0 ELSE 1 END, ') . 'at DESC, id DESC LIMIT :limit',
+            $params + ($inside ? [] : [':typed_' => $query->folded]),
             self::LIKELY
         );
 
-        return array_slice(self::judge($db, $records, $query, array_column($newest, 'id')), 0, $limit);
+        return array_slice(SearchScore::best(self::judge($db, $records, $query, array_column($newest, 'id'), $inside)), 0, $limit);
     }
 
     /** @return array<int, SearchTerm> without those that name the kind of record: every record of it meets them */
@@ -57,35 +73,43 @@ final class RecordSearch
     /**
      * No record has every word. Each is looked up alone, with a slip if it is nowhere, and the records with the most of them are judged.
      *
+     * @param int $least fewer words than this aren't worth looking for
      * @return list<SearchMatch> best first
      */
-    public static function nearly(PDO $db, SearchableRecords $records, SearchQuery $query, int $limit): array
+    public static function nearly(PDO $db, SearchableRecords $records, SearchQuery $query, int $limit, int $least = 1): array
     {
         $terms = self::telling($records, $query);
         // With descriptions alone, all of them count.
         if (array_filter($terms, static fn (SearchTerm $term): bool => !$term->describes()) === []) {
             return [];
         }
+        // The kind of record is one of the words that every record of it has.
+        $kinds = count($query->terms) - count($terms);
+        $least = max(1, $query->enough() - $kinds, $least - $kinds);
         $params = $records->params;
-        $times = $counts = [];
+        $needs = [];
+        $left = count($terms);
         foreach ($terms as $i => $term) {
-            $rows = count($terms) === 1 ? [] : self::having($db, $records, self::met($db, $records, $query, $i, $term, false, $params), $params);
-            if ($rows === [] && $term->forgives()) {
-                $rows = self::having($db, $records, self::met($db, $records, $query, $i, $term, true, $params), $params);
+            if (count($needs) + $left-- < $least) {
+                return [];
             }
-            foreach ($rows as $row) {
-                $times[$row['id']] = (string) $row['at'];
-                $counts[$row['id']] = ($counts[$row['id']] ?? 0) + 1;
+            // A record with all of one word was looked for already.
+            $need = count($terms) === 1 ? 'FALSE' : self::met($db, $records, $query, $i, $term, false, $params);
+            if (!self::any($db, $records, $need, $params)) {
+                // The longer texts only for a word that stands in no name, and a slip only for one that stands nowhere.
+                $need = self::readable($db, $records, $i, $term, $params);
+                if ($need === 'FALSE' && $term->forgives()) {
+                    $slip = self::met($db, $records, $query, $i, $term, true, $params);
+                    $need = self::any($db, $records, $slip, $params) ? $slip : 'FALSE';
+                }
+            }
+            if ($need !== 'FALSE') {
+                $needs[] = $need;
             }
         }
-        $kinds = count($query->terms) - count($terms);
-        for ($some = count($terms); $some >= max(1, $query->enough() - $kinds); $some--) {
-            $ids = array_keys($counts, $some, true);
-            if ($ids === []) {
-                continue;
-            }
-            usort($ids, static fn (int|string $a, int|string $b): int => [$times[$b], $b] <=> [$times[$a], $a]);
-            $found = self::judge($db, $records, $query, array_slice($ids, 0, self::LIKELY));
+        for ($some = count($needs); $some >= $least; $some--) {
+            $newest = self::having($db, $records, self::atLeast($some, $needs), $params, self::LIKELY, ' ORDER BY at DESC, id DESC');
+            $found = SearchScore::best(self::judge($db, $records, $query, array_column($newest, 'id')));
             if ($found !== []) {
                 return array_slice($found, 0, $limit);
             }
@@ -95,17 +119,68 @@ final class RecordSearch
     }
 
     /**
-     * Every record the caller may see that meets one condition.
+     * SQL that is true for a record that meets so many of the conditions.
+     *
+     * @param list<string> $needs
+     */
+    private static function atLeast(int $some, array $needs): string
+    {
+        $sets = [[]];
+        foreach ($needs as $need) {
+            foreach ($sets as $set) {
+                if (count($set) < $some) {
+                    $sets[] = [...$set, $need];
+                }
+            }
+        }
+        $sets = array_filter($sets, static fn (array $set): bool => count($set) === $some);
+        if (count($sets) <= self::SETS) {
+            // Each set on its own: the indexes leave only the few records with all of it.
+            return '((' . implode(') OR (', array_map(static fn (array $set): string => implode(' AND ', $set), $sets)) . '))';
+        }
+
+        // Too many sets. A record that lacks all of these can't meet enough of the others.
+        return '((' . implode(' OR ', array_slice($needs, 0, count($needs) - $some + 1)) . ') AND '
+            . implode(' + ', array_map(static fn (string $need): string => "CASE WHEN {$need} THEN 1 ELSE 0 END", $needs)) . " >= {$some})";
+    }
+
+    /**
+     * SQL that is true for a record whose longer texts have the term, where the caller can read them; FALSE when there is none.
+     *
+     * @param array<string, int|string> $params
+     */
+    private static function readable(PDO $db, SearchableRecords $records, int $i, SearchTerm $term, array &$params): string
+    {
+        $need = self::either(self::inside($db, $records, $i, $term, $params));
+        if (!self::guesses($records)) {
+            return self::any($db, $records, $need, $params) ? $need : 'FALSE';
+        }
+        $ids = $need === 'FALSE' ? [] : array_column(self::having($db, $records, $need, $params, self::TEXTS), 'id');
+        $sure = array_map(static fn (SearchMatch $match): int => (int) $match->hit->id, self::judge($db, $records, SearchQuery::only($term), $ids));
+
+        return $sure === [] ? 'FALSE' : "{$records->id} IN (" . implode(', ', $sure) . ')';
+    }
+
+    /** @param array<string, int|string> $params */
+    private static function any(PDO $db, SearchableRecords $records, string $need, array $params): bool
+    {
+        return $need !== 'FALSE' && self::having($db, $records, $need, $params, 1) !== [];
+    }
+
+    /**
+     * The records the caller may see that meet one condition.
      *
      * @param array<string, int|string> $params
      * @return list<array<string, mixed>>
      */
-    private static function having(PDO $db, SearchableRecords $records, string $need, array $params): array
+    private static function having(PDO $db, SearchableRecords $records, string $need, array $params, int $limit, string $order = ''): array
     {
         // PostgreSQL refuses a value that the statement doesn't name.
         preg_match_all('/:[a-z]\w*/', "{$records->where} {$need}", $names);
 
-        return CoreSearchSources::fetch($db, 'SELECT ' . self::idAndTime($records) . " FROM {$records->from} WHERE ({$records->where}) AND {$need} LIMIT :limit", array_intersect_key($params, array_flip($names[0])), PHP_INT_MAX);
+        // Apart from the limit: told of it, PostgreSQL expects to come across a record soon and reads them all when there is none.
+        return CoreSearchSources::fetch($db, 'WITH met AS MATERIALIZED (SELECT ' . self::idAndTime($records) . " FROM {$records->from} WHERE ({$records->where}) AND {$need})
+            SELECT id, at FROM met{$order} LIMIT :limit", array_intersect_key($params, array_flip($names[0])), $limit);
     }
 
     private static function idAndTime(SearchableRecords $records): string
@@ -115,24 +190,29 @@ final class RecordSearch
 
     /**
      * @param list<mixed> $ids
-     * @return list<SearchMatch> best first
+     * @return list<SearchMatch> those that fit, by what the caller can read of them
      */
-    private static function judge(PDO $db, SearchableRecords $records, SearchQuery $query, array $ids): array
+    private static function judge(PDO $db, SearchableRecords $records, SearchQuery $query, array $ids, bool $whole = false): array
     {
         $matches = [];
         foreach (self::read($db, $records, $ids) as $row) {
             $fields = [];
             foreach ($records->fields as $name => $field) {
-                $fields[$name] = [($field[2] ?? false) ? self::texts($row[$name]) : (string) ($row[$name] ?? ''), $field[1]];
+                $read = $field[2] ?? false;
+                $fields[$name] = [match (true) {
+                    $read instanceof \Closure => $read($row[$name], $row),
+                    $read                     => self::texts($row[$name]),
+                    default                   => (string) ($row[$name] ?? ''),
+                }, $field[1]];
             }
             $states = array_values(array_filter(array_keys($records->states), static fn (string $state): bool => (int) $row["is_{$state}"] === 1));
-            $match = SearchScore::of($query, ($records->hit)($row), $fields, $states, isset($row['at']) ? substr((string) $row['at'], 0, 19) : null);
+            $match = SearchScore::of($query, ($records->hit)($row), $fields, $states, isset($row['at']) ? substr((string) $row['at'], 0, 19) : null, $whole);
             if ($match !== null) {
                 $matches[] = $match;
             }
         }
 
-        return SearchScore::best($matches);
+        return $matches;
     }
 
     /**
@@ -153,7 +233,7 @@ final class RecordSearch
                 $params[":t{$i}_to"] = $term->time[1];
             }
         }
-        $own = array_diff_key($records->fields, $records->links, $records->amounts);
+        $own = array_filter(array_diff_key($records->fields, $records->links, $records->amounts, $records->notes), static fn (array $field): bool => $field[1] > SearchableRecords::INSIDE);
         // The index can't help with a state or a time, and folding every record without it is slow.
         $table = $any === [] && $records->table !== null && SearchIndex::isBuilt($db, $records->table[0]) ? $records->table : null;
         if ($own !== []) {
@@ -163,8 +243,14 @@ final class RecordSearch
         foreach ($records->links as $link) {
             $ids = self::linked($db, $link, (int) $records->params[':tenant_id'], $query, $i, $term, $slips);
             if ($ids !== []) {
+                $postgres = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+                $in = $postgres ? "= ANY(CAST(:l{$i}_{$link->table}" . ($slips ? 'b' : 'a') . ' AS INTEGER[]))' : 'IN (' . implode(', ', $ids) . ')';
                 foreach ($link->from as $column) {
-                    $any[] = "{$column} IN (" . implode(', ', $ids) . ')';
+                    $any[] = "{$column} {$in}";
+                }
+                if ($postgres) {
+                    // Thousands of customers, named once however often they are asked for.
+                    $params[":l{$i}_{$link->table}" . ($slips ? 'b' : 'a')] = '{' . implode(',', $ids) . '}';
                 }
             }
         }
@@ -178,7 +264,57 @@ final class RecordSearch
             }
         }
 
-        return $any === [] ? 'FALSE' : '(' . implode(' OR ', $any) . ')';
+        return self::either($any);
+    }
+
+    /** @param list<string> $conditions */
+    private static function either(array $conditions): string
+    {
+        $conditions = array_values(array_filter($conditions, static fn (string $sql): bool => $sql !== 'FALSE'));
+
+        return $conditions === [] ? 'FALSE' : '(' . implode(' OR ', $conditions) . ')';
+    }
+
+    /** Whether a match in the database may be in a text the caller can't read. */
+    private static function guesses(SearchableRecords $records): bool
+    {
+        return array_filter($records->fields, static fn (array $field): bool => ($field[2] ?? null) instanceof \Closure) !== [];
+    }
+
+    private static function hasTexts(SearchableRecords $records): bool
+    {
+        return $records->notes !== [] || array_filter($records->fields, static fn (array $field): bool => $field[1] <= SearchableRecords::INSIDE) !== [];
+    }
+
+    /**
+     * The term in the longer texts. Only words that an index of letter groups can find: "a" or "5" stands in every text.
+     *
+     * @param array<string, int|string> $params
+     * @return list<string>
+     */
+    private static function inside(PDO $db, SearchableRecords $records, int $i, SearchTerm $term, array &$params): array
+    {
+        // A state, a time or a kind describes the record; it isn't a word to look for in its text.
+        $written = $term->describes() ? [] : array_values(array_filter(self::written($term), static fn (array $parts): bool => self::hasLetterGroups([$parts])));
+        if ($written === []) {
+            return [];
+        }
+        $any = [];
+        $texts = array_filter(array_diff_key($records->fields, $records->notes), static fn (array $field): bool => $field[1] <= SearchableRecords::INSIDE);
+        if ($texts !== []) {
+            $index = $records->table !== null && SearchIndex::hasText($db, $records->table[0]) ? SearchText::postgresFold(SearchIndex::text(...$records->table)) : null;
+            $text = implode(" || ' ' || ", array_map(static fn (array $field): string => "COALESCE({$field[0]}, '')", array_values($texts)));
+            $any[] = self::holds($db, $text, $index, $term, false, ":n{$i}", $params, $written);
+        }
+        foreach (array_values($records->notes) as $n => $notes) {
+            $index = SearchIndex::hasText($db, $notes->table) ? SearchText::postgresFold(SearchIndex::text($notes->table, 'n')) : null;
+            $having = "SELECT n.{$notes->key} FROM {$notes->table} n WHERE n.tenant_id = :tenant_id AND {$notes->where} AND "
+                . self::holds($db, SearchIndex::text($notes->table, 'n'), $index, $term, false, ":m{$i}_{$n}", $params, $written);
+            // As an array, PostgreSQL reads the notes once and can still use the indexes of the records; with IN it reads every record.
+            $any[] = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? "{$records->id} = ANY(ARRAY({$having}))" : "{$records->id} IN ({$having})";
+        }
+
+        return $any;
     }
 
     /** @return list<int> the linked records that have the term */
@@ -209,10 +345,11 @@ final class RecordSearch
      *
      * @param string|null               $indexed the folded words of an index over the same text, when there is one
      * @param array<string, int|string> $params
+     * @param list<list<string>>|null   $written the ways to write it that count here, or null for all
      */
-    private static function holds(PDO $db, string $text, ?string $indexed, SearchTerm $term, bool $slips, string $name, array &$params): string
+    private static function holds(PDO $db, string $text, ?string $indexed, SearchTerm $term, bool $slips, string $name, array &$params, ?array $written = null): string
     {
-        $written = $slips ? self::slips($term->word) : self::written($term);
+        $written ??= $slips ? self::slips($term->word) : self::written($term);
         if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
             $folded = SearchText::sqlFold($text);
             $any = [];

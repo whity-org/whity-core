@@ -416,12 +416,14 @@ final class ChatRepository
         return $stmt->rowCount() > 0;
     }
 
-    public function followsThread(int $tenantId, int $rootId, int $profileId): bool
+    /** The last message the person read in a thread they follow; null when they don't follow it. */
+    public function threadReadTo(int $tenantId, int $rootId, int $profileId): ?int
     {
-        $stmt = $this->db->prepare('SELECT 1 FROM chat_thread_follows WHERE tenant_id = :tid AND root_message_id = :root AND profile_id = :pid AND following = TRUE');
+        $stmt = $this->db->prepare('SELECT last_read_message_id FROM chat_thread_follows WHERE tenant_id = :tid AND root_message_id = :root AND profile_id = :pid AND following = TRUE');
         $stmt->execute([':tid' => $tenantId, ':root' => $rootId, ':pid' => $profileId]);
+        $readTo = $stmt->fetchColumn();
 
-        return $stmt->fetchColumn() !== false;
+        return $readTo === false ? null : (int) $readTo;
     }
 
     /** The newest reply in a thread, or 0. */

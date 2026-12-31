@@ -27849,6 +27849,11 @@ export interface components {
         };
         AgentProposal: {
             id: number;
+            /** @description The workspace it was asked for, and the only one it can be decided in */
+            workspace?: {
+                id: number;
+                name: string;
+            };
             agent: {
                 name: string | null;
                 nameAr: string | null;
@@ -31145,6 +31150,8 @@ export interface components {
                 [key: string]: "off" | "ask" | "allowed";
             };
             added_by?: components["schemas"]["ChatPerson"] | null;
+            /** @description This person started the chat (people only, in an opened chat). */
+            started?: boolean;
             joined_at?: string | null;
         };
         ChatMessage: {
@@ -31498,6 +31505,8 @@ export interface components {
                 replies: components["schemas"]["ChatMessage"][];
                 /** @description Whether it is in your Threads. */
                 following: boolean;
+                /** @description The last message you read in it. Null when you do not follow it. */
+                read_to?: number | null;
             };
         };
         ChatTranscriptRequest: {
@@ -45902,6 +45911,15 @@ export interface components {
                     [key: string]: string;
                 };
             } | null;
+            /** @description The tokens a person's Higher contrast changes (TH.12), per mode. Absent when it changes none. */
+            theme_high?: {
+                light?: {
+                    [key: string]: string;
+                };
+                dark?: {
+                    [key: string]: string;
+                };
+            };
             /** @description False when the plan of the workspace removes "Built on Whity" (brand.remove_badge). */
             built_on_whity?: boolean;
             /** @description The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown. */
@@ -48046,6 +48064,8 @@ export interface components {
         };
         SearchResponse: {
             data: components["schemas"]["SearchGroup"][];
+            /** @description Sent as true when there was no time to look everywhere: there may be more, and no result doesn't mean there is none */
+            incomplete?: boolean;
         };
         SearchType: {
             type: string;

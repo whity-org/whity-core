@@ -41,6 +41,8 @@ final class DealsSearchSource extends RecordSource
             $params[':viewer_assignee'] = $context->profileId;
         }
 
+        $written = new SearchNotes('crm_activities', 'deal_id', 'n.deleted_at IS NULL');
+
         return new SearchableRecords(
             'deal',
             'crm_deals d
@@ -51,6 +53,7 @@ final class DealsSearchSource extends RecordSource
                 'title'  => ['d.title', SearchableRecords::TITLE],
                 'who'    => ['COALESCE(co.name, c.name)', SearchableRecords::SUBTITLE],
                 'number' => ['d.number', SearchableRecords::SUBTITLE],
+                'written' => [$written->all('d.id', 'd.tenant_id', $this->isPostgres()), SearchableRecords::INSIDE],
             ],
             $where,
             $params,
@@ -65,6 +68,7 @@ final class DealsSearchSource extends RecordSource
             states: ['open' => "d.status = 'open'", 'won' => "d.status = 'won'", 'lost' => "d.status = 'lost'"],
             links: ['who' => new SearchLink('contacts', 'name', 'id', ['d.contact_id', 'd.company_id'])],
             table: ['crm_deals', 'd'],
+            notes: ['written' => $written],
         );
     }
 
