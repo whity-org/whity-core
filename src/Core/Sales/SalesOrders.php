@@ -70,7 +70,7 @@ final class SalesOrders
 
     /**
      * @param \Closure(int): string $defaultCurrency the workspace's currency
-     * @param \Closure(): \DateTimeImmutable|null $clock
+     * @param \Closure(int): \DateTimeImmutable|null $clock
      */
     public function __construct(
         private readonly InventoryDb $db,
@@ -273,7 +273,7 @@ final class SalesOrders
         if ($key !== null && ($key === '' || strlen($key) > 128)) {
             throw SalesRejectedException::field('idempotency_key', 'idempotency_key is text of up to 128 characters');
         }
-        $on = $this->date($deliveredOn, 'delivered_on') ?? $this->today();
+        $on = $this->date($deliveredOn, 'delivered_on') ?? $this->today($tenantId);
 
         try {
             return $this->db->transaction(function () use ($tenantId, $id, $actor, $rawLines, $note, $on, $meta, $key): array {
@@ -380,7 +380,8 @@ final class SalesOrders
                     try {
                         $posted = $this->ledger->postSteps($tenantId, $actor, $moves, [
                             'source_type' => self::DELIVERY_SOURCE, 'source_id' => $deliveryId, 'note' => $order['number'] . ' ' . $number,
-                            'occurred_at' => $on . ' 12:00:00',
+                            // Far east of UTC, noon today is more than a day ahead just after midnight, which stock refuses as the future.
+                            'occurred_at' => $on === $this->today($tenantId) && $on . ' 12:00:00' > gmdate('Y-m-d H:i:s', time() + 86400) ? null : $on . ' 12:00:00',
                             'agent_id' => InventoryDb::int($meta['agent_id'] ?? null), 'on_behalf_of' => InventoryDb::int($meta['on_behalf_of'] ?? null),
                         ]);
                     } catch (InventoryRejectedException $e) {
@@ -823,7 +824,7 @@ final class SalesOrders
             'contact_id' => (int) $contact['id'],
             'deal_id' => is_int($dealId) ? $dealId : null,
             'location_id' => is_int($locationId) ? $locationId : null,
-            'order_date' => $this->date($data['order_date'] ?? null, 'order_date') ?? $this->today(),
+            'order_date' => $this->date($data['order_date'] ?? null, 'order_date') ?? $this->today($tenantId),
             'expected_on' => $this->date($data['expected_on'] ?? null, 'expected_on'),
             'currency' => $currency,
             'prices_include_tax' => $inclusive,
@@ -1192,9 +1193,9 @@ final class SalesOrders
         return substr($raw, 0, 10);
     }
 
-    private function today(): string
+    private function today(int $tenantId): string
     {
-        return ($this->clock !== null ? ($this->clock)() : new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d');
+        return ($this->clock !== null ? ($this->clock)($tenantId) : new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d');
     }
 
     /** The workspace's place when it keeps exactly one, else null (the person picks). */

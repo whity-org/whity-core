@@ -5949,7 +5949,26 @@ final class CoreApiSchemas
                     'enforced' => array_merge(self::bool(), ['description' => 'true: the task can\'t be closed while this one is open. false: for information only.']),
                 ], ['hidden', 'id', 'short_id', 'title', 'status', 'enforced']), 'description' => 'The tasks this one waits for; empty when there are none. Left out when Taskaat is too old to say: `needs_update` then has `links`.'],
                 'agent_ready' => array_merge(self::bool(), ['description' => 'Whether a person said a runner may start this task by itself. Left out when Taskaat is too old to say: `needs_update` then has `ready`.']),
-                'needs_update' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['links', 'ready']], 'description' => 'What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none.'],
+                'contract' => array_merge(self::object([
+                    'rules' => ['type' => 'array', 'items' => self::object([
+                        'id' => array_merge(self::str(), ['description' => 'Send it back with a rule you keep, so what was said about it stays with it. Leave it out for a new rule.']),
+                        'label' => self::str(true),
+                        'rule' => self::str(),
+                        'description' => self::str(true),
+                        'kind' => ['type' => 'string', 'enum' => ['check', 'judgment'], 'description' => '`check`: something that can be counted or run. `judgment`: somebody has to judge it.'],
+                        'severity' => ['type' => 'string', 'enum' => ['blocker', 'warning'], 'description' => '`blocker`: the work goes back when it isn\'t met. `warning`: it is only noted.'],
+                    ], ['id', 'label', 'rule', 'description', 'kind', 'severity'])],
+                    'confirmed' => array_merge(self::bool(), ['description' => 'Whether a person confirmed these rules in Taskaat. Changing them makes it false.']),
+                    'confirmed_by' => self::str(true),
+                    'confirmed_at' => self::str(true),
+                    'edited_at' => self::str(true),
+                ], ['rules', 'confirmed', 'confirmed_by', 'confirmed_at', 'edited_at']), ['nullable' => true, 'description' => 'What "done" means for this task, or null when nobody said. Not `checks`: those are the rules of its review. Left out when Taskaat is too old to say: `needs_update` then has `done_means`.']),
+                'rules_set' => array_merge(self::object([
+                    'state' => ['type' => 'string', 'enum' => ['person', 'assistant', 'changed_since', 'not_recorded', 'unreadable'], 'description' => '`person`: somebody saved exactly these rules in Whity, or approved them. `assistant`: an assistant or an AI app did. `changed_since`: they are not the ones Whity knows about. `not_recorded`: they weren\'t set through Whity by either. `unreadable`: Whity can\'t read the rules, so it can\'t say.'],
+                    'name' => array_merge(self::str(true), ['description' => 'The person, for `person` only; null when their account is gone.']),
+                    'at' => self::str(true),
+                ], ['state', 'name', 'at']), ['nullable' => true, 'description' => 'Who set the rules in `contract`, or null when it has none. Name a person only for `person`.']),
+                'needs_update' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['links', 'ready', 'done_means']], 'description' => 'What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none.'],
             ], ['id', 'short_id', 'title', 'column', 'gate', 'url', 'checks', 'evidence'])),
             'TaskAssigneeRequest' => array_merge(self::object([
                 'kind' => ['type' => 'string', 'enum' => ['person', 'agent']],
@@ -5969,6 +5988,17 @@ final class CoreApiSchemas
                 'created' => self::bool(),
                 'task' => array_merge(self::str(), ['description' => 'The new task\'s short id, like OPS-12. Absent when Taskaat did not name it.']),
             ], ['created'])),
+            'TaskDoneMeansRequest' => self::object([
+                'rules' => ['type' => 'array', 'maxItems' => 50, 'items' => self::object([
+                    'id' => array_merge(self::str(), ['description' => 'Send it back with a rule you keep, so what was said about it stays with it. Leave it out for a new rule.']),
+                    'label' => self::str(true),
+                    'rule' => self::str(),
+                    'description' => self::str(true),
+                    'kind' => ['type' => 'string', 'enum' => ['check', 'judgment'], 'description' => '`check`: something that can be counted or run. `judgment`: somebody has to judge it.'],
+                    'severity' => ['type' => 'string', 'enum' => ['blocker', 'warning'], 'description' => '`blocker`: the work goes back when it isn\'t met. `warning`: it is only noted.'],
+                ], ['rule']), 'description' => 'The whole list: a rule you leave out is removed. Empty removes them all.'],
+                'edited_at' => array_merge(self::str(true), ['description' => 'The `contract.edited_at` you read, or null when `contract` was null.']),
+            ], ['rules', 'edited_at']),
             'TaskUpdateRequest' => self::object([
                 'title' => self::str(),
                 'description' => array_merge(self::str(), ['description' => 'Replaces the task\'s description (up to 20000 characters).']),
@@ -25890,6 +25920,14 @@ final class CoreApiSchemas
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'responses' => [200 => self::jsonResponse('Deleted', 'TaskDeletedResponse'), 404 => self::errorResponse('No such task'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('PUT', '/api/tasks/{task}/done-means', 'tasks:write', [
+                'summary' => 'Set what "done" means for a task',
+                'description' => 'Saves the whole list of rules. Once the task has started, only a person signed in to Whity can. An AI app has `taskaat_set_output_contract` for it, before the task starts.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskDoneMeansRequest',
+                'responses' => [200 => self::jsonResponse('The task, with the rules in `contract`', 'TaskDetailResponse'), 403 => self::errorResponse('The task has started and no person is asking'), 404 => self::errorResponse('No such task'), 409 => self::errorResponse('Somebody changed the rules since `edited_at` (code `taskaat_rules_changed`), or the workspace is not connected to Taskaat'), 422 => self::errorResponse('A rule that says nothing or is too long')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/tasks/{task}/checklist', 'tasks:write', [
                 'summary' => 'Add a checklist item to a task',

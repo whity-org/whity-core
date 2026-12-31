@@ -7009,6 +7009,8 @@ $inventoryPurchases->useApprovals(new \Whity\Core\Inventory\OperationRoutes($inv
 // turns into is a registry the inventory and accounting lanes fill.
 $salesQuoteConversions = new \Whity\Core\Sales\QuoteConversions();
 \Whity\register_service(\Whity\Core\Sales\QuoteConversions::class, $salesQuoteConversions); // @phpstan-ignore-line
+// "Today" on quotes, orders, invoices and payments is the workspace's day (#3466).
+$workspaceClock = (new \Whity\Core\i18n\WorkspaceTimeZone($settingsService))->now(...);
 $salesQuotes = new \Whity\Core\Sales\Quotes(
     $inventoryDb,
     $inventoryWorkspace,
@@ -7019,6 +7021,7 @@ $salesQuotes = new \Whity\Core\Sales\Quotes(
     $inventorySettings,
     $inventoryItems->currencyFor(...),
     $hookManager,
+    clock: $workspaceClock,
 );
 $routeSubjectRegistry->register(new \Whity\Core\Sales\QuoteRouteSubject($inventoryDb, $salesQuotes));
 $salesQuotes->useApprovals(new \Whity\Core\Sales\QuoteRoutes($documentRouter, $routeTemplateRepository, $inventorySettings));
@@ -7089,6 +7092,7 @@ $salesOrders = new \Whity\Core\Sales\SalesOrders(
     new \Whity\Database\SequenceCounters($db->getPdo()),
     $inventoryItems->currencyFor(...),
     $hookManager,
+    $workspaceClock,
 );
 \Whity\register_service(\Whity\Core\Sales\SalesOrders::class, $salesOrders); // @phpstan-ignore-line
 // SDK 1.218: plugins read the workspace's orders and take new ones.
@@ -8036,6 +8040,7 @@ $accountingInvoices = new \Whity\Core\Accounting\Invoices(
     new \Whity\Database\SequenceCounters($db->getPdo()),
     static fn (int $tenantId): array => $settingsService->effective($tenantId),
     $hookManager,
+    clock: $workspaceClock,
 );
 $routeSubjectRegistry->register(new \Whity\Core\Accounting\InvoiceRouteSubject($accountingDb, $accountingInvoices));
 $accountingInvoices->useApprovals(new \Whity\Core\Accounting\InvoiceRoutes(
@@ -8136,7 +8141,7 @@ $router->register('PATCH',  '/api/accounting/invoice-settings',                 
 // WHIT-1318 A2b: payments received, allocations, cheques, transfers, aged
 // receivables and the customer statement. Whity Pay records its payments and
 // payouts through the SDK's Payments (recordReceived, recordTransfer).
-$accountingPayments = new \Whity\Core\Accounting\Payments($accountingDb, $accountingWorkspace, $accountingLedger, $accountingInvoices, new \Whity\Database\SequenceCounters($db->getPdo()), $hookManager);
+$accountingPayments = new \Whity\Core\Accounting\Payments($accountingDb, $accountingWorkspace, $accountingLedger, $accountingInvoices, new \Whity\Database\SequenceCounters($db->getPdo()), $hookManager, $workspaceClock);
 // WHIT-1449 (AP.26, MO.1): a booking's invoice and its deposit; an issued
 // invoice made from a booking takes the booking's applied deposit.
 $calendarBookingInvoices = new \Whity\Core\Calendar\BookingInvoices(
@@ -9996,7 +10001,8 @@ $taskaatClient = new \Whity\Core\Taskaat\TaskaatClient(
     $taskaatConnection,
     static fn (string $url, array $payload, array $headers): ?array => (new \Whity\Core\Http\HttpFetcher(timeoutSeconds: \Whity\Core\Taskaat\TaskaatClient::TIMEOUT_SECONDS, maxBytes: 4194304))->postJson($url, $payload, $headers),
 );
-$taskaatTools = new \Whity\Core\Taskaat\TaskaatTools($taskaatClient);
+$taskRulesSetBy = new \Whity\Core\Taskaat\TaskRulesSetBy($db->getPdo(), $taskaatClient);
+$taskaatTools = new \Whity\Core\Taskaat\TaskaatTools($taskaatClient, $taskRulesSetBy);
 // WHIT-1486: the work after a customer accepts a proposal's phase (design section 44 §11): its Taskaat
 // project and tasks, made by the worker; the phases delivered and what is invoiced for them.
 $proposalProjects = new \Whity\Core\Proposals\ProposalProjects($inventoryDb, $taskaatClient, $frontendUrls->base());
@@ -10035,6 +10041,7 @@ $calendarHandler->setTaskDueDates(new \Whity\Core\Taskaat\TaskDueDates($taskaatC
 $tasksHandler = new \Whity\Api\TasksApiHandler(
     $taskaatClient,
     new \Whity\Core\Taskaat\TaskPeople($db->getPdo(), new \Whity\Core\Agent\AgentRepository($db->getPdo())),
+    $taskRulesSetBy,
 );
 $router->register('GET',   '/api/tasks/boards',         [$tasksHandler, 'boards'], null, null, CorePermissions::TASKS_READ);
 $router->register('POST',  '/api/tasks/boards',         [$tasksHandler, 'createBoard'], null, null, CorePermissions::TASKS_WRITE);
@@ -10048,6 +10055,7 @@ $router->register('POST',  '/api/tasks',                [$tasksHandler, 'create'
 $router->register('GET',   '/api/tasks/{task}',         [$tasksHandler, 'show'],   null, null, CorePermissions::TASKS_READ);
 $router->register('PATCH', '/api/tasks/{task}',         [$tasksHandler, 'update'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('DELETE', '/api/tasks/{task}',        [$tasksHandler, 'delete'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('PUT',   '/api/tasks/{task}/done-means', [$tasksHandler, 'doneMeans'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('POST',  '/api/tasks/{task}/review',  [$tasksHandler, 'review'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('POST',   '/api/tasks/{task}/checklist',         [$tasksHandler, 'addCheckItem'],    null, null, CorePermissions::TASKS_WRITE);
 $router->register('PATCH',  '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'updateCheckItem'], null, null, CorePermissions::TASKS_WRITE);
@@ -10201,6 +10209,7 @@ $agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler(
     (new \Whity\Core\Agent\HeldStanding($db->getPdo()))->of(...),
     new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()),
     new \Whity\Auth\ActiveTenantMembershipGuard($db->getPdo()),
+    $taskRulesSetBy,
 );
 \Whity\register_service(\Whity\Api\AgentProposalsApiHandler::class, $agentProposalsHandler); // @phpstan-ignore-line
 $router->register('GET',  '/api/me/agent-proposals',                    [$agentProposalsHandler, 'list'],    null);

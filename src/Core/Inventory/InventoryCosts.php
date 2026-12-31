@@ -213,9 +213,9 @@ final class InventoryCosts
             return self::divRound($unit * $steps, $this->scale($tenantId, (int) $line['variant_id']));
         }
         // No price on the line: the average, or, into empty stock, the item's purchase price.
-        $average = self::average($row, $steps);
-        if ($average !== null || $row['quantity'] > 0) {
-            return $average;
+        if ($row['quantity'] > 0) {
+            // More can come in than is there, so it isn't capped as stock going out is.
+            return $row['value'] === null ? null : self::divRound($row['value'] * $steps, $row['quantity']);
         }
         $price = $this->purchasePrice($tenantId, (int) $line['variant_id'], $base);
 
@@ -237,7 +237,11 @@ final class InventoryCosts
         return $unit !== null && $currency === $base ? $unit : null;
     }
 
-    /** @param array{quantity: int, value: ?int} $row */
+    /**
+     * What stock going out or moving takes with it: never more than all there is.
+     *
+     * @param array{quantity: int, value: ?int} $row
+     */
     private static function average(array $row, int $steps): ?int
     {
         if ($row['value'] === null || $row['quantity'] <= 0) {

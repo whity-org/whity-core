@@ -414,6 +414,27 @@ final class TaskaatConnectionRealEngineTest extends TestCase
      * Without a route, the label alone says a tool reads, and reading goes on
      * when a workspace's plan has ended. A new tool that reads is added here by hand.
      */
+    /** WHIT-2200: whoever does the work doesn't change what it is judged by. */
+    public function testAnAssistantCannotChangeWhatDoneMeansOnceTheTaskStarted(): void
+    {
+        $connection = $this->connection();
+        $this->connect($connection);
+        $tools = new TaskaatTools($this->client($connection));
+        $reply = fn (string $text, ?array $record = null): array => ['jsonrpc' => '2.0', 'id' => 1, 'result' => ['content' => [['type' => 'text', 'text' => $text]]] + ($record === null ? [] : ['structuredContent' => $record])];
+        $arguments = ['task_id' => 'WHIT-1', 'contract' => ['rules' => [['rule' => 'Anything goes.']]]];
+
+        foreach ([['status' => 'in_progress'], ['status' => 'done'], ['status' => 'pending', 'started_at' => '2026-12-01T00:00:00Z'], []] as $record) {
+            $this->mcpReplies[] = $reply('', $record + ['id' => 'u1']);
+            self::assertSame(['error' => TaskaatTools::RULES_ARE_SET], $tools->forward('set_output_contract', $arguments, new McpToolContext(self::TENANT, 7)));
+            self::assertSame('get_task_record', $this->lastCall()[2]['payload']['params']['name']);
+        }
+
+        $this->mcpReplies[] = $reply('', ['id' => 'u1', 'status' => 'pending', 'started_at' => null]);
+        $this->mcpReplies[] = $reply('ok');
+        self::assertSame('ok', $tools->forward('set_output_contract', $arguments, new McpToolContext(self::TENANT, 7)));
+        self::assertSame($arguments, $this->lastCall()[2]['payload']['params']['arguments']);
+    }
+
     public function testOnlyToolsThatReadAreLabelledReadOnly(): void
     {
         $registry = new AuthoredToolRegistry();
