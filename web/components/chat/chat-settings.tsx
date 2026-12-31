@@ -227,7 +227,7 @@ function BotRule({ bot, people, onSave }: { bot: ChatBot; people: ChatDirectory[
               onClick={() => set('people', chosen.includes(p.id) ? chosen.filter((x) => x !== p.id) : [...chosen, p.id])}
               className={cn('inline-flex h-8 items-center gap-1.5 rounded-full border px-2.5 text-sm', chosen.includes(p.id) ? 'border-primary-tint bg-primary-tint text-primary-tint-foreground' : 'border-border hover:bg-muted')}
             >
-              <Avatar name={p.name} size={20} />
+              <Avatar name={p.name} personId={p.id} size={20} />
               {p.name}
             </button>
           ))}

@@ -3189,6 +3189,26 @@ final class CrossTenantRejectionRealEngineTest extends TestCase
         }
     }
 
+    public function testAssistantsQuestionsAreTenantScoped(): void
+    {
+        $person = $this->pdo->query('SELECT MIN(id) FROM profiles');
+        $profile = $person === false ? 0 : (int) $person->fetchColumn();
+        $questions = new \Whity\Core\Agent\AgentQuestionRepository($this->pdo);
+        $draft = \Whity\Core\Agent\AgentQuestionDraft::from(['question' => 'Which one?', 'options' => ['This', 'That'], 'suggested' => 1], time());
+        $id = $questions->ask(self::TENANT_A, 'oauth-app:site', $profile, $draft);
+        self::assertNotNull($id);
+
+        // The same person and the same assistant, in another workspace.
+        self::assertNull($questions->find(self::TENANT_B, $profile, $id));
+        self::assertSame([], $questions->waitingFor(self::TENANT_B, $profile));
+        self::assertFalse($questions->answer(self::TENANT_B, $profile, $id, 0, null));
+        self::assertFalse($questions->later(self::TENANT_B, $profile, $id, '2099-01-01 00:00:00'));
+        self::assertFalse($questions->takeBack(self::TENANT_B, 'oauth-app:site', $profile, $id));
+        self::assertSame([], $questions->readOwn(self::TENANT_B, 'oauth-app:site', $profile, $id));
+        self::assertNull($questions->announce(self::TENANT_B, $profile));
+        self::assertSame('open', $questions->find(self::TENANT_A, $profile, $id)['status'] ?? null);
+    }
+
     public function testInvoicesAreTenantScopedAndForeignInvoicesCannotBeTouched(): void
     {
         $db = new \Whity\Core\Accounting\AccountingDb($this->pdo);

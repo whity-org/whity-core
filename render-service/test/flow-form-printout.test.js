@@ -14,6 +14,7 @@
 
 const { validateFlowPayload, normaliseFlowDocument } = require('../src/flow/document');
 const { buildFlowHtml, renderBlock } = require('../src/flow/html');
+const { SANS_FACES, sansFaces } = require('../src/flow/fonts');
 
 const doc = (content, extra = {}) => ({ content, ...extra });
 const valid = (block) => validateFlowPayload(doc([block]));
@@ -368,6 +369,65 @@ describe('a place to sign by hand (signByHand)', () => {
       expect(valid({ ...block, signers })).toMatch(/signers: 1-2/);
     }
     expect(valid({ ...block, date: undefined })).toMatch(/signature, date/);
+  });
+});
+
+describe('the formal certificate (certificate, WHIT-2254)', () => {
+  const block = {
+    type: 'certificate',
+    lines: ['Example Institute', 'Example Committee'],
+    title: 'CERTIFICATE OF APPROVAL',
+    rows: [{ label: 'Reference', value: 'EX 14/3/2027' }, { label: 'Department', value: 'Bakery', plain: true }],
+    subject: { title: 'Title:', text: '“Baking in the evening”' },
+    outcome: [{ label: 'Decision', value: 'APPROVED' }],
+    statement: { title: 'STATEMENT', paragraphs: ['Reviewed and approved.'] },
+    conditions: { title: 'Conditions', text: 'None' },
+    signatures: { title: 'SIGNATURES', name: 'Name:', signature: 'Signature:', signers: [{ role: 'Member' }, { role: 'Chair', name: 'Awss Haddad' }] },
+  };
+
+  test('is one block, with a line for each person who signs', () => {
+    expect(valid(block)).toBeNull();
+    const html = body(doc([block]));
+    expect(html.match(/data-flow-unit="certificate"/g)).toHaveLength(1);
+    expect(html).toContain('<b>Department</b><span class="fc-plain">Bakery</span>');
+    expect(html).toContain('<i>Chair</i>Name: <bdi>Awss Haddad</bdi></span><span>Signature:</span>');
+    expect(html.match(/<span>Signature:<\/span>/g)).toHaveLength(2);
+  });
+
+  test('carries the verification code, once there is one (contract 8)', () => {
+    const qr = { value: 'https://example.com/verify/abc', caption: 'Scan to verify', reference: 'ABC-123' };
+    expect(valid({ ...block, qr })).toBeNull();
+    expect(body(doc([{ ...block, qr }]))).toMatch(/class="fc-qr"><div class="ff-qr"><svg[\s\S]+Scan to verify[\s\S]+ABC-123/);
+    expect(body(doc([block]))).not.toContain('fc-qr');
+    expect(valid({ ...block, qr: { value: '' } })).toMatch(/qr.value/);
+  });
+
+  test('the statement, the crest and the people who sign may be left out', () => {
+    const { statement, signatures, ...rest } = block;
+    expect(statement && signatures && valid(rest)).toBeNull();
+    expect(body(doc([rest]))).not.toMatch(/fc-head|fc-hands|fc-logo/);
+  });
+
+  test('its font is embedded only with it', () => {
+    const font = "font-family: 'Liberation Sans'; font-style";
+    expect(sansFaces('/nowhere')).toBe('\n\n');
+    expect(SANS_FACES.map((face) => face.file)).toEqual(['LiberationSans-Regular.ttf', 'LiberationSans-Bold.ttf', 'LiberationSans-BoldItalic.ttf']);
+    expect(buildFlowHtml(normaliseFlowDocument(doc([{ type: 'paragraph', text: 'x' }])))).not.toContain(font);
+  });
+
+  test('caller text is escaped', () => {
+    expect(body(doc([{ ...block, title: '<script>x</script>', lines: ['<img>'], subject: { title: 'T', text: '<b>x</b>' } }]))).not.toMatch(/<script>x|<img>|<b>x/);
+  });
+
+  test('refuses what it cannot print', () => {
+    expect(valid({ ...block, title: '' })).toMatch(/title/);
+    expect(valid({ ...block, rows: 'x' })).toMatch(/rows/);
+    expect(valid({ ...block, subject: 'x' })).toMatch(/subject/);
+    expect(valid({ ...block, statement: { title: 'x' } })).toMatch(/statement/);
+    expect(valid({ ...block, logo: { src: 'https://example.com/crest.png' } })).toMatch(/logo/);
+    for (const signers of [[], Array(7).fill({ role: 'Member' }), [{ name: 'Awss Haddad' }]]) {
+      expect(valid({ ...block, signatures: { ...block.signatures, signers } })).toMatch(/signers: 1-6/);
+    }
   });
 });
 

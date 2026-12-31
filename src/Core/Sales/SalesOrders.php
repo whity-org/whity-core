@@ -217,7 +217,8 @@ final class SalesOrders
             if ($order['status'] !== 'open' || $this->started($tenantId, $id)) {
                 throw new SalesRejectedException(
                     $order['status'] === 'cancelled' ? 'This order was cancelled' : 'Part of this order has been delivered or invoiced, so it can\'t be changed',
-                    409
+                    409,
+                    ['code' => $order['status'] === 'cancelled' ? 'order_cancelled' : 'started']
                 );
             }
             $lines = array_key_exists('lines', $changes) ? $this->lines($tenantId, $changes['lines']) : null;
@@ -284,7 +285,7 @@ final class SalesOrders
                     return ['order' => $this->get($tenantId, $id), 'delivery' => $this->delivery($tenantId, (int) $done['id']), 'repeated' => true];
                 }
                 if ($order['status'] === 'cancelled') {
-                    throw new SalesRejectedException('This order was cancelled', 409);
+                    throw new SalesRejectedException('This order was cancelled', 409, ['code' => 'order_cancelled']);
                 }
                 $lines = $this->lineRows($tenantId, $id);
                 $byId = [];
@@ -299,7 +300,7 @@ final class SalesOrders
                         }
                     }
                     if ($wanted === []) {
-                        throw new SalesRejectedException('Everything on this order has been delivered', 409);
+                        throw new SalesRejectedException('Everything on this order has been delivered', 409, ['code' => 'all_delivered']);
                     }
                 } else {
                     if (count($rawLines) > self::MAX_LINES) {
@@ -310,12 +311,12 @@ final class SalesOrders
                         $lineId = is_array($raw) ? ($raw['line_id'] ?? null) : null;
                         $line = is_int($lineId) ? ($byId[$lineId] ?? null) : null;
                         if ($line === null) {
-                            throw SalesRejectedException::field($field, $field . '.line_id is not a line of this order');
+                            throw SalesRejectedException::field($field, $field . '.line_id is not a line of this order', 422, 'line_gone');
                         }
                         if (!$line['needs_delivery']) {
-                            throw SalesRejectedException::field($field, $field . ': ' . $line['description'] . ' needs no delivery');
+                            throw SalesRejectedException::field($field, $field . ': ' . $line['description'] . ' needs no delivery', 422, 'needs_no_delivery', ['name' => (string) $line['description']]);
                         }
-                        $steps = $this->steps($raw['quantity'] ?? null, $line['quantity_decimals'], $field . '.quantity');
+                        $steps = $this->steps($raw['quantity'] ?? null, $line['quantity_decimals'], $field . '.quantity', (string) $line['description']);
                         if ($steps === 0) {
                             continue;
                         }
@@ -324,13 +325,13 @@ final class SalesOrders
                             throw new SalesRejectedException(
                                 $field . ': that is more ' . $line['description'] . ' than is left to deliver',
                                 409,
-                                ['field' => $field . '.quantity', 'code' => 'over_delivery']
+                                ['field' => $field . '.quantity', 'code' => 'over_delivery', 'name' => (string) $line['description']]
                             );
                         }
                         $wanted[$line['id']] = ($wanted[$line['id']] ?? 0) + $steps;
                     }
                     if ($wanted === []) {
-                        throw SalesRejectedException::field('lines', 'Deliver more than 0 of at least one line');
+                        throw SalesRejectedException::field('lines', 'Deliver more than 0 of at least one line', 422, 'nothing_chosen');
                     }
                 }
 
@@ -413,7 +414,7 @@ final class SalesOrders
      */
     public function invoice(int $tenantId, int $id, ?int $actor, ?array $rawLines = null, array $meta = []): array
     {
-        $invoices = $this->invoices ?? throw new SalesRejectedException('Invoicing is not available in this workspace', 409);
+        $invoices = $this->invoices ?? throw new SalesRejectedException('Invoicing is not available in this workspace', 409, ['code' => 'no_invoicing']);
         $key = $meta['idempotency_key'] ?? null;
         if ($key !== null && ($key === '' || strlen($key) > 100)) {
             throw SalesRejectedException::field('idempotency_key', 'idempotency_key is text of up to 100 characters');
@@ -430,11 +431,11 @@ final class SalesOrders
                     return ['order' => $this->get($tenantId, $id), 'invoice' => $invoices->get($tenantId, (int) $done['id']), 'repeated' => true];
                 }
                 if ($order['status'] === 'cancelled') {
-                    throw new SalesRejectedException('This order was cancelled', 409);
+                    throw new SalesRejectedException('This order was cancelled', 409, ['code' => 'order_cancelled']);
                 }
                 $base = strtoupper($invoices->baseCurrency($tenantId));
                 if (strtoupper((string) $order['currency']) !== $base) {
-                    throw new SalesRejectedException("This order is in {$order['currency']}, but the workspace's books are in {$base}", 409, ['code' => 'currency']);
+                    throw new SalesRejectedException("This order is in {$order['currency']}, but the workspace's books are in {$base}", 409, ['code' => 'currency', 'currency' => (string) $order['currency'], 'books' => $base]);
                 }
                 $this->refreshInvoiced($tenantId, $id);
                 $lines = $this->lineRows($tenantId, $id);
@@ -454,7 +455,7 @@ final class SalesOrders
                         throw new SalesRejectedException(
                             $this->anythingLeftToInvoice($lines) ? 'Nothing delivered is waiting to be invoiced; deliver first, or choose the lines to invoice' : 'Everything on this order has been invoiced',
                             409,
-                            ['code' => 'nothing_to_invoice']
+                            ['code' => 'nothing_to_invoice'] + ($this->anythingLeftToInvoice($lines) ? [] : ['all' => true])
                         );
                     }
                 } else {
@@ -466,9 +467,9 @@ final class SalesOrders
                         $lineId = is_array($raw) ? ($raw['line_id'] ?? null) : null;
                         $line = is_int($lineId) ? ($byId[$lineId] ?? null) : null;
                         if ($line === null) {
-                            throw SalesRejectedException::field($field, $field . '.line_id is not a line of this order');
+                            throw SalesRejectedException::field($field, $field . '.line_id is not a line of this order', 422, 'line_gone');
                         }
-                        $steps = $this->steps($raw['quantity'] ?? null, $line['quantity_decimals'], $field . '.quantity');
+                        $steps = $this->steps($raw['quantity'] ?? null, $line['quantity_decimals'], $field . '.quantity', (string) $line['description']);
                         if ($steps === 0) {
                             continue;
                         }
@@ -476,13 +477,13 @@ final class SalesOrders
                             throw new SalesRejectedException(
                                 $field . ': that is more ' . $line['description'] . ' than is left to invoice',
                                 409,
-                                ['field' => $field . '.quantity', 'code' => 'over_invoice']
+                                ['field' => $field . '.quantity', 'code' => 'over_invoice', 'name' => (string) $line['description']]
                             );
                         }
                         $wanted[$line['id']] = ($wanted[$line['id']] ?? 0) + $steps;
                     }
                     if ($wanted === []) {
-                        throw SalesRejectedException::field('lines', 'Invoice more than 0 of at least one line');
+                        throw SalesRejectedException::field('lines', 'Invoice more than 0 of at least one line', 422, 'nothing_chosen');
                     }
                 }
 
@@ -552,7 +553,7 @@ final class SalesOrders
         return $this->db->transaction(function () use ($tenantId, $id, $actor, $reason): array {
             $order = $this->locked($tenantId, $id);
             if ($order['status'] === 'cancelled') {
-                throw new SalesRejectedException('This order is already cancelled', 409);
+                throw new SalesRejectedException('This order is already cancelled', 409, ['code' => 'order_cancelled']);
             }
             $this->refreshInvoiced($tenantId, $id);
             if ($this->started($tenantId, $id)) {
@@ -787,15 +788,15 @@ final class SalesOrders
             [':tenant_id' => $tenantId, ':id' => $contactId]
         ) : null;
         if ($contact === null || $contact['archived_at'] !== null) {
-            throw SalesRejectedException::field('contact_id', 'contact_id is a customer here');
+            throw SalesRejectedException::field('contact_id', 'contact_id is a customer here', 422, 'customer_gone');
         }
         if (!DbBool::of($contact['is_customer'])) {
-            throw SalesRejectedException::field('contact_id', $contact['name'] . ' is not marked as a customer; mark them as one on their contact page first');
+            throw SalesRejectedException::field('contact_id', $contact['name'] . ' is not marked as a customer; mark them as one on their contact page first', 422, 'not_a_customer', ['name' => (string) $contact['name']]);
         }
         $dealId = $data['deal_id'] ?? null;
         if ($dealId !== null) {
             if (!is_int($dealId) || ($viewer ?? DealViewer::everyone())->dealTitle($this->db, $tenantId, $dealId) === null) {
-                throw SalesRejectedException::field('deal_id', 'deal_id is a deal here');
+                throw SalesRejectedException::field('deal_id', 'deal_id is a deal here', 422, 'deal_gone');
             }
         }
         $needsStock = array_filter($lines, static fn (array $l): bool => $l['needs_delivery']) !== [];
@@ -806,12 +807,12 @@ final class SalesOrders
                 [':tenant_id' => $tenantId, ':id' => $locationId]
             ) : null;
             if ($place === null || $place['kind'] === 'virtual' || !DbBool::of($place['is_active'])) {
-                throw SalesRejectedException::field('location_id', 'location_id is a place here, where the order ships from, or null for no stock');
+                throw SalesRejectedException::field('location_id', 'location_id is a place here, where the order ships from, or null for no stock', 422, 'place_gone');
             }
         }
         $currency = is_string($data['currency'] ?? null) && $data['currency'] !== '' ? strtoupper($data['currency']) : ($this->defaultCurrency)($tenantId);
         if (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-            throw SalesRejectedException::field('currency', 'currency is a 3-letter code');
+            throw SalesRejectedException::field('currency', 'currency is a 3-letter code', 422, 'currency_invalid');
         }
         $inclusive = $data['prices_include_tax'] ?? false;
         if (!is_bool($inclusive)) {
@@ -839,7 +840,7 @@ final class SalesOrders
     private function lines(int $tenantId, mixed $raw): array
     {
         if (!is_array($raw) || !array_is_list($raw) || $raw === [] || count($raw) > self::MAX_LINES) {
-            throw SalesRejectedException::field('lines', 'lines is a list of 1 to ' . self::MAX_LINES . ' {variant_id or description, quantity, price_minor}');
+            throw SalesRejectedException::field('lines', 'lines is a list of 1 to ' . self::MAX_LINES . ' {variant_id or description, quantity, price_minor}', 422, 'lines_count', ['limit' => self::MAX_LINES]);
         }
         $out = [];
         foreach ($raw as $i => $line) {
@@ -855,15 +856,15 @@ final class SalesOrders
                 continue;
             }
             if ($description === '') {
-                throw SalesRejectedException::field($field, $field . ' needs an item (variant_id) or a description');
+                throw SalesRejectedException::field($field, $field . ' needs an item (variant_id) or a description', 422, 'line_empty');
             }
             try {
                 $q = Quantity::parse($quantity, self::FREE_DECIMALS);
             } catch (\InvalidArgumentException) {
-                throw SalesRejectedException::field($field, $field . '.quantity is a number with up to 3 decimals, such as 2.5');
+                throw SalesRejectedException::field($field, $field . '.quantity is a number with up to 3 decimals, such as 2.5', 422, 'quantity_decimals', ['limit' => self::FREE_DECIMALS]);
             }
             if ($q->steps <= 0) {
-                throw SalesRejectedException::field($field, $field . '.quantity must be more than 0');
+                throw SalesRejectedException::field($field, $field . '.quantity must be more than 0', 422, 'quantity_zero');
             }
             $out[] = [
                 'variant_id' => null, 'unit_id' => null, 'description' => $description, 'quantity' => $q->steps,
@@ -884,7 +885,7 @@ final class SalesOrders
         $this->workspace->ensure($tenantId);
         $found = is_int($variantId) ? $this->items->variantForStock($tenantId, $variantId) : null;
         if ($found === null || $found['item']['archived_at'] !== null || $found['variant']['archived_at'] !== null) {
-            throw SalesRejectedException::field($field, $field . '.variant_id is not an item here');
+            throw SalesRejectedException::field($field, $field . '.variant_id is not an item here', 422, 'item_gone');
         }
         $itemId = (int) $found['item']['id'];
         $unitCode = is_string($line['unit'] ?? null) && $line['unit'] !== '' ? $line['unit'] : (string) $found['unit']['code'];
@@ -894,7 +895,7 @@ final class SalesOrders
             throw new SalesRejectedException($e->clientMessage, $e->status, $e->extra);
         }
         if ($steps['steps'] <= 0) {
-            throw SalesRejectedException::field($field, $field . '.quantity must be more than 0');
+            throw SalesRejectedException::field($field, $field . '.quantity must be more than 0', 422, 'quantity_zero');
         }
         $variantPrice = $this->db->one(
             'SELECT sale_price_minor FROM inv_variants WHERE tenant_id = :tenant_id AND id = :id',
@@ -919,7 +920,7 @@ final class SalesOrders
     {
         $price ??= $default;
         if (!is_int($price) || $price < 0) {
-            throw SalesRejectedException::field($field, $field . '.price_minor is the price of one, in minor units, 0 or more');
+            throw SalesRejectedException::field($field, $field . '.price_minor is the price of one, in minor units, 0 or more', 422, 'price_invalid');
         }
 
         return $price;
@@ -934,7 +935,7 @@ final class SalesOrders
         foreach (['discount_bp', 'tax_bp'] as $bp) {
             $v = $line[$bp] ?? 0;
             if (!is_int($v) || $v < 0 || $v > 10000) {
-                throw SalesRejectedException::field($field, $field . '.' . $bp . ' is basis points, 0 to 10000');
+                throw SalesRejectedException::field($field, $field . '.' . $bp . ' is basis points, 0 to 10000', 422, 'percent_invalid');
             }
         }
         $given = $line['tax_category'] ?? null;
@@ -1164,16 +1165,16 @@ final class SalesOrders
     }
 
     /** A quantity typed in a line's unit as whole steps; 0 allowed (skipped), negative refused. */
-    private function steps(mixed $raw, int $decimals, string $field): int
+    private function steps(mixed $raw, int $decimals, string $field, string $name): int
     {
         $text = is_string($raw) || is_int($raw) ? trim((string) $raw) : '';
         try {
             $q = Quantity::parse($text, $decimals);
         } catch (\InvalidArgumentException) {
-            throw SalesRejectedException::field($field, $field . ' is a number with up to ' . $decimals . ' decimals');
+            throw SalesRejectedException::field($field, $field . ' is a number with up to ' . $decimals . ' decimals', 422, 'quantity_decimals', ['name' => $name, 'limit' => $decimals]);
         }
         if ($q->steps < 0) {
-            throw SalesRejectedException::field($field, $field . ' must be 0 or more');
+            throw SalesRejectedException::field($field, $field . ' must be 0 or more', 422, 'quantity_negative', ['name' => $name]);
         }
 
         return $q->steps;
@@ -1185,7 +1186,7 @@ final class SalesOrders
             return null;
         }
         if (!is_string($raw) || \DateTimeImmutable::createFromFormat('!Y-m-d', substr($raw, 0, 10)) === false) {
-            throw SalesRejectedException::field($field, $field . ' is a date such as 2026-12-21');
+            throw SalesRejectedException::field($field, $field . ' is a date such as 2026-12-21', 422, 'date_invalid');
         }
 
         return substr($raw, 0, 10);

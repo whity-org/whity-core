@@ -19,7 +19,7 @@ export type InboxOrder = 'newest' | 'oldest';
 
 interface WaitingPage {
   data: InboxRow[];
-  counts: { inbox: number; proposals: number; total: number };
+  counts: { inbox: number; proposals: number; questions: number; total: number };
   types: InboxType[];
   order?: InboxOrder;
   next_cursor: string | null;

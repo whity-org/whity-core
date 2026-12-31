@@ -72,6 +72,7 @@ final class OAuthWorkspacesRealEngineTest extends TestCase
                 ['id' => 3, 'name' => 'Example Bakery', 'slug' => 'example-bakery'],
                 ['id' => 7, 'name' => 'Olive Grove', 'slug' => null],
             ],
+            'several'    => true,
         ], json_decode($response->getBody(), true));
         self::assertSame('no-store', self::header($response, 'Cache-Control'));
     }
@@ -88,7 +89,7 @@ final class OAuthWorkspacesRealEngineTest extends TestCase
         $response = $this->call($this->assertion(['sub' => 'sub-1']));
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame(['linked' => true, 'workspaces' => []], json_decode($response->getBody(), true));
+        self::assertSame(['linked' => true, 'workspaces' => [], 'several' => true], json_decode($response->getBody(), true));
     }
 
     public function testAnArrayAudienceContainingTheEndpointIsAccepted(): void
@@ -106,7 +107,7 @@ final class OAuthWorkspacesRealEngineTest extends TestCase
 
         $response = $this->call($this->assertion(['sub' => 'sub-1']));
 
-        self::assertSame(['linked' => true, 'workspaces' => []], json_decode($response->getBody(), true));
+        self::assertSame(['linked' => true, 'workspaces' => [], 'several' => true], json_decode($response->getBody(), true));
     }
 
     public function testAnUnlinkedSubjectIsLinkedFalse(): void
@@ -114,7 +115,7 @@ final class OAuthWorkspacesRealEngineTest extends TestCase
         $response = $this->call($this->assertion(['sub' => 'nobody']));
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame(['linked' => false, 'workspaces' => []], json_decode($response->getBody(), true));
+        self::assertSame(['linked' => false, 'workspaces' => [], 'several' => true], json_decode($response->getBody(), true));
     }
 
     public function testATenantTrustLinkDoesNotResolve(): void
@@ -127,7 +128,7 @@ final class OAuthWorkspacesRealEngineTest extends TestCase
 
         $response = $this->call($this->assertion(['sub' => 'sub-1']));
 
-        self::assertSame(['linked' => false, 'workspaces' => []], json_decode($response->getBody(), true));
+        self::assertSame(['linked' => false, 'workspaces' => [], 'several' => true], json_decode($response->getBody(), true));
     }
 
     /** @return array<string, array{array<string, mixed>, array<string, mixed>}> */

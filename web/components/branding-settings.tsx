@@ -323,7 +323,7 @@ function BrandPreview({
           </span>
         </div>
         <Tabs defaultValue="quotes">
-          <TabsList variant="line" className="w-full">
+          <TabsList className="w-full">
             <TabsTrigger value="quotes">{t('branding.preview.quotes', 'Quotes')}</TabsTrigger>
             <TabsTrigger value="invoices">{t('branding.preview.invoices', 'Invoices')}</TabsTrigger>
           </TabsList>

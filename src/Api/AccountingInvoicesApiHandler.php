@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Accounting\AccountingRejectedException;
+use Whity\Core\Accounting\ApiReference;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Taxes;
 use Whity\Core\Branch\BranchAccess;
@@ -124,7 +125,7 @@ final class AccountingInvoicesApiHandler
             $body = JsonBody::parsed($request);
             $key = $body['idempotency_key'] ?? null;
             $result = $this->invoices->create($tenantId, $actor, ['kind' => 'sale'] + $body, [
-                'external_ref' => is_string($key) && $key !== '' ? 'api:' . $key : null,
+                ...ApiReference::of('sale', $key),
                 'branches' => $this->writes($tenantId, $actor),
             ]);
 
@@ -179,7 +180,7 @@ final class AccountingInvoicesApiHandler
             $body = JsonBody::parsed($request);
             $key = $body['idempotency_key'] ?? null;
             $result = $this->invoices->credit($tenantId, (int) $params['id'], $actor, $body, [
-                'external_ref' => is_string($key) && $key !== '' ? 'api:' . $key : null,
+                ...ApiReference::of('sale_credit', $key),
             ]);
 
             return $this->made($tenantId, $actor, $result);

@@ -50,7 +50,9 @@ final class InvitedNameAndEntryRealEngineTest extends TestCase
     {
         // Setting up the database prints a made-up password without it, and a test in its own process may print nothing.
         $this->hadPassword = getenv('INITIAL_SYSTEM_ADMIN_PASSWORD');
-        putenv('INITIAL_SYSTEM_ADMIN_PASSWORD=' . bin2hex(random_bytes(16)));
+        // Always the same one: the test database is cached per password, so a new one each time built it afresh for every
+        // test here, and every other worker waited (WHIT-2263).
+        putenv('INITIAL_SYSTEM_ADMIN_PASSWORD=not-a-secret-only-for-this-test');
         $this->pdo = SchemaFromMigrations::make(true);
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (1, 'workspace-one', 'workspace-one')");
         $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (2, 'workspace-two', 'workspace-two')");

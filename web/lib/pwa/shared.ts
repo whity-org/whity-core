@@ -21,7 +21,7 @@ import type { OfflineSkin } from '@/lib/pwa/offline-skin';
 /** Whity Blue, the colour an unbranded installation uses (decision register). */
 export const WHITY_BLUE = '#0961bb';
 
-/** The background an installed app shows while it starts. */
+/** The background an installed app shows while it starts, unless its look has its own. */
 export const LAUNCH_BACKGROUND = '#ffffff';
 
 /** The prefix of every cache the worker owns, so it can clear only its own. */
@@ -36,9 +36,13 @@ export type AppInstall = {
   siteName: string;
   /** The skin's Arabic name, when the name shown is the skin's (WHIT-1754). */
   arabicName?: string | null;
-  /** What the offline page needs to wear the skin; null without one. */
+  /** What the offline page needs to wear the skin or theme; null without either. */
   skin?: OfflineSkin | null;
   themeColor: string;
+  /** The colour that reads on `themeColor`: white unless that is a light colour. */
+  labelColor?: string;
+  /** The look's own page colour, for the first screen of an installed app. */
+  background?: string | null;
   logoSquareUrl: string | null;
   /** The skin's square logo for Arabic, when it has one (SDK 1.248). */
   arabicLogoSquareUrl?: string | null;
@@ -115,7 +119,7 @@ export function buildManifest(install: AppInstall, lang: 'en' | 'ar', scope: str
     scope,
     display: 'standalone',
     orientation: 'any',
-    background_color: LAUNCH_BACKGROUND,
+    background_color: install.background ?? LAUNCH_BACKGROUND,
     theme_color: install.themeColor,
     // WHIT-1155: lets the site ask the browser whether this app is installed
     // (navigator.getInstalledRelatedApps, Chrome on Android). Both languages'
@@ -166,6 +170,7 @@ export function serviceWorkerSource(opts: {
   cacheStatic: boolean;
   name: { en: string; ar: string };
   themeColor: string;
+  labelColor?: string;
   skin?: OfflineSkin | null;
   /** #2386: Whity's top-level paths; navigations anywhere else are left alone. Empty: every path. */
   ownPaths?: string[];
@@ -176,6 +181,7 @@ export function serviceWorkerSource(opts: {
     prefix: CACHE_PREFIX,
     name: opts.name,
     color: opts.themeColor,
+    label: opts.labelColor ?? '#ffffff',
     skin: opts.skin ?? null,
     own: opts.ownPaths ?? [],
   });
@@ -350,6 +356,7 @@ function offlinePage() {
   const en = esc(CONFIG.name.en);
   const ar = esc(CONFIG.name.ar);
   const color = /^#[0-9a-f]{6}$/i.test(CONFIG.color) ? CONFIG.color : '#0961bb';
+  const label = /^#[0-9a-f]{6}$/i.test(CONFIG.label) ? CONFIG.label : '#ffffff';
   const html = '<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">'
     + '<meta name="theme-color" content="' + color + '"><title>' + en + '</title>'
@@ -363,7 +370,7 @@ function offlinePage() {
     + '.mark{width:48px;height:48px;border-radius:12px;background:' + color + ';margin-block-end:24px}'
     + 'h1{font-size:20px;font-weight:600;margin:0 0 8px}'
     + 'p{margin:0 0 24px;color:var(--muted)}'
-    + 'button{font:inherit;font-weight:500;min-height:40px;padding:0 14px;border:0;border-radius:8px;background:' + color + ';color:#fff;cursor:pointer}'
+    + 'button{font:inherit;font-weight:500;min-height:40px;padding:0 14px;border:0;border-radius:8px;background:' + color + ';color:' + label + ';cursor:pointer}'
     + '[lang=ar]{line-height:1.7}'
     + (CONFIG.skin ? skinCss(CONFIG.skin) : '')
     + '</style></head><body><main>'

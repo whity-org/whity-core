@@ -74,12 +74,14 @@ final class FormPrintout
      *   certificate?: ?array<string, mixed>,
      *   certificateStyle?: array<string, mixed>,
      *   preview?: bool,
+     *   expectedReference?: ?string,
      * } $in `certificate`: the route's certificate options; when given and the
      *        response is approved, a certificate page prints in front
      *        ({@see ApprovalCertificate}); `link`: where the small QR points when
      *        there is no verification code; `stages`: the route's stages that ask
      *        for values, for the paper layout ({@see PaperFormLayout});
-     *        `preview`: the certificate alone, before anybody approved
+     *        `preview`: the certificate alone, before anybody approved;
+     *        `expectedReference`: the reference approving now would give, for a preview
      * @return array<string, mixed>
      */
     public function build(array $in): array
@@ -177,14 +179,17 @@ final class FormPrintout
         $cover = [];
         $framed = OfficialFrame::applies($this->style);
         $preview = ($in['preview'] ?? false) === true;
+        $expected = $preview && $reference === '' ? (string) ($in['expectedReference'] ?? '') : '';
+        $placeholder = $expected !== '' ? $t->get('referenceExpected', ['reference' => $expected]) : $t->get('referencePreview');
         if (is_array($in['certificate'] ?? null) && $decision !== null) {
+            $crest = ($in['certificateStyle'] ?? $this->style)['logo']['src'] ?? $workspace['logo'] ?? null;
             $cover = (new ApprovalCertificate())->build([
                 'config' => $in['certificate'],
-                'workspace' => $workspace,
+                'workspace' => ($in['certificate']['layout'] ?? null) === 'formal' ? ['logo' => $crest] + $workspace : $workspace,
                 'formTitle' => $title,
                 'fields' => $in['form']['fields'],
                 'answers' => $in['answers'],
-                'reference' => $reference === '' && $preview ? $t->get('givenOnApproval') : $reference,
+                'reference' => $reference === '' && $preview ? $placeholder : $reference,
                 'submittedBy' => $in['submission']['submittedBy'] ?? null,
                 'decision' => $decision,
                 'verify' => $verify,
@@ -192,12 +197,16 @@ final class FormPrintout
                 'boxed' => $boxed,
             ], $t, fn (array $field, mixed $answer): string => $this->line($field, $answer));
         }
+        // The formal certificate is a page of its own, without the frame.
+        $formal = ($cover[0]['type'] ?? '') === 'certificate';
         if ($preview) {
             // Its own pages, not a cover: one too long for a page still shows.
-            $payload = $this->page([['type' => 'notice', 'text' => $t->get('previewOnly')], ...$cover], $title, '', $workspace, $in['theme'] ?? [], [], null);
+            $payload = $this->page([['type' => 'notice', 'text' => $t->get($expected !== '' ? 'previewOnlyExpected' : 'previewOnly')], ...$cover], $title, '', $workspace, $in['theme'] ?? [], [], null);
             $payload['header'] = [];
             $payload['footer'] = [];
-            if ($framed) {
+            if ($formal) {
+                $payload['page']['margin'] = ApprovalCertificate::FORMAL_MARGIN + $payload['page']['margin'];
+            } elseif ($framed) {
                 $own = $in['certificateStyle'] ?? ['control' => [], 'stamp' => null] + $this->style;
                 $payload['header'] = OfficialFrame::header($own, $workspace, $t);
                 $payload['footer'] = OfficialFrame::footer(['marks' => $in['marks'] ?? []] + $own, $t);
@@ -215,7 +224,9 @@ final class FormPrintout
         $payload = $this->page($content, $title, $reference, $workspace, $in['theme'] ?? [], $in['marks'] ?? [], $verify, $in['link'] ?? null);
         if ($cover !== []) {
             $payload['coverPages'] = 1;
-            if ($framed) {
+            if ($formal) {
+                $payload['coverMargin'] = ApprovalCertificate::FORMAL_MARGIN;
+            } elseif ($framed) {
                 // The frame on the certificate as well, with its own control
                 // lines and stamp, never the form's. Its code is on the page.
                 $own = $in['certificateStyle'] ?? ['control' => [], 'stamp' => null] + $this->style;

@@ -283,6 +283,20 @@ describe('the build step', () => {
     expect(readdirSync(out)).toEqual(['Learnco']);
   });
 
+  it('warns when a plugin’s web/.gitignore names files, whose styles Tailwind leaves out', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'web-ext-ignored-'));
+    made.push(root);
+    for (const [plugin, ignored] of [['Built', '# made by the build\nnode_modules/\ndist/\n'], ['Plain', '/node_modules\n']]) {
+      mkdirSync(path.join(root, plugin, 'web'), { recursive: true });
+      writeFileSync(path.join(root, plugin, 'web', 'whity-web-extension.tsx'), 'export default {};');
+      writeFileSync(path.join(root, plugin, 'web', '.gitignore'), ignored);
+    }
+    const plugins = JSON.stringify(root);
+    expect(JSON.parse(runHelper(`console.log(JSON.stringify(g.ignoredFileWarnings(g.findExtensions(${plugins}), ${plugins})));`))).toEqual([
+      expect.stringContaining('plugins/Built/web/.gitignore names dist/.'),
+    ]);
+  });
+
   // WHIT-1755: `@source "../../plugins/*/web"` looked right and matched nothing, and plugins/ is
   // ignored by git, which Tailwind obeys. Nothing failed: the screens just lost their styles.
   it('builds a class only a plugin uses into the stylesheet, although git ignores the plugin', () => {

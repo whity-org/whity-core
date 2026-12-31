@@ -38,11 +38,11 @@ import { Money } from '@whity/ui/money/money';
 import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import {
   PURCHASES_READ,
   PURCHASES_WRITE,
   inventoryApi,
-  inventoryErrorText,
   nameIn,
   quantityText,
   type InventoryPurchaseOrderLine,
@@ -65,6 +65,7 @@ export default function PurchaseOrderPage({ params }: { params: Promise<{ id: st
   const { id } = use(params);
   const orderId = Number(id);
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const dates = useDateDisplay();
   const toast = useToast();
@@ -115,7 +116,7 @@ export default function PurchaseOrderPage({ params }: { params: Promise<{ id: st
       toast.addToast(done, 'success');
       refetch();
     } catch (e) {
-      setProblem(inventoryErrorText(e));
+      setProblem(refused(e));
     } finally {
       setBusy(null);
     }

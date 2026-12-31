@@ -178,6 +178,12 @@ export function PushSettings() {
       types: ['agent.needs_approval'],
       label: t('settings.push.kind.agents', 'Agents asking you first'),
     },
+    {
+      id: 'agent-questions',
+      types: ['agent.question'],
+      label: t('settings.push.kind.agentQuestions', 'Questions from your assistants'),
+      email: false,
+    },
     ...pluginKinds,
   ];
 

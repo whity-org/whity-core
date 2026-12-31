@@ -37,6 +37,44 @@ final class PluginFileControllerTest extends TestCase
         $this->assertSame(['name' => 'march.csv', 'size' => 7, 'content_type' => 'text/csv'], $body);
     }
 
+    public function testAFileSentFromAFormIsStoredWithItsOwnType(): void
+    {
+        $form = static fn (string $field): string => "--B\r\nContent-Disposition: form-data; name=\"{$field}\"; filename=\"scan.pdf\"\r\nContent-Type: application/pdf\r\n\r\n%PDF-1\r\n--B--\r\n";
+        $store = new MemoryPluginFileStore();
+        $controller = new PluginFileController($store);
+        $send = static fn (string $body): Response => $controller->upload(
+            new Request('POST', '/x', ['Content-Type' => 'multipart/form-data; boundary=B'], $body),
+            ['name' => 'march.pdf'],
+        );
+
+        $response = $send($form('file'));
+        $this->assertSame(201, $response->getStatusCode());
+        $this->assertSame('%PDF-1', $store->files['march.pdf']->contents);
+        $this->assertSame(['name' => 'march.pdf', 'size' => 6, 'content_type' => 'application/pdf'], json_decode($response->getBody(), true));
+
+        // Another field, or an empty form: nothing is stored over the good file.
+        foreach ([$form('photo'), ''] as $body) {
+            $this->assertSame(400, $send($body)->getStatusCode());
+        }
+        $this->assertSame('%PDF-1', $store->files['march.pdf']->contents);
+    }
+
+    public function testAFormFilePhpRefusedForItsSizeIsTooLarge(): void
+    {
+        $files = $_FILES;
+        $server = $_SERVER;
+        try {
+            $_SERVER = ['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/x', 'HTTP_CONTENT_TYPE' => 'multipart/form-data; boundary=B'] + $server;
+            $_FILES = ['file' => ['name' => 'big.pdf', 'type' => 'application/pdf', 'tmp_name' => '', 'error' => UPLOAD_ERR_INI_SIZE, 'size' => 0]];
+            $response = (new PluginFileController(new MemoryPluginFileStore()))->upload(Request::fromGlobals(), ['name' => 'big.pdf']);
+        } finally {
+            $_FILES = $files;
+            $_SERVER = $server;
+        }
+
+        $this->assertSame(413, $response->getStatusCode());
+    }
+
     public function testAMalformedOrMissingContentTypeIsStoredAsOctetStream(): void
     {
         $store = new MemoryPluginFileStore();

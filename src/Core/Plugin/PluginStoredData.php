@@ -32,7 +32,7 @@ final class PluginStoredData
      * Folders of a workspace that core itself writes to. A plugin can share the
      * name of one, and then nobody can tell whose a file is, so all of it stays.
      */
-    public const CORE_FOLDERS = ['branding', 'catalogue', 'chat', 'document-sources', 'documents', 'exports', 'form-uploads', 'proposals', 'visits'];
+    public const CORE_FOLDERS = ['branding', 'catalogue', 'chat', 'document-sources', 'documents', 'exports', 'form-uploads', 'proposals', 'storage-check', 'visits'];
 
     /** @param \Closure(): StorageDriverInterface $files built on first use; it must fail, not look empty, when the storage is set up wrongly */
     public function __construct(private readonly PDO $pdo, private readonly \Closure $files)

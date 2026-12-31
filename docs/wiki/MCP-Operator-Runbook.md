@@ -67,7 +67,7 @@ on both the list and the call. They narrow further and never grant anything.
 
 ### Tool list size and plugin tools
 
-`/mcp` lists at most 12 tools and 10 KB, per workspace. The **MCP Tools** admin page shows each
+`/mcp` lists at most 14 tools and 10 KB, per workspace. The **MCP Tools** admin page shows each
 operation's toolset, how apps see it and what agents may do with it, plus what each kind of
 connection costs an app in tokens.
 

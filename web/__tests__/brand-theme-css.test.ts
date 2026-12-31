@@ -118,6 +118,14 @@ describe('brandThemeCss and a dark menu beside light pages (WHIT-1726)', () => {
   });
 });
 
+describe('brandThemeCss and the logo on a menu in the brand colour (WHIT-2201)', () => {
+  it('shows the logo for light ground when the brand colour is light', () => {
+    const light = '[data-sidebar-logo="light"][data-sidebar-logo]{display:block;}';
+    expect(brandThemeCss({ light: { brand: '#ffd84d', 'brand-foreground': '#0a0a0a' }, dark: {} })).toContain(light);
+    expect(brandThemeCss({ light: { brand: '#12284c', 'brand-foreground': '#ffffff' }, dark: {} })).not.toContain(light);
+  });
+});
+
 describe('brandThemeCss and the elevation styles (WHIT-2202)', () => {
   const withPlane = (plane: string, float?: string) =>
     brandThemeCss({ light: { 'plane-rest': plane, ...(float ? { 'shadow-float': float } : {}) }, dark: {} });

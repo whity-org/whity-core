@@ -40,6 +40,8 @@ $ctx->database()->select('northwind_orders', ['status' => 'open']);   // 1.151: 
 $ctx->log()->warning('Provider answered late', ['ms' => 4200]);    // 1.152: Log\PluginLog, scrubbed
 $ctx->errors()->report($caught);                                    // 1.152: Log\ErrorReporter, scrubbed
 $ctx->contacts()->findByField('northwind.supplier_code', 'DK-0042');   // 1.161: Contacts\WorkspaceContacts
+$ctx->contacts()->createUnlessExists($data, 'northwind.supplier_code', $profileId);   // 1.293: the contact that has the code, or a new one
+$ctx->sales()->create($order, $profileId, 'till-981');              // 1.293: Sales\SalesOrders, the reference is your plugin's own
 $ctx->timeOff()->byExternalRef('northwind.leave:123');                 // 1.161: Calendar\WorkspaceTimeOff
 $ctx->away()->at($profileId, $nowUtc);                              // 1.161: Delegation\WorkspaceAway
 $ctx->bookings()->confirmPaid($bookingId, $paymentRef);             // 1.161: Calendar\WorkspaceBookings
@@ -64,7 +66,7 @@ These are the factories `PluginContext` uses. They keep working through SDK 2.0.
 |---|---|---|---|
 | `Settings\PluginSettings` → `Settings\PluginSettingsStore` | Read and set the settings you declared (`get`, `all`, `set`, `reset`). Keys are bare. | current | 1.88 |
 | `Secrets\PluginSecrets` → `Secrets\SecretStore` | API keys and signing secrets: encrypted, never read back on screens or in the API. | argument | 1.60 |
-| `Storage\PluginFiles` → `Storage\PluginFileStore` | Uploads and exports under plain relative paths (`put`, `get`, `exists`, `list`, `delete`). `Storage\PluginFileController` serves them. | current | 1.63 |
+| `Storage\PluginFiles` → `Storage\PluginFileStore` | Uploads and exports under plain relative paths (`put`, `get`, `exists`, `list`, `delete`). `Storage\PluginFileController` serves them, and stores the file a form sends as the field `file`. | current | 1.63 |
 | `Documents\PluginDocuments` → `Documents\PluginDocumentStore` | Issue documents recorded as yours, then QR verification URLs and tracking for those documents only. | current | 1.63 |
 | `Notification\PluginNotifier` → `Notification\Notifier` | Notify a person, a role or a unit with a notice type you declared. Preferences apply; a type with `emailDefault` also goes by email (SDK 1.141). | current | WHIT-1030, WHIT-1250 |
 | `Jobs\PluginJobQueue` → `Jobs\JobQueue` | Enqueue your own jobs (idempotency key, delay) and read their `JobStatus`. | current | WHIT-1031 |

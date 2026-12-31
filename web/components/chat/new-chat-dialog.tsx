@@ -221,7 +221,7 @@ export function NewChatDialog({
                   onClick={() => void run(() => api.direct({ profile_id: p.id }))}
                   className="flex w-full items-center gap-2.5 rounded-control px-2 py-2 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                 >
-                  <Avatar name={p.name} size={28} />
+                  <Avatar name={p.name} personId={p.id} size={28} />
                   <span className="truncate">{p.name}</span>
                 </button>
               ) : (
@@ -230,7 +230,7 @@ export function NewChatDialog({
                     checked={people.includes(p.id)}
                     onCheckedChange={(c) => setPeople((prev) => (c ? [...prev, p.id] : prev.filter((x) => x !== p.id)))}
                   />
-                  <Avatar name={p.name} size={28} />
+                  <Avatar name={p.name} personId={p.id} size={28} />
                   <span className="truncate">{p.name}</span>
                 </label>
               )}

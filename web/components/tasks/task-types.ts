@@ -33,3 +33,8 @@ export function tasksResult<T>(result: { data?: { data: T }; error?: { error?: s
   const code = details && typeof details === 'object' && typeof (details as { code?: unknown }).code === 'string' ? (details as { code: string }).code : null;
   throw new TasksError(result.error?.error || fallback, result.response.status, code);
 }
+
+/** Whose picture to show for a task: a person of this installation, read from Taskaat's reference to them. */
+export function taskPersonId(who: { kind?: string; ref?: string | null }): string | null {
+  return /^whity:\d+:person:(\d+)$/.exec(who.ref ?? '')?.[1] ?? null;
+}

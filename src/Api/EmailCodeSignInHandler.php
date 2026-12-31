@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Auth\AuthHandler;
 use Whity\Auth\EmailSignInCodes;
+use Whity\Auth\ReturnedCodeEmails;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Branding\HostResolver;
 use Whity\Core\Branding\TenantHostRepository;
@@ -36,6 +37,7 @@ use Whity\Http\Validation\FieldValidator;
  *
  *   POST /api/v1/auth/email-code         ask for a code
  *   POST /api/v1/auth/email-code/verify  use it
+ *   POST /api/v1/auth/email-code/returned  whether its email came back (WHIT-2260)
  *
  * FROM A FORM (`form`, its public slug) anybody whose address the workspace's
  * sign-up accepts gets a code; the right code joins them as a customer, under
@@ -73,6 +75,7 @@ final class EmailCodeSignInHandler
         private readonly AuditLogger $audit,
         private readonly SettingsService $settings,
         private readonly ?SignInSignUpHint $signInPage = null,
+        private readonly ?ReturnedCodeEmails $returned = null,
     ) {
     }
 
@@ -159,14 +162,19 @@ final class EmailCodeSignInHandler
             $issued = $this->codes->issue($email, $form['id'] ?? null, $send);
             // A newcomer's mail names the workspace the code joins.
             $workspace = $form['tenant_id'] ?? ($profileId === null ? $joinTenantId : null);
+            // WHIT-2260: heard only where every accepted address gets a code.
+            // Elsewhere only an account does, and a report would tell of one.
+            $hears = $joins ? ($form['tenant_id'] ?? $joinTenantId) : null;
+            $watch = $hears !== null && $this->returned?->reach($hears) === true;
+            $messageId = $watch ? $this->returned->messageId($hears, $issued['id']) : null;
             if ($send) {
                 // Sent once the answer has gone out, so that neither how long
                 // it took nor a failed send says anything about the address.
                 $name = $workspace === null ? null : $this->tenants->findNameById($workspace);
                 $language = ($body['language'] ?? null) === 'ar' ? 'ar' : 'en';
-                AfterResponse::defer(function () use ($email, $issued, $name, $language): void {
+                AfterResponse::defer(function () use ($email, $issued, $name, $language, $messageId): void {
                     try {
-                        $this->mailer->send($email, $issued['code'], $name, $language);
+                        $this->mailer->send($email, $issued['code'], $name, $language, $messageId);
                     } catch (\Throwable $e) {
                         \Whity\Core\Log\ScrubbedErrorLog::write('[email-code] sending failed: ' . $e->getMessage());
                     }
@@ -183,7 +191,28 @@ final class EmailCodeSignInHandler
             'expires_in' => EmailSignInCodes::TTL_SECONDS,
             'message' => 'If this address can be used here, we have sent it a code.',
             'outside_domains' => $outsideDomains,
+            'watch' => $watch,
         ]], 202);
+    }
+
+    /**
+     * Whether the email with a code came back, told only to the browser that
+     * asked for the code. An unknown handle gets the same answer as an email
+     * nothing is known about.
+     */
+    public function returned(Request $request): Response
+    {
+        if (!EmailSignInCodes::allowed($this->settings)) {
+            return Response::error('Sign-in by emailed code is turned off on this server', 404);
+        }
+        $ip = ClientIp::fromRequest($request);
+        if ($ip !== null && ($limited = RateLimits::emailCodeReturnedPerAddress()->take($this->store, 'emailcode:returned:ip:' . ClientIp::countingKey($ip))) !== null) {
+            return $limited;
+        }
+        $body = JsonBody::parsed($request);
+        $id = is_string($body['challenge'] ?? null) ? $body['challenge'] : '';
+
+        return Response::json(['data' => ['returned' => $id === '' ? null : $this->returned?->why($id)]], 200);
     }
 
     public function verify(Request $request): Response

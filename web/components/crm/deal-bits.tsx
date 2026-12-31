@@ -58,14 +58,14 @@ export function useDealPeople() {
 }
 
 /** An owner as their avatar and name, or "No owner". */
-export function DealOwner({ name, size = 24 }: { name: string | null | undefined; size?: number }) {
+export function DealOwner({ name, personId, size = 24 }: { name: string | null | undefined; personId: number | string | null | undefined; size?: number }) {
   const t = useTranslation('admin');
   if (!name) {
     return <span className="text-muted-foreground">{t('deals.noOwner', 'No owner')}</span>;
   }
   return (
     <span className="inline-flex items-center gap-2">
-      <Avatar name={name} size={size} />
+      <Avatar name={name} personId={personId} size={size} />
       <span>{name}</span>
     </span>
   );

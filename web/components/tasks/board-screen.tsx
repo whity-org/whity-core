@@ -25,7 +25,7 @@ import { TaskaatConnection } from './taskaat-connection';
 import { TaskaatUpdateNote } from './taskaat-update-note';
 import { TaskPanel } from './task-panel';
 import { GateBadge } from './task-status';
-import { tasksResult, type TaskBoard, type TaskBoardSummary, type TaskColumn } from './task-types';
+import { taskPersonId, tasksResult, type TaskBoard, type TaskBoardSummary, type TaskColumn } from './task-types';
 import { useTaskaat } from './use-taskaat';
 
 /** /boards: every board, with how many tasks are open and done. */
@@ -137,7 +137,7 @@ export function BoardScreen({ board }: { board: string }) {
                     labels={(task.labels ?? []).map((label) => ({ name: label.name, color: label.color ?? undefined }))}
                     checks={task.checks ? { met: task.checks.met, total: task.checks.total, label: t('card.checks', '{met} of {total} checks met') } : undefined}
                     due={task.due_date ? (dates.date(task.due_date) ?? '') : ''}
-                    assignee={task.assignee ? { name: task.assignee.name, kind: task.assignee.kind } : undefined}
+                    assignee={task.assignee ? { name: task.assignee.name, kind: task.assignee.kind, personId: taskPersonId(task.assignee) } : undefined}
                     onOpen={() => setOpen(task.id)}
                   />
                 ))}

@@ -150,6 +150,7 @@ import { reachText } from './route-act-panel';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import type { DraftStep, IssueRouteResponse, RoutingRule } from './routing-wire';
+import { useRoutingRefusal } from './use-routing-refusal';
 import {
   destinationFor,
   type RouteTemplateGraph,
@@ -277,6 +278,7 @@ export function RouteComposer({
 }: RouteComposerProps) {
   const t = useTranslation('documents');
   const { addToast } = useToast();
+  const refused = useRoutingRefusal();
 
   const firstKind = rules.length > 0 ? rules[0].kind : '';
   const [title, setTitle] = useState('');
@@ -573,11 +575,10 @@ export function RouteComposer({
         | null;
 
       if (!response.ok) {
-        // Verbatim. The engine's 422s name the offending step by its position
-        // and say what to do — "Step 2: the 'role' rule needs a 'role_id'…",
-        // "Narrow the rule, or raise documents.routing_max_recipients_per_step".
-        // Re-keying them would lose the number and the setting name.
-        const message = body?.error ?? t('routing.compose.error', 'The route could not be created.');
+        // The engine's 422s name the offending step by its position and say what
+        // to do. English readers get that sentence verbatim; others get our own
+        // words, numbers included, when the answer carries a code.
+        const message = refused(issueFailure, t('routing.compose.error', 'The route could not be created.'));
         setRefusal(message);
         addToast(message, 'error');
         return;

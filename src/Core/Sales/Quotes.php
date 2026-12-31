@@ -152,7 +152,7 @@ final class Quotes
     {
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
         if ($quote['status'] !== 'draft') {
-            throw new SalesRejectedException('Only a draft can be changed. To change a sent quote, make a new revision.', 409);
+            throw new SalesRejectedException('Only a draft can be changed. To change a sent quote, make a new revision.', 409, ['code' => 'draft_only']);
         }
         self::notAProposals($quote);
         $head = $this->head($tenantId, $changes + [
@@ -174,7 +174,7 @@ final class Quotes
                 ]
             );
             if ($updated->rowCount() !== 1) {
-                throw new SalesRejectedException('Only a draft can be changed. To change a sent quote, make a new revision.', 409);
+                throw new SalesRejectedException('Only a draft can be changed. To change a sent quote, make a new revision.', 409, ['code' => 'draft_only']);
             }
             if ($lines === null) {
                 $lines = $this->storedLines($tenantId, $id);
@@ -204,7 +204,7 @@ final class Quotes
                 'draft', 'waiting_approval', 'ready' => 'This quote has not been sent yet; change it as it is',
                 'accepted', 'converted' => 'The customer has accepted this quote; it can no longer change',
                 default => 'This quote can no longer change',
-            }, 409);
+            }, 409, ['code' => $quote['status']]);
         }
         $open = $this->db->one(
             "SELECT id FROM sales_quotes WHERE tenant_id = :tenant_id AND number = :number AND status IN ('draft', 'waiting_approval', 'ready')",
@@ -256,7 +256,7 @@ final class Quotes
             self::notAProposals($quote);
         }
         if ($quote['status'] !== 'draft') {
-            throw new SalesRejectedException('Only a draft can be sent for approval', 409);
+            throw new SalesRejectedException('Only a draft can be sent for approval', 409, ['code' => 'draft_only_approval']);
         }
 
         return $this->db->transaction(function () use ($tenantId, $id, $actor, $quote): array {
@@ -266,7 +266,7 @@ final class Quotes
                 [':tenant_id' => $tenantId, ':id' => $id]
             );
             if ($updated->rowCount() !== 1) {
-                throw new SalesRejectedException('Only a draft can be sent for approval', 409);
+                throw new SalesRejectedException('Only a draft can be sent for approval', 409, ['code' => 'draft_only_approval']);
             }
             $routeId = $this->approvals?->issue($tenantId, $actor, [
                 'id' => $id, 'number' => $quote['number'], 'contact_name' => $this->contactName($tenantId, (int) $quote['contact_id']),
@@ -290,7 +290,7 @@ final class Quotes
             [':by' => $by, ':tenant_id' => $tenantId, ':id' => $id]
         );
         if (($this->row($tenantId, $id)['status'] ?? null) !== 'ready') {
-            throw new SalesRejectedException('This quote has already been decided', 409);
+            throw new SalesRejectedException('This quote has already been decided', 409, ['code' => 'decided']);
         }
     }
 
@@ -325,11 +325,12 @@ final class Quotes
         if (!in_array($quote['status'], ['draft', 'ready'], true)) {
             throw new SalesRejectedException(
                 $quote['status'] === 'waiting_approval' ? 'This quote is waiting for approval' : 'This quote has already gone out; make a new revision to change it',
-                409
+                409,
+                ['code' => $quote['status'] === 'waiting_approval' ? 'waiting_approval' : 'already_sent']
             );
         }
         if ((string) $quote['valid_until'] < $this->today()->format('Y-m-d')) {
-            throw SalesRejectedException::field('valid_until', 'The valid-until date has passed; choose a later one before sending', 409);
+            throw SalesRejectedException::field('valid_until', 'The valid-until date has passed; choose a later one before sending', 409, 'valid_until_past');
         }
         $view = $this->get($tenantId, $id);
         try {
@@ -353,7 +354,7 @@ final class Quotes
             }
             $fresh = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
             if (!in_array($fresh['status'], ['draft', 'ready'], true)) {
-                throw new SalesRejectedException('This quote has already gone out; make a new revision to change it', 409);
+                throw new SalesRejectedException('This quote has already gone out; make a new revision to change it', 409, ['code' => 'already_sent']);
             }
             $number = $fresh['number'] ?? null;
             if (!is_string($number) || $number === '') {
@@ -365,7 +366,7 @@ final class Quotes
                     [':tenant_id' => $tenantId, ':number' => $number, ':id' => $id]
                 );
                 if (array_intersect(array_column($versions, 'status'), ['accepted', 'converted']) !== []) {
-                    throw new SalesRejectedException('The customer has already accepted an earlier version of this quote. Make a new quote for anything else.', 409, ['code' => 'accepted']);
+                    throw new SalesRejectedException('The customer has already accepted an earlier version of this quote. Make a new quote for anything else.', 409, ['code' => 'accepted', 'earlier' => true]);
                 }
             }
             $updated = $this->db->run(
@@ -375,7 +376,7 @@ final class Quotes
                 [':number' => $number, ':today' => $this->today()->format('Y-m-d'), ':hash' => PublicToken::hash($token), ':tenant_id' => $tenantId, ':id' => $id]
             );
             if ($updated->rowCount() !== 1) {
-                throw new SalesRejectedException('This quote has already gone out; make a new revision to change it', 409);
+                throw new SalesRejectedException('This quote has already gone out; make a new revision to change it', 409, ['code' => 'already_sent']);
             }
             $this->db->run(
                 "UPDATE sales_quotes SET status = 'replaced', updated_at = CURRENT_TIMESTAMP
@@ -398,7 +399,7 @@ final class Quotes
         $quote = $this->row($tenantId, $id) ?? throw SalesRejectedException::notFound('Quote');
         self::notAProposals($quote);
         if (!in_array($quote['status'], ['sent', 'accepted', 'declined', 'expired', 'converted'], true)) {
-            throw new SalesRejectedException('Only a quote that has gone out has a link', 409);
+            throw new SalesRejectedException('Only a quote that has gone out has a link', 409, ['code' => 'no_link']);
         }
         $token = PublicToken::make(32);
         $this->db->transaction(function () use ($tenantId, $id, $token): void {
@@ -453,7 +454,7 @@ final class Quotes
         }
         $name = trim(preg_replace('/\s+/u', ' ', $name) ?? '');
         if ($accepted && ($name === '' || mb_strlen($name) > 200)) {
-            throw SalesRejectedException::field('name', 'Type the name of the person accepting, up to 200 characters');
+            throw SalesRejectedException::field('name', 'Type the name of the person accepting, up to 200 characters', 422, 'name_needed');
         }
         $reason = mb_substr(trim($reason), 0, 1000);
         $updated = $this->db->run(
@@ -490,7 +491,7 @@ final class Quotes
             self::notAProposals($quote);
         }
         if (!in_array($quote['status'], ['draft', 'waiting_approval', 'ready', 'sent'], true)) {
-            throw new SalesRejectedException('This quote is already ' . str_replace('_', ' ', (string) $quote['status']), 409);
+            throw new SalesRejectedException('This quote is already ' . str_replace('_', ' ', (string) $quote['status']), 409, ['code' => $quote['status']]);
         }
         $this->db->transaction(function () use ($tenantId, $id): void {
             $updated = $this->db->run(
@@ -500,7 +501,7 @@ final class Quotes
             );
             $now = $this->row($tenantId, $id);
             if ($updated->rowCount() !== 1) {
-                throw new SalesRejectedException('This quote is already ' . str_replace('_', ' ', (string) ($now['status'] ?? 'decided')), 409);
+                throw new SalesRejectedException('This quote is already ' . str_replace('_', ' ', (string) ($now['status'] ?? 'decided')), 409, ['code' => (string) ($now['status'] ?? 'decided')]);
             }
             if (($now['sent_at'] ?? null) !== null) {
                 $this->endEarlierLinks($tenantId, $id);
@@ -587,7 +588,7 @@ final class Quotes
             return ['quote' => $this->get($tenantId, $id), 'target' => ['key' => $key] + $done + ['link' => ''], 'repeated' => true];
         }
         if (!in_array($quote['status'], ['accepted', 'converted'], true)) {
-            throw new SalesRejectedException('The customer has to accept the quote first', 409);
+            throw new SalesRejectedException('The customer has to accept the quote first', 409, ['code' => 'not_accepted']);
         }
         $snapshot = $this->snapshot($tenantId, $id);
         $check = $target->canConvert($snapshot, $actor);
@@ -798,21 +799,21 @@ final class Quotes
             [':tenant_id' => $tenantId, ':id' => $contactId]
         ) : null;
         if ($contact === null || $contact['archived_at'] !== null) {
-            throw SalesRejectedException::field('contact_id', 'contact_id is a customer here');
+            throw SalesRejectedException::field('contact_id', 'contact_id is a customer here', 422, 'customer_gone');
         }
         if (!DbBool::of($contact['is_customer'])) {
-            throw SalesRejectedException::field('contact_id', $contact['name'] . ' is not marked as a customer; mark them as one on their contact page first');
+            throw SalesRejectedException::field('contact_id', $contact['name'] . ' is not marked as a customer; mark them as one on their contact page first', 422, 'not_a_customer', ['name' => (string) $contact['name']]);
         }
         $valid = $data['valid_until'] ?? null;
         if ($valid === null || $valid === '') {
             $valid = $this->today()->modify('+' . $this->validDays($tenantId) . ' days')->format('Y-m-d');
         }
         if (!is_string($valid) || \DateTimeImmutable::createFromFormat('!Y-m-d', $valid) === false) {
-            throw SalesRejectedException::field('valid_until', 'valid_until is a date such as 2026-12-21');
+            throw SalesRejectedException::field('valid_until', 'valid_until is a date such as 2026-12-21', 422, 'date_invalid');
         }
         $currency = is_string($data['currency'] ?? null) && $data['currency'] !== '' ? strtoupper($data['currency']) : ($this->defaultCurrency)($tenantId);
         if (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-            throw SalesRejectedException::field('currency', 'currency is a 3-letter code');
+            throw SalesRejectedException::field('currency', 'currency is a 3-letter code', 422, 'currency_invalid');
         }
         $inclusive = $data['prices_include_tax'] ?? false;
         if (!is_bool($inclusive)) {
@@ -837,7 +838,7 @@ final class Quotes
     private function lines(int $tenantId, mixed $raw): array
     {
         if (!is_array($raw) || !array_is_list($raw) || $raw === [] || count($raw) > self::MAX_LINES) {
-            throw SalesRejectedException::field('lines', 'lines is a list of 1 to ' . self::MAX_LINES . ' {variant_id or description, quantity, price_minor}');
+            throw SalesRejectedException::field('lines', 'lines is a list of 1 to ' . self::MAX_LINES . ' {variant_id or description, quantity, price_minor}', 422, 'lines_count', ['limit' => self::MAX_LINES]);
         }
         $out = [];
         foreach ($raw as $i => $line) {
@@ -853,15 +854,15 @@ final class Quotes
                 continue;
             }
             if ($description === '') {
-                throw SalesRejectedException::field($field, $field . ' needs an item (variant_id) or a description');
+                throw SalesRejectedException::field($field, $field . ' needs an item (variant_id) or a description', 422, 'line_empty');
             }
             try {
                 $q = Quantity::parse($quantity, self::FREE_DECIMALS);
             } catch (\InvalidArgumentException) {
-                throw SalesRejectedException::field($field, $field . '.quantity is a number with up to 3 decimals, such as 2.5');
+                throw SalesRejectedException::field($field, $field . '.quantity is a number with up to 3 decimals, such as 2.5', 422, 'quantity_decimals', ['limit' => self::FREE_DECIMALS]);
             }
             if ($q->steps <= 0) {
-                throw SalesRejectedException::field($field, $field . '.quantity must be more than 0');
+                throw SalesRejectedException::field($field, $field . '.quantity must be more than 0', 422, 'quantity_zero');
             }
             $out[] = [
                 'variant_id' => null, 'unit_id' => null, 'description' => $description, 'quantity' => $q->steps,
@@ -882,7 +883,7 @@ final class Quotes
         $this->workspace->ensure($tenantId);
         $found = is_int($variantId) ? $this->items->variantForStock($tenantId, $variantId) : null;
         if ($found === null || $found['item']['archived_at'] !== null || $found['variant']['archived_at'] !== null) {
-            throw SalesRejectedException::field($field, $field . '.variant_id is not an item here');
+            throw SalesRejectedException::field($field, $field . '.variant_id is not an item here', 422, 'item_gone');
         }
         $itemId = (int) $found['item']['id'];
         $unitCode = is_string($line['unit'] ?? null) && $line['unit'] !== '' ? $line['unit'] : (string) $found['unit']['code'];
@@ -892,7 +893,7 @@ final class Quotes
             throw new SalesRejectedException($e->clientMessage, $e->status, $e->extra);
         }
         if ($steps['steps'] <= 0) {
-            throw SalesRejectedException::field($field, $field . '.quantity must be more than 0');
+            throw SalesRejectedException::field($field, $field . '.quantity must be more than 0', 422, 'quantity_zero');
         }
         $variantPrice = $this->db->one(
             'SELECT sale_price_minor FROM inv_variants WHERE tenant_id = :tenant_id AND id = :id',
@@ -916,7 +917,7 @@ final class Quotes
     {
         $price ??= $default;
         if (!is_int($price) || $price < 0) {
-            throw SalesRejectedException::field($field, $field . '.price_minor is the price of one, in minor units, 0 or more');
+            throw SalesRejectedException::field($field, $field . '.price_minor is the price of one, in minor units, 0 or more', 422, 'price_invalid');
         }
 
         return $price;
@@ -931,7 +932,7 @@ final class Quotes
         foreach (['discount_bp', 'tax_bp'] as $bp) {
             $v = $line[$bp] ?? 0;
             if (!is_int($v) || $v < 0 || $v > 10000) {
-                throw SalesRejectedException::field($field, $field . '.' . $bp . ' is basis points, 0 to 10000');
+                throw SalesRejectedException::field($field, $field . '.' . $bp . ' is basis points, 0 to 10000', 422, 'percent_invalid');
             }
         }
         $given = $line['tax_category'] ?? null;

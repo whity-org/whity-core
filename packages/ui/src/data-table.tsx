@@ -552,6 +552,9 @@ function SelectRowCell<TData>({ latest, rowId }: { latest: SelectionRef<TData>; 
   )
 }
 
+/** The table's own card; none when it already stands in a card of tabs. */
+const frameClass = "rounded-card border border-border bg-card in-data-[slot=tabs-card]:rounded-none in-data-[slot=tabs-card]:border-0"
+
 /** `.wy-bulkbar`: the dark bar with the count, the total, the actions and Clear. */
 function BulkBar<TData>({
   selection,
@@ -573,7 +576,7 @@ function BulkBar<TData>({
       role="region"
       aria-live="polite"
       className={cn(
-        "sticky bottom-4 z-[2] mt-3 flex flex-wrap items-center gap-2 rounded-control-lg bg-foreground py-2 ps-3.5 pe-2.5 text-sm text-background shadow-float",
+        "sticky bottom-4 z-[2] mt-3 flex flex-wrap items-center gap-2 rounded-control-lg bg-foreground py-2 ps-3.5 pe-2.5 text-sm text-background shadow-float sm:in-data-[slot=tabs-card]:mx-4 sm:in-data-[slot=tabs-card]:mb-4",
         phone &&
           "max-sm:fixed max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-50 max-sm:mt-0 max-sm:rounded-none max-sm:px-4 max-sm:pt-2.5 max-sm:pb-[calc(0.625rem+env(safe-area-inset-bottom))]"
       )}
@@ -983,7 +986,7 @@ export function DataTable<TData>({
   if (isLoading) {
     const visibleCount = table.getVisibleLeafColumns().length
     return (
-      <div data-slot="data-table" className={cn("overflow-hidden rounded-card border border-border bg-card", className)} data-phone-dock={phoneDock}>
+      <div data-slot="data-table" className={cn(frameClass, "overflow-hidden", className)} data-phone-dock={phoneDock}>
         {/* `aria-busy` marks this as the PLACEHOLDER, not the data.
             It carries the same `aria-label` as the real table — deliberately,
             so assistive technology names the region consistently while it
@@ -1035,10 +1038,10 @@ export function DataTable<TData>({
 
   return (
     <div className={cn("flex flex-col gap-3", className)} data-phone-dock={phoneDock}>
-      {handedOver && <PageSearchNote />}
+      {handedOver && <PageSearchNote className="in-data-[slot=tabs-card]:px-4 in-data-[slot=tabs-card]:pt-3" />}
       {handedOver && stack && isPhone && <PageSearchActions>{phoneActions}</PageSearchActions>}
       {((showSearchInput && !handedOver && !phoneBottomBar) || enableColumnVisibility) && (
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 in-data-[slot=tabs-card]:px-4 in-data-[slot=tabs-card]:pt-3">
           {showSearchInput && !handedOver && !phoneBottomBar ? (
             <div className="relative w-full max-w-xs">
               <IconSearch className="pointer-events-none absolute start-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -1080,7 +1083,7 @@ export function DataTable<TData>({
       )}
 
       {phoneToolbar && (
-        <div data-slot="data-table-phone-toolbar" className="flex min-h-11 items-center gap-2 sm:hidden">
+        <div data-slot="data-table-phone-toolbar" className="flex min-h-11 items-center gap-2 in-data-[slot=tabs-card]:px-2 sm:hidden">
           {phoneSelecting ? (
             <>
               <Button
@@ -1148,7 +1151,7 @@ export function DataTable<TData>({
       )}
 
       {stack && isPhone && chips.length > 0 && (
-        <ul className="flex flex-wrap gap-2 sm:hidden" data-slot="data-table-phone-chips">
+        <ul className="flex flex-wrap gap-2 in-data-[slot=tabs-card]:px-4 sm:hidden" data-slot="data-table-phone-chips">
           {chips.map((chip) => (
             <li key={chip.id}>
               <button
@@ -1172,7 +1175,7 @@ export function DataTable<TData>({
       ) : (
         <div
           data-slot="data-table"
-          className={cn("rounded-card border border-border bg-card", maxHeight ? "overflow-auto" : "overflow-hidden")}
+          className={cn(frameClass, maxHeight ? "overflow-auto" : "overflow-hidden")}
           style={maxHeight ? { maxHeight } : undefined}
         >
           <Table
@@ -1398,7 +1401,7 @@ export function DataTable<TData>({
       {phoneBottomBar && !phoneSelecting && (
         <div
           data-slot="data-table-phone-bar"
-          className="sticky bottom-0 z-[3] -mx-4 flex flex-wrap items-center gap-2 border-t border-border bg-card px-4 py-2 sm:hidden"
+          className="sticky bottom-0 z-[3] -mx-4 in-data-[slot=tabs-card]:mx-0 flex flex-wrap items-center gap-2 border-t border-border bg-card px-4 py-2 sm:hidden"
         >
           {showSearchInput ? (
             <div className="relative min-w-40 flex-1">
@@ -1492,6 +1495,7 @@ export function DataTable<TData>({
           perPage={table.state.pagination.pageSize}
           total={serverMode ? pagination.total : table.getFilteredRowModel().rows.length}
           onPageChange={(nextPage) => table.setPageIndex(nextPage - 1)}
+          className="in-data-[slot=tabs-card]:px-4 in-data-[slot=tabs-card]:pb-3"
           {...paginationLabels}
         />
       )}

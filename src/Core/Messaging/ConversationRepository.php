@@ -25,7 +25,9 @@ final class ConversationRepository
     private const COLUMNS = 'c.id, c.tenant_id, c.channel, c.subject, c.status, c.assigned_profile_id,
         c.customer_profile_id, c.contact_name, c.contact_address, c.last_message_at, c.last_inbound_at,
         c.created_at, c.updated_at, c.closed_at,
-        ap.display_name AS assigned_name, cp.display_name AS customer_name';
+        ap.display_name AS assigned_name, cp.display_name AS customer_name,
+        (SELECT MIN(cc.contact_id) FROM conversation_contacts cc
+          WHERE cc.tenant_id = c.tenant_id AND cc.conversation_id = c.id) AS contact_id';
 
     private const JOINS = 'LEFT JOIN profiles ap ON ap.id = c.assigned_profile_id
         LEFT JOIN profiles cp ON cp.id = c.customer_profile_id';

@@ -44,7 +44,8 @@ final class SourceDocumentPrinter
         private readonly ?LetterheadLogo $logo = null,
         // The workspace's themes (editor M4d). Without them, documents print
         // in Whity's standard theme with the workspace main colour.
-        ?DocumentThemeRepository $themes = null,
+        // A resolver prints as the editor shows it, the app's theme included.
+        DocumentThemeRepository|DocumentThemeResolver|null $themes = null,
         // The workspace's own name, for a letterhead with no company or site
         // name of its own (it printed Whity's default otherwise).
         private readonly ?WorkspaceName $workspace = null,
@@ -53,7 +54,7 @@ final class SourceDocumentPrinter
         private readonly ?EntitlementService $entitlements = null,
     ) {
         $this->printLabels = $printLabels ?? new PrintLabels();
-        $this->themes = new DocumentThemeResolver($settings, $themes);
+        $this->themes = $themes instanceof DocumentThemeResolver ? $themes : new DocumentThemeResolver($settings, $themes);
     }
 
     /**
@@ -94,19 +95,21 @@ final class SourceDocumentPrinter
      * @param array<string, ?string> $values field path => value
      * @param string $paper the document's own language: its words and its Today
      *                      are in it, not in that of whoever prints it (WHIT-1855)
+     * @param PrintedData|null $printed the blocks already read for this document, and where the others are kept (#3475)
      */
-    public function printer(int $tenantId, int $callerId, callable $hasPermission, int $sourceId, array $values, ?string $recordType, string $paper): WhityDocumentPrinter
+    public function printer(int $tenantId, int $callerId, callable $hasPermission, int $sourceId, array $values, ?string $recordType, string $paper, ?PrintedData $printed = null): WhityDocumentPrinter
     {
+        $printed ??= new PrintedData(null, $paper);
         $labels = TodayFieldProvider::issuedBefore($values) ? $this->printLabels : $this->printLabels->onPaper($paper);
 
         return new WhityDocumentPrinter(
             TodayFieldProvider::valuesOnPaper($values, $paper),
             $this->fields->requiredPaths($tenantId, $recordType),
-            function (array $ref) use ($tenantId, $callerId, $hasPermission): ?array {
-                return $this->embeds->recordProvider($ref['type'])?->resolve($tenantId, $callerId, $hasPermission, $ref['id']);
+            function (array $ref) use ($tenantId, $callerId, $hasPermission, $printed): ?array {
+                return $printed->record($ref['type'], $ref['id'], fn (): ?array => $this->embeds->recordProvider($ref['type'])?->resolve($tenantId, $callerId, $hasPermission, $ref['id']));
             },
-            function (string $key) use ($tenantId, $callerId, $hasPermission): ?array {
-                return $this->embeds->chartSource($key)?->load($tenantId, $callerId, $hasPermission, []);
+            function (string $key) use ($tenantId, $callerId, $hasPermission, $printed): ?array {
+                return $printed->chart($key, fn (): ?array => $this->embeds->chartSource($key)?->load($tenantId, $callerId, $hasPermission, []));
             },
             fn (string $fileId): ?string => $this->imageData($tenantId, $sourceId, $fileId),
             $labels,

@@ -30,15 +30,22 @@ final class ProposalDoubts
     /** One line of plain text, cut to length; null when there is nothing to read. */
     private static function text(mixed $value): ?string
     {
+        $text = self::line($value);
+        if ($text !== null && mb_strlen($text) > self::MAX_LENGTH) {
+            $text = rtrim(mb_substr($text, 0, self::MAX_LENGTH - 1)) . '…';
+        }
+
+        return $text;
+    }
+
+    /** What an assistant wrote, as one line of plain text of any length; null when there is nothing to read. */
+    public static function line(mixed $value): ?string
+    {
         if (!is_string($value) || !mb_check_encoding($value, 'UTF-8')) {
             return null;
         }
         // Controls, and the marks that turn the direction of what stands after them.
-        $text = preg_replace('/[\p{Cc}\x{2028}\x{2029}\x{202A}-\x{202E}\x{2066}-\x{2069}\s]+/u', ' ', $value) ?? '';
-        $text = trim($text);
-        if (mb_strlen($text) > self::MAX_LENGTH) {
-            $text = rtrim(mb_substr($text, 0, self::MAX_LENGTH - 1)) . '…';
-        }
+        $text = trim(preg_replace('/[\p{Cc}\x{2028}\x{2029}\x{202A}-\x{202E}\x{2066}-\x{2069}\s]+/u', ' ', $value) ?? '');
 
         return $text === '' ? null : $text;
     }

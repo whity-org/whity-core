@@ -86,6 +86,14 @@ final class AccountingDb
         return $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
     }
 
+    /** Holds the books as {@see Ledger} does while it writes an entry, until the transaction ends. */
+    public function holdBooks(int $tenantId): void
+    {
+        if ($this->isPostgres()) {
+            $this->one('SELECT tenant_id FROM acc_books WHERE tenant_id = :tenant_id FOR UPDATE', [':tenant_id' => $tenantId]);
+        }
+    }
+
     public static function int(mixed $value): ?int
     {
         return is_numeric($value) ? (int) $value : null;

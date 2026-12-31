@@ -227,6 +227,62 @@ class PluginIsolationTest extends TestCase
         $this->assertSame(PluginState::Active, $lifecycle->getState());
     }
 
+    /** #3446: its cleanup failed, so the unit or role has to stay as well. */
+    public function testAListenerThatBreaksWhileAUnitIsDeletedReachesTheDelete(): void
+    {
+        $hookManager = new HookManager();
+        $this->writeThrowingHookPlugin('BrokenCleanup', 'ou.deleted');
+        $loader = new PluginLoader($this->tempDir, $this->router, null, $hookManager);
+        $loader->load();
+
+        try {
+            $hookManager->dispatch('ou.deleted', ['id' => 7]);
+            $this->fail('the delete went on without the cleanup');
+        } catch (\RuntimeException $e) {
+            $this->assertSame('hook blew up', $e->getMessage());
+        }
+        $this->assertSame(1, $loader->getLifecycle('Whity\\Plugins\\BrokenCleanup')?->getConsecutiveErrors());
+    }
+
+    /** #3446: elsewhere a listener's failed statement costs only what the listener did. */
+    public function testAListenersFailedStatementLeavesTheTransactionUsable(): void
+    {
+        $dsn = $_ENV['PHPUNIT_PG_DSN'] ?? getenv('PHPUNIT_PG_DSN') ?: null;
+        $options = [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION];
+        $pdo = is_string($dsn)
+            ? new \PDO($dsn, (string) ($_ENV['PHPUNIT_PG_USER'] ?? getenv('PHPUNIT_PG_USER') ?: 'whity'), (string) ($_ENV['PHPUNIT_PG_PASSWORD'] ?? getenv('PHPUNIT_PG_PASSWORD') ?: 'whity_dev'), $options)
+            : new \PDO('sqlite::memory:', null, null, $options);
+        $pdo->exec('CREATE TEMPORARY TABLE kept (word TEXT)');
+        $GLOBALS['listener_pdo'] = $pdo;
+        $code = str_replace("throw new \\RuntimeException('hook blew up');", "\$GLOBALS['listener_pdo']->exec(\"INSERT INTO kept VALUES ('theirs')\");\n        try { \$GLOBALS['listener_pdo']->exec('SELECT * FROM not_there'); } catch (\\PDOException \$e) { if (\$data['tells']) { throw \$e; } }\n        return \$data;", $this->throwingHookSource('FailsInSql', 'demo.event'), $changed);
+        $this->assertSame(1, $changed);
+        file_put_contents($this->tempDir . '/FailsInSql.php', $code);
+        $hookManager = new HookManager();
+        $loader = new PluginLoader($this->tempDir, $this->router, null, $hookManager);
+        $loader->setListenerConnection(static fn (): \PDO => $pdo);
+        $loader->load();
+        try {
+            foreach (['it told' => true, 'it kept quiet' => false] as $when => $tells) {
+                $pdo->beginTransaction();
+                $pdo->exec("INSERT INTO kept VALUES ('ours')");
+                $this->assertSame(['tells' => $tells], $hookManager->dispatch('demo.event', ['tells' => $tells]));
+                $pdo->exec("INSERT INTO kept VALUES ('ours too')");
+                $pdo->commit();
+                $rows = $pdo->query('SELECT word FROM kept');
+                $this->assertNotFalse($rows);
+                $words = $rows->fetchAll(\PDO::FETCH_COLUMN);
+                $this->assertContains('ours', $words, $when);
+                $this->assertContains('ours too', $words, $when);
+                if ($tells || is_string($dsn)) {
+                    $this->assertNotContains('theirs', $words, $when);
+                }
+                $pdo->exec('DELETE FROM kept');
+            }
+        } finally {
+            unset($GLOBALS['listener_pdo']);
+        }
+    }
+
     /**
      * Composition with hot-reload: reloading a failed plugin whose file changed
      * resets its lifecycle to a fresh active state.
@@ -404,7 +460,12 @@ PHP;
 
     private function writeThrowingHookPlugin(string $class, string $event): void
     {
-        $code = <<<PHP
+        file_put_contents($this->tempDir . '/' . $class . '.php', $this->throwingHookSource($class, $event));
+    }
+
+    private function throwingHookSource(string $class, string $event): string
+    {
+        return <<<PHP
 <?php
 
 namespace Whity\\Plugins;
@@ -428,7 +489,6 @@ class {$class} implements PluginInterface
     }
 }
 PHP;
-        file_put_contents($this->tempDir . '/' . $class . '.php', $code);
     }
 
     private function throwingNamespacedPluginSource(string $ns, string $path, string $version): string

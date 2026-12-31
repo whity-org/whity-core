@@ -207,17 +207,19 @@ final class GuidedReviewRealEngineTest extends TestCase
     {
         [, $route] = $this->flow->send();
         $id = (int) $route['template_id'];
-        $delete = fn (): int => $this->templatesApi()->destroy(
+        $delete = fn (): Response => $this->templatesApi()->destroy(
             Flow::request('DELETE', '/api/v1/document-route-templates/' . $id, Flow::HEAD),
             ['id' => (string) $id]
-        )->getStatusCode();
+        );
 
         $this->flow->settings->setTenant(Flow::TENANT, SettingsRegistry::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID, (string) $id);
-        self::assertSame(409, $delete());
+        $refused = $delete();
+        self::assertSame(409, $refused->getStatusCode());
+        self::assertSame('route_in_use', Flow::body($refused)['details']['code'] ?? null);
         self::assertNotNull($this->flow->templates->findById($id, Flow::TENANT));
 
         $this->flow->settings->setTenant(Flow::TENANT, SettingsRegistry::ACCOUNTING_BILL_ROUTE_TEMPLATE_ID, '0');
-        self::assertSame(200, $delete());
+        self::assertSame(200, $delete()->getStatusCode());
     }
 
     /** @return array<string, mixed> */

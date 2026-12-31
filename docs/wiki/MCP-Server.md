@@ -156,10 +156,10 @@ Core alone derives over 300 operations, about 150 KB of definitions every agent 
 
 | URL | `tools/list` returns |
 |---|---|
-| `/mcp` | the always-on tools and `get_proposal`, then `search_operations`, `call_operation` and `call_operation_for_list` |
+| `/mcp` | the always-on tools, `get_proposal`, `ask_person` and `read_answers`, then `search_operations`, `call_operation` and `call_operation_for_list` |
 | `/mcp?tools=full` | every operation the caller may call (the list before WHIT-750) |
 | `/mcp?tools=discover` | only `search_operations` and `call_operation` |
-| `/mcp?tools=guided` | `init_session`, `search_operations`, `get_proposal`, `call_operation_for_list`, then every operation the caller may call as its own tool; no `call_operation` (each operation keeps its own read/destructive annotations, as connector directories require) |
+| `/mcp?tools=guided` | `init_session`, `search_operations`, `get_proposal`, `ask_person`, `read_answers`, `call_operation_for_list`, then every operation the caller may call as its own tool; no `call_operation` (each operation keeps its own read/destructive annotations, as connector directories require) |
 | `?toolsets=core.forms,acme.*` | limits the list and search to those toolsets, in any mode (calls are not limited; the token's own `toolset:` scope is what restricts) |
 
 The bare URL's mode is one constant, `ToolSurfaceRequest::BARE_MODE`. Calling an operation by its own name with `tools/call` works in every mode. The WHIT-707 tools `search_tools`, `describe_tool` and `call_tool` still answer, unlisted, for one minor release.
@@ -192,7 +192,7 @@ Plugins declare these on a tool descriptor (`toolset`, `visibility`, `agentPolic
 | Description | 500 characters | Authored tools are refused; derived core by CI; derived plugin tools warn at load |
 | `inputSchema` | 8 KB encoded | A warning at load; CI for core |
 | Plugin always-on tools | 1 per plugin, read-only, turned on by an administrator | Extras are demoted with a warning at load |
-| The list at `/mcp` | 12 tools and 10 KB encoded | At runtime, per workspace. Past the cap, plugin tools drop out of the list and stay searchable. |
+| The list at `/mcp` | 14 tools and 10 KB encoded | At runtime, per workspace. Past the cap, plugin tools drop out of the list and stay searchable. |
 | `?tools=full` | None | Opt-in |
 
 ### Splits
@@ -244,6 +244,19 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 
 The approval and undo routes are never on the MCP surface: an agent can't approve its own proposal or undo what it did. See `docs/design/MCP-TOOL-SURFACE.md` §5.11.
 
+### Asking the person a question (WHIT-2274)
+
+When an assistant needs a choice rather than a permission, it asks with `ask_person` and goes on with other work. The question waits in the person's Inbox under To do, with one notification on their devices.
+
+- `ask_person` takes `question`, two to four `options` and `suggested` (from 1), and may take `why`, `reason`, `notChecked`, `against`, an https `link`, `due` (a time with its time zone) and `urgent`. It goes to the person the connection acts for, in that workspace. There is nobody else to choose.
+- **Asking needs no approval**, because it changes nothing. For the same reason **an answer is never an approval**: a change still waits in Approvals. No answer is never a yes. Never ask for passwords, codes or keys.
+- **Three open questions for each connection.** The database holds the limit, so two calls at the same moment can't pass it. The same question sent again while it waits is not asked twice.
+- `read_answers` gives new answers and what still waits. Reading marks an answer as read, and the person can't change it after. `{id}` reads one again; `{takeBack}` takes back an open one.
+- **Only a signed-in person answers**, at `/api/me/agent-questions/{id}`. AI apps, agents and API keys are refused there, and there is no tool for it. Questions from a connection that lost its access stop waiting.
+- The first question notifies at once. What is asked in the next 30 minutes comes together in one notification. It opens the question and never answers it, follows the person's quiet hours, and has its own switch.
+
+Whity can't wake an assistant: it sees the answer the next time it looks.
+
 ### A person's own app asks first (WHIT-1892)
 
 An app connected in a person's own name, with a key from the wizard or by signing in, asks before it changes anything. The call becomes a proposal like an agent's, in that person's Approvals. Reading never asks. `AskFirst` decides:
@@ -293,7 +306,7 @@ The access tokens it issues are accepted on `/mcp` alongside MCP tokens (`OAuthA
 - **Signature:** firebase/php-jwt against the issuer's JWKS. The JWKS location comes from `MCP_OAUTH_JWKS_URI`, or from the issuer's RFC 8414 metadata, falling back to OIDC discovery; either document's `issuer` must match. Keys are cached and refreshed once when a token names an unknown `kid`. Only asymmetric keys (RSA, EC, OKP) are used.
 - **Claims:** `exp` is required, `iss` must equal the issuer, and `aud` must include `APP_URL/mcp`. A token for another resource is refused.
 - **Who:** `(iss, sub)` is looked up in the global-trust links of `external_identities`, the table single sign-on keeps. So the issuer must also be configured as an operator (system-tenant) identity provider, and each person signs in to Whity with it once. A tenant's own identity provider never answers here.
-- **Which workspace:** the `tenant_id` claim (renamed with `MCP_OAUTH_TENANT_CLAIM`) when present, else the person's only active workspace. An active membership is always required. The system tenant cannot be reached with an OAuth token.
+- **Which workspaces:** the ones listed in `whity_workspaces` when present (see MCP-Client-Connection, *One connection, all workspaces*); else the `tenant_id` claim (renamed with `MCP_OAUTH_TENANT_CLAIM`) when present, else the person's only active workspace. An active membership is always required. The system tenant cannot be reached with an OAuth token.
 - **Removed apps:** an app somebody removed stays out until it is allowed again under Connected AI apps: by its person when they removed it, by an administrator when one did. A person who removed an app can also connect it anew, if the server sends the optional `connected_at` claim: Unix time, when they last allowed the app, the same on every renewed token. Without that claim signing in again is not enough, because Whity can't tell it from a renewed token. A refused app gets a plain message, not a 401, so it does not ask the person to sign in over and over.
 - **Scope:** `scope` (or `scp`), keeping only `tools:call`, `resources:read` and `prompts:read`.
 - **Answers:** a token that fails verification gets the usual 401, so the app signs in again. A genuine token that can't be used (no linked account, several workspaces and no claim, no MCP scope) gets **403** with a message that says what to fix, because signing in again would not help.
@@ -306,7 +319,7 @@ To let a person pick the workspace that goes into the access token as `tenant_id
 
 - **Assertion:** `Authorization: Bearer <JWT>`, signed by the authorization server with a key from its published JWKS and verified exactly like an access token (`IssuerJwtVerifier`, shared with `OAuthAccessTokenVerifier`; asymmetric keys only). The header `typ` must be `whity-workspaces+jwt`, so an access token (`at+jwt`) can't be replayed here. `iss` must equal `MCP_OAUTH_ISSUER`, `aud` must be exactly `APP_URL/api/v1/oauth/workspaces` (a string, or an array containing it), `exp` is required and at most 120 seconds after `iat`, and `sub` is the person at the authorization server.
 - **Who:** `(iss, sub)` through the global-trust links of `external_identities`, as for access tokens. A tenant identity provider's link never resolves.
-- **Answer (200):** `{"linked": true, "workspaces": [{"id": 3, "name": "Example Bakery", "slug": "example-bakery"}]}`. Only active memberships, never the system tenant, in workspace id order; `slug` may be `null`. An unlinked subject gets `{"linked": false, "workspaces": []}`, so the consent screen can tell the person to sign in to Whity once first.
+- **Answer (200):** `{"linked": true, "workspaces": [{"id": 3, "name": "Example Bakery", "slug": "example-bakery"}], "several": true}`. `several` says that this instance keeps a token to the workspaces its `whity_workspaces` claim lists; without it the consent screen must offer only one workspace or all. Only active memberships, never the system tenant, in workspace id order; `slug` may be `null`. An unlinked subject gets `{"linked": false, "workspaces": [], "several": true}`, so the consent screen can tell the person to sign in to Whity once first.
 - **Errors:** a missing, invalid or expired assertion gets a bare **401** with no detail. With OAuth off (`MCP_OAUTH_ISSUER` or `APP_URL` unset) the route answers **404**, like the metadata documents.
 - **Access:** machine to machine. There is no user RBAC; the authorization server's signing key is the authorisation. The route skips tenant resolution (no workspace is chosen yet), is covered by the kernel's per-IP rate limit, and is never an MCP tool (`'mcp' => ['expose' => false]`).
 
@@ -555,6 +568,12 @@ The server now emits the spec's list-change notifications:
 | `notifications/tools/list_changed` | the derived tool catalogue differs from the one this client was last told about |
 | `notifications/resources/list_changed` | likewise for the resource catalogue |
 | `notifications/prompts/list_changed` | likewise for the prompt catalogue |
+
+**Where.** On `/mcp`, `?tools=full` and `?tools=guided`. `?tools=discover` lists two fixed tools and announces nothing.
+
+**An app that doesn't listen.** Whity's own tools (`DiscoveryTools::ownTools()`) are also found by
+`search_operations` and run by `call_operation`, exactly as by their own name, so an app with an
+older list can use them. `call_operation_for_list` refuses them.
 
 **How it is decided.** The signal is content-derived, not event-driven: each worker
 hashes the catalogue it would actually serve (`src/Mcp/Notifications/CatalogSignature.php`)

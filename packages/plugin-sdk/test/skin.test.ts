@@ -116,6 +116,24 @@ test('text can never leave the style sheet it is written into', () => {
   assert.match(bridgeCss('.their-kit', { '--accent': 'primary' }), /\.their-kit\s*\{[^}]*--accent:\s*var\(--primary\)/);
 });
 
+test("an unknown colour, a weak chart and quiet text are named, and nothing is changed (WHIT-2201)", () => {
+  const skin = defineSkin({
+    id: 'orbit.one', version: '1.0.0', name: { en: 'Orbit', ar: 'أوربت' },
+    theme: { colour: { overrides: { light: { 'sidebar-forground': '#112233', 'chart-3': '#ffe08a', muted: '#9a9a9a' } } } },
+  } as unknown as Skin);
+  const { ok, issues, resolved } = validateSkin(skin);
+  assert.ok(ok);
+  const found = (code: string) => issues.filter((issue) => issue.code === code).map((issue) => issue.path);
+  assert.deepEqual(found('unknown-role'), ['theme.colour.overrides.light.sidebar-forground']);
+  assert.equal(issues.find((issue) => issue.code === 'unknown-role')?.fix, 'Did you mean "sidebar-foreground"?');
+  assert.deepEqual(found('chart-contrast'), ['theme.colour.overrides.light.chart-3']);
+  assert.ok(found('contrast-kept').includes('theme.colour.overrides.light.muted-foreground'));
+  assert.equal(resolved?.colours.light['chart-3'], '#ffe08a');
+  // Whity's own chart colours are not the skin's to fix.
+  const plain = validateSkin(defineSkin({ id: 'orbit.two', version: '1.0.0', name: { en: 'Orbit', ar: 'أوربت' } }));
+  assert.deepEqual(plain.issues.filter((issue) => issue.code === 'chart-contrast'), []);
+});
+
 test('menu entries and texts that do not exist are named, with the nearest one', () => {
   const skin = defineSkin({
     ...skinFromColour('#1b5e8c', { id: 'orbit.one', name: { en: 'Orbit', ar: 'أوربت' } }),

@@ -15,17 +15,23 @@
  * Mentions and Updates are the person's notices ({@see InboxNotices}); there is
  * no header bell. The tab and the type are in the address (`?tab=`, `?source=`),
  * so a link, a reload and the Back button keep them.
+ *
+ * An assistant's question (`?question=`, WHIT-2274) opens beside the list on a
+ * computer and on its own on a phone.
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import { Icon } from '@whity/ui/icon';
 import { OrderMenu } from '@whity/ui/order-menu';
 import { usePageSearch } from '@whity/ui/page-search';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@whity/ui/tabs';
+import { TabsCard, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
 import { EasyAnswer } from '@/components/easy/easy-answer';
 import { EasyOr } from '@/components/easy/easy-parts';
 import { InboxList } from '@/components/inbox/inbox-list';
+import { QuestionView } from '@/components/inbox/question-view';
 import { InboxNotices } from '@/components/inbox/inbox-notices';
 import { TypeFilter } from '@/components/inbox/type-filter';
 import { useInboxList, type InboxOrder } from '@/components/inbox/use-inbox-list';
@@ -33,6 +39,7 @@ import { useInboxSearch } from '@/components/inbox/use-inbox-search';
 import { ReviewsHome } from '@/components/guided-review/reviews-list';
 import { useReviewLists } from '@/lib/guided-reviews';
 import { api } from '@/lib/api/client';
+import { cn } from '@/lib/utils';
 import { useToast } from '@/lib/toast-context';
 import { useFetch } from '@/hooks/useFetch';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
@@ -42,10 +49,36 @@ type InboxTab = (typeof TABS)[number];
 
 /** In easy mode, what waits comes as one question at a time (docs/design/53-easy-mode.md). */
 export default function InboxPage() {
+  const question = questionIn(useSearchParams());
   return (
-    <EasyOr easy={<EasyAnswer />}>
+    <EasyOr easy={question === null ? <EasyAnswer /> : <OneQuestion id={question} />}>
       <ReviewsOr />
     </EasyOr>
+  );
+}
+
+function questionIn(params: { get(name: string): string | null }): number | null {
+  const id = params.get('question') ?? '';
+  return /^[1-9]\d{0,9}$/.test(id) ? Number(id) : null;
+}
+
+function BackToList({ href, className }: { href: string; className?: string }) {
+  const t = useTranslation('documents');
+  return (
+    <Link href={href} className={cn('mb-2 inline-flex min-h-10 items-center gap-1 text-link underline-offset-2 hover:underline max-sm:min-h-12', className)}>
+      <Icon name="chevron-left" size={16} />
+      {t('inbox.title', 'Inbox')}
+    </Link>
+  );
+}
+
+/** A question on its own, in easy mode. */
+function OneQuestion({ id }: { id: number }) {
+  return (
+    <div className="mx-auto w-full max-w-xl">
+      <BackToList href="/admin/inbox" />
+      <QuestionView key={id} id={id} />
+    </div>
   );
 }
 
@@ -56,7 +89,7 @@ export default function InboxPage() {
  */
 function ReviewsOr() {
   const params = useSearchParams();
-  return params.has('tab') || params.has('source') ? <Inbox /> : <ReviewsFirst />;
+  return params.has('tab') || params.has('source') || params.has('question') ? <Inbox /> : <ReviewsFirst />;
 }
 
 function ReviewsFirst() {
@@ -111,6 +144,7 @@ function useView(): [View, (next: View) => void] {
     url.searchParams.set('tab', next.tab);
     if (next.source === null) url.searchParams.delete('source');
     else url.searchParams.set('source', next.source);
+    url.searchParams.delete('question');
     window.history.replaceState(null, '', url);
   }, []);
 
@@ -168,52 +202,57 @@ function Inbox() {
   };
 
   const listKey = `${tab}:${source ?? ''}`;
+  const question = questionIn(useSearchParams());
+  const back = `/admin/inbox?tab=${tab}${source === null ? '' : `&source=${encodeURIComponent(source)}`}`;
 
   return (
     <div>
-      <InboxTitle />
-      <Tabs
-        value={tab}
-        onValueChange={(next) => show({ tab: next as InboxTab, source: null })}
-        className="gap-0 overflow-hidden rounded-card border border-border bg-card max-sm:-mx-4 max-sm:mt-2 max-sm:rounded-none max-sm:border-x-0"
-      >
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 max-sm:grid-cols-[minmax(0,1fr)_auto_auto] border-b border-border px-4 pt-1 max-sm:gap-x-0 max-sm:ps-3 max-sm:pe-1 max-sm:pt-0">
-          <TabsList variant="line" aria-label={t('inbox.tabs', 'Inbox')} className="border-b-0! max-sm:w-full max-sm:justify-between max-sm:gap-0">
+      {question !== null && <BackToList href={back} className="lg:hidden" />}
+      <div className={cn(question !== null && 'max-lg:hidden')}>
+        <InboxTitle />
+      </div>
+      <div className={cn(question !== null && 'grid items-start gap-6 lg:grid-cols-2')}>
+        <TabsCard className={cn(question !== null && 'max-lg:hidden')} value={tab} onValueChange={(next) => show({ tab: next as InboxTab, source: null })}>
+          <TabsCardList
+            aria-label={t('inbox.tabs', 'Inbox')}
+            className="max-sm:w-full max-sm:justify-between max-sm:gap-0"
+            end={isList && (
+              <div className="flex items-center max-sm:contents">
+                {/* What is done is always newest first. */}
+                {!done && (list.waiting ?? 0) > 1 && (
+                  <OrderMenu
+                    compact
+                    value={list.order}
+                    options={orders}
+                    label={t('inbox.order.label', 'Order: {name}', { name: list.order === 'oldest' ? orders[1].label : orders[0].label })}
+                    onChange={(order) => void reorder(order)}
+                  />
+                )}
+                <TypeFilter
+                  types={list.types}
+                  value={list.source}
+                  onChange={(key) => show({ tab, source: key })}
+                />
+              </div>
+            )}
+          >
             {TABS.map((one) => (
               <TabsTrigger key={one} value={one} className="max-sm:gap-1 max-sm:px-1" data-testid={`inbox-tab-${one}`}>
                 {names[one]}
                 {(counts[one] ?? 0) > 0 && <span className="text-xs text-muted-foreground tabular-nums">{counts[one]}</span>}
               </TabsTrigger>
             ))}
-          </TabsList>
-          {isList && (
-            <div className="flex items-center max-sm:contents">
-              {/* What is done is always newest first. */}
-              {!done && (list.waiting ?? 0) > 1 && (
-                <OrderMenu
-                  compact
-                  value={list.order}
-                  options={orders}
-                  label={t('inbox.order.label', 'Order: {name}', { name: list.order === 'oldest' ? orders[1].label : orders[0].label })}
-                  onChange={(order) => void reorder(order)}
-                />
-              )}
-              <TypeFilter
-                types={list.types}
-                value={list.source}
-                onChange={(key) => show({ tab, source: key })}
-              />
-            </div>
-          )}
-        </div>
-        <TabsContent value={tab} className="text-base">
-          {isList ? (
-            <InboxList key={listKey} list={list} done={done} search={search} onAllTypes={() => show({ tab, source: null })} />
-          ) : (
-            <InboxNotices key={tab} tab={tab} onChanged={() => window.dispatchEvent(new Event(WAITING_CHANGED_EVENT))} />
-          )}
-        </TabsContent>
-      </Tabs>
+          </TabsCardList>
+          <TabsContent value={tab} className="text-base">
+            {isList ? (
+              <InboxList key={listKey} list={list} done={done} search={search} beside={question} onAllTypes={() => show({ tab, source: null })} />
+            ) : (
+              <InboxNotices key={tab} tab={tab} onChanged={() => window.dispatchEvent(new Event(WAITING_CHANGED_EVENT))} />
+            )}
+          </TabsContent>
+        </TabsCard>
+        {question !== null && <QuestionView key={question} id={question} />}
+      </div>
     </div>
   );
 }

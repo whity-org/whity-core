@@ -22,7 +22,8 @@ import { Button } from '@whity/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useFetch } from '@/hooks/useFetch';
 import { useTranslation } from '@whity/features/i18n';
-import { inventoryApi, inventoryErrorText, type InventoryLocation } from '@/lib/inventory/api';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
+import { inventoryApi, type InventoryLocation } from '@/lib/inventory/api';
 
 const WHOLE_COMPANY = 'none';
 
@@ -38,6 +39,7 @@ export function PlaceFormDialog({
   onSaved: (place: InventoryLocation) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const [names, setNames] = useState<BilingualValue>(() => ({ ...(place?.names ?? {}) }));
   const [code, setCode] = useState(place?.code ?? '');
   const [address, setAddress] = useState(place?.address ?? '');
@@ -67,7 +69,7 @@ export function PlaceFormDialog({
       };
       onSaved(place === null ? await inventoryApi.createLocation(body) : await inventoryApi.updateLocation(place.id, body));
     } catch (error) {
-      setProblem(inventoryErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }

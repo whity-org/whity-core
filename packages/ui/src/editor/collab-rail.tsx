@@ -118,7 +118,7 @@ function Who({ by, at, labels, mine }: { by: Actor; at?: string; labels: EditorL
   const name = mine ? labels.you : actorName(by)
   return (
     <>
-      <Avatar name={actorName(by) || name} size={24} kind={by.kind === "system" ? "system" : "person"} />
+      <Avatar name={actorName(by) || name} size={24} kind={by.kind === "system" ? "system" : "person"} personId={by.kind === "person" ? by.id : null} />
       <span className="wy-rc__name">{name}</span>
       {at !== undefined && <span className="wy-rc__time">{at}</span>}
     </>
@@ -297,7 +297,7 @@ function MentionBox({
                 onClick={() => pick(person)}
                 className={cn("flex cursor-pointer items-center gap-2 rounded-[6px] px-2 py-1.5", i === active && "bg-muted")}
               >
-                <Avatar name={person.name} size={20} />
+                <Avatar name={person.name} personId={person.id} size={20} />
                 <span className="truncate">{person.name}</span>
                 {person.detail && <span className="ms-auto truncate text-xs text-muted-foreground">{person.detail}</span>}
               </div>

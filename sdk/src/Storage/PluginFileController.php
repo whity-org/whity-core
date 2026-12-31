@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Whity\Sdk\Storage;
 
+use Whity\Sdk\Http\Exception\MultipartException;
+use Whity\Sdk\Http\MultipartParser;
 use Whity\Sdk\Http\Request;
 use Whity\Sdk\Http\Response;
 
@@ -26,7 +28,9 @@ use Whity\Sdk\Http\Response;
  * needs folders uses {@see PluginFileStore} directly.
  *
  * The permission is the plugin's to declare on its routes, as for any route.
- * This controller does not check it. Uploads are capped at
+ * This controller does not check it. A form sends the file as the multipart
+ * field `file`; code that has the bytes can pass them as the request's body.
+ * Uploads are capped at
  * {@see self::MAX_UPLOAD_BYTES}, the content type is kept only when it is a
  * well-formed `type/subtype`, and a download is sent as an attachment with
  * `nosniff`, so a stored file cannot be run in the browser.
@@ -42,18 +46,38 @@ final class PluginFileController
     {
     }
 
-    /** POST `/…/{name}`: store the request body as the named file. */
+    /** POST `/…/{name}`: store the form's `file`, or the request body, as the named file. */
     /** @param array<string, string> $params */
     public function upload(Request $request, array $params): Response
     {
         $name = (string) ($params['name'] ?? '');
         $body = $request->getBody();
+        $type = $request->getHeader('Content-Type');
+        if (MultipartParser::isMultipart($type)) {
+            try {
+                $file = $request->getUploadedFiles()['file'] ?? null;
+            } catch (MultipartException) {
+                return Response::error('The uploaded form could not be read, or its file is too large', 400);
+            }
+            $error = $file?->getError() ?? UPLOAD_ERR_NO_FILE;
+            if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE || ($file?->getSize() ?? 0) > self::MAX_UPLOAD_BYTES) {
+                return Response::error('File is larger than the 10 MiB limit', 413);
+            }
+            if ($file === null || $error !== UPLOAD_ERR_OK) {
+                return Response::error('Send the file as the form field "file"', 400);
+            }
+            $body = @file_get_contents($file->getStreamPath());
+            if ($body === false) {
+                return Response::error('File could not be read', 500);
+            }
+            $type = $file->getClientMediaType();
+        }
         if (strlen($body) > self::MAX_UPLOAD_BYTES) {
             return Response::error('File is larger than the 10 MiB limit', 413);
         }
 
         try {
-            $this->files->put($name, $body, $this->contentType($request->getHeader('Content-Type')));
+            $this->files->put($name, $body, $this->contentType($type));
         } catch (\InvalidArgumentException $e) {
             return Response::error($e->getMessage(), 400);
         } catch (\LogicException) {
@@ -65,7 +89,7 @@ final class PluginFileController
         return Response::json([
             'name' => $name,
             'size' => strlen($body),
-            'content_type' => $this->contentType($request->getHeader('Content-Type')),
+            'content_type' => $this->contentType($type),
         ], 201);
     }
 

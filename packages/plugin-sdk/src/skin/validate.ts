@@ -7,9 +7,12 @@
  *   - `changed`: a guard rail moved a colour so people can read it. Nothing is
  *     changed silently, and the brand colour itself is never changed.
  */
+import { BASE_COLOURS } from '#skin/base.generated';
+import { contrast } from '#skin/colour';
 import { compileSkin, weightsOf, type ResolvedSkin } from '#skin/compile';
 import { MENU_IDS } from '#skin/names.generated';
 import { SKIN_SCHEMA } from '#skin/schema.generated';
+import { COLOUR_ROLES } from '#skin/types';
 import { ARABIC_FACES, LATIN_FACES, type Picture, type PictureFiles, type Skin, type SkinFont } from '#skin/types';
 import type { Adjustment, Mode } from '#skin/theme';
 
@@ -60,6 +63,7 @@ export function validateSkin(input: unknown, options: ValidateOptions = {}): Ski
   if (issues.some((i) => i.level === 'error')) return { ok: false, issues, resolved: null };
   const resolved = compileSkin(skin, { base: options.base });
   for (const adjustment of resolved.adjustments) issues.push(explain(adjustment));
+  issues.push(...weakPairs(resolved));
   return { ok: true, issues, resolved };
 }
 
@@ -280,9 +284,38 @@ const PLAIN: Record<string, string> = {
   'on-highlighter': 'text on the highlighter', ink: 'your ink', background: 'the page', card: 'cards', sidebar: 'the menu', foreground: 'text',
   'primary-tint': 'the soft brand tint', 'sidebar-primary': 'the open page\'s fill', 'primary-hover': 'the main button while pointed at',
   'primary-pressed': 'the main button while pressed',
+  muted: 'the quiet ground', 'table-header': 'the heading row of a table', 'sidebar-accent': 'the menu row pointed at', 'sidebar-accent-foreground': 'text on the menu row pointed at',
 };
 const say = (role: string | undefined): string => (role ? (PLAIN[role] ?? role) : 'its background');
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** Text no guard rail looks at yet. Reported first: a new guard would change the colours of skins in use. */
+const REPORTED_TEXT = [['muted', 'muted-foreground'], ['table-header', 'muted-foreground'], ['sidebar-accent', 'sidebar-accent-foreground']] as const;
+
+/**
+ * Pairs that are hard to see and stay as they are: the text above, and a chart
+ * colour of the skin's own on a card. Whity's own colours are not the skin's to fix.
+ */
+function weakPairs(resolved: ResolvedSkin): SkinIssue[] {
+  return (['light', 'dark'] as const).flatMap((mode) => {
+    const own = resolved.colours[mode];
+    const whitys = BASE_COLOURS[mode];
+    const weak = (on: string, role: string, needed: number, code: string, fix: string): SkinIssue[] => {
+      const [ground, ink] = [own[on], own[role]];
+      if (!ground || !ink || (ground === whitys[on] && ink === whitys[role])) return [];
+      const ratio = Math.floor(contrast(ground, ink) * 100) / 100;
+      return ratio >= needed
+        ? []
+        : [{ level: 'warning', code, path: `theme.colour.overrides.${mode}.${role}`, mode, was: ink, ratio, needed, message: `${upper(say(role))} (${ink}) is hard to see on ${say(on)} in ${mode} mode (contrast ${ratio}, needs ${needed}). Whity leaves it as it is.`, fix }];
+    };
+    return [
+      ...REPORTED_TEXT.flatMap(([on, role]) => weak(on, role, 4.5, 'contrast-kept', `Choose a ${role} further from ${say(on)}.`)),
+      ...['chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5']
+        .filter((role) => own[role] !== whitys[role])
+        .flatMap((role) => weak('card', role, 3, 'chart-contrast', 'Fine for a light step in a range from light to dark. Otherwise choose a stronger colour.')),
+    ];
+  });
+}
 
 /** A guard rail's change as a sentence a developer can act on. */
 export function explain(a: Adjustment): SkinIssue {
@@ -290,6 +323,10 @@ export function explain(a: Adjustment): SkinIssue {
   const base = { path: `theme.colour.overrides.${a.mode}.${a.role}`, mode: a.mode, was: a.was, now: a.now, ratio: a.ratio, needed: a.needed };
   const against = say(a.against);
   switch (a.change) {
+    case 'unknown-role': {
+      const near = closest(a.role, COLOUR_ROLES);
+      return { ...base, level: 'warning', code: 'unknown-role', message: `${a.role} isn't a colour a skin can set, so ${a.was} is left out in ${a.mode} mode.`, fix: near ? `Did you mean "${near}"?` : 'Remove it.' };
+    }
     case 'seed-kept':
       return { ...base, level: 'warning', code: 'contrast-kept', message: `${upper(say(a.role))} stays ${a.was}, as you asked, but it is hard to see on ${against} in ${a.mode} mode${numbers}.`, fix: 'Leave out `exactSeeds` to let Whity adjust it, or use the colour only as a surface.' };
     case 'brand-large-text':

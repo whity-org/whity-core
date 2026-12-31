@@ -22,7 +22,6 @@ use Whity\Core\CustomFields\CustomFieldRecordTypes;
 use Whity\Core\CustomFields\CustomFieldRepository;
 use Whity\Core\CustomFields\CustomFieldService;
 use Whity\Sdk\Contacts\ContactRejected;
-use Whity\Sdk\Contacts\Contacts;
 
 /**
  * A plugin keeps its suppliers as core contacts (SDK 1.119, WHIT-1209, #2131).
@@ -30,7 +29,7 @@ use Whity\Sdk\Contacts\Contacts;
  * Northwind declares its own fields on `contact`; the workspace gets them when
  * the plugin is on, loses sight of them (values kept) when it is off, and the
  * plugin creates, updates and finds a supplier by its own field through
- * {@see Contacts}, with no HTTP call and no session.
+ * {@see HostContacts}, with no HTTP call and no session.
  *
  * Example Bakery is tenant 1 (Amro Saleh, 11, can write contacts; Awss Haddad,
  * 12, can only read); tenant 2 is another workspace (Ahmad Khalil, 21, can write).
@@ -42,7 +41,7 @@ final class PluginContactsRealEngineTest extends TestCase
     private ContactService $service;
     private ContactImportService $imports;
     private PluginContactFields $pluginFields;
-    private Contacts $contacts;
+    private HostContacts $contacts;
 
     /** @var array<int, bool> tenant id => Northwind on */
     private array $on = [1 => true, 2 => true];
@@ -96,6 +95,88 @@ final class PluginContactsRealEngineTest extends TestCase
             $this->fields,
             static fn (int $profileId, string $permission, int $tenantId): bool => $permission === 'contacts:write' && ($writers[$profileId] ?? false),
         );
+    }
+
+    public function testAContactIsAddedOnlyWhileItsCodeIsFree(): void
+    {
+        $data = ['name' => 'Example Components', 'is_supplier' => true, 'fields' => ['northwind.supplier_code' => 'DK-0042']];
+        $first = $this->contacts->createUnlessExists(1, $data, 'northwind.supplier_code', 11);
+        $again = $this->contacts->createUnlessExists(1, ['name' => 'Another name', 'fields' => ['northwind.supplier_code' => ' dk-0042 ']], 'northwind.supplier_code', 11);
+
+        self::assertSame($first->id, $again->id);
+        self::assertSame('Example Components', $again->name, 'the contact that was there is left as it was');
+        self::assertSame(1, $this->number('SELECT COUNT(*) FROM contacts WHERE tenant_id = 1'));
+
+        $elsewhere = $this->contacts->createUnlessExists(2, $data, 'northwind.supplier_code', 21);
+        self::assertNotSame($first->id, $elsewhere->id, 'another workspace has codes of its own');
+
+        $this->pdo->exec('UPDATE contacts SET archived_at = CURRENT_TIMESTAMP WHERE id = ' . $first->id);
+        self::assertNotSame($first->id, $this->contacts->createUnlessExists(1, $data, 'northwind.supplier_code', 11)->id, 'an archived contact holds no code');
+    }
+
+    public function testRequestsAtTheSameMomentMakeOneContact(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Needs separate Postgres connections.');
+        }
+        // The workspace gets the plugin's fields at their first use.
+        self::assertNull($this->contacts->findByField(1, 'northwind.supplier_code', 'DK-0'));
+
+        foreach (['0' => 'each on its own', '1' => 'inside a transaction of the plugin'] as $inTransaction => $case) {
+            $ids = $this->addAtOnce((string) $inTransaction);
+            self::assertCount(1, array_unique($ids), $case . ': ' . implode(', ', $ids));
+            self::assertMatchesRegularExpression('/^\d+$/', $ids[0], $case);
+            self::assertSame((int) $inTransaction + 1, $this->number('SELECT COUNT(*) FROM contacts WHERE tenant_id = 1'), $case);
+        }
+    }
+
+    /** @return non-empty-list<string> what each of eight requests printed */
+    private function addAtOnce(string $inTransaction): array
+    {
+        $base = (string) ($_ENV['PHPUNIT_PG_DSN'] ?? getenv('PHPUNIT_PG_DSN'));
+        $here = $this->pdo->query('SELECT current_database(), current_schema()');
+        self::assertNotFalse($here);
+        [$database, $schema] = array_map('strval', (array) $here->fetch(PDO::FETCH_NUM));
+        $dsn = preg_replace('/dbname=[^;]+/', 'dbname=' . $database, $base) ?? $base;
+        $user = (string) ($_ENV['PHPUNIT_PG_USER'] ?? getenv('PHPUNIT_PG_USER') ?: 'whity');
+        $password = (string) ($_ENV['PHPUNIT_PG_PASSWORD'] ?? getenv('PHPUNIT_PG_PASSWORD') ?: 'whity_dev');
+        $start = (string) (microtime(true) + 1.5);
+        $procs = $pipes = $out = [];
+        foreach (range(0, 7) as $i) {
+            $procs[$i] = proc_open(
+                [PHP_BINARY, __DIR__ . '/fixtures/add-contact-once.php', $dsn, $user, $password, $schema, $start, $inTransaction],
+                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+                $pipes[$i],
+            );
+        }
+        foreach ($procs as $i => $proc) {
+            $out[] = trim((string) stream_get_contents($pipes[$i][1])) . trim((string) stream_get_contents($pipes[$i][2]));
+            if (is_resource($proc)) {
+                proc_close($proc);
+            }
+        }
+
+        return $out;
+    }
+
+    public function testAddingUnlessThereIsOneRefusesWhatItCannotCompare(): void
+    {
+        $this->contacts->createUnlessExists(1, ['name' => 'A', 'fields' => ['northwind.supplier_code' => 'DK-1']], 'northwind.supplier_code', 11);
+        foreach ([
+            'no value' => [['name' => 'A'], 'northwind.supplier_code', 11, 422],
+            'a blank value' => [['name' => 'A', 'fields' => ['northwind.supplier_code' => '  ']], 'northwind.supplier_code', 11, 422],
+            'no such field' => [['name' => 'A', 'fields' => ['northwind.nothing' => 'x']], 'northwind.nothing', 11, 422],
+            'not one of the choices' => [['name' => 'A', 'fields' => ['northwind.supplier_kind' => 'x']], 'northwind.supplier_kind', 11, 422],
+            'someone who may not write' => [['name' => 'A', 'fields' => ['northwind.supplier_code' => 'DK-1']], 'northwind.supplier_code', 12, 403],
+        ] as $case => [$data, $field, $profile, $status]) {
+            try {
+                $this->contacts->createUnlessExists(1, $data, $field, $profile);
+                self::fail($case . ' was accepted');
+            } catch (ContactRejected $e) {
+                self::assertSame($status, $e->status, $case);
+            }
+        }
+        self::assertSame(1, $this->number('SELECT COUNT(*) FROM contacts WHERE tenant_id = 1'));
     }
 
     public function testAPluginCreatesUpdatesAndFindsASupplierByItsOwnField(): void

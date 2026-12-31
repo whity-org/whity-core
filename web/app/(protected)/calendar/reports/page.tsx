@@ -233,8 +233,8 @@ export default function CalendarReportsPage() {
               <Card key={tile.id} data-testid={`reports-tile-${tile.id}`}>
                 <CardContent className="space-y-1 pt-6">
                   <p className="text-sm text-muted-foreground">{tile.label}</p>
-                  <p className="text-2xl font-semibold tabular-nums text-foreground" dir="ltr">
-                    {tile.value}
+                  <p className="text-2xl font-semibold tabular-nums text-foreground">
+                    <bdi dir="ltr">{tile.value}</bdi>
                   </p>
                   <p className="text-sm text-muted-foreground">{tile.hint}</p>
                 </CardContent>

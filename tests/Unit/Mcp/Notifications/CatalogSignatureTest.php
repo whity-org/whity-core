@@ -51,6 +51,24 @@ final class CatalogSignatureTest extends TestCase
         self::assertArrayHasKey(CatalogSignature::PROMPTS, $current);
     }
 
+    /** WHIT-2274: no route derives these, so an update that adds one was announced to nobody. */
+    public function testANewToolOfOurOwnChangesTheToolsSignature(): void
+    {
+        $own    = ['init_session' => ['name' => 'init_session']];
+        $make   = static fn (array $tools): CatalogSignature => new CatalogSignature(
+            new ToolDeriver([], [], new Router('')),
+            new ResourceDeriver([], new Router('')),
+            new PromptRegistry(),
+            static fn (): array => $tools,
+        );
+        $before = $make($own)->current();
+        $after  = $make($own + ['ask_person' => ['name' => 'ask_person']])->current();
+
+        self::assertSame($before, $make($own)->current());
+        self::assertNotSame($before[CatalogSignature::TOOLS], $after[CatalogSignature::TOOLS]);
+        self::assertSame($before[CatalogSignature::PROMPTS], $after[CatalogSignature::PROMPTS]);
+    }
+
     public function testAddingAPluginToolChangesTheToolsSignature(): void
     {
         $router    = new Router('');

@@ -128,8 +128,8 @@ export function SignedInApps({
   ];
 
   return (
-    <section className="space-y-3" aria-labelledby="signed-in-apps-title">
-      <div>
+    <section className="space-y-3 in-data-[slot=tabs-card]:border-t in-data-[slot=tabs-card]:border-border in-data-[slot=tabs-card]:pt-4 in-data-[slot=tabs-card]:first:border-t-0" aria-labelledby="signed-in-apps-title">
+      <div className="in-data-[slot=tabs-card]:px-4">
         <h2 id="signed-in-apps-title" className="text-lg font-semibold">
           {t('aiPrincipals.signedIn.title', 'Apps that signed in')}
         </h2>

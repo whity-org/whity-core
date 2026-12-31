@@ -32,14 +32,14 @@ final class InventoryNames
         try {
             $names = LocalizedText::normalize($raw, $field, $bare, null, $maxLength, true);
         } catch (LocalizedTextRejected $e) {
-            throw InventoryRejectedException::field($field, $e->clientMessage);
+            throw InventoryRejectedException::field($field, $e->clientMessage, 422, 'name_invalid');
         }
         // Numbers stay Western digits in both languages (IV.21): a name typed
         // with Arabic-Indic digits ("كيس ٢٥ كغ") is kept as "كيس 25 كغ".
         $names = array_map(static fn (string $name): string => self::westernDigits($name), $names);
         $original = $bare !== null ? ($names[$bare] ?? '') : ($names['en'] ?? $names['ar'] ?? (string) reset($names));
         if (trim($original) === '') {
-            throw InventoryRejectedException::field($field, $field . ' must not be empty');
+            throw InventoryRejectedException::field($field, $field . ' must not be empty', 422, 'name_needed');
         }
 
         return ['name' => $original, 'names' => LocalizedText::encode($names)];

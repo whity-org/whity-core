@@ -8,8 +8,8 @@ import { BrandingProvider, parseBrandingResponse } from '@/lib/branding-context'
 import { reportBrowserError } from '@/lib/browser-errors';
 
 /**
- * The root layout's branding is gone with it, so the skin is asked for again
- * (WHIT-1739). Without one, or without an answer, the page is Whity's own.
+ * The root layout's branding is gone with it, so the skin or the theme is asked
+ * for again (WHIT-1739). Without one, or without an answer, the page is Whity's own.
  */
 function InSkin({ children }: { children: React.ReactNode }) {
   const [own, setOwn] = useState<ReturnType<typeof parseBrandingResponse>>(null);
@@ -19,7 +19,7 @@ function InSkin({ children }: { children: React.ReactNode }) {
       .then(({ data }) => setOwn(parseBrandingResponse(data)))
       .catch(() => {});
   }, []);
-  if (!own?.branding.skin) return children;
+  if (!own?.branding.skin && !own?.themeCss) return children;
   return (
     <BrandingProvider initial={own.branding} initialThemeCss={own.themeCss}>
       {children}

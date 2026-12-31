@@ -8,6 +8,7 @@ export function waitingHref(item: InboxItem): string | undefined {
   if (item.resource_id) {
     const id = encodeURIComponent(item.resource_id);
     if (item.resource_type === 'conversation') return `/chat?c=${id}&k=customer`;
+    if (item.resource_type === 'agent_question') return `/admin/inbox?tab=todo&question=${id}`;
     if (item.resource_type === 'crm_deal') return `/sales/deals/${id}`;
     if (item.resource_type === 'contact') return `/contacts/${id}`;
     // C3: an agent's line held for you opens its chat, where you decide it.

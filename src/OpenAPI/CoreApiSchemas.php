@@ -409,6 +409,22 @@ final class CoreApiSchemas
                     ],
                 ],
             ],
+            [
+                'method' => 'POST',
+                'path' => '/api/auth/email-code/returned',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Whether the email with a code came back, for the page that asked for it',
+                    'tags' => ['auth'],
+                    'request' => 'EmailCodeReturnedRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('Why it came back, or null when nothing says it did', 'EmailCodeReturnedResponse'),
+                        404 => self::errorResponse('Turned off on this server'),
+                        429 => self::errorResponse('Asked too often'),
+                    ],
+                ],
+            ],
         ];
 
         // POST /api/login/2fa  — AuthHandler::handle2fa()
@@ -714,7 +730,8 @@ final class CoreApiSchemas
                     . 'APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the '
                     . 'person at the issuer. The person is found through their global single sign-on link. Only '
                     . 'active memberships are listed, never the system workspace, in workspace id order. An '
-                    . 'unlinked subject is `linked: false` with no workspaces. 404 while OAuth is off.',
+                    . 'unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a '
+                    . 'token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.',
                 'tags' => ['auth'],
                 'mcp' => ['expose' => false],
                 'responses' => [
@@ -1874,13 +1891,15 @@ final class CoreApiSchemas
                     'summary' => 'Save the caller\'s unsent answers',
                     'description' => 'Not validated, because half-finished answers are what a draft is. '
                         . 'Staff questions and unknown keys are dropped. A file answer is kept only if each '
-                        . 'reference is the caller\'s own unsent upload on this form (WHIT-1684). Sending the '
-                        . 'form deletes the draft.',
+                        . 'reference is the caller\'s own unsent upload on this form (WHIT-1684). A save '
+                        . 'names the version this page read; a save from a page that is behind is refused with 409. '
+                        . 'Sending the form deletes the draft.',
                     'tags' => ['forms'],
                     'request' => 'FormDraftSaveRequest',
                     'responses' => [
                         200 => self::jsonResponse('The saved draft', 'FormDraftResponse'),
                         404 => self::errorResponse('Not available to this caller'),
+                        409 => self::errorResponse('The draft changed on another open page'),
                         422 => self::errorResponse('Malformed, larger than 256 KB, or a file that is not the caller\'s unsent upload on this form'),
                     ] + self::authErrors(),
                 ],
@@ -1892,10 +1911,16 @@ final class CoreApiSchemas
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'Throw away the caller\'s draft',
-                    'description' => 'Idempotent, and works on a form that has since closed.',
+                    'description' => 'Idempotent, works on a form that has since closed, and refuses if another open page has saved since this one last read.',
                     'tags' => ['forms'],
+                    'parameters' => [
+                        ['name' => 'page', 'in' => 'query', 'required' => false, 'description' => 'Random id for this open page. Without it the draft goes whichever page saved it.', 'schema' => ['type' => 'string']],
+                        ['name' => 'seen', 'in' => 'query', 'required' => false, 'description' => 'Version read from the draft; omitted before a first save.', 'schema' => ['type' => 'string']],
+                    ],
                     'responses' => [
                         200 => ['description' => 'Deleted'],
+                        409 => self::errorResponse('The draft changed on another open page'),
+                        422 => self::errorResponse('A malformed page or version'),
                     ] + self::authErrors(),
                 ],
             ],
@@ -5868,6 +5893,7 @@ final class CoreApiSchemas
             ], ['kind', 'id']), ['nullable' => true]),
             'TaskCreateRequest' => self::object([
                 'board' => array_merge(self::str(), ['description' => 'The board: a Taskaat project prefix, slug or id.']),
+                'section' => ['type' => 'string', 'format' => 'uuid', 'description' => 'The section to put the task in: the id of one of the board\'s sections (`sections[].id`). One that is not on the board answers 404 and no task is made. Without it Taskaat chooses.'],
                 'title' => self::str(),
                 'detail' => self::str(),
                 'due_date' => array_merge(self::str(), ['description' => 'YYYY-MM-DD.']),
@@ -5875,7 +5901,10 @@ final class CoreApiSchemas
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
                 'labels' => array_merge(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'maxItems' => 20], ['description' => 'Label ids from the board (`labels[].id`). The new task carries them. A label the board does not have answers 422 with code `taskaat_unknown_label`, and a Taskaat that cannot set labels yet answers 501; neither creates the task.']),
             ], ['board', 'title']),
-            'TaskCreatedResponse' => self::dataEnvelope(self::object(['created' => self::bool()], ['created'])),
+            'TaskCreatedResponse' => self::dataEnvelope(self::object([
+                'created' => self::bool(),
+                'task' => array_merge(self::str(), ['description' => 'The new task\'s short id, like OPS-12. Absent when Taskaat did not name it.']),
+            ], ['created'])),
             'TaskUpdateRequest' => self::object([
                 'title' => self::str(),
                 'description' => array_merge(self::str(), ['description' => 'Replaces the task\'s description (up to 20000 characters).']),
@@ -6105,7 +6134,8 @@ final class CoreApiSchemas
             'OAuthWorkspacesResponse' => self::object([
                 'linked' => self::bool(),
                 'workspaces' => ['type' => 'array', 'items' => SchemaBuilder::ref('OAuthWorkspace')],
-            ], ['linked', 'workspaces']),
+                'several' => self::bool(),
+            ], ['linked', 'workspaces', 'several']),
 
             // POST /api/auth/2fa/setup — 200 response (TwoFactorHandler::setup)
             'TwoFaSetupResponse' => self::object([
@@ -6283,7 +6313,12 @@ final class CoreApiSchemas
                 'expires_in' => self::int(),
                 'message' => self::str(),
                 'outside_domains' => self::bool() + ['description' => 'From the sign-in page: the address\'s domain is not one the site\'s workspace takes sign-ups from. Says nothing about whether it has an account.'],
+                'watch' => self::bool() + ['description' => 'Whether /auth/email-code/returned can hear that the email came back. False: don\'t ask.'],
             ], ['challenge', 'expires_in', 'message'])),
+            'EmailCodeReturnedRequest' => self::object(['challenge' => self::str()], ['challenge']),
+            'EmailCodeReturnedResponse' => self::dataEnvelope(self::object([
+                'returned' => ['type' => 'string', 'nullable' => true, 'enum' => ['no_address', 'not_delivered', null]],
+            ], ['returned'])),
             'EmailCodeVerifyRequest' => self::object([
                 'challenge' => self::str(),
                 'code' => self::str(),
@@ -6672,7 +6707,13 @@ final class CoreApiSchemas
                 'config' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('StorageConfig')]],
                 'entitled' => self::bool(),
                 'drivers' => ['type' => 'array', 'items' => self::str()],
-            ], ['config', 'entitled', 'drivers'])),
+                // Used before, and kept while files are in them (issue 3473).
+                'earlier' => ['type' => 'array', 'items' => SchemaBuilder::ref('EarlierStorage')],
+            ], ['config', 'entitled', 'drivers', 'earlier'])),
+            'EarlierStorage' => ['allOf' => [
+                SchemaBuilder::ref('StorageConfig'),
+                self::object(['retired_at' => self::str(), 'known_files' => self::int()], ['retired_at', 'known_files']),
+            ]],
             'StorageConfigDataResponse' => self::dataEnvelope(SchemaBuilder::ref('StorageConfig')),
             // endpoint/public_base_url must be https; secret is write-only and may
             // be omitted on update to keep the stored one.
@@ -7326,8 +7367,8 @@ final class CoreApiSchemas
                 'reads_refused' => self::bool() + ['description' => 'The wall refuses reads too, not only changes'],
                 'owners' => [
                     'type' => 'array',
-                    'description' => 'The owners who can pay, by name',
-                    'items' => self::object(['name' => self::str()], ['name']),
+                    'description' => 'The owners who can pay, by name; the id is for their picture',
+                    'items' => self::object(['profile_id' => self::int(), 'name' => self::str()], ['profile_id', 'name']),
                 ],
             ], ['status', 'reads_refused', 'owners']),
             'WorkspacePauseResponse' => self::object([
@@ -9037,7 +9078,7 @@ final class CoreApiSchemas
                 'channel' => self::str() + ['description' => 'Customer conversations: email, webchat or a plugin channel.'],
                 'status' => ['type' => 'string', 'enum' => ['open', 'pending', 'closed']],
                 'subject' => self::str(true),
-                'contact' => self::object(['name' => self::str(true), 'address' => self::str()], ['address']),
+                'contact' => self::object(['id' => self::int(true) + ['description' => 'The saved contact, when the address is in Contacts.'], 'name' => self::str(true), 'address' => self::str()], ['address']),
                 'customer' => ['oneOf' => [SchemaBuilder::ref('MessagingPerson'), ['type' => 'null']]],
                 'assignee' => ['oneOf' => [SchemaBuilder::ref('MessagingPerson'), ['type' => 'null']]],
                 'waiting_since' => self::str(true) + ['description' => 'The customer wrote last and nobody has answered since.'],
@@ -9128,7 +9169,7 @@ final class CoreApiSchemas
                 'channel' => self::str(),
                 'subject' => self::str(true),
                 'status' => ['type' => 'string', 'enum' => ['open', 'pending', 'closed']],
-                'contact' => self::object(['name' => self::str(true), 'address' => self::str()], ['address']),
+                'contact' => self::object(['id' => self::int(true) + ['description' => 'The saved contact, when the address is in Contacts.'], 'name' => self::str(true), 'address' => self::str()], ['address']),
                 'customer' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('MessagingPerson')]],
                 'assignee' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('MessagingPerson')]],
                 'last_message_at' => self::str(),
@@ -9568,14 +9609,15 @@ final class CoreApiSchemas
                 'files' => self::bool(),
                 'paused_until' => self::str(true),
             ], []),
-            // One row of GET /api/me/waiting: an inbox item or an agent proposal.
+            // One row of GET /api/me/waiting: an inbox item, an agent proposal or a question.
             'WaitingRow' => self::object([
                 'key' => self::str(),
-                'kind' => ['type' => 'string', 'enum' => ['inbox', 'proposal']],
+                'kind' => ['type' => 'string', 'enum' => ['inbox', 'proposal', 'question']],
                 'at' => self::str(),
                 'source' => self::str(),
                 'item' => SchemaBuilder::ref('InboxItem'),
                 'proposal' => SchemaBuilder::ref('AgentProposal'),
+                'question' => SchemaBuilder::ref('AgentQuestion'),
             ], ['key', 'kind', 'at']),
             // A card an app adds to the home. `source` is where its data is; a workspace
             // plugin's card has none and carries its number in `value` instead.
@@ -9712,8 +9754,9 @@ final class CoreApiSchemas
                 'counts' => self::object([
                     'inbox' => self::int(),
                     'proposals' => self::int(),
+                    'questions' => self::int(),
                     'total' => self::int(),
-                ], ['inbox', 'proposals', 'total']),
+                ], ['inbox', 'proposals', 'questions', 'total']),
                 'unavailable' => ['type' => 'array', 'items' => self::str()],
                 // Only with `order` (WHIT-1816).
                 'order' => ['type' => 'string', 'enum' => ['newest', 'oldest'], 'description' => 'The order these rows are in (WHIT-2151).'],
@@ -9758,6 +9801,36 @@ final class CoreApiSchemas
             'SearchTypeListResponse' => self::listEnvelope('SearchType'),
             // ── Agent proposals (WHIT-784) ────────────────────────────────────
             // WHIT-1766: one call of a list.
+            // WHIT-2274: what an assistant asks the person it acts for.
+            'AgentQuestion' => self::object([
+                'id' => self::int(),
+                'agent' => self::object(['name' => self::str(true), 'nameAr' => self::str(true)], ['name', 'nameAr']),
+                'status' => ['type' => 'string', 'enum' => ['open', 'answered', 'taken_back', 'closed'], 'description' => '`closed`: it was open when the assistant lost its access, so nobody would read an answer'],
+                'question' => self::str(),
+                'reason' => self::str(true),
+                'options' => ['type' => 'array', 'items' => self::str(), 'description' => 'Two to four answers to choose from'],
+                'suggested' => ['type' => 'integer', 'description' => 'The option the assistant suggests, counted from 0'],
+                'suggestedWhy' => self::str(true),
+                'notChecked' => ['type' => 'string', 'nullable' => true, 'description' => 'What the assistant says it did not check'],
+                'against' => ['type' => 'string', 'nullable' => true, 'description' => 'Its best reason against its own suggestion'],
+                'link' => ['type' => 'string', 'nullable' => true, 'description' => 'An https page to look at first'],
+                'dueAt' => self::str(true),
+                'urgent' => self::bool(),
+                'answer' => ['type' => 'integer', 'nullable' => true, 'description' => 'The option the person chose, counted from 0'],
+                'note' => self::str(true),
+                'answeredAt' => self::str(true),
+                'readAt' => ['type' => 'string', 'nullable' => true, 'description' => 'When the assistant read the answer. It can not be changed after'],
+                'laterUntil' => ['type' => 'string', 'nullable' => true, 'description' => 'Put off until then'],
+                'createdAt' => self::str(),
+            ], ['id', 'agent', 'status', 'question', 'reason', 'options', 'suggested', 'suggestedWhy', 'notChecked', 'against', 'link', 'dueAt', 'urgent', 'answer', 'note', 'answeredAt', 'readAt', 'laterUntil', 'createdAt']),
+            'AgentQuestionResponse' => self::dataEnvelope(SchemaBuilder::ref('AgentQuestion')),
+            'AgentQuestionAnswerRequest' => self::object([
+                'option' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 3, 'description' => 'Which option, counted from 0'],
+                'note' => ['type' => 'string', 'nullable' => true, 'maxLength' => 1000],
+            ], ['option']),
+            'AgentQuestionLaterRequest' => self::object([
+                'until' => ['type' => 'string', 'format' => 'date-time', 'description' => 'Within a month, with its time zone'],
+            ], ['until']),
             'AgentProposalItem' => self::object([
                 'item' => self::int(),
                 'name' => self::str(true) + ['description' => 'What it acts on, or null: show its number and arguments then'],
@@ -10925,7 +10998,7 @@ final class CoreApiSchemas
                 'version' => self::int() + ['description' => 'That theme\'s version; 0 for Whity\'s standard theme'],
                 'hash' => self::str() + ['description' => 'A hash of the ref, version and tokens; unchanged while the theme is'],
                 'tokens' => self::documentThemeTokens(false, true) + ['description' => 'Every token, resolved'],
-                'sources' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, or `branding.main_color`'],
+                'sources' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, `branding.theme` for the theme or skin of the app, or `branding.main_color`'],
                 'adjustments' => ['type' => 'array', 'items' => SchemaBuilder::ref('DocumentThemeAdjustment'), 'description' => 'What was changed on the way, such as a print colour darkened to reach 4.5:1 on white'],
             ], ['ref', 'version', 'hash', 'tokens', 'sources', 'adjustments']),
             'DocumentTheme' => self::object([
@@ -12014,7 +12087,7 @@ final class CoreApiSchemas
                 'title' => self::localizedText() + ['nullable' => true, 'description' => 'The heading the person filling it in reads; null shows the name.'],
                 'banner' => SchemaBuilder::ref('FormBannerInput') + ['nullable' => true, 'description' => 'A drawn pattern, `{"kind": "image"}` to keep the uploaded picture, or null for none. Upload a picture with POST /api/v1/forms/{id}/banner.'],
                 'sections' => ['type' => 'array', 'maxItems' => 100, 'items' => SchemaBuilder::ref('FormSectionText'), 'description' => 'The title and description of each section, by `section_key`.'],
-                'reference_format' => ['type' => 'string', 'maxLength' => 160, 'nullable' => true, 'description' => 'The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none.'],
+                'reference_format' => ['type' => 'string', 'maxLength' => 160, 'nullable' => true, 'description' => 'The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review, or {STEP:key:n} to write one that is only digits with at least n of them (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none.'],
                 'reference_assign' => ['type' => 'string', 'enum' => ['submit', 'approval'], 'description' => 'When the reference is given: `submit` (default) when the form is sent, or `approval` when its route finishes approved, before the final document is made.'],
                 'public_requires_sign_in' => self::bool() + ['description' => 'The public link asks visitors to sign in: only the workspace\'s members and customers can send it, under their own name, so it can be sent back to them for changes.'],
                 'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none. It must be one you can open, unless it is already chosen.'],
@@ -12376,6 +12449,7 @@ final class CoreApiSchemas
                 'data' => ['type' => 'object', 'additionalProperties' => true],
                 'suggested' => self::suggestedMarks(),
                 'step' => self::int(true),
+                'version' => self::str(true) + ['description' => 'The version the last save made; null for an older draft not yet changed.'],
                 'updated_at' => self::str(),
                 'files' => [
                     'type' => 'object',
@@ -12385,7 +12459,7 @@ final class CoreApiSchemas
                         'byte_size' => self::int(),
                     ], ['filename', 'byte_size']),
                 ],
-            ], ['form_id', 'data', 'updated_at']),
+            ], ['form_id', 'data', 'version', 'updated_at']),
             'FormDraftResponse' => self::dataEnvelope(SchemaBuilder::ref('FormDraft') + ['nullable' => true]),
             'FormDraftListResponse' => self::dataEnvelope(['type' => 'array', 'items' => self::object([
                 'form_id' => self::int(),
@@ -12397,6 +12471,8 @@ final class CoreApiSchemas
                 'data' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The answers so far, keyed by field key.'],
                 'step' => self::int(true) + ['description' => 'Which step the person is on.'],
                 'suggested' => self::suggestedMarks(),
+                'page' => self::str() + ['description' => 'Random id for this open page. Without it the save is not checked against other pages.'],
+                'seen' => self::str(true) + ['description' => 'Version read from the draft; null before a first save.'],
             ], ['data']),
             'MemberForm' => self::object([
                 'id' => self::int(),
@@ -12629,6 +12705,9 @@ final class CoreApiSchemas
             'CertificatePreviewRequest' => self::object([
                 'values' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'What the decider typed for the stage so far, by key.'],
             ], []),
+            'CertificatePreviewResponse' => self::dataEnvelope(self::object([
+                'pages' => ['type' => 'array', 'items' => ['type' => 'string', 'format' => 'byte'], 'description' => 'Each page as a PNG.'],
+            ], ['pages'])),
             'CertificatePaperState' => self::object([
                 'printed' => self::bool(),
                 'signed' => self::bool(),
@@ -13634,7 +13713,7 @@ final class CoreApiSchemas
                 'name' => self::str() + ['description' => 'The site name the workspace set, else its name.'],
                 'logo_wide_url' => ['type' => 'string', 'nullable' => true],
                 'logo_square_url' => ['type' => 'string', 'nullable' => true],
-                'main_color' => ['type' => 'string', 'nullable' => true, 'description' => 'The workspace main colour as #rrggbb, or null for Whity Blue.'],
+                'main_color' => ['type' => 'string', 'nullable' => true, 'description' => 'The colour of the workspace as #rrggbb: its main colour, else the one of its theme or skin, or null for Whity Blue.'],
                 'theme' => [
                     'type' => 'object',
                     'nullable' => true,
@@ -15822,7 +15901,8 @@ final class CoreApiSchemas
                         'description' => ['type' => 'object', 'nullable' => true, 'additionalProperties' => ['type' => 'string']],
                         'preview' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'Colours for light and dark, and the corner radii.'],
                     ], ['id', 'version', 'name', 'preview'])],
-                ], ['current', 'installation', 'items']) + ['description' => 'The skins plugins ship, to choose with the branding_skin setting.'],
+                    'problems' => ['type' => 'array', 'items' => self::object(['plugin' => self::str(), 'skin' => self::str(), 'problem' => self::str()], ['plugin', 'skin', 'problem']), 'description' => 'The skins that are left out, with the first thing wrong with each. Only for the installation.'],
+                ], ['current', 'installation', 'items', 'problems']) + ['description' => 'The skins plugins ship, to choose with the branding_skin setting.'],
                 // TH.15: the free tweaks on top of the theme, null where the workspace follows it.
                 'tweaks' => self::object([
                     'shape' => self::str(true),
@@ -17782,12 +17862,25 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('DELETE', '/api/storage-config', 'storage:manage', [
-                'summary' => 'Remove this tenant\'s storage backend (revert to platform default)',
+                'summary' => 'Stop using this tenant\'s storage backend: new files go to the platform default, and files already in it still open',
                 'tags' => ['storage'],
                 'responses' => [
                     204 => ['description' => 'Storage configuration removed'],
                     400 => self::errorResponse('Tenant context is required'),
                     404 => self::errorResponse('No storage configuration to remove'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/storage-config/earlier/{id:\d+}', 'storage:manage', [
+                'summary' => 'Remove a storage backend this tenant used earlier; with files in it, only after a 409 says how many could not be opened any more',
+                'tags' => ['storage'],
+                'parameters' => [
+                    ['name' => 'files', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer', 'minimum' => 0], 'description' => 'The number of files the 409 named, to go ahead'],
+                ],
+                'responses' => [
+                    204 => ['description' => 'The earlier storage was removed; its files stay in it'],
+                    400 => self::errorResponse('Tenant context is required'),
+                    404 => self::errorResponse('This is not a storage you used earlier'),
+                    409 => self::errorResponse('Files in it could not be opened any more; `details.files` says how many'),
                 ] + self::authErrors(),
             ]),
         ];
@@ -22016,7 +22109,7 @@ final class CoreApiSchemas
                 'requiredRole' => null,
                 'requiredPermission' => null,
                 'schema' => [
-                    'summary' => "What is waiting for the caller: every inbox source and their agent proposals, oldest first",
+                    'summary' => "What is waiting for the caller: every inbox source, their agent proposals and what assistants ask them, oldest first",
                     'description' => 'At most `limit` rows, with the real totals in `counts`. A source that fails is named in '
                         . '`unavailable` and the rest is still served. With `order`, the Inbox\'s list: urgent first, then the newest '
                         . 'or the longest waiting, paged by `next_cursor`, with `types` naming each kind in the list and how many it has. '
@@ -22032,6 +22125,59 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('The oldest rows and the totals', 'WaitingListResponse'),
                         422 => self::errorResponse("'cursor' or 'source' is not one this endpoint knows"),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/agent-questions/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'One question an assistant asked the caller, whatever became of it',
+                    'description' => 'What waits is in GET /api/me/waiting. For the signed-in person only, never an AI app, an agent or an API key.',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the question.', 'schema' => ['type' => 'integer']]],
+                    'responses' => [
+                        200 => self::jsonResponse('The question', 'AgentQuestionResponse'),
+                        404 => self::errorResponse('No such question asked of you'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/agent-questions/{id:\d+}/answer',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Answer what an assistant asked, or change the answer while it has not read it',
+                    'description' => 'Runs and approves nothing: the assistant reads the answer the next time it looks.',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the question.', 'schema' => ['type' => 'integer']]],
+                    'request' => 'AgentQuestionAnswerRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The question as it is now', 'AgentQuestionResponse'),
+                        404 => self::errorResponse('No such question asked of you'),
+                        409 => self::errorResponse('The assistant read the answer (code already_read), took the question back (code taken_back), or lost its access (code assistant_gone)'),
+                        422 => self::errorResponse('No such option, or a note that is too long'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/agent-questions/{id:\d+}/later',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Put a question off: out of the list until then',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the question.', 'schema' => ['type' => 'integer']]],
+                    'request' => 'AgentQuestionLaterRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The question as it is now', 'AgentQuestionResponse'),
+                        404 => self::errorResponse('No such question asked of you'),
+                        409 => self::errorResponse('It no longer waits (code not_waiting)'),
+                        422 => self::errorResponse('Not a time to come within a month'),
                     ] + self::authErrors(),
                 ],
             ],
@@ -22422,11 +22568,11 @@ final class CoreApiSchemas
                 'requiredPermission' => null,
                 'schema' => [
                     'summary' => 'The certificate as approving now would make it',
-                    'description' => 'For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.',
+                    'description' => 'For whoever decides on it, before they do: pictures of its pages to show on a screen, never a PDF. Nothing is issued, numbered or stored.',
                     'tags' => ['documents'],
                     'request' => 'CertificatePreviewRequest',
                     'responses' => [
-                        200 => ['description' => 'The PDF', 'content' => ['application/pdf' => ['schema' => ['type' => 'string', 'format' => 'binary']]]],
+                        200 => self::jsonResponse('Its pages, as pictures', 'CertificatePreviewResponse'),
                         404 => self::errorResponse('Not found, not theirs to decide, or no certificate comes of it'),
                         422 => self::errorResponse('The render service refused it'),
                         429 => self::errorResponse('The document render limit has been reached'),
@@ -25614,7 +25760,7 @@ final class CoreApiSchemas
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'request' => 'TaskCreateRequest',
-                'responses' => [201 => self::jsonResponse('Created', 'TaskCreatedResponse'), 404 => self::errorResponse('No such board'), 409 => self::errorResponse('The board already has an open task with that title (code `task_duplicate`, with `existing_task` when known), or the workspace is not connected to Taskaat'), 422 => self::errorResponse('A missing title or board, someone outside the workspace, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
+                'responses' => [201 => self::jsonResponse('Created', 'TaskCreatedResponse'), 404 => self::errorResponse('No such board, or no such section on it'), 409 => self::errorResponse('The board already has an open task with that title (code `task_duplicate`, with `existing_task` when known), or the workspace is not connected to Taskaat'), 422 => self::errorResponse('A missing title or board, someone outside the workspace, or Taskaat\'s reason')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('GET', '/api/tasks/{task}', 'tasks:read', [
                 'summary' => 'Read a task with its check, evidence and review',

@@ -103,7 +103,7 @@ export default function DealsPage() {
           <span className="text-muted-foreground">{t('deals.noDate', 'Not set')}</span>
         ),
     },
-    { id: 'owner', header: t('deals.column.owner', 'Owner'), cell: (row) => <DealOwner name={row.owner_name} /> },
+    { id: 'owner', header: t('deals.column.owner', 'Owner'), cell: (row) => <DealOwner name={row.owner_name} personId={row.owner_profile_id} /> },
     {
       id: 'quiet',
       phoneHide: (row) => !row.is_stale,

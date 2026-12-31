@@ -206,7 +206,7 @@ function VendorRecord({ vendor, onChanged }: { vendor: PlatformVendorDetail; onC
         {vendor.decided_at && (
           <Fact label={t('marketplace.decided', 'Last decision')}>
             <span className="inline-flex flex-wrap items-center gap-2">
-              {vendor.decided_by && <Avatar name={vendor.decided_by.name} size={24} />}
+              {vendor.decided_by && <Avatar name={vendor.decided_by.name} personId={vendor.decided_by.id} size={24} />}
               {vendor.decided_by && <span>{vendor.decided_by.name}</span>}
               <span className="font-normal text-muted-foreground">{dates.date(vendor.decided_at)}</span>
             </span>
@@ -273,7 +273,7 @@ function Application({ application, questions }: { application: PlatformApplicat
   return (
     <div className="space-y-4 rounded-lg border border-border bg-card p-5" data-testid={`application-${application.id}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {application.applicant && <Avatar name={application.applicant.name} size={24} />}
+        {application.applicant && <Avatar name={application.applicant.name} personId={application.applicant.id} size={24} />}
         <span className="font-medium">{application.applicant?.name ?? t('marketplace.someone', 'Someone who has left')}</span>
         {application.applied_at && <span className="text-sm text-muted-foreground">{dates.date(application.applied_at)}</span>}
         <Badge variant={became?.look ?? 'warning'}>{became?.text ?? t('marketplace.outcome.waiting', 'Waiting')}</Badge>
