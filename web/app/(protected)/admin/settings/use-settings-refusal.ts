@@ -87,15 +87,16 @@ export function useSettingsRefusal(): (answer: unknown, fallback: string, status
     (answer, fallback, status) => {
       const body = (answer ?? {}) as { details?: { code?: unknown; required?: unknown } | null };
       const errors = Object.entries(errorsOf(answer));
+      const sentences = fieldDetails(body.details) ?? {};
       if (errors.length > 0 && typeof body.details?.code !== 'string' && typeof body.details?.required !== 'string') {
         if (language === 'en') return errors.map(([, sentence]) => sentence).join(' ');
-        // The English sentences name their setting. These do too when it has a name.
+        // The English sentences name their setting, so our own words do too.
         const names: Record<string, { label: string } | undefined> = fieldMeta(t);
         const general: Record<string, string | undefined> = generalFieldLabels(t);
         return errors
           .map(([key, sentence]) => {
             const name = general[key] ?? names[key]?.label;
-            return name === undefined
+            return name === undefined || sentence === sentences[key]
               ? sentence
               : t('settings.refused.named', '{setting}: {reason}', { setting: name, reason: sentence });
           })

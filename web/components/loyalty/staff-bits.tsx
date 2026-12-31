@@ -111,6 +111,7 @@ export function useLoyaltyReportError(): (error: unknown) => string {
       date_wrong: t('loyalty.refused.dateWrong', 'Choose the first and the last day.'),
       dates_order: t('loyalty.refused.datesOrder', 'The first day must be on or before the last day.'),
       dates_long: t('loyalty.refused.datesLong', 'Choose at most a year.'),
+      render_refused: t('loyalty.refused.pdf', 'The PDF couldn’t be made from this. Choose fewer days, or save it as Excel.'),
     };
     return refusedText(
       { error: refused?.serverMessage, details: refused?.details },

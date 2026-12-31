@@ -89,10 +89,10 @@ final class LookComparisons
             throw new LookRefused('Some values need fixing.', 422, $fields);
         }
         if (trim($this->settings->getGlobal()[SettingsRegistry::BRANDING_SKIN] ?? '') === '') {
-            throw new LookRefused('Choose the look of this installation first. Its name and logos stay the same for everybody.', 409);
+            throw new LookRefused('Choose the look of this installation first. Its name and logos stay the same for everybody.', 409, why: 'look_not_chosen');
         }
         if ($this->audience->preview($tenants)['people'] === 0) {
-            throw new LookRefused('Nobody would take part: every workspace here has a look of its own, or nobody who works in it.', 409);
+            throw new LookRefused('Nobody would take part: every workspace here has a look of its own, or nobody who works in it.', 409, why: 'nobody_takes_part');
         }
 
         $stmt = $this->db->prepare(
@@ -107,7 +107,7 @@ final class LookComparisons
         ]);
         $id = $stmt->fetchColumn();
         if ($id === false) {
-            throw new LookRefused('A comparison is running already. Stop it first.', 409);
+            throw new LookRefused('A comparison is running already. Stop it first.', 409, why: 'running_already');
         }
 
         return $this->get((int) $id);

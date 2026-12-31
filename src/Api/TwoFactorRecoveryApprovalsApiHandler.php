@@ -154,7 +154,7 @@ final class TwoFactorRecoveryApprovalsApiHandler
                 return self::refusal($result);
             }
             if ($result === null) {
-                return Response::error('No pending 2FA-recovery request found for that id', 404);
+                return Response::error('No pending 2FA-recovery request found for that id', 404, ['reason' => 'request_gone']);
             }
 
             if ($result['stage'] === 'first') {
@@ -200,7 +200,7 @@ final class TwoFactorRecoveryApprovalsApiHandler
         }
 
         if (!$this->service->addCheckForTenant($requestId, $ctx['tenantId'], $ctx['userId'], $text)) {
-            return Response::error('No pending 2FA-recovery request found for that id', 404);
+            return Response::error('No pending 2FA-recovery request found for that id', 404, ['reason' => 'request_gone']);
         }
         $this->audit->record('auth.2fa_recovery.check_recorded', [
             'actor_user_id' => $ctx['userId'],
@@ -233,7 +233,7 @@ final class TwoFactorRecoveryApprovalsApiHandler
         try {
             $result = $this->service->rejectForTenant($requestId, $ctx['tenantId']);
             if ($result === null) {
-                return Response::error('No pending 2FA-recovery request found for that id', 404);
+                return Response::error('No pending 2FA-recovery request found for that id', 404, ['reason' => 'request_gone']);
             }
 
             $this->audit->record('auth.2fa_recovery.rejected', [

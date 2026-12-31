@@ -26,7 +26,7 @@ import {
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
-import { useRefusalText } from '@/lib/ownership-words';
+import { useOwnershipRefusal } from '@/lib/ownership-words';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Avatar } from '@whity/ui/avatar';
 import { Button } from '@whity/ui/button';
@@ -50,7 +50,7 @@ interface Offer {
 export default function OwnershipOfferPage() {
   const t = useTranslation('admin');
   const checkProblem = useIdentityCheckProblem();
-  const refusalText = useRefusalText();
+  const refused = useOwnershipRefusal();
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
   const router = useRouter();
@@ -89,7 +89,7 @@ export default function OwnershipOfferPage() {
     );
     setBusy(false);
     if ('error' in started) {
-      setProblem(checkProblem(started.body) ?? started.error ?? failed);
+      setProblem(checkProblem(started.body) ?? refused(started.body, failed));
       return;
     }
     setCheck(started.check);
@@ -110,8 +110,7 @@ export default function OwnershipOfferPage() {
       }
       setCheck(null);
       if (!response.ok) {
-        const body = (err ?? {}) as { details?: { code?: string }; error?: string };
-        setProblem(refusalText(body.details?.code, checkProblem(err) ?? body.error ?? failed));
+        setProblem(checkProblem(err) ?? refused(err, failed, response.status));
         setVersion((v) => v + 1);
         return;
       }
@@ -145,8 +144,7 @@ export default function OwnershipOfferPage() {
     });
     setBusy(false);
     if (!response.ok) {
-      const body = (err ?? {}) as { details?: { code?: string }; error?: string };
-      setProblem(refusalText(body.details?.code, failed));
+      setProblem(refused(err, failed, response.status));
     } else {
       addToast(t('ownershipOffer.declined', 'You declined. Nothing changed.'), 'success');
     }

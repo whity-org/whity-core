@@ -142,7 +142,7 @@ final class PasswordResetApprovalsApiHandler
                 return Response::error('You can\'t approve a password reset for your own account. Another admin has to.', 403, ['reason' => $result]);
             }
             if (!is_array($result)) {
-                return Response::error('No pending password-reset request found for that id', 404);
+                return Response::error('No pending password-reset request found for that id', 404, ['reason' => 'request_gone']);
             }
 
             $this->audit->record('auth.password_reset.approved', [
@@ -182,7 +182,7 @@ final class PasswordResetApprovalsApiHandler
         try {
             $result = $this->service->rejectForTenant($requestId, $ctx['tenantId']);
             if ($result === null) {
-                return Response::error('No pending password-reset request found for that id', 404);
+                return Response::error('No pending password-reset request found for that id', 404, ['reason' => 'request_gone']);
             }
 
             $this->audit->record('auth.password_reset.rejected', [

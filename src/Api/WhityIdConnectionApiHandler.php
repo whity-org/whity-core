@@ -51,7 +51,7 @@ final class WhityIdConnectionApiHandler
         try {
             $url = $this->connector->start(self::actor($request));
         } catch (WhityIdConnectException $e) {
-            return Response::error($e->clientMessage(), $e->status);
+            return Response::error($e->clientMessage(), $e->status, ['code' => $e->why]);
         }
 
         return Response::json(['data' => ['url' => $url]]);
@@ -74,7 +74,7 @@ final class WhityIdConnectionApiHandler
         try {
             $status = $this->connector->complete($code, $state, self::actor($request));
         } catch (WhityIdConnectException $e) {
-            return Response::error($e->clientMessage(), $e->status);
+            return Response::error($e->clientMessage(), $e->status, ['code' => $e->why]);
         }
 
         $this->record('auth.whity_id.connected', $status);
@@ -92,7 +92,7 @@ final class WhityIdConnectionApiHandler
         try {
             $status = $this->connector->check();
         } catch (WhityIdConnectException $e) {
-            return Response::error($e->clientMessage(), $e->status);
+            return Response::error($e->clientMessage(), $e->status, ['code' => $e->why]);
         }
         $this->record('auth.whity_id.checked', $status);
 
@@ -119,7 +119,7 @@ final class WhityIdConnectionApiHandler
             return null;
         }
 
-        return Response::error('Whity ID is connected by the platform operator.', 403);
+        return Response::error('Whity ID is connected by the platform operator.', 403, ['code' => 'operator_only']);
     }
 
     private static function actor(Request $request): ?int

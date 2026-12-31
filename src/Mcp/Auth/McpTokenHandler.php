@@ -77,7 +77,7 @@ final class McpTokenHandler
         $scope = $body['scope'] ?? null;
 
         if ($name === '' || strlen($name) > 255) {
-            return Response::error('name is required and must not exceed 255 characters', 422);
+            return Response::error('name is required and must not exceed 255 characters', 422, ['code' => $name === '' ? 'key_no_name' : 'key_name_long']);
         }
 
         if (!is_array($scope) || $scope === []) {

@@ -9,6 +9,7 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { Button } from '@whity/ui/button';
 import { Skeleton } from '@whity/ui/skeleton';
 import type { WhityIdConnection } from '@/components/admin/whity-id-connect-card';
+import { useWhityIdRefusal } from '@/components/admin/use-whity-id-refusal';
 
 const SETTINGS = '/admin/settings/sso';
 
@@ -20,8 +21,10 @@ const SETTINGS = '/admin/settings/sso';
  */
 function WhityIdConnectedInner() {
   const t = useTranslation('admin');
+  const why = useWhityIdRefusal();
   const params = useSearchParams();
-  const [error, setError] = useState<string | null>(null);
+  // The answer comes before the page's words have loaded, so it is worded when it is shown.
+  const [failed, setFailed] = useState<'cancelled' | { answer: unknown; status?: number } | null>(null);
   const [result, setResult] = useState<WhityIdConnection | null>(null);
   const sent = useRef(false);
 
@@ -35,28 +38,28 @@ function WhityIdConnectedInner() {
 
     if (refused || !code || !state) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- runs once, on arrival
-      setError(
-        refused === 'access_denied'
-          ? t('settings.whityId.connected.denied', 'Connecting was cancelled in Whity ID. Nothing changed here.')
-          : t('settings.whityId.connected.failed', 'Whity ID did not connect this installation. Connect again.'),
-      );
+      setFailed(refused === 'access_denied' ? 'cancelled' : { answer: null });
       return;
     }
 
     void (async () => {
-      const { data, error: completeError } = await api.POST('/api/v1/whity-id/connect/complete', {
+      const { data, error: completeError, response: answered } = await api.POST('/api/v1/whity-id/connect/complete', {
         body: { code, state },
       });
       if (!data) {
-        setError(
-          completeError?.error ||
-            t('settings.whityId.connected.failed', 'Whity ID did not connect this installation. Connect again.'),
-        );
+        setFailed({ answer: completeError, status: answered.status });
         return;
       }
       setResult(data.data as WhityIdConnection);
     })();
-  }, [params, t]);
+  }, [params]);
+
+  const error =
+    failed === null
+      ? null
+      : failed === 'cancelled'
+        ? t('settings.whityId.connected.denied', 'Connecting was cancelled in Whity ID. Nothing changed here.')
+        : why(failed.answer, t('settings.whityId.connected.failed', 'Whity ID did not connect this installation. Connect again.'), failed.status);
 
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-4 pb-16 md:px-0">

@@ -293,7 +293,7 @@ function Approvals() {
       if (verdict === 'approve' && proposal.tier === 3 && extra.code === undefined) {
         const started = await startProposalIdentityCheck(proposal.id);
         if ('error' in started) {
-          addToast(checkProblem(started.body) ?? started.error ?? t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.'), 'error', 6000);
+          addToast(checkProblem(started.body) ?? refusal(started.body, t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.')), 'error', 6000);
           return;
         }
         setGateError(null);

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { renderHook } from '@testing-library/react';
 import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
 import { AccountingRequestError } from '@/lib/accounting/api';
@@ -35,5 +37,16 @@ describe('why the books refused something', () => {
     expect(say(refusal({}, null, 500))).toBe('That didn’t work. Reload the page and try again.');
     language = 'en';
     expect(say(refusal({}, null, 500))).toBe('The invoice could not be saved');
+  });
+
+  it('words every reason a report or an export of the books is refused with', () => {
+    const root = path.resolve(__dirname, '../..');
+    const words = fs.readFileSync(path.join(root, 'web/components/money/use-accounting-error-text.ts'), 'utf8');
+    const reasons = ['src/Core/Accounting/FinancialReports.php', 'src/Core/Accounting/AccountingReports.php', 'src/Api/AccountingReportsApiHandler.php'].flatMap((file) =>
+      [...fs.readFileSync(path.join(root, file), 'utf8').matchAll(/->because\('([a-z_]+)'/g)].map((match) => match[1] ?? '')
+    );
+    expect(new Set(reasons).size).toBe(3);
+    expect(reasons.filter((why) => !words.includes(`        ${why}: t(`))).toEqual([]);
+    expect(say(refusal({ why: 'report_months', limit: 24 }))).toContain('at most 24');
   });
 });
