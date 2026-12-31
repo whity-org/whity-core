@@ -310,6 +310,18 @@ final class GoalsRealEngineTest extends TestCase
         );
     }
 
+    public function testAGoalWithoutWordsOrWithTooManySaysWhich(): void
+    {
+        foreach ([' ' => ['field' => 'title', 'code' => 'text_empty'], str_repeat('a', 301) => ['field' => 'title', 'code' => 'text_long', 'max' => 300]] as $title => $why) {
+            try {
+                $this->goals->create(1, $this->amro(), $this->goal(['title' => $title, 'progress_from' => 'hand']));
+                self::fail('The title was accepted.');
+            } catch (GoalsRejectedException $e) {
+                self::assertSame($why, $e->extra);
+            }
+        }
+    }
+
     private function refused(int $status, callable $do): void
     {
         try {

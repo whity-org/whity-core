@@ -1,0 +1,1 @@
+- **Goals, KPIs and My time say why in the reader's language.** When a goal, a KPI or logged time can't be saved, Arabic readers now see the reason and what to do in Arabic, such as a day that already has 24 hours.

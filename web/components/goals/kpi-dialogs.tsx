@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { useLocalName } from '@/components/crm/deal-bits';
 import { useFetch } from '@/hooks/useFetch';
-import { kpisApi, refusalText, type Kpi, type KpiChoices, type KpiRecord, type KpiRequest, type KpiUnit } from '@/lib/goals/api';
+import { kpisApi, type Kpi, type KpiChoices, type KpiRecord, type KpiRequest, type KpiUnit } from '@/lib/goals/api';
 import { dayKey } from '@/lib/time/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { BilingualInput, type BilingualValue } from '@whity/ui/bilingual-input';
@@ -26,12 +26,13 @@ import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
+import { useGoalErrorText } from './use-goal-refusal';
 
 export const NONE = 'none';
 const OU = 'ou:';
 
 export function useProblem() {
-  const t = useTranslation('admin');
+  const whyRefused = useGoalErrorText();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const run = async (work: () => Promise<void>) => {
@@ -40,7 +41,7 @@ export function useProblem() {
     try {
       await work();
     } catch (e) {
-      setProblem(refusalText(e) ?? t('goals.error.save', 'It could not be saved. Check your connection and try again.'));
+      setProblem(whyRefused(e));
     } finally {
       setBusy(false);
     }
