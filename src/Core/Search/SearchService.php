@@ -72,6 +72,19 @@ final class SearchService
             $sources[$source->type()] = $source;
             array_push($found, ...$matches);
         }
+        // Names first: they are what most people type, and quick. The longer texts only when those give too little.
+        foreach (count($found) < $limit ? $nearly : [] as $source) {
+            try {
+                $known = array_map(static fn (SearchMatch $match): string => $match->hit->type . ' ' . $match->hit->id, $found);
+                foreach ($source->findInside($context, $read, $limit) as $match) {
+                    if (!in_array($match->hit->type . ' ' . $match->hit->id, $known, true)) {
+                        $found[] = $match;
+                    }
+                }
+            } catch (\Throwable $e) {
+                ScrubbedErrorLog::write('[SearchService] ' . $source->type() . ' could not be searched: ' . $e->getMessage());
+            }
+        }
         // Nobody has all of it: then a slip, or a word too many. That is the slow part, and next to a real match it is noise.
         foreach ($found === [] ? $nearly : [] as $source) {
             try {
