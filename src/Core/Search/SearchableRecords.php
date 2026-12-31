@@ -64,10 +64,8 @@ final class SearchableRecords
      */
     public function within(array $time): self
     {
-        $at = $this->at ?? 'NULL';
-
         return new self(...array_merge(get_object_vars($this), [
-            'where'  => $this->at === null ? 'FALSE' : "({$this->where}) AND {$at} >= :within_from AND {$at} < :within_until",
+            'where'  => "({$this->where}) AND " . ($this->at === null ? 'FALSE' : "{$this->at} >= :within_from AND {$this->at} < :within_until"),
             'params' => $this->params + ($this->at === null ? [] : [':within_from' => $time[0], ':within_until' => $time[1]]),
         ]));
     }
