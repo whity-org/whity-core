@@ -19,7 +19,9 @@ use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\InventoryWorkspace;
 use Whity\Core\Inventory\ItemService;
 use Whity\Core\Inventory\LocationService;
+use Whity\Core\Inventory\ReasonCatalog;
 use Whity\Core\Inventory\StockLedger;
+use Whity\Core\Inventory\StockOperations;
 use Whity\Core\Inventory\UnitCatalog;
 use Whity\Database\SequenceCounters;
 use Whity\Sdk\Contribute\WorkspaceAccountingExport;
@@ -157,6 +159,118 @@ final class StockBooksRealEngineTest extends TestCase
         self::assertSame('Sugar', $waiting[0]['item_name']);
         self::assertSame(1000, $this->balance('1300'), 'sugar with no cost posts nothing');
         self::assertSame(1, $this->stock->status(1)['waiting']);
+    }
+
+    /**
+     * #3462: 100 bags bought at 7.000 are worth 700.000. The item's own price is
+     * 6.000. Turning on batches made them worth 600.000 and posted 100.000 to
+     * Opening balances; now they stay 700.000 and nothing is posted.
+     */
+    public function testTurningOnBatchesKeepsWhatTheStockIsWorth(): void
+    {
+        $bags = $this->items->create(1, ['name' => 'Yeast, 1 kg bag', 'unit' => 'pc', 'purchase_price_minor' => 6000], self::AMRO);
+        $yeast = (int) $bags['variants'][0]['id'];
+        $this->booked->post(1, self::AMRO, [[
+            'variant_id' => $yeast, 'quantity' => '100', 'from_location_id' => $this->places->virtualId(1, 'supplier'), 'to_location_id' => $this->kitchen,
+            'unit_cost_minor' => 7000, 'currency' => 'JOD',
+        ]], ['source_type' => 'receipt']);
+        $entries = $this->entries();
+
+        $this->booked->moveIntoOpeningLots(1, (int) $bags['id'], self::AMRO);
+
+        self::assertSame(700000, $this->costs->of(1, $yeast)['value_minor']);
+        self::assertSame(700000, $this->balance('1300'));
+        self::assertSame(0, $this->balance('3900'));
+        self::assertSame($entries, $this->entries());
+    }
+
+    /** #3462: stock whose cost nobody knows stays unknown, and doesn't get a price nobody paid. */
+    public function testTurningOnBatchesDoesNotGuessAnUnknownCost(): void
+    {
+        $item = $this->items->create(1, ['name' => 'Sugar', 'unit' => 'pc'], self::AMRO);
+        $sugar = (int) $item['variants'][0]['id'];
+        $this->booked->adjust(1, self::AMRO, 'opening', [['variant_id' => $sugar, 'location_id' => $this->kitchen, 'change' => '4']], '', '', null, null);
+        $this->booked->moveIntoOpeningLots(1, (int) $item['id'], self::AMRO);
+        self::assertSame(['quantity' => 4, 'value_minor' => null, 'average_minor' => null, 'currency' => 'JOD'], $this->costs->of(1, $sugar));
+    }
+
+    /**
+     * #3457: 100 bags at 7.000 are worth 700.000. 50 are sent to the pantry, 50
+     * more are bought at 9.000, and then the 50 arrive. They used to arrive at
+     * that day's average, so the stock said 1,200.000; it is 1,150.000.
+     */
+    public function testGoodsOnTheirWayKeepTheirValue(): void
+    {
+        $pantry = (int) $this->locations->create(1, ['name' => 'Pantry'])['id'];
+        $this->receive(100, 7000);
+        $operations = $this->operations();
+        $sent = $operations->send(1, $this->transfer($operations, $pantry, '50'), self::AMRO, false);
+
+        $status = $this->stock->status(1);
+        self::assertSame([700000, 700000], [$status['stock_value_minor'], $status['stock_account_minor']], 'on their way they are still stock');
+
+        $this->receive(50, 9000);
+        $operations->receive(1, $sent['id'], self::AMRO);
+        self::assertSame(1150000, $this->costs->of(1, $this->flour)['value_minor']);
+        $status = $this->stock->status(1);
+        self::assertSame([1150000, 1150000], [$status['stock_value_minor'], $status['stock_account_minor']]);
+    }
+
+    /** #3457: all of it sent used to arrive at the item's own price (1.000), not at what it cost (7.000). */
+    public function testAllOfAnItemSentArrivesAtWhatItCostAndWhatIsLostIsALoss(): void
+    {
+        $pantry = (int) $this->locations->create(1, ['name' => 'Pantry'])['id'];
+        $this->receive(10, 7000);
+        $operations = $this->operations();
+        $sent = $operations->send(1, $this->transfer($operations, $pantry, '10'), self::AMRO, false);
+        $done = $operations->receive(1, $sent['id'], self::AMRO, [['line_id' => $sent['lines'][0]['id'], 'received' => '7']]);
+
+        self::assertSame(49000, $this->costs->of(1, $this->flour)['value_minor']);
+        self::assertSame(21000, $this->balance('5150'), 'three bags lost on the way');
+        self::assertSame(49000, $this->balance('1300'));
+
+        // Undone whole: ten bags at 7.000 again, and no loss.
+        $operations->undo(1, (string) $done['batch_key'], self::AMRO);
+        self::assertSame(['quantity' => 10, 'value_minor' => 70000, 'average_minor' => 7000, 'currency' => 'JOD'], $this->costs->of(1, $this->flour));
+        self::assertSame([0, 70000], [$this->balance('5150'), $this->balance('1300')]);
+    }
+
+    /** Stock first brought into the books while goods are on their way: they come in too, once. */
+    public function testGoodsOnTheirWayAreBroughtIntoTheBooksOnce(): void
+    {
+        foreach (['receive', 'cancel'] as $end) {
+            $this->setUp();
+            $pantry = (int) $this->locations->create(1, ['name' => 'Pantry'])['id'];
+            $this->stock->setOn(1, false);
+            $this->receive(10, 7000);
+            $operations = $this->operations();
+            $sent = $operations->send(1, $this->transfer($operations, $pantry, '4'), self::AMRO, false);
+            $this->stock->setOn(1, true);
+            $end === 'receive' ? $operations->receive(1, $sent['id'], self::AMRO) : $operations->cancel(1, $sent['id'], self::AMRO);
+            self::assertSame([70000, 70000], [$this->balance('1300'), $this->costs->of(1, $this->flour)['value_minor']], $end);
+        }
+    }
+
+    /** WHIT-2194: what came in was worth no more than all that was there. */
+    public function testMoreStockComingInThanIsThereKeepsTheAverage(): void
+    {
+        $this->receive(10, 1000);
+        $this->booked->adjust(1, self::AMRO, 'adjustment', [['variant_id' => $this->flour, 'location_id' => $this->kitchen, 'change' => '50']], 'found', '', null, null);
+
+        self::assertSame(['quantity' => 60, 'value_minor' => 60000, 'average_minor' => 1000, 'currency' => 'JOD'], $this->costs->of(1, $this->flour));
+        self::assertSame(60000, $this->balance('1300'), 'and the books say the same');
+
+        // In another currency there is no cost to use either.
+        $this->booked->post(1, self::AMRO, [[
+            'variant_id' => $this->flour, 'quantity' => '90',
+            'from_location_id' => $this->places->virtualId(1, 'supplier'), 'to_location_id' => $this->kitchen,
+            'unit_cost_minor' => 200, 'currency' => 'USD',
+        ]], ['source_type' => 'receipt']);
+        self::assertSame(150000, $this->costs->of(1, $this->flour)['value_minor']);
+
+        // More going out than is there still takes all there is, and no more.
+        $out = $this->booked->adjust(1, self::AMRO, 'adjustment', [['variant_id' => $this->flour, 'location_id' => $this->kitchen, 'change' => '-150']], 'damaged', '', null, null);
+        self::assertSame(150000, $this->moveValue($out['batch_key']));
     }
 
     public function testACostPerKilogramValuesStockKeptInGrams(): void
@@ -300,6 +414,20 @@ final class StockBooksRealEngineTest extends TestCase
             'from_location_id' => $this->places->virtualId(1, 'supplier'), 'to_location_id' => $this->kitchen,
             'unit_cost_minor' => $unitCost, 'currency' => 'JOD',
         ]], ['source_type' => 'receipt']);
+    }
+
+    private function operations(): StockOperations
+    {
+        $db = new InventoryDb($this->pdo);
+
+        return new StockOperations($db, $this->places, $this->items, $this->units, $this->booked, new ReasonCatalog($db, $this->places), static fn (int $t): array => []);
+    }
+
+    private function transfer(StockOperations $operations, int $to, string $quantity): int
+    {
+        return (int) $operations->transfer(1, self::AMRO, [
+            'from_location_id' => $this->kitchen, 'to_location_id' => $to, 'lines' => [['variant_id' => $this->flour, 'quantity' => $quantity]], 'send' => false,
+        ])['operation']['id'];
     }
 
     private function moveValue(string $batchKey): int

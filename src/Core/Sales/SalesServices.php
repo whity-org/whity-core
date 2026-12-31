@@ -41,6 +41,7 @@ final class SalesServices
             static fn (int $tenantId): array => $settings->effective($tenantId),
             $currency,
             $hooks,
+            clock: (new \Whity\Core\i18n\WorkspaceTimeZone($settings))->now(...),
         );
     }
 }

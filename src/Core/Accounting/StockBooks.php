@@ -25,7 +25,8 @@ use Whity\Sdk\Inventory\StockPostingMove;
  *     sold (place → customer)        Dr Cost of goods sold / Cr Stock
  *     used (place → consumed)        Dr Cost of goods sold / Cr Stock
  *     a customer's return            the mirror of sold
- *     transfers (place → place)      nothing
+ *     transfers (place → place)      nothing, also while they are on their way
+ *     lost on the way (transit → loss) Dr Stock lost and wasted / Cr Stock
  *
  * A reversal is the mirror of what it undoes. Moves whose cost is unknown post
  * nothing and wait for a person ({@see self::waiting()}). It runs inside the
@@ -306,6 +307,10 @@ final class StockBooks implements WorkspaceAccountingExport
             if ($move->valueMinor === null) {
                 continue;
             }
+            if ($move->fromRole === 'transit' && $move->reversesMoveId !== null) {
+                // A cancelled transfer: the goods were stock on their way before this batch as well.
+                continue;
+            }
             $before -= $move->isIn() ? $move->valueMinor : ($move->isOut() ? -$move->valueMinor : 0);
         }
         $difference = $before - $this->stockBalance($tenantId);
@@ -338,18 +343,22 @@ final class StockBooks implements WorkspaceAccountingExport
         $stock = $this->workspace->roleAccountId($tenantId, 'inventory');
         $sums = [];
         foreach ($moves as $move) {
-            if ($move->valueMinor === null || $move->valueMinor <= 0 || !($move->isIn() || $move->isOut())) {
+            // Goods on their way are still stock, so losing them there takes them out of it (and undoing that puts them back).
+            $lost = $move->fromRole === 'transit' && $move->toRole === 'loss';
+            $foundAgain = $move->fromRole === 'loss' && $move->toRole === 'transit';
+            $in = $move->isIn() || $foundAgain;
+            if ($move->valueMinor === null || $move->valueMinor <= 0 || !($in || $move->isOut() || $lost)) {
                 continue;
             }
-            $role = $move->isIn() ? (string) $move->fromRole : (string) $move->toRole;
+            $role = $in ? (string) $move->fromRole : (string) $move->toRole;
             $counterRole = self::COUNTER[$role] ?? null;
             if ($counterRole === null) {
                 continue;
             }
             $counter = $this->workspace->roleAccountId($tenantId, $counterRole);
-            $ou = $move->isIn() ? $move->toOuId : $move->fromOuId;
+            $ou = $in ? $move->toOuId : $move->fromOuId;
             // Into stock: Dr Stock, Cr the other side; out of stock: the mirror.
-            foreach ([[$stock, $ou, $move->isIn()], [$counter, null, !$move->isIn()]] as [$account, $branch, $debit]) {
+            foreach ([[$stock, $ou, $in], [$counter, null, !$in]] as [$account, $branch, $debit]) {
                 $k = $account . ':' . ($branch ?? 0);
                 $sums[$k] ??= ['account_id' => $account, 'ou_id' => $branch, 'net' => 0];
                 $sums[$k]['net'] += $debit ? $move->valueMinor : -$move->valueMinor;
