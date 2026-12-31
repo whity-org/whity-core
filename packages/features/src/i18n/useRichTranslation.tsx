@@ -115,7 +115,8 @@ export type RichTranslateFn = (
 export function renderRichText(
   resolved: string,
   vars?: Record<string, string | number>,
-  components?: ReadonlyArray<ReactElement>
+  components?: ReadonlyArray<ReactElement>,
+  language?: string
 ): ReactNode {
   const nodes: ReactNode[] = []
   let cursor = 0
@@ -166,10 +167,10 @@ export function renderRichText(
     const closeTag = `</${match[1]}>`
 
     if (match.index > cursor) {
-      nodes.push(interpolate(resolved.slice(cursor, match.index), vars))
+      nodes.push(interpolate(resolved.slice(cursor, match.index), vars, language))
     }
 
-    const inner = interpolate(resolved.slice(contentStart, closeAt), vars)
+    const inner = interpolate(resolved.slice(contentStart, closeAt), vars, language)
     const element = components?.[index]
 
     if (element !== undefined && isValidElement(element)) {
@@ -187,7 +188,7 @@ export function renderRichText(
   }
 
   if (cursor < resolved.length) {
-    nodes.push(interpolate(resolved.slice(cursor), vars))
+    nodes.push(interpolate(resolved.slice(cursor), vars, language))
   }
 
   // No holes at all — a translator removed them, or the string never had any.
@@ -215,6 +216,7 @@ export function useRichTranslation(domain: string): RichTranslateFn {
   const ensureDomain = context?.ensureDomain
   const getTranslation = context?.getTranslation
   const productName = context?.productName
+  const language = context?.currentLanguage ?? undefined
 
   useEffect(() => {
     ensureDomain?.(domain)
@@ -230,8 +232,8 @@ export function useRichTranslation(domain: string): RichTranslateFn {
       const resolved = getTranslation
         ? getTranslation(domain, key, fallback ?? key)
         : fallback ?? key
-      return renderRichText(resolved, { ...globalVars(productName), ...vars }, components)
+      return renderRichText(resolved, { ...globalVars(productName), ...vars }, components, language)
     },
-    [getTranslation, domain, productName]
+    [getTranslation, domain, productName, language]
   )
 }
