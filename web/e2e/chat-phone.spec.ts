@@ -73,7 +73,7 @@ async function serve(page: Page, words: typeof EN) {
     direct(9_012, 'emad', words.others[3], 200),
     ...Array.from({ length: 14 }, (_, i) => team(9_020 + i, `${words.group} ${i + 2}`, 400 + i * 60)),
   ];
-  const members = [people.amro, people.awss, people.ibrahim, people.emad].map((id, i) => ({ member_id: id, type: 'person', profile_id: id, name: Object.values(words.names)[i], added_by: null, joined_at: null }));
+  const members = [people.amro, people.awss, people.ibrahim, people.emad].map((id, i) => ({ member_id: id, type: 'person', profile_id: id, name: Object.values(words.names)[i], added_by: i > 1 ? { id: people.awss, name: words.names.awss } : null, started: i === 1, joined_at: null }));
   await page.route(
     (url) => url.pathname.startsWith('/api/v1/chat/'),
     (route) => {
@@ -192,6 +192,9 @@ test.describe('Chat on a phone, pictures @pictures', () => {
           await serve(page, words);
           await page.goto('/chat');
           await expect(page.getByText(words.names.ibrahim).first()).toBeVisible();
+          // The app's own words can arrive after the chats do.
+          await expect(page.locator('[data-testid="phone-tab-chat"]')).toContainText(code === 'en' ? 'Chat' : 'المحادثات');
+          await expect(page.locator('[data-chat-phone]')).toContainText(code === 'en' ? 'All chats' : 'كل المحادثات');
           await shot('1-list');
           await page.goto(`/chat?c=${TEAM}`);
           const box = page.locator('[data-chat-screen="still"] textarea');

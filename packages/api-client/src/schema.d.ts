@@ -31091,6 +31091,8 @@ export interface components {
                 [key: string]: "off" | "ask" | "allowed";
             };
             added_by?: components["schemas"]["ChatPerson"] | null;
+            /** @description This person started the chat (people only, in an opened chat). */
+            started?: boolean;
             joined_at?: string | null;
         };
         ChatMessage: {

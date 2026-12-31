@@ -80,7 +80,7 @@ beforeEach(() => {
     }
     if (url.endsWith('/messages/20/thread')) return ok({ data: { root, replies: [message(26, 'He is here', { thread_root_id: 20, in_chat: false })], following: false } });
     if (url.includes('/state')) return ok({ data: { messages: [], changed: [], read_marks: [], typing: [], pinned: [], now: null } });
-    if (url.endsWith('/chats/4')) return ok({ data: { ...chat, members: [person(8, 'Awss Haddad'), person(7, 'Amro Saleh')], my_member_id: 7, messages: [root], has_earlier: false } });
+    if (url.endsWith('/chats/4')) return ok({ data: { ...chat, members: [{ ...person(8, 'Awss Haddad'), started: true }, person(7, 'Amro Saleh'), { ...person(9, 'Emad Nasser'), started: false }], my_member_id: 7, messages: [root], has_earlier: false } });
     if (url.includes('/chat/inbox')) return ok({ data: [chat], customers: false, threads: { unread: 0 } });
     if (url.includes('/chat/later')) return ok({ data: { saved: [], reminders: [], scheduled: [], drafts: [] } });
     return ok({ data: [] });
@@ -210,6 +210,14 @@ test('leaving a chat from its details goes to the list, not to the chat that has
   await user.click(screen.getByRole('button', { name: 'Show details' }));
   await user.click(await screen.findByRole('button', { name: 'Leave this chat' }));
   await waitFor(() => expect(at()).toBe('/chat'));
+});
+
+test('the details name one person as having started the chat', async () => {
+  arrive('/chat?c=4&pane=details');
+  render(<ChatScreen />);
+  await screen.findByText('Emad Nasser');
+  expect(screen.getAllByText('Started the chat')).toHaveLength(1);
+  expect(screen.getAllByText('Joined')).toHaveLength(1);
 });
 
 test('Threads, Later and the status are behind one button', async () => {

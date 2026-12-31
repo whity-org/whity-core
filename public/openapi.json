@@ -202436,6 +202436,10 @@
                             }
                         ]
                     },
+                    "started": {
+                        "type": "boolean",
+                        "description": "This person started the chat (people only, in an opened chat)."
+                    },
                     "joined_at": {
                         "type": "string",
                         "nullable": true

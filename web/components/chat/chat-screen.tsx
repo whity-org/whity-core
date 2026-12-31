@@ -3384,9 +3384,9 @@ function SidePanel({
                         ? t('side.addedBy', 'Added by {name}', {
                             name: p.added_by.name,
                           })
-                        : info !== null
-                          ? t('side.joined', 'Joined')
-                          : t('side.started', 'Started the chat')
+                        : info === null && p.started === true
+                          ? t('side.started', 'Started the chat')
+                          : t('side.joined', 'Joined')
                   }
                 />
               </div>
