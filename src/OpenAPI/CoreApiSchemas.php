@@ -17863,7 +17863,6 @@ final class CoreApiSchemas
                 'summary' => 'Remove a storage backend this tenant used earlier; with files in it, only after a 409 says how many could not be opened any more',
                 'tags' => ['storage'],
                 'parameters' => [
-                    ['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer'], 'description' => 'The earlier storage'],
                     ['name' => 'files', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer', 'minimum' => 0], 'description' => 'The number of files the 409 named, to go ahead'],
                 ],
                 'responses' => [

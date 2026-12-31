@@ -176830,7 +176830,6 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description The earlier storage */
                 id: number;
             };
             cookie?: never;

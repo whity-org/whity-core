@@ -166731,17 +166731,8 @@
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "name": "id",
-                        "in": "path",
-                        "required": true,
-                        "schema": {
                             "type": "integer"
-                        },
-                        "description": "The earlier storage"
+                        }
                     },
                     {
                         "name": "files",
