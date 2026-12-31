@@ -329,7 +329,8 @@ final class PurchaseOrders
                 if ($steps['steps'] <= 0) {
                     throw InventoryRejectedException::field($field, $field . '.quantity must be more than 0', 422, 'quantity_zero', ['name' => (string) $line['item_name']]);
                 }
-                $after = $line['done'] + ($added[$line['id']] ?? 0) + $steps['steps'];
+                $before = $line['done'] + ($added[$line['id']] ?? 0);
+                $after = $before + $steps['steps'];
                 $limit = intdiv($line['quantity'] * (100 + $tolerance), 100);
                 if ($after > $limit && !$allowOver) {
                     throw new InventoryRejectedException(
@@ -343,6 +344,9 @@ final class PurchaseOrders
                     'variant_id' => $line['variant_id'], 'steps' => $steps['steps'], 'entered_unit_id' => $steps['unit_id'],
                     'entered_quantity' => $steps['entered_steps'], 'order_line_id' => $line['id'],
                     'unit_cost_minor' => $line['unit_cost_minor'], 'currency' => (string) $order['currency'],
+                    // The line's total up to here, less what came before: parts add up to what was ordered, and a
+                    // piece that costs less than a cent isn't rounded to nothing (#3458).
+                    'cost_minor' => self::upTo($line, $after) - self::upTo($line, $before),
                     'note' => is_string($raw['note'] ?? null) ? mb_substr(trim($raw['note']), 0, 500) : '',
                     // The batch and its expiry, typed on receipt (WHIT-1235); the lot is made when it posts.
                     'lot_input' => ['supplier_contact_id' => (int) $order['contact_id']] + StockLedger::lotInput($raw),
@@ -670,6 +674,18 @@ final class PurchaseOrders
                 'unit_cost_minor' => intdiv($unitPrice * $den * 2 + $num, $num * 2),
             ];
         }, $rows);
+    }
+
+    /**
+     * What this much of an order line costs, in base-unit steps.
+     *
+     * @param array<string, mixed> $line
+     */
+    private static function upTo(array $line, int $steps): int
+    {
+        $ordered = (int) $line['quantity'];
+
+        return $ordered <= 0 ? 0 : intdiv((int) $line['line_total_minor'] * $steps * 2 + $ordered, $ordered * 2);
     }
 
     /** A line's value: quantity in its unit times its price, less its discount. */
