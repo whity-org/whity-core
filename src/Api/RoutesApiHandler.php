@@ -928,13 +928,13 @@ final class RoutesApiHandler
         [$tenantId, $callerId, $route] = $resolved;
 
         if ($this->finaliser === null || $this->finalisations === null) {
-            return Response::error('There is no final document to try again', 404);
+            return Response::error('There is no final document to try again', 404, ['code' => 'final_nothing_to_retry']);
         }
         if (!$this->canManageFinal($tenantId, $callerId, $route)) {
-            return Response::error('Only somebody who may manage this route can try again', 403);
+            return Response::error('Only somebody who may manage this route can try again', 403, ['code' => 'final_not_yours']);
         }
         if (!$this->finaliser->retry($tenantId, (int) $route['id'])) {
-            return Response::error('There is no final document to try again', 409);
+            return Response::error('There is no final document to try again', 409, ['code' => 'final_nothing_to_retry']);
         }
 
         return Response::json([
