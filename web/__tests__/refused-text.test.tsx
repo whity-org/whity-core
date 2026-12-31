@@ -12,6 +12,7 @@ jest.mock('next/navigation', () => ({ ...jest.requireActual('next/navigation'), 
 
 import { useLibraryRefusal } from '@/app/(protected)/admin/document-library/use-library-refusal';
 import { useRouteRefusal } from '@/app/(protected)/admin/document-route-templates/use-route-refusal';
+import { useAccountRefusal } from '@/components/use-account-refusal';
 import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 import ApprovalsPage from '@/app/(protected)/admin/approvals/page';
 
@@ -101,5 +102,29 @@ it('says what is wrong with a drawn route in plain words, in English too', () =>
   );
   expect(
     screen.getByText('Choose again who stage 2 goes to. Nobody is chosen, or the choice can’t be used. | Step 1: choose a committee')
+  ).toBeInTheDocument();
+});
+
+it('says why an email address or password was refused, with the limit filled in', () => {
+  const answers = [
+    { error: 'Password must be at least 12 characters', details: { code: 'password_short', limit: 12 } },
+    { error: 'Too many attempts. Try again in a minute.', details: { code: 'rate_limited', retry_after: 60 } },
+  ];
+  const Shown = () => {
+    const refused = useAccountRefusal();
+    return <p>{answers.map((answer) => refused(answer, 'x')).join(' | ')}</p>;
+  };
+  const context = {
+    currentLanguage: 'ar',
+    ensureDomain: () => undefined,
+    getTranslation: (_domain: string, key: string, fallback?: string) => fallback ?? key,
+  } as unknown as React.ContextType<typeof LanguageContext>;
+  render(
+    <LanguageContext.Provider value={context}>
+      <Shown />
+    </LanguageContext.Provider>
+  );
+  expect(
+    screen.getByText('Choose a longer password, with at least 12 characters. | Too many tries. Wait a few minutes, then try again.')
   ).toBeInTheDocument();
 });
