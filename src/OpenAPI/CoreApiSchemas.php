@@ -9776,7 +9776,14 @@ final class CoreApiSchemas
                 'subtitle' => self::str(true),
                 // A path in the web app, or null when the type has no page.
                 'url' => self::str(true),
-            ], ['type', 'id', 'title', 'subtitle', 'url']),
+                'rank' => ['type' => 'integer', 'description' => 'Its place among all results of every type, from 1 for the best'],
+                'at' => ['type' => 'string', 'nullable' => true, 'description' => 'The record\'s own date, when it has one'],
+                'why' => ['type' => 'array', 'items' => self::object([
+                    'reason' => ['type' => 'string', 'enum' => ['close', 'means', 'inside', 'fits'], 'description' => 'close: a slip in the typing; means: another word for it, or the other language; inside: in the text, not on its line; fits: its state or time'],
+                    'word' => self::str(),
+                ], ['reason', 'word']), 'description' => 'Why it was found, when that isn\'t plain to see. `word` is the record\'s own word, for `fits` the one typed'],
+                'words' => ['type' => 'array', 'items' => self::str(), 'description' => 'Its words that matched, in lower case, to mark them'],
+            ], ['type', 'id', 'title', 'subtitle', 'url', 'rank', 'at', 'why', 'words']),
             'SearchGroup' => self::object([
                 'type' => self::str(),
                 'label' => SchemaBuilder::ref('SearchLabel'),
@@ -23017,8 +23024,8 @@ final class CoreApiSchemas
                 'schema' => [
                     'summary' => 'Search records: documents, forms, people, units and plugin records you can see',
                     'description' => 'One search across every record type the caller may list, filtered exactly as each list is. '
-                        . 'Arabic spellings are matched loosely (أ/إ/آ/ا, ة/ه, ى/ي, diacritics and tatweel ignored, Arabic-Indic digits read as Western). '
-                        . 'Results are grouped by type, newest first, at most `limit` per type.',
+                        . 'Type what is remembered: words in any order, with typing mistakes, in English or Arabic, a state ("unpaid") or a time ("last month"). '
+                        . 'Results are grouped by type, best first, at most `limit` per type; `rank` orders them all and `why` says what matched.',
                     'tags' => ['search'],
                     'parameters' => [
                         self::queryParam('q', 'string', 'REQUIRED. Words to look for, at least 2 characters after folding, at most 200', true),

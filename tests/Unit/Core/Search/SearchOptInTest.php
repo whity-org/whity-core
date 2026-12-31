@@ -13,7 +13,9 @@ use Whity\Core\DataType\InvalidDataTypeException;
 use Whity\Core\Request;
 use Whity\Core\Search\DataTypeSearchSource;
 use Whity\Core\Search\SearchContext;
+use Whity\Core\Search\SearchHit;
 use Whity\Core\Search\SearchService;
+use Whity\Core\Search\SearchSource;
 use Whity\Core\Tenant\TableOwnershipRegistry;
 use Whity\Core\Tenant\TenantContext;
 
@@ -54,8 +56,44 @@ final class SearchOptInTest extends TestCase
         $groups = $service->search($granted, 'example bakery');
         self::assertSame('acme:record', $groups[0]['type']);
         // Not the trashed one, and not the other tenant's.
-        self::assertSame([['type' => 'acme:record', 'id' => '1', 'title' => 'Example Bakery flour', 'subtitle' => 'F-1', 'url' => '/acme/records/1']], $groups[0]['results']);
+        self::assertCount(1, $groups[0]['results']);
+        self::assertSame(['type' => 'acme:record', 'id' => '1', 'title' => 'Example Bakery flour', 'subtitle' => 'F-1', 'url' => '/acme/records/1'], array_slice($groups[0]['results'][0], 0, 5));
+        self::assertSame('1', $service->search($granted, 'flour exmaple')[0]['results'][0]['id'], 'a plugin gets the better search without a change');
         self::assertSame([], $service->search($denied, 'example bakery'));
+    }
+
+    /** A source written for the first interface knows only patterns. It must keep working. */
+    public function testAnOlderSourceIsAskedWordByWord(): void
+    {
+        $source = new class implements SearchSource {
+            public function type(): string
+            {
+                return 'old';
+            }
+
+            public function label(): array
+            {
+                return ['en' => 'Old', 'ar' => 'قديم'];
+            }
+
+            public function permission(): string
+            {
+                return 'old:read';
+            }
+
+            public function search(SearchContext $context, string $pattern, int $limit): array
+            {
+                $hits = [new SearchHit('old', '1', 'Delivery van'), new SearchHit('old', '2', 'Oven service'), new SearchHit('old', '3', 'Oven, second hand')];
+
+                return array_values(array_filter($hits, static fn (SearchHit $hit): bool => str_contains(mb_strtolower($hit->title), trim($pattern, '%'))));
+            }
+        };
+        $service = new SearchService(static fn (): array => [$source]);
+        $context = new SearchContext(1, 9, static fn (string $p): bool => true);
+
+        self::assertSame(['2'], array_column($service->search($context, 'service oven')[0]['results'], 'id'));
+        self::assertSame(['1'], array_column($service->search($context, 'توصيل')[0]['results'], 'id'));
+        self::assertSame([], $service->search($context, 'helicopter'));
     }
 
     public function testATypeWhoseSearchFailsLeavesTheOthersFound(): void

@@ -69,7 +69,7 @@ final class SearchRealEngineTest extends TestCase
     {
         $everything = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL, CorePermissions::FORMS_READ, CorePermissions::USERS_READ, CorePermissions::OUS_READ];
 
-        self::assertSame(['document', 'form', 'person', 'ou'], array_column($this->search('example', $everything), 'type'));
+        self::assertEqualsCanonicalizing(['document', 'form', 'person', 'ou'], array_column($this->search('example', $everything), 'type'));
         self::assertSame(['form'], array_column($this->search('example', [CorePermissions::FORMS_READ]), 'type'));
         self::assertSame([], $this->search('example', []));
     }
@@ -82,11 +82,34 @@ final class SearchRealEngineTest extends TestCase
         self::assertEqualsCanonicalizing(['Example Bakery invoice', 'Example Bakery receipt'], $titles);
     }
 
+    /** Not by a slip, a synonym, the kind, a date or the whole list: what I may not open stays unsaid. */
+    public function testNoSearchGivesAwayADocumentTheCallerMayNotOpen(): void
+    {
+        foreach (['private memo', 'privte', 'memo', 'document', 'today', 'example', 'example bakery private memo', 'مستند'] as $typed) {
+            $found = $this->search($typed, [CorePermissions::DOCUMENTS_READ]);
+            self::assertStringNotContainsStringIgnoringCase('memo', (string) json_encode(array_column($found, 'results')), $typed);
+        }
+        self::assertSame([], $this->search('private memo', [CorePermissions::DOCUMENTS_READ]));
+        self::assertNotSame([], $this->search('private memo', [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL]));
+    }
+
+    public function testTheBestMatchComesFirstAndSaysWhy(): void
+    {
+        $everything = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL];
+        $results = $this->search('recipt bakery', $everything)[0]['results'];
+
+        self::assertSame(['Example Bakery receipt', 1], [$results[0]['title'], $results[0]['rank']]);
+        self::assertSame([['reason' => 'close', 'word' => 'receipt']], $results[0]['why']);
+        self::assertSame(['receipt', 'bakery'], $results[0]['words']);
+    }
+
     public function testNothingFromAnotherTenantIsFound(): void
     {
         $everything = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL, CorePermissions::FORMS_READ, CorePermissions::USERS_READ, CorePermissions::OUS_READ];
 
-        self::assertSame([], $this->search('elsewhere', $everything));
+        foreach (['elsewhere', 'elsewere', 'office', 'elsewhere person'] as $typed) {
+            self::assertStringNotContainsStringIgnoringCase('elsewhere', (string) json_encode($this->search($typed, $everything)), $typed);
+        }
     }
 
     public function testFormsMatchEitherLanguageAndPeopleMatchNameOrEmail(): void

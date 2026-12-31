@@ -18,8 +18,8 @@ use Whity\Core\Search\SearchService;
  */
 final class RealLifeSearchesRealEngineTest extends TestCase
 {
-    /** How many of the list are right: 7 found, and 3 where nothing is right. */
-    private const FOUND = 10;
+    /** How many of the list are right: 37 found, and 3 where nothing is right. */
+    private const FOUND = 40;
 
     private PDO $pdo;
 
@@ -48,7 +48,8 @@ final class RealLifeSearchesRealEngineTest extends TestCase
 
         $missed = [];
         foreach (RealLifeSearches::SEARCHES as [$typed, $wanted]) {
-            $hits = array_merge([], ...array_column($service->search($context, $typed), 'results'));
+            $hits = array_merge([], ...array_column($service->search($context, $typed, now: new \DateTimeImmutable(RealLifeSearches::NOW)), 'results'));
+            usort($hits, static fn (array $a, array $b): int => $a['rank'] <=> $b['rank']);
             $first = array_map(static fn (array $hit): array => [$hit['type'], $hit['id']], array_slice($hits, 0, 5));
             if ($wanted === null ? $first !== [] : !in_array($records[$wanted], $first, true)) {
                 $missed[] = $typed;

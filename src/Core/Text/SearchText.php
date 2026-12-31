@@ -54,6 +54,31 @@ final class SearchText
     }
 
     /**
+     * The words of a folded text: its runs of letters and digits.
+     *
+     * @return list<string>
+     */
+    public static function words(string $folded): array
+    {
+        return preg_split('/[^\p{L}\p{N}]+/u', $folded, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    }
+
+    /**
+     * A folded word without what is only grammar: "the" and "and" written onto an
+     * Arabic word, and an English plural. Loose on purpose, and never shorter than
+     * three letters.
+     */
+    public static function stem(string $word): string
+    {
+        $stem = (string) preg_replace('/^(?:وال|بال|كال|فال|لل|ال)(?=\p{Arabic}{3})/u', '', $word);
+        if ($stem === $word) {
+            $stem = (string) preg_replace('/(?<=[a-z]{3})(?:(?<=ch|sh|x|s)es|(?<!s|u|i)s)$/', '', $word);
+        }
+
+        return $stem;
+    }
+
+    /**
      * A SQL expression folding $column the way {@see self::fold()} folds a
      * query (letters and marks; see the class note on digits). $column must be
      * a trusted identifier or expression, never user input.
@@ -69,6 +94,16 @@ final class SearchText
         }
 
         return $expr;
+    }
+
+    /**
+     * {@see self::sqlFold()} for PostgreSQL alone, which can do it in one pass:
+     * several times faster over a whole table. The indexes of older migrations are
+     * built on sqlFold(), so a query that needs those keeps using that.
+     */
+    public static function postgresFold(string $column): string
+    {
+        return "TRANSLATE(LOWER({$column}), '" . implode('', array_keys(self::LETTERS)) . implode('', self::REMOVED) . "', '" . implode('', self::LETTERS) . "')";
     }
 
     /**

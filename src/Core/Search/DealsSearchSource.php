@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Whity\Core\Search;
 
-use PDO;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Settings\SettingsRegistry;
 
@@ -14,12 +13,8 @@ use Whity\Core\Settings\SettingsRegistry;
  * own-deals-only switch on, a person without `deals:manage` finds only the
  * deals they own (CR.16), as everywhere else.
  */
-final class DealsSearchSource implements SearchSource
+final class DealsSearchSource extends RecordSource
 {
-    public function __construct(private readonly PDO $db)
-    {
-    }
-
     public function type(): string
     {
         return 'deal';
@@ -35,26 +30,30 @@ final class DealsSearchSource implements SearchSource
         return CorePermissions::DEALS_READ;
     }
 
-    public function search(SearchContext $context, string $pattern, int $limit): array
+    protected function records(SearchContext $context): SearchableRecords
     {
-        $params = [':tenant_id' => $context->tenantId, ':pattern' => $pattern, ':pattern_number' => $pattern, ':pattern_contact' => $pattern];
-        $own = '';
+        $where = 'd.tenant_id = :tenant_id AND d.archived_at IS NULL';
+        $params = [':tenant_id' => $context->tenantId];
         if (!$context->can(CorePermissions::DEALS_MANAGE) && $this->ownDealsOnly($context->tenantId)) {
-            $own = ' AND (d.owner_profile_id = :viewer OR EXISTS (SELECT 1 FROM crm_activities va WHERE va.tenant_id = d.tenant_id
+            $where .= ' AND (d.owner_profile_id = :viewer OR EXISTS (SELECT 1 FROM crm_activities va WHERE va.tenant_id = d.tenant_id
                 AND va.deal_id = d.id AND va.assignee_profile_id = :viewer_assignee AND va.deleted_at IS NULL))';
             $params[':viewer'] = $context->profileId;
             $params[':viewer_assignee'] = $context->profileId;
         }
-        $sql = "SELECT d.id, d.title, d.number, COALESCE(co.name, c.name) AS who
-                  FROM crm_deals d
-                  LEFT JOIN contacts c ON c.tenant_id = d.tenant_id AND c.id = d.contact_id
-                  LEFT JOIN contacts co ON co.tenant_id = d.tenant_id AND co.id = d.company_id
-                 WHERE d.tenant_id = :tenant_id AND d.archived_at IS NULL{$own}
-                   AND (LOWER(d.title) LIKE :pattern ESCAPE '\\' OR LOWER(d.number) LIKE :pattern_number ESCAPE '\\'
-                        OR LOWER(COALESCE(co.name, c.name, '')) LIKE :pattern_contact ESCAPE '\\')
-                 ORDER BY d.updated_at DESC, d.id DESC LIMIT :limit";
 
-        return array_map(
+        return new SearchableRecords(
+            'deal',
+            'crm_deals d
+                  LEFT JOIN contacts c ON c.tenant_id = d.tenant_id AND c.id = d.contact_id
+                  LEFT JOIN contacts co ON co.tenant_id = d.tenant_id AND co.id = d.company_id',
+            'd.id',
+            [
+                'title'  => ['d.title', SearchableRecords::TITLE],
+                'who'    => ['COALESCE(co.name, c.name)', SearchableRecords::SUBTITLE],
+                'number' => ['d.number', SearchableRecords::SUBTITLE],
+            ],
+            $where,
+            $params,
             static fn (array $row): SearchHit => new SearchHit(
                 'deal',
                 (string) $row['id'],
@@ -62,7 +61,8 @@ final class DealsSearchSource implements SearchSource
                 trim($row['number'] . (is_string($row['who']) && $row['who'] !== '' ? ' · ' . $row['who'] : '')),
                 '/sales/deals/' . $row['id'],
             ),
-            CoreSearchSources::fetch($this->db, $sql, $params, $limit),
+            at: 'd.updated_at',
+            states: "' ' || d.status || ' '",
         );
     }
 

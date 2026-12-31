@@ -4,18 +4,12 @@ declare(strict_types=1);
 
 namespace Whity\Core\Search;
 
-use PDO;
 use Whity\Core\i18n\LocalizedText;
 use Whity\Core\RBAC\CorePermissions;
-use Whity\Core\Text\SearchText;
 
 /** Forms, by name (both languages) and key. `forms:read`, tenant-wide, as `GET /api/forms`. */
-final class FormsSearchSource implements SearchSource
+final class FormsSearchSource extends RecordSource
 {
-    public function __construct(private readonly PDO $db)
-    {
-    }
-
     public function type(): string
     {
         return 'form';
@@ -31,18 +25,19 @@ final class FormsSearchSource implements SearchSource
         return CorePermissions::FORMS_READ;
     }
 
-    public function search(SearchContext $context, string $pattern, int $limit): array
+    protected function records(SearchContext $context): SearchableRecords
     {
-        // `name` holds the label as JSON with both languages written out
-        // unescaped (LocalizedText::encode), so a match inside it is a match
-        // on either language.
-        $sql = 'SELECT id, name, form_key FROM forms
-                 WHERE tenant_id = :tenant_id
-                   AND (' . SearchText::sqlFold('name') . " LIKE :pattern ESCAPE '\\'
-                        OR LOWER(form_key) LIKE :pattern ESCAPE '\\')
-                 ORDER BY id DESC LIMIT :limit";
-
-        return array_map(
+        return new SearchableRecords(
+            'form',
+            'forms',
+            'forms.id',
+            [
+                // The label in every language, as JSON.
+                'name'     => ['forms.name', SearchableRecords::TITLE, true],
+                'form_key' => ['forms.form_key', SearchableRecords::SUBTITLE],
+            ],
+            'forms.tenant_id = :tenant_id',
+            [':tenant_id' => $context->tenantId],
             static fn (array $row): SearchHit => new SearchHit(
                 'form',
                 (string) $row['id'],
@@ -50,7 +45,8 @@ final class FormsSearchSource implements SearchSource
                 (string) $row['form_key'],
                 '/forms/' . (int) $row['id'],
             ),
-            CoreSearchSources::fetch($this->db, $sql, [':tenant_id' => $context->tenantId, ':pattern' => $pattern], $limit),
+            at: 'forms.created_at',
+            states: "CASE WHEN forms.status = 'draft' THEN ' draft ' ELSE '' END",
         );
     }
 }
