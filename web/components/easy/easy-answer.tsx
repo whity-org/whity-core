@@ -122,7 +122,7 @@ export function EasyAnswer() {
         label={t('easy.answer.list', 'Waiting for you')}
         choices={waiting.rows.map((row) => ({
           key: row.key,
-          icon: row.proposal ? ('robot' as const) : ('document' as const),
+          icon: row.proposal || row.question ? ('robot' as const) : ('document' as const),
           title: row.title,
           line: [row.who, row.line].filter(Boolean).join(' · '),
           href: row.href,

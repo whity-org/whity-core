@@ -163,6 +163,7 @@ final class CoreTables
         'plugin_versions_seen' => '339_create_plugin_versions_seen.php',
         'plugin_agent_context_grants' => '227_create_plugin_agent_context_grants.php',
         'agent_proposals' => '176_create_agent_proposals.php',
+        'agent_questions' => '528_create_agent_questions.php',
         // MCP idempotency keys (WHIT-931).
         'mcp_call_keys' => '308_create_mcp_call_keys.php',
         // Accounting (WHIT-1318, design section 32).

@@ -321,6 +321,9 @@ final class AuditSentences
      *   audit.sentence.agent_proposal_decline_undone = {actor} took back declining a suggestion
      *   audit.sentence.agent_proposal_held = {actor} approved a suggestion, to be done after a short wait
      *   audit.sentence.agent_proposal_taken_back = {actor} took back approving a suggestion
+     *   audit.sentence.agent_question_answered = {actor} answered an assistant’s question
+     *   audit.sentence.agent_question_asked = {actor} asked a question
+     *   audit.sentence.agent_question_taken_back = {actor} took back a question
      *   audit.sentence.agent_restored = {actor} restored agent {target}
      *   audit.sentence.agent_resumed = {actor} resumed agent {target}
      *   audit.sentence.app_message_changed = {actor} changed a message shown in the apps
@@ -798,6 +801,9 @@ final class AuditSentences
         'agent.proposal.decline_undone' => '{actor} took back declining a suggestion',
         'agent.proposal.held' => '{actor} approved a suggestion, to be done after a short wait',
         'agent.proposal.taken_back' => '{actor} took back approving a suggestion',
+        'agent.question.answered' => '{actor} answered an assistant’s question',
+        'agent.question.asked' => '{actor} asked a question',
+        'agent.question.taken_back' => '{actor} took back a question',
         'agent.restored' => '{actor} restored agent {target}',
         'agent.resumed' => '{actor} resumed agent {target}',
         'app_message.changed' => '{actor} changed a message shown in the apps',

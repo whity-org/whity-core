@@ -63,6 +63,44 @@ test.describe('The Inbox', () => {
     await expect(rows(page)).toContainText('Order 258');
   });
 
+  test('a question opens beside the list and is answered there', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await showSampleInbox(page, { questions: true });
+    await openInbox(page);
+    await expect(rows(page).first()).toContainText('Which photo goes on the new menu page?');
+    await expect(rows(page).first()).toContainText('Answer');
+    await rows(page).first().getByRole('link').click();
+    const question = page.getByTestId('question');
+    await expect(question.getByText('How it looks when printed.')).toBeVisible();
+    await expect(rows(page)).toHaveCount(11);
+    await question.getByRole('button', { name: 'The bread shelf' }).click();
+    await expect(question.getByText('Sent: The bread shelf')).toBeVisible();
+    await expect(rows(page)).toHaveCount(10);
+    // The way back to change it.
+    await expect(question.getByRole('button', { name: 'Change my answer' })).toBeVisible();
+  });
+
+  for (const language of ['en', 'ar'] as const) test.describe(`a question on a 360px phone, ${language}`, () => {
+    test.use(phone(360));
+    test.afterEach(async ({ page }) => {
+      await speak(page, 'en');
+    });
+    test('has a page of its own that fits, and comes back later', async ({ page }) => {
+      const arabic = language === 'ar';
+      await showSampleInbox(page, { questions: true, arabic });
+      await speak(page, language);
+      await page.goto('/admin/inbox?question=71');
+      const question = page.getByTestId('question');
+      await expect(question.getByRole('button', { name: arabic ? 'رف الخبز' : 'The bread shelf' })).toBeVisible();
+      await expect(rows(page).filter({ visible: true })).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      for (const button of await question.getByRole('button').all()) expect((await button.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(48);
+      await question.getByRole('button', { name: arabic ? 'لاحقًا' : 'Later' }).click();
+      await question.getByRole('button', { name: arabic ? 'غدًا' : 'Tomorrow' }).click();
+      await expect(question.getByText(arabic ? /يعود السؤال/ : /It comes back/)).toBeVisible();
+    });
+  });
+
   test('Home starts with the same list, in the same order', async ({ page }) => {
     await showSampleInbox(page);
     await page.goto('/dashboard');
@@ -115,6 +153,32 @@ test.describe('Pictures of the Inbox', { tag: '@pictures' }, () => {
       await expect(waiting).toBeVisible();
       await waiting.scrollIntoViewIfNeeded();
       await shot('5-home');
+    });
+  });
+
+  // WHIT-2274: an assistant's question.
+  for (const language of ['en', 'ar'] as const) for (const theme of ['light', 'dark'] as const) for (const [device, use] of [
+    ['phone', phone(390, 844)],
+    ['computer', { viewport: { width: 1280, height: 860 } }],
+  ] as const) test.describe(`question ${device} ${theme}`, () => {
+    test.use({ ...use, deviceScaleFactor: 2, colorScheme: theme });
+    test(language, async ({ page }, testInfo) => {
+      const arabic = language === 'ar';
+      const shot = (name: string) => picture(page, testInfo, `question-${device}-${language}-${theme}-${name}`);
+      await showSampleInbox(page, { arabic, questions: true });
+      await speak(page, language);
+      await openInbox(page, language);
+      await shot('1-list');
+      await rows(page).first().getByRole('link').click();
+      const question = page.getByTestId('question');
+      await expect(question.getByRole('button').first()).toBeVisible();
+      await shot('2-question');
+      await question.getByRole('button', { name: arabic ? 'لاحقًا' : 'Later' }).click();
+      await shot('3-later');
+      await question.getByRole('button', { name: arabic ? 'رجوع' : 'Back' }).click();
+      await question.getByRole('button', { name: arabic ? 'رف الخبز' : 'The bread shelf' }).click();
+      await expect(question.getByRole('button')).toHaveCount(1);
+      await shot('4-sent');
     });
   });
 

@@ -130,6 +130,7 @@
         "dashboard.setup.teamWhy": "Documents can only go to people who are here",
         "dashboard.setup.title": "Finish setting up",
         "dashboard.tryAgain": "Try again",
+        "dashboard.waiting.answer": "Answer",
         "dashboard.waiting.approve": "Approve",
         "dashboard.waiting.approved": "Approved: {summary}",
         "dashboard.waiting.decideFailed": "That decision could not be saved. Try again.",

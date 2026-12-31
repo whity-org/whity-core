@@ -12,6 +12,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { changesInRow, type RowChange } from '@/components/agents/decide-in-row';
 import { plainSummary, type AgentProposal } from '@/components/agents/proposals';
+import type { AgentQuestion } from './question-view';
 import { useWhereText } from '@/components/documents/route-where';
 import { routingMeta, type InboxItem } from '@/components/documents/routing-wire';
 import { sentAt } from '@/lib/sent-at';
@@ -19,6 +20,8 @@ import { useInboxItemText } from '@/lib/inbox-item-text';
 import { waitingHref } from '@/lib/waiting-href';
 
 export const PROPOSALS = 'agent_proposals';
+/** WHIT-2274: what an assistant asks the person. */
+export const QUESTIONS = 'agent_questions';
 
 /** One row of `GET /api/v1/me/waiting?order=chosen`. */
 export interface InboxRow {
@@ -27,6 +30,7 @@ export interface InboxRow {
   source: string;
   item?: InboxItem & { urgent?: boolean };
   proposal?: AgentProposal;
+  question?: AgentQuestion;
 }
 
 /** A kind the list has, with how many of it. */
@@ -38,6 +42,7 @@ export interface InboxType {
 
 const ICONS: Record<string, IconName> = {
   [PROPOSALS]: 'robot',
+  [QUESTIONS]: 'robot',
   chat_held_lines: 'robot',
   document_routing: 'document',
   opinions: 'comment',
@@ -64,6 +69,7 @@ export function useKindName(): (type: Pick<InboxType, 'key' | 'label'>) => strin
     ({ key, label }) => {
       const names: Record<string, string> = {
         [PROPOSALS]: t('inbox.source.proposals', 'Agents’ requests'),
+        [QUESTIONS]: t('inbox.source.questions', 'Assistants’ questions'),
         chat_held_lines: t('inbox.source.heldLines', 'Agents’ replies to check'),
         document_routing: t('inbox.source.documentRouting', 'Documents'),
         opinions: t('inbox.source.opinions', 'Opinions'),
@@ -125,6 +131,7 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
       // Reply: someone waits for your words.
       // Read: look it over; nothing breaks if you only read it.
       // Fix: something is wrong or missing, and stays so until you mend it.
+      // Answer: an assistant asks you to choose; its page has the answers.
       // Open: anything else, done where it opens.
       const decide = t('inbox.action.decide', 'Decide');
       const reply = t('inbox.action.reply', 'Reply');
@@ -154,6 +161,27 @@ export function useRowWords(): (row: InboxRow, done: boolean) => RowWords {
           decides: changes !== null ? proposal : null,
           changes: changes ?? [],
           unshown: !done && proposal.status === 'waiting' && proposal.previewFailed ? proposal : null,
+          sent: null,
+          takeBack: null,
+        };
+      }
+
+      if (row.question) {
+        const { question } = row;
+        const chosen = question.answer === null ? undefined : question.options[question.answer];
+        return {
+          icon: 'robot',
+          agent: true,
+          title: question.question,
+          state: done && chosen !== undefined ? t('inbox.state.answered', 'Your answer: {answer}', { answer: chosen }) : null,
+          detail: null,
+          from: (arabic && question.agent.nameAr) || question.agent.name || kind,
+          action: done ? null : t('inbox.action.answer', 'Answer'),
+          href: `/admin/inbox?tab=${done ? 'done' : 'todo'}&question=${question.id}`,
+          urgent: !done && question.urgent,
+          decides: null,
+          changes: [],
+          unshown: null,
           sent: null,
           takeBack: null,
         };
