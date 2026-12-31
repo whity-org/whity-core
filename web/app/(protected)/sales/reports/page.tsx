@@ -370,7 +370,7 @@ function ReportBody({ report, title, hint, by, onBy }: { report: CrmReport; titl
                   {rows.map((row) => (
                     <tr key={row.key} className={`${phoneRow} h-12 border-b border-divider max-sm:px-0`} data-testid={`reports-row-${row.key}`}>
                       <td className={`${phoneName} pe-4`}>
-                        {report.key === 'win_rate' && report.by === 'owner' && row.key !== 'none' ? <DealOwner name={label(row)} /> : report.key === 'forecast' ? <bdi dir="ltr">{label(row)}</bdi> : label(row)}
+                        {report.key === 'win_rate' && report.by === 'owner' && row.key !== 'none' ? <DealOwner name={label(row)} personId={row.key} /> : report.key === 'forecast' ? <bdi dir="ltr">{label(row)}</bdi> : label(row)}
                       </td>
                       {cells(row).map((cell, i) => (
                         <FigureCell key={i} label={head[i + 1]} className="px-2 text-start tabular-nums">

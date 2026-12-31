@@ -108,7 +108,7 @@ export function WaitlistScreen() {
           <ul className="divide-y divide-divider" data-testid="waitlist-list">
             {entries.map((entry) => (
               <li key={entry.id} className="flex min-h-12 flex-wrap items-center gap-3 px-4 py-3" data-testid={`waitlist-row-${entry.id}`}>
-                <Avatar name={entry.customer.name} size={32} />
+                <Avatar name={entry.customer.name} contactId={entry.contact_id} size={32} />
                 <div className="min-w-0 flex-1">
                   <p className="m-0 truncate text-sm font-medium text-foreground">{entry.customer.name}</p>
                   <p className="m-0 text-sm text-muted-foreground">

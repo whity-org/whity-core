@@ -233,7 +233,7 @@ function ActsAs({ apiKey }: { apiKey: ApiKey }) {
   }
   return (
     <span className="inline-flex items-center gap-2">
-      <Avatar name={name} size={24} />
+      <Avatar name={name} personId={apiKey.acts_as.profile_id} size={24} />
       {name}
     </span>
   );

@@ -449,9 +449,11 @@ function TimelineItem({ item, canWrite, onChanged, showDeal }: { item: Item; can
 
   let title = '';
   let who: string | null = null;
+  let whoId: number | null = null;
   let extra: React.ReactNode = null;
   if (activity) {
     who = activity.author_name ?? null;
+    whoId = activity.created_by_profile_id ?? null;
     if (activity.deleted_at) {
       title = t('activity.deleted', 'Deleted');
     } else {
@@ -479,6 +481,7 @@ function TimelineItem({ item, canWrite, onChanged, showDeal }: { item: Item; can
     }
   } else if (item.type === 'stage') {
     who = (item.by_name as string | null) ?? null;
+    whoId = (item.by_profile_id as number | null | undefined) ?? null;
     const to = name(item.to_stage_names as Record<string, string> | null, '');
     title =
       item.from_status === null
@@ -551,7 +554,7 @@ function TimelineItem({ item, canWrite, onChanged, showDeal }: { item: Item; can
         <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           {who && (
             <>
-              <Avatar name={who} size={20} />
+              <Avatar name={who} personId={whoId} size={20} />
               <span>{who}</span>
               <span aria-hidden="true">·</span>
             </>

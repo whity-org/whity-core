@@ -137,7 +137,7 @@ export function AwayCard({ people, onChanged }: { people: AwayPerson[]; onChange
       {!loaded ? null : current !== null ? (
         <div className="grid gap-3" data-testid="away-current">
           <div className="flex items-center gap-3">
-            <Avatar name={current.delegate.name} size={32} />
+            <Avatar name={current.delegate.name} personId={current.delegate.id} size={32} />
             <div className="min-w-0 flex-1">
               <div>{current.delegate.name}</div>
               <div className="text-sm text-muted-foreground">
@@ -180,7 +180,7 @@ export function AwayCard({ people, onChanged }: { people: AwayPerson[]; onChange
                 {others.map((person) => (
                   <SelectItem key={person.id} value={String(person.id)}>
                     <span className="flex items-center gap-2">
-                      <Avatar name={person.name} size={20} />
+                      <Avatar name={person.name} personId={person.id} size={20} />
                       {person.name}
                     </span>
                   </SelectItem>

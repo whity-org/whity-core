@@ -350,7 +350,7 @@ export default function UsersPage() {
       // A person is a name with an avatar and their email, never an id.
       cell: (user) => (
         <div className="flex items-center gap-3">
-          <Avatar name={user.name || user.email} size={32} />
+          <Avatar name={user.name || user.email} personId={user.id} size={32} />
           <div className="min-w-0">
             <p className="truncate font-medium text-foreground max-sm:whitespace-normal">{user.name || user.email}</p>
             <p className="truncate text-sm text-muted-foreground max-sm:whitespace-normal">{user.email}</p>

@@ -201612,6 +201612,11 @@
                     "contact": {
                         "type": "object",
                         "properties": {
+                            "id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The saved contact, when the address is in Contacts."
+                            },
                             "name": {
                                 "type": "string",
                                 "nullable": true
@@ -232519,6 +232524,11 @@
                     "contact": {
                         "type": "object",
                         "properties": {
+                            "id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The saved contact, when the address is in Contacts."
+                            },
                             "name": {
                                 "type": "string",
                                 "nullable": true
@@ -269703,15 +269713,19 @@
                     },
                     "owners": {
                         "type": "array",
-                        "description": "The owners who can pay, by name",
+                        "description": "The owners who can pay, by name; the id is for their picture",
                         "items": {
                             "type": "object",
                             "properties": {
+                                "profile_id": {
+                                    "type": "integer"
+                                },
                                 "name": {
                                     "type": "string"
                                 }
                             },
                             "required": [
+                                "profile_id",
                                 "name"
                             ]
                         }

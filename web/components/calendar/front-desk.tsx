@@ -797,7 +797,7 @@ function DeskColumns({
           {columns.map((c) => (
             <div key={c.key} className={`flex min-h-12 flex-wrap items-center justify-between gap-2 border-s border-border px-3 py-2 ${away(c.key)}`}>
               <span className="flex min-w-0 flex-1 basis-28 items-center gap-2">
-                {c.person && <Avatar name={c.label} size={32} />}
+                {c.person && <Avatar name={c.label} personId={c.person.profile_id} size={32} />}
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium text-foreground">{c.label}</span>
                   <span className="block text-xs text-muted-foreground">{t('desk.today', '{count} today', { count: bookings.filter((b) => inColumn(b, c.key)).length })}</span>
@@ -907,10 +907,10 @@ function WaitingNow({
   const waiting = [
     ...bookings
       .filter((b) => b.desk_status === 'arrived' && b.checked_in_at)
-      .map((b) => ({ key: `b${b.id}`, id: b.id, booking: b as CalendarBooking | null, name: b.customer.name ?? '', since: b.checked_in_at as string, walkIn: false, at: b.starts_at })),
+      .map((b) => ({ key: `b${b.id}`, id: b.id, booking: b as CalendarBooking | null, name: b.customer.name ?? '', contactId: b.contact_id ?? null, personId: b.customer_profile_id ?? null, since: b.checked_in_at as string, walkIn: false, at: b.starts_at })),
     ...walkins
       .filter((w) => (w.status ?? 'waiting') === 'waiting' && w.added_at)
-      .map((w) => ({ key: `w${w.id}`, id: null, booking: null, name: w.name, since: w.added_at as string, walkIn: true, at: null })),
+      .map((w) => ({ key: `w${w.id}`, id: null, booking: null, name: w.name, contactId: w.contact_id ?? null, personId: null, since: w.added_at as string, walkIn: true, at: null })),
   ].sort((a, b) => a.since.localeCompare(b.since));
 
   return (
@@ -925,7 +925,7 @@ function WaitingNow({
           <ul className="grid gap-3">
             {waiting.map((w) => (
               <li key={w.key} className="flex items-center gap-3">
-                <Avatar name={w.name} size={32} />
+                <Avatar name={w.name} contactId={w.contactId} personId={w.personId} size={32} />
                 <button type="button" className="min-h-11 min-w-0 flex-1 text-start" onClick={() => w.id !== null && onSelect(w.id)} disabled={w.id === null}>
                   <span className="block truncate text-sm font-medium text-foreground">{w.name}</span>
                   <span className="block text-sm text-muted-foreground">

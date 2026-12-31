@@ -214,7 +214,7 @@ export function AccountMenu({
         aria-label={t('sidebar.accountMenu', 'Account menu')}
         data-testid="account-menu"
       >
-        <Avatar name={displayName} size={32} />
+        <Avatar name={displayName} personId={user?.id} size={32} />
         {!collapsed && (
           <>
             <span className="min-w-0 flex-1">
