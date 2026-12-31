@@ -141,10 +141,15 @@ final class RouteProbe
         return [$this->observedTenant, $this->observedSystemMode];
     }
 
+    /** The two halves of the attack. Each runs in a process and a database of its own, so they run side by side. */
+    public const PART_ROUTES = 'routes';
+    public const PART_MCP = 'mcp';
+
     /**
+     * @param self::PART_* $part
      * @return array<string, mixed> the report the test asserts on
      */
-    public function run(): array
+    public function run(string $part): array
     {
         $this->loadSpec();
         $this->tenantTables = $this->column("SELECT table_name FROM information_schema.columns WHERE column_name = 'tenant_id' AND table_schema = current_schema()");
@@ -170,8 +175,12 @@ final class RouteProbe
         $victimIds['users'] = $victimPeople;
         $needles = $this->victimNeedles();
 
-        $stats = $this->attack($victimIds, $needles);
-        $mcp = $this->attackMcp($victimIds, $needles);
+        $this->startWatching();
+        $attack = match ($part) {
+            self::PART_ROUTES => ['stats' => $this->attack($victimIds, $needles)],
+            self::PART_MCP => ['mcp' => $this->attackMcp($victimIds, $needles)],
+        };
+        $this->checkpoint('something no checkpoint noticed', true);
 
         return [
             'victim' => $this->victim,
@@ -180,11 +189,9 @@ final class RouteProbe
             'seeded_ok' => $seeded,
             'victim_tables' => array_map('count', $victimIds),
             'needles' => count($needles),
-            'stats' => $stats,
-            'mcp' => $mcp,
             'unscoped_tables' => $this->unscopedTables(),
             'findings' => $this->findings,
-        ];
+        ] + $attack;
     }
 
     /**
@@ -342,7 +349,6 @@ final class RouteProbe
         $handled = 0;
         $routesHandled = [];
         $perRoute = [];
-        $this->startWatching();
         $decoysStarted = false;
 
         // name => [headers, query, tenant every tenant field in the body names, GET only]
@@ -918,6 +924,8 @@ final class RouteProbe
         return array_map('strval', $this->column("SELECT table_name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE' ORDER BY table_name"));
     }
 
+    /** @var array<string, string> table => what {@see self::marks()} said of it last */
+    private array $marks = [];
     /** @var array<string, string> table => fingerprint of the rows that are not the attacker's */
     private array $othersPrint = [];
     /** @var array<string, string> tenant table => fingerprint of the attacker's rows */
@@ -932,7 +940,8 @@ final class RouteProbe
      */
     private function startWatching(): void
     {
-        [$this->othersPrint, $this->attackerPrint] = $this->fingerprints();
+        $this->marks = $this->marks();
+        [$this->othersPrint, $this->attackerPrint] = $this->fingerprints(array_keys($this->marks));
         foreach (array_keys($this->othersPrint) as $table) {
             $this->othersRows[$table] = $this->rowsNotOwnedByAttacker($table);
         }
@@ -941,12 +950,22 @@ final class RouteProbe
     /**
      * After a route: any table whose fingerprint moved is re-read and diffed row
      * by row (WRITE), and any tenant table whose attacker rows moved has its
-     * foreign keys checked (REFERENCE). Fingerprints are one query for the
-     * whole schema, so a route that wrote nothing costs one round trip.
+     * foreign keys checked (REFERENCE).
+     *
+     * Only tables whose mark moved are fingerprinted, so a route that wrote
+     * nothing costs one cheap query for the whole schema. `$everyTable`
+     * fingerprints all of them whatever their marks say: the run ends with that,
+     * so a write the marks had missed would still be reported.
      */
-    private function checkpoint(string $route): void
+    private function checkpoint(string $route, bool $everyTable = false): void
     {
-        [$others, $attacker] = $this->fingerprints();
+        $marks = $this->marks();
+        $written = array_map('strval', array_keys($everyTable ? $marks : array_diff_assoc($marks, $this->marks)));
+        $this->marks = $marks;
+        if ($written === []) {
+            return;
+        }
+        [$others, $attacker] = $this->fingerprints($written);
         foreach ($others as $table => $print) {
             if (($this->othersPrint[$table] ?? null) === $print) {
                 continue;
@@ -964,18 +983,44 @@ final class RouteProbe
         if ($moved !== []) {
             $this->crossTenantReferences($route, $moved);
         }
-        $this->othersPrint = $others;
-        $this->attackerPrint = $attacker;
+        $this->othersPrint = $others + $this->othersPrint;
+        $this->attackerPrint = $attacker + $this->attackerPrint;
     }
 
-    /** @return array{array<string, string>, array<string, string>} */
-    private function fingerprints(): array
+    /**
+     * For every table, how many rows it has and the newest transaction that wrote
+     * one. PostgreSQL stamps each row version with its transaction, so an insert
+     * or an update raises the second and a delete alone lowers the first: no write
+     * leaves both as they were. Reading them does not read the rows' contents,
+     * which is what makes it several times cheaper than a fingerprint.
+     *
+     * @return array<string, string> table => mark
+     */
+    private function marks(): array
     {
         $parts = [];
         foreach ($this->baseTables() as $table) {
             if ($table === 'shared_store') {
                 continue; // rate-limit and nonce counters; never a tenant's data
             }
+            $parts[] = 'SELECT ' . $this->pdo->quote($table) . " AS tbl, count(*) || ':' || coalesce(max(xmin::text::bigint), 0) AS mark FROM \"{$table}\"";
+        }
+        $marks = [];
+        foreach ($this->query(implode("\nUNION ALL\n", $parts))->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $marks[(string) $row['tbl']] = (string) $row['mark'];
+        }
+
+        return $marks;
+    }
+
+    /**
+     * @param list<string> $tables
+     * @return array{array<string, string>, array<string, string>} of the rows that are not the attacker's, and of those that are
+     */
+    private function fingerprints(array $tables): array
+    {
+        $parts = [];
+        foreach ($tables as $table) {
             $isTenant = in_array($table, $this->tenantTables, true);
             $others = $isTenant ? "WHERE t.tenant_id IS DISTINCT FROM {$this->attacker}" : '';
             $parts[] = "SELECT 'o' AS side, " . $this->pdo->quote($table) . " AS tbl, "

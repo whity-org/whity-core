@@ -11,6 +11,7 @@ import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
+import { useProposalRefusal } from './use-proposal-refusal';
 import { plainSummary, type AgentAction, type AgentProposal } from './proposals';
 
 /** Answers whether the decision was saved. `onDecided` also runs after an undo. */
@@ -18,6 +19,7 @@ export function useDecideProposal(onDecided: () => void) {
   const t = useTranslation('common');
   const locale = useFormattingLocale();
   const { addToast } = useToast();
+  const refusal = useProposalRefusal();
 
   const undo = async (action: AgentAction) => {
     const { response } = await api.POST('/api/v1/me/agent-actions/{id}/undo', {
@@ -59,10 +61,10 @@ export function useDecideProposal(onDecided: () => void) {
         { params: { path: { id: proposal.id } }, body: {} as never }
       );
       const body = ((okBody ?? errBody ?? null) as unknown) as
-        | { data?: (AgentProposal & { action?: AgentAction | null }) | null; error?: string }
+        | { data?: (AgentProposal & { action?: AgentAction | null }) | null }
         | null;
       if (!response.ok) {
-        addToast(body?.error ?? decideFailed, 'error', 6000);
+        addToast(refusal(errBody, decideFailed), 'error', 6000);
         return false;
       }
       // Approving shows the Undo toast, as the Approvals page does.

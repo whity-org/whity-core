@@ -15,6 +15,16 @@ it.each(['button.tsx', 'input.tsx', 'select.tsx', 'table.tsx', 'date-picker.tsx'
   expect(fixed).toBeNull();
 });
 
+it.each(['select.tsx', 'menu-bar.tsx', 'sheet.tsx', 'alert-dialog.tsx', 'date-picker.tsx', 'time-picker.tsx', 'color-picker.tsx', 'top-nav.tsx', 'popover.tsx', 'dropdown-menu.tsx', 'dialog.tsx'])('%s floats with the shadow of the theme', (file) => {
+  expect(read(file).match(/(?<![\w-])shadow-(?:sm|md|lg|xl|2xl)(?![\w-])/g)).toBeNull();
+});
+
+it('gives headings and the browser\'s own controls the look of the theme', () => {
+  const css = readFileSync(join(__dirname, '../app/globals.css'), 'utf8');
+  expect(css).toMatch(/:where\(h1, h2, h3, h4\) \{[^}]*font-family: var\(--font-heading\)/);
+  expect(css).toMatch(/input\[type="checkbox"\][^{]*\{ accent-color: var\(--primary\)/);
+});
+
 it.each(['alert.tsx', 'dropdown-menu.tsx', 'checkbox.tsx', 'route-flow/editor.tsx'])('%s has no colour or corner of its own', (file) => {
   expect(read(file).match(/(?:blue|amber|emerald|red|rose|green)-\d{2,3}|rounded-\[\d+px\]/g)).toBeNull();
 });

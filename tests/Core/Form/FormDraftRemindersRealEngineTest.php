@@ -88,7 +88,7 @@ final class FormDraftRemindersRealEngineTest extends TestCase
         self::assertStringContainsString('not remind you about this form again', $this->sent[1]['body']);
 
         // Starting over never starts them again.
-        (new FormDraftRepository($this->flow->pdo))->delete(Flow::TENANT, Flow::APPLICANT, $this->flow->formId);
+        (new FormDraftRepository($this->flow->pdo))->delete(Flow::TENANT, Flow::APPLICANT, $this->flow->formId, 'reminder-page-' . Flow::APPLICANT, null);
         $this->draft(Flow::APPLICANT, 30);
         $this->flow->pdo->exec("UPDATE form_draft_reminders SET last_sent_at = '2020-01-01 00:00:00'");
         self::assertSame(0, $this->runHour());
@@ -230,7 +230,16 @@ final class FormDraftRemindersRealEngineTest extends TestCase
 
     private function draft(int $profileId, int $daysAgo, int $step = 0): void
     {
-        (new FormDraftRepository($this->flow->pdo))->save(Flow::TENANT, $profileId, $this->flow->formId, ['subject' => 'Orbit study'], $step);
+        (new FormDraftRepository($this->flow->pdo))->save(
+            Flow::TENANT,
+            $profileId,
+            $this->flow->formId,
+            ['subject' => 'Orbit study'],
+            $step,
+            [],
+            'reminder-page-' . $profileId,
+            null,
+        );
         $this->age($profileId, $daysAgo);
     }
 
