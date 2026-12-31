@@ -17,7 +17,8 @@ import { useFetch } from '@/hooks/useFetch';
 import { INVOICES_WRITE } from '@/lib/accounting/api';
 import { percentText, proposalsErrorText } from '@/lib/proposals/api';
 import { proposalDocumentsApi, type Proposal, type ProposalContract, type ProposalHours } from '@/lib/proposals/documents';
-import { QUOTES_WRITE, salesApi, salesErrorText, SalesRequestError } from '@/lib/sales/api';
+import { useSalesRefusal } from '@/components/sales/use-sales-refusal';
+import { QUOTES_WRITE, salesApi, SalesRequestError } from '@/lib/sales/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
@@ -48,6 +49,7 @@ export function useProposalWork(proposalId: number, on: boolean): ProposalWork {
 
 /** Runs one change at a time, keeping what went wrong. */
 function useAct() {
+  const refused = useSalesRefusal();
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const act = async (what: string, change: () => Promise<void>) => {
@@ -56,7 +58,7 @@ function useAct() {
     try {
       await change();
     } catch (e) {
-      setProblem(e instanceof SalesRequestError ? salesErrorText(e) : proposalsErrorText(e));
+      setProblem(e instanceof SalesRequestError ? refused(e) : proposalsErrorText(e));
     } finally {
       setBusy(null);
     }

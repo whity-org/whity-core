@@ -215,6 +215,8 @@ final class SalesOrdersRealEngineTest extends TestCase
             self::fail('more than ordered');
         } catch (SalesRejectedException $e) {
             self::assertStringContainsString('than is left to invoice', $e->clientMessage);
+            self::assertSame(['lines[0].quantity', 'over_invoice'], [$e->extra['field'], $e->extra['code']]);
+            self::assertNotSame('', $e->extra['name']);
         }
 
         $this->invoices->cancel(1, (int) $two['invoice']['id'], self::AMRO);
@@ -265,6 +267,29 @@ final class SalesOrdersRealEngineTest extends TestCase
         $this->orders->deliver(1, $other['id'], self::AMRO, [['line_id' => $other['lines'][0]['id'], 'quantity' => '1']]);
         $this->expectException(SalesRejectedException::class);
         $this->orders->cancel(1, $other['id'], self::AMRO);
+    }
+
+    /** A screen words these in the reader's language (#3480). */
+    public function testARefusalHasAFixedCode(): void
+    {
+        $order  = $this->direct();
+        $line   = $order['lines'][0]['id'];
+        $codeOf = static function (callable $change): ?string {
+            try {
+                $change();
+            } catch (SalesRejectedException $e) {
+                return $e->extra['code'] ?? null;
+            }
+            self::fail('This must be refused.');
+        };
+
+        self::assertSame('line_gone', $codeOf(fn () => $this->orders->deliver(1, $order['id'], self::AMRO, [['line_id' => 999999, 'quantity' => '1']])));
+        self::assertSame('quantity_negative', $codeOf(fn () => $this->orders->deliver(1, $order['id'], self::AMRO, [['line_id' => $line, 'quantity' => '-1']])));
+        self::assertSame('nothing_chosen', $codeOf(fn () => $this->orders->deliver(1, $order['id'], self::AMRO, [['line_id' => $line, 'quantity' => '0']])));
+        self::assertSame('sales_order_gone', $codeOf(fn () => $this->orders->get(1, 999999)));
+        $this->orders->cancel(1, $order['id'], self::AMRO);
+        self::assertSame('order_cancelled', $codeOf(fn () => $this->orders->deliver(1, $order['id'], self::AMRO)));
+        self::assertSame('order_cancelled', $codeOf(fn () => $this->orders->cancel(1, $order['id'], self::AMRO)));
     }
 
     public function testAnotherWorkspaceSeesNothing(): void

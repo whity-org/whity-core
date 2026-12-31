@@ -26,7 +26,8 @@ import { Checkbox } from '@whity/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Textarea } from '@whity/ui/textarea';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { salesErrorText, type SalesOrder, type SalesOrderRequest } from '@/lib/sales/api';
+import { useSalesRefusal } from '@/components/sales/use-sales-refusal';
+import { type SalesOrder, type SalesOrderRequest } from '@/lib/sales/api';
 import { SalesLinesEditor, blankLine, draftLines, lineRequests, type QuoteLineDraft } from './sales-lines';
 
 const NO_STOCK = 'none';
@@ -53,6 +54,7 @@ export interface OrderFormProps {
 
 export function OrderForm({ order, currency: workspaceCurrency, customerId, dealId, saveLabel, onSave, onCancel }: OrderFormProps) {
   const t = useTranslation('admin');
+  const refused = useSalesRefusal();
   const language = useLanguageCode();
   const { has } = useCapabilities();
   const currency = order?.currency ?? workspaceCurrency;
@@ -96,7 +98,7 @@ export function OrderForm({ order, currency: workspaceCurrency, customerId, deal
         lines: built.lines,
       });
     } catch (error) {
-      setProblem(salesErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }
