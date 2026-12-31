@@ -13,5 +13,6 @@ export function questionAsker(question: Asked, arabic: boolean, unknown: string)
   if (!question.askedAs) return app;
   // The label keeps its own direction inside the sentence.
   const label = `\u2068${question.askedAs}\u2069`;
-  return arabic ? `${app} («${label}»)` : `${app} (“${label}”)`;
+  // The mark in front makes an Arabic line start with the app, also when its name is Latin.
+  return arabic ? `\u200f${app} («${label}»)` : `${app} (“${label}”)`;
 }

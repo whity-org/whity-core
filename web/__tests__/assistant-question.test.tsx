@@ -48,7 +48,7 @@ test('the name an assistant gave itself stands in quotation marks after the real
   now = { ...asked, agent: { name: 'Claude', nameAr: null }, askedAs: 'Marketing' };
   render(<QuestionView id={7} />);
   expect(await screen.findByText('Claude (“\u2068Marketing\u2069”)')).toBeInTheDocument();
-  expect(questionAsker({ agent: { name: null, nameAr: null }, askedAs: 'التسويق' }, true, 'مساعد')).toBe('مساعد («\u2068التسويق\u2069»)');
+  expect(questionAsker({ agent: { name: null, nameAr: null }, askedAs: 'التسويق' }, true, 'مساعد')).toBe('\u200fمساعد («\u2068التسويق\u2069»)');
   expect(questionAsker({ agent: { name: 'Claude', nameAr: null }, askedAs: null }, false, 'Assistant')).toBe('Claude');
 });
 
