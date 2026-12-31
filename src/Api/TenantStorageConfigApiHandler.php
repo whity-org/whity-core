@@ -13,6 +13,7 @@ use Whity\Core\Security\EncryptedSecretStore;
 use Whity\Core\Security\SecretAddress;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Http\QueryString;
 use Whity\Sdk\Http\Outbound\AddressPolicy;
 use Whity\Sdk\Http\Outbound\HttpFailure;
 use Whity\Storage\S3\S3Config;
@@ -243,8 +244,7 @@ final class TenantStorageConfigApiHandler
         }
 
         ['files' => $files, 'sure' => $sure] = $this->filesIn($tenantId, $id);
-        parse_str((string) parse_url($request->getPath(), PHP_URL_QUERY), $query);
-        if (($files > 0 || !$sure) && ($query['files'] ?? null) !== (string) $files) {
+        if (($files > 0 || !$sure) && (QueryString::of($request)['files'] ?? null) !== (string) $files) {
             $many = $files === 1 ? '1 file' : "{$files} files";
 
             return Response::error(

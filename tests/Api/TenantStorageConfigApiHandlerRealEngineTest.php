@@ -343,6 +343,12 @@ final class TenantStorageConfigApiHandlerRealEngineTest extends TestCase
 
     private function forget(int $id, ?string $files = null): \Whity\Sdk\Http\Response
     {
-        return $this->handler->forgetEarlier(new Request('DELETE', "/api/storage-config/earlier/{$id}" . ($files === null ? '' : "?files={$files}"), [], ''), ['id' => (string) $id]);
+        // As over HTTP: the query is not on the path.
+        $_GET = $files === null ? [] : ['files' => $files];
+        try {
+            return $this->handler->forgetEarlier(new Request('DELETE', "/api/storage-config/earlier/{$id}", [], ''), ['id' => (string) $id]);
+        } finally {
+            $_GET = [];
+        }
     }
 }
