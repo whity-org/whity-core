@@ -3229,6 +3229,8 @@
         "import.downloadSkipped": "Download the skipped rows",
         "import.emptyColumn": "(empty)",
         "import.file": "Spreadsheet",
+        "import.file.reason": "Reason",
+        "import.file.row": "Row",
         "import.fileHint": "Excel (.xlsx) or CSV, up to 5 MB and 5,000 rows. {product} finds the header row.",
         "import.from.description": "Use the export files these tools make. {product} already knows their columns, shows what will happen before anything changes, and never makes the same record twice when you bring a file in again.",
         "import.from.hubspot": "Contacts, companies and open deals.",

@@ -9,6 +9,7 @@ use Whity\Core\Contacts\Import\ColumnMatcher;
 use Whity\Core\Contacts\Import\SpreadsheetReader;
 use Whity\Core\Import\ImportJobRepository;
 use Whity\Core\Import\ImportWhy;
+use Whity\Core\Import\SkippedRowWords;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryNames;
 use Whity\Core\Money\Currency;
@@ -174,7 +175,7 @@ final class OptionImports
     }
 
     /** The skipped rows as a CSV, each with its reason, to fix and import again. */
-    public function skippedCsv(int $tenantId, int $id): string
+    public function skippedCsv(int $tenantId, int $id, ?SkippedRowWords $words = null): string
     {
         $job = $this->jobs->find($tenantId, $id) ?? throw ProposalsRejectedException::notFound('Import');
         if ($job['options'] === []) {
@@ -185,10 +186,10 @@ final class OptionImports
             throw new \RuntimeException('temp stream');
         }
         fwrite($stream, "\u{FEFF}");
-        \Whity\Http\CsvCell::writeRow($stream, array_merge(['Row', 'Reason'], $job['header']));
+        \Whity\Http\CsvCell::writeRow($stream, $words?->header($job['header']) ?? array_merge(['Row', 'Reason'], $job['header']));
         foreach ($this->plan($tenantId, $job['rows'], $job['options']) as $row) {
             if ($row['action'] === 'skip') {
-                \Whity\Http\CsvCell::writeRow($stream, array_merge([(string) $row['row'], (string) ($row['reason'] ?? '')], $job['rows'][$row['row'] - 2] ?? []));
+                \Whity\Http\CsvCell::writeRow($stream, array_merge([(string) $row['row'], $words?->reason('proposals.options', $row) ?? (string) ($row['reason'] ?? '')], $job['rows'][$row['row'] - 2] ?? []));
             }
         }
         rewind($stream);

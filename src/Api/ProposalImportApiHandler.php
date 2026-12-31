@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Core\Import\SkippedRowWords;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Proposals\OptionImports;
 use Whity\Core\Proposals\ProposalsRejectedException;
@@ -20,7 +21,7 @@ use Whity\Http\JsonBody;
  */
 final class ProposalImportApiHandler
 {
-    public function __construct(private readonly OptionImports $imports)
+    public function __construct(private readonly OptionImports $imports, private readonly ?SkippedRowWords $skippedWords = null)
     {
     }
 
@@ -65,7 +66,7 @@ final class ProposalImportApiHandler
     /** @param array<string, string> $params */
     public function skippedCsv(Request $request, array $params): Response
     {
-        return $this->run($request, fn (int $tenantId): Response => new Response(200, $this->imports->skippedCsv($tenantId, (int) $params['id']), [
+        return $this->run($request, fn (int $tenantId): Response => new Response(200, $this->imports->skippedCsv($tenantId, (int) $params['id'], $this->skippedWords), [
             'Content-Type' => 'text/csv; charset=utf-8',
             'Content-Disposition' => 'attachment; filename="import-' . (int) $params['id'] . '-skipped.csv"',
             'Cache-Control' => 'private, no-store',

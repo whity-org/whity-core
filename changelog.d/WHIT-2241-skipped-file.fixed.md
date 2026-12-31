@@ -1,0 +1,1 @@
+- **The file of skipped import rows says why in your language.** The screen already gave the reasons in Arabic, but it lists only some of the rows; the file you download had every reason in English. English files are the same as before.
