@@ -7,6 +7,7 @@ namespace Whity\Mcp\JsonRpc;
 use Whity\Auth\TokenValidator;
 use Whity\Mcp\Tools\ToolSurfaceRequest;
 use Whity\Mcp\Tools\WorkspaceTools;
+use Whity\Core\Platform\InWorkspace;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Core\Tenant\WorkspaceClosedException;
 use Whity\Mcp\Auth\McpPrincipal;
@@ -446,11 +447,11 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
             return $this->dispatch($request, $bearerToken, $principal);
         }
         $refused = fn (int $code, string $why): ?array => array_key_exists('id', $request) ? $this->makeError($request['id'], $code, $why) : null;
-        $before  = TenantContext::getTenantId();
-        TenantContext::reset();
         try {
-            return $this->tokenValidator->workingIn($workspace, function () use ($workspace, $request, $bearerToken, $principal, $refused): ?array {
-                TenantContext::setTenantId($workspace);
+            // The request's way in, so a closing workspace refuses it like any other.
+            TenantContext::assertOpen($workspace);
+
+            return $this->tokenValidator->workingIn($workspace, fn (): ?array => InWorkspace::run($workspace, function () use ($workspace, $request, $bearerToken, $principal, $refused): ?array {
                 $there = $this->tokenValidator->validateBearerForMcp($bearerToken);
                 if ($there === null) {
                     return $refused(ErrorCode::UNAUTHENTICATED, 'Unauthenticated');
@@ -464,7 +465,7 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
                 }
 
                 return $this->dispatch($request, $bearerToken, $there);
-            });
+            }));
         } catch (OAuthTokenRefusedException $e) {
             return $refused(ErrorCode::FORBIDDEN, $e->getMessage());
         } catch (WorkspaceClosedException) {
@@ -472,11 +473,6 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
         } catch (McpRateLimitException $e) {
             // Answered here, so the rest of a batch keeps its answers.
             return $refused(ErrorCode::RATE_LIMITED, $e->getMessage() . '. Try again in ' . $e->getRetryAfterSeconds() . ' seconds.');
-        } finally {
-            TenantContext::reset();
-            if ($before !== null) {
-                TenantContext::setTenantId($before, askGate: false);
-            }
         }
     }
 

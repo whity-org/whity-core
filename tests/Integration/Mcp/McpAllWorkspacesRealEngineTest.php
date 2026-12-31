@@ -585,6 +585,28 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
         self::assertSame(7, $this->question(QuestionTools::ASK, self::QUESTION)[0]['workspace']['id']);
     }
 
+    public function testAClosingWorkspaceRefusesTheCallAndTheNextOneGoesOn(): void
+    {
+        $this->inTwoWorkspaces();
+        $this->rpc('tools/call', ['name' => WorkspaceTools::CHOOSE, 'arguments' => ['workspace' => 7]], $this->token());
+        TenantContext::useGate(static function (int $tenantId): void {
+            if ($tenantId === 8) {
+                throw new \Whity\Core\Tenant\WorkspaceClosedException($tenantId);
+            }
+        });
+        try {
+            $out = $this->batch([
+                ['tools/call', ['name' => QuestionTools::ASK, 'arguments' => self::QUESTION + ['workspace' => 8]]],
+                ['tools/call', ['name' => QuestionTools::ASK, 'arguments' => self::QUESTION]],
+            ], $this->token());
+        } finally {
+            TenantContext::useGate(null);
+        }
+
+        self::assertSame('That workspace is closed.', $out[0]['error']['message']);
+        self::assertSame(7, json_decode($out[1]['result']['content'][0]['text'], true)['workspace']['id']);
+    }
+
     public function testItWorksThroughCallOperationAndOnlyForQuestions(): void
     {
         $this->inTwoWorkspaces();
