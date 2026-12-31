@@ -3548,6 +3548,7 @@ $tenantStorageConfigHandler = new \Whity\Api\TenantStorageConfigApiHandler(
 $router->register('GET',    '/api/storage-config', [$tenantStorageConfigHandler, 'get'],    null, null, CorePermissions::STORAGE_MANAGE);
 $router->register('PUT',    '/api/storage-config', [$tenantStorageConfigHandler, 'put'],    null, null, CorePermissions::STORAGE_MANAGE);
 $router->register('DELETE', '/api/storage-config', [$tenantStorageConfigHandler, 'delete'], null, null, CorePermissions::STORAGE_MANAGE);
+$router->register('DELETE', '/api/storage-config/earlier/{id:\d+}', [$tenantStorageConfigHandler, 'forgetEarlier'], null, null, CorePermissions::STORAGE_MANAGE);
 
 // 13a-quinquies. Admin-enforced 2FA policy CRUD + status (WC-525 PR-3).
 // Tenant-scoped via TenantContext and gated on security:manage. Reuses the
