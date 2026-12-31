@@ -617,6 +617,7 @@ function SendBack({
   onSent: () => void;
 }) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const { addToast } = useToast();
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
@@ -663,7 +664,7 @@ function SendBack({
         return;
       }
       if (!response.ok) {
-        setRefusal(body?.error ?? t('subject.sendBack.failed', 'It could not be sent back. Try again.'));
+        setRefusal(whyRefused(error, t('subject.sendBack.failed', 'It could not be sent back. Try again.')));
         return;
       }
       addToast(t('subject.sendBack.done', 'Sent back for changes.'), 'success');

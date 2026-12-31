@@ -21,6 +21,7 @@ import { useAuth } from '@/lib/auth-context';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useToast } from '@/lib/toast-context';
 import { useTakeBack, type RouteWhere } from './route-where';
+import { useRoutingRefusal } from './use-routing-refusal';
 
 type Choices = components['schemas']['RouteMoveChoicesResponse']['data'];
 
@@ -97,6 +98,7 @@ export function RouteStuck({ routeId, where, onChanged }: { routeId: number; whe
 /** Ending what nobody is left to change. A form is withdrawn; a document stays. */
 export function EndIt({ routeId, withdraws, onClose, onChanged }: { routeId: number; withdraws: boolean; onClose: () => void; onChanged: () => void }) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const arabic = useFormattingLocale() === 'ar';
   const { addToast } = useToast();
   const id = useId();
@@ -110,8 +112,7 @@ export function EndIt({ routeId, withdraws, onClose, onChanged }: { routeId: num
     try {
       const { response, error } = await api.POST('/api/v1/routes/{routeId}/end', { params: { path: { routeId } }, body: { reason: reason.trim() } });
       if (!response.ok) {
-        const said = (error as { error?: unknown } | null | undefined)?.error;
-        setRefusal(!arabic && typeof said === 'string' && said !== '' ? said : t('where.end.refused', 'It can’t be ended now. Somebody may have it already: close this and look again.'));
+        setRefusal(whyRefused(error, t('where.end.refused', 'It can’t be ended now. Somebody may have it already: close this and look again.')));
         return;
       }
       addToast(t('where.end.done', 'It was ended.'), 'success');
@@ -184,6 +185,7 @@ export function MoveTo({
   onEnd?: () => void;
 }) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const arabic = useFormattingLocale() === 'ar';
   const { addToast } = useToast();
   const { user } = useAuth();
@@ -238,8 +240,7 @@ export function MoveTo({
         body: { step_id: stepId, profile_id: chosen.id, reason: reason.trim(), ...(itemId === undefined ? {} : { item_id: itemId }) },
       });
       if (!response.ok) {
-        const said = (error as { error?: unknown } | null | undefined)?.error;
-        setRefusal(!arabic && typeof said === 'string' && said !== '' ? said : t('where.move.refused', 'It can’t go to them now. Somebody may have it already: close this and look again.'));
+        setRefusal(whyRefused(error, t('where.move.refused', 'It can’t go to them now. Somebody may have it already: close this and look again.')));
         return;
       }
       addToast(

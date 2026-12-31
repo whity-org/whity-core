@@ -127,11 +127,11 @@ final class RouteQuestions
             return false;
         }
         if ($this->applicantId($tenantId, $route) === null) {
-            throw RoutingRejectedException::because('Nobody is known to have sent this application, so there is nobody to ask.');
+            throw RoutingRejectedException::because('Nobody is known to have sent this application, so there is nobody to ask.', ['code' => 'sender_unknown']);
         }
         $label = $this->label($tenantId, (int) $route['subject_id'], $fieldKey);
         if ($label === null) {
-            throw RoutingRejectedException::because('This application has no such question. Open it again.');
+            throw RoutingRejectedException::because('This application has no such question. Open it again.', ['code' => 'question_gone']);
         }
         $body = self::text($text);
 
@@ -164,7 +164,7 @@ final class RouteQuestions
         }
         $mayWrite = $side === self::APPLICANT || $this->heldReviewStep($tenantId, $callerId, $question['route_id']) === $question['step_id'];
         if ($question['closed'] || !$mayWrite || !$this->isHeld($tenantId, $question['route_id'], $question['step_id'])) {
-            throw RoutingRejectedException::because('This question is closed. Nothing more is needed.');
+            throw RoutingRejectedException::because('This question is closed. Nothing more is needed.', ['code' => 'question_closed']);
         }
         $this->say($tenantId, $route, $questionId, $callerId, $side === self::APPLICANT, self::text($text));
 
@@ -195,7 +195,7 @@ final class RouteQuestions
         $stmt->execute([':tid' => $tenantId, ':id' => $questionId]);
         $before = array_map(DbBool::of(...), $stmt->fetchAll(PDO::FETCH_COLUMN));
         if (count($before) >= self::MOST) {
-            throw RoutingRejectedException::because('This conversation is full. Send the application back with a note instead.');
+            throw RoutingRejectedException::because('This conversation is full. Send the application back with a note instead.', ['code' => 'conversation_full']);
         }
         $this->db->prepare(
             'INSERT INTO route_question_messages (tenant_id, question_id, profile_id, from_applicant, body, created_at)
@@ -390,10 +390,10 @@ final class RouteQuestions
     {
         $text = trim($text);
         if ($text === '') {
-            throw RoutingRejectedException::because('Write something first.');
+            throw RoutingRejectedException::because('Write something first.', ['code' => 'text_empty']);
         }
         if (mb_strlen($text) > self::MAX) {
-            throw RoutingRejectedException::because('A message can have at most ' . self::MAX . ' characters.');
+            throw RoutingRejectedException::because('A message can have at most ' . self::MAX . ' characters.', ['code' => 'text_long', 'limit' => self::MAX]);
         }
 
         return $text;

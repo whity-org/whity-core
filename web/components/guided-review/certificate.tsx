@@ -18,10 +18,10 @@ import { useFetch } from '@/hooks/useFetch';
 import { api, apiFetch } from '@/lib/api/client';
 import { REVIEWS_PATH, usePaperWords } from '@/lib/guided-reviews';
 import { printPdf, readsPdfHere } from '@/lib/print-pdf';
-import { saidBy } from './asking';
 import type { GuidedRoute } from './model';
 import { AskAboutPaper, type PaperState, type Stands } from './paper-state';
 import { Buttons } from './parts';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 type Certificate = components['schemas']['RouteCertificateResponse']['data'];
 
@@ -62,6 +62,7 @@ export function Paper({
   onRefused: () => void;
 }) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const changedSince = useChangedSince();
   const certificate = useCertificate(route.id, version);
   const router = useRouter();
@@ -131,7 +132,7 @@ export function Paper({
         onTold();
         return;
       }
-      setProblem(changedSince(response.status, error) ?? saidBy(error, failed));
+      setProblem(changedSince(response.status, error) ?? whyRefused(error, failed));
       onRefused();
     } catch {
       setProblem(failed);

@@ -212,13 +212,13 @@ final class GuidedReviewsApiHandler
             return Response::error("Choose why it isn't signed yet: " . implode(', ', RouteCertificateRepository::REASONS) . '.', 422);
         }
         if (mb_strlen($note) > RouteCertificates::MAX_NOTE || ($reason === RouteCertificateRepository::OTHER && $note === '')) {
-            return Response::error('Write why it is not signed yet, in ' . RouteCertificates::MAX_NOTE . ' characters or fewer.', 422);
+            return Response::error('Write why it is not signed yet, in ' . RouteCertificates::MAX_NOTE . ' characters or fewer.', 422, ['code' => 'text_long', 'limit' => RouteCertificates::MAX_NOTE]);
         }
         $paper = $this->certificates->answerPaper($caller[0], $caller[1], (int) ($params['routeId'] ?? 0), $printed, $signed, $reason, $note === '' ? null : $note);
 
         return match ($paper) {
             null => Response::error('Route not found', 404),
-            false => Response::error('The applicant was already told that it is ready.', 409),
+            false => Response::error('The applicant was already told that it is ready.', 409, ['code' => 'already_told']),
             default => Response::json(['data' => $paper]),
         };
     }
@@ -247,7 +247,7 @@ final class GuidedReviewsApiHandler
         $body = JsonBody::parsed($request);
         $place = is_string($body['place'] ?? null) ? trim($body['place']) : '';
         if ($place === '' || mb_strlen($place) > RouteCertificates::MAX_PLACE) {
-            return Response::error('Say where the certificate can be collected, in ' . RouteCertificates::MAX_PLACE . ' characters or fewer.', 422);
+            return Response::error('Say where the certificate can be collected, in ' . RouteCertificates::MAX_PLACE . ' characters or fewer.', 422, ['code' => 'say_where', 'limit' => RouteCertificates::MAX_PLACE]);
         }
         $seen = $body['seen'] ?? null;
         if ($seen !== null && !is_int($seen)) {
@@ -264,7 +264,7 @@ final class GuidedReviewsApiHandler
         if (!$done['told']) {
             $by = $this->certificates->page($tenantId, $callerId, $routeId)['told']['by'] ?? null;
 
-            return Response::error($by === null ? 'The applicant was already told.' : "The applicant was already told by {$by}.", 409);
+            return Response::error($by === null ? 'The applicant was already told.' : "The applicant was already told by {$by}.", 409, ['code' => 'already_told']);
         }
 
         return Response::json(['data' => ['emailed' => $done['emailed']]]);

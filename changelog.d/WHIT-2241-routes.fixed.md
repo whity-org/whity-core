@@ -1,0 +1,1 @@
+- **Answering, signing and reviewing a document say why in the reader's language.** When an approval, a signature, a stamp, a request for an opinion or an answer on the easy review pages is refused, Arabic readers now see the reason and what to do next in Arabic. It used to be an English sentence.

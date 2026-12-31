@@ -60,7 +60,7 @@ final class GuidedAskingApiHandler
                     $this->roles->hasPermissionForProfile($callerId, CorePermissions::USERS_READ, $tenantId),
                 );
             } catch (InvalidArgumentException) {
-                return Response::error("'days' must be from 1 to " . RouteStepOpinions::MAX_DAYS . '.', 422);
+                return Response::error("'days' must be from 1 to " . RouteStepOpinions::MAX_DAYS . '.', 422, ['code' => 'answer_days', 'limit' => RouteStepOpinions::MAX_DAYS]);
             }
 
             return $page === null ? Response::error('Not found', 404) : Response::json(['data' => $page]);
@@ -77,12 +77,12 @@ final class GuidedAskingApiHandler
                 return Response::error('Not found', 404);
             }
             if (!$this->invitations->canEmail()) {
-                return Response::error('This workspace can\'t send emails right now, so nothing was sent. Tell an administrator.', 409);
+                return Response::error('This workspace can\'t send emails right now, so nothing was sent. Tell an administrator.', 409, ['code' => 'email_off']);
             }
 
             return $this->asking->claimReminder($tenantId, $id)
                 ? $this->invitations->remind($tenantId, $callerId, $id)
-                : Response::error('They were already sent an email today. Try again tomorrow.', 409);
+                : Response::error('They were already sent an email today. Try again tomorrow.', 409, ['code' => 'reminded_today']);
         });
     }
 
@@ -109,12 +109,12 @@ final class GuidedAskingApiHandler
             }
             $ids = array_values(array_unique(array_map(intval(...), explode(',', $routes))));
             if (count($ids) > RouteOpinions::MAX_APPLICATIONS) {
-                return Response::error('Choose at most ' . RouteOpinions::MAX_APPLICATIONS . ' applications at once.', 422);
+                return Response::error('Choose at most ' . RouteOpinions::MAX_APPLICATIONS . ' applications at once.', 422, ['code' => 'fewer_applications', 'limit' => RouteOpinions::MAX_APPLICATIONS]);
             }
             try {
                 return Response::json(['data' => $this->asking->severalPeople($tenantId, $callerId, $ids, $days === null ? null : (int) $days)]);
             } catch (InvalidArgumentException) {
-                return Response::error("'days' must be from 1 to " . RouteStepOpinions::MAX_DAYS . '.', 422);
+                return Response::error("'days' must be from 1 to " . RouteStepOpinions::MAX_DAYS . '.', 422, ['code' => 'answer_days', 'limit' => RouteStepOpinions::MAX_DAYS]);
             }
         });
     }

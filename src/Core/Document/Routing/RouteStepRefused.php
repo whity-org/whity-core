@@ -29,6 +29,12 @@ final class RouteStepRefused extends InvalidArgumentException
         return new self($message, ['code' => $code] + $details);
     }
 
+    /** @return array<string, string|int> the code, and what its words need */
+    public function details(): array
+    {
+        return $this->details;
+    }
+
     /**
      * The details of a refusal at `$step`; empty when it has no code, as one
      * from a plugin's own rule has none: only the plugin knows its words.

@@ -348,10 +348,10 @@ final class RouteOpinions
     {
         $reviewerIds = array_values(array_unique($reviewerIds));
         if ($reviewerIds === []) {
-            throw RoutingRejectedException::because('Choose at least one person to ask.');
+            throw RoutingRejectedException::because('Choose at least one person to ask.', ['code' => 'choose_who_to_ask']);
         }
         if (count($reviewerIds) > self::MAX_AT_ONCE) {
-            throw RoutingRejectedException::because('Ask at most ' . self::MAX_AT_ONCE . ' people at once.');
+            throw RoutingRejectedException::because('Ask at most ' . self::MAX_AT_ONCE . ' people at once.', ['code' => 'ask_fewer', 'limit' => self::MAX_AT_ONCE]);
         }
         $message = self::text($message, 'The message', false);
 
@@ -365,14 +365,14 @@ final class RouteOpinions
             try {
                 RouteStepOpinions::assertDays($days);
             } catch (InvalidArgumentException $e) {
-                throw RoutingRejectedException::because($e->getMessage());
+                throw RoutingRejectedException::because($e->getMessage(), ['code' => 'answer_days', 'limit' => RouteStepOpinions::MAX_DAYS]);
             }
             $eligible = $this->eligible($tenantId, $callerId, $route, $step, true);
             $now = $this->now();
             $asked = [];
             foreach ($reviewerIds as $reviewerId) {
                 if (!isset($eligible[$reviewerId])) {
-                    throw RoutingRejectedException::because('One of these people cannot be asked for an opinion here.');
+                    throw RoutingRejectedException::because('One of these people cannot be asked for an opinion here.', ['code' => 'can_not_be_asked']);
                 }
                 $id = $this->opinions->create(
                     $tenantId,
@@ -385,7 +385,7 @@ final class RouteOpinions
                     $now->modify("+{$days} days")->format('Y-m-d H:i:s'),
                 );
                 if ($id === null) {
-                    throw RoutingRejectedException::because("{$eligible[$reviewerId]} has already been asked and has not answered yet.");
+                    throw RoutingRejectedException::because("{$eligible[$reviewerId]} has already been asked and has not answered yet.", ['code' => 'asked_already', 'name' => $eligible[$reviewerId]]);
                 }
                 $asked[] = $id;
             }
@@ -420,22 +420,22 @@ final class RouteOpinions
         $routeIds = array_values(array_unique($routeIds));
         $reviewerIds = array_values(array_unique($reviewerIds));
         if ($routeIds === []) {
-            throw RoutingRejectedException::because('Choose at least one application.');
+            throw RoutingRejectedException::because('Choose at least one application.', ['code' => 'choose_applications']);
         }
         if (count($routeIds) > self::MAX_APPLICATIONS) {
-            throw RoutingRejectedException::because('Choose at most ' . self::MAX_APPLICATIONS . ' applications at once.');
+            throw RoutingRejectedException::because('Choose at most ' . self::MAX_APPLICATIONS . ' applications at once.', ['code' => 'fewer_applications', 'limit' => self::MAX_APPLICATIONS]);
         }
         if ($reviewerIds === []) {
-            throw RoutingRejectedException::because('Choose at least one person to ask.');
+            throw RoutingRejectedException::because('Choose at least one person to ask.', ['code' => 'choose_who_to_ask']);
         }
         if (count($reviewerIds) > self::MAX_AT_ONCE) {
-            throw RoutingRejectedException::because('Ask at most ' . self::MAX_AT_ONCE . ' people at once.');
+            throw RoutingRejectedException::because('Ask at most ' . self::MAX_AT_ONCE . ' people at once.', ['code' => 'ask_fewer', 'limit' => self::MAX_AT_ONCE]);
         }
         $message = self::text($message, 'The message', false);
         try {
             RouteStepOpinions::assertDays($days);
         } catch (InvalidArgumentException $e) {
-            throw RoutingRejectedException::because($e->getMessage());
+            throw RoutingRejectedException::because($e->getMessage(), ['code' => 'answer_days', 'limit' => RouteStepOpinions::MAX_DAYS]);
         }
         $now = $this->now();
         $at = $now->format('Y-m-d H:i:s');
@@ -448,7 +448,7 @@ final class RouteOpinions
                 [$made, $left] = $this->locked($tenantId, $routeId, function (array $route) use ($tenantId, $callerId, $reviewerIds, $message, $at, $dueAt): array {
                     $step = $this->requireStep($tenantId, $callerId, $route, null);
                     if (!$this->easy($tenantId, $route)) {
-                        throw RoutingRejectedException::because('This application is not on the easy review pages.');
+                        throw RoutingRejectedException::because('This application is not on the easy review pages.', ['code' => 'not_easy_review']);
                     }
                     $eligible = $this->eligible($tenantId, $callerId, $route, $step, true);
                     $made = [];
@@ -558,7 +558,7 @@ final class RouteOpinions
             return false;
         }
         if (!$this->close($tenantId, $callerId, $opinion)) {
-            throw RoutingRejectedException::because('This request has already ended.');
+            throw RoutingRejectedException::because('This request has already ended.', ['code' => 'opinion_ended']);
         }
         $this->tell($tenantId, $opinionId, OpinionNotifier::CANCELLED);
         $this->record($tenantId, $callerId, 'route.opinion_cancelled', $opinionId);
@@ -600,7 +600,7 @@ final class RouteOpinions
             $texts = [];
             foreach ($written as ['part' => $part, 'text' => $text]) {
                 if (!array_key_exists($part, $sections) || isset($texts[$part])) {
-                    throw RoutingRejectedException::because('One of your notes is about something this application does not have. Open the application again.');
+                    throw RoutingRejectedException::because('One of your notes is about something this application does not have. Open the application again.', ['code' => 'note_part_gone']);
                 }
                 $texts[$part] = self::text($text, 'A note', false);
             }
@@ -612,7 +612,7 @@ final class RouteOpinions
                 }
             }
             if ($parts === [] && $overall !== self::GOOD) {
-                throw RoutingRejectedException::because('Say what or why in a few words.');
+                throw RoutingRejectedException::because('Say what or why in a few words.', ['code' => 'say_why']);
             }
 
             return $parts;
@@ -633,7 +633,7 @@ final class RouteOpinions
             $now = $this->stamp();
             $written = $parts($route);
             if (!$this->opinions->close($tenantId, $opinionId, RouteOpinionRepository::ANSWERED, $callerId, $now, $version['version'] ?? null, $overall)) {
-                throw RoutingRejectedException::because('This is no longer waiting for your opinion. Nothing more is needed from you.');
+                throw RoutingRejectedException::because('This is no longer waiting for your opinion. Nothing more is needed from you.', ['code' => 'opinion_not_needed']);
             }
             if ($seenVersion !== null && $version !== null && $version['version'] !== $seenVersion) {
                 throw RoutingRejectedException::changedSince('The application changed after you opened it. Look at it first.', $this->versions->recordedAt($tenantId, (string) $route['subject_type'], (int) $route['subject_id'], $version['version']));
@@ -719,10 +719,10 @@ final class RouteOpinions
             $history = $this->opinions->notesForRoute((int) $route['id'], $tenantId)[$opinionId] ?? [];
             $parts = OpinionParts::of($history);
             if ($current === null || $current['answered_at'] === null || $parts === []) {
-                throw RoutingRejectedException::because('There is no opinion here yet.');
+                throw RoutingRejectedException::because('There is no opinion here yet.', ['code' => 'no_opinion_yet']);
             }
             if ($current['used_event_id'] !== null) {
-                throw RoutingRejectedException::because('This opinion was already used in an earlier round, so its note stays as it is.');
+                throw RoutingRejectedException::because('This opinion was already used in an earlier round, so its note stays as it is.', ['code' => 'opinion_used']);
             }
             $about = $part === null ? $parts : array_values(array_filter($parts, static fn (array $one): bool => $one['part'] === $part));
             if ($about === []) {
@@ -977,7 +977,7 @@ final class RouteOpinions
     {
         $step = $this->isAuthor($tenantId, $callerId, $route) ? null : $this->heldStep($tenantId, $callerId, (int) $route['id']);
         if ($step === null || ($stepId !== null && $step['id'] !== $stepId)) {
-            throw RoutingRejectedException::because('Only the person holding this now can do that. It may have moved on.');
+            throw RoutingRejectedException::because('Only the person holding this now can do that. It may have moved on.', ['code' => 'not_with_you']);
         }
 
         return $step;
@@ -1038,7 +1038,7 @@ final class RouteOpinions
             $this->opinions->lockRoute($tenantId, $routeId);
             $route = $this->route($tenantId, $routeId);
             if ($route === null) {
-                throw RoutingRejectedException::because('Opinions can only be asked for on a form somebody sent.');
+                throw RoutingRejectedException::because('Opinions can only be asked for on a form somebody sent.', ['code' => 'opinions_on_forms']);
             }
 
             return $work($route);
@@ -1245,10 +1245,10 @@ final class RouteOpinions
     {
         $value = trim((string) $value);
         if ($value === '' && $required) {
-            throw RoutingRejectedException::because($what . ' needs some text.');
+            throw RoutingRejectedException::because($what . ' needs some text.', ['code' => 'text_empty']);
         }
         if (mb_strlen($value) > self::MAX_TEXT) {
-            throw RoutingRejectedException::because($what . ' can have at most ' . self::MAX_TEXT . ' characters.');
+            throw RoutingRejectedException::because($what . ' can have at most ' . self::MAX_TEXT . ' characters.', ['code' => 'text_long', 'limit' => self::MAX_TEXT]);
         }
 
         return $value === '' ? null : $value;

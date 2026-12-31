@@ -146,6 +146,7 @@ import {
 } from './route-where';
 import { RouteStuck } from '@/components/documents/route-stuck';
 import { Lottie } from '@whity/ui/lottie';
+import { useRoutingRefusal } from './use-routing-refusal';
 
 /**
  * The server's own ceiling on a note, from `DocumentRoutingApiHandler`.
@@ -223,6 +224,7 @@ export function RouteActPanel({
   opinions = null,
 }: RouteActPanelProps) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const { addToast } = useToast();
 
   const [note, setNote] = useState('');
@@ -570,17 +572,8 @@ export function RouteActPanel({
         return;
       }
       if (!ok) {
-        // The server's own sentence, verbatim. Never re-keyed: the engine's
-        // refusals are written for the person who hit them and name the thing to
-        // do instead.
-        const error =
-          typeof body === 'object' && body !== null
-            ? (body as { error?: unknown }).error
-            : undefined;
-        const message =
-          typeof error === 'string' && error !== ''
-            ? error
-            : t('routing.act.error', 'The action could not be recorded.');
+        // Why, and what to do instead: the server's sentence, or our words for its code.
+        const message = whyRefused(body, t('routing.act.error', 'The action could not be recorded.'));
         setRefusal(message);
         addToast(message, 'error');
         return;

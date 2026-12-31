@@ -695,7 +695,7 @@ final class DocumentRouter
                 );
             }
             if ($action === RouteAction::DECLINED && ($note === null || trim($note) === '')) {
-                throw RoutingRejectedException::because('Say why you are declining to sign. The reason goes in the trail.');
+                throw RoutingRejectedException::because('Say why you are declining to sign. The reason goes in the trail.', ['code' => 'why_decline']);
             }
         }
 
@@ -737,37 +737,43 @@ final class DocumentRouter
                 throw RoutingRejectedException::alreadyDecided($decidedBy);
             }
             if ($this->recipients->wasMovedFrom($tenantId, $routeId, $actorId)) {
-                throw RoutingRejectedException::because('This was moved to somebody else, so nothing is needed from you.');
+                throw RoutingRejectedException::because('This was moved to somebody else, so nothing is needed from you.', ['code' => 'moved_away']);
             }
             if ($this->recipients->wasTakenBackFrom($tenantId, $routeId, $actorId)) {
                 throw RoutingRejectedException::because(
-                    'The person who sent this to you took it back, so nothing is needed from you.'
+                    'The person who sent this to you took it back, so nothing is needed from you.',
+                    ['code' => 'taken_back']
                 );
             }
             if ($this->recipients->ownRequestHeldBy($tenantId, $routeId, $actorId) !== null) {
                 throw RoutingRejectedException::because(
-                    'You sent this yourself, so you can\'t answer it for somebody who is away. It waits for them until they are back.'
+                    'You sent this yourself, so you can\'t answer it for somebody who is away. It waits for them until they are back.',
+                    ['code' => 'own_sent']
                 );
             }
             throw RoutingRejectedException::because(
                 'You have no open item on this route. An item you have already acted on cannot be acted on '
-                . 'again — add a note instead, which appends to the trail without changing what happened.'
+                . 'again — add a note instead, which appends to the trail without changing what happened.',
+                ['code' => 'nothing_open']
             );
         }
         if ($onBehalfOf !== null && $signAct) {
             // A signature is the signer's own. It waits for them.
             throw RoutingRejectedException::because(
-                'Only the person it is for can sign this. It waits for them until they are back.'
+                'Only the person it is for can sign this. It waits for them until they are back.',
+                ['code' => 'only_signer']
             );
         }
         if ($onBehalfOf !== null && $this->answeredHandedOn($tenantId, $recipient, $actorId)) {
             throw RoutingRejectedException::because(
-                'You already answered this step yourself, so you can’t answer it again for somebody else.'
+                'You already answered this step yourself, so you can’t answer it again for somebody else.',
+                ['code' => 'answered_yourself']
             );
         }
         if ($recipient['role'] === RouteRecipientRepository::ROLE_AUTHOR) {
             throw RoutingRejectedException::because(
-                'This was sent back to you for changes. Resubmit it when it is ready.'
+                'This was sent back to you for changes. Resubmit it when it is ready.',
+                ['code' => 'sent_back_to_you']
             );
         }
 
@@ -805,7 +811,8 @@ final class DocumentRouter
         if ($verdict === RouteVerdict::REJECTED && $travelsWithoutDocument) {
             if ($note === null || trim($note) === '') {
                 throw RoutingRejectedException::because(
-                    'Say why it is not approved. The person who sent it sees the reason.'
+                    'Say why it is not approved. The person who sent it sees the reason.',
+                    ['code' => 'why_not_approved']
                 );
             }
             $toAuthor = true;
@@ -817,7 +824,7 @@ final class DocumentRouter
         if ($sealed && ($version['version'] === null || $version['content_hash'] === null)) {
             // A signature binds to the hash of one version; with none recorded
             // there is nothing to bind it to.
-            throw RoutingRejectedException::because('This cannot be signed yet: its content has no recorded version.');
+            throw RoutingRejectedException::because('This cannot be signed yet: its content has no recorded version.', ['code' => 'cannot_sign_yet']);
         }
 
         $next = null;
@@ -832,7 +839,8 @@ final class DocumentRouter
             if ($next === null) {
                 throw RoutingRejectedException::because(
                     'This is the last step of the route, so there is nothing to forward to. '
-                    . 'Acknowledge it instead.'
+                    . 'Acknowledge it instead.',
+                    ['code' => 'last_step']
                 );
             }
         }
@@ -848,7 +856,8 @@ final class DocumentRouter
                 // WHIT-1712: acknowledging would finish the route here, with
                 // everybody else's item closed and nobody left to decide.
                 throw RoutingRejectedException::because(
-                    RouteStepOpinions::PASS_ON
+                    RouteStepOpinions::PASS_ON,
+                    ['code' => 'pass_it_on']
                 );
             }
         }
@@ -871,7 +880,8 @@ final class DocumentRouter
             if (!is_int($parentId)) {
                 throw RoutingRejectedException::because(
                     'This item came from the first step of the route, so there is no earlier recipient to '
-                    . 'return it to. Acknowledge it, or add a note explaining the problem.'
+                    . 'return it to. Acknowledge it, or add a note explaining the problem.',
+                    ['code' => 'first_step']
                 );
             }
             $returnTo = $this->recipients->findById($parentId, $tenantId);
@@ -881,7 +891,7 @@ final class DocumentRouter
             if ($returnTo['role'] === RouteRecipientRepository::ROLE_AUTHOR && !RouteStepOpinions::mayAcknowledge($step)) {
                 // WHIT-1712: whoever sent it only gets it back with a note for
                 // them, which `sent_back` asks for and this does not.
-                throw RoutingRejectedException::because(RouteStepOpinions::PASS_ON);
+                throw RoutingRejectedException::because(RouteStepOpinions::PASS_ON, ['code' => 'pass_it_on']);
             }
         }
 
@@ -967,7 +977,8 @@ final class DocumentRouter
             if (!$this->recipients->close($tenantId, (int) $recipient['id'], $eventId)) {
                 throw RoutingRejectedException::because(
                     'You have no open item on this route. An item you have already acted on cannot be acted on '
-                    . 'again — add a note instead, which appends to the trail without changing what happened.'
+                    . 'again — add a note instead, which appends to the trail without changing what happened.',
+                    ['code' => 'nothing_open']
                 );
             }
 
@@ -1258,7 +1269,8 @@ final class DocumentRouter
 
         if ($note === null || trim($note) === '') {
             throw RoutingRejectedException::because(
-                'Say what needs to change. The note goes to the author with the item.'
+                'Say what needs to change. The note goes to the author with the item.',
+                ['code' => 'what_to_change']
             );
         }
         if (!RouteResume::isValid($resumeFrom)) {
@@ -1270,7 +1282,8 @@ final class DocumentRouter
         $recipient = $this->recipients->findOpenForProfile($tenantId, $routeId, $actorId);
         if ($recipient === null || $recipient['role'] === RouteRecipientRepository::ROLE_AUTHOR) {
             throw RoutingRejectedException::because(
-                'Only a person with an open item on this route can send it back.'
+                'Only a person with an open item on this route can send it back.',
+                ['code' => 'nothing_open']
             );
         }
 
@@ -1280,7 +1293,8 @@ final class DocumentRouter
         }
         if (($step['allow_send_back'] ?? true) !== true) {
             throw RoutingRejectedException::because(
-                'This step cannot be sent back to the author. Return it to the previous person, or reject it.'
+                'This step cannot be sent back to the author. Return it to the previous person, or reject it.',
+                ['code' => 'no_send_back']
             );
         }
 
@@ -1291,7 +1305,8 @@ final class DocumentRouter
         if ($author === null) {
             throw RoutingRejectedException::because(
                 'There is nobody to send this back to: whoever sent it did not sign in, or has no access here any more. '
-                . 'Return it or reject it instead.'
+                . 'Return it or reject it instead.',
+                ['code' => 'nobody_to_send_back']
             );
         }
 
@@ -1309,7 +1324,8 @@ final class DocumentRouter
             // Read above without the route held: somebody may have decided or taken it back since.
             if (($this->recipients->findOpenForProfile($tenantId, $routeId, $actorId)['id'] ?? null) !== $recipient['id']) {
                 throw RoutingRejectedException::because(
-                    'This moved on while you had it open, so it was not sent back. Look at it again.'
+                    'This moved on while you had it open, so it was not sent back. Look at it again.',
+                    ['code' => 'moved_on']
                 );
             }
             (new RouteSeen($this->db))->assertCurrent($tenantId, $routeId, $actorId, (int) $recipient['created_by_event_id'], $seen);
@@ -1442,7 +1458,8 @@ final class DocumentRouter
         $item = $this->recipients->findOpenForProfile($tenantId, $routeId, $actorId);
         if ($item === null || $item['role'] !== RouteRecipientRepository::ROLE_AUTHOR) {
             throw RoutingRejectedException::because(
-                'Nothing on this route was sent back to you, so there is nothing to resubmit.'
+                'Nothing on this route was sent back to you, so there is nothing to resubmit.',
+                ['code' => 'nothing_to_resubmit']
             );
         }
 
@@ -1499,7 +1516,7 @@ final class DocumentRouter
             ]);
 
             if (!$this->recipients->close($tenantId, (int) $item['id'], $eventId)) {
-                throw RoutingRejectedException::because('This form moved while you were changing it. Open it again and send it.');
+                throw RoutingRejectedException::because('This form moved while you were changing it. Open it again and send it.', ['code' => 'moved_on']);
             }
             // Given to somebody else meanwhile, or taken over from somebody who is back (WHIT-2132): one answer is enough.
             $this->recipients->closeOpenOnRoute($tenantId, $routeId, $eventId);
@@ -1602,7 +1619,7 @@ final class DocumentRouter
                 return ['event' => $event, 'resolved' => 0, 'delivered' => 0, 'decided' => null];
             }
             if ($sent === null) {
-                throw RoutingRejectedException::because('Only the person who sent it on can take it back.');
+                throw RoutingRejectedException::because('Only the person who sent it on can take it back.', ['code' => 'not_the_sender']);
             }
             if (!$sent['can']) {
                 throw RoutingRejectedException::because($sent['reason'] === 'acted'
@@ -1610,7 +1627,7 @@ final class DocumentRouter
                         '%s has already worked on this, so it can’t be taken back. Ask them to return it to you.',
                         $sent['by'] ?? 'The next person'
                     )
-                    : 'This has already gone all the way through, so it can’t be taken back.');
+                    : 'This has already gone all the way through, so it can’t be taken back.', self::sinceSent($sent));
             }
             $forward = $this->events->findById($sent['event_id'], $tenantId);
             if ($forward === null) {
@@ -1757,24 +1774,24 @@ final class DocumentRouter
     public function endSentBack(int $tenantId, int $actorId, array $route, string $reason, \Closure $withdraw): void
     {
         if (trim($reason) === '') {
-            throw RoutingRejectedException::because('Say why you are ending it. The reason stays on record.');
+            throw RoutingRejectedException::because('Say why you are ending it. The reason stays on record.', ['code' => 'why_end']);
         }
         $routeId = (int) $route['id'];
         [$documentId, $subjectType] = self::routeSubject($route);
         $form = $subjectType !== DocumentRouteSubject::TYPE;
         if (!$this->mayEndSentBack($tenantId, $route)) {
-            throw RoutingRejectedException::because('Whoever has it can answer it now, so it can’t be ended here.');
+            throw RoutingRejectedException::because('Whoever has it can answer it now, so it can’t be ended here.', ['code' => 'can_be_answered']);
         }
         $event = $this->holdingRoute($tenantId, $route, function () use ($tenantId, $actorId, $route, $routeId, $documentId, $reason, $withdraw, $form): array {
             // Again with the route held: they may be back, or somebody may have it.
             if (!$this->mayEndSentBack($tenantId, $route)) {
-                throw RoutingRejectedException::because('Whoever has it can answer it now, so it can’t be ended here.');
+                throw RoutingRejectedException::because('Whoever has it can answer it now, so it can’t be ended here.', ['code' => 'can_be_answered']);
             }
             if (!$form) {
                 return $this->endStuck($tenantId, $actorId, $routeId, $documentId, trim($reason));
             }
             if (!$withdraw()) {
-                throw RoutingRejectedException::because('It was already withdrawn. Open it again to see where it is.');
+                throw RoutingRejectedException::because('It was already withdrawn. Open it again to see where it is.', ['code' => 'already_withdrawn']);
             }
             $eventId = $this->events->append($tenantId, $documentId, [
                 'route_id' => $routeId,
@@ -1868,20 +1885,20 @@ final class DocumentRouter
     public function moveTo(int $tenantId, int $actorId, array $route, int $stepId, int $profileId, string $reason): void
     {
         if (trim($reason) === '') {
-            throw RoutingRejectedException::because('Say why you are moving it. The reason stays on record.');
+            throw RoutingRejectedException::because('Say why you are moving it. The reason stays on record.', ['code' => 'why_move']);
         }
         if (!$this->isMember($tenantId, $profileId)) {
-            throw RoutingRejectedException::because('Choose somebody who works in this workspace.');
+            throw RoutingRejectedException::because('Choose somebody who works in this workspace.', ['code' => 'choose_somebody']);
         }
         $stuck = array_values(array_filter(
             $this->recipients->stuckSteps($tenantId, (int) $route['id']),
             static fn (array $one): bool => $one['step_id'] === $stepId,
         ));
         if ($stuck === []) {
-            throw RoutingRejectedException::because('Somebody can answer this now, so it stays with them.');
+            throw RoutingRejectedException::because('Somebody can answer this now, so it stays with them.', ['code' => 'can_be_answered']);
         }
         if ($stuck[0]['sent_back'] && in_array($profileId, $this->askedToDecide($tenantId, $route), true)) {
-            throw RoutingRejectedException::because('This can’t go to them. Choose somebody else in this workspace, who is not asked to decide on it.');
+            throw RoutingRejectedException::because('This can’t go to them. Choose somebody else in this workspace, who is not asked to decide on it.', ['code' => 'not_them']);
         }
         $asked = [];
         // Two sends can wait at one step. Nobody holds two items there at once, so
@@ -1900,8 +1917,23 @@ final class DocumentRouter
         if ($asked === []) {
             throw RoutingRejectedException::because($stuck[0]['sent_back']
                 ? 'This can’t go to them. Choose somebody else in this workspace, who is not asked to decide on it.'
-                : self::NOT_THEM);
+                : self::NOT_THEM, ['code' => 'not_them']);
         }
+    }
+
+    /**
+     * Why what somebody sent can no longer be taken back or changed, for a screen to word (#3480).
+     *
+     * @param array<string, mixed> $sent
+     * @return array<string, string>
+     */
+    private static function sinceSent(array $sent): array
+    {
+        if ($sent['reason'] !== 'acted') {
+            return ['code' => 'all_the_way_through'];
+        }
+
+        return ['code' => 'worked_on'] + (is_string($sent['by'] ?? null) ? ['name' => $sent['by']] : []);
     }
 
     private const NOT_THEM = 'This can’t go to them. Choose somebody else in this workspace, who did not send it, does not stand in for whoever sent it, and has not dealt with it before.';
@@ -1919,10 +1951,10 @@ final class DocumentRouter
     {
         $reason = trim($reason);
         if ($reason === '') {
-            throw RoutingRejectedException::because('Say why you are moving it. The reason stays on record.');
+            throw RoutingRejectedException::because('Say why you are moving it. The reason stays on record.', ['code' => 'why_move']);
         }
         if (!$this->isMember($tenantId, $profileId)) {
-            throw RoutingRejectedException::because('Choose somebody who works in this workspace.');
+            throw RoutingRejectedException::because('Choose somebody who works in this workspace.', ['code' => 'choose_somebody']);
         }
         $routeId = (int) $route['id'];
         $done = $this->holdingRoute($tenantId, $route, function () use ($tenantId, $route, $routeId, $recipientId, $profileId, $actorId, $reason): array {
@@ -1932,11 +1964,11 @@ final class DocumentRouter
             if ($current === null || ($current['superseded_by_route_id'] ?? null) !== null || $item === null
                 || (int) $item['route_id'] !== $routeId || $item['role'] !== RouteRecipientRepository::ROLE_STEP
                 || $item['closed_by_event_id'] !== null) {
-                throw RoutingRejectedException::because('This was answered or moved just now, so nothing was changed.');
+                throw RoutingRejectedException::because('This was answered or moved just now, so nothing was changed.', ['code' => 'moved_on']);
             }
             $stepId = (int) $item['step_id'];
             if (!$this->mayBeGiven($tenantId, $route, $stepId, (int) $item['created_by_event_id'], $profileId)) {
-                throw RoutingRejectedException::because(self::NOT_THEM);
+                throw RoutingRejectedException::because(self::NOT_THEM, ['code' => 'not_them']);
             }
             $eventId = $this->recordHandedOn($tenantId, $route, $stepId, $actorId, $reason, false);
             $this->recipients->close($tenantId, $recipientId, $eventId);
@@ -2326,14 +2358,14 @@ final class DocumentRouter
         try {
             $entered = RouteStepInputs::accept($inputs, $values);
         } catch (InvalidArgumentException $e) {
-            throw RoutingRejectedException::because($e->getMessage());
+            throw RoutingRejectedException::because($e->getMessage(), $e instanceof RouteStepRefused ? $e->details() : []);
         }
         foreach ($inputs as $input) {
             if ($input['type'] === RouteStepInputs::TYPE_PERSON
                 && isset($entered[$input['key']])
                 && !$this->isActiveMember($tenantId, (int) $entered[$input['key']])
             ) {
-                throw RoutingRejectedException::because("Choose someone in this workspace for “{$input['label']}”.");
+                throw RoutingRejectedException::because("Choose someone in this workspace for “{$input['label']}”.", ['code' => 'value_person', 'label' => $input['label']]);
             }
         }
 
@@ -2366,7 +2398,7 @@ final class DocumentRouter
             $whereabouts = $this->recipients->whereabouts();
             $may = $whereabouts->takeBack($tenantId, $actorId, $routeId);
             if ($may === null) {
-                throw RoutingRejectedException::because('Only the person who sent it on can change what they sent.');
+                throw RoutingRejectedException::because('Only the person who sent it on can change what they sent.', ['code' => 'not_the_sender']);
             }
             if (!$may['can']) {
                 throw RoutingRejectedException::because($may['reason'] === 'acted'
@@ -2374,7 +2406,7 @@ final class DocumentRouter
                         '%s has already worked on this, so what you sent can’t be changed. Ask them to return it to you.',
                         $may['by'] ?? 'The next person'
                     )
-                    : 'This has already gone all the way through, so what you sent can’t be changed.');
+                    : 'This has already gone all the way through, so what you sent can’t be changed.', self::sinceSent($may));
             }
             $forward = $this->events->findById($may['event_id'], $tenantId);
             $sent = $whereabouts->sent($tenantId, $actorId, $routeId);
@@ -2392,13 +2424,14 @@ final class DocumentRouter
                     $different[$input['key']] = $value;
                     if ($this->decidedWhoGotIt($tenantId, $routeId, (int) $forward['id'], $input['key'])) {
                         throw RoutingRejectedException::because(
-                            "Who gets it depends on “{$input['label']}”. Take it back, change it, and send it again."
+                            "Who gets it depends on “{$input['label']}”. Take it back, change it, and send it again.",
+                            ['code' => 'goes_by_value', 'label' => $input['label']]
                         );
                     }
                 }
             }
             if ($different === [] && $note === $sent['note']) {
-                throw RoutingRejectedException::because('This is what you already sent. Change something first.');
+                throw RoutingRejectedException::because('This is what you already sent. Change something first.', ['code' => 'nothing_changed']);
             }
             $version = $this->subjectVersion($tenantId, $subjectType, $subjectId, $actorId, false);
 
@@ -2455,20 +2488,20 @@ final class DocumentRouter
             $whereabouts = $this->recipients->whereabouts();
             $may = $whereabouts->takeBack($tenantId, $actorId, $routeId);
             if ($may === null) {
-                throw RoutingRejectedException::because('Only the person who sent it on can ask for it back.');
+                throw RoutingRejectedException::because('Only the person who sent it on can ask for it back.', ['code' => 'not_the_sender']);
             }
             if ($may['can']) {
-                throw RoutingRejectedException::because('Nobody has worked on it yet, so you can take it back yourself.');
+                throw RoutingRejectedException::because('Nobody has worked on it yet, so you can take it back yourself.', ['code' => 'take_it_back']);
             }
             $holders = $this->recipients->holdersNow($tenantId, $routeId);
             if (in_array($actorId, $holders, true)) {
-                throw RoutingRejectedException::because('It is already with you.');
+                throw RoutingRejectedException::because('It is already with you.', ['code' => 'with_you']);
             }
             if ($holders === []) {
-                throw RoutingRejectedException::because('Nobody at a stage has it now, so there is nobody to ask.');
+                throw RoutingRejectedException::because('Nobody at a stage has it now, so there is nobody to ask.', ['code' => 'nobody_has_it']);
             }
             if ($whereabouts->returnAsked($tenantId, $routeId, $actorId) !== null) {
-                throw RoutingRejectedException::because('You have already asked for it back. They were told.');
+                throw RoutingRejectedException::because('You have already asked for it back. They were told.', ['code' => 'asked_for_it_back']);
             }
             $version = $this->subjectVersion($tenantId, $subjectType, $subjectId, $actorId, false);
             $eventId = $this->events->append($tenantId, $documentId, [
@@ -3377,7 +3410,7 @@ final class DocumentRouter
         $title = (string) $route['title'];
 
         if ($note === null || trim($note) === '') {
-            throw RoutingRejectedException::because('A note needs some text — an empty note records nothing.');
+            throw RoutingRejectedException::because('A note needs some text — an empty note records nothing.', ['code' => 'note_empty']);
         }
 
         $version = $this->subjectVersion($tenantId, $subjectType, $subjectId, $actorId, false);

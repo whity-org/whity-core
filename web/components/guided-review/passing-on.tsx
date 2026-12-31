@@ -20,6 +20,7 @@ import type { GuidedRoute, GuidedView, TrailEvent } from './model';
 import { Buttons, EmailCard, Fact, Quoted, SentPage, Told, useNames } from './parts';
 import { SettledSummary, unsentNotes, type Settled } from './settled';
 import { missingInput, SentValues, StepValues, valuesBody, type StepInputs } from './step-values';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 type PassOn = components['schemas']['GuidedReviewPassOnResponse']['data'];
 
@@ -225,6 +226,7 @@ export interface Sent {
 /** Who gets it, the email word for word, and what they can and can't see. */
 export function Check({ route, page, where, summary, values, version, onSent, onRefused }: Pick<Shared, 'route' | 'page'> & Writing & { where: RouteWhere | null; version: number; onSent: (sent: Sent) => void; onRefused: () => void }) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const names = useNames();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -257,9 +259,7 @@ export function Check({ route, page, where, summary, values, version, onSent, on
         onSent({ who, decides });
         return;
       }
-      // The server's own sentence says what is in the way.
-      const said = (error as { error?: unknown } | null | undefined)?.error;
-      setProblem(changedSince(response.status, error) ?? (typeof said === 'string' && said !== '' ? said : failed));
+      setProblem(changedSince(response.status, error) ?? whyRefused(error, failed));
       onRefused();
     } catch {
       setProblem(failed);

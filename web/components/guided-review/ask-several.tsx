@@ -17,8 +17,9 @@ import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useCounted } from '@/lib/easy-words';
 import { REVIEWS_PATH, type GuidedReviewItem } from '@/lib/guided-reviews';
-import { DAYS, later, MAX_MESSAGE, MOST, NOTHING_ASKED, saidBy, useDaysWords, useReadingWords, type Asking } from './asking';
+import { DAYS, later, MAX_MESSAGE, MOST, NOTHING_ASKED, useDaysWords, useReadingWords, type Asking } from './asking';
 import { Buttons, EmailCard, Fact, PickOne, PickPerson, Quoted, SentMark, useNames } from './parts';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 type Item = components['schemas']['ReviewAskSeveralItem'];
 type People = components['schemas']['ReviewAskSeveralPeopleResponse']['data'];
@@ -389,6 +390,7 @@ function useApplications(): (n: number) => string {
 
 function CheckTogether({ items, asking, onSent }: { items: Item[]; asking: Asking; onSent: (sent: Sent) => void }) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const counted = useCounted();
   const applications = useApplications();
   const titleOf = useTitleOf();
@@ -425,7 +427,7 @@ function CheckTogether({ items, asking, onSent }: { items: Item[]; asking: Askin
         body: { routes: items.map((item) => item.route_id), reviewers: people.map((one) => one.profile_id), days, message: message === '' ? null : message },
       });
       if (response.ok && data?.data) return onSent({ people, items, result: data.data });
-      setProblem(saidBy(error, failed));
+      setProblem(whyRefused(error, failed));
     } catch {
       setProblem(failed);
     }
@@ -532,6 +534,7 @@ function CheckTogether({ items, asking, onSent }: { items: Item[]; asking: Askin
 /** Who was asked, and what was left out and why. All of it can be taken back. */
 function SentTogether({ done: { people, items, result } }: { done: Sent }) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const counted = useCounted();
   const titleOf = useTitleOf();
   const who = useWho();
@@ -572,7 +575,7 @@ function SentTogether({ done: { people, items, result } }: { done: Sent }) {
         setState('back');
         return;
       }
-      setProblem(saidBy(error, failed));
+      setProblem(whyRefused(error, failed));
     } catch {
       setProblem(failed);
     }

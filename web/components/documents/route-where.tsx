@@ -20,6 +20,7 @@ import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { RouteStepValues } from './route-step-values';
 import type { DocumentRoute, RouteNow } from './routing-wire';
+import { useRoutingRefusal } from './use-routing-refusal';
 
 export type RouteWhere = components['schemas']['RouteWhereResponse']['data'];
 export type RouteNext = NonNullable<RouteWhere['next']>;
@@ -127,6 +128,7 @@ export function useWhereText(): (now: RouteNow) => string {
 /** Takes back what the reader sent. True when it is with them again. */
 export function useTakeBack(): (routeId: number) => Promise<boolean> {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const { addToast } = useToast();
   return useCallback(
     async (routeId) => {
@@ -137,9 +139,8 @@ export function useTakeBack(): (routeId: number) => Promise<boolean> {
           body: { action: 'taken_back' },
         });
         if (!response.ok) {
-          // The server's own sentence says who has worked on it since.
-          const said = (error as { error?: unknown } | null | undefined)?.error;
-          addToast(typeof said === 'string' && said !== '' ? said : failed, 'error', 8000);
+          // Who has worked on it since.
+          addToast(whyRefused(error, failed), 'error', 8000);
           return false;
         }
         addToast(t('where.takeBack.done', 'It is back with you.'), 'success');
@@ -149,7 +150,7 @@ export function useTakeBack(): (routeId: number) => Promise<boolean> {
         return false;
       }
     },
-    [t, addToast]
+    [t, addToast, whyRefused]
   );
 }
 
@@ -386,20 +387,20 @@ function useActOnSent(): (
   body: { action: 'changed' | 'return_asked'; note?: string; values?: Record<string, string> }
 ) => Promise<string | null> {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   return useCallback(
     async (routeId, body) => {
       const failed = t('where.change.failed', 'That could not be saved. Try again.');
       try {
         const { response, error } = await api.POST('/api/v1/routes/{routeId}/actions', { params: { path: { routeId } }, body });
         if (response.ok) return null;
-        // The server's own sentence says who has worked on it since, or what is missing.
-        const said = (error as { error?: unknown } | null | undefined)?.error;
-        return typeof said === 'string' && said !== '' ? said : failed;
+        // Who has worked on it since, or what is missing.
+        return whyRefused(error, failed);
       } catch {
         return failed;
       }
     },
-    [t]
+    [t, whyRefused]
   );
 }
 

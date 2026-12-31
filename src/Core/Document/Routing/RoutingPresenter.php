@@ -262,7 +262,7 @@ final class RoutingPresenter
         }
 
         return $e->changedAt === null
-            ? Response::error($e->clientMessage, 422)
+            ? Response::error($e->clientMessage, 422, $e->details)
             : Response::json(['error' => $e->clientMessage, 'changed_at' => $e->changedAt], 409);
     }
 
