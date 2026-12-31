@@ -20,6 +20,7 @@ import { TechnicalDetails } from '@whity/ui/display-preferences';
 import { cn } from '@whity/ui/utils';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { useDateWords } from '@/components/agents/date-words';
+import { useForYou } from '@/components/agents/use-for-you';
 import { listItemWords, sentWords } from '@/components/agents/list-item-words';
 import { OtherLanguages } from '@/components/agents/other-languages';
 import type { ReadableChange } from '@/components/agents/proposal-changes';
@@ -65,6 +66,7 @@ export function needsOpening(proposal: AgentProposal, facts: Facts | undefined):
 
 export function ListReview({ proposal, profileId, words, askedAt, busy, onApprove, onDecline }: ListReviewProps) {
   const t = useTranslation('admin');
+  const forYou = useForYou();
   const language = useFormattingLocale();
   const dates = useDateWords();
   const counted = useCounted();
@@ -446,7 +448,7 @@ export function ListReview({ proposal, profileId, words, askedAt, busy, onApprov
       className="scroll-mt-[calc(var(--shell-top,0px)+0.5rem)] grid max-w-[560px] grid-cols-[minmax(0,1fr)] gap-4 rounded-card border-[1.5px] border-dashed border-brand/60 bg-card p-4 wrap-anywhere text-card-foreground max-sm:text-[1.0625rem]"
     >
       <header className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-        <ActorChip kind="agent" name={agentName(proposal, words)} onBehalfOf labels={{ forYou: t('approvals.list.forYou', 'for you') }} />
+        <ActorChip kind="agent" name={agentName(proposal, words)} onBehalfOf labels={{ forYou: forYou(proposal) }} />
         {askedAt && <span>{askedAt}</span>}
       </header>
       {body}

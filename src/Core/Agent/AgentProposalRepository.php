@@ -37,7 +37,8 @@ final class AgentProposalRepository
     private const COLUMNS = 'id, tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments, diff, scope,
                              permissions, summary, undo_window_seconds, status, result, decided_by_profile_id,
                              decided_at, expires_at, created_at, decline_reason, item_list, item_version, emptied_at,
-                             run_after, run_started_at, held, came_back, principal_kind, not_checked, reason_against';
+                             run_after, run_started_at, held, came_back, principal_kind, not_checked, reason_against,
+                             (SELECT name FROM tenants WHERE tenants.id = agent_proposals.tenant_id) AS workspace_name';
 
     /** The agent may have asked for the same again meanwhile, and only one waiting call may hold a hash. */
     private const HASH_AGAIN = "arguments_hash = CASE WHEN EXISTS (
@@ -54,6 +55,15 @@ final class AgentProposalRepository
         // WHIT-2052: the fields an operation's own description marks as secret, by its name.
         private readonly ?\Closure $secretFields = null,
     ) {
+    }
+
+    /** @return array{id: int, name: string} the workspace, as a proposal made there names it */
+    public function workspace(int $tenantId): array
+    {
+        $name = $this->db->prepare('SELECT name FROM tenants WHERE id = ?');
+        $name->execute([$tenantId]);
+
+        return ['id' => $tenantId, 'name' => (string) $name->fetchColumn()];
     }
 
     /** Where the proposal events go, for the handlers that decide and undo (WHIT-991). */
@@ -699,6 +709,8 @@ final class AgentProposalRepository
         return [
             'id'                      => (int) $row['id'],
             'tenant_id'               => (int) $row['tenant_id'],
+            // WHIT-2304: where it was asked for, and the only place it can be decided.
+            'workspace'               => ['id' => (int) $row['tenant_id'], 'name' => (string) ($row['workspace_name'] ?? '')],
             'agent_principal_id'      => (string) $row['agent_principal_id'],
             'on_behalf_of_profile_id' => (int) $row['on_behalf_of_profile_id'],
             'tool'                    => (string) $row['tool'],

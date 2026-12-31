@@ -9963,6 +9963,8 @@ final class CoreApiSchemas
             ], ['item', 'name', 'arguments', 'diff', 'status', 'message']),
             'AgentProposal' => self::object([
                 'id' => self::int(),
+                // WHIT-2304
+                'workspace' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']) + ['description' => 'The workspace it was asked for, and the only one it can be decided in'],
                 // The agent by name ("Billing assistant"): its definition's for a workspace agent, in both
                 // languages; its credential's otherwise (nameAr null), and null once that credential is gone.
                 'agent' => self::object(['name' => self::str(true), 'nameAr' => self::str(true)], ['name', 'nameAr']),

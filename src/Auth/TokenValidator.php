@@ -493,6 +493,12 @@ class TokenValidator
         }
     }
 
+    /** Whether the call being handled named its workspace itself. */
+    public function isWorkingIn(): bool
+    {
+        return $this->namedWorkspace !== null;
+    }
+
     /**
      * Accept the OAuth authorization server's access tokens at /mcp (WHIT-709).
      * Called once while the worker boots; the verifier holds configuration only.

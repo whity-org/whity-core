@@ -10701,7 +10701,7 @@ $mcpSplitsHandler = new \Whity\Mcp\Connect\McpSplitsHandler(
 $router->register('GET', '/api/mcp/splits', [$mcpSplitsHandler, 'list'], null);
 // WHIT-1532: list_workspaces and choose_workspace on every tool surface, for
 // an app connected to all of a person's workspaces. Others pass through.
-$mcpWorkspaceTools = new \Whity\Mcp\Tools\WorkspaceTools($tokenValidator, $mcpWorkspaceChoices, $auditLogger);
+$mcpWorkspaceTools = new \Whity\Mcp\Tools\WorkspaceTools($tokenValidator, $mcpWorkspaceChoices, $auditLogger, $mcpDiscovery->toolNamed(...));
 $mcpWithWorkspaceTools = static fn (array $handlers): array => array_merge($handlers, [
     'tools/list'     => $mcpWorkspaceTools->wrapList($handlers['tools/list']),
     'tools/call'     => $mcpWorkspaceTools->wrapCall($handlers['tools/call']),
