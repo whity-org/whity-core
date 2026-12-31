@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Integration;
 
+use Database\Migrations\KeepWhereFilesAre;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\MemoryStorage;
@@ -13,6 +14,7 @@ use Whity\Core\Entitlement\EntitlementService;
 use Whity\Core\Entitlement\TenantEntitlementRepository;
 use Whity\Core\Security\EncryptedSecretStore;
 use Whity\Core\Storage\StoredFiles;
+use Whity\Database\Database;
 use Whity\Storage\S3\S3Config;
 use Whity\Storage\StorageException;
 use Whity\Storage\TenantRoutingStorageDriver;
@@ -241,6 +243,41 @@ final class WorkspaceStorageDriverRealEngineTest extends TestCase
         self::assertSame('OLD', $this->files->get('tenants/1/x/old.txt'));
         $this->pdo->rollBack();
         self::assertSame([], $this->places(1));
+    }
+
+    /**
+     * An installation from before, with a workspace that has its own storage:
+     * the update keeps its settings and touches no file, and every file opens.
+     */
+    public function testAnUpdateKeepsTheStorageInUseAndEveryFileOpens(): void
+    {
+        require_once dirname(__DIR__, 2) . '/database/migrations/531_keep_where_files_are.php';
+        $database = Database::withFactory(fn (): PDO => $this->pdo);
+        $this->use('first');
+        KeepWhereFilesAre::down($database);
+        $columns = 'id, tenant_id, driver, endpoint, region, bucket, access_key, secret_encrypted, path_style, public_base_url, created_at, updated_at';
+        $row = function () use ($columns): mixed {
+            $rows = $this->pdo->prepare("SELECT {$columns} FROM tenant_storage_config");
+            $rows->execute();
+
+            return $rows->fetch(PDO::FETCH_ASSOC);
+        };
+        $before = $row();
+        $this->buckets['first']->files = ['tenants/1/x/own.txt' => 'OWN'];
+        $this->installation->files = ['tenants/1/x/shared.txt' => 'SHARED', 'tenants/2/x/other.txt' => 'OTHER'];
+
+        KeepWhereFilesAre::up($database);
+        KeepWhereFilesAre::up($database);
+
+        self::assertIsArray($before);
+        self::assertSame($before, $row());
+        self::assertSame([0, 0], [$this->installation->asked, $this->buckets['first']->asked]);
+        self::assertSame([], $this->places(1));
+        $this->assertOpens('tenants/1/x/own.txt', 'OWN');
+        $this->assertOpens('tenants/1/x/shared.txt', 'SHARED');
+        $this->assertOpens('tenants/2/x/other.txt', 'OTHER');
+        $this->use('second');
+        $this->assertOpens('tenants/1/x/own.txt', 'OWN');
     }
 
     private function assertOpens(string $key, string $contents): void
