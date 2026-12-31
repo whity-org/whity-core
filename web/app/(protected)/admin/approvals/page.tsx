@@ -77,6 +77,7 @@ import {
   ConfirmItsYouDialog,
   isIdentityCheckFailure,
   startProposalIdentityCheck,
+  useIdentityCheckProblem,
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
@@ -92,6 +93,7 @@ export default function ApprovalsPage() {
 
 function Approvals() {
   const t = useTranslation('admin');
+  const checkProblem = useIdentityCheckProblem();
   const forYou = useForYou();
   const language = useFormattingLocale();
   const dateWords = useDateWords();
@@ -291,7 +293,7 @@ function Approvals() {
       if (verdict === 'approve' && proposal.tier === 3 && extra.code === undefined) {
         const started = await startProposalIdentityCheck(proposal.id);
         if ('error' in started) {
-          addToast(started.error ?? t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.'), 'error', 6000);
+          addToast(checkProblem(started.body) ?? started.error ?? t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.'), 'error', 6000);
           return;
         }
         setGateError(null);

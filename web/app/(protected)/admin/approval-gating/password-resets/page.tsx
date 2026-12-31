@@ -20,6 +20,7 @@ import {
   isIdentityCheckFailure,
   isMoreAccessRefusal,
   startIdentityCheck,
+  useIdentityCheckProblem,
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
@@ -60,6 +61,7 @@ export default function PasswordResetApprovalsPage() {
   const { addToast } = useToast();
   const { hasPermission, loading: isCapabilitiesLoading } = useCapabilities();
   const t = useTranslation('admin');
+  const checkProblem = useIdentityCheckProblem();
 
   const canApprove = hasPermission(PASSWORD_RESETS_APPROVE);
 
@@ -126,7 +128,7 @@ export default function PasswordResetApprovalsPage() {
           addToast(moreAccess, 'error', 10000);
           return;
         }
-        addToast(started.error ?? t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.'), 'error');
+        addToast(checkProblem(started.body) ?? started.error ?? t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.'), 'error');
         return;
       }
       setCodeError(null);
@@ -155,7 +157,7 @@ export default function PasswordResetApprovalsPage() {
       }
       if (!res.ok) {
         addToast(
-          action === 'approve'
+          checkProblem(error) ?? (action === 'approve'
             ? t(
                 'passwordResets.approve.failedStatus',
                 'Failed to approve the request for {email} ({status}).',
@@ -165,7 +167,7 @@ export default function PasswordResetApprovalsPage() {
                 'passwordResets.reject.failedStatus',
                 'Failed to reject the request for {email} ({status}).',
                 { email: item.email, status: res.status }
-              ),
+              )),
           'error'
         );
         void load();

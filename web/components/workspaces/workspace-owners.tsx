@@ -28,6 +28,7 @@ import {
   ConfirmItsYouDialog,
   isIdentityCheckFailure,
   startIdentityCheck,
+  useIdentityCheckProblem,
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
@@ -90,6 +91,7 @@ export function WorkspaceOwners({
   onOwnershipChanged?: () => void;
 }) {
   const t = useTranslation('admin');
+  const checkProblem = useIdentityCheckProblem();
   const refusalText = useRefusalText();
   const { addToast } = useToast();
   const { user, sessionChanged } = useAuth();
@@ -136,7 +138,7 @@ export function WorkspaceOwners({
     const started = await startIdentityCheck(() => ownersApi(workspaceId).checkOffer(to, dialog));
     setBusy(false);
     if ('error' in started) {
-      setProblem(started.error ?? failed);
+      setProblem(checkProblem(started.body) ?? started.error ?? failed);
       return;
     }
     setPending({ action: 'offer', kind: dialog, to, leaveAfter: dialog === 'transfer' && leaveAfter, check: started.check });
@@ -147,7 +149,7 @@ export function WorkspaceOwners({
   const startRemove = async (profileId: number) => {
     const started = await startIdentityCheck(() => ownersApi(workspaceId).checkRemove(profileId));
     if ('error' in started) {
-      addToast(started.error ?? failed, 'error');
+      addToast(checkProblem(started.body) ?? started.error ?? failed, 'error');
       return;
     }
     setPending({ action: 'remove', profileId, check: started.check });
@@ -171,7 +173,7 @@ export function WorkspaceOwners({
       setPending(null);
       if (!response.ok) {
         const body = (err ?? {}) as { details?: { code?: string }; error?: string };
-        addToast(refusalText(body.details?.code, body.error ?? failed), 'error');
+        addToast(refusalText(body.details?.code, checkProblem(err) ?? body.error ?? failed), 'error');
         return;
       }
       if (done.action === 'offer') {

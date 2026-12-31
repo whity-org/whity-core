@@ -14,6 +14,7 @@ import {
   ConfirmItsYouDialog,
   isIdentityCheckFailure,
   startIdentityCheck,
+  useIdentityCheckProblem,
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
@@ -39,6 +40,7 @@ interface Pending {
 export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const checkProblem = useIdentityCheckProblem();
   const [isBusy, setIsBusy] = useState(false);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -53,7 +55,7 @@ export function DeleteTenantModal({ tenant, onClose, onSuccess }: DeleteTenantMo
         ? t('tenants.delete.blocked', 'Something has to end first: a payment, a refund, an invoice on its way, a renewal, or other workspaces selling on its platform.')
         : body?.details?.code === 'billing_off'
           ? t('tenants.delete.billingOff', 'It has a subscription, and no payment plugin is on that could stop it. Turn the payment plugin on, or open the workspace and see Plan and billing.')
-          : t('tenants.delete.error', 'Failed to delete tenant'),
+          : (checkProblem(problem) ?? t('tenants.delete.error', 'Failed to delete tenant')),
       'error',
     );
   };

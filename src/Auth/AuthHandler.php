@@ -76,6 +76,13 @@ class AuthHandler
     public const DEVICE_CLAIM = 'device_id';
 
     /**
+     * The half-finished sign-in (a code or a workspace still to come) is over, so
+     * only the first step can help. The same for every reason it is over, so it
+     * tells nothing about the account.
+     */
+    private const SIGN_IN_EXPIRED = ['reason' => 'sign_in_expired'];
+
+    /**
      * A fixed, VALID bcrypt hash used ONLY to burn a constant amount of CPU on
      * the unknown-email login path so it cannot be timed apart from a
      * known-email/wrong-password attempt (email-enumeration side-channel). It is
@@ -643,7 +650,7 @@ class AuthHandler
         }
 
         if ($token === null) {
-            return CredentialRefusal::error('No pending tenant selection');
+            return CredentialRefusal::error('No pending tenant selection', self::SIGN_IN_EXPIRED);
         }
 
         $claims = $this->jwtParser->parse($token);
@@ -651,7 +658,7 @@ class AuthHandler
             || ($claims['type'] ?? null) !== 'tenant_select'
             || !isset($claims['profile_id']) || !is_int($claims['profile_id']) || $claims['profile_id'] <= 0
         ) {
-            return CredentialRefusal::error('Invalid or expired selection token');
+            return CredentialRefusal::error('Invalid or expired selection token', self::SIGN_IN_EXPIRED);
         }
 
         $profileId = $claims['profile_id'];
@@ -659,13 +666,13 @@ class AuthHandler
 
         // One selection per token (#2267): a used or epoch-stale token is refused.
         if (!$this->signInStepTokenIsLive($claims)) {
-            return CredentialRefusal::error('Invalid or expired selection token');
+            return CredentialRefusal::error('Invalid or expired selection token', self::SIGN_IN_EXPIRED);
         }
 
         // A profile deactivated during the 5-minute selection window must not
         // get the session it was about to choose (WHIT-672 review).
         if ($this->sessionRefusalReason($profileId) !== null) {
-            return CredentialRefusal::error('Invalid or expired selection token');
+            return CredentialRefusal::error('Invalid or expired selection token', self::SIGN_IN_EXPIRED);
         }
 
         $body = JsonBody::parsed($request);
@@ -691,7 +698,7 @@ class AuthHandler
         // Spend the token before minting. Losing the race means another request
         // already used it (#2267).
         if (!$this->spendSignInStepToken($claims)) {
-            return CredentialRefusal::error('Invalid or expired selection token');
+            return CredentialRefusal::error('Invalid or expired selection token', self::SIGN_IN_EXPIRED);
         }
 
         // Cookie mode only: clear the selection cookie after use.
@@ -3563,7 +3570,7 @@ class AuthHandler
         $tempToken = $this->resolveTempToken($request);
 
         if ($tempToken === null) {
-            return CredentialRefusal::error('Invalid or expired temporary token');
+            return CredentialRefusal::error('Invalid or expired temporary token', self::SIGN_IN_EXPIRED);
         }
 
         // Parse temp token
@@ -3575,14 +3582,14 @@ class AuthHandler
         // profile_id was accepted as well (WHIT-1248). The TOTP code was still
         // required, but the step should not trust tokens minted for other jobs.
         if ($claims === null || ($claims['type'] ?? null) !== 'temp') {
-            return CredentialRefusal::error('Invalid or expired temporary token');
+            return CredentialRefusal::error('Invalid or expired temporary token', self::SIGN_IN_EXPIRED);
         }
 
         // One sign-in per temp token (#2267): a used one, or one minted before a
         // password change, is refused. A wrong code does not spend it, so a typo
         // does not send the person back to the password step.
         if (!$this->signInStepTokenIsLive($claims)) {
-            return CredentialRefusal::error('Invalid or expired temporary token');
+            return CredentialRefusal::error('Invalid or expired temporary token', self::SIGN_IN_EXPIRED);
         }
 
         // WC-0abcc29f: throttle check keyed on profile_id (post-cutover).
@@ -3592,7 +3599,7 @@ class AuthHandler
         }
 
         if ($throttleId === null) {
-            return CredentialRefusal::error('Invalid temporary token');
+            return CredentialRefusal::error('Invalid temporary token', self::SIGN_IN_EXPIRED);
         }
 
         $ip = $this->clientIp($request);
@@ -3621,7 +3628,7 @@ class AuthHandler
         // Post-cutover: profile_id is required in the temp token (ADR 0005 §1)
         // and must be a positive int (is_int, never is_numeric).
         if (!is_int($claims['profile_id']) || $claims['profile_id'] <= 0) {
-            return CredentialRefusal::error('Invalid temporary token');
+            return CredentialRefusal::error('Invalid temporary token', self::SIGN_IN_EXPIRED);
         }
 
         $profileId      = $claims['profile_id'];
@@ -3703,7 +3710,7 @@ class AuthHandler
         // Spend the temp token now the code is good; losing the race means a
         // parallel request already finished this sign-in with it (#2267).
         if (!$this->spendSignInStepToken($claims)) {
-            return CredentialRefusal::error('Invalid or expired temporary token');
+            return CredentialRefusal::error('Invalid or expired temporary token', self::SIGN_IN_EXPIRED);
         }
 
         // Second factor verified — full login completes.

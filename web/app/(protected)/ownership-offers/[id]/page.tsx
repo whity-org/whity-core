@@ -22,6 +22,7 @@ import {
   ConfirmItsYouDialog,
   isIdentityCheckFailure,
   startIdentityCheck,
+  useIdentityCheckProblem,
   useFreshSignInReturn,
   type IdentityCheck,
 } from '@/components/security/confirm-its-you-dialog';
@@ -48,6 +49,7 @@ interface Offer {
 
 export default function OwnershipOfferPage() {
   const t = useTranslation('admin');
+  const checkProblem = useIdentityCheckProblem();
   const refusalText = useRefusalText();
   const params = useParams<{ id: string }>();
   const id = Number(params.id);
@@ -87,7 +89,7 @@ export default function OwnershipOfferPage() {
     );
     setBusy(false);
     if ('error' in started) {
-      setProblem(started.error ?? failed);
+      setProblem(checkProblem(started.body) ?? started.error ?? failed);
       return;
     }
     setCheck(started.check);
@@ -109,7 +111,7 @@ export default function OwnershipOfferPage() {
       setCheck(null);
       if (!response.ok) {
         const body = (err ?? {}) as { details?: { code?: string }; error?: string };
-        setProblem(refusalText(body.details?.code, body.error ?? failed));
+        setProblem(refusalText(body.details?.code, checkProblem(err) ?? body.error ?? failed));
         setVersion((v) => v + 1);
         return;
       }
