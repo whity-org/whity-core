@@ -394,7 +394,7 @@ Decided by the owner with `docs/design/MCP-TOOL-SURFACE.md`.
 
 ## References
 
-- [MCP specification 2025-03-26](https://spec.modelcontextprotocol.io/)
+- [MCP specification 2025-03-26](https://modelcontextprotocol.io/specification/2025-03-26)
 - [ADR-0005: Identity & tenant-membership model](0005-identity-tenant-membership-model.md)
 - [ADR-0007: MCP JSON-RPC dependency decision](0007-mcp-jsonrpc-dependency.md)
 - WC-91f2: SharedStoreInterface (cross-worker atomic counters)

@@ -172,5 +172,5 @@ No embedding required.
 - [HOOK_SYSTEM](../wiki/HOOK_SYSTEM.md)
 - [TENANT_ISOLATION](../wiki/TENANT_ISOLATION.md)
 - GH #45 — original n8n embedding proposal (to be relabelled)
-- [MCP specification 2025-03-26](https://spec.modelcontextprotocol.io/)
+- [MCP specification 2025-03-26](https://modelcontextprotocol.io/specification/2025-03-26)
 - n8n fair-code licence: [https://github.com/n8n-io/n8n/blob/master/LICENSE.md](https://github.com/n8n-io/n8n/blob/master/LICENSE.md)

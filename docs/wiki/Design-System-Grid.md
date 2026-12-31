@@ -61,7 +61,7 @@ The shipped UI already follows this: admin pages use `space-y-8` between section
   `space-y-8` between groups). Keep vertical rhythm consistent down a page.
 - **Control heights:** the components sit on the grid (Button/Input `h-7` = 28px; sizes step in
   4px increments). Don't introduce off-grid heights.
-- **Icon sizing:** size icons in grid steps (see [Icon sizing](#icon-sizing-on-the-grid)).
+- **Icon sizing:** size icons in grid steps (see [Usage conventions](#usage-conventions)).
 - **Clearspace:** brand clearspace is expressed in grid units (see [Brand](#brand-assets)).
 
 > [!NOTE]
