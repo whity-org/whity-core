@@ -92,7 +92,7 @@ final class SearchScore
             $score += 0.2 * count(array_intersect($titleWords, $words)) / count($titleWords);
         }
 
-        return new SearchMatch($hit, $score, self::once($why), array_values(array_unique($words)), $at);
+        return new SearchMatch($hit, $score, self::once($why), array_values(array_unique($words)), $at, $matched);
     }
 
     /**
@@ -123,7 +123,7 @@ final class SearchScore
         };
         foreach ($texts as [$text, $words, $weight]) {
             $inside = $weight <= SearchableRecords::INSIDE ? SearchMatch::INSIDE : null;
-            foreach ($words as $word) {
+            foreach ($inside !== null && !self::mayHold($text, $term->word) ? [] : $words as $word) {
                 [$score, $close] = self::word($term, $word, $inside === null);
                 if ($score > 0) {
                     $keep($score * $weight, $word, $close ? SearchMatch::CLOSE : $inside);
@@ -145,6 +145,14 @@ final class SearchScore
         }
 
         return $best;
+    }
+
+    /** Whether a long text can have the word at all, before each of its words is compared. Those keep the first letters. */
+    private static function mayHold(string $text, string $typed): bool
+    {
+        return ctype_digit($typed)
+            || str_contains($text, mb_substr($typed, 0, 3))
+            || str_contains($text, mb_substr(SearchText::stem($typed), 0, 3));
     }
 
     /** @return array{float, bool} how well, and whether it is only close */

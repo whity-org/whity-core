@@ -12,6 +12,7 @@ type Opts = {
   headers?: Record<string, string>;
   credentials?: RequestCredentials;
   cache?: RequestCache;
+  signal?: AbortSignal;
 };
 
 type Res = { ok: boolean; status: number; json?: () => Promise<unknown> };
@@ -23,6 +24,7 @@ async function call(method: string, path: string, opts: Opts = {}) {
     url += `?${q.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&')}`;
   }
   const init: RequestInit = { method, headers: opts.headers, credentials: opts.credentials, cache: opts.cache };
+  if (opts.signal) init.signal = opts.signal;
   if (opts.body !== undefined) {
     init.body = opts.body instanceof FormData ? opts.body : JSON.stringify(opts.body);
   }
