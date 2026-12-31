@@ -8702,6 +8702,7 @@ final class CoreApiSchemas
                 'reads_from' => self::str(true),
                 'actions' => ['type' => 'object', 'additionalProperties' => ['type' => 'string', 'enum' => ['off', 'ask', 'allowed']], 'description' => 'What the agent may do here, per action.'],
                 'added_by' => ['oneOf' => [SchemaBuilder::ref('ChatPerson'), ['type' => 'null']]],
+                'started' => self::bool() + ['description' => 'This person started the chat (people only, in an opened chat).'],
                 'joined_at' => self::str(true),
             ], ['member_id', 'type', 'name']),
             'ChatWebhook' => self::object([

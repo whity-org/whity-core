@@ -168,7 +168,10 @@ final class ChatService
         $messages = $this->repo->messages($tenantId, $chatId, $floor, null, null, self::PAGE);
 
         return $this->presentChat($chat, $members, $viewer, (string) $chat['type'] === 'channel' && $this->isAdmin($tenantId, $viewer)) + [
-            'members' => array_map(fn (array $m): array => $this->presentMember($m), $members),
+            // Nobody added the one who started it, but nobody added those who joined by themselves either.
+            'members' => array_map(fn (array $m): array => $this->presentMember($m) + (
+                $m['profile_id'] === null ? [] : ['started' => (int) $m['profile_id'] === (int) ($chat['created_by_profile_id'] ?? 0)]
+            ), $members),
             'messages' => $this->presentMessages($tenantId, $messages, $viewer, $floor),
             'has_earlier' => $messages !== [] && count($messages) === self::PAGE,
             // Null while reading a public channel without having joined it.
