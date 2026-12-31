@@ -37,6 +37,7 @@ import { ConfirmAction } from '@whity/ui/confirm-action';
 import { apiFetch } from '@/lib/api/client';
 import type { ChatBlockedSender } from '@/lib/chat-wire';
 import { chatApi, chatErrorText } from './chat-api';
+import { OpeningHeader, PhonePane, useScreenLayers } from './phone-screens';
 import { CustomerBlockCard, CustomerBlockDialog, useCustomerBlockOptions, wordsAbove } from './customer-blocks';
 import { useWorkspaceCurrency } from '@/lib/branding-context';
 import { useDateDisplay } from '@whity/features/datetime';
@@ -128,6 +129,8 @@ export function CustomerChat({
   muted = false,
   onMute,
   onToggleDetails,
+  screens = false,
+  moves = false,
   onBack,
   onChanged,
   onRead,
@@ -143,6 +146,9 @@ export function CustomerChat({
   muted?: boolean;
   onMute?: (muted: boolean) => void;
   onToggleDetails: () => void;
+  /** On a phone the details are a screen of their own (WHIT-2295). */
+  screens?: boolean;
+  moves?: boolean;
   onBack: () => void;
   onChanged: () => void;
   onRead: (messageId: number) => void;
@@ -154,6 +160,8 @@ export function CustomerChat({
   const { date: dateOnly } = useDateDisplay();
   const [chosenMode, setMode] = useState<'reply' | 'note'>('reply');
   const [draft, setDraft] = useState('');
+  const details = useScreenLayers(detailsOpen ? 'details' : null, String, () => 1, screens && moves);
+  const detailsCover = screens && details.length === 1 && details[0].motion === 'still';
   // UC.5: booking times, a form or a payment link, from the + beside the reply box.
   const currency = useWorkspaceCurrency();
   const blockOptions = useCustomerBlockOptions(id, canReply);
@@ -303,19 +311,23 @@ export function CustomerChat({
 
   if (detail.error) {
     return (
-      <section className="grid flex-1 place-items-center p-8">
-        <AreaError
-          message={t('messages.error.thread', 'This conversation could not be loaded.')}
-          retryLabel={t('messages.retry', 'Try again')}
-          onRetry={() => detail.refetch()}
-        />
+      <section className="flex min-w-0 flex-1 flex-col">
+        <OpeningHeader onBack={onBack} />
+        <div className="grid flex-1 place-items-center p-8">
+          <AreaError
+            message={t('messages.error.thread', 'This conversation could not be loaded.')}
+            retryLabel={t('messages.retry', 'Try again')}
+            onRetry={() => detail.refetch()}
+          />
+        </div>
       </section>
     );
   }
   if (!conversation) {
     return (
-      <section className="flex-1 p-6" aria-busy="true">
-        <div className="h-40 animate-pulse rounded-card bg-muted/40" />
+      <section className="flex min-w-0 flex-1 flex-col" aria-busy="true">
+        <OpeningHeader onBack={onBack} />
+        <div className="m-6 h-40 animate-pulse rounded-card bg-muted/40" />
       </section>
     );
   }
@@ -329,9 +341,9 @@ export function CustomerChat({
 
   return (
     <>
-      <section aria-label={name} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-border px-4 py-2.5">
-          <IconButton tooltip="bottom" icon="chevron-left" label={tc('action.back', 'Back to chats')} className="md:hidden" onClick={onBack} />
+      <section aria-label={name} className={cn('flex min-h-0 min-w-0 flex-1 flex-col', detailsCover && 'invisible')}>
+        <header className="flex items-center gap-3 border-b border-border px-4 py-2.5 max-sm:gap-2 max-sm:px-2 max-sm:py-2">
+          <IconButton tooltip="bottom" icon="chevron-left" label={tc('action.back', 'Back to chats')} className="md:hidden max-sm:[&_button]:size-12" onClick={onBack} />
           <CustomerAvatar name={name} contactId={conversation.contact.id} personId={conversation.customer?.id} channel={conversation.channel} size={40} label={channel} />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-base font-semibold text-heading">{name}</h2>
@@ -386,7 +398,7 @@ export function CustomerChat({
             // On a phone the header has room for one button: the same actions behind ⋯.
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" className="sm:hidden" aria-label={tc('customer.actions', 'Assign or close')}>
+                <Button type="button" variant="ghost" size="icon" className="size-12 sm:hidden" aria-label={tc('customer.actions', 'Assign or close')}>
                   <Icon name="more" size={16} />
                 </Button>
               </DropdownMenuTrigger>
@@ -618,7 +630,8 @@ export function CustomerChat({
           }}
         />
       )}
-      {detailsOpen && (
+      {details.map((layer) => (
+        <PhonePane key={layer.key} on={screens} motion={layer.motion}>
         <CustomerDetails
           conversation={conversation}
           channel={channel}
@@ -637,7 +650,8 @@ export function CustomerChat({
           }}
           onClose={onToggleDetails}
         />
-      )}
+        </PhonePane>
+      ))}
     </>
   );
 }
@@ -991,8 +1005,8 @@ export function ChatSidePane({
       aria-label={title}
       className="absolute inset-0 z-20 flex min-h-0 flex-col bg-card md:inset-y-0 md:start-auto md:end-0 md:w-[22.5rem] md:border-s md:border-border md:shadow-lg xl:static xl:z-auto xl:shrink-0 xl:shadow-none"
     >
-      <header className="flex items-start gap-2 border-b border-border px-4 py-3">
-        <IconButton tooltip="bottom" icon="chevron-left" label={closeLabel} className="md:hidden" onClick={onClose} />
+      <header className="flex items-start gap-2 border-b border-border px-4 py-3 max-sm:items-center max-sm:px-2 max-sm:py-2">
+        <IconButton tooltip="bottom" icon="chevron-left" label={closeLabel} className="md:hidden max-sm:[&_button]:size-12" onClick={onClose} />
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-base font-semibold">{title}</h2>
           {subtitle && <p className="truncate text-sm text-muted-foreground">{subtitle}</p>}
