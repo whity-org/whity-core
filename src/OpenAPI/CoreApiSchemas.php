@@ -9807,6 +9807,7 @@ final class CoreApiSchemas
             'AgentQuestion' => self::object([
                 'id' => self::int(),
                 'agent' => self::object(['name' => self::str(true), 'nameAr' => self::str(true)], ['name', 'nameAr']),
+                'askedAs' => ['type' => 'string', 'nullable' => true, 'description' => 'A label the assistant gave itself, not an identity: show it only after the name in `agent`'],
                 'status' => ['type' => 'string', 'enum' => ['open', 'answered', 'taken_back', 'closed'], 'description' => '`closed`: it was open when the assistant lost its access, so nobody would read an answer'],
                 'question' => self::str(),
                 'reason' => self::str(true),
@@ -9824,7 +9825,7 @@ final class CoreApiSchemas
                 'readAt' => ['type' => 'string', 'nullable' => true, 'description' => 'When the assistant read the answer. It can not be changed after'],
                 'laterUntil' => ['type' => 'string', 'nullable' => true, 'description' => 'Put off until then'],
                 'createdAt' => self::str(),
-            ], ['id', 'agent', 'status', 'question', 'reason', 'options', 'suggested', 'suggestedWhy', 'notChecked', 'against', 'link', 'dueAt', 'urgent', 'answer', 'note', 'answeredAt', 'readAt', 'laterUntil', 'createdAt']),
+            ], ['id', 'agent', 'askedAs', 'status', 'question', 'reason', 'options', 'suggested', 'suggestedWhy', 'notChecked', 'against', 'link', 'dueAt', 'urgent', 'answer', 'note', 'answeredAt', 'readAt', 'laterUntil', 'createdAt']),
             'AgentQuestionResponse' => self::dataEnvelope(SchemaBuilder::ref('AgentQuestion')),
             'AgentQuestionAnswerRequest' => self::object([
                 'option' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 3, 'description' => 'Which option, counted from 0'],

@@ -10,6 +10,7 @@ use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Agent\AgentProposalsInboxSource;
 use Whity\Core\Agent\AgentQuestionRepository;
 use Whity\Core\Agent\AgentQuestionsInboxSource;
+use Whity\Core\Agent\AskerName;
 use Whity\Core\Agent\ProposalSubjects;
 use Whity\Core\Dashboard\ListOrders;
 use Whity\Core\Inbox\InboxAggregate;
@@ -143,7 +144,7 @@ final class MeWaitingApiHandler
 
         $questionTotal = 0;
         try {
-            // All of them: an assistant has three at most.
+            // All of them: a connection has sixty at most.
             $asked = $this->questions?->waitingFor($tenantId, $profile) ?? [];
             $questionTotal = count($asked);
             $rows = [...$rows, ...$this->questionRows($tenantId, $asked)];
@@ -310,7 +311,7 @@ final class MeWaitingApiHandler
                 'item'     => (new InboxItem(
                     id: (string) $question['id'],
                     title: $question['question'],
-                    subtitle: $shown['agent']['name'],
+                    subtitle: $shown['agent']['name'] === null ? null : AskerName::beside($shown['agent']['name'], $question['asked_as']),
                     timestamp: $question['created_at'],
                     status: $question['status'],
                     resourceType: AgentQuestionsInboxSource::RESOURCE,
