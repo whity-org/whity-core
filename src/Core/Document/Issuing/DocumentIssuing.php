@@ -11,6 +11,8 @@ use Whity\Core\Document\DocumentIssuer;
 use Whity\Core\Document\DocumentRepository;
 use Whity\Core\Document\DocumentState;
 use Whity\Core\Document\DocumentSourceVersionRepository;
+use Whity\Core\Document\Print\PrintedData;
+use Whity\Core\Document\Print\PrintedDataRepository;
 use Whity\Core\Document\Print\SourceDocumentPrinter;
 use Whity\Core\Document\Print\WhityDocumentPrinter;
 use Whity\Core\Document\Qr\DocumentQrPolicy;
@@ -41,7 +43,9 @@ use Whity\Core\Document\SavedBlock\SavedBlockExpander;
  * which version and which values it printed (`document_source_id`,
  * `document_source_version`, `variable_data`), so a correction re-renders the
  * same version with the same values; records and charts are read again, for
- * the person correcting it, and frozen into the new PDF (E.16).
+ * the person correcting it, and frozen into the new PDF (E.16). A PDF made
+ * again by itself, for the number a final approval gives or as the route's
+ * final document, prints them as the approved PDF did (#3475).
  *
  * The record is committed BEFORE the render, as `POST /api/documents` always
  * did: the verification QR (6.7) needs the document's id, and a render that
@@ -93,6 +97,8 @@ final class DocumentIssuing
         // Synced saved blocks (editor M7, E.38): a one-off document is frozen
         // with them as the library has them when it is issued.
         private readonly ?SavedBlockExpander $savedBlocks = null,
+        // What the last PDF was printed from (#3475).
+        private readonly ?PrintedDataRepository $printed = null,
     ) {
     }
 
@@ -319,7 +325,7 @@ final class DocumentIssuing
         if ($request->render === false) {
             return ['document' => $document, 'artifacts' => [], 'render' => ['attempted' => false, 'stored' => false, 'reason' => 'declined'], 'replayed' => false];
         }
-        [$outcome, $artifact] = $this->renderAndStore($actor, $source, $version, $values, $request->recordLabel, $document);
+        [$outcome, $artifact] = $this->renderAndStore($actor, $source, $version, $values, new PrintedData($request->recordLabel, (string) $source['lang']), $document);
 
         return ['document' => $document, 'artifacts' => $artifact !== null ? [$artifact] : [], 'render' => $outcome, 'replayed' => false];
     }
@@ -589,6 +595,28 @@ final class DocumentIssuing
      */
     public function rerender(ActingAs $actor, array $source, array $document): ?array
     {
+        return $this->printAgain($actor, $source, $document, $this->printedFrom($source, $document)->readAgain());
+    }
+
+    /**
+     * What the document's last PDF was printed from, or a fresh start when it
+     * has none or it isn't known.
+     *
+     * @param array<string, mixed> $source
+     * @param array<string, mixed> $document
+     */
+    private function printedFrom(array $source, array $document): PrintedData
+    {
+        return $this->printed?->find((int) $document['id'], (int) $document['tenant_id']) ?? new PrintedData(null, (string) $source['lang']);
+    }
+
+    /**
+     * @param array<string, mixed> $source
+     * @param array<string, mixed> $document
+     * @return array{attempted: bool, stored: bool, reason: string|null}|null
+     */
+    private function printAgain(ActingAs $actor, array $source, array $document, PrintedData $printed): ?array
+    {
         $tenantId = $actor->tenantId;
         $version = $this->versions->find((int) $source['id'], $tenantId, (int) $document['document_source_version']);
         if ($version === null) {
@@ -600,13 +628,14 @@ final class DocumentIssuing
             $values[(string) $path] = is_scalar($value) ? (string) $value : null;
         }
 
-        return $this->renderAndStore($actor, $source, $version, $values, null, $document)[0];
+        return $this->renderAndStore($actor, $source, $version, $values, $printed, $document)[0];
     }
 
     /**
      * Print a number handed out at final approval, when the document's template
      * prints it: the PDF from before the approval has a blank there. A template that
-     * doesn't use the field has nothing to change, so it spends no render.
+     * doesn't use the field has nothing to change, so it spends no render. All
+     * else stays as the approved PDF had it (#3475).
      *
      * @param array<string, mixed> $source   The `document_sources` row.
      * @param array<string, mixed> $document The `documents` row, with variable_data.
@@ -619,7 +648,7 @@ final class DocumentIssuing
             return null;
         }
 
-        return $this->rerender($actor, $source, $document);
+        return $this->printAgain($actor, $source, $document, $this->printedFrom($source, $document));
     }
 
     /**
@@ -683,7 +712,23 @@ final class DocumentIssuing
         array $evidence = [],
         ?\Closure $stored = null,
     ): array {
-        return $this->renderAndStore($actor, $source, $version, $values, null, $document, $footnote, $evidence, $stored);
+        // The template version people approved prints the blocks they saw; any other reads its own.
+        $printed = self::isOwnVersion($document, $source, $version) ? $this->printedFrom($source, $document) : new PrintedData(null, (string) $source['lang']);
+
+        return $this->renderAndStore($actor, $source, $version, $values, $printed, $document, $footnote, $evidence, $stored);
+    }
+
+    /**
+     * Whether this is the template version the document was issued from.
+     *
+     * @param array<string, mixed> $document
+     * @param array<string, mixed> $source
+     * @param array<string, mixed> $version
+     */
+    private static function isOwnVersion(array $document, array $source, array $version): bool
+    {
+        return (int) ($document['document_source_id'] ?? 0) === (int) $source['id']
+            && (int) ($document['document_source_version'] ?? 0) === (int) $version['version'];
     }
 
     /**
@@ -699,7 +744,7 @@ final class DocumentIssuing
         array $source,
         array $version,
         array $values,
-        ?string $recordLabel,
+        PrintedData $printed,
         array $document,
         ?string $footnote = null,
         array $evidence = [],
@@ -719,12 +764,13 @@ final class DocumentIssuing
         $values[self::NUMBER_FIELD] = isset($document['number']) ? (string) $document['number'] : null;
         $values[self::REVISION_FIELD] = DocumentState::revisionLetter((int) ($document['revision'] ?? 1));
 
-        $printer = $this->printer($actor, $source, $values);
+        $source['lang'] = $printed->lang;
+        $printer = $this->printer($actor, $source, $values, $printed);
         $payload = $this->print->payload(
             $printer,
             $tenantId,
             ['title' => (string) $version['title'], 'lang' => (string) $source['lang'], 'page' => $version['page'], 'blocks' => $version['blocks']],
-            $recordLabel,
+            $printed->recordLabel,
             $values,
             // The theme frozen with the version: an issue and a correction print alike.
             $this->print->versionTheme($tenantId, $version, (string) $source['kind']),
@@ -771,6 +817,15 @@ final class DocumentIssuing
             error_log('[DocumentIssuing] storing the PDF failed: ' . $e->getMessage());
 
             return [['attempted' => true, 'stored' => false, 'reason' => 'storage_unavailable'], null];
+        }
+        // The PDF is there by now, so failing here must not say otherwise. A final
+        // document made from another template says nothing about the document's own.
+        try {
+            if (self::isOwnVersion($document, $source, $version)) {
+                $this->printed?->save((int) $document['id'], $tenantId, $printed);
+            }
+        } catch (Throwable $e) {
+            error_log('[DocumentIssuing] keeping what document ' . (int) $document['id'] . ' was printed from failed: ' . $e->getMessage());
         }
 
         $this->announce(Events::DOCUMENT_RENDERED, [
@@ -875,11 +930,11 @@ final class DocumentIssuing
      * @param array<string, mixed>   $source
      * @param array<string, ?string> $values
      */
-    private function printer(ActingAs $actor, array $source, array $values): WhityDocumentPrinter
+    private function printer(ActingAs $actor, array $source, array $values, ?PrintedData $printed = null): WhityDocumentPrinter
     {
         $type = isset($source['record_type']) ? (string) $source['record_type'] : null;
 
-        return $this->print->printer($actor->tenantId, $actor->profileId, $actor->hasPermission, (int) $source['id'], $values, $type, (string) $source['lang']);
+        return $this->print->printer($actor->tenantId, $actor->profileId, $actor->hasPermission, (int) $source['id'], $values, $type, (string) $source['lang'], $printed);
     }
 
     /**

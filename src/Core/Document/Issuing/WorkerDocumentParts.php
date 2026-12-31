@@ -183,6 +183,7 @@ final class WorkerDocumentParts
                 $this->artifacts(),
                 // Editor M7 (E.38): synced saved blocks frozen when a one-off document is issued.
                 new SavedBlockExpander(new SavedBlockRepository($this->pdo), files: new DocumentContentFiles($this->pdo)),
+                new \Whity\Core\Document\Print\PrintedDataRepository($this->pdo),
             );
         }
 
