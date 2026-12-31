@@ -23,8 +23,15 @@ const results = (page: Page) => page.getByTestId('command-palette');
 
 async function searchFor(page: Page, words: string) {
   await page.goto('/admin/users');
-  await page.getByTestId('page-search').filter({ visible: true }).click();
-  await page.locator('[data-search-anchor]').getByRole('group').getByRole('button').filter({ visible: true }).nth(1).click();
+  // Once Everywhere was chosen, the field on the page is the way there.
+  const own = page.getByTestId('page-search').filter({ visible: true });
+  const all = page.getByTestId('phone-search');
+  await expect(own.or(all)).toBeVisible();
+  if (await all.isVisible()) await all.tap();
+  else {
+    await own.tap();
+    await page.locator('[data-search-anchor]').getByRole('group').getByRole('button').filter({ visible: true }).nth(1).tap();
+  }
   await box(page).fill(words);
 }
 
