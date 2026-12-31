@@ -2,6 +2,7 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { LanguageContext } from '@whity/features/i18n';
+import { SalesRequestError } from '@/lib/sales/api';
 import { RefusedAnswer, refusedText } from '@/lib/refused-text';
 
 const mockApiClient = jest.fn();
@@ -12,6 +13,7 @@ jest.mock('next/navigation', () => ({ ...jest.requireActual('next/navigation'), 
 
 import { useLibraryRefusal } from '@/app/(protected)/admin/document-library/use-library-refusal';
 import { useRouteRefusal } from '@/app/(protected)/admin/document-route-templates/use-route-refusal';
+import { useSalesRefusal } from '@/components/sales/use-sales-refusal';
 import { useAdapterInWords } from '@/components/use-people-refusal';
 import { useAccountRefusal } from '@/components/use-account-refusal';
 import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
@@ -168,4 +170,32 @@ it('words the refusals of a shared screen’s adapter, and leaves the rest of it
   );
   expect(seen.at(-1)).toBe(seen[0]);
   await expect(seen[0].save()).rejects.toThrow('Role already exists');
+});
+
+it('says which line of an order was refused, and never shows our own English to other readers', () => {
+  const over = new SalesRequestError('Not saved', 409, 'lines[1]: that is more Cake than is left to deliver', 'over_delivery', {
+    field: 'lines[1].quantity',
+    code: 'over_delivery',
+    name: 'Cake',
+  });
+  const zero = new SalesRequestError('Not saved', 422, 'lines[1].quantity must be more than 0', 'quantity_zero', { field: 'lines[1]', code: 'quantity_zero' });
+  const veto = new SalesRequestError('Not saved', 409, 'Our add-on says no', 'vetoed', { code: 'vetoed' });
+  const lost = new SalesRequestError('The order could not be saved', 500, null);
+  const Shown = () => {
+    const refused = useSalesRefusal();
+    return <p>{[over, zero, veto, lost].map((error) => refused(error)).join(' | ')}</p>;
+  };
+  const context = {
+    currentLanguage: 'ar',
+    ensureDomain: () => undefined,
+    getTranslation: (_domain: string, key: string, fallback?: string) => fallback ?? key,
+  } as unknown as React.ContextType<typeof LanguageContext>;
+  render(
+    <LanguageContext.Provider value={context}>
+      <Shown />
+    </LanguageContext.Provider>
+  );
+  expect(
+    screen.getByText('That is more Cake than is left to deliver. | Line 2: The quantity has to be more than 0. | Our add-on says no | That didn’t work. Try again.')
+  ).toBeInTheDocument();
 });

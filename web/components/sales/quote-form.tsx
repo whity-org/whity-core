@@ -24,7 +24,8 @@ import { Checkbox } from '@whity/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
-import { salesErrorText, type SalesQuote, type SalesQuoteRequest } from '@/lib/sales/api';
+import { useSalesRefusal } from '@/components/sales/use-sales-refusal';
+import { type SalesQuote, type SalesQuoteRequest } from '@/lib/sales/api';
 import { SalesLinesEditor, blankLine, draftLines, lineRequests, type QuoteLineDraft } from './sales-lines';
 
 export { ItemSearch, type QuoteLineDraft } from './sales-lines';
@@ -52,6 +53,7 @@ export interface QuoteFormProps {
 
 export function QuoteForm({ quote, currency: workspaceCurrency, customerId, saveLabel, onSave, onCancel }: QuoteFormProps) {
   const t = useTranslation('admin');
+  const refused = useSalesRefusal();
   const currency = quote?.currency ?? workspaceCurrency;
   const customers = useFetch(() => contactsApi.list({ kind: 'customer', perPage: 200 }), []);
   const [customer, setCustomer] = useState(quote ? String(quote.contact_id) : customerId !== undefined ? String(customerId) : '');
@@ -86,7 +88,7 @@ export function QuoteForm({ quote, currency: workspaceCurrency, customerId, save
         lines: built.lines,
       });
     } catch (error) {
-      setProblem(salesErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }
