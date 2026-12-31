@@ -32,11 +32,11 @@ import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import {
   INVENTORY_READ,
   STOCK_COUNT,
   inventoryApi,
-  inventoryErrorText,
   nameIn,
   quantityText,
   type InventoryOperationLine,
@@ -46,6 +46,7 @@ export default function InventoryCountPage({ params }: { params: Promise<{ id: s
   const { id } = use(params);
   const countId = Number(id);
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const dates = useDateDisplay();
   const toast = useToast();
@@ -105,7 +106,7 @@ export default function InventoryCountPage({ params }: { params: Promise<{ id: s
       refetch();
       return true;
     } catch (e) {
-      setProblem(inventoryErrorText(e));
+      setProblem(refused(e));
       return false;
     } finally {
       setWorking(null);
@@ -128,7 +129,7 @@ export default function InventoryCountPage({ params }: { params: Promise<{ id: s
       );
       refetch();
     } catch (e) {
-      setProblem(inventoryErrorText(e));
+      setProblem(refused(e));
     } finally {
       setWorking(null);
     }
@@ -141,7 +142,7 @@ export default function InventoryCountPage({ params }: { params: Promise<{ id: s
       await inventoryApi.cancelCount(count.id);
       refetch();
     } catch (e) {
-      setProblem(inventoryErrorText(e));
+      setProblem(refused(e));
     } finally {
       setWorking(null);
     }
@@ -213,7 +214,7 @@ export default function InventoryCountPage({ params }: { params: Promise<{ id: s
                 sent.nobody_can_approve ? 'warning' : 'success'
               );
             } catch (e) {
-              setProblem(inventoryErrorText(e));
+              setProblem(refused(e));
             }
             refetch();
           }}

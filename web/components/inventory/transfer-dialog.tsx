@@ -21,10 +21,10 @@ import { Button } from '@whity/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Switch } from '@whity/ui/switch';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import { StockLinesEditor, linesForApi, type StockLine } from '@/components/inventory/stock-lines-editor';
 import {
   inventoryApi,
-  inventoryErrorText,
   nameIn,
   yours,
   type InventoryLocation,
@@ -45,6 +45,7 @@ export function TransferDialog({
   onDone: (transfer: InventoryOperation) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   // It leaves a place of theirs; another branch's place can only be where it goes (WHIT-1897).
   const mine = yours(places);
@@ -99,7 +100,7 @@ export function TransferDialog({
         })
       );
     } catch (error) {
-      setProblem(inventoryErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }

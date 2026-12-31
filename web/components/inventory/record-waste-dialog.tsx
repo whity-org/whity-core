@@ -21,10 +21,10 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import { StockLinesEditor, linesForApi, type StockLine } from '@/components/inventory/stock-lines-editor';
 import {
   inventoryApi,
-  inventoryErrorText,
   nameIn,
   reasonsFor,
   type InventoryLocation,
@@ -46,6 +46,7 @@ export function RecordWasteDialog({
   onDone: (adjustment: InventoryOperation) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const out = reasonsFor(reasons, 'out');
   const [place, setPlace] = useState(String(places[0]?.id ?? ''));
@@ -73,7 +74,7 @@ export function RecordWasteDialog({
         })
       );
     } catch (error) {
-      setProblem(inventoryErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }

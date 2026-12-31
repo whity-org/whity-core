@@ -61,7 +61,7 @@ final class ReasonCatalog
                 static fn (array $r): string => (string) $r['code'],
                 array_filter($this->list($tenantId), static fn (array $r): bool => $r['direction'] === 'both' || $r['direction'] === $direction)
             );
-            throw InventoryRejectedException::field($field, $field . ' must be one of ' . implode(', ', $codes) . ' for stock going ' . $direction);
+            throw InventoryRejectedException::field($field, $field . ' must be one of ' . implode(', ', $codes) . ' for stock going ' . $direction, 422, 'reason_needed');
         }
 
         return self::present($row);
@@ -76,7 +76,7 @@ final class ReasonCatalog
         $this->workspace->ensure($tenantId);
         $code = is_string($input['code'] ?? null) ? trim($input['code']) : '';
         if (preg_match('/^[a-z][a-z0-9_]{0,39}$/', $code) !== 1) {
-            throw InventoryRejectedException::field('code', 'code is lower-case letters, digits and _, starting with a letter, up to 40');
+            throw InventoryRejectedException::field('code', 'code is lower-case letters, digits and _, starting with a letter, up to 40', 422, 'reason_code_invalid');
         }
         $names = InventoryNames::normalize($input['name'] ?? null, 'name', 150);
         $direction = $this->direction($input['direction'] ?? 'out');
@@ -92,7 +92,7 @@ final class ReasonCatalog
             );
         } catch (\PDOException $e) {
             if (InventoryDb::isUniqueViolation($e)) {
-                throw InventoryRejectedException::field('code', 'There is already a reason with the code ' . $code, 409);
+                throw InventoryRejectedException::field('code', 'There is already a reason with the code ' . $code, 409, 'reason_code_taken', ['reason' => $code]);
             }
             throw $e;
         }
@@ -117,7 +117,7 @@ final class ReasonCatalog
         }
         if (array_key_exists('direction', $changes)) {
             if (DbBool::of($row['is_seeded']) && $changes['direction'] !== $row['direction']) {
-                throw InventoryRejectedException::field('direction', 'A reason Whity added keeps its direction; add your own instead');
+                throw InventoryRejectedException::field('direction', 'A reason Whity added keeps its direction; add your own instead', 422, 'reason_fixed');
             }
             $sets[] = 'direction = :direction';
             $params[':direction'] = $this->direction($changes['direction']);
@@ -134,7 +134,7 @@ final class ReasonCatalog
                 throw InventoryRejectedException::field('archived', 'archived is true or false');
             }
             if ($changes['archived'] && in_array((string) $row['code'], ['count_correction'], true)) {
-                throw InventoryRejectedException::field('archived', 'Counts need the count difference reason, so it stays');
+                throw InventoryRejectedException::field('archived', 'Counts need the count difference reason, so it stays', 422, 'reason_fixed');
             }
             $sets[] = $changes['archived'] ? 'archived_at = COALESCE(archived_at, CURRENT_TIMESTAMP)' : 'archived_at = NULL';
         }

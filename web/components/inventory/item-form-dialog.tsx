@@ -31,11 +31,11 @@ import { parseMoney, toDecimalString } from '@whity/ui/money/currency';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { Switch } from '@whity/ui/switch';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import {
   ITEM_KINDS,
   PURCHASES_READ,
   inventoryApi,
-  inventoryErrorText,
   nameIn,
   type InventoryItem,
   type InventoryItemRequest,
@@ -88,6 +88,7 @@ export function ItemFormDialog({
   onSaved: (item: InventoryItem) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const workspaceCurrency = useWorkspaceCurrency();
   const currency = item?.currency ?? workspaceCurrency;
@@ -182,7 +183,7 @@ export function ItemFormDialog({
       }
       onSaved(saved);
     } catch (error) {
-      setProblem(inventoryErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }

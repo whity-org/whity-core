@@ -92,7 +92,7 @@ final class LocationService
         $values = $this->validate($tenantId, $input, null);
         $kind = $values['kind'] ?? 'warehouse';
         if ($kind === 'area' && ($values['parent_id'] ?? null) === null) {
-            throw InventoryRejectedException::field('parent_id', 'An area is inside a place: give its parent_id');
+            throw InventoryRejectedException::field('parent_id', 'An area is inside a place: give its parent_id', 422, 'area_place');
         }
         $id = $this->db->insert(
             'INSERT INTO inv_locations (tenant_id, parent_id, kind, name, names, code, ou_id, address)
@@ -115,7 +115,7 @@ final class LocationService
     {
         $row = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Place');
         if ($row['kind'] === 'virtual') {
-            throw new InventoryRejectedException('Virtual places can\'t be changed', 409);
+            throw new InventoryRejectedException('Virtual places can\'t be changed', 409, ['code' => 'place_fixed']);
         }
         $sets = [];
         $params = [':tenant_id' => $tenantId, ':id' => $id];
@@ -160,7 +160,7 @@ final class LocationService
             if ($parent !== null) {
                 $row = is_int($parent) ? $this->row($tenantId, $parent) : null;
                 if ($row === null || $row['kind'] === 'virtual' || $parent === $selfId) {
-                    throw InventoryRejectedException::field('parent_id', 'parent_id is not a place here');
+                    throw InventoryRejectedException::field('parent_id', 'parent_id is not a place here', 422, 'place_gone');
                 }
             }
             $out['parent_id'] = $parent;
@@ -171,7 +171,7 @@ final class LocationService
                 'SELECT id FROM organizational_units WHERE tenant_id = :tenant_id AND id = :id',
                 [':tenant_id' => $tenantId, ':id' => $ou]
             ) === null)) {
-                throw InventoryRejectedException::field('ou_id', 'ou_id is not a unit of this workspace');
+                throw InventoryRejectedException::field('ou_id', 'ou_id is not a unit of this workspace', 422, 'branch_gone');
             }
             $out['ou_id'] = $ou;
         }
@@ -179,7 +179,7 @@ final class LocationService
             if (array_key_exists($key, $input)) {
                 $text = is_string($input[$key]) ? trim($input[$key]) : '';
                 if (mb_strlen($text) > $max) {
-                    throw InventoryRejectedException::field($key, $key . ' must be ' . $max . ' characters or fewer');
+                    throw InventoryRejectedException::field($key, $key . ' must be ' . $max . ' characters or fewer', 422, 'text_too_long', ['limit' => $max]);
                 }
                 $out[$key] = $text;
             }
