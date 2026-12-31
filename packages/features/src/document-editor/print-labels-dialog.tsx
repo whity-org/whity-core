@@ -205,7 +205,7 @@ export function PrintLabelsDialog({
             <span className="text-xs text-muted-foreground">
               {picked.size === 1
                 ? t('blockEditor.labelPrint.oneRecord', '1 record selected')
-                : t('blockEditor.labelPrint.nRecords', '{n} records selected').replace('{n}', String(picked.size))}
+                : t('blockEditor.labelPrint.nRecords', '{n} records selected', { n: picked.size })}
             </span>
           </div>
         ) : (
@@ -275,7 +275,7 @@ export function PrintLabelsDialog({
           <p role="status" className="m-0 text-sm text-muted-foreground">
             {(done.count === 1
               ? t('blockEditor.labelPrint.printedOne', '1 label printed.')
-              : t('blockEditor.labelPrint.printed', '{n} labels printed.').replace('{n}', String(done.count))) +
+              : t('blockEditor.labelPrint.printed', '{n} labels printed.', { n: done.count })) +
               (done.clipped > 0
                 ? ' ' + t('blockEditor.labelPrint.clipped', '{n} didn’t fit their label and were cut off.').replace('{n}', String(done.clipped))
                 : '')}

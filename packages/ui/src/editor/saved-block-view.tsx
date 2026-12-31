@@ -8,7 +8,7 @@ import { cn } from "../utils"
 import type { Block, Inline } from "./contract"
 import { freshEditorBlocks } from "./convert"
 import { applyOverrides, lookupPart, partText, segments, type Segment } from "./saved-parts"
-import { fill, type EditorLabels } from "./labels"
+import { fill, type EditorLabelKey, type EditorLabels } from "./labels"
 import { inlineText, useEditorServices } from "./services"
 
 /**
@@ -94,7 +94,7 @@ export function SavedBlockView(props: ReactNodeViewProps) {
 }
 
 /** A block type's name for what the preview can't draw as text. */
-const TYPE_NAMES: Partial<Record<Block["type"], keyof EditorLabels>> = {
+const TYPE_NAMES: Partial<Record<Block["type"], EditorLabelKey>> = {
   table: "blockTable",
   image: "blockImage",
   file: "blockFile",

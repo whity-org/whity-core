@@ -1,18 +1,18 @@
 import { parseWireDate } from '@whity/features/datetime';
 import { moneyText, parseMoney } from '@whity/ui/money/currency';
-import type { AgentProposal } from '@/components/agents/proposals';
+import type { AgentProposal, CountWords } from '@/components/agents/proposals';
 
 /**
  * Small, testable helpers for the Approvals list (AQ.1). No React here.
  */
 
 export interface WaitedWords {
-  /** `{n}` minutes, short: "20 min". */
-  minutes: string;
+  /** Short: "20 min". */
+  minutes: CountWords;
   /** "5 h". */
-  hours: string;
+  hours: CountWords;
   /** "2 d". */
-  days: string;
+  days: CountWords;
 }
 
 /** How long a proposal has waited, in the largest whole unit. */
@@ -20,10 +20,10 @@ export function waitedWords(createdAt: string, now: number, words: WaitedWords):
   const created = parseWireDate(createdAt);
   if (created === null) return '';
   const minutes = Math.max(0, Math.floor((now - created.getTime()) / 60_000));
-  if (minutes < 60) return words.minutes.replace('{n}', String(Math.max(1, minutes)));
+  if (minutes < 60) return words.minutes(Math.max(1, minutes));
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return words.hours.replace('{n}', String(hours));
-  return words.days.replace('{n}', String(Math.floor(hours / 24)));
+  if (hours < 24) return words.hours(hours);
+  return words.days(Math.floor(hours / 24));
 }
 
 const AMOUNT_KEYS = ['amount', 'total', 'grand_total', 'value'];

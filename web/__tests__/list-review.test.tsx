@@ -15,7 +15,7 @@ jest.mock('@whity/features/i18n', () => ({
 }));
 jest.mock('@/components/agents/date-words', () => ({ useDateWords: () => () => null }));
 
-const words = { arabic: false, unknownAgent: 'An agent', minute: '1 minute', minutes: '{n} minutes', hour: '1 hour', hours: '{n} hours', day: '1 day', days: '{n} days' } as ProposalWords;
+const words = { arabic: false, unknownAgent: 'An agent', minute: '1 minute', minutes: (n: number) => `${n} minutes`, hour: '1 hour', hours: (n: number) => `${n} hours`, day: '1 day', days: (n: number) => `${n} days` } as ProposalWords;
 const LONG = 'Compare the price with last year and agree on the delivery day before paying. '.repeat(6).trim();
 
 type Effects = { money?: string; message?: string; deletes?: string; highPriority?: boolean };

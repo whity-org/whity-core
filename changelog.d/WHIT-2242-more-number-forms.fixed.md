@@ -1,0 +1,1 @@
+- **More Arabic counts use the right word for the number.** How long an action can be undone, how long an approval has waited, replies and comments in the document editor, printed labels, and the limits of a form question now read «يومين», «5 أيام» or «11 يومًا».

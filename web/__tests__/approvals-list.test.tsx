@@ -142,7 +142,7 @@ it('helpers: amount in normal units, and how long it waited', () => {
   expect(proposalAmount({ arguments: { amount: '312.5', currency: 'usd' } } as unknown as AgentProposal)).toBe('$312.50');
   expect(proposalMoney({ arguments: { amount: 312.5, currency: 'USD' } } as unknown as AgentProposal)).toEqual({ currency: 'USD', minor: 31250 });
   expect(proposalMoney({ arguments: { amount: 1.005, currency: 'USD' } } as unknown as AgentProposal)).toBeNull();
-  const words = { minutes: '{n} min', hours: '{n} h', days: '{n} d' };
+  const words = { minutes: (n: number) => `${n} min`, hours: (n: number) => `${n} h`, days: (n: number) => `${n} d` };
   const now = Date.parse('2026-11-12T10:00:00Z');
   expect(waitedWords('2026-11-12T09:40:00Z', now, words)).toBe('20 min');
   expect(waitedWords('2026-11-12T05:00:00Z', now, words)).toBe('5 h');
