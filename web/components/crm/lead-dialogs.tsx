@@ -21,7 +21,6 @@ import { useWorkspaceCurrency } from '@/lib/branding-context';
 import {
   DEALS_WRITE,
   crmApi,
-  crmErrorText,
   type CrmLead,
   type CrmLeadRequest,
   type CrmPipeline,
@@ -35,6 +34,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
 import { useDealPeople, useLocalName } from './deal-bits';
+import { useCrmErrorText } from './use-crm-refusal';
 
 const NONE = '__none';
 const FIND = '__find';
@@ -50,6 +50,7 @@ export function LeadFormDialog({
   onSaved: (lead: CrmLead) => void;
 }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const workspaceCurrency = useWorkspaceCurrency();
   const people = useDealPeople();
   const currency = lead?.currency ?? workspaceCurrency;
@@ -178,6 +179,7 @@ export function ConvertLeadDialog({
   onDone: (result: LeadConversion) => void;
 }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const localName = useLocalName();
   const { has } = useCapabilities();
   const canDeal = has(DEALS_WRITE);
@@ -320,6 +322,7 @@ export function ConvertLeadDialog({
 /** Not a fit: a few words on why. */
 export function DisqualifyLeadDialog({ lead, onOpenChange, onDone }: { lead: CrmLead; onOpenChange: (open: boolean) => void; onDone: (lead: CrmLead) => void }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

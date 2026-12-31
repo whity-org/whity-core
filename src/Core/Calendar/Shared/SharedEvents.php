@@ -186,7 +186,7 @@ final class SharedEvents
     {
         $date = is_string($value) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $value) : false;
         if ($date === false || $date->format('Y-m-d') !== $value) {
-            throw CalendarRejectedException::field($field, $field . ' is a day such as 2026-12-31');
+            throw CalendarRejectedException::field($field, $field . ' is a day such as 2026-12-31', code: 'choose_day');
         }
 
         return $value;
@@ -206,7 +206,7 @@ final class SharedEvents
     private function assertPlace(int $tenantId, SharedCalendarAccess $access, ?int $ou): void
     {
         if ($ou !== null && $this->db->one('SELECT id FROM organizational_units WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $ou]) === null) {
-            throw CalendarRejectedException::field('ou_id', 'That unit is not in this workspace');
+            throw CalendarRejectedException::field('ou_id', 'That unit is not in this workspace', code: 'unit_gone');
         }
         if (!$access->mayPost($ou)) {
             throw new CalendarRejectedException(
@@ -228,26 +228,26 @@ final class SharedEvents
     {
         $categoryId = $input['category_id'] ?? $before['category']['id'] ?? null;
         if (!is_int($categoryId)) {
-            throw CalendarRejectedException::field('category_id', 'Choose a category');
+            throw CalendarRejectedException::field('category_id', 'Choose a category', code: 'choose_category');
         }
         try {
             $category = $this->categories->get($tenantId, $categoryId);
         } catch (CalendarRejectedException) {
-            throw CalendarRejectedException::field('category_id', 'That category is not in this workspace');
+            throw CalendarRejectedException::field('category_id', 'That category is not in this workspace', code: 'category_gone');
         }
         if ($category['archived'] && ($before === null || $before['category']['id'] !== $categoryId)) {
-            throw CalendarRejectedException::field('category_id', 'That category is archived');
+            throw CalendarRejectedException::field('category_id', 'That category is archived', code: 'category_archived');
         }
 
         try {
             $titles = array_key_exists('titles', $input)
                 ? LocalizedText::normalize($input['titles'], 'titles', 'en', LocalizedText::BILINGUAL, 200, true)
-                : (array) ($before['titles'] ?? throw CalendarRejectedException::field('titles', 'Give the event a title'));
+                : (array) ($before['titles'] ?? throw CalendarRejectedException::field('titles', 'Give the event a title', code: 'text_empty'));
             $notes = array_key_exists('notes', $input)
                 ? ($input['notes'] === null || $input['notes'] === '' || $input['notes'] === [] ? [] : LocalizedText::normalize($input['notes'], 'notes', 'en', LocalizedText::BILINGUAL, 2000))
                 : (array) ($before['notes'] ?? []);
         } catch (LocalizedTextRejected $e) {
-            throw CalendarRejectedException::field(str_starts_with($e->getMessage(), 'notes') ? 'notes' : 'titles', $e->getMessage());
+            throw CalendarRejectedException::field(str_starts_with($e->getMessage(), 'notes') ? 'notes' : 'titles', $e->getMessage(), code: $e->details['code'] ?? null, values: array_diff_key($e->details, ['code' => 1]));
         }
 
         $start = self::day($input['start_date'] ?? $before['start_date'] ?? null, 'start_date');
@@ -255,10 +255,10 @@ final class SharedEvents
             ? self::day($input['end_date'], 'end_date')
             : ($before !== null && !array_key_exists('start_date', $input) ? (string) $before['end_date'] : $start);
         if ($end < $start) {
-            throw CalendarRejectedException::field('end_date', 'The last day is on or after the first');
+            throw CalendarRejectedException::field('end_date', 'The last day is on or after the first', code: 'last_day_early');
         }
         if (self::daysBetween($start, $end) + 1 > self::MAX_DAYS) {
-            throw CalendarRejectedException::field('end_date', 'An event lasts at most ' . self::MAX_DAYS . ' days');
+            throw CalendarRejectedException::field('end_date', 'An event lasts at most ' . self::MAX_DAYS . ' days', code: 'event_long', values: ['max' => self::MAX_DAYS]);
         }
 
         $allDay = $input['all_day'] ?? ($before === null ? true : $before['all_day']);
@@ -271,10 +271,10 @@ final class SharedEvents
             $startTime = self::time($input['start_time'] ?? $before['start_time'] ?? null, 'start_time');
             $endTime = self::time($input['end_time'] ?? $before['end_time'] ?? null, 'end_time');
             if ($start === $end && $endTime <= $startTime) {
-                throw CalendarRejectedException::field('end_time', 'The end is after the start');
+                throw CalendarRejectedException::field('end_time', 'The end is after the start', code: 'end_early');
             }
             if ($category['closes']) {
-                throw CalendarRejectedException::field('all_day', 'A closure lasts whole days. Make it all day, or choose another category');
+                throw CalendarRejectedException::field('all_day', 'A closure lasts whole days. Make it all day, or choose another category', code: 'closure_whole_days');
             }
         }
 
@@ -321,7 +321,7 @@ final class SharedEvents
     private static function time(mixed $value, string $field): string
     {
         if (!is_string($value) || preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $value) !== 1) {
-            throw CalendarRejectedException::field($field, $field . ' is a time such as 08:30');
+            throw CalendarRejectedException::field($field, $field . ' is a time such as 08:30', code: 'choose_time');
         }
 
         return $value;

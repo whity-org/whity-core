@@ -12,7 +12,8 @@ namespace Whity\Core\i18n;
  */
 final class LocalizedTextRejected extends \InvalidArgumentException
 {
-    public function __construct(public readonly string $clientMessage)
+    /** @param array{code?: string, max?: int} $details what a screen words it by: `code`, and the `max` it needs (#3480) */
+    public function __construct(public readonly string $clientMessage, public readonly array $details = [])
     {
         parent::__construct($clientMessage);
     }

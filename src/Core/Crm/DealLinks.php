@@ -131,7 +131,7 @@ final class DealLinks
     public function setQuoteDeal(int $tenantId, DealViewer $viewer, int $quoteId, ?int $dealId): void
     {
         $quote = $this->db->one('SELECT id, contact_id, deal_id, number FROM sales_quotes WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $quoteId])
-            ?? throw CrmRejectedException::field('quote_id', 'Choose a quote of this workspace');
+            ?? throw CrmRejectedException::field('quote_id', 'Choose a quote of this workspace', code: 'choose_quote');
         if ($quote['deal_id'] !== null) {
             $this->deals->get($tenantId, $viewer, (int) $quote['deal_id']);
         }
@@ -160,7 +160,7 @@ final class DealLinks
         $invoice = $this->db->one(
             "SELECT i.id, i.contact_id, i.deal_id FROM acc_invoices i WHERE i.tenant_id = :tenant_id AND i.id = :id AND i.kind IN ('sale', 'sale_credit'){$theirs}",
             [':tenant_id' => $tenantId, ':id' => $invoiceId]
-        ) ?? throw CrmRejectedException::field('invoice_id', 'Choose a sales invoice of this workspace');
+        ) ?? throw CrmRejectedException::field('invoice_id', 'Choose a sales invoice of this workspace', code: 'choose_invoice');
         if ($invoice['deal_id'] !== null) {
             $this->deals->get($tenantId, $viewer, (int) $invoice['deal_id']);
         }
@@ -184,7 +184,7 @@ final class DealLinks
         }
         $companyOf = InventoryDb::int($this->db->one('SELECT company_id FROM contacts WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $contactId])['company_id'] ?? null);
         if (!in_array($contactId, $allowed, true) && ($companyOf === null || !in_array($companyOf, $allowed, true))) {
-            throw CrmRejectedException::field($field, 'It is to another customer than the deal\'s');
+            throw CrmRejectedException::field($field, 'It is to another customer than the deal\'s', code: 'other_customer');
         }
     }
 }

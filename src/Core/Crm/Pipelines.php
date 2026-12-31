@@ -135,7 +135,7 @@ final class Pipelines
         $row = $this->db->one(
             'SELECT id FROM crm_pipelines WHERE tenant_id = :tenant_id AND archived_at IS NULL ORDER BY is_default DESC, position, id LIMIT 1',
             [':tenant_id' => $tenantId]
-        ) ?? throw new CrmRejectedException('There is no pipeline to add deals to. Add one in Settings, Pipelines.', 409);
+        ) ?? throw new CrmRejectedException('There is no pipeline to add deals to. Add one in Settings, Pipelines.', 409, ['code' => 'no_pipeline']);
 
         return (int) $row['id'];
     }
@@ -159,13 +159,13 @@ final class Pipelines
         $parsed = [];
         foreach ($stages as $i => $stage) {
             if (!is_array($stage)) {
-                throw CrmRejectedException::field("stages.{$i}", 'Each stage has a name');
+                throw CrmRejectedException::field("stages.{$i}", 'Each stage has a name', code: 'name_empty');
             }
             $parsed[] = self::stageFields($stage, "stages.{$i}", true);
         }
         $count = (int) ($this->db->one('SELECT COUNT(*) AS n FROM crm_pipelines WHERE tenant_id = :tenant_id AND archived_at IS NULL', [':tenant_id' => $tenantId])['n'] ?? 0);
         if ($count >= self::MAX_PIPELINES) {
-            throw new CrmRejectedException('A workspace can have up to ' . self::MAX_PIPELINES . ' pipelines', 422);
+            throw new CrmRejectedException('A workspace can have up to ' . self::MAX_PIPELINES . ' pipelines', 422, ['code' => 'most_pipelines', 'max' => self::MAX_PIPELINES]);
         }
         $id = $this->db->transaction(function () use ($tenantId, $name, $currency, $parsed, $ownerPlugin): int {
             $position = (int) ($this->db->one('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM crm_pipelines WHERE tenant_id = :tenant_id', [':tenant_id' => $tenantId])['p'] ?? 0);
@@ -209,10 +209,10 @@ final class Pipelines
         $makeDefault = false;
         if (array_key_exists('is_default', $changes)) {
             if ($changes['is_default'] !== true) {
-                throw CrmRejectedException::field('is_default', 'Choose another pipeline as the default instead');
+                throw CrmRejectedException::field('is_default', 'Choose another pipeline as the default instead', code: 'choose_default');
             }
             if ($pipeline['archived_at'] !== null) {
-                throw CrmRejectedException::field('is_default', 'An archived pipeline can\'t be the default', 409);
+                throw CrmRejectedException::field('is_default', 'An archived pipeline can\'t be the default', 409, code: 'default_archived');
             }
             $makeDefault = true;
         }
@@ -267,7 +267,7 @@ final class Pipelines
     {
         $pipeline = $this->get($tenantId, $pipelineId);
         if (count($pipeline['stages']) >= self::MAX_STAGES) {
-            throw new CrmRejectedException('A pipeline can have up to ' . self::MAX_STAGES . ' stages', 422);
+            throw new CrmRejectedException('A pipeline can have up to ' . self::MAX_STAGES . ' stages', 422, ['code' => 'most_stages', 'max' => self::MAX_STAGES]);
         }
         $stage = self::stageFields($data, '', true);
         $position = array_key_exists('position', $data) ? self::position($data['position']) : count($pipeline['stages']);
@@ -324,7 +324,7 @@ final class Pipelines
         $current = array_map(static fn (array $s): int => $s['id'], $pipeline['stages']);
         if (!is_array($stageIds) || !array_is_list($stageIds) || count($stageIds) !== count($current)
             || array_diff($current, $stageIds) !== [] || count(array_unique($stageIds)) !== count($stageIds)) {
-            throw CrmRejectedException::field('stage_ids', 'stage_ids lists every open stage of the pipeline once, in the new order');
+            throw CrmRejectedException::field('stage_ids', 'stage_ids lists every open stage of the pipeline once, in the new order', code: 'stages_changed');
         }
         $this->db->transaction(function () use ($tenantId, $stageIds): void {
             foreach ($stageIds as $position => $id) {
@@ -359,7 +359,7 @@ final class Pipelines
             }
             $target = $this->stage($tenantId, $moveToStageId);
             if ($target['pipeline_id'] !== $stage['pipeline_id'] || $target['archived_at'] !== null || $target['id'] === $stageId) {
-                throw CrmRejectedException::field('move_to_stage_id', 'Move them to another open stage of the same pipeline');
+                throw CrmRejectedException::field('move_to_stage_id', 'Move them to another open stage of the same pipeline', code: 'choose_stage');
             }
         }
         $this->db->transaction(function () use ($tenantId, $stageId, $stage, $moveToStageId, $open, $actor): void {
@@ -405,7 +405,7 @@ final class Pipelines
         $row = $this->db->one(
             'SELECT id FROM crm_stages WHERE tenant_id = :tenant_id AND pipeline_id = :pipeline_id AND archived_at IS NULL ORDER BY position, id LIMIT 1',
             [':tenant_id' => $tenantId, ':pipeline_id' => $pipelineId]
-        ) ?? throw new CrmRejectedException('This pipeline has no stages. Add one in Settings, Pipelines.', 409);
+        ) ?? throw new CrmRejectedException('This pipeline has no stages. Add one in Settings, Pipelines.', 409, ['code' => 'no_stages']);
 
         return (int) $row['id'];
     }
@@ -438,7 +438,7 @@ final class Pipelines
                 return $reason;
             }
         }
-        throw CrmRejectedException::field('lost_reason_id', 'Choose one of the workspace\'s reasons');
+        throw CrmRejectedException::field('lost_reason_id', 'Choose one of the workspace\'s reasons', code: 'why_lost');
     }
 
     /** @return list<array<string, mixed>> */
@@ -531,14 +531,14 @@ final class Pipelines
         if (array_key_exists('probability', $data)) {
             $p = $data['probability'];
             if (!is_int($p) || $p < 0 || $p > 100) {
-                throw CrmRejectedException::field($field('probability'), 'probability is a whole percentage from 0 to 100');
+                throw CrmRejectedException::field($field('probability'), 'probability is a whole percentage from 0 to 100', code: 'percentage');
             }
             $out['probability_bp'] = $p * 100;
         }
         if (array_key_exists('stale_after_days', $data)) {
             $d = $data['stale_after_days'];
             if ($d !== null && (!is_int($d) || $d < 1 || $d > 365)) {
-                throw CrmRejectedException::field($field('stale_after_days'), 'stale_after_days is 1 to 365 days, or null for never');
+                throw CrmRejectedException::field($field('stale_after_days'), 'stale_after_days is 1 to 365 days, or null for never', code: 'stale_days');
             }
             $out['stale_after_days'] = $d;
         }
@@ -555,14 +555,14 @@ final class Pipelines
         try {
             $label = LocalizedText::label($raw, $field);
         } catch (LocalizedTextRejected) {
-            throw CrmRejectedException::field($field, 'Give it a name');
+            throw CrmRejectedException::field($field, 'Give it a name', code: 'name_empty');
         }
         if (is_string($raw)) {
             $label += $existing;
         }
         foreach ($label as $text) {
             if (mb_strlen($text) > self::NAME_MAX) {
-                throw CrmRejectedException::field($field, 'A name is ' . self::NAME_MAX . ' characters or fewer');
+                throw CrmRejectedException::field($field, 'A name is ' . self::NAME_MAX . ' characters or fewer', code: 'text_long', values: ['max' => self::NAME_MAX]);
             }
         }
 
@@ -575,7 +575,7 @@ final class Pipelines
             return null;
         }
         if (!is_string($value) || preg_match('/^[A-Z]{3}$/', $value) !== 1) {
-            throw CrmRejectedException::field('currency', 'currency is a three-letter code such as USD or JOD, or null for the workspace\'s');
+            throw CrmRejectedException::field('currency', 'currency is a three-letter code such as USD or JOD, or null for the workspace\'s', code: 'currency_wrong');
         }
 
         return $value;

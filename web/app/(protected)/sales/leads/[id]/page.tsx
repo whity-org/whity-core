@@ -29,13 +29,14 @@ import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
-import { DEALS_READ, LEADS_READ, LEADS_WRITE, crmApi, crmErrorText, type CrmLead, type LeadStatus } from '@/lib/crm/api';
+import { DEALS_READ, LEADS_READ, LEADS_WRITE, crmApi, type CrmLead, type LeadStatus } from '@/lib/crm/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useCrmErrorText } from '@/components/crm/use-crm-refusal';
 
 type Open = 'edit' | 'convert' | 'notfit' | null;
 
@@ -68,6 +69,7 @@ export default function LeadPage({ params }: { params: Promise<{ id: string }> }
 
 function LeadRecord({ lead, onChanged }: { lead: CrmLead; onChanged: () => void }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const router = useRouter();
   const toast = useToast();
   const dates = useDateDisplay();
