@@ -339,6 +339,47 @@ final class InvoicesRealEngineTest extends TestCase
         self::assertSame(0, $tb, 'nothing is owed once fully credited');
     }
 
+    /**
+     * #3469: three rolls at 0.005 with 16% tax are invoiced at 0.017. One credit
+     * note for each roll used to say 0.006, 0.018 together; now they say 0.006,
+     * 0.005 and 0.006, which is the invoice.
+     */
+    public function testPartCreditNotesAddUpToTheInvoice(): void
+    {
+        $draft = $this->invoices->create(1, self::AMRO, ['contact_id' => 41, 'lines' => [
+            ['description' => 'Bread roll', 'quantity' => '3', 'unit_price_minor' => 5, 'tax_category' => 'standard'],
+        ]])['invoice'];
+        $invoice = $this->invoices->issue(1, $draft['id'], self::AMRO);
+        self::assertSame(17, $invoice['total_minor']);
+
+        $one = ['lines' => [['line_id' => $invoice['lines'][0]['id'], 'quantity' => '1']]];
+        $totals = [];
+        for ($i = 0; $i < 3; $i++) {
+            $totals[] = $this->invoices->credit(1, $invoice['id'], self::AMRO, $one)['invoice']['total_minor'];
+        }
+        self::assertSame([6, 5, 6], $totals);
+        $after = $this->invoices->get(1, $invoice['id']);
+        self::assertSame(['credited', 17, 0], [$after['status'], $after['credited_minor'], $after['due_minor']]);
+        self::assertSame(0, $this->ledger->balance(1, $this->accountId(1, '1200'), $this->today));
+    }
+
+    /** With tax inside the price, each part is still the price the customer paid. */
+    public function testPartCreditNotesKeepAPriceThatHoldsItsTax(): void
+    {
+        $draft = $this->invoices->create(1, self::AMRO, ['contact_id' => 41, 'prices_include_tax' => true, 'lines' => [
+            ['description' => 'Cookie', 'quantity' => '7', 'unit_price_minor' => 99, 'tax_category' => 'standard'],
+        ]])['invoice'];
+        $invoice = $this->invoices->issue(1, $draft['id'], self::AMRO);
+        $line = $invoice['lines'][0];
+        $net = 0;
+        for ($i = 0; $i < 7; $i++) {
+            $credit = $this->invoices->credit(1, $invoice['id'], self::AMRO, ['lines' => [['line_id' => $line['id'], 'quantity' => '1']]])['invoice'];
+            self::assertSame(99, $credit['total_minor']);
+            $net += $credit['lines'][0]['net_minor'];
+        }
+        self::assertSame($line['net_minor'], $net);
+    }
+
     public function testAPluginCanVetoIssuing(): void
     {
         $this->hooks->listen(Events::ACCOUNTING_INVOICE_ISSUING, static function (array $data): array {
