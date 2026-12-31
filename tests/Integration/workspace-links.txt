@@ -183,6 +183,7 @@ document_suggestions.source_id -> document_sources CASCADE
 documents.origin_ou_id -> organizational_units SET NULL
 documents.supersedes_id -> documents SET NULL
 entity_tags.tag_id -> tags CASCADE
+event_listener_runs.event_id -> event_outbox CASCADE
 event_outbox.event_id -> domain_events CASCADE
 external_links.connection_id -> connections CASCADE
 feed_usage_daily.feed_key_id -> feed_keys CASCADE

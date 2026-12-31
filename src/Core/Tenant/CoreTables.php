@@ -324,6 +324,7 @@ final class CoreTables
         'email_verifications' => '046_create_email_verifications.php',
         'entity_tags' => '063_create_taxonomy_tables.php',
         'error_groups' => '087_create_error_groups.php',
+        'event_listener_runs' => '529_create_event_listener_runs.php',
         'event_outbox' => '066_create_domain_events.php',
         'external_identities' => '047_create_external_identities.php',
         'identity_account_events' => '454_create_identity_account_events.php',

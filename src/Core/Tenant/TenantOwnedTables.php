@@ -536,6 +536,8 @@ final class TenantOwnedTables
         // before any tenant-scoped handler runs — the same model as `jobs`.
         'domain_events' => '066_create_domain_events.php',
         'event_outbox'  => '066_create_domain_events.php',
+        // Which listeners are done with an event; the relay's own, like the two above (#3445).
+        'event_listener_runs' => '529_create_event_listener_runs.php',
 
         // WC-scheduler (#a934420e) — the cron-tick scheduled_jobs registry
         // (migration 069). Tenant-scoped CRUD binds tenant_id; the schedule:run

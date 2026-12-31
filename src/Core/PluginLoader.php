@@ -8264,6 +8264,43 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
         };
     }
 
+    /**
+     * A plugin's listener as the relay runs it, for a queued event (#3445).
+     *
+     * Nothing waits for a queued event, so an error doesn't need hiding: it goes
+     * on to the relay, which tries this listener again later. So does the event
+     * of a plugin that is marked failed. Of the tries for one event only the
+     * first counts among the plugin's errors.
+     *
+     * @return \Closure(array<mixed>, array<mixed>, bool): void
+     */
+    private function wrapQueuedCallback(string $pluginKey, callable $callback, bool $observe): \Closure
+    {
+        return function (array $data, array $context, bool $firstTry) use ($pluginKey, $callback, $observe): void {
+            // Off for this workspace: it isn't owed the event.
+            if ($this->isPausedForWorkspace($pluginKey, self::hookTenant($context))) {
+                return;
+            }
+            $lifecycle = $this->lifecycles[$pluginKey] ?? null;
+            if ($lifecycle !== null && $lifecycle->isFailed()) {
+                throw new \RuntimeException('The plugin is marked as failed, so its listeners do not run.');
+            }
+            try {
+                $this->guarded(static fn (): mixed => $callback($data, $context));
+                $lifecycle?->recordSuccess();
+            } catch (HookVetoException $e) {
+                $lifecycle?->recordSuccess();
+                $this->logVeto($pluginKey, $e);
+                if (!$observe) {
+                    throw $e;
+                }
+            } catch (Throwable $e) {
+                $this->handlePluginThrowable($pluginKey, $e, 'hook callback', $firstTry);
+                throw $e;
+            }
+        };
+    }
+
     /** @param \Closure(): ?\PDO $connection the connection plugins' listeners write to */
     public function setListenerConnection(\Closure $connection): void
     {
@@ -8558,7 +8595,11 @@ class PluginLoader implements \Whity\Core\Plugin\Workspace\PluginWorkspaceGate
             $wrapped = $observe
                 ? $this->wrapObserveOnlyCallback($pluginKey, $callback)
                 : $this->wrapHookCallback($pluginKey, $callback, in_array($eventName, self::REFUSES_WHEN_BROKEN, true) ? $eventName : null, in_array($eventName, self::UNDONE_WHEN_BROKEN, true));
-            $hooks->listen($eventName, $wrapped, $priority);
+            $hooks->listen($eventName, $wrapped, $priority, [
+                // The method, never the class: a reload gives the class a new name.
+                $pluginKey . (is_array($callback) ? '::' . $callback[1] : ''),
+                $this->wrapQueuedCallback($pluginKey, $callback, $observe),
+            ]);
             $registered[] = $wrapped;
         };
 
