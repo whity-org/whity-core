@@ -79,7 +79,7 @@ export function DepositSection({ booking, timeZone, onChanged }: { booking: Cale
       addToast(outside ? t('deposit.markedToast', 'Marked as refunded') : t('deposit.refundedToast', '{amount} refunded to {name}', { amount, name: customer }), 'success');
       onChanged(changed);
     } catch (error) {
-      if (!outside && error instanceof CalendarRequestError && error.status === 409) {
+      if (!outside && error instanceof CalendarRequestError && error.code === 'refund_outside') {
         setAskingOutside(true);
       } else if (error instanceof CalendarRequestError && error.code === 'refund_pending') {
         addToast(t('deposit.refundPending', 'Your payment provider hasn’t confirmed the refund yet. It finishes by itself.'), 'info');

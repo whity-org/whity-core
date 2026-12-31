@@ -55,7 +55,7 @@ final class TreatmentPlans
         $this->contactOrFail($tenantId, $contactId);
         $title = mb_substr(trim($title), 0, 200);
         if ($title === '') {
-            throw new CalendarRejectedException('Give the plan a title.', 422, ['field' => 'title']);
+            throw new CalendarRejectedException('Give the plan a title.', 422, ['code' => 'plan_no_title', 'field' => 'title']);
         }
         $clean = $this->cleanSteps($tenantId, $steps, $profileId);
         $now = Interval::toDb($this->booking->now());
@@ -231,9 +231,9 @@ final class TreatmentPlans
     {
         $plan = $this->findOrFail($tenantId, $planId);
         if ($plan['status'] !== self::ACTIVE) {
-            throw new CalendarRejectedException('This plan is not active.', 422);
+            throw new CalendarRejectedException('This plan is not active.', 422, ['code' => 'plan_not_active']);
         }
-        $step = $this->nextStep($plan) ?? throw new CalendarRejectedException('Every step is booked.', 422);
+        $step = $this->nextStep($plan) ?? throw new CalendarRejectedException('Every step is booked.', 422, ['code' => 'plan_all_booked']);
         if ($start === null) {
             [$from, $to] = $this->window($tenantId, $plan, $step, null);
             $start = $this->firstFree($tenantId, $step['service_id'], $plan['staff']['profile_id'], $from, $to)
@@ -254,7 +254,7 @@ final class TreatmentPlans
     {
         $plan = $this->findOrFail($tenantId, $planId);
         if ($plan['status'] !== self::ACTIVE) {
-            throw new CalendarRejectedException('This plan is not active.', 422);
+            throw new CalendarRejectedException('This plan is not active.', 422, ['code' => 'plan_not_active']);
         }
         $results = [];
         $previous = null;
@@ -307,13 +307,13 @@ final class TreatmentPlans
     public function replaceTemplates(int $tenantId, int $serviceId, array $templates): array
     {
         if (count($templates) > 10) {
-            throw new CalendarRejectedException('A service can have up to 10 plan templates.', 422);
+            throw new CalendarRejectedException('A service can have up to 10 plan templates.', 422, ['code' => 'plan_templates_many']);
         }
         $clean = [];
         foreach ($templates as $template) {
             $title = mb_substr(trim(is_string($template['title'] ?? null) ? $template['title'] : ''), 0, 200);
             if ($title === '') {
-                throw new CalendarRejectedException('Give each template a title.', 422);
+                throw new CalendarRejectedException('Give each template a title.', 422, ['code' => 'template_no_title']);
             }
             $clean[] = ['title' => $title, 'steps' => $this->cleanSteps($tenantId, is_array($template['steps'] ?? null) ? array_values($template['steps']) : [], null)];
         }
@@ -355,7 +355,7 @@ final class TreatmentPlans
             $check->execute([':tenant_id' => $tenantId, ':id' => $step['id']]);
             $existingBookingId = $check->fetchColumn();
             if ($existingBookingId !== false && $existingBookingId !== null) {
-                throw new CalendarRejectedException('This step is already booked.', 409);
+                throw new CalendarRejectedException('This step is already booked.', 409, ['code' => 'step_booked']);
             }
 
             // The booking keeps what the customer was told, as every booking does.
@@ -380,7 +380,7 @@ final class TreatmentPlans
             );
             $link->execute([':booking_id' => (int) $booking['id'], ':tenant_id' => $tenantId, ':id' => $step['id']]);
             if ($link->rowCount() !== 1) {
-                throw new CalendarRejectedException('This step is already booked.', 409);
+                throw new CalendarRejectedException('This step is already booked.', 409, ['code' => 'step_booked']);
             }
             // The booking belongs to the plan's customer, even when their email
             // or phone would not have found them.
@@ -505,7 +505,7 @@ final class TreatmentPlans
     private function cleanSteps(int $tenantId, array $steps, ?int $profileId): array
     {
         if ($steps === [] || count($steps) > self::MAX_STEPS) {
-            throw new CalendarRejectedException('A plan has 1 to ' . self::MAX_STEPS . ' steps.', 422, ['field' => 'steps']);
+            throw new CalendarRejectedException('A plan has 1 to ' . self::MAX_STEPS . ' steps.', 422, ['code' => 'plan_steps_count', 'max' => self::MAX_STEPS, 'field' => 'steps']);
         }
         if ($profileId !== null && !$this->isStaff($tenantId, $profileId)) {
             throw CalendarRejectedException::notFound('Staff member');
@@ -518,12 +518,12 @@ final class TreatmentPlans
             }
             $service = $services->find($tenantId, $step['service_id']) ?? throw CalendarRejectedException::notFound('Service');
             if ($profileId !== null && !in_array($profileId, $service['staff_profile_ids'], true)) {
-                throw new CalendarRejectedException('That person does not offer one of these services.', 422, ['field' => 'steps']);
+                throw new CalendarRejectedException('That person does not offer one of these services.', 422, ['code' => 'person_not_all', 'field' => 'steps']);
             }
             $min = $step['gap_min_days'] ?? 0;
             $max = $step['gap_max_days'] ?? $min;
             if (!is_int($min) || !is_int($max) || $min < 0 || $max < $min || $max > self::MAX_GAP_DAYS) {
-                throw new CalendarRejectedException('A gap is 0 to ' . self::MAX_GAP_DAYS . ' days, the least first.', 422, ['field' => 'steps']);
+                throw new CalendarRejectedException('A gap is 0 to ' . self::MAX_GAP_DAYS . ' days, the least first.', 422, ['code' => 'plan_gap', 'max' => self::MAX_GAP_DAYS, 'field' => 'steps']);
             }
             $clean[] = ['service_id' => $step['service_id'], 'gap_min_days' => $min, 'gap_max_days' => $max];
         }
