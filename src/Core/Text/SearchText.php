@@ -97,13 +97,41 @@ final class SearchText
     }
 
     /**
-     * {@see self::sqlFold()} for PostgreSQL alone, which can do it in one pass:
-     * several times faster over a whole table. The indexes of older migrations are
-     * built on sqlFold(), so a query that needs those keeps using that.
+     * {@see self::sqlFold()} for PostgreSQL alone, in one pass: what the search
+     * indexes are built on, so a changed fold needs them built again.
      */
     public static function postgresFold(string $column): string
     {
         return "TRANSLATE(LOWER({$column}), '" . implode('', array_keys(self::LETTERS)) . implode('', self::REMOVED) . "', '" . implode('', self::LETTERS) . "')";
+    }
+
+    /**
+     * A regular expression for PostgreSQL's `~*` matching the ways a folded word
+     * is written: any of a letter's variants, with or without marks after it.
+     * `_` is any one letter. The word holds letters, digits and `_` only.
+     *
+     * Matching a whole table this way takes a tenth of the time folding it does.
+     */
+    public static function unfold(string $word): string
+    {
+        $variants = [];
+        foreach (self::LETTERS as $variant => $letter) {
+            $variants[$letter] = ($variants[$letter] ?? $letter) . $variant;
+        }
+        $marks = '[' . implode('', self::REMOVED) . ']*';
+        $pattern = '';
+        foreach (mb_str_split($word) as $letter) {
+            $pattern .= match (true) {
+                $letter === '_'            => '.',
+                isset($variants[$letter])  => "[{$variants[$letter]}]",
+                default                    => $letter,
+            };
+            if ($letter !== '_' && preg_match('/\p{Arabic}/u', $letter) === 1) {
+                $pattern .= $marks;
+            }
+        }
+
+        return $pattern;
     }
 
     /**

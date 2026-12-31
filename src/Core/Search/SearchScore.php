@@ -15,10 +15,14 @@ final class SearchScore
     /** A record that fits this much less than the best one is noise. */
     private const NOISE = 0.35;
 
+    /** @var \WeakMap<SearchTerm, array<string, array{float, bool}>>|null */
+    private static ?\WeakMap $judged = null;
+
     /**
      * @param array<string, array{0: string, 1: float}> $fields its texts, and how much a match in each counts
+     * @param list<string>                              $states the names of the states it is in
      */
-    public static function of(SearchQuery $query, SearchHit $hit, array $fields, string $states = '', ?string $at = null): ?SearchMatch
+    public static function of(SearchQuery $query, SearchHit $hit, array $fields, array $states = [], ?string $at = null): ?SearchMatch
     {
         $texts = [];
         foreach ($fields as [$text, $weight]) {
@@ -36,7 +40,7 @@ final class SearchScore
             $best = self::inTexts($term, $texts);
             $fits = 0.0;
             if ($term->states !== [] || $term->time !== null) {
-                $inState = array_filter($term->states, static fn (string $state): bool => str_contains($states, " {$state} ")) !== [];
+                $inState = array_intersect($term->states, $states) !== [];
                 $inTime = $term->time !== null && $at !== null && $at >= $term->time[0] && $at < $term->time[1];
                 $fits = $inState || $inTime ? 1.0 : 0.0;
             }
@@ -144,6 +148,20 @@ final class SearchScore
 
     /** @return array{float, bool} how well, and whether it is only close */
     private static function word(SearchTerm $term, string $word): array
+    {
+        // The same words stand on many records.
+        self::$judged ??= new \WeakMap();
+        $known = self::$judged[$term] ?? [];
+        if (!isset($known[$word])) {
+            $known[$word] = self::compare($term, $word);
+            self::$judged[$term] = $known;
+        }
+
+        return $known[$word];
+    }
+
+    /** @return array{float, bool} */
+    private static function compare(SearchTerm $term, string $word): array
     {
         $typed = $term->word;
         if ($typed === $word) {

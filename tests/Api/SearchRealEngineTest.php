@@ -12,6 +12,7 @@ use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Search\CoreSearchSources;
 use Whity\Core\Search\DocumentsSearchSource;
 use Whity\Core\Search\SearchContext;
+use Whity\Core\Search\SearchIndex;
 use Whity\Core\Search\SearchService;
 use Whity\Core\Text\SearchText;
 
@@ -53,6 +54,44 @@ final class SearchRealEngineTest extends TestCase
     {
         self::assertSame('فاتوره 2026', SearchText::fold('  فاتورة   ٢٠٢٦ '));
         self::assertSame('احمد', SearchText::fold('أَحْمَد'));
+    }
+
+    // ---- with and without the index ----
+
+    /** PostgreSQL without pg_trgm finds the same, only slower. */
+    public function testTheIndexChangesNothingThatIsFound(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Only PostgreSQL has the index.');
+        }
+        foreach (array_keys(SearchIndex::COLUMNS) as $table) {
+            self::assertTrue(SearchIndex::isBuilt($this->pdo, $table), $table);
+        }
+        $all = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL];
+        $typed = ['example', 'recipt bakery', 'مدرسه احمد', 'المدرسة', 'مدرصة', 'bakery nowhere', 'private memo', 'ab', 'withdrawn', 'today'];
+        $with = array_map(fn (string $q): array => $this->search($q, $all), $typed);
+
+        foreach (array_keys(SearchIndex::COLUMNS) as $table) {
+            $this->pdo->exec('DROP INDEX ' . SearchIndex::name($table));
+        }
+        (new \ReflectionProperty(SearchIndex::class, 'built'))->setValue(null, null);
+        self::assertFalse(SearchIndex::isBuilt($this->pdo, 'documents'));
+
+        self::assertSame($with, array_map(fn (string $q): array => $this->search($q, $all), $typed));
+    }
+
+    /** The database uses the index only for the very expression it holds. */
+    public function testTheDatabaseCanUseTheIndex(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Only PostgreSQL has the index.');
+        }
+        $this->pdo->exec('SET enable_seqscan = off');
+        foreach (array_keys(SearchIndex::COLUMNS) as $table) {
+            $plan = $this->pdo->query("EXPLAIN SELECT x.id FROM {$table} x WHERE " . SearchIndex::words($table, 'x') . " ~ 'bakery'");
+            self::assertNotFalse($plan);
+            self::assertStringContainsString(SearchIndex::name($table), implode("\n", $plan->fetchAll(PDO::FETCH_COLUMN)));
+        }
     }
 
     // ---- what each caller sees ----

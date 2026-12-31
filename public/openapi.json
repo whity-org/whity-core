@@ -163145,7 +163145,7 @@
                 "tags": [
                     "search"
                 ],
-                "description": "One search across every record type the caller may list, filtered exactly as each list is. Arabic spellings are matched loosely (\u0623/\u0625/\u0622/\u0627, \u0629/\u0647, \u0649/\u064a, diacritics and tatweel ignored, Arabic-Indic digits read as Western). Results are grouped by type, newest first, at most `limit` per type.",
+                "description": "One search across every record type the caller may list, filtered exactly as each list is. Type what is remembered: words in any order, with typing mistakes, in English or Arabic, a state (\"unpaid\") or a time (\"last month\"). Results are grouped by type, best first, at most `limit` per type; `rank` orders them all and `why` says what matched.",
                 "parameters": [
                     {
                         "name": "q",
@@ -258790,6 +258790,48 @@
                     "url": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "rank": {
+                        "type": "integer",
+                        "description": "Its place among all results of every type, from 1 for the best"
+                    },
+                    "at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The record's own date, when it has one"
+                    },
+                    "why": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                        "close",
+                                        "means",
+                                        "inside",
+                                        "fits"
+                                    ],
+                                    "description": "close: a slip in the typing; means: another word for it, or the other language; inside: in the text, not on its line; fits: its state or time"
+                                },
+                                "word": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "reason",
+                                "word"
+                            ]
+                        },
+                        "description": "Why it was found, when that isn't plain to see. `word` is the record's own word, for `fits` the one typed"
+                    },
+                    "words": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Its words that matched, in lower case, to mark them"
                     }
                 },
                 "required": [
@@ -258797,7 +258839,11 @@
                     "id",
                     "title",
                     "subtitle",
-                    "url"
+                    "url",
+                    "rank",
+                    "at",
+                    "why",
+                    "words"
                 ]
             },
             "SearchLabel": {

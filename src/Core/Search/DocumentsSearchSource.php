@@ -33,21 +33,14 @@ final class DocumentsSearchSource extends RecordSource
         $where = 'documents.tenant_id = :tenant_id';
         $params = [':tenant_id' => $context->tenantId];
         if (!$context->can(CorePermissions::DOCUMENTS_READ_ALL)) {
-            // Mirrors DocumentRepository::VISIBLE_TO_CALLER.
-            $where .= ' AND (created_by = :profile_id
-                OR EXISTS (
-                    SELECT 1 FROM document_route_recipients r
-                     WHERE r.tenant_id = :tenant_id
-                       AND r.document_id = documents.id
-                       AND r.profile_id = :profile_id
-                )
-                OR EXISTS (
-                    SELECT 1 FROM resource_role_assignments rra
-                     WHERE rra.tenant_id = :tenant_id
-                       AND rra.resource_type = \'document\'
-                       AND rra.resource_id = documents.id
-                       AND rra.profile_id = :profile_id
-                ))';
+            // The same documents as DocumentRepository::VISIBLE_TO_CALLER, from the caller's side: theirs are few.
+            $where .= ' AND documents.id IN (
+                SELECT mine.id FROM documents mine WHERE mine.tenant_id = :tenant_id AND mine.created_by = :profile_id
+                UNION
+                SELECT r.document_id FROM document_route_recipients r WHERE r.tenant_id = :tenant_id AND r.profile_id = :profile_id
+                UNION
+                SELECT rra.resource_id FROM resource_role_assignments rra
+                 WHERE rra.tenant_id = :tenant_id AND rra.resource_type = \'document\' AND rra.profile_id = :profile_id)';
             $params[':profile_id'] = $context->profileId;
         }
 
@@ -70,7 +63,8 @@ final class DocumentsSearchSource extends RecordSource
                 '/admin/document-library/' . (int) $row['id'],
             ),
             at: 'documents.created_at',
-            states: "CASE WHEN documents.withdrawn_at IS NOT NULL THEN ' withdrawn ' ELSE '' END",
+            states: ['withdrawn' => 'documents.withdrawn_at IS NOT NULL'],
+            table: ['documents', 'documents'],
         );
     }
 }

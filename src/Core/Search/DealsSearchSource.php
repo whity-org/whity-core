@@ -62,7 +62,9 @@ final class DealsSearchSource extends RecordSource
                 '/sales/deals/' . $row['id'],
             ),
             at: 'd.updated_at',
-            states: "' ' || d.status || ' '",
+            states: ['open' => "d.status = 'open'", 'won' => "d.status = 'won'", 'lost' => "d.status = 'lost'"],
+            links: ['who' => new SearchLink('contacts', 'name', 'id', ['d.contact_id', 'd.company_id'])],
+            table: ['crm_deals', 'd'],
         );
     }
 

@@ -74,7 +74,7 @@ final class SearchQueryTest extends TestCase
         $titles = ['1' => 'Sunrise order', '2' => 'Sunrise order', '3' => 'Sunrize order', '4' => 'Order for Sunrise', '5' => 'Another order'];
         $matches = [];
         foreach ($titles as $id => $title) {
-            $matches[] = SearchScore::of($query, new SearchHit('x', (string) $id, $title), ['title' => [$title, 1.5]], '', "2026-01-0{$id} 00:00:00");
+            $matches[] = SearchScore::of($query, new SearchHit('x', (string) $id, $title), ['title' => [$title, 1.5]], [], "2026-01-0{$id} 00:00:00");
         }
         $order = array_map(static fn ($match): string => $match->hit->id, SearchScore::best(array_values(array_filter($matches))));
         self::assertSame(['2', '1', '4', '3'], array_slice($order, 0, 4));

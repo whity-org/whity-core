@@ -29,7 +29,9 @@ final class SearchableRecords
      * @param \Closure(array<string, mixed>): SearchHit            $hit    from a row holding `id`, `at`, $fields and $also
      * @param array<string, string>                               $also   more columns for the hit, not searched
      * @param string|null                                         $at     the record's own date, for "last month" and for equal matches
-     * @param string|null                                         $states SQL giving the names from {@see SearchWords} the record is in, each between spaces: ' unpaid overdue '
+     * @param array<string, string>                               $states by a name of {@see SearchWords}: the SQL that is true for a record in it
+     * @param array<string, SearchLink>                           $links  the $fields that stand on another table's record, by the same name
+     * @param array{0: string, 1: string}|null                    $table  a table of {@see SearchIndex} and its name in $from, when the other fields are exactly its columns
      */
     public function __construct(
         public readonly string $type,
@@ -41,7 +43,9 @@ final class SearchableRecords
         public readonly \Closure $hit,
         public readonly array $also = [],
         public readonly ?string $at = null,
-        public readonly ?string $states = null,
+        public readonly array $states = [],
+        public readonly array $links = [],
+        public readonly ?array $table = null,
     ) {
     }
 }

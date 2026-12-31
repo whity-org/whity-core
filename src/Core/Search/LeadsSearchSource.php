@@ -61,7 +61,8 @@ final class LeadsSearchSource extends RecordSource
                 '/sales/leads/' . $row['id'],
             ),
             at: 'l.created_at',
-            states: "' open '",
+            states: ['open' => 'l.id IS NOT NULL'],
+            table: ['crm_leads', 'l'],
         );
     }
 

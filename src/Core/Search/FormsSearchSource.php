@@ -46,7 +46,7 @@ final class FormsSearchSource extends RecordSource
                 '/forms/' . (int) $row['id'],
             ),
             at: 'forms.created_at',
-            states: "CASE WHEN forms.status = 'draft' THEN ' draft ' ELSE '' END",
+            states: ['draft' => "forms.status = 'draft'"],
         );
     }
 }

@@ -54,6 +54,8 @@ final class ItemsSearchSource extends RecordSource
                 '/inventory/items/' . $row['id'],
             ),
             also: ['sku' => '(SELECT MIN(v.sku) FROM inv_variants v WHERE v.tenant_id = i.tenant_id AND v.item_id = i.id)'],
+            links: ['skus' => new SearchLink('inv_variants', 'sku', 'item_id', ['i.id'])],
+            table: ['inv_items', 'i'],
         );
     }
 }
