@@ -253,7 +253,8 @@ final class StockLedger
                 'unit_cost_minor' => null, 'currency' => null, 'note' => '', 'reason_code' => ''];
             // Out of "no batch", into OPENING (the other way round for stock below 0).
             $lines[] = $base + ['lot_id' => null, 'from_location_id' => $steps > 0 ? $place : $opening, 'to_location_id' => $steps > 0 ? $opening : $place];
-            $lines[] = $base + ['lot_id' => $lot, 'from_location_id' => $steps > 0 ? $opening : $place, 'to_location_id' => $steps > 0 ? $place : $opening];
+            // Always right after its other half (a chunk holds whole pairs), so it is worth the same.
+            $lines[] = $base + ['value_of_line_before' => true, 'lot_id' => $lot, 'from_location_id' => $steps > 0 ? $opening : $place, 'to_location_id' => $steps > 0 ? $place : $opening];
         }
         if ($lines === []) {
             return;
@@ -268,7 +269,7 @@ final class StockLedger
      * (WHIT-1233). Each line may carry its own `reason_code` and the
      * `source_line_id` of the operation line it came from.
      *
-     * @param list<array{variant_id: int, from_location_id: int, to_location_id: int, steps: int, entered_unit_id?: ?int, entered_quantity?: ?int, unit_cost_minor?: ?int, currency?: ?string, note?: string, reason_code?: string, source_line_id?: ?int, value_minor?: int}> $lines
+     * @param list<array{variant_id: int, from_location_id: int, to_location_id: int, steps: int, entered_unit_id?: ?int, entered_quantity?: ?int, unit_cost_minor?: ?int, cost_minor?: ?int, currency?: ?string, note?: string, reason_code?: string, source_line_id?: ?int, value_minor?: int}> $lines
      * @param array{source_type: string, source_id?: ?int, reason_code?: string, note?: string, occurred_at?: ?string, agent_id?: ?int, on_behalf_of?: ?int} $meta
      * @return array{batch_key: string, moves: list<array<string, mixed>>, repeated: bool}
      */

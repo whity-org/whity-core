@@ -3058,6 +3058,8 @@ function ThreadPane({
   const [replies, setReplies] = useState<ChatMessage[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
+  // The first reply they had not read when the thread opened, and how many there were.
+  const [fresh, setFresh] = useState<{ id: number; count: number } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -3074,6 +3076,9 @@ function ThreadPane({
     api.thread(rootId).then(
       (thread) => {
         if (!live) return;
+        const readTo = thread.read_to ?? null;
+        const unread = readTo === null ? [] : thread.replies.filter((m) => m.id > readTo && !(m.author?.type === 'person' && m.author.profile_id === myId));
+        setFresh(unread[0] ? { id: unread[0].id, count: unread.length } : null);
         setRoot(thread.root);
         setReplies(thread.replies);
         setFollowing(thread.following ?? false);
@@ -3083,7 +3088,7 @@ function ThreadPane({
     return () => {
       live = false;
     };
-  }, [api, rootId]);
+  }, [api, rootId, myId]);
   useLivePoll(() => void load(), { every: THREAD_MS, everyLive: replies.some(awaitsPreview) ? THREAD_MS : LIVE_MS, gap: 500, wants: (n) => n.chat === chat.id && n.kind === 'message', on: root !== null });
   useEffect(
     () =>
@@ -3104,12 +3109,62 @@ function ThreadPane({
     void api.readThread(rootId, newestReply).then(onRead, () => undefined);
   }, [api, rootId, following, newestReply, onRead]);
 
-  const went = useRef<number | null>(null);
+  // Opens at the reply asked for, else at the first new one, else at the newest.
+  const body = useRef<HTMLDivElement>(null);
+  /** What scrolls: the side pane around it. */
+  const pane = useRef<HTMLElement | null>(null);
+  const newLine = useRef<HTMLDivElement>(null);
+  const atNewest = useRef(false);
+  const [firstAway, setFirstAway] = useState(false);
+  const loaded = root !== null;
+  /** The reply it opened at. Another search result may ask for a second one. */
+  const opened = useRef<number | null | undefined>(undefined);
+  useLayoutEffect(() => {
+    const inner = body.current;
+    const el = inner?.parentElement;
+    if (!loaded || !inner || !el) return undefined;
+    pane.current = el;
+    let height = el.clientHeight;
+    const look = () => {
+      atNewest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+      setFirstAway(el.scrollTop > 120);
+    };
+    const stick = () => {
+      height = el.clientHeight;
+      if (atNewest.current) el.scrollTop = el.scrollHeight;
+    };
+    if (opened.current === undefined || (toReply !== null && opened.current !== toReply)) {
+      opened.current = toReply;
+      if (toReply !== null) document.getElementById(`chat-reply-${toReply}`)?.scrollIntoView({ block: 'center' });
+      // Not scrollIntoView: on a phone the screen is still sliding in, and it would be pulled sideways.
+      else if (newLine.current) el.scrollTop += newLine.current.getBoundingClientRect().top - el.getBoundingClientRect().top - 64;
+      else el.scrollTop = el.scrollHeight;
+      look();
+    }
+    // A keyboard opening isn't the reader leaving the newest reply.
+    const onScroll = () => (height !== el.clientHeight ? stick() : look());
+    el.addEventListener('scroll', onScroll, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(stick);
+    observer?.observe(inner);
+    observer?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      observer?.disconnect();
+    };
+  }, [loaded, toReply]);
+
+  const toFirst = () => {
+    atNewest.current = false;
+    pane.current?.scrollTo?.({ top: 0 });
+  };
+  // What you send, you see, wherever you were reading.
+  const newestPending = pending[pending.length - 1]?.message.client_id ?? undefined;
   useEffect(() => {
-    if (toReply === null || went.current === toReply || root === null) return;
-    went.current = toReply;
-    document.getElementById(`chat-reply-${toReply}`)?.scrollIntoView({ block: 'center' });
-  }, [toReply, root]);
+    if (newestPending === undefined) return;
+    atNewest.current = true;
+    const el = pane.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [newestPending]);
 
   const follow = (next: boolean) => {
     setFollowing(next);
@@ -3139,8 +3194,17 @@ function ThreadPane({
       {root === null ? (
         <Skeleton className="h-24 w-full" />
       ) : (
-        <div className="-mx-4 -mt-4 -mb-4 flex flex-1 flex-col">
-          <div className="grid gap-3 px-4 pt-4">
+        <div ref={body} className="-mx-4 -mt-4 -mb-4 flex flex-1 flex-col">
+          {firstAway && (
+            <div className="pointer-events-none sticky top-0 z-10 flex h-0 justify-center">
+              <Button type="button" variant="outline" size="sm" className="pointer-events-auto mt-2 shrink-0 bg-card shadow-md max-sm:h-12" onClick={toFirst}>
+                <Icon name="chevron-up" size={16} />
+                {t('thread.first', 'First message')}
+              </Button>
+            </div>
+          )}
+          {/* The reply box stands the pane's padding above its end: the last reply needs as much under it. */}
+          <div className="grid gap-3 px-4 py-4">
             <Button type="button" variant="outline" size="sm" className="justify-self-start max-sm:h-12" onClick={() => follow(!following)}>
               {following ? t('thread.unfollow', 'Stop following') : t('thread.follow', 'Follow this thread')}
             </Button>
@@ -3151,7 +3215,12 @@ function ThreadPane({
               <span className="h-px flex-1 bg-border" />
             </div>
             {replies.map((m) => (
-              <div key={m.id} id={`chat-reply-${m.id}`}>
+              <div key={m.id} id={`chat-reply-${m.id}`} className="grid gap-3">
+                {fresh?.id === m.id && (
+                  <div ref={newLine}>
+                    <NewLine t={t} count={fresh.count} />
+                  </div>
+                )}
                 <MessageRow
                   highlight={m.id === toReply ? found : undefined}
                   t={t}
@@ -3190,7 +3259,7 @@ function ThreadPane({
             </p>
           )}
           {canReplyIn(chat) && (
-            <div className="sticky bottom-0 mt-auto bg-card pt-3">
+            <div data-thread-reply="" className="sticky bottom-0 mt-auto bg-card pt-3">
               <Composer
                 t={t}
                 api={api}

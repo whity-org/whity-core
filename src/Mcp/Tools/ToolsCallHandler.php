@@ -1591,7 +1591,7 @@ final class ToolsCallHandler implements MethodHandler
         $asker   = ConnectedApps::askerOf($principal);
         $waiting = $this->proposals->findWaitingCall($principal->tenantId, $asker, $principal->userId, $toolName, $hash);
         if ($waiting !== null) {
-            return $this->proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
+            return $this->proposalResult($principal, $waiting['id'], $waiting['summary'], $waiting['permissions'], true);
         }
 
         $preview = $this->proposalDiffs?->preview($toolName, $arguments, $principal->tenantId, $this->contextFor($principal, $principal->tenantId), $this->callerOf($principal));
@@ -1619,10 +1619,22 @@ final class ToolsCallHandler implements MethodHandler
             if ($waiting === null) {
                 throw new McpException(ErrorCode::INTERNAL_ERROR, 'The proposal could not be stored.');
             }
-            return $this->proposalResult($waiting['id'], $waiting['summary'], $waiting['permissions'], true);
+            return $this->proposalResult($principal, $waiting['id'], $waiting['summary'], $waiting['permissions'], true);
         }
 
-        return $this->proposalResult($id, $summary, $permission !== null ? [$permission] : [], false);
+        return $this->proposalResult($principal, $id, $summary, $permission !== null ? [$permission] : [], false);
+    }
+
+    /** For a connection that covers several workspaces: the person may be looking at another one. */
+    private static function whereItWaits(McpPrincipal $principal, string $workspace): string
+    {
+        return $principal->allWorkspaces ? "It waits only in the workspace {$workspace}; they switch to it there first. " : '';
+    }
+
+    /** For a connection that covers several workspaces, what get_proposal needs to find it again. */
+    private static function whereToAsk(McpPrincipal $principal): string
+    {
+        return $principal->allWorkspaces ? " and workspace {$principal->tenantId}" : '';
     }
 
     /**
@@ -1632,10 +1644,11 @@ final class ToolsCallHandler implements MethodHandler
      * @param list<string> $permissions
      * @return array<string, mixed>
      */
-    private function proposalResult(int $id, string $summary, array $permissions, bool $alreadyWaiting): array
+    private function proposalResult(McpPrincipal $principal, int $id, string $summary, array $permissions, bool $alreadyWaiting): array
     {
         $proposal = [
             'id'            => $id,
+            'workspace'     => $this->proposals?->workspace($principal->tenantId),
             'status'        => AgentProposalRepository::WAITING,
             'summary'       => $summary,
             'permissions'   => $permissions,
@@ -1645,6 +1658,7 @@ final class ToolsCallHandler implements MethodHandler
         if ($alreadyWaiting) {
             $proposal['alreadyWaiting'] = true;
         }
+        $where = self::whereToAsk($principal);
 
         return [
             'content' => [[
@@ -1655,8 +1669,9 @@ final class ToolsCallHandler implements MethodHandler
                         ? 'Not done yet: you asked for this already and it is still waiting. Nothing new was added. '
                         : 'Not done yet: nothing has changed. ')
                         . "The person you act for approves or declines it in Whity, under Approvals: {$this->approvalsUrl} . "
+                        . self::whereItWaits($principal, $proposal['workspace']['name'] ?? '')
                         . 'Tell them it is waiting, and wait: do not call it again and do not try another way. '
-                        . "Afterwards get_proposal with id {$id} says what they decided. "
+                        . "Afterwards get_proposal with id {$id}{$where} says what they decided. "
                         . 'For the same change to several items, ask once with call_operation_for_list, at most five at a time.',
                 ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             ]],
@@ -1801,7 +1816,7 @@ final class ToolsCallHandler implements MethodHandler
         $hash    = McpCallKeys::hashArguments(['list' => $checked, 'versions' => $versions]);
         $waiting = $this->proposals->findWaitingList($principal->tenantId, $agentId, $app, $principal->userId, $toolName, $hash);
         if ($waiting !== null) {
-            return $this->listResult($waiting['id'], $waiting['summary'], count($checked), true);
+            return $this->listResult($principal, $waiting['id'], $waiting['summary'], count($checked), true);
         }
 
         $rows = [];
@@ -1841,7 +1856,7 @@ final class ToolsCallHandler implements MethodHandler
                 ?? throw new McpException(ErrorCode::INTERNAL_ERROR, 'The proposal could not be stored.'));
         }
 
-        return $this->listResult($id, $summary, count($rows), false);
+        return $this->listResult($principal, $id, $summary, count($rows), false);
     }
 
     /**
@@ -1909,11 +1924,15 @@ final class ToolsCallHandler implements MethodHandler
      *
      * @return array<string, mixed>
      */
-    private function listResult(int $id, string $summary, int $count, bool $alreadyWaiting): array
+    private function listResult(McpPrincipal $principal, int $id, string $summary, int $count, bool $alreadyWaiting): array
     {
+        $where     = self::whereToAsk($principal);
+        $workspace = $this->proposals?->workspace($principal->tenantId);
+
         return ['content' => [['type' => 'text', 'text' => (string) json_encode([
             'proposal' => [
                 'id'            => $id,
+                'workspace'     => $workspace,
                 'status'        => AgentProposalRepository::WAITING,
                 'summary'       => $summary,
                 'items'         => $count,
@@ -1922,9 +1941,20 @@ final class ToolsCallHandler implements MethodHandler
             ] + ($alreadyWaiting ? ['alreadyWaiting' => true] : []),
             'message' => ($alreadyWaiting ? 'You asked for this list already. ' : '')
                 . "Not done yet. The person approves this list once, in Whity under Approvals: {$this->approvalsUrl} . "
+                . self::whereItWaits($principal, $workspace['name'] ?? '')
                 . 'Tell them, and stop here: do not make these calls one by one. They can leave items out. '
-                . "Afterwards get_proposal with id {$id} says what happened to each item.",
+                . "Afterwards get_proposal with id {$id}{$where} says what happened to each item.",
         ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]]];
+    }
+
+    /**
+     * The tool of that name as tools/list publishes it, whoever may call it; null when there is none.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function toolNamed(string $name): ?array
+    {
+        return $this->toolDeriver->toolFor($name) ?? ($this->authoredTool($name) ?: null);
     }
 
     /** Where a person decides on what was asked for. */

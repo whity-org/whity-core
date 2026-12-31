@@ -13,6 +13,7 @@ use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Document\Routing\DocumentRouter;
 use Whity\Core\Document\Routing\RouteContentSheet;
 use Whity\Core\Hooks\HookManager;
+use Whity\Core\Inventory\InventoryCosts;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\InventoryWorkspace;
@@ -158,6 +159,36 @@ final class PurchaseOrdersRealEngineTest extends TestCase
         }
         $after = $this->orders->get(1, $order['id']);
         self::assertSame([$order['notes'], '5', $order['total_minor']], [$after['notes'], $after['lines'][0]['quantity'], $after['total_minor']]);
+    }
+
+    /**
+     * #3458: a reel of 10,000 parts at $3.00 used to come in worth $0, and a pack
+     * of 1,000 at $7.00 worth $10.00: one part's cost was rounded to a whole cent
+     * first. Now they come in at $3.00 and $7.00, in one delivery or in parts.
+     */
+    public function testCheapPartsBoughtInPacksComeInAtWhatTheyCost(): void
+    {
+        $db = new InventoryDb($this->pdo);
+        $workspace = new InventoryWorkspace($db);
+        $units = new UnitCatalog($db, $workspace);
+        $items = new ItemService($db, $workspace, $units, static fn (int $t): string => 'USD', null, $this->hooks);
+        $costs = new InventoryCosts($db, static fn (int $t): string => 'USD');
+        $reasons = new ReasonCatalog($db, $workspace);
+        $effective = fn (int $t): array => $this->settings->effective($t);
+        $ledger = new StockLedger($db, $workspace, $items, $units, $this->hooks, $reasons, null, $costs);
+        $operations = new StockOperations($db, $workspace, $items, $units, $ledger, $reasons, $effective, $this->hooks);
+        $orders = new PurchaseOrders($db, $workspace, $items, $units, $operations, $this->suppliers, new SequenceCounters($this->pdo), $effective, static fn (int $t): string => 'USD', $this->hooks);
+
+        foreach ([['Resistor', '10000', 300, ['10000']], ['Capacitor', '1000', 700, ['1000']], ['Diode', '1000', 700, ['333', '333', '334']]] as [$name, $pack, $price, $parts]) {
+            $part = $items->create(1, ['name' => $name, 'unit' => 'pc', 'units' => [['unit' => 'box', 'per' => $pack, 'purpose' => 'purchase']]], self::AMRO)['variants'][0]['id'];
+            $order = $orders->submit(1, $orders->create(1, self::AMRO, ['contact_id' => $this->mills, 'location_id' => $this->kitchen, 'lines' => [
+                ['variant_id' => $part, 'quantity' => '1', 'unit' => 'box', 'price_minor' => $price],
+            ]])['order']['id'], self::AMRO);
+            foreach ($parts as $quantity) {
+                $orders->receive(1, $order['id'], self::AMRO, [['line_id' => $order['lines'][0]['id'], 'quantity' => $quantity, 'unit' => 'pc']]);
+            }
+            self::assertSame($price, $costs->of(1, $part)['value_minor'], $name);
+        }
     }
 
     public function testSentWithNoRouteItIsApprovedAndIsReceivedInPartsAtTheOrdersCost(): void

@@ -19,7 +19,7 @@
  * 4. Import, then Undo for the whole import for 24 hours.
  */
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { Input } from '@/components/ui/input';
@@ -32,9 +32,9 @@ import { Icon } from '@whity/ui/icon';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { isForbiddenError } from '@/lib/forbidden';
+import { useImportWords } from '@/components/import/use-import-words';
 import {
   importApi,
-  importProblem,
   localText,
   type ImportJob,
   type ImportKind,
@@ -116,6 +116,9 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
     return names;
   }, [kind, language]);
   const targetName = (key: string, fallback?: string) => targetNames[key] ?? fallback ?? key;
+  // The workspace's own fields are only in what the server says about this file.
+  const fieldName = useCallback((key: string) => targetNames[key] ?? upload?.targets.find((target) => target.key === key)?.label ?? key, [targetNames, upload]);
+  const words = useImportWords(fieldName);
 
   const mapped = useMemo(() => new Set(Object.values(mapping).filter((v) => v !== SKIP)), [mapping]);
 
@@ -161,14 +164,14 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
       } catch (e) {
         if (run === checkRun.current) {
           setChecked(null);
-          setCheckProblem(importProblem(e) ?? t('import.checkFailed', '{product} couldn’t work the import out. Try again.'));
+          setCheckProblem(words.problem(e) ?? t('import.checkFailed', '{product} couldn’t work the import out. Try again.'));
         }
       } finally {
         if (run === checkRun.current) setChecking(false);
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [step, upload, kind, mapping, options, bringBack, missing, t]);
+  }, [step, upload, kind, mapping, options, bringBack, missing, t, words]);
 
   if (loadProblem === 'forbidden') {
     return <NoAccess area={t('import.area', 'importing')} />;
@@ -203,7 +206,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
       setBringBack(true);
       setStep('match');
     } catch (e) {
-      setProblem(importProblem(e) ?? t('import.readFailed', '{product} couldn’t read the file. Check it is Excel or CSV and try again.'));
+      setProblem(words.problem(e) ?? t('import.readFailed', '{product} couldn’t read the file. Check it is Excel or CSV and try again.'));
     } finally {
       setBusy(false);
     }
@@ -217,7 +220,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
       setChecked(await importApi.run(kind, checked.id));
       setStep('done');
     } catch (e) {
-      setProblem(importProblem(e) ?? t('import.runFailed', 'The import didn’t run. Nothing changed; try again.'));
+      setProblem(words.problem(e) ?? t('import.runFailed', 'The import didn’t run. Nothing changed; try again.'));
     } finally {
       setBusy(false);
     }
@@ -230,7 +233,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
     try {
       setChecked(await importApi.undo(kind, checked.id));
     } catch (e) {
-      setProblem(importProblem(e) ?? t('import.undoFailed', 'The import couldn’t be undone. Try again.'));
+      setProblem(words.problem(e) ?? t('import.undoFailed', 'The import couldn’t be undone. Try again.'));
     } finally {
       setBusy(false);
     }
@@ -586,7 +589,7 @@ export function ImportScreen({ area, kind: startKind, breadcrumb }: ImportScreen
                 <>
                   <ul className="max-h-40 space-y-1 overflow-y-auto text-sm text-muted-foreground">
                     {skipped.slice(0, 20).map((r) => (
-                      <li key={r.row}>{t('import.skipRow', 'Row {row}: {reason}', { row: r.row, reason: r.reason ?? '' })}</li>
+                      <li key={r.row}>{t('import.skipRow', 'Row {row}: {reason}', { row: r.row, reason: words.why(r) })}</li>
                     ))}
                   </ul>
                   <a href={importApi.skippedUrl(kind, checked.id)} className="inline-flex items-center gap-1 text-sm text-link hover:underline">

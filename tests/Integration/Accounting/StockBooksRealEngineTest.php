@@ -162,6 +162,39 @@ final class StockBooksRealEngineTest extends TestCase
     }
 
     /**
+     * #3462: 100 bags bought at 7.000 are worth 700.000. The item's own price is
+     * 6.000. Turning on batches made them worth 600.000 and posted 100.000 to
+     * Opening balances; now they stay 700.000 and nothing is posted.
+     */
+    public function testTurningOnBatchesKeepsWhatTheStockIsWorth(): void
+    {
+        $bags = $this->items->create(1, ['name' => 'Yeast, 1 kg bag', 'unit' => 'pc', 'purchase_price_minor' => 6000], self::AMRO);
+        $yeast = (int) $bags['variants'][0]['id'];
+        $this->booked->post(1, self::AMRO, [[
+            'variant_id' => $yeast, 'quantity' => '100', 'from_location_id' => $this->places->virtualId(1, 'supplier'), 'to_location_id' => $this->kitchen,
+            'unit_cost_minor' => 7000, 'currency' => 'JOD',
+        ]], ['source_type' => 'receipt']);
+        $entries = $this->entries();
+
+        $this->booked->moveIntoOpeningLots(1, (int) $bags['id'], self::AMRO);
+
+        self::assertSame(700000, $this->costs->of(1, $yeast)['value_minor']);
+        self::assertSame(700000, $this->balance('1300'));
+        self::assertSame(0, $this->balance('3900'));
+        self::assertSame($entries, $this->entries());
+    }
+
+    /** #3462: stock whose cost nobody knows stays unknown, and doesn't get a price nobody paid. */
+    public function testTurningOnBatchesDoesNotGuessAnUnknownCost(): void
+    {
+        $item = $this->items->create(1, ['name' => 'Sugar', 'unit' => 'pc'], self::AMRO);
+        $sugar = (int) $item['variants'][0]['id'];
+        $this->booked->adjust(1, self::AMRO, 'opening', [['variant_id' => $sugar, 'location_id' => $this->kitchen, 'change' => '4']], '', '', null, null);
+        $this->booked->moveIntoOpeningLots(1, (int) $item['id'], self::AMRO);
+        self::assertSame(['quantity' => 4, 'value_minor' => null, 'average_minor' => null, 'currency' => 'JOD'], $this->costs->of(1, $sugar));
+    }
+
+    /**
      * #3457: 100 bags at 7.000 are worth 700.000. 50 are sent to the pantry, 50
      * more are bought at 9.000, and then the 50 arrive. They used to arrive at
      * that day's average, so the stock said 1,200.000; it is 1,150.000.

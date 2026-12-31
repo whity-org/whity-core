@@ -21,6 +21,9 @@ jest.mock('@/lib/api/client', () => ({
   apiFetch: (...a: unknown[]) => apiFetch(...a),
 }));
 
+let language = 'en';
+jest.mock('@whity/features/i18n', () => ({ ...jest.requireActual('@whity/features/i18n'), useLanguageCode: () => language }));
+
 import { ImportScreen } from '@/components/import/import-screen';
 
 const text = (en: string, ar = en) => ({ en, ar });
@@ -92,6 +95,7 @@ const job = (over: Record<string, unknown> = {}) => ({
 const json = (data: unknown, status = 200) => new Response(JSON.stringify({ data }), { status, headers: { 'Content-Type': 'application/json' } });
 
 beforeEach(() => {
+  language = 'en';
   GET.mockReset();
   apiFetch.mockReset();
   jest.useRealTimers();
@@ -181,6 +185,49 @@ it('checks with the matching and runs on the kind’s path when nothing is missi
   });
   expect(await screen.findByTestId('import-undo')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Go to things' })).toHaveAttribute('href', '/example');
+});
+
+describe('why it was refused, or a row left out (#3480)', () => {
+  const refused = (details: Record<string, unknown>) =>
+    new Response(JSON.stringify({ error: 'Two columns go to Code; choose one', details }), { status: 422, headers: { 'Content-Type': 'application/json' } });
+  const checkWith = async (answer: () => Response) => {
+    GET.mockResolvedValue({ data: { data: [notes] }, response: new Response(null, { status: 200 }) });
+    apiFetch.mockImplementation(async (url: string) =>
+      url.endsWith('/check') ? answer() : json(job({ targets: [{ key: 'field:colour', label: 'Colour' }] }), 201)
+    );
+    render(<ImportScreen />);
+    fireEvent.change(await screen.findByLabelText('Spreadsheet'), { target: { files: [new File(['Code\nA1'], 'notes.csv', { type: 'text/csv' })] } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId('import-read'));
+    });
+  };
+  const skipping = (row: Record<string, unknown>) => () =>
+    json(job({ status: 'checked', summary: { create: 0, update: 0, skip: 1, rows: [{ row: 4, action: 'skip', name: 'A1', ...row }] } }));
+  // The tests have no Arabic words, so what counts is that the screen's own sentence is asked for.
+  const later = { timeout: 3000 };
+
+  it('has its own words for a reader of another language, with the names of the fields', async () => {
+    language = 'ar';
+    await checkWith(() => refused({ code: 'column_twice', to: 'code' }));
+    expect(await screen.findByText('Two columns go to Code. Choose one.', {}, later)).toBeInTheDocument();
+  });
+
+  it('keeps the server’s sentence for English readers and for a code nobody has words for', async () => {
+    await checkWith(() => refused({ code: 'column_twice', to: 'code' }));
+    expect(await screen.findByText('Two columns go to Code; choose one', {}, later)).toBeInTheDocument();
+  });
+
+  it('words a row left out, naming one of the workspace’s own fields', async () => {
+    language = 'ar';
+    await checkWith(skipping({ reason: 'Colour is too much', why: { code: 'too_long', field: 'field:colour', max: 60 } }));
+    expect(await screen.findByText('Row 4: Colour is longer than 60 characters', {}, later)).toBeInTheDocument();
+  });
+
+  it('shows the sentence of a row checked before the codes were kept', async () => {
+    language = 'ar';
+    await checkWith(skipping({ reason: 'No name' }));
+    expect(await screen.findByText('Row 4: No name', {}, later)).toBeInTheDocument();
+  });
 });
 
 describe('after an undo', () => {

@@ -62,10 +62,10 @@ final class SourceImports
         $headerAt = SpreadsheetReader::headerIndex($rows);
         $data = array_slice($rows, $headerAt + 1);
         if ($data === []) {
-            throw new SourceImportRejectedException('The file has a header row but no rows under it');
+            throw new SourceImportRejectedException('The file has a header row but no rows under it', 422, ['code' => 'no_rows']);
         }
         if (count($data) > SpreadsheetReader::MAX_ROWS) {
-            throw new SourceImportRejectedException('The file has more than ' . SpreadsheetReader::MAX_ROWS . ' rows; bring it in in parts');
+            throw new SourceImportRejectedException('The file has more than ' . SpreadsheetReader::MAX_ROWS . ' rows; bring it in in parts', 422, ['code' => 'too_many_rows', 'max' => SpreadsheetReader::MAX_ROWS]);
         }
         $id = $jobs->create($tenantId, $actor, $fileName, $rows[$headerAt], $data);
 
@@ -92,7 +92,7 @@ final class SourceImports
         $jobs = $this->jobs($file);
         $job = $jobs->find($tenantId, $id) ?? throw SourceImportRejectedException::notFound('Import');
         if (!in_array($job['status'], ['uploaded', 'checked'], true)) {
-            throw new SourceImportRejectedException('This import has already run', 409);
+            throw new SourceImportRejectedException('This import has already run', 409, ['code' => 'already_run']);
         }
         $options = $this->options($file, $job, $input);
         $jobs->saveCheck($tenantId, $id, $options, self::summary($this->plan($tenantId, $file, $job['rows'], $options, $bills)));
@@ -113,7 +113,7 @@ final class SourceImports
         try {
             $job = $jobs->find($tenantId, $id, true) ?? throw SourceImportRejectedException::notFound('Import');
             if ($job['status'] !== 'checked') {
-                throw new SourceImportRejectedException($job['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run', 409);
+                throw new SourceImportRejectedException($job['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run', 409, ['code' => $job['status'] === 'uploaded' ? 'check_first' : 'already_run']);
             }
             $plan = $this->plan($tenantId, $file, $job['rows'], $job['options'], $bills);
             foreach ($plan as $row) {
@@ -161,10 +161,10 @@ final class SourceImports
         try {
             $job = $jobs->find($tenantId, $id, true) ?? throw SourceImportRejectedException::notFound('Import');
             if ($job['status'] !== 'imported' || $job['imported_at'] === null) {
-                throw new SourceImportRejectedException('Only an import that ran can be undone', 409);
+                throw new SourceImportRejectedException('Only an import that ran can be undone', 409, ['code' => 'not_run']);
             }
             if (!$this->undoable($job['imported_at'], $jobs->now())) {
-                throw new SourceImportRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409);
+                throw new SourceImportRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409, ['code' => 'undo_late']);
             }
             $undo = new ImportUndo($this->db, $tenantId, $job['imported_at'], $bills);
             foreach ($jobs->changes($tenantId, $id) as $change) {
@@ -193,7 +193,7 @@ final class SourceImports
     {
         $job = $this->jobs($file)->find($tenantId, $id) ?? throw SourceImportRejectedException::notFound('Import');
         if ($job['options'] === []) {
-            throw new SourceImportRejectedException('Check the import first', 409);
+            throw new SourceImportRejectedException('Check the import first', 409, ['code' => 'check_first']);
         }
         $summary = $job['status'] === 'imported' || $job['status'] === 'undone'
             ? $job['summary']
@@ -349,7 +349,7 @@ final class SourceImports
     {
         $mapping = $input['mapping'] ?? null;
         if (!is_array($mapping) || $mapping === []) {
-            throw new SourceImportRejectedException('Match at least one column', 422, ['field' => 'mapping']);
+            throw new SourceImportRejectedException('Match at least one column', 422, ['field' => 'mapping', 'code' => 'match_none']);
         }
         $width = count($job['header']);
         foreach ($job['rows'] as $row) {
@@ -362,20 +362,20 @@ final class SourceImports
                 continue;
             }
             if (!is_numeric($index) || (int) $index < 0 || (int) $index >= $width) {
-                throw new SourceImportRejectedException('Column ' . $index . ' is not in the file', 422, ['field' => 'mapping']);
+                throw new SourceImportRejectedException('Column ' . $index . ' is not in the file', 422, ['field' => 'mapping', 'code' => 'column_gone']);
             }
             if (!is_string($target) || !isset($file->targets[$target])) {
-                throw new SourceImportRejectedException('Column ' . $index . ' goes to a field Whity doesn\'t know', 422, ['field' => 'mapping']);
+                throw new SourceImportRejectedException('Column ' . $index . ' goes to a field Whity doesn\'t know', 422, ['field' => 'mapping', 'code' => 'column_gone']);
             }
             if (isset($used[$target]) && $target !== 'address') {
-                throw new SourceImportRejectedException('Two columns go to ' . $file->targets[$target]['en'] . '; choose one', 422, ['field' => 'mapping']);
+                throw new SourceImportRejectedException('Two columns go to ' . $file->targets[$target]['en'] . '; choose one', 422, ['field' => 'mapping', 'code' => 'column_twice', 'to' => $target]);
             }
             $used[$target] = true;
             $clean[(string) (int) $index] = $target;
         }
         foreach ($file->required as $target) {
             if (!isset($used[$target])) {
-                throw new SourceImportRejectedException('Choose the column with the ' . mb_strtolower($file->targets[$target]['en']), 422, ['field' => 'mapping']);
+                throw new SourceImportRejectedException('Choose the column with the ' . mb_strtolower($file->targets[$target]['en']), 422, ['field' => 'mapping', 'code' => 'column_needed', 'to' => $target]);
             }
         }
 
@@ -391,7 +391,7 @@ final class SourceImports
         if ($country !== null && $country !== '') {
             $country = is_string($country) ? \Whity\Core\Contacts\PhoneNumber::countryCode($country) : null;
             if ($country === null) {
-                throw new SourceImportRejectedException('country_code must look like +962', 422, ['field' => 'country_code']);
+                throw new SourceImportRejectedException('country_code must look like +962', 422, ['field' => 'country_code', 'code' => 'country_code_wrong']);
             }
         } else {
             $country = null;

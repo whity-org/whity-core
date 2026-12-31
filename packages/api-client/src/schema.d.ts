@@ -27849,6 +27849,11 @@ export interface components {
         };
         AgentProposal: {
             id: number;
+            /** @description The workspace it was asked for, and the only one it can be decided in */
+            workspace?: {
+                id: number;
+                name: string;
+            };
             agent: {
                 name: string | null;
                 nameAr: string | null;
@@ -31500,6 +31505,8 @@ export interface components {
                 replies: components["schemas"]["ChatMessage"][];
                 /** @description Whether it is in your Threads. */
                 following: boolean;
+                /** @description The last message you read in it. Null when you do not follow it. */
+                read_to?: number | null;
             };
         };
         ChatTranscriptRequest: {
@@ -31799,6 +31806,10 @@ export interface components {
                     name: string;
                     contact_id?: number;
                     reason?: string;
+                    /** @description The reason as a fixed `code`, with its values, for a screen to word in the reader's language. Left out when there is no code for it. */
+                    why?: {
+                        [key: string]: unknown;
+                    };
                     changes?: string[];
                 }[];
                 fixes?: {

@@ -14,6 +14,7 @@ use Whity\Core\Db\DbBool;
 use Whity\Core\Import\ArchivedContacts;
 use Whity\Core\Import\ImportJobRepository;
 use Whity\Core\Import\ImportUndo;
+use Whity\Core\Import\ImportWhy;
 use Whity\Database\LongWork;
 use Whity\Database\QueryLimits;
 
@@ -90,10 +91,10 @@ final class ContactImportService
         $header = $rows[$headerAt];
         $data = array_slice($rows, $headerAt + 1);
         if ($data === []) {
-            throw new ContactRejectedException('The file has a header row but no rows under it');
+            throw new ContactRejectedException('The file has a header row but no rows under it', 422, ['code' => 'no_rows']);
         }
         if (count($data) > SpreadsheetReader::MAX_ROWS) {
-            throw new ContactRejectedException('The file has more than ' . SpreadsheetReader::MAX_ROWS . ' rows; import it in parts');
+            throw new ContactRejectedException('The file has more than ' . SpreadsheetReader::MAX_ROWS . ' rows; import it in parts', 422, ['code' => 'too_many_rows', 'max' => SpreadsheetReader::MAX_ROWS]);
         }
         $id = $this->imports->create($tenantId, $actor, $fileName, $header, $data);
 
@@ -118,7 +119,7 @@ final class ContactImportService
     {
         $import = $this->imports->find($tenantId, $id) ?? throw ContactRejectedException::notFound('Import');
         if (!in_array($import['status'], ['uploaded', 'checked'], true)) {
-            throw new ContactRejectedException('This import has already run', 409);
+            throw new ContactRejectedException('This import has already run', 409, ['code' => 'already_run']);
         }
         $options = $this->options($tenantId, $import, $input);
         $plan = $this->plan($tenantId, $import['rows'], $options);
@@ -144,6 +145,7 @@ final class ContactImportService
                 throw new ContactRejectedException(
                     $import['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run',
                     409,
+                    ['code' => $import['status'] === 'uploaded' ? 'check_first' : 'already_run'],
                 );
             }
             $options = $import['options'];
@@ -201,10 +203,10 @@ final class ContactImportService
         try {
             $import = $this->imports->find($tenantId, $id, true) ?? throw ContactRejectedException::notFound('Import');
             if ($import['status'] !== 'imported' || $import['imported_at'] === null) {
-                throw new ContactRejectedException('Only an import that ran can be undone', 409);
+                throw new ContactRejectedException('Only an import that ran can be undone', 409, ['code' => 'not_run']);
             }
             if (!$this->undoable($import['imported_at'])) {
-                throw new ContactRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409);
+                throw new ContactRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409, ['code' => 'undo_late']);
             }
             $undo = new ImportUndo($this->db, $tenantId, $import['imported_at']);
             foreach ($this->imports->changes($tenantId, $id) as $change) {
@@ -303,7 +305,7 @@ final class ContactImportService
     {
         $import = $this->imports->find($tenantId, $id) ?? throw ContactRejectedException::notFound('Import');
         if ($import['options'] === []) {
-            throw new ContactRejectedException('Check the import first', 409);
+            throw new ContactRejectedException('Check the import first', 409, ['code' => 'check_first']);
         }
         $plan = $this->plan($tenantId, $import['rows'], $import['options']);
         $stream = fopen('php://temp', 'r+');
@@ -412,7 +414,7 @@ final class ContactImportService
         }
         $mapping = $input['mapping'] ?? null;
         if (!is_array($mapping) || $mapping === []) {
-            throw new ContactRejectedException('Match at least one column', 422, ['field' => 'mapping']);
+            throw new ContactRejectedException('Match at least one column', 422, ['field' => 'mapping', 'code' => 'match_none']);
         }
         $width = count($import['header']);
         foreach ($import['rows'] as $row) {
@@ -425,19 +427,19 @@ final class ContactImportService
                 continue;
             }
             if (!is_numeric($index) || (int) $index < 0 || (int) $index >= $width) {
-                throw new ContactRejectedException('Column ' . $index . ' is not in the file', 422, ['field' => 'mapping']);
+                throw new ContactRejectedException('Column ' . $index . ' is not in the file', 422, ['field' => 'mapping', 'code' => 'column_gone']);
             }
             if (!is_string($target) || !isset($valid[$target])) {
-                throw new ContactRejectedException('Column ' . $index . ' goes to a field Whity doesn\'t know', 422, ['field' => 'mapping']);
+                throw new ContactRejectedException('Column ' . $index . ' goes to a field Whity doesn\'t know', 422, ['field' => 'mapping', 'code' => 'column_gone']);
             }
             if ($target !== 'tags' && isset($used[$target])) {
-                throw new ContactRejectedException('Two columns go to ' . (self::TARGETS[$target] ?? $target) . '; choose one', 422, ['field' => 'mapping']);
+                throw new ContactRejectedException('Two columns go to ' . (self::TARGETS[$target] ?? $target) . '; choose one', 422, ['field' => 'mapping', 'code' => 'column_twice', 'to' => $target]);
             }
             $used[$target] = true;
             $clean[(string) (int) $index] = $target;
         }
         if (!isset($used['name'])) {
-            throw new ContactRejectedException('Choose the column with the contact\'s name', 422, ['field' => 'mapping']);
+            throw new ContactRejectedException('Choose the column with the contact\'s name', 422, ['field' => 'mapping', 'code' => 'column_needed', 'to' => 'name']);
         }
 
         $matchBy = $input['match_by'] ?? null;
@@ -452,14 +454,14 @@ final class ContactImportService
         } elseif (!is_string($matchBy) || !in_array($matchBy, ContactRepository::MATCH_KEYS, true)) {
             throw new ContactRejectedException('match_by must be one of ' . implode(', ', ContactRepository::MATCH_KEYS), 422, ['field' => 'match_by']);
         } elseif (!isset($used[$matchBy])) {
-            throw new ContactRejectedException('To match by ' . self::TARGETS[$matchBy] . ', choose its column', 422, ['field' => 'match_by']);
+            throw new ContactRejectedException('To match by ' . self::TARGETS[$matchBy] . ', choose its column', 422, ['field' => 'match_by', 'code' => 'match_column', 'to' => $matchBy]);
         }
 
         $country = $input['country_code'] ?? null;
         if ($country !== null && $country !== '') {
             $country = is_string($country) ? PhoneNumber::countryCode($country) : null;
             if ($country === null) {
-                throw new ContactRejectedException('country_code must look like +962', 422, ['field' => 'country_code']);
+                throw new ContactRejectedException('country_code must look like +962', 422, ['field' => 'country_code', 'code' => 'country_code_wrong']);
             }
         } else {
             $country = null;
@@ -546,7 +548,7 @@ final class ContactImportService
                     }
                     $checked = $extraTargets[$target]->check($tenantId, $target, $raw);
                     if (isset($checked['error'])) {
-                        $error ??= $checked['error'];
+                        $error ??= ['action' => 'skip', 'reason' => $checked['error']];
                     } else {
                         $extra[$target] = $checked['value'];
                     }
@@ -554,20 +556,20 @@ final class ContactImportService
                 }
                 $max = ContactRepository::TEXT_FIELDS[$target];
                 if (mb_strlen($raw) > $max) {
-                    $error ??= self::TARGETS[$target] . ' is longer than ' . $max . ' characters';
+                    $error ??= ImportWhy::skip('too_long', ['field' => $target, 'max' => $max], self::TARGETS[$target]);
                     continue;
                 }
                 if ($target === 'email' && $raw !== '') {
                     $raw = mb_strtolower($raw);
                     if (filter_var($raw, FILTER_VALIDATE_EMAIL) === false) {
-                        $error ??= 'The email address doesn\'t look right';
+                        $error ??= ImportWhy::skip('email_wrong');
                         continue;
                     }
                 }
                 if (($target === 'mobile' || $target === 'phone') && $raw !== '') {
                     $tidy = PhoneNumber::tidy($raw, $country);
                     if ($tidy === null) {
-                        $error ??= 'The ' . strtolower(self::TARGETS[$target]) . ' number doesn\'t look right';
+                        $error ??= ImportWhy::skip('number_wrong', ['field' => $target], strtolower(self::TARGETS[$target]));
                         continue;
                     }
                     if ($tidy['value'] !== $raw) {
@@ -580,15 +582,15 @@ final class ContactImportService
             $name = (string) ($fields['name'] ?? '');
             $base = ['row' => $rowNumber, 'fields' => [], 'extra' => [], 'tags' => [], 'before' => null, 'changes' => [], 'fixes' => $fixes, 'name' => $name];
             if ($error !== null) {
-                $plan[] = ['action' => 'skip', 'reason' => $error] + $base;
+                $plan[] = $error + $base;
                 continue;
             }
             if ($name === '') {
-                $plan[] = ['action' => 'skip', 'reason' => 'No name'] + $base;
+                $plan[] = ImportWhy::skip('no_name') + $base;
                 continue;
             }
             if ($kind === false) {
-                $plan[] = ['action' => 'skip', 'reason' => 'Customer or supplier is not one Whity understands'] + $base;
+                $plan[] = ImportWhy::skip('role_unknown') + $base;
                 continue;
             }
             $kind ??= $options['default_kind'];
@@ -599,7 +601,7 @@ final class ContactImportService
             $key = $matchBy !== null ? mb_strtolower((string) ($fields[$matchBy] ?? '')) : '';
             $key = $key === '' ? 'name:' . mb_strtolower($name) : $matchBy . ':' . $key;
             if (isset($seen[$key])) {
-                $plan[] = ['action' => 'skip', 'reason' => 'Same contact as row ' . $seen[$key]] + $base;
+                $plan[] = ImportWhy::skip('same_contact', ['row' => $seen[$key]]) + $base;
                 continue;
             }
             $seen[$key] = $rowNumber;
@@ -670,7 +672,7 @@ final class ContactImportService
                 }
             }
             if ($changes === [] && $newTags === [] && !isset($base['bring_back'])) {
-                $plan[] = ['action' => 'skip', 'reason' => 'Already up to date', 'contact_id' => (int) $existing['id']] + $base;
+                $plan[] = ImportWhy::skip('up_to_date') + ['contact_id' => (int) $existing['id']] + $base;
                 continue;
             }
             $before = array_intersect_key($existing, $changed);
@@ -708,6 +710,7 @@ final class ContactImportService
                     'name' => $row['name'],
                     'contact_id' => $row['contact_id'] ?? null,
                     'reason' => $row['reason'] ?? null,
+                    'why' => $row['why'] ?? null,
                     'changes' => $row['changes'] !== [] ? $row['changes'] : null,
                 ], static fn ($v): bool => $v !== null);
             }

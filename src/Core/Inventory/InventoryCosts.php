@@ -48,7 +48,9 @@ final class InventoryCosts
      * Runs inside the ledger's transaction, before the moves are written.
      *
      * @param list<array<string, mixed>> $lines each `variant_id`, `from_location_id`, `to_location_id`, `steps`,
-     *     `unit_cost_minor`, `currency`, optional `value_minor` (a reversal's, or what a transfer took along)
+     *     `unit_cost_minor`, `currency`, optional `value_minor` (a reversal's, or what a transfer took along),
+     *     or `value_of_line_before` true when the same stock comes back in, so its cost stays what it was,
+     *     or `cost_minor` (the whole line's, when the cost of one is rounded)
      * @param array<int, true> $virtual the workspace's virtual places
      * @return list<?int> per line
      */
@@ -70,6 +72,9 @@ final class InventoryCosts
             $toReal = !isset($virtual[(int) $line['to_location_id']]);
             $row = &$rows[$variantId];
             $given = array_key_exists('value_minor', $line) ? $line['value_minor'] : false;
+            if (($line['value_of_line_before'] ?? false) === true) {
+                $given = $out[count($out) - 1] ?? null;
+            }
             if (!$fromReal && $toReal) {
                 $value = $given !== false ? (is_int($given) ? $given : null) : $this->incoming($tenantId, $line, $steps, $row, $base);
                 // Empty (or short) stock takes the new value as it is; known
@@ -220,6 +225,9 @@ final class InventoryCosts
     {
         $unit = $line['unit_cost_minor'] ?? null;
         $currency = is_string($line['currency'] ?? null) && $line['currency'] !== '' ? strtoupper($line['currency']) : $base;
+        if (is_int($line['cost_minor'] ?? null) && $currency === $base) {
+            return $line['cost_minor'];
+        }
         if (is_int($unit) && $currency === $base) {
             // The cost is of one base unit (a kilogram); the quantity is in its steps (grams).
             return self::divRound($unit * $steps, $this->scale($tenantId, (int) $line['variant_id']));

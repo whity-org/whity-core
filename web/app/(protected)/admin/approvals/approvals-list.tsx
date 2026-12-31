@@ -24,6 +24,7 @@ import { changesInFull, RowChanges } from '@/components/agents/decide-in-row';
 import { PreviewFailedLine } from '@/components/agents/preview-failed';
 import { SubjectParts } from '@/components/agents/proposal-subject';
 import { agentName, opensAlone, plainSummary, type AgentProposal, type ProposalWords } from '@/components/agents/proposals';
+import { useForYou } from '@/components/agents/use-for-you';
 import { proposalAmount, proposalMoney, waitedWords, type WaitedWords } from './list-helpers';
 import { moneyText } from '@whity/ui/money/currency';
 
@@ -45,6 +46,7 @@ export interface ApprovalsListProps {
 
 export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onDeclineTogether, busy, now }: ApprovalsListProps) {
   const t = useTranslation('admin');
+  const forYou = useForYou();
   const [selected, setSelected] = useState<Set<string>>(new Set());
 
   const byId = useMemo(() => new Map(proposals.map((p) => [String(p.id), p])), [proposals]);
@@ -91,7 +93,7 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
             <RowChanges changes={changesInFull(proposal) ?? []} />
             {proposal.previewFailed && <PreviewFailedLine />}
             <div className="truncate text-sm text-muted-foreground">
-              {agentName(proposal, words)} · {t('approvals.list.forYou', 'for you')}
+              {agentName(proposal, words)} · {forYou(proposal)}
             </div>
           </div>
         </div>

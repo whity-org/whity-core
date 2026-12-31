@@ -9036,6 +9036,7 @@ final class CoreApiSchemas
                 'root' => SchemaBuilder::ref('ChatMessage'),
                 'replies' => ['type' => 'array', 'items' => SchemaBuilder::ref('ChatMessage')],
                 'following' => self::bool() + ['description' => 'Whether it is in your Threads.'],
+                'read_to' => self::int(true) + ['description' => 'The last message you read in it. Null when you do not follow it.'],
             ], ['root', 'replies', 'following'])),
             'ChatLaterSummary' => self::object([
                 'due' => self::int() + ['description' => 'Reminders that came and are not done.'],
@@ -9967,6 +9968,8 @@ final class CoreApiSchemas
             ], ['item', 'name', 'arguments', 'diff', 'status', 'message']),
             'AgentProposal' => self::object([
                 'id' => self::int(),
+                // WHIT-2304
+                'workspace' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name']) + ['description' => 'The workspace it was asked for, and the only one it can be decided in'],
                 // The agent by name ("Billing assistant"): its definition's for a workspace agent, in both
                 // languages; its credential's otherwise (nameAr null), and null once that credential is gone.
                 'agent' => self::object(['name' => self::str(true), 'nameAr' => self::str(true)], ['name', 'nameAr']),
