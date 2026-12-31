@@ -11,6 +11,7 @@ use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\AccountingWorkspace;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Ledger;
+use Whity\Core\Accounting\Payments;
 use Whity\Core\Accounting\Periods;
 use Whity\Core\Accounting\Taxes;
 use Whity\Core\Hooks\HookManager;
@@ -54,6 +55,9 @@ final class SalesOrdersRealEngineTest extends TestCase
     private StockLedger $ledger;
     private Invoices $invoices;
     private Quotes $quotes;
+    private Payments $payments;
+    /** What time it is; a test may move it. */
+    private \DateTimeImmutable $now;
     private InventoryWorkspace $workspace;
     private int $cake;
     private int $kitchen;
@@ -90,7 +94,8 @@ final class SalesOrdersRealEngineTest extends TestCase
         $this->ledger = new StockLedger($db, $this->workspace, $items, $units, $hooks, new ReasonCatalog($db, $this->workspace));
         $sequences = new SequenceCounters($this->pdo);
         $settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
-        $clock = static fn (): \DateTimeImmutable => new \DateTimeImmutable('2026-12-10');
+        $this->now = new \DateTimeImmutable('2026-12-10');
+        $clock = fn (int $tenantId): \DateTimeImmutable => $this->now;
         $this->orders = new SalesOrders($db, $this->workspace, $items, $units, $this->ledger, new Reservations($db), $sequences, static fn (int $t): string => 'USD', $hooks, $clock);
 
         $accDb = new AccountingDb($this->pdo);
@@ -100,6 +105,7 @@ final class SalesOrdersRealEngineTest extends TestCase
             $accDb, $books, $accLedger, new Taxes($accDb, $books), $items, $units, $sequences,
             static fn (int $t): array => $settings->effective($t), $hooks, null, $clock,
         );
+        $this->payments = new Payments($accDb, $books, $accLedger, $this->invoices, $sequences, $hooks, $clock);
         $this->orders->useInvoices($this->invoices);
         $this->quotes = new Quotes(
             $db, $this->workspace, $items, $units, $sequences, new QuoteConversions(),
@@ -175,6 +181,38 @@ final class SalesOrdersRealEngineTest extends TestCase
         self::assertSame(6, $this->onHand());
         self::assertSame(0, $this->reserved());
         self::assertSame([Events::SALES_ORDER_CREATED, Events::SALES_ORDER_DELIVERED, Events::SALES_ORDER_DELIVERED], $this->events);
+    }
+
+    /**
+     * #3466: 1 December, 00:30 in Amman, is still 30 November in UTC. Every paper
+     * used to say 30 November, a month too early; now each says 1 December.
+     */
+    public function testJustAfterMidnightEveryPaperHasTheWorkspacesOwnDay(): void
+    {
+        $this->now = (new \DateTimeImmutable('2026-11-30 21:30:00', new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('Asia/Amman'));
+        $order = $this->direct();
+        self::assertSame('2026-12-01', substr((string) $order['order_date'], 0, 10));
+        $this->orders->deliver(1, $order['id'], self::AMRO, null, '', '2026-12-01');
+        $this->now = $this->now->modify('+1 minute');
+        $invoice = $this->orders->invoice(1, $order['id'], self::AMRO)['invoice'];
+        self::assertSame('2026-12-01', $invoice['issue_date']);
+        $invoice = $this->invoices->issue(1, $invoice['id'], self::AMRO);
+        $paid = $this->payments->receive(1, self::AMRO, ['contact_id' => 41, 'amount_minor' => $invoice['due_minor'], 'method' => 'cash', 'invoice_id' => $invoice['id']])['payment'];
+        self::assertSame('2026-12-01', $paid['paid_on']);
+    }
+
+    /** Noon today is more than a day ahead there just after midnight, which stock refuses as the future. */
+    public function testGoodsGoOutJustAfterMidnightFarEastOfUtc(): void
+    {
+        $order = $this->direct();
+        $this->now = new \DateTimeImmutable('+2 days', new \DateTimeZone('UTC'));
+        $this->orders->deliver(1, $order['id'], self::AMRO);
+        self::assertSame(6, $this->onHand());
+
+        // A day somebody typed is still refused when it hasn't come.
+        $other = $this->direct();
+        $this->expectException(SalesRejectedException::class);
+        $this->orders->deliver(1, $other['id'], self::AMRO, null, '', $this->now->modify('+1 day')->format('Y-m-d'));
     }
 
     public function testADeliveryIsMadeOncePerKey(): void

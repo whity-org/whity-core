@@ -1260,12 +1260,14 @@ final class Invoices
         $source = [];
         foreach ($this->db->all(
             'SELECT l.*, t.rate_bp,
-                    (SELECT COALESCE(SUM(c.quantity), 0) FROM acc_invoice_lines c
-                       JOIN acc_invoices ci ON ci.id = c.invoice_id AND ci.tenant_id = c.tenant_id
-                      WHERE c.tenant_id = l.tenant_id AND c.credits_line_id = l.id AND ci.status <> \'cancelled\') AS credited
+                    COALESCE(d.quantity, 0) AS credited, COALESCE(d.net, 0) AS credited_net, COALESCE(d.tax, 0) AS credited_tax, COALESCE(d.total, 0) AS credited_total
                FROM acc_invoice_lines l JOIN acc_tax_codes t ON t.id = l.tax_code_id AND t.tenant_id = l.tenant_id
+               LEFT JOIN (SELECT c.credits_line_id, SUM(c.quantity) AS quantity, SUM(c.net_minor) AS net, SUM(c.tax_minor) AS tax, SUM(c.total_minor) AS total
+                            FROM acc_invoice_lines c JOIN acc_invoices ci ON ci.id = c.invoice_id AND ci.tenant_id = c.tenant_id
+                           WHERE c.tenant_id = :tenant_id2 AND ci.credits_invoice_id = :id2 AND ci.status <> \'cancelled\'
+                           GROUP BY c.credits_line_id) d ON d.credits_line_id = l.id
               WHERE l.tenant_id = :tenant_id AND l.invoice_id = :id ORDER BY l.line_no',
-            [':tenant_id' => $tenantId, ':id' => $invoiceId]
+            [':tenant_id' => $tenantId, ':id' => $invoiceId, ':tenant_id2' => $tenantId, ':id2' => $invoiceId]
         ) as $l) {
             $source[(int) $l['id']] = $l;
         }
@@ -1308,17 +1310,19 @@ final class Invoices
             if ($steps <= 0 || $steps > $left) {
                 throw AccountingRejectedException::field('lines', 'Line ' . (int) $l['line_no'] . ' has ' . $left . ' left to credit (in steps of its quantity)')->because('credit_too_much', ['name' => (int) $l['line_no'], 'left' => $left]);
             }
-            if ($steps === (int) $l['quantity']) {
-                $net = (int) $l['net_minor'];
-                $tax = (int) $l['tax_minor'];
-                $total = (int) $l['total_minor'];
+            // The line's share up to here, less what went back already: the parts
+            // add up to the line, never to more (#3469).
+            $quantity = (int) $l['quantity'];
+            $upTo = (int) $l['credited'] + $steps;
+            $part = static fn (string $of): int => max(0, Taxes::divRound((int) $l[$of . '_minor'] * $upTo, $quantity) - (int) $l['credited_' . $of]);
+            $net = $part('net');
+            if ($inclusive) {
+                $total = $part('total');
+                $net = min($net, $total);
+                $tax = $total - $net;
             } else {
-                $split = Taxes::split(
-                    Taxes::lineAmount($steps, (int) $l['quantity_decimals'], (int) $l['unit_price_minor'], (int) $l['discount_bp']),
-                    (int) $l['rate_bp'],
-                    $inclusive
-                );
-                [$net, $tax, $total] = [$split['net'], $split['tax'], $split['total']];
+                $tax = $part('tax');
+                $total = $net + $tax;
             }
             $out[] = [
                 'variant_id' => AccountingDb::int($l['variant_id']), 'unit_id' => AccountingDb::int($l['unit_id']),
@@ -1328,7 +1332,7 @@ final class Invoices
                 'account_id' => (int) $l['account_id'], 'ou_id' => AccountingDb::int($l['ou_id']), 'credits_line_id' => (int) $l['id'],
             ];
         }
-        if ($out === []) {
+        if ($out === [] || (array_sum(array_column($out, 'total_minor')) === 0 && array_sum(array_column($source, 'total_minor')) !== 0)) {
             throw (new AccountingRejectedException('Everything on this invoice is already credited', 409))->because('credited_already');
         }
 

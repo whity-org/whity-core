@@ -73,7 +73,7 @@ final class Quotes
     /**
      * @param \Closure(int): array<string, mixed> $settings the workspace's effective settings
      * @param \Closure(int): string $defaultCurrency the workspace's currency
-     * @param \Closure(): \DateTimeImmutable|null $clock
+     * @param \Closure(int): \DateTimeImmutable|null $clock
      */
     public function __construct(
         private readonly InventoryDb $db,
@@ -217,7 +217,7 @@ final class Quotes
             'SELECT MAX(revision) AS r FROM sales_quotes WHERE tenant_id = :tenant_id AND number = :number',
             [':tenant_id' => $tenantId, ':number' => $quote['number']]
         )['r'] ?? 1) + 1;
-        $validUntil = $this->today()->modify('+' . $this->validDays($tenantId) . ' days')->format('Y-m-d');
+        $validUntil = $this->today($tenantId)->modify('+' . $this->validDays($tenantId) . ' days')->format('Y-m-d');
         $lines = $this->storedLines($tenantId, $id);
 
         $newId = $this->db->transaction(function () use ($tenantId, $actor, $quote, $next, $validUntil, $lines): int {
@@ -329,7 +329,7 @@ final class Quotes
                 ['code' => $quote['status'] === 'waiting_approval' ? 'waiting_approval' : 'already_sent']
             );
         }
-        if ((string) $quote['valid_until'] < $this->today()->format('Y-m-d')) {
+        if ((string) $quote['valid_until'] < $this->today($tenantId)->format('Y-m-d')) {
             throw SalesRejectedException::field('valid_until', 'The valid-until date has passed; choose a later one before sending', 409, 'valid_until_past');
         }
         $view = $this->get($tenantId, $id);
@@ -373,7 +373,7 @@ final class Quotes
                 "UPDATE sales_quotes SET status = 'sent', number = :number, issue_date = :today, public_token_hash = :hash,
                         sent_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
                   WHERE tenant_id = :tenant_id AND id = :id AND status IN ('draft', 'ready')",
-                [':number' => $number, ':today' => $this->today()->format('Y-m-d'), ':hash' => PublicToken::hash($token), ':tenant_id' => $tenantId, ':id' => $id]
+                [':number' => $number, ':today' => $this->today($tenantId)->format('Y-m-d'), ':hash' => PublicToken::hash($token), ':tenant_id' => $tenantId, ':id' => $id]
             );
             if ($updated->rowCount() !== 1) {
                 throw new SalesRejectedException('This quote has already gone out; make a new revision to change it', 409, ['code' => 'already_sent']);
@@ -518,10 +518,13 @@ final class Quotes
      */
     public function expireDue(int $limit = 1000): int
     {
+        // The furthest any workspace's day can be; markExpired() then asks each one's own.
+        $latest = ($this->clock !== null ? ($this->clock)(0) : new \DateTimeImmutable('now', new \DateTimeZone('UTC')))
+            ->setTimezone(new \DateTimeZone('Pacific/Kiritimati'))->format('Y-m-d');
         // @tenant-guard-ignore: the daily expiry sweeps every workspace; each row it finds is then changed with its own tenant_id bound
         $rows = $this->db->all(
             "SELECT tenant_id, id FROM sales_quotes WHERE status = 'sent' AND valid_until < :today ORDER BY id LIMIT :limit",
-            [':today' => $this->today()->format('Y-m-d'), ':limit' => max(1, $limit)]
+            [':today' => $latest, ':limit' => max(1, $limit)]
         );
         $n = 0;
         foreach ($rows as $r) {
@@ -806,7 +809,7 @@ final class Quotes
         }
         $valid = $data['valid_until'] ?? null;
         if ($valid === null || $valid === '') {
-            $valid = $this->today()->modify('+' . $this->validDays($tenantId) . ' days')->format('Y-m-d');
+            $valid = $this->today($tenantId)->modify('+' . $this->validDays($tenantId) . ' days')->format('Y-m-d');
         }
         if (!is_string($valid) || \DateTimeImmutable::createFromFormat('!Y-m-d', $valid) === false) {
             throw SalesRejectedException::field('valid_until', 'valid_until is a date such as 2026-12-21', 422, 'date_invalid');
@@ -1058,7 +1061,7 @@ final class Quotes
     /** @param array<string, mixed> $quote */
     private function expireIfDue(int $tenantId, array $quote): void
     {
-        if ($quote['status'] === 'sent' && (string) $quote['valid_until'] < $this->today()->format('Y-m-d')) {
+        if ($quote['status'] === 'sent' && (string) $quote['valid_until'] < $this->today($tenantId)->format('Y-m-d')) {
             $this->markExpired($tenantId, (int) $quote['id']);
         }
     }
@@ -1068,7 +1071,7 @@ final class Quotes
         $changed = $this->db->run(
             "UPDATE sales_quotes SET status = 'expired', updated_at = CURRENT_TIMESTAMP
               WHERE tenant_id = :tenant_id AND id = :id AND status = 'sent' AND valid_until < :today",
-            [':tenant_id' => $tenantId, ':id' => $id, ':today' => $this->today()->format('Y-m-d')]
+            [':tenant_id' => $tenantId, ':id' => $id, ':today' => $this->today($tenantId)->format('Y-m-d')]
         )->rowCount() > 0;
         if ($changed) {
             $this->event(Events::SALES_QUOTE_EXPIRED, $tenantId, $id, null);
@@ -1108,9 +1111,9 @@ final class Quotes
         return (int) (($this->settings)($tenantId)[SettingsRegistry::SALES_QUOTE_ROUTE_TEMPLATE_ID] ?? 0);
     }
 
-    private function today(): \DateTimeImmutable
+    private function today(int $tenantId): \DateTimeImmutable
     {
-        return ($this->clock !== null ? ($this->clock)() : new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->setTime(0, 0);
+        return ($this->clock !== null ? ($this->clock)($tenantId) : new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->setTime(0, 0);
     }
 
     /** @param array<string, mixed> $extra */
