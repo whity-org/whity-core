@@ -32,7 +32,8 @@ import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { ACCOUNTING_READ, ACCOUNTING_SETTINGS, accountingApi, accountingErrorText, type Account } from '@/lib/accounting/api';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { ACCOUNTING_READ, ACCOUNTING_SETTINGS, accountingApi, type Account } from '@/lib/accounting/api';
 
 export default function AccountsPage() {
   const t = useTranslation('admin');
@@ -148,6 +149,7 @@ export default function AccountsPage() {
 }
 
 function AddAccountDialog({ accounts, onOpenChange, onDone }: { accounts: Account[]; onOpenChange: (open: boolean) => void; onDone: (a: Account) => void }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const language = useLanguageCode();
   const [parent, setParent] = useState('');

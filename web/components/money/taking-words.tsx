@@ -115,7 +115,25 @@ export function useTakingWords() {
       refund_failed: t('takings.error.refundFailed', 'The provider refused the refund, so nothing was refunded. Try again, or refund it there and record it here.'),
       refund_unknown: t('takings.error.refundUnknown', 'It is too long ago to ask the provider again. Look there, then say here whether it happened.'),
     };
-    if (error.code !== null && known[error.code] !== undefined) return known[error.code];
+    if (error.code !== null && Object.hasOwn(known, error.code)) return known[error.code];
+    const named = (key: string) => String(error.about[key] ?? '');
+    const reasons: Record<string, string> = {
+      way_off: t('takings.refused.wayOff', 'This way of paying is off, or isn’t set up yet. Choose another one.'),
+      cannot_reserve: t('takings.refused.cannotReserve', 'This way of paying can’t reserve money and take it later.'),
+      amount_not_taken: t('takings.refused.amountNotTaken', 'This way of paying doesn’t take this amount in {currency}.', { currency: named('currency') }),
+      take_range: t('takings.refused.takeRange', 'Take more than 0, and no more than was reserved.'),
+      take_all: t('takings.refused.takeAll', 'This way of paying takes all of what was reserved, or none of it.'),
+      refund_range: t('takings.refused.refundRange', 'You can refund at most {amount}.', { amount: named('amount') }),
+      refund_all: t('takings.refused.refundAll', 'This provider refunds all of it or nothing.'),
+      way_missing: t('takings.refused.wayMissing', 'Choose how the customer pays.'),
+      amount_missing: t('takings.refused.amountMissing', 'Enter an amount above 0.'),
+      currency_missing: t('takings.refused.currencyMissing', 'Choose the currency.'),
+      contact_gone: t('takings.refused.contactGone', 'This contact isn’t in your workspace any more.'),
+      deposits_need: t('takings.refused.depositsNeed', 'Turn it on first. Deposits also need a page where the customer can pay on the spot.'),
+      made_by_whity: t('takings.refused.madeByWhity', '{product} makes the payments for this itself.'),
+    };
+    const why = error.about.why;
+    if (typeof why === 'string' && Object.hasOwn(reasons, why)) return reasons[why];
     return [409, 422].includes(error.status) && error.message !== '' ? error.message : fallback;
   };
 

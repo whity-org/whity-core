@@ -29,7 +29,8 @@ import { Textarea } from '@whity/ui/textarea';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { cn } from '@/lib/utils';
-import { ACCOUNTING_POST, ACCOUNTING_READ, accountingApi, accountingErrorText, type Entry } from '@/lib/accounting/api';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { ACCOUNTING_POST, ACCOUNTING_READ, accountingApi, type Entry } from '@/lib/accounting/api';
 
 /** Where an entry's source record lives on the web, when it has a page. */
 function sourceHref(e: Entry): string | null {
@@ -55,6 +56,7 @@ function sourceHref(e: Entry): string | null {
 }
 
 export default function EntryPage({ params }: { params: Promise<{ id: string }> }) {
+  const accountingErrorText = useAccountingErrorText();
   const { id } = use(params);
   const entryId = Number(id);
   const t = useTranslation('admin');

@@ -26,12 +26,16 @@ final class QuestionTools
     public const ASK = 'ask_person';
     public const READ = 'read_answers';
 
-    /** @param (\Closure(int, int): void)|null $asked tells the person's devices: workspace, person */
+    /**
+     * @param (\Closure(int, int): void)|null $asked tells the person's devices: workspace, person
+     * @param (\Closure(int): (array{id: int, name: string, slug: ?string}|null))|null $workspaceOf names a workspace, so a wrong one is noticed at once
+     */
     public function __construct(
         private readonly AgentQuestionRepository $questions,
         private readonly ?\Closure $asked = null,
         private readonly ?AuditLoggerInterface $audit = null,
         private readonly ?\Closure $clock = null,
+        private readonly ?\Closure $workspaceOf = null,
     ) {
     }
 
@@ -39,6 +43,7 @@ final class QuestionTools
     public static function definitions(): array
     {
         $name = ['type' => 'string', 'maxLength' => AskerName::MAX_LENGTH, 'description' => 'A short name for yourself ("Marketing"), if several assistants may share this connection. Use the same one in both tools.'];
+        $where = ['type' => ['integer', 'string'], 'description' => 'The workspace this is for, by id or @handle, if this connection covers several. Changes nothing for others. Without it, the chosen one.'];
         $text = static fn (string $says): array => ['type' => 'string', 'description' => $says];
 
         return [
@@ -61,6 +66,7 @@ final class QuestionTools
                         'due'        => $text('When you need it, with time zone.'),
                         'name'       => $name,
                         'urgent'     => ['type' => 'boolean', 'description' => 'Only if waiting does harm.'],
+                        'workspace'  => $where,
                     ],
                     'required'             => ['question', 'options', 'suggested'],
                     'additionalProperties' => false,
@@ -77,6 +83,7 @@ final class QuestionTools
                         'id'       => ['type' => 'integer', 'minimum' => 1],
                         'takeBack' => ['type' => 'integer', 'minimum' => 1, 'description' => 'The id of an open question.'],
                         'name'     => $name,
+                        'workspace' => $where,
                     ],
                     'additionalProperties' => false,
                 ],
@@ -91,6 +98,15 @@ final class QuestionTools
      * @throws \InvalidArgumentException with what to put right
      */
     public function ask(McpPrincipal $principal, array $arguments): array
+    {
+        return $this->asks($principal, self::here($arguments)) + $this->where($principal);
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
+    private function asks(McpPrincipal $principal, array $arguments): array
     {
         $now    = $this->clock !== null ? ($this->clock)() : time();
         $draft  = AgentQuestionDraft::from($arguments, $now);
@@ -128,6 +144,39 @@ final class QuestionTools
      * @throws \InvalidArgumentException with what to put right
      */
     public function read(McpPrincipal $principal, array $arguments): array
+    {
+        return $this->reads($principal, self::here($arguments)) + $this->where($principal);
+    }
+
+    /**
+     * The call's workspace was settled before it came here ({@see \Whity\Mcp\Tools\WorkspaceTools::namedIn()}).
+     * A name that is still here was not looked at, and asking in another workspace would be worse than not asking.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
+    private static function here(array $arguments): array
+    {
+        if (array_key_exists('workspace', $arguments)) {
+            throw new \InvalidArgumentException('A workspace can\'t be named this way. Call ask_person or read_answers by its own name.');
+        }
+
+        return $arguments;
+    }
+
+    /** @return array{workspace?: array{id: int, name: string, handle: ?string}} */
+    private function where(McpPrincipal $principal): array
+    {
+        $workspace = $this->workspaceOf !== null ? ($this->workspaceOf)($principal->tenantId) : null;
+
+        return $workspace === null ? [] : ['workspace' => ['id' => $workspace['id'], 'name' => $workspace['name'], 'handle' => $workspace['slug']]];
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
+    private function reads(McpPrincipal $principal, array $arguments): array
     {
         $asker = ConnectedApps::askerOf($principal);
         $name  = AskerName::from($arguments['name'] ?? null);

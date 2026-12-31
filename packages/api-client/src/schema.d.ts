@@ -23135,8 +23135,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search records: documents, forms, people, units and plugin records you can see
-         * @description One search across every record type the caller may list, filtered exactly as each list is. Arabic spellings are matched loosely (أ/إ/آ/ا, ة/ه, ى/ي, diacritics and tatweel ignored, Arabic-Indic digits read as Western). Results are grouped by type, newest first, at most `limit` per type.
+         * Search records: documents, contacts, invoices, quotes, bookings, deals, items, people, forms and plugin records you can see
+         * @description One search across every record type the caller may list, filtered exactly as each list is. Type what is remembered: words in any order, with typing mistakes, in English or Arabic, a state ("unpaid") or a time ("last month"). Results are grouped by type, best first, at most `limit` per type; `rank` orders them all and `why` says what matched.
          */
         get: operations["get_api_v1_search"];
         put?: never;
@@ -23951,6 +23951,26 @@ export interface paths {
          * @description Comments cannot be edited or deleted afterwards. They are written under the signed-in person's name.
          */
         post: operations["post_api_v1_tasks_task_comments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{task}/done-means": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set what "done" means for a task
+         * @description Saves the whole list of rules. Once the task has started, only a person signed in to Whity can. An AI app has `taskaat_set_output_contract` for it, before the task starts.
+         */
+        put: operations["put_api_v1_tasks_task_done_means"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -27918,6 +27938,29 @@ export interface components {
                     lines: string;
                 } | null;
             } | null;
+            /** @description For a waiting list: what each item does, from the server's own record of the operation, never from the assistant's words. Null for one call, and once it is decided */
+            listFacts?: {
+                /** @description Where all of it goes, by its own name, such as the project of new tasks; null when core can't say or it differs */
+                place: string | null;
+                items: {
+                    item: number;
+                    /**
+                     * @description Whether it costs money. `unknown`: say that it is not known, never that it does not
+                     * @enum {string}
+                     */
+                    money: "yes" | "no" | "unknown";
+                    /**
+                     * @description Whether it sends a message to anyone
+                     * @enum {string}
+                     */
+                    message: "yes" | "no" | "unknown";
+                    /** @enum {string} */
+                    deletes: "yes" | "no" | "unknown";
+                    highPriority: boolean;
+                    /** @description One value for what this item shows and the record it acts on. Another one now means the item changed. Null when it can't be read */
+                    fingerprint: string | null;
+                }[];
+            } | null;
             /** @description The agent is paused, so this can be declined but not approved until it is resumed */
             agentPaused?: boolean;
             /** @description What it would run, in plain words */
@@ -28029,6 +28072,17 @@ export interface components {
             agentAccess: "can" | "proposes" | "suggests" | "never";
             readOnly: boolean;
             undoWindowSeconds: number | null;
+            /** @description Whether the name was written for people. When not, `plainName` only says which app it is a change in */
+            named?: boolean;
+            /** @description The name for several at once, such as "Add {n} tasks", by plural form (`one`, `two`, `few`, `other`); null when it has none */
+            counted?: {
+                en: {
+                    [key: string]: string;
+                };
+                ar: {
+                    [key: string]: string;
+                };
+            } | null;
         };
         AgentToolset: {
             id: string;
@@ -47972,6 +48026,21 @@ export interface components {
             title: string;
             subtitle: string | null;
             url: string | null;
+            /** @description Its place among all results of every type, from 1 for the best */
+            rank: number;
+            /** @description The record's own date, when it has one */
+            at: string | null;
+            /** @description Why it was found, when that isn't plain to see. `word` is the record's own word, for `fits` the one typed */
+            why: {
+                /**
+                 * @description close: a slip in the typing; means: another word for it, or the other language; inside: in the text, not on its line; fits: its state or time
+                 * @enum {string}
+                 */
+                reason: "close" | "means" | "inside" | "fits";
+                word: string;
+            }[];
+            /** @description Its words that matched, in lower case, to mark them */
+            words: string[];
         };
         SearchLabel: {
             en: string;
@@ -49246,9 +49315,67 @@ export interface components {
                 }[];
                 /** @description Whether a person said a runner may start this task by itself. Left out when Taskaat is too old to say: `needs_update` then has `ready`. */
                 agent_ready?: boolean;
+                /** @description What "done" means for this task, or null when nobody said. Not `checks`: those are the rules of its review. Left out when Taskaat is too old to say: `needs_update` then has `done_means`. */
+                contract?: {
+                    rules: {
+                        /** @description Send it back with a rule you keep, so what was said about it stays with it. Leave it out for a new rule. */
+                        id: string;
+                        label: string | null;
+                        rule: string;
+                        description: string | null;
+                        /**
+                         * @description `check`: something that can be counted or run. `judgment`: somebody has to judge it.
+                         * @enum {string}
+                         */
+                        kind: "check" | "judgment";
+                        /**
+                         * @description `blocker`: the work goes back when it isn't met. `warning`: it is only noted.
+                         * @enum {string}
+                         */
+                        severity: "blocker" | "warning";
+                    }[];
+                    /** @description Whether a person confirmed these rules in Taskaat. Changing them makes it false. */
+                    confirmed: boolean;
+                    confirmed_by: string | null;
+                    confirmed_at: string | null;
+                    edited_at: string | null;
+                } | null;
+                /** @description Who set the rules in `contract`, or null when it has none. Name a person only for `person`. */
+                rules_set?: {
+                    /**
+                     * @description `person`: somebody saved exactly these rules in Whity, or approved them. `assistant`: an assistant or an AI app did. `changed_since`: they are not the ones Whity knows about. `not_recorded`: they weren't set through Whity by either. `unreadable`: Whity can't read the rules, so it can't say.
+                     * @enum {string}
+                     */
+                    state: "person" | "assistant" | "changed_since" | "not_recorded" | "unreadable";
+                    /** @description The person, for `person` only; null when their account is gone. */
+                    name: string | null;
+                    at: string | null;
+                } | null;
                 /** @description What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none. */
-                needs_update?: ("links" | "ready")[];
+                needs_update?: ("links" | "ready" | "done_means")[];
             };
+        };
+        TaskDoneMeansRequest: {
+            /** @description The whole list: a rule you leave out is removed. Empty removes them all. */
+            rules: {
+                /** @description Send it back with a rule you keep, so what was said about it stays with it. Leave it out for a new rule. */
+                id?: string;
+                label?: string | null;
+                rule: string;
+                description?: string | null;
+                /**
+                 * @description `check`: something that can be counted or run. `judgment`: somebody has to judge it.
+                 * @enum {string}
+                 */
+                kind?: "check" | "judgment";
+                /**
+                 * @description `blocker`: the work goes back when it isn't met. `warning`: it is only noted.
+                 * @enum {string}
+                 */
+                severity?: "blocker" | "warning";
+            }[];
+            /** @description The `contract.edited_at` you read, or null when `contract` was null. */
+            edited_at: string | null;
         };
         TaskListResponse: {
             data: {
@@ -180335,6 +180462,122 @@ export interface operations {
                 };
             };
             /** @description No comment text */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This Taskaat does not have the record tools yet */
+            501: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Taskaat could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_tasks_task_done_means: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskDoneMeansRequest"];
+            };
+        };
+        responses: {
+            /** @description The task, with the rules in `contract` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetailResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The task has started and no person is asking */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such task */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Somebody changed the rules since `edited_at` (code `taskaat_rules_changed`), or the workspace is not connected to Taskaat */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A rule that says nothing or is too long */
             422: {
                 headers: {
                     [name: string]: unknown;

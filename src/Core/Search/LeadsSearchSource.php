@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Whity\Core\Search;
 
-use PDO;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Settings\SettingsRegistry;
 
@@ -15,12 +14,8 @@ use Whity\Core\Settings\SettingsRegistry;
  * workspace's own-deals-only switch on, a person without `deals:manage`
  * finds only the leads they own, as on the Leads list.
  */
-final class LeadsSearchSource implements SearchSource
+final class LeadsSearchSource extends RecordSource
 {
-    public function __construct(private readonly PDO $db)
-    {
-    }
-
     public function type(): string
     {
         return 'lead';
@@ -36,25 +31,31 @@ final class LeadsSearchSource implements SearchSource
         return CorePermissions::LEADS_READ;
     }
 
-    public function search(SearchContext $context, string $pattern, int $limit): array
+    protected function records(SearchContext $context): SearchableRecords
     {
-        $params = [
-            ':tenant_id' => $context->tenantId, ':pattern' => $pattern, ':pattern_company' => $pattern,
-            ':pattern_email' => $pattern, ':pattern_mobile' => $pattern,
-        ];
-        $own = '';
+        $where = "l.tenant_id = :tenant_id AND l.archived_at IS NULL AND l.status IN ('new', 'contacted')";
+        $params = [':tenant_id' => $context->tenantId];
         if (!$context->can(CorePermissions::DEALS_MANAGE) && $this->ownDealsOnly($context->tenantId)) {
-            $own = ' AND l.owner_profile_id = :viewer';
+            $where .= ' AND l.owner_profile_id = :viewer';
             $params[':viewer'] = $context->profileId;
         }
-        $sql = "SELECT l.id, l.name, l.company_name, l.interest
-                  FROM crm_leads l
-                 WHERE l.tenant_id = :tenant_id AND l.archived_at IS NULL AND l.status IN ('new', 'contacted'){$own}
-                   AND (LOWER(l.name) LIKE :pattern ESCAPE '\\' OR LOWER(l.company_name) LIKE :pattern_company ESCAPE '\\'
-                        OR LOWER(l.email) LIKE :pattern_email ESCAPE '\\' OR l.mobile LIKE :pattern_mobile ESCAPE '\\')
-                 ORDER BY l.created_at DESC, l.id DESC LIMIT :limit";
 
-        return array_map(
+        $written = new SearchNotes('crm_activities', 'lead_id', 'n.deleted_at IS NULL');
+
+        return new SearchableRecords(
+            'lead',
+            'crm_leads l',
+            'l.id',
+            [
+                'name'         => ['l.name', SearchableRecords::TITLE],
+                'company_name' => ['l.company_name', SearchableRecords::SUBTITLE],
+                'interest'     => ['l.interest', SearchableRecords::DETAIL],
+                'email'        => ['l.email', SearchableRecords::DETAIL],
+                'mobile'       => ['l.mobile', SearchableRecords::DETAIL],
+                'written' => [$written->all('l.id', 'l.tenant_id', $this->isPostgres()), SearchableRecords::INSIDE],
+            ],
+            $where,
+            $params,
             static fn (array $row): SearchHit => new SearchHit(
                 'lead',
                 (string) $row['id'],
@@ -62,7 +63,10 @@ final class LeadsSearchSource implements SearchSource
                 (string) ($row['company_name'] !== '' ? $row['company_name'] : mb_substr((string) $row['interest'], 0, 80)),
                 '/sales/leads/' . $row['id'],
             ),
-            CoreSearchSources::fetch($this->db, $sql, $params, $limit),
+            at: 'l.created_at',
+            states: ['open' => 'l.id IS NOT NULL'],
+            table: ['crm_leads', 'l'],
+            notes: ['written' => $written],
         );
     }
 

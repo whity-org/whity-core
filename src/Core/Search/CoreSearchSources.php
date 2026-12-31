@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Whity\Core\Search;
 
+use DateTimeZone;
 use PDO;
+use Whity\Core\Accounting\BranchedInvoices;
+use Whity\Core\Branch\BranchAccess;
 
 /**
- * The record types core searches (WHIT-783): issued documents, forms, people
- * and organisational units. Each applies the same visibility as its list route.
+ * The record types core searches (WHIT-783): documents, forms, people, units,
+ * items, deals, leads, contacts, invoices, bills, quotes and bookings. Each applies the same visibility as its list route.
  *
  * The queries are written here rather than borrowed from each list route's
  * repository, deliberately: those repositories match with `LOWER(...) LIKE`,
@@ -19,9 +22,14 @@ use PDO;
  */
 final class CoreSearchSources
 {
-    /** @return list<SearchSource> */
-    public static function all(PDO $db): array
+    /**
+     * @param \Closure(int): DateTimeZone $zone a workspace's own clock
+     * @return list<SearchSource>
+     */
+    public static function all(PDO $db, BranchAccess $branches, \Closure $zone): array
     {
+        $invoices = new BranchedInvoices($db, $branches);
+
         return [
             new DocumentsSearchSource($db),
             new FormsSearchSource($db),
@@ -30,6 +38,11 @@ final class CoreSearchSources
             new ItemsSearchSource($db),
             new DealsSearchSource($db),
             new LeadsSearchSource($db),
+            new ContactsSearchSource($db),
+            new InvoicesSearchSource($db, $invoices),
+            new InvoicesSearchSource($db, $invoices, bills: true),
+            new QuotesSearchSource($db),
+            new BookingsSearchSource($db, $zone),
         ];
     }
 

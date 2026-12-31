@@ -268,7 +268,7 @@ final class StockLedger
      * (WHIT-1233). Each line may carry its own `reason_code` and the
      * `source_line_id` of the operation line it came from.
      *
-     * @param list<array{variant_id: int, from_location_id: int, to_location_id: int, steps: int, entered_unit_id?: ?int, entered_quantity?: ?int, unit_cost_minor?: ?int, currency?: ?string, note?: string, reason_code?: string, source_line_id?: ?int}> $lines
+     * @param list<array{variant_id: int, from_location_id: int, to_location_id: int, steps: int, entered_unit_id?: ?int, entered_quantity?: ?int, unit_cost_minor?: ?int, currency?: ?string, note?: string, reason_code?: string, source_line_id?: ?int, value_minor?: int}> $lines
      * @param array{source_type: string, source_id?: ?int, reason_code?: string, note?: string, occurred_at?: ?string, agent_id?: ?int, on_behalf_of?: ?int} $meta
      * @return array{batch_key: string, moves: list<array<string, mixed>>, repeated: bool}
      */

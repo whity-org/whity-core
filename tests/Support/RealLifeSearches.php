@@ -150,7 +150,10 @@ final class RealLifeSearches
             $found["form:{$key}"] = ['form', (string) $add('forms', $t + ['form_key' => $key, 'name' => $text($en, $ar), 'status' => 'published'])];
         }
 
-        // What a document says stands in its values, as they were when it was issued.
+        // What a document says stands in its values, as they were when it was issued, where its version prints them.
+        $prints = (string) json_encode([['type' => 'paragraph', 'content' => [['type' => 'field', 'path' => 'text']]]]);
+        $source = $add('document_sources', $t + ['kind' => 'template', 'blocks' => $prints]);
+        $add('document_source_versions', $t + ['source_id' => $source, 'version' => 1, 'title' => 'Letter', 'blocks' => $prints]);
         foreach ([
             'lease'    => ['Shop lease agreement', 'Agreement', 'The rent goes up by 5% each year. The owner repairs the roof.', '2026-03-02'],
             'holiday'  => ['Holiday request, Ibrahim Mansour', 'Leave', 'Three days, from 4 to 6 January.', '2026-12-20'],
@@ -161,7 +164,7 @@ final class RealLifeSearches
             'letter'   => ['Letter to the city about parking', 'Letter', 'Delivery vans need ten minutes each morning.', '2026-08-19'],
             'recipe'   => ['Sourdough recipe', 'Recipe', 'Rest the dough for eighteen hours.', '2026-05-05'],
         ] as $key => [$title, $template, $inside, $day]) {
-            $found["document:{$key}"] = ['document', (string) $add('documents', $t + ['template_name' => $template, 'title' => $title, 'created_by' => self::ME, 'created_at' => "{$day} 10:00:00", 'variable_data' => (string) json_encode(['text' => $inside], JSON_UNESCAPED_UNICODE)])];
+            $found["document:{$key}"] = ['document', (string) $add('documents', $t + ['template_name' => $template, 'title' => $title, 'created_by' => self::ME, 'created_at' => "{$day} 10:00:00", 'document_source_id' => $source, 'document_source_version' => 1, 'variable_data' => (string) json_encode([['text' => $inside]], JSON_UNESCAPED_UNICODE)])];
         }
 
         /** @var array<string, int> $contacts */
@@ -179,14 +182,14 @@ final class RealLifeSearches
         }
 
         foreach ([
-            'northwind' => ['invoice', 'INV-2026-0114', 'northwind', '2026-12-04', 'issued', 52200, 0, 'Flour and butter'],
-            'cafe'      => ['invoice', 'INV-2026-0098', 'cafe', '2026-10-12', 'paid', 18000, 18000, 'Birthday cakes'],
-            'november'  => ['invoice', 'INV-2026-0107', 'sunrise', '2026-11-18', 'issued', 9600, 0, 'Sample box'],
-            'november2' => ['invoice', 'INV-2026-0109', 'cafe', '2026-11-25', 'paid', 7500, 7500, 'Breakfast rolls'],
-            'olive'     => ['invoice', 'INV-2026-0120', 'olive', '2026-12-22', 'issued', 31000, 0, 'خبز الأسبوع'],
-            'bill'      => ['bill', 'BILL-2026-0031', 'mill', '2026-12-10', 'issued', 44000, 0, 'White flour, 20 sacks'],
+            'northwind' => ['sale', 'INV-2026-0114', 'northwind', '2026-12-04', 'issued', 52200, 0, 'Flour and butter'],
+            'cafe'      => ['sale', 'INV-2026-0098', 'cafe', '2026-10-12', 'paid', 18000, 18000, 'Birthday cakes'],
+            'november'  => ['sale', 'INV-2026-0107', 'sunrise', '2026-11-18', 'issued', 9600, 0, 'Sample box'],
+            'november2' => ['sale', 'INV-2026-0109', 'cafe', '2026-11-25', 'paid', 7500, 7500, 'Breakfast rolls'],
+            'olive'     => ['sale', 'INV-2026-0120', 'olive', '2026-12-22', 'issued', 31000, 0, 'خبز الأسبوع'],
+            'bill'      => ['purchase', 'BILL-2026-0031', 'mill', '2026-12-10', 'issued', 44000, 0, 'White flour, 20 sacks'],
         ] as $key => [$kind, $number, $contact, $day, $status, $total, $paid, $notes]) {
-            $found["invoice:{$key}"] = ['invoice', (string) $add('acc_invoices', $t + ['kind' => $kind, 'number' => $number, 'contact_id' => $contacts[$contact], 'issue_date' => $day, 'due_date' => date('Y-m-d', (int) strtotime("{$day} +30 days")), 'status' => $status, 'currency' => 'USD', 'total_minor' => $total, 'paid_minor' => $paid, 'notes' => $notes])];
+            $found["invoice:{$key}"] = [$kind === 'purchase' ? 'bill' : 'invoice', (string) $add('acc_invoices', $t + ['kind' => $kind, 'number' => $number, 'contact_id' => $contacts[$contact], 'issue_date' => $day, 'due_date' => date('Y-m-d', (int) strtotime("{$day} +30 days")), 'status' => $status, 'currency' => 'USD', 'total_minor' => $total, 'paid_minor' => $paid, 'notes' => $notes])];
         }
 
         $found['quote:sunrise'] = ['quote', (string) $add('sales_quotes', $t + ['number' => 'QT-0031', 'status' => 'sent', 'contact_id' => $contacts['sunrise'], 'issue_date' => '2026-12-15', 'valid_until' => '2027-01-15', 'currency' => 'USD', 'total_minor' => 64000])];

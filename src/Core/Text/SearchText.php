@@ -54,6 +54,31 @@ final class SearchText
     }
 
     /**
+     * The words of a folded text: its runs of letters and digits.
+     *
+     * @return list<string>
+     */
+    public static function words(string $folded): array
+    {
+        return preg_split('/[^\p{L}\p{N}]+/u', $folded, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    }
+
+    /**
+     * A folded word without what is only grammar: "the" and "and" written onto an
+     * Arabic word, and an English plural. Loose on purpose, and never shorter than
+     * three letters.
+     */
+    public static function stem(string $word): string
+    {
+        $stem = (string) preg_replace('/^(?:وال|بال|كال|فال|لل|ال)(?=\p{Arabic}{3})/u', '', $word);
+        if ($stem === $word) {
+            $stem = (string) preg_replace('/(?<=[a-z]{3})(?:(?<=ch|sh|x|s)es|(?<!s|u|i)s)$/', '', $word);
+        }
+
+        return $stem;
+    }
+
+    /**
      * A SQL expression folding $column the way {@see self::fold()} folds a
      * query (letters and marks; see the class note on digits). $column must be
      * a trusted identifier or expression, never user input.
@@ -69,6 +94,44 @@ final class SearchText
         }
 
         return $expr;
+    }
+
+    /**
+     * {@see self::sqlFold()} for PostgreSQL alone, in one pass: what the search
+     * indexes are built on, so a changed fold needs them built again.
+     */
+    public static function postgresFold(string $column): string
+    {
+        return "TRANSLATE(LOWER({$column}), '" . implode('', array_keys(self::LETTERS)) . implode('', self::REMOVED) . "', '" . implode('', self::LETTERS) . "')";
+    }
+
+    /**
+     * A regular expression for PostgreSQL's `~*` matching the ways a folded word
+     * is written: any of a letter's variants, with or without marks after it.
+     * `_` is any one letter. The word holds letters, digits and `_` only.
+     *
+     * Matching a whole table this way takes a tenth of the time folding it does.
+     */
+    public static function unfold(string $word): string
+    {
+        $variants = [];
+        foreach (self::LETTERS as $variant => $letter) {
+            $variants[$letter] = ($variants[$letter] ?? $letter) . $variant;
+        }
+        $marks = '[' . implode('', self::REMOVED) . ']*';
+        $pattern = '';
+        foreach (mb_str_split($word) as $letter) {
+            $pattern .= match (true) {
+                $letter === '_'            => '.',
+                isset($variants[$letter])  => "[{$variants[$letter]}]",
+                default                    => $letter,
+            };
+            if ($letter !== '_' && preg_match('/\p{Arabic}/u', $letter) === 1) {
+                $pattern .= $marks;
+            }
+        }
+
+        return $pattern;
     }
 
     /**

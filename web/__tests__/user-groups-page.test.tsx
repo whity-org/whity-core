@@ -21,6 +21,7 @@
 
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { LanguageContext } from '@whity/features/i18n';
 import userEvent from '@testing-library/user-event';
 
 const mockApiClient = jest.fn();
@@ -271,6 +272,37 @@ describe('User Groups admin', () => {
 
     expect(
       await screen.findByText("A user group called 'Technicians' already exists in this tenant")
+    ).toBeInTheDocument();
+  });
+
+  it('says a refusal in the reader’s language when it is not English', async () => {
+    stubApi({
+      write: () =>
+        jsonResponse(409, { error: "A user group called 'Technicians' already exists in this tenant", details: { code: 'group_name_taken', name: 'Technicians' } }),
+    });
+    const context = {
+      currentLanguage: 'ar',
+      ensureDomain: () => undefined,
+      getTranslation: (_domain: string, key: string, fallback?: string) =>
+        key === 'userGroups.refused.nameTaken' ? 'هناك مجموعة باسم «{name}».' : (fallback ?? key),
+    } as unknown as React.ContextType<typeof LanguageContext>;
+    render(
+      <LanguageContext.Provider value={context}>
+        <UserGroupsPage />
+      </LanguageContext.Provider>
+    );
+    await waitFor(() => expect(screen.getByText('Technicians')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: /define a group/i }));
+    fireEvent.change(await screen.findByLabelText('Name'), { target: { value: 'Technicians' } });
+    fireEvent.click(screen.getByLabelText('Who is in it'));
+    fireEvent.click(screen.getByRole('option', { name: 'Everyone holding a role' }));
+    fireEvent.click(screen.getByLabelText('Role'));
+    fireEvent.click(screen.getByRole('option', { name: 'demo-technician' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(
+      await screen.findByText('هناك مجموعة باسم «Technicians».')
     ).toBeInTheDocument();
   });
 

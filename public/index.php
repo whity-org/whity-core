@@ -6068,7 +6068,11 @@ $searchPdo = $db->getPdo();
 $searchHandler = new \Whity\Api\SearchApiHandler(
     new \Whity\Core\Search\SearchService(
         static fn (): array => array_merge(
-            \Whity\Core\Search\CoreSearchSources::all($searchPdo),
+            \Whity\Core\Search\CoreSearchSources::all(
+                $searchPdo,
+                $branchAccess,
+                static fn (int $tenantId): \DateTimeZone => \Whity\Core\Calendar\CalendarSettings::fromSettings($settingsService->effective($tenantId))->zone,
+            ),
             \Whity\Core\Search\DataTypeSearchSource::fromRegistry(
                 $searchPdo,
                 $dataTypeRegistry,
@@ -7005,6 +7009,8 @@ $inventoryPurchases->useApprovals(new \Whity\Core\Inventory\OperationRoutes($inv
 // turns into is a registry the inventory and accounting lanes fill.
 $salesQuoteConversions = new \Whity\Core\Sales\QuoteConversions();
 \Whity\register_service(\Whity\Core\Sales\QuoteConversions::class, $salesQuoteConversions); // @phpstan-ignore-line
+// "Today" on quotes, orders, invoices and payments is the workspace's day (#3466).
+$workspaceClock = (new \Whity\Core\i18n\WorkspaceTimeZone($settingsService))->now(...);
 $salesQuotes = new \Whity\Core\Sales\Quotes(
     $inventoryDb,
     $inventoryWorkspace,
@@ -7015,6 +7021,7 @@ $salesQuotes = new \Whity\Core\Sales\Quotes(
     $inventorySettings,
     $inventoryItems->currencyFor(...),
     $hookManager,
+    clock: $workspaceClock,
 );
 $routeSubjectRegistry->register(new \Whity\Core\Sales\QuoteRouteSubject($inventoryDb, $salesQuotes));
 $salesQuotes->useApprovals(new \Whity\Core\Sales\QuoteRoutes($documentRouter, $routeTemplateRepository, $inventorySettings));
@@ -7085,6 +7092,7 @@ $salesOrders = new \Whity\Core\Sales\SalesOrders(
     new \Whity\Database\SequenceCounters($db->getPdo()),
     $inventoryItems->currencyFor(...),
     $hookManager,
+    $workspaceClock,
 );
 \Whity\register_service(\Whity\Core\Sales\SalesOrders::class, $salesOrders); // @phpstan-ignore-line
 // SDK 1.218: plugins read the workspace's orders and take new ones.
@@ -8032,6 +8040,7 @@ $accountingInvoices = new \Whity\Core\Accounting\Invoices(
     new \Whity\Database\SequenceCounters($db->getPdo()),
     static fn (int $tenantId): array => $settingsService->effective($tenantId),
     $hookManager,
+    clock: $workspaceClock,
 );
 $routeSubjectRegistry->register(new \Whity\Core\Accounting\InvoiceRouteSubject($accountingDb, $accountingInvoices));
 $accountingInvoices->useApprovals(new \Whity\Core\Accounting\InvoiceRoutes(
@@ -8132,7 +8141,7 @@ $router->register('PATCH',  '/api/accounting/invoice-settings',                 
 // WHIT-1318 A2b: payments received, allocations, cheques, transfers, aged
 // receivables and the customer statement. Whity Pay records its payments and
 // payouts through the SDK's Payments (recordReceived, recordTransfer).
-$accountingPayments = new \Whity\Core\Accounting\Payments($accountingDb, $accountingWorkspace, $accountingLedger, $accountingInvoices, new \Whity\Database\SequenceCounters($db->getPdo()), $hookManager);
+$accountingPayments = new \Whity\Core\Accounting\Payments($accountingDb, $accountingWorkspace, $accountingLedger, $accountingInvoices, new \Whity\Database\SequenceCounters($db->getPdo()), $hookManager, $workspaceClock);
 // WHIT-1449 (AP.26, MO.1): a booking's invoice and its deposit; an issued
 // invoice made from a booking takes the booking's applied deposit.
 $calendarBookingInvoices = new \Whity\Core\Calendar\BookingInvoices(
@@ -9992,7 +10001,8 @@ $taskaatClient = new \Whity\Core\Taskaat\TaskaatClient(
     $taskaatConnection,
     static fn (string $url, array $payload, array $headers): ?array => (new \Whity\Core\Http\HttpFetcher(timeoutSeconds: \Whity\Core\Taskaat\TaskaatClient::TIMEOUT_SECONDS, maxBytes: 4194304))->postJson($url, $payload, $headers),
 );
-$taskaatTools = new \Whity\Core\Taskaat\TaskaatTools($taskaatClient);
+$taskRulesSetBy = new \Whity\Core\Taskaat\TaskRulesSetBy($db->getPdo(), $taskaatClient);
+$taskaatTools = new \Whity\Core\Taskaat\TaskaatTools($taskaatClient, $taskRulesSetBy);
 // WHIT-1486: the work after a customer accepts a proposal's phase (design section 44 §11): its Taskaat
 // project and tasks, made by the worker; the phases delivered and what is invoiced for them.
 $proposalProjects = new \Whity\Core\Proposals\ProposalProjects($inventoryDb, $taskaatClient, $frontendUrls->base());
@@ -10031,6 +10041,7 @@ $calendarHandler->setTaskDueDates(new \Whity\Core\Taskaat\TaskDueDates($taskaatC
 $tasksHandler = new \Whity\Api\TasksApiHandler(
     $taskaatClient,
     new \Whity\Core\Taskaat\TaskPeople($db->getPdo(), new \Whity\Core\Agent\AgentRepository($db->getPdo())),
+    $taskRulesSetBy,
 );
 $router->register('GET',   '/api/tasks/boards',         [$tasksHandler, 'boards'], null, null, CorePermissions::TASKS_READ);
 $router->register('POST',  '/api/tasks/boards',         [$tasksHandler, 'createBoard'], null, null, CorePermissions::TASKS_WRITE);
@@ -10044,6 +10055,7 @@ $router->register('POST',  '/api/tasks',                [$tasksHandler, 'create'
 $router->register('GET',   '/api/tasks/{task}',         [$tasksHandler, 'show'],   null, null, CorePermissions::TASKS_READ);
 $router->register('PATCH', '/api/tasks/{task}',         [$tasksHandler, 'update'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('DELETE', '/api/tasks/{task}',        [$tasksHandler, 'delete'], null, null, CorePermissions::TASKS_WRITE);
+$router->register('PUT',   '/api/tasks/{task}/done-means', [$tasksHandler, 'doneMeans'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('POST',  '/api/tasks/{task}/review',  [$tasksHandler, 'review'], null, null, CorePermissions::TASKS_WRITE);
 $router->register('POST',   '/api/tasks/{task}/checklist',         [$tasksHandler, 'addCheckItem'],    null, null, CorePermissions::TASKS_WRITE);
 $router->register('PATCH',  '/api/tasks/{task}/checklist/{index}', [$tasksHandler, 'updateCheckItem'], null, null, CorePermissions::TASKS_WRITE);
@@ -10069,11 +10081,11 @@ $mcpAgentOperations = static function () use ($toolDeriver, $authoredMcpTools): 
 // come and go while a worker lives.
 $mcpToolCatalogue = static function () use ($toolDeriver, $authoredMcpTools): array {
     $catalogue = [];
-    foreach ([[$toolDeriver->deriveTools(), $toolDeriver->buildAccessMap()], [$authoredMcpTools->toolObjects(), $authoredMcpTools->accessMap()]] as [$tools, $access]) {
+    foreach ([[$toolDeriver->deriveTools(), $toolDeriver->buildAccessMap(), false], [$authoredMcpTools->toolObjects(), $authoredMcpTools->accessMap(), true]] as [$tools, $access, $pluginTool]) {
         foreach ($tools as $tool) {
             $name = (string) ($tool['name'] ?? '');
             $permission = $access[$name]['requiredPermission'] ?? null;
-            $catalogue[$name] = \Whity\Mcp\Tools\ToolCatalogue::describe($tool, is_string($permission) ? $permission : null, $authoredMcpTools->titlesOf($name));
+            $catalogue[$name] = \Whity\Mcp\Tools\ToolCatalogue::forPeople($tool, is_string($permission) ? $permission : null, $authoredMcpTools->titlesOf($name), $pluginTool);
         }
     }
     return $catalogue;
@@ -10144,6 +10156,8 @@ $proposalDiffs->useAuthoredTools($authoredMcpTools, new \Whity\Mcp\Tools\ReadOnl
     $manifestImpact,
     $manifestTestRunner
 ))->registerOn($proposalDiffs);
+// WHIT-2294: a new task by its title, and its project by the name Taskaat has for it.
+(new \Whity\Core\Taskaat\TaskProposalPreviews($taskaatClient))->registerOn($proposalDiffs);
 // WHIT-812: what an agent did that its person can still undo.
 $agentActions = new \Whity\Core\Agent\AgentActionRepository($db->getPdo(), $secretToolFields);
 $mcpToolsCallHandler = new ToolsCallHandler($toolDeriver, $router, $roleChecker, $tokenValidator, auditLogger: $auditLogger, authoredTools: $authoredMcpTools, proposals: $agentProposals, proposalDiffs: $proposalDiffs, actions: $agentActions, languages: new \Whity\Core\i18n\RequestLanguageResolver($db->getPdo(), $languageRegistry, $settingsService), agentWork: $planLimitMeters, callKeys: new \Whity\Mcp\Tools\McpCallKeys($db->getPdo()), usage: new \Whity\Core\Usage\McpUsage($usageLedger, new DatabaseSharedStore($db->getPdo())), approvalsUrl: $frontendUrls->base() . '/admin/approvals', readLabels: new \Whity\Mcp\Tools\ReadLabelGuard($db->getPdo()), connectedApps: new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()), askFirst: $mcpAskFirst);
@@ -10169,11 +10183,16 @@ $agentProposalRoute = static function (string $tool) use ($toolDeriver): ?string
 
     return is_string($path) ? $path : null;
 };
+$agentProposalMethod = static function (string $tool) use ($toolDeriver): ?string {
+    $method = $toolDeriver->findDeclarationByName($tool)['method'] ?? null;
+
+    return is_string($method) ? $method : null;
+};
 $agentProposalSubjects = new \Whity\Core\Agent\ProposalSubjects($db->getPdo(), $agentProposalRoute, $branchedInvoices);
 // WHIT-2154: what kind of thing each asks for and what is known about its amount,
 // and an approved order, letter or message that goes after half an hour, when the
 // app asks for that. The worker runs it through this same handler.
-$agentProposalChecks = new \Whity\Core\Agent\ProposalChecks($agentProposalRoute, new \Whity\Core\Agent\ProposalAmounts($db->getPdo(), $branchedInvoices, $branchedPlaces), may: static fn (int $tenantId, int $profileId, string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId));
+$agentProposalChecks = new \Whity\Core\Agent\ProposalChecks($agentProposalRoute, new \Whity\Core\Agent\ProposalAmounts($db->getPdo(), $branchedInvoices, $branchedPlaces), may: static fn (int $tenantId, int $profileId, string $permission): bool => $roleChecker->hasPermissionForProfile($profileId, $permission, $tenantId), methodOf: $agentProposalMethod);
 $agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler(
     $agentProposals,
     $mcpToolsCallHandler,
@@ -10190,6 +10209,7 @@ $agentProposalsHandler = new \Whity\Api\AgentProposalsApiHandler(
     (new \Whity\Core\Agent\HeldStanding($db->getPdo()))->of(...),
     new \Whity\Mcp\Auth\ConnectedApps($db->getPdo()),
     new \Whity\Auth\ActiveTenantMembershipGuard($db->getPdo()),
+    $taskRulesSetBy,
 );
 \Whity\register_service(\Whity\Api\AgentProposalsApiHandler::class, $agentProposalsHandler); // @phpstan-ignore-line
 $router->register('GET',  '/api/me/agent-proposals',                    [$agentProposalsHandler, 'list'],    null);
@@ -10615,7 +10635,7 @@ $mcpDiscovery = new DiscoveryTools(
     // WHIT-2034: the titles and everyday words plugins declared for their areas.
     pluginToolsets: $authoredMcpTools->toolsets(...),
     // WHIT-2274: ask_person and read_answers.
-    questions: new \Whity\Mcp\Tools\Discovery\QuestionTools($agentQuestions, $agentQuestionNotifier->asked(...), $auditLogger),
+    questions: new \Whity\Mcp\Tools\Discovery\QuestionTools($agentQuestions, $agentQuestionNotifier->asked(...), $auditLogger, workspaceOf: $mcpWorkspaceChoices->named(...)),
 );
 // WHIT-765: /mcp/<split>, one slice of the server at its own URL. Plugins load
 // later, so their toolsets are read when asked for.
@@ -10688,7 +10708,7 @@ $mcpWithWorkspaceTools = static fn (array $handlers): array => array_merge($hand
     'resources/read' => $mcpWorkspaceTools->wrapRead($handlers['resources/read']),
 ]);
 $mcpTransportHandler = new McpTransportHandler(
-    new Dispatcher($mcpWithWorkspaceTools($mcpHandlers), $tokenValidator, $mcpRateLimiter, $tenantMcpEnabled, $mcpListChangedNotifier, $mcpRecordTokenUse, $mcpRecordSignIn, $mcpConnectedApp),
+    new Dispatcher($mcpWithWorkspaceTools($mcpHandlers), $tokenValidator, $mcpRateLimiter, $tenantMcpEnabled, $mcpListChangedNotifier, $mcpRecordTokenUse, $mcpRecordSignIn, $mcpConnectedApp, $mcpWorkspaceTools),
     enabled: $mcpServerEnabled,
     discoveryDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
@@ -10705,6 +10725,7 @@ $mcpTransportHandler = new McpTransportHandler(
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
         connectedApp: $mcpConnectedApp,
+        workspaces: $mcpWorkspaceTools,
     ),
     protectedResource: $mcpProtectedResource,
     splits: $mcpSplits,
@@ -10727,6 +10748,7 @@ $mcpTransportHandler = new McpTransportHandler(
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
         connectedApp: $mcpConnectedApp,
+        workspaces: $mcpWorkspaceTools,
     ),
     // /mcp?tools=guided (or a plugin split that asks for it): init and search,
     // then each operation the caller may call as its own tool, with its own
@@ -10754,6 +10776,7 @@ $mcpTransportHandler = new McpTransportHandler(
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
         connectedApp: $mcpConnectedApp,
+        workspaces: $mcpWorkspaceTools,
     ),
 );
 $router->registerUnversioned('GET', '/.well-known/oauth-protected-resource', [$mcpProtectedResource, 'metadata']);

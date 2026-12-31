@@ -5949,7 +5949,26 @@ final class CoreApiSchemas
                     'enforced' => array_merge(self::bool(), ['description' => 'true: the task can\'t be closed while this one is open. false: for information only.']),
                 ], ['hidden', 'id', 'short_id', 'title', 'status', 'enforced']), 'description' => 'The tasks this one waits for; empty when there are none. Left out when Taskaat is too old to say: `needs_update` then has `links`.'],
                 'agent_ready' => array_merge(self::bool(), ['description' => 'Whether a person said a runner may start this task by itself. Left out when Taskaat is too old to say: `needs_update` then has `ready`.']),
-                'needs_update' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['links', 'ready']], 'description' => 'What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none.'],
+                'contract' => array_merge(self::object([
+                    'rules' => ['type' => 'array', 'items' => self::object([
+                        'id' => array_merge(self::str(), ['description' => 'Send it back with a rule you keep, so what was said about it stays with it. Leave it out for a new rule.']),
+                        'label' => self::str(true),
+                        'rule' => self::str(),
+                        'description' => self::str(true),
+                        'kind' => ['type' => 'string', 'enum' => ['check', 'judgment'], 'description' => '`check`: something that can be counted or run. `judgment`: somebody has to judge it.'],
+                        'severity' => ['type' => 'string', 'enum' => ['blocker', 'warning'], 'description' => '`blocker`: the work goes back when it isn\'t met. `warning`: it is only noted.'],
+                    ], ['id', 'label', 'rule', 'description', 'kind', 'severity'])],
+                    'confirmed' => array_merge(self::bool(), ['description' => 'Whether a person confirmed these rules in Taskaat. Changing them makes it false.']),
+                    'confirmed_by' => self::str(true),
+                    'confirmed_at' => self::str(true),
+                    'edited_at' => self::str(true),
+                ], ['rules', 'confirmed', 'confirmed_by', 'confirmed_at', 'edited_at']), ['nullable' => true, 'description' => 'What "done" means for this task, or null when nobody said. Not `checks`: those are the rules of its review. Left out when Taskaat is too old to say: `needs_update` then has `done_means`.']),
+                'rules_set' => array_merge(self::object([
+                    'state' => ['type' => 'string', 'enum' => ['person', 'assistant', 'changed_since', 'not_recorded', 'unreadable'], 'description' => '`person`: somebody saved exactly these rules in Whity, or approved them. `assistant`: an assistant or an AI app did. `changed_since`: they are not the ones Whity knows about. `not_recorded`: they weren\'t set through Whity by either. `unreadable`: Whity can\'t read the rules, so it can\'t say.'],
+                    'name' => array_merge(self::str(true), ['description' => 'The person, for `person` only; null when their account is gone.']),
+                    'at' => self::str(true),
+                ], ['state', 'name', 'at']), ['nullable' => true, 'description' => 'Who set the rules in `contract`, or null when it has none. Name a person only for `person`.']),
+                'needs_update' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['links', 'ready', 'done_means']], 'description' => 'What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none.'],
             ], ['id', 'short_id', 'title', 'column', 'gate', 'url', 'checks', 'evidence'])),
             'TaskAssigneeRequest' => array_merge(self::object([
                 'kind' => ['type' => 'string', 'enum' => ['person', 'agent']],
@@ -5969,6 +5988,17 @@ final class CoreApiSchemas
                 'created' => self::bool(),
                 'task' => array_merge(self::str(), ['description' => 'The new task\'s short id, like OPS-12. Absent when Taskaat did not name it.']),
             ], ['created'])),
+            'TaskDoneMeansRequest' => self::object([
+                'rules' => ['type' => 'array', 'maxItems' => 50, 'items' => self::object([
+                    'id' => array_merge(self::str(), ['description' => 'Send it back with a rule you keep, so what was said about it stays with it. Leave it out for a new rule.']),
+                    'label' => self::str(true),
+                    'rule' => self::str(),
+                    'description' => self::str(true),
+                    'kind' => ['type' => 'string', 'enum' => ['check', 'judgment'], 'description' => '`check`: something that can be counted or run. `judgment`: somebody has to judge it.'],
+                    'severity' => ['type' => 'string', 'enum' => ['blocker', 'warning'], 'description' => '`blocker`: the work goes back when it isn\'t met. `warning`: it is only noted.'],
+                ], ['rule']), 'description' => 'The whole list: a rule you leave out is removed. Empty removes them all.'],
+                'edited_at' => array_merge(self::str(true), ['description' => 'The `contract.edited_at` you read, or null when `contract` was null.']),
+            ], ['rules', 'edited_at']),
             'TaskUpdateRequest' => self::object([
                 'title' => self::str(),
                 'description' => array_merge(self::str(), ['description' => 'Replaces the task\'s description (up to 20000 characters).']),
@@ -9870,7 +9900,14 @@ final class CoreApiSchemas
                 'subtitle' => self::str(true),
                 // A path in the web app, or null when the type has no page.
                 'url' => self::str(true),
-            ], ['type', 'id', 'title', 'subtitle', 'url']),
+                'rank' => ['type' => 'integer', 'description' => 'Its place among all results of every type, from 1 for the best'],
+                'at' => ['type' => 'string', 'nullable' => true, 'description' => 'The record\'s own date, when it has one'],
+                'why' => ['type' => 'array', 'items' => self::object([
+                    'reason' => ['type' => 'string', 'enum' => ['close', 'means', 'inside', 'fits'], 'description' => 'close: a slip in the typing; means: another word for it, or the other language; inside: in the text, not on its line; fits: its state or time'],
+                    'word' => self::str(),
+                ], ['reason', 'word']), 'description' => 'Why it was found, when that isn\'t plain to see. `word` is the record\'s own word, for `fits` the one typed'],
+                'words' => ['type' => 'array', 'items' => self::str(), 'description' => 'Its words that matched, in lower case, to mark them'],
+            ], ['type', 'id', 'title', 'subtitle', 'url', 'rank', 'at', 'why', 'words']),
             'SearchGroup' => self::object([
                 'type' => self::str(),
                 'label' => SchemaBuilder::ref('SearchLabel'),
@@ -9983,6 +10020,18 @@ final class CoreApiSchemas
                         'lines' => self::str(),
                     ], ['total', 'lines']) + ['nullable' => true, 'description' => 'The total is not what its lines add up to. Approving is refused'],
                 ], ['text', 'contact', 'unusual', 'mismatch']) + ['nullable' => true, 'description' => 'What core checked about the amount of a waiting proposal. Null: nothing was checked, so do not say it was'],
+                // WHIT-2294
+                'listFacts' => self::object([
+                    'place' => self::str(true) + ['description' => 'Where all of it goes, by its own name, such as the project of new tasks; null when core can\'t say or it differs'],
+                    'items' => ['type' => 'array', 'items' => self::object([
+                        'item' => self::int(),
+                        'money' => ['type' => 'string', 'enum' => ['yes', 'no', 'unknown'], 'description' => 'Whether it costs money. `unknown`: say that it is not known, never that it does not'],
+                        'message' => ['type' => 'string', 'enum' => ['yes', 'no', 'unknown'], 'description' => 'Whether it sends a message to anyone'],
+                        'deletes' => ['type' => 'string', 'enum' => ['yes', 'no', 'unknown']],
+                        'highPriority' => ['type' => 'boolean'],
+                        'fingerprint' => self::str(true) + ['description' => 'One value for what this item shows and the record it acts on. Another one now means the item changed. Null when it can\'t be read'],
+                    ], ['item', 'money', 'message', 'deletes', 'highPriority', 'fingerprint'])],
+                ], ['place', 'items']) + ['nullable' => true, 'description' => 'For a waiting list: what each item does, from the server\'s own record of the operation, never from the assistant\'s words. Null for one call, and once it is decided'],
                 'agentPaused' => ['type' => 'boolean', 'description' => 'The agent is paused, so this can be declined but not approved until it is resumed'],
                 'toolInfo' => ['allOf' => [SchemaBuilder::ref('AgentToolInfo')], 'nullable' => true, 'description' => 'What it would run, in plain words'],
             ], ['id', 'agent', 'status', 'tool', 'tier', 'summary', 'arguments', 'diff', 'permissions', 'undoWindowSeconds', 'result', 'decidedAt', 'expiresAt', 'createdAt', 'action']),
@@ -10014,6 +10063,11 @@ final class CoreApiSchemas
                 'agentAccess' => ['type' => 'string', 'enum' => ['can', 'proposes', 'suggests', 'never'], 'description' => 'The most an agent can ever do with it, whatever a person grants'],
                 'readOnly' => ['type' => 'boolean'],
                 'undoWindowSeconds' => self::int(true),
+                'named' => ['type' => 'boolean', 'description' => 'Whether the name was written for people. When not, `plainName` only says which app it is a change in'],
+                'counted' => self::object([
+                    'en' => ['type' => 'object', 'additionalProperties' => self::str()],
+                    'ar' => ['type' => 'object', 'additionalProperties' => self::str()],
+                ], ['en', 'ar']) + ['nullable' => true, 'description' => 'The name for several at once, such as "Add {n} tasks", by plural form (`one`, `two`, `few`, `other`); null when it has none'],
             ], ['plainName', 'plainNameAr', 'area', 'agentAccess', 'readOnly', 'undoWindowSeconds']),
             'AgentActivityItem' => self::object([
                 'id' => self::str(),
@@ -23110,10 +23164,10 @@ final class CoreApiSchemas
                 'requiredRole' => null,
                 'requiredPermission' => null,
                 'schema' => [
-                    'summary' => 'Search records: documents, forms, people, units and plugin records you can see',
+                    'summary' => 'Search records: documents, contacts, invoices, quotes, bookings, deals, items, people, forms and plugin records you can see',
                     'description' => 'One search across every record type the caller may list, filtered exactly as each list is. '
-                        . 'Arabic spellings are matched loosely (أ/إ/آ/ا, ة/ه, ى/ي, diacritics and tatweel ignored, Arabic-Indic digits read as Western). '
-                        . 'Results are grouped by type, newest first, at most `limit` per type.',
+                        . 'Type what is remembered: words in any order, with typing mistakes, in English or Arabic, a state ("unpaid") or a time ("last month"). '
+                        . 'Results are grouped by type, best first, at most `limit` per type; `rank` orders them all and `why` says what matched.',
                     'tags' => ['search'],
                     'parameters' => [
                         self::queryParam('q', 'string', 'REQUIRED. Words to look for, at least 2 characters after folding, at most 200', true),
@@ -25867,6 +25921,14 @@ final class CoreApiSchemas
                 'tags' => ['tasks'],
                 'mcp' => $notMcp,
                 'responses' => [200 => self::jsonResponse('Deleted', 'TaskDeletedResponse'), 404 => self::errorResponse('No such task'), 422 => self::errorResponse('Refused, with Taskaat\'s reason')] + $taskaat + self::authErrors(),
+            ]),
+            self::permissionRoute('PUT', '/api/tasks/{task}/done-means', 'tasks:write', [
+                'summary' => 'Set what "done" means for a task',
+                'description' => 'Saves the whole list of rules. Once the task has started, only a person signed in to Whity can. An AI app has `taskaat_set_output_contract` for it, before the task starts.',
+                'tags' => ['tasks'],
+                'mcp' => $notMcp,
+                'request' => 'TaskDoneMeansRequest',
+                'responses' => [200 => self::jsonResponse('The task, with the rules in `contract`', 'TaskDetailResponse'), 403 => self::errorResponse('The task has started and no person is asking'), 404 => self::errorResponse('No such task'), 409 => self::errorResponse('Somebody changed the rules since `edited_at` (code `taskaat_rules_changed`), or the workspace is not connected to Taskaat'), 422 => self::errorResponse('A rule that says nothing or is too long')] + $taskaat + self::authErrors(),
             ]),
             self::permissionRoute('POST', '/api/tasks/{task}/checklist', 'tasks:write', [
                 'summary' => 'Add a checklist item to a task',

@@ -29,6 +29,9 @@ final class TaskaatException extends \RuntimeException
     /** The tasks would wait for each other (422); nothing was written. */
     public const LINK_CIRCLE = 'taskaat_link_circle';
 
+    /** What "done" means was changed since it was read (409); nothing was written. */
+    public const RULES_CHANGED = 'taskaat_rules_changed';
+
     /** Taskaat made the task but could not save its labels or who has it (502). */
     public const CREATED_INCOMPLETE = 'task_created_incomplete';
 

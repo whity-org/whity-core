@@ -8,7 +8,6 @@ use PDO;
 use Whity\Core\DataType\DataTypeDefinition;
 use Whity\Core\DataType\DataTypeRegistry;
 use Whity\Core\DataType\LifecycleAction;
-use Whity\Core\Text\SearchText;
 
 /**
  * A plugin's records, for a data type that opted in with a `search`
@@ -19,12 +18,13 @@ use Whity\Core\Text\SearchText;
  * column and gated by its declared `read` permission. Trashed records are left
  * out, as the data-type list leaves them out.
  */
-final class DataTypeSearchSource implements SearchSource
+final class DataTypeSearchSource extends RecordSource
 {
     public function __construct(
-        private readonly PDO $db,
+        PDO $db,
         private readonly DataTypeDefinition $type,
     ) {
+        parent::__construct($db);
     }
 
     /**
@@ -65,37 +65,34 @@ final class DataTypeSearchSource implements SearchSource
         return (string) $this->type->permissionFor(LifecycleAction::READ);
     }
 
-    public function search(SearchContext $context, string $pattern, int $limit): array
+    protected function records(SearchContext $context): SearchableRecords
     {
-        $search   = $this->type->search();
-        if ($search === null) {
-            return [];
+        $search   = $this->type->search() ?? throw new \LogicException("{$this->type->key()} did not opt in to search");
+        $fields   = ['title' => [$search['title'], SearchableRecords::TITLE]];
+        if ($search['subtitle'] !== null) {
+            $fields['subtitle'] = [$search['subtitle'], SearchableRecords::SUBTITLE];
         }
-        $table    = $this->type->table();
-        $key      = $this->type->keyColumn();
-        $tenant   = $this->type->tenantColumn();
-        $title    = $search['title'];
-        $subtitle = $search['subtitle'];
 
-        $columns = "{$key} AS id, {$title} AS title" . ($subtitle !== null ? ", {$subtitle} AS subtitle" : '');
-        // Plugin-declared table and tenant column, validated by DataTypeRegistry; bound to the caller's tenant below
-        $sql = "SELECT {$columns} FROM {$table}
-                 WHERE {$tenant} = :tenant_id
-                   AND " . SearchText::sqlFold($title) . " LIKE :pattern ESCAPE '\\'";
-        $params = [':tenant_id' => $context->tenantId, ':pattern' => $pattern];
-
+        // Plugin-declared table and tenant column, validated by DataTypeRegistry; bound to the caller's tenant here
+        $where  = $this->type->tenantColumn() . ' = :tenant_id';
+        $params = [':tenant_id' => $context->tenantId];
         $lifecycle = $this->type->lifecycle();
         $trashed   = $lifecycle->trashedState();
         if ($lifecycle->column() !== null && $trashed !== null) {
-            $sql .= ' AND (' . $lifecycle->column() . ' IS NULL OR ' . $lifecycle->column() . ' <> :trashed)';
+            $where .= ' AND (' . $lifecycle->column() . ' IS NULL OR ' . $lifecycle->column() . ' <> :trashed)';
             $params[':trashed'] = $trashed;
         }
-        $sql .= " ORDER BY {$key} DESC LIMIT :limit";
 
         $url     = $search['url'];
         $typeKey = $this->type->key();
 
-        return array_map(
+        return new SearchableRecords(
+            $typeKey,
+            $this->type->table(),
+            $this->type->keyColumn(),
+            $fields,
+            $where,
+            $params,
             static fn (array $row): SearchHit => new SearchHit(
                 $typeKey,
                 (string) $row['id'],
@@ -103,7 +100,6 @@ final class DataTypeSearchSource implements SearchSource
                 isset($row['subtitle']) ? (string) $row['subtitle'] : null,
                 is_string($url) ? str_replace('{id}', rawurlencode((string) $row['id']), $url) : null,
             ),
-            CoreSearchSources::fetch($this->db, $sql, $params, $limit),
         );
     }
 }

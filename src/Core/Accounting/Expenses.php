@@ -134,10 +134,10 @@ final class Expenses
             }
             $claim = $this->get($tenantId, $claimId);
             if (!in_array($claim['status'], Invoices::OPEN, true) || (int) $claim['due_minor'] <= 0) {
-                throw new AccountingRejectedException(
+                throw (new AccountingRejectedException(
                     $claim['status'] === 'waiting_approval' ? 'This claim is waiting for approval' : 'Nothing is owed on this claim',
                     409
-                );
+                ))->because($claim['status'] === 'waiting_approval' ? 'claim_waiting' : 'claim_settled');
             }
 
             return $this->payments->pay($tenantId, $actor, array_filter([
@@ -250,16 +250,16 @@ final class Expenses
             if ($amount === null) {
                 $typed = $line['amount'] ?? null;
                 if (!is_string($typed) && !is_int($typed)) {
-                    throw AccountingRejectedException::field($field . '.amount', $field . '.amount is what was paid, tax included, such as "12.500"');
+                    throw AccountingRejectedException::field($field . '.amount', $field . '.amount is what was paid, tax included, such as "12.500"')->because('amount_missing');
                 }
                 try {
                     $amount = Currency::parse((string) $typed, $currency);
                 } catch (MoneyException) {
-                    throw AccountingRejectedException::field($field . '.amount', $field . '.amount is an amount in ' . $currency . ', such as "12.500"');
+                    throw AccountingRejectedException::field($field . '.amount', $field . '.amount is an amount in ' . $currency . ', such as "12.500"')->because('amount_number', ['currency' => $currency]);
                 }
             }
             if (!is_int($amount) || $amount <= 0) {
-                throw AccountingRejectedException::field($field . '.amount', $field . '.amount must be more than 0');
+                throw AccountingRejectedException::field($field . '.amount', $field . '.amount must be more than 0')->because('amount_zero');
             }
             // WHIT-1537: a receipt that names no tax has none, as on the
             // screen; nothing splits a silent 16% out of what was paid.
@@ -296,7 +296,7 @@ final class Expenses
             [':tenant_id' => $tenantId]
         );
         if ($row === null) {
-            throw AccountingRejectedException::field($field . '.tax_code', 'This workspace has no tax code for a receipt with no tax. Name the tax_code the receipt shows.');
+            throw AccountingRejectedException::field($field . '.tax_code', 'This workspace has no tax code for a receipt with no tax. Name the tax_code the receipt shows.')->because('no_tax_code_none');
         }
 
         return (int) $row['id'];
@@ -309,7 +309,7 @@ final class Expenses
             'SELECT p.display_name FROM profiles p JOIN memberships m ON m.profile_id = p.id
               WHERE p.id = :profile AND m.tenant_id = :tenant_id AND m.status = \'active\'',
             [':profile' => $profileId, ':tenant_id' => $tenantId]
-        ) ?? throw new AccountingRejectedException('Only a member of this workspace can claim expenses here', 403);
+        ) ?? throw (new AccountingRejectedException('Only a member of this workspace can claim expenses here', 403))->because('not_a_member');
         $contact = $this->db->one(
             'SELECT id, is_supplier, archived_at FROM contacts WHERE tenant_id = :tenant_id AND profile_id = :profile ORDER BY id LIMIT 1',
             [':tenant_id' => $tenantId, ':profile' => $profileId]

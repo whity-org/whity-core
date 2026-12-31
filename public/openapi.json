@@ -163488,11 +163488,11 @@
         "/api/v1/search": {
             "get": {
                 "operationId": "get_api_v1_search",
-                "summary": "Search records: documents, forms, people, units and plugin records you can see",
+                "summary": "Search records: documents, contacts, invoices, quotes, bookings, deals, items, people, forms and plugin records you can see",
                 "tags": [
                     "search"
                 ],
-                "description": "One search across every record type the caller may list, filtered exactly as each list is. Arabic spellings are matched loosely (\u0623/\u0625/\u0622/\u0627, \u0629/\u0647, \u0649/\u064a, diacritics and tatweel ignored, Arabic-Indic digits read as Western). Results are grouped by type, newest first, at most `limit` per type.",
+                "description": "One search across every record type the caller may list, filtered exactly as each list is. Type what is remembered: words in any order, with typing mistakes, in English or Arabic, a state (\"unpaid\") or a time (\"last month\"). Results are grouped by type, best first, at most `limit` per type; `rank` orders them all and `why` says what matched.",
                 "parameters": [
                     {
                         "name": "q",
@@ -170997,6 +170997,153 @@
                     },
                     "422": {
                         "description": "No comment text",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "501": {
+                        "description": "This Taskaat does not have the record tools yet",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "502": {
+                        "description": "Taskaat could not be reached",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/tasks/{task}/done-means": {
+            "put": {
+                "operationId": "put_api_v1_tasks_task_done_means",
+                "summary": "Set what \"done\" means for a task",
+                "tags": [
+                    "tasks"
+                ],
+                "description": "Saves the whole list of rules. Once the task has started, only a person signed in to Whity can. An AI app has `taskaat_set_output_contract` for it, before the task starts.",
+                "parameters": [
+                    {
+                        "name": "task",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TaskDoneMeansRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The task, with the rules in `contract`",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TaskDetailResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The task has started and no person is asking",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such task",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Somebody changed the rules since `edited_at` (code `taskaat_rules_changed`), or the workspace is not connected to Taskaat",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A rule that says nothing or is too long",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -192009,6 +192156,75 @@
                         "nullable": true,
                         "description": "What core checked about the amount of a waiting proposal. Null: nothing was checked, so do not say it was"
                     },
+                    "listFacts": {
+                        "type": "object",
+                        "properties": {
+                            "place": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Where all of it goes, by its own name, such as the project of new tasks; null when core can't say or it differs"
+                            },
+                            "items": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "item": {
+                                            "type": "integer"
+                                        },
+                                        "money": {
+                                            "type": "string",
+                                            "enum": [
+                                                "yes",
+                                                "no",
+                                                "unknown"
+                                            ],
+                                            "description": "Whether it costs money. `unknown`: say that it is not known, never that it does not"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "enum": [
+                                                "yes",
+                                                "no",
+                                                "unknown"
+                                            ],
+                                            "description": "Whether it sends a message to anyone"
+                                        },
+                                        "deletes": {
+                                            "type": "string",
+                                            "enum": [
+                                                "yes",
+                                                "no",
+                                                "unknown"
+                                            ]
+                                        },
+                                        "highPriority": {
+                                            "type": "boolean"
+                                        },
+                                        "fingerprint": {
+                                            "type": "string",
+                                            "nullable": true,
+                                            "description": "One value for what this item shows and the record it acts on. Another one now means the item changed. Null when it can't be read"
+                                        }
+                                    },
+                                    "required": [
+                                        "item",
+                                        "money",
+                                        "message",
+                                        "deletes",
+                                        "highPriority",
+                                        "fingerprint"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "place",
+                            "items"
+                        ],
+                        "nullable": true,
+                        "description": "For a waiting list: what each item does, from the server's own record of the operation, never from the assistant's words. Null for one call, and once it is decided"
+                    },
                     "agentPaused": {
                         "type": "boolean",
                         "description": "The agent is paused, so this can be declined but not approved until it is resumed"
@@ -192403,6 +192619,33 @@
                     "undoWindowSeconds": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "named": {
+                        "type": "boolean",
+                        "description": "Whether the name was written for people. When not, `plainName` only says which app it is a change in"
+                    },
+                    "counted": {
+                        "type": "object",
+                        "properties": {
+                            "en": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "string"
+                                }
+                            },
+                            "ar": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "required": [
+                            "en",
+                            "ar"
+                        ],
+                        "nullable": true,
+                        "description": "The name for several at once, such as \"Add {n} tasks\", by plural form (`one`, `two`, `few`, `other`); null when it has none"
                     }
                 },
                 "required": [
@@ -259232,6 +259475,48 @@
                     "url": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "rank": {
+                        "type": "integer",
+                        "description": "Its place among all results of every type, from 1 for the best"
+                    },
+                    "at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The record's own date, when it has one"
+                    },
+                    "why": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                        "close",
+                                        "means",
+                                        "inside",
+                                        "fits"
+                                    ],
+                                    "description": "close: a slip in the typing; means: another word for it, or the other language; inside: in the text, not on its line; fits: its state or time"
+                                },
+                                "word": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "reason",
+                                "word"
+                            ]
+                        },
+                        "description": "Why it was found, when that isn't plain to see. `word` is the record's own word, for `fits` the one typed"
+                    },
+                    "words": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Its words that matched, in lower case, to mark them"
                     }
                 },
                 "required": [
@@ -259239,7 +259524,11 @@
                     "id",
                     "title",
                     "subtitle",
-                    "url"
+                    "url",
+                    "rank",
+                    "at",
+                    "why",
+                    "words"
                 ]
             },
             "SearchLabel": {
@@ -263666,13 +263955,123 @@
                                 "type": "boolean",
                                 "description": "Whether a person said a runner may start this task by itself. Left out when Taskaat is too old to say: `needs_update` then has `ready`."
                             },
+                            "contract": {
+                                "type": "object",
+                                "properties": {
+                                    "rules": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "id": {
+                                                    "type": "string",
+                                                    "description": "Send it back with a rule you keep, so what was said about it stays with it. Leave it out for a new rule."
+                                                },
+                                                "label": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                },
+                                                "rule": {
+                                                    "type": "string"
+                                                },
+                                                "description": {
+                                                    "type": "string",
+                                                    "nullable": true
+                                                },
+                                                "kind": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "check",
+                                                        "judgment"
+                                                    ],
+                                                    "description": "`check`: something that can be counted or run. `judgment`: somebody has to judge it."
+                                                },
+                                                "severity": {
+                                                    "type": "string",
+                                                    "enum": [
+                                                        "blocker",
+                                                        "warning"
+                                                    ],
+                                                    "description": "`blocker`: the work goes back when it isn't met. `warning`: it is only noted."
+                                                }
+                                            },
+                                            "required": [
+                                                "id",
+                                                "label",
+                                                "rule",
+                                                "description",
+                                                "kind",
+                                                "severity"
+                                            ]
+                                        }
+                                    },
+                                    "confirmed": {
+                                        "type": "boolean",
+                                        "description": "Whether a person confirmed these rules in Taskaat. Changing them makes it false."
+                                    },
+                                    "confirmed_by": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "confirmed_at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "edited_at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    }
+                                },
+                                "required": [
+                                    "rules",
+                                    "confirmed",
+                                    "confirmed_by",
+                                    "confirmed_at",
+                                    "edited_at"
+                                ],
+                                "nullable": true,
+                                "description": "What \"done\" means for this task, or null when nobody said. Not `checks`: those are the rules of its review. Left out when Taskaat is too old to say: `needs_update` then has `done_means`."
+                            },
+                            "rules_set": {
+                                "type": "object",
+                                "properties": {
+                                    "state": {
+                                        "type": "string",
+                                        "enum": [
+                                            "person",
+                                            "assistant",
+                                            "changed_since",
+                                            "not_recorded",
+                                            "unreadable"
+                                        ],
+                                        "description": "`person`: somebody saved exactly these rules in Whity, or approved them. `assistant`: an assistant or an AI app did. `changed_since`: they are not the ones Whity knows about. `not_recorded`: they weren't set through Whity by either. `unreadable`: Whity can't read the rules, so it can't say."
+                                    },
+                                    "name": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "description": "The person, for `person` only; null when their account is gone."
+                                    },
+                                    "at": {
+                                        "type": "string",
+                                        "nullable": true
+                                    }
+                                },
+                                "required": [
+                                    "state",
+                                    "name",
+                                    "at"
+                                ],
+                                "nullable": true,
+                                "description": "Who set the rules in `contract`, or null when it has none. Name a person only for `person`."
+                            },
                             "needs_update": {
                                 "type": "array",
                                 "items": {
                                     "type": "string",
                                     "enum": [
                                         "links",
-                                        "ready"
+                                        "ready",
+                                        "done_means"
                                     ]
                                 },
                                 "description": "What this Taskaat is too old to give. Say \"Taskaat needs an update\" there, never that there is none."
@@ -263692,6 +264091,64 @@
                 },
                 "required": [
                     "data"
+                ]
+            },
+            "TaskDoneMeansRequest": {
+                "type": "object",
+                "properties": {
+                    "rules": {
+                        "type": "array",
+                        "maxItems": 50,
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "string",
+                                    "description": "Send it back with a rule you keep, so what was said about it stays with it. Leave it out for a new rule."
+                                },
+                                "label": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "rule": {
+                                    "type": "string"
+                                },
+                                "description": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                        "check",
+                                        "judgment"
+                                    ],
+                                    "description": "`check`: something that can be counted or run. `judgment`: somebody has to judge it."
+                                },
+                                "severity": {
+                                    "type": "string",
+                                    "enum": [
+                                        "blocker",
+                                        "warning"
+                                    ],
+                                    "description": "`blocker`: the work goes back when it isn't met. `warning`: it is only noted."
+                                }
+                            },
+                            "required": [
+                                "rule"
+                            ]
+                        },
+                        "description": "The whole list: a rule you leave out is removed. Empty removes them all."
+                    },
+                    "edited_at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The `contract.edited_at` you read, or null when `contract` was null."
+                    }
+                },
+                "required": [
+                    "rules",
+                    "edited_at"
                 ]
             },
             "TaskListResponse": {
