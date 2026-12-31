@@ -76,6 +76,30 @@ export function useBookingWords(): BookingWords {
       }
     };
 
+    /** Why a booking was refused, by the server's code: "try again" would be wrong for these. */
+    const refusals = (error: PublicBookingError): Readonly<Record<string, string>> => {
+      const max = String(error.max ?? '');
+      return {
+        nobody_offers: t('refused.nobodyOffers', 'Nobody offers this service.'),
+        no_start: t('refused.noStart', 'Choose a time.'),
+        no_service: t('refused.noService', 'Choose a service.'),
+        not_a_request: t('refused.notARequest', 'This request has been answered already.'),
+        no_suggestion: t('refused.noSuggestion', 'There is no suggested time to take.'),
+        not_on: t('refused.notOn', 'This booking is cancelled or over, so it can’t be changed.'),
+        visit_finished: t('refused.visitFinished', 'This visit is finished, so it can’t be moved.'),
+        person_no_service: t('refused.personNoService', 'This person doesn’t offer this service.'),
+        person_not_all: t('refused.personNotAll', 'This person doesn’t offer all of these services.'),
+        nobody_all: t('refused.nobodyAll', 'Nobody does all of these services. Choose somebody for each, or anyone.'),
+        booking_ended: t('refused.bookingEnded', 'This booking has ended, so it can’t be cancelled.'),
+        booking_over: t('refused.bookingOver', 'This booking is already cancelled or has ended.'),
+        too_soon: t('refused.tooSoon', 'This time is too soon to book. Pick a later one.'),
+        too_far: t('refused.tooFar', 'This time is too far ahead to book. Pick an earlier one.'),
+        services_many: t('refused.servicesMany', 'One booking holds up to {max} services.', { max }),
+        multi_service_off: t('refused.multiServiceOff', 'Booking several services at once is turned off here. Book them one at a time.'),
+        currencies_mixed: t('refused.currenciesMixed', 'These services are priced in different currencies, so they can’t be booked together.'),
+        call_to_move: t('refused.callToMove', 'This booking can’t be moved online. To move it, please call us.'),
+      };
+    };
     const errorText = (error: unknown, fallback: string) => {
       if (!(error instanceof PublicBookingError)) {
         return t('error.network', 'We couldn’t reach the booking service. Check your connection and try again.');
@@ -107,7 +131,7 @@ export function useBookingWords(): BookingWords {
             case 'bot_token':
               return t('error.bot', 'We couldn’t confirm you are a person. Try again.');
             default:
-              return fallback;
+              return refusals(error)[error.code ?? ''] ?? fallback;
           }
         default:
           return fallback;

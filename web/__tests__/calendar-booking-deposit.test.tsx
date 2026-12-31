@@ -67,7 +67,7 @@ describe('Deposit on a booking', () => {
     mockApiClient.mockImplementation((url: string, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body ?? 'null'));
       sent.push(body);
-      return body?.outside ? respond(200, { data: booking }) : respond(409, { error: 'Refund it in its own dashboard.', code: 'refund_outside' });
+      return body?.outside ? respond(200, { data: booking }) : respond(409, { error: 'Refund it in its own dashboard.', details: { code: 'refund_outside' } });
     });
     render(<DepositSection booking={booking} timeZone="UTC" onChanged={jest.fn()} />);
     fireEvent.click(screen.getByTestId('deposit-refund'));

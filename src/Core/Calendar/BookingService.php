@@ -395,7 +395,7 @@ final class BookingService
         }
         $candidates = $this->candidates($tenantId, $service, $request['profile_id'], $request['public']);
         if ($candidates === []) {
-            throw new CalendarRejectedException('Nobody offers this service.', 422);
+            throw new CalendarRejectedException('Nobody offers this service.', 422, ['code' => 'nobody_offers']);
         }
 
         // A request is not paid for until it is accepted: no payment step.
@@ -533,7 +533,7 @@ final class BookingService
         $now = $this->now();
         $start = $request['starts_at'];
         if (!$start instanceof DateTimeImmutable) {
-            throw new CalendarRejectedException('Choose a time', 422);
+            throw new CalendarRejectedException('Choose a time', 422, ['code' => 'no_start']);
         }
         if ($request['enforce_hours']) {
             $this->assertInWindow($start, $settings, $now);
@@ -800,7 +800,7 @@ final class BookingService
             }
         }
         if ($form === null) {
-            throw new CalendarRejectedException('This booking doesn\'t ask for that form.', 422);
+            throw new CalendarRejectedException('This booking doesn\'t ask for that form.', 422, ['code' => 'form_not_asked']);
         }
         $url = $this->intake()->linkFor($tenantId, $bookingId, $formId, $this->now())
             ?? throw new CalendarRejectedException('That form has no public link. Turn on its link under Forms first.', 422, ['code' => 'form_not_public']);
@@ -879,7 +879,7 @@ final class BookingService
     {
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if ($row['status'] !== BookingRepository::STATUS_REQUESTED) {
-            throw new CalendarRejectedException('Only a request can be accepted.', 422);
+            throw new CalendarRejectedException('Only a request can be accepted.', 422, ['code' => 'not_a_request']);
         }
         $start = Interval::fromDb((string) $row['starts_at']);
         if ($shown !== null && Interval::toDb($shown) !== Interval::toDb($start)) {
@@ -889,7 +889,7 @@ final class BookingService
         if (!$this->bookings->transition($tenantId, $bookingId, [BookingRepository::STATUS_REQUESTED], BookingRepository::STATUS_CONFIRMED, startsAt: Interval::toDb($start))) {
             throw ($this->bookings->find($tenantId, $bookingId)['status'] ?? null) === BookingRepository::STATUS_REQUESTED
                 ? CalendarRejectedException::timeChanged()
-                : new CalendarRejectedException('Only a request can be accepted.', 422);
+                : new CalendarRejectedException('Only a request can be accepted.', 422, ['code' => 'not_a_request']);
         }
         $this->bookings->setReminderDue($tenantId, $bookingId, $this->reminderDue($start, $this->settingsFor($tenantId), $this->now()));
         $booking = $this->afterWrite($tenantId, $bookingId);
@@ -910,7 +910,7 @@ final class BookingService
     {
         $current = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if ($current['status'] !== BookingRepository::STATUS_REQUESTED) {
-            throw new CalendarRejectedException('Another time can only be suggested for a request.', 422);
+            throw new CalendarRejectedException('Another time can only be suggested for a request.', 422, ['code' => 'not_a_request']);
         }
         $booking = $this->moveUnderLock($tenantId, $bookingId, $start, $profileId, false);
         $this->bookings->markSuggested($tenantId, $bookingId, $this->now());
@@ -931,7 +931,7 @@ final class BookingService
     {
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if ($row['status'] !== BookingRepository::STATUS_REQUESTED || $row['suggested_at'] === null) {
-            throw new CalendarRejectedException('There is no suggested time to take.', 422);
+            throw new CalendarRejectedException('There is no suggested time to take.', 422, ['code' => 'no_suggestion']);
         }
 
         return $this->accept($tenantId, $bookingId, $shown);
@@ -946,7 +946,7 @@ final class BookingService
     {
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if (!$this->bookings->checkIn($tenantId, $bookingId, $arrived ? $this->now() : null)) {
-            throw new CalendarRejectedException('Only a confirmed booking can be checked in.', 422);
+            throw new CalendarRejectedException('Only a confirmed booking can be checked in.', 422, ['code' => 'not_confirmed']);
         }
         // WHIT-1427 (AP.3): arriving is coming; undoing the check-in undoes that.
         $was = is_string($row['attendance'] ?? null) ? $row['attendance'] : null;
@@ -980,7 +980,7 @@ final class BookingService
         }
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if ($row['status'] !== BookingRepository::STATUS_CONFIRMED) {
-            throw new CalendarRejectedException('Only a confirmed booking can be checked in, started or finished.', 422);
+            throw new CalendarRejectedException('Only a confirmed booking can be checked in, started or finished.', 422, ['code' => 'not_confirmed']);
         }
         $now = $this->now();
         $arrivedNow = $row['checked_in_at'] !== null;
@@ -1023,7 +1023,7 @@ final class BookingService
         }
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if (!in_array($row['status'], BookingRepository::LIVE, true)) {
-            throw new CalendarRejectedException('Only a booking that is still on can be marked late.', 422);
+            throw new CalendarRejectedException('Only a booking that is still on can be marked late.', 422, ['code' => 'not_on']);
         }
         $this->bookings->setLate($tenantId, $bookingId, $minutes, $this->now());
 
@@ -1194,10 +1194,10 @@ final class BookingService
         }
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if ($row['status'] !== BookingRepository::STATUS_CONFIRMED) {
-            throw new CalendarRejectedException('Only a confirmed booking can be marked.', 422);
+            throw new CalendarRejectedException('Only a confirmed booking can be marked.', 422, ['code' => 'not_confirmed']);
         }
         if ($attendance !== null && Interval::fromDb((string) $row['starts_at']) > $this->now()) {
-            throw new CalendarRejectedException('This booking hasn\'t started yet. Check them in when they arrive.', 422);
+            throw new CalendarRejectedException('This booking hasn\'t started yet. Check them in when they arrive.', 422, ['code' => 'not_started']);
         }
         if ($attendance === BookingRepository::NO_SHOW && $row['checked_in_at'] !== null) {
             // They didn't come after all: the check-in goes with the mark.
@@ -1459,7 +1459,7 @@ final class BookingService
                 }
             }
             if (!$this->bookings->markDepositRefunded($tenantId, $bookingId, $actor, $ref)) {
-                throw new CalendarRejectedException('This deposit was already refunded.', 409);
+                throw new CalendarRejectedException('This deposit was already refunded.', 409, ['code' => 'deposit_refunded']);
             }
             if ($ownTx) {
                 $this->db->commit();
@@ -1485,7 +1485,12 @@ final class BookingService
                 Deposits::APPLIED => 'They came, so the deposit counts toward the bill.',
                 Deposits::PAID => 'The visit is still to come. Cancel it first.',
                 default => 'There is no paid deposit to refund.',
-            }, 422, ['state' => $state]);
+            }, 422, ['state' => $state, 'code' => match ($state) {
+                Deposits::REFUNDED => 'deposit_refunded',
+                Deposits::APPLIED => 'deposit_used',
+                Deposits::PAID => 'deposit_to_come',
+                default => 'no_deposit',
+            }]);
         }
 
         return $state;
@@ -1656,7 +1661,7 @@ final class BookingService
     private function assertMovable(int $tenantId, array $current, ?int $profileId): void
     {
         if (($current['finished_at'] ?? null) !== null) {
-            throw new CalendarRejectedException('This visit is finished and cannot be moved.', 422);
+            throw new CalendarRejectedException('This visit is finished and cannot be moved.', 422, ['code' => 'visit_finished']);
         }
         if ($profileId === null) {
             return;
@@ -1679,7 +1684,7 @@ final class BookingService
     {
         $current = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if (!in_array($current['status'], BookingRepository::LIVE, true)) {
-            throw new CalendarRejectedException('Only a booking that is still on can be moved.', 422);
+            throw new CalendarRejectedException('Only a booking that is still on can be moved.', 422, ['code' => 'not_on']);
         }
         $this->assertMovable($tenantId, $current, $profileId);
         if (is_array($current['items'] ?? null) && $current['items'] !== []) {
@@ -1696,7 +1701,7 @@ final class BookingService
         $from = (int) $current['profile_id'];
         $to = $profileId ?? $from;
         if ($to !== $from && !in_array($to, $this->candidates($tenantId, $service, $to, false), true)) {
-            throw new CalendarRejectedException('That person does not offer this service.', 422);
+            throw new CalendarRejectedException('That person does not offer this service.', 422, ['code' => 'person_no_service']);
         }
         // WHIT-1440 (AP.16): a group's resource from the branch of whoever has it.
         $service['for_profile_id'] = $to;
@@ -1766,7 +1771,7 @@ final class BookingService
             $was = (int) $item['profile_id'];
             $person = $profileId ?? $was;
             if ($person !== $was && !in_array($person, $this->candidates($tenantId, $service, $person, false), true)) {
-                throw new CalendarRejectedException('That person does not offer all of these services.', 422);
+                throw new CalendarRejectedException('That person does not offer all of these services.', 422, ['code' => 'person_not_all']);
             }
             $service['for_profile_id'] = $person;
             $at = (new DateTimeImmutable('@' . ($from->getTimestamp() + $shift)))->setTimezone(new DateTimeZone('UTC'));
@@ -1831,7 +1836,7 @@ final class BookingService
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if (in_array($row['attendance'] ?? null, [BookingRepository::ATTENDED, BookingRepository::NO_SHOW], true)
             || ($row['finished_at'] ?? null) !== null) {
-            throw new CalendarRejectedException('This booking has already ended and cannot be cancelled.', 422);
+            throw new CalendarRejectedException('This booking has already ended and cannot be cancelled.', 422, ['code' => 'booking_ended']);
         }
         if ($for !== null && $for !== 'customer' && $for !== 'business') {
             throw new CalendarRejectedException('cancelled_for is customer or business.', 422);
@@ -1855,7 +1860,7 @@ final class BookingService
             ['cancelled_by' => $by, 'cancel_reason' => mb_substr($reason, 0, 500), 'cancel_kind' => $kind],
         );
         if (!$done) {
-            throw new CalendarRejectedException('This booking is already cancelled or has ended.', 422);
+            throw new CalendarRejectedException('This booking is already cancelled or has ended.', 422, ['code' => 'booking_over']);
         }
         $this->links?->revoke($tenantId, $bookingId);
         $booking = $this->bookingOrFail($tenantId, $bookingId);
@@ -2358,19 +2363,19 @@ final class BookingService
     {
         $row = $this->bookings->find($tenantId, $bookingId) ?? throw CalendarRejectedException::notFound('Booking');
         if (!in_array($row['status'], BookingRepository::LIVE, true)) {
-            throw new CalendarRejectedException('Only a booking that is still on can change its room or equipment.', 422);
+            throw new CalendarRejectedException('Only a booking that is still on can change its room or equipment.', 422, ['code' => 'not_on']);
         }
         if ($this->bookings->itemsFor($tenantId, [$bookingId]) !== []) {
-            throw new CalendarRejectedException('A booking of several services keeps the room and equipment chosen for each.', 422);
+            throw new CalendarRejectedException('A booking of several services keeps the room and equipment chosen for each.', 422, ['code' => 'one_place_each']);
         }
         $service = $this->service($tenantId, (int) $row['service_id'], false);
         $needs = $this->needs($tenantId, $service);
         if (count($resourceIds) !== count($needs) || count(array_unique($resourceIds)) !== count($resourceIds)) {
-            throw new CalendarRejectedException('Choose one room or piece of equipment for each thing the service needs.', 422);
+            throw new CalendarRejectedException('Choose one room or piece of equipment for each thing the service needs.', 422, ['code' => 'place_for_each_need']);
         }
         foreach ($needs as $k => $candidates) {
             if (!in_array($resourceIds[$k], $candidates, true)) {
-                throw new CalendarRejectedException('That room or equipment can\'t be used for this service.', 422);
+                throw new CalendarRejectedException('That room or equipment can\'t be used for this service.', 422, ['code' => 'place_not_suited']);
             }
         }
         $block = new Interval(Interval::fromDb((string) $row['blocks_from']), Interval::fromDb((string) $row['blocks_until']));
@@ -2656,10 +2661,10 @@ final class BookingService
     private function assertInWindow(DateTimeImmutable $start, CalendarSettings $settings, DateTimeImmutable $now): void
     {
         if ($start < $now->modify('+' . $settings->minNoticeMinutes . ' minutes')) {
-            throw new CalendarRejectedException('That time is too soon to book.', 422);
+            throw new CalendarRejectedException('That time is too soon to book.', 422, ['code' => 'too_soon']);
         }
         if ($start > $now->modify('+' . $settings->maxAdvanceDays . ' days')) {
-            throw new CalendarRejectedException('That time is too far ahead to book.', 422);
+            throw new CalendarRejectedException('That time is too far ahead to book.', 422, ['code' => 'too_far']);
         }
     }
 
@@ -2867,10 +2872,10 @@ final class BookingService
     private function plan(int $tenantId, array $items, bool $samePerson, bool $publicOnly, bool $requireSetting = true): array
     {
         if ($items === []) {
-            throw new CalendarRejectedException('Choose a service.', 422);
+            throw new CalendarRejectedException('Choose a service.', 422, ['code' => 'no_service']);
         }
         if (count($items) > self::MAX_SERVICES) {
-            throw new CalendarRejectedException('A booking can hold at most ' . self::MAX_SERVICES . ' services.', 422);
+            throw new CalendarRejectedException('A booking can hold at most ' . self::MAX_SERVICES . ' services.', 422, ['code' => 'services_many', 'max' => self::MAX_SERVICES]);
         }
         if ($requireSetting && count($items) > 1 && !$this->settingsFor($tenantId)->multiServiceBooking) {
             throw new CalendarRejectedException('Booking several services at once is turned off here. Book them one at a time.', 422, ['code' => 'multi_service_off']);
@@ -2883,12 +2888,12 @@ final class BookingService
             $service = $this->service($tenantId, $item['service_id'], $publicOnly);
             $who = $this->candidates($tenantId, $service, $item['profile_id'], $publicOnly);
             if ($who === []) {
-                throw new CalendarRejectedException(count($items) > 1 ? 'Nobody offers one of these services.' : 'Nobody offers this service.', 422);
+                throw new CalendarRejectedException(count($items) > 1 ? 'Nobody offers one of these services.' : 'Nobody offers this service.', 422, ['code' => 'nobody_offers']);
             }
             if ($service['price_minor'] !== null) {
                 $currency ??= (string) $service['currency'];
                 if ($currency !== (string) $service['currency']) {
-                    throw new CalendarRejectedException('These services are priced in different currencies, so they can’t be booked together.', 422);
+                    throw new CalendarRejectedException('These services are priced in different currencies, so they can’t be booked together.', 422, ['code' => 'currencies_mixed']);
                 }
             }
             $fixed = $fixed && $item['profile_id'] !== null;
@@ -2901,7 +2906,7 @@ final class BookingService
                 $common = array_values(array_filter($common, static fn (int $p): bool => in_array($p, $who, true)));
             }
             if ($common === []) {
-                throw new CalendarRejectedException('Nobody does all of these services. Choose someone for each, or anyone.', 422);
+                throw new CalendarRejectedException('Nobody does all of these services. Choose someone for each, or anyone.', 422, ['code' => 'nobody_all']);
             }
             $candidates = array_fill(0, count($services), $common);
         }
@@ -3002,7 +3007,7 @@ final class BookingService
             $at = $end;
         }
         if ($parts === []) {
-            throw new CalendarRejectedException('Choose a service.', 422);
+            throw new CalendarRejectedException('Choose a service.', 422, ['code' => 'no_service']);
         }
 
         return $parts;

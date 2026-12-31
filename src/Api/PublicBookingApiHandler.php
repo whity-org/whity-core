@@ -265,8 +265,8 @@ final class PublicBookingApiHandler
             $note = $checked->value('note');
             // WHIT-1173: `services` books several back to back, when the workspace allows it.
             $many = ServiceChoices::fromBody($body);
-            $serviceId = $many[0]['service_id'] ?? (is_int($body['service_id'] ?? null) ? $body['service_id'] : throw new CalendarRejectedException('Choose a service', 422));
-            $start = Interval::fromApi($body['starts_at'] ?? null) ?? throw new CalendarRejectedException('Choose a time', 422);
+            $serviceId = $many[0]['service_id'] ?? (is_int($body['service_id'] ?? null) ? $body['service_id'] : throw new CalendarRejectedException('Choose a service', 422, ['code' => 'no_service']));
+            $start = Interval::fromApi($body['starts_at'] ?? null) ?? throw new CalendarRejectedException('Choose a time', 422, ['code' => 'no_start']);
             $profileId = is_int($body['profile_id'] ?? null) ? $body['profile_id'] : null;
 
             // #2203: a bot check that isn't set up refuses, never skips: a provider
@@ -386,7 +386,7 @@ final class PublicBookingApiHandler
     public function move(Request $request, array $params): Response
     {
         return $this->withLink($request, $params, function (int $tenantId, int $bookingId) use ($request): Response {
-            $start = Interval::fromApi(JsonBody::parsed($request)['starts_at'] ?? null) ?? throw new CalendarRejectedException('Choose a time', 422);
+            $start = Interval::fromApi(JsonBody::parsed($request)['starts_at'] ?? null) ?? throw new CalendarRejectedException('Choose a time', 422, ['code' => 'no_start']);
             // WHIT-1445 (§9.2): once online inside the window.
             $booking = $this->booking->moveByCustomer($tenantId, $bookingId, $start);
 
