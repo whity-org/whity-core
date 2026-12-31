@@ -34,9 +34,10 @@ final class SearchService
      * result first, and the best first in each. `rank` counts over all types, from 1.
      *
      * @param list<string>|null $types Only these types; null for all.
+     * @param SearchPace|null $pace  How long it may take; it says afterwards whether there was time for everything.
      * @return list<array{type: string, label: array{en: string, ar: string}, results: list<array<string, mixed>>}>
      */
-    public function search(SearchContext $context, string $query, ?array $types = null, int $limit = self::DEFAULT_LIMIT, ?\DateTimeImmutable $now = null): array
+    public function search(SearchContext $context, string $query, ?array $types = null, int $limit = self::DEFAULT_LIMIT, ?\DateTimeImmutable $now = null, ?SearchPace $pace = null): array
     {
         $folded = SearchText::fold($query);
         if (mb_strlen($folded) < self::MIN_QUERY_LENGTH) {
@@ -57,6 +58,9 @@ final class SearchService
             if (!$context->can($source->permission())) {
                 continue;
             }
+            if ($pace?->goesOn() === false) {
+                break;
+            }
             try {
                 if ($source instanceof RankedSearchSource) {
                     $nearly[] = $source;
@@ -65,8 +69,7 @@ final class SearchService
                     ? $source->find($context, $read, $limit)
                     : self::wordByWord($source, $context, $read, $limit);
             } catch (\Throwable $e) {
-                // A plugin's search on a column that isn't there costs its own group, not everybody's search.
-                ScrubbedErrorLog::write('[SearchService] ' . $source->type() . ' could not be searched: ' . $e->getMessage());
+                self::failed($source, $e, $pace);
                 continue;
             }
             $sources[$source->type()] = $source;
@@ -74,6 +77,9 @@ final class SearchService
         }
         // Names first: they are what most people type, and quick. The longer texts only when those give too little.
         foreach (count($found) < $limit ? $nearly : [] as $source) {
+            if ($pace?->goesOn() === false) {
+                break;
+            }
             try {
                 $known = array_map(static fn (SearchMatch $match): string => $match->hit->type . ' ' . $match->hit->id, $found);
                 foreach ($source->findInside($context, $read, $limit) as $match) {
@@ -82,15 +88,18 @@ final class SearchService
                     }
                 }
             } catch (\Throwable $e) {
-                ScrubbedErrorLog::write('[SearchService] ' . $source->type() . ' could not be searched: ' . $e->getMessage());
+                self::failed($source, $e, $pace);
             }
         }
         // Nobody has all of it: then a slip, or a word too many. That is the slow part, and next to a real match it is noise.
         foreach ($found === [] ? $nearly : [] as $source) {
+            if ($pace?->goesOn() === false) {
+                break;
+            }
             try {
-                array_push($found, ...$source->findNearly($context, $read, $limit));
+                array_push($found, ...$source->findNearly($context, $read, $limit, max([1, ...array_map(static fn (SearchMatch $match): int => $match->matched, $found)])));
             } catch (\Throwable $e) {
-                ScrubbedErrorLog::write('[SearchService] ' . $source->type() . ' could not be searched: ' . $e->getMessage());
+                self::failed($source, $e, $pace);
             }
         }
 
@@ -105,6 +114,13 @@ final class SearchService
         }
 
         return array_values($groups);
+    }
+
+    /** A search on a column that isn't there costs its own group, not everybody's search. */
+    private static function failed(SearchSource $source, \Throwable $e, ?SearchPace $pace): void
+    {
+        $pace?->failed();
+        ScrubbedErrorLog::write('[SearchService] ' . $source->type() . ' could not be searched: ' . $e->getMessage());
     }
 
     /**

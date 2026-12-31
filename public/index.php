@@ -6081,6 +6081,8 @@ $searchHandler = new \Whity\Api\SearchApiHandler(
         ),
     ),
     $roleChecker,
+    $searchPdo,
+    new DatabaseSharedStore($searchPdo, relaxedCounterCommits: true),
 );
 $router->register('GET', '/api/search',       [$searchHandler, 'search'], null);
 $router->register('GET', '/api/search/types', [$searchHandler, 'types'],  null);

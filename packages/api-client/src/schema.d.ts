@@ -48057,6 +48057,8 @@ export interface components {
         };
         SearchResponse: {
             data: components["schemas"]["SearchGroup"][];
+            /** @description Sent as true when there was no time to look everywhere: there may be more, and no result doesn't mean there is none */
+            incomplete?: boolean;
         };
         SearchType: {
             type: string;

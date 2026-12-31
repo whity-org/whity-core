@@ -9913,7 +9913,10 @@ final class CoreApiSchemas
                 'label' => SchemaBuilder::ref('SearchLabel'),
                 'results' => ['type' => 'array', 'items' => SchemaBuilder::ref('SearchHit')],
             ], ['type', 'label', 'results']),
-            'SearchResponse' => self::listEnvelope('SearchGroup'),
+            'SearchResponse' => self::object([
+                'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('SearchGroup')],
+                'incomplete' => ['type' => 'boolean', 'description' => 'Sent as true when there was no time to look everywhere: there may be more, and no result doesn\'t mean there is none'],
+            ], ['data']),
             'SearchType' => self::object([
                 'type' => self::str(),
                 'label' => SchemaBuilder::ref('SearchLabel'),

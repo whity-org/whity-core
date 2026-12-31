@@ -67,9 +67,9 @@ abstract class RecordSource implements RankedSearchSource
         return RecordSearch::find($this->db, $this->records($context), $query, $limit, inside: true);
     }
 
-    public function findNearly(SearchContext $context, SearchQuery $query, int $limit): array
+    public function findNearly(SearchContext $context, SearchQuery $query, int $limit, int $least = 1): array
     {
-        return RecordSearch::nearly($this->db, $this->records($context), $query, $limit);
+        return RecordSearch::nearly($this->db, $this->records($context), $query, $limit, $least);
     }
 
     public function search(SearchContext $context, string $pattern, int $limit): array

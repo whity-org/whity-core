@@ -22,6 +22,9 @@ final class RecordSearch
     /** Alone, a word that stands in more texts than this tells little. */
     private const TEXTS = 300;
 
+    /** More sets of words than this take longer to plan than to count. */
+    private const SETS = 10;
+
     /** @var \WeakMap<SearchQuery, array<string, list<int>>>|null linked records found for a query, by what was looked for */
     private static ?\WeakMap $linked = null;
 
@@ -41,7 +44,7 @@ final class RecordSearch
             $alone = self::met($db, $records, $query, $i, $term, false, $params);
             $texts = $inside ? self::inside($db, $records, $i, $term, $params) : [];
             $more = $more || $texts !== [];
-            $needs[$i] = self::any([$alone, ...$texts]);
+            $needs[$i] = self::either([$alone, ...$texts]);
             if ($needs[$i] === 'FALSE') {
                 return [];
             }
@@ -70,44 +73,43 @@ final class RecordSearch
     /**
      * No record has every word. Each is looked up alone, with a slip if it is nowhere, and the records with the most of them are judged.
      *
+     * @param int $least fewer words than this aren't worth looking for
      * @return list<SearchMatch> best first
      */
-    public static function nearly(PDO $db, SearchableRecords $records, SearchQuery $query, int $limit): array
+    public static function nearly(PDO $db, SearchableRecords $records, SearchQuery $query, int $limit, int $least = 1): array
     {
         $terms = self::telling($records, $query);
         // With descriptions alone, all of them count.
         if (array_filter($terms, static fn (SearchTerm $term): bool => !$term->describes()) === []) {
             return [];
         }
+        // The kind of record is one of the words that every record of it has.
+        $kinds = count($query->terms) - count($terms);
+        $least = max(1, $query->enough() - $kinds, $least - $kinds);
         $params = $records->params;
-        $times = $counts = [];
+        $needs = [];
+        $left = count($terms);
         foreach ($terms as $i => $term) {
-            $rows = count($terms) === 1 ? [] : self::having($db, $records, self::met($db, $records, $query, $i, $term, false, $params), $params);
-            // The longer texts only for a word that stands in no name.
-            $texts = $rows === [];
-            foreach ($texts ? self::inside($db, $records, $i, $term, $params) : [] as $need) {
-                $rows = [...$rows, ...self::having($db, $records, $need, $params, self::TEXTS)];
+            if (count($needs) + $left-- < $least) {
+                return [];
             }
-            if ($texts && $rows !== [] && self::guesses($records)) {
-                $sure = array_map(static fn (SearchMatch $match): string => $match->hit->id, self::judge($db, $records, SearchQuery::only($term), array_column($rows, 'id')));
-                $rows = array_filter($rows, static fn (array $row): bool => in_array((string) $row['id'], $sure, true));
+            // A record with all of one word was looked for already.
+            $need = count($terms) === 1 ? 'FALSE' : self::met($db, $records, $query, $i, $term, false, $params);
+            if (!self::any($db, $records, $need, $params)) {
+                // The longer texts only for a word that stands in no name, and a slip only for one that stands nowhere.
+                $need = self::readable($db, $records, $i, $term, $params);
+                if ($need === 'FALSE' && $term->forgives()) {
+                    $slip = self::met($db, $records, $query, $i, $term, true, $params);
+                    $need = self::any($db, $records, $slip, $params) ? $slip : 'FALSE';
+                }
             }
-            if ($rows === [] && $term->forgives()) {
-                $rows = self::having($db, $records, self::met($db, $records, $query, $i, $term, true, $params), $params);
-            }
-            foreach (array_column($rows, null, 'id') as $row) {
-                $times[$row['id']] = (string) $row['at'];
-                $counts[$row['id']] = ($counts[$row['id']] ?? 0) + 1;
+            if ($need !== 'FALSE') {
+                $needs[] = $need;
             }
         }
-        $kinds = count($query->terms) - count($terms);
-        for ($some = count($terms); $some >= max(1, $query->enough() - $kinds); $some--) {
-            $ids = array_keys($counts, $some, true);
-            if ($ids === []) {
-                continue;
-            }
-            usort($ids, static fn (int|string $a, int|string $b): int => [$times[$b], $b] <=> [$times[$a], $a]);
-            $found = SearchScore::best(self::judge($db, $records, $query, array_slice($ids, 0, self::LIKELY)));
+        for ($some = count($needs); $some >= $least; $some--) {
+            $newest = self::having($db, $records, self::atLeast($some, $needs), $params, self::LIKELY, ' ORDER BY at DESC, id DESC');
+            $found = SearchScore::best(self::judge($db, $records, $query, array_column($newest, 'id')));
             if ($found !== []) {
                 return array_slice($found, 0, $limit);
             }
@@ -117,17 +119,68 @@ final class RecordSearch
     }
 
     /**
-     * Every record the caller may see that meets one condition.
+     * SQL that is true for a record that meets so many of the conditions.
+     *
+     * @param list<string> $needs
+     */
+    private static function atLeast(int $some, array $needs): string
+    {
+        $sets = [[]];
+        foreach ($needs as $need) {
+            foreach ($sets as $set) {
+                if (count($set) < $some) {
+                    $sets[] = [...$set, $need];
+                }
+            }
+        }
+        $sets = array_filter($sets, static fn (array $set): bool => count($set) === $some);
+        if (count($sets) <= self::SETS) {
+            // Each set on its own: the indexes leave only the few records with all of it.
+            return '((' . implode(') OR (', array_map(static fn (array $set): string => implode(' AND ', $set), $sets)) . '))';
+        }
+
+        // Too many sets. A record that lacks all of these can't meet enough of the others.
+        return '((' . implode(' OR ', array_slice($needs, 0, count($needs) - $some + 1)) . ') AND '
+            . implode(' + ', array_map(static fn (string $need): string => "CASE WHEN {$need} THEN 1 ELSE 0 END", $needs)) . " >= {$some})";
+    }
+
+    /**
+     * SQL that is true for a record whose longer texts have the term, where the caller can read them; FALSE when there is none.
+     *
+     * @param array<string, int|string> $params
+     */
+    private static function readable(PDO $db, SearchableRecords $records, int $i, SearchTerm $term, array &$params): string
+    {
+        $need = self::either(self::inside($db, $records, $i, $term, $params));
+        if (!self::guesses($records)) {
+            return self::any($db, $records, $need, $params) ? $need : 'FALSE';
+        }
+        $ids = $need === 'FALSE' ? [] : array_column(self::having($db, $records, $need, $params, self::TEXTS), 'id');
+        $sure = array_map(static fn (SearchMatch $match): int => (int) $match->hit->id, self::judge($db, $records, SearchQuery::only($term), $ids));
+
+        return $sure === [] ? 'FALSE' : "{$records->id} IN (" . implode(', ', $sure) . ')';
+    }
+
+    /** @param array<string, int|string> $params */
+    private static function any(PDO $db, SearchableRecords $records, string $need, array $params): bool
+    {
+        return $need !== 'FALSE' && self::having($db, $records, $need, $params, 1) !== [];
+    }
+
+    /**
+     * The records the caller may see that meet one condition.
      *
      * @param array<string, int|string> $params
      * @return list<array<string, mixed>>
      */
-    private static function having(PDO $db, SearchableRecords $records, string $need, array $params, int $limit = PHP_INT_MAX): array
+    private static function having(PDO $db, SearchableRecords $records, string $need, array $params, int $limit, string $order = ''): array
     {
         // PostgreSQL refuses a value that the statement doesn't name.
         preg_match_all('/:[a-z]\w*/', "{$records->where} {$need}", $names);
 
-        return CoreSearchSources::fetch($db, 'SELECT ' . self::idAndTime($records) . " FROM {$records->from} WHERE ({$records->where}) AND {$need} LIMIT :limit", array_intersect_key($params, array_flip($names[0])), $limit);
+        // Apart from the limit: told of it, PostgreSQL expects to come across a record soon and reads them all when there is none.
+        return CoreSearchSources::fetch($db, 'WITH met AS MATERIALIZED (SELECT ' . self::idAndTime($records) . " FROM {$records->from} WHERE ({$records->where}) AND {$need})
+            SELECT id, at FROM met{$order} LIMIT :limit", array_intersect_key($params, array_flip($names[0])), $limit);
     }
 
     private static function idAndTime(SearchableRecords $records): string
@@ -190,8 +243,14 @@ final class RecordSearch
         foreach ($records->links as $link) {
             $ids = self::linked($db, $link, (int) $records->params[':tenant_id'], $query, $i, $term, $slips);
             if ($ids !== []) {
+                $postgres = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
+                $in = $postgres ? "= ANY(CAST(:l{$i}_{$link->table}" . ($slips ? 'b' : 'a') . ' AS INTEGER[]))' : 'IN (' . implode(', ', $ids) . ')';
                 foreach ($link->from as $column) {
-                    $any[] = "{$column} IN (" . implode(', ', $ids) . ')';
+                    $any[] = "{$column} {$in}";
+                }
+                if ($postgres) {
+                    // Thousands of customers, named once however often they are asked for.
+                    $params[":l{$i}_{$link->table}" . ($slips ? 'b' : 'a')] = '{' . implode(',', $ids) . '}';
                 }
             }
         }
@@ -205,11 +264,11 @@ final class RecordSearch
             }
         }
 
-        return self::any($any);
+        return self::either($any);
     }
 
     /** @param list<string> $conditions */
-    private static function any(array $conditions): string
+    private static function either(array $conditions): string
     {
         $conditions = array_values(array_filter($conditions, static fn (string $sql): bool => $sql !== 'FALSE'));
 
