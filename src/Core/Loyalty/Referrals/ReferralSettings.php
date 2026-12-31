@@ -86,7 +86,7 @@ final class ReferralSettings
         }
         if (array_key_exists('program_id', $data)) {
             $id = $data['program_id'];
-            $next['program_id'] = $id === null ? null : (is_int($id) && $id > 0 ? $this->programs->get($tenantId, $id)['id'] : throw LoyaltyRejectedException::field('program_id', 'Choose a loyalty programme'));
+            $next['program_id'] = $id === null ? null : (is_int($id) && $id > 0 ? $this->programs->get($tenantId, $id)['id'] : throw LoyaltyRejectedException::field('program_id', 'Choose a loyalty programme', 'choose_program'));
         }
         foreach (['referrer_perk', 'friend_perk'] as $side) {
             if (array_key_exists($side, $data)) {
@@ -98,7 +98,7 @@ final class ReferralSettings
         }
         if (array_key_exists('currency', $data)) {
             $currency = $data['currency'];
-            $next['currency'] = is_string($currency) && preg_match('/^[A-Z]{3}$/D', $currency) === 1 ? $currency : throw LoyaltyRejectedException::field('currency', 'A currency is three capital letters, such as USD');
+            $next['currency'] = is_string($currency) && preg_match('/^[A-Z]{3}$/D', $currency) === 1 ? $currency : throw LoyaltyRejectedException::field('currency', 'A currency is three capital letters, such as USD', 'currency_wrong');
         }
         if (array_key_exists('qualify_days', $data)) {
             $next['qualify_days'] = LoyaltyPrograms::whole($data['qualify_days'], 'qualify_days', 'Say within how many days the friend must buy', 1, self::MOST_DAYS);
@@ -166,20 +166,20 @@ final class ReferralSettings
         foreach (['referrer_perk', 'friend_perk'] as $side) {
             $perk = $s[$side];
             if (in_array($perk['kind'], ['points', 'stamps', 'loyalty_reward'], true) && $program === null) {
-                throw LoyaltyRejectedException::field('program_id', 'Choose the loyalty programme the perks go to');
+                throw LoyaltyRejectedException::field('program_id', 'Choose the loyalty programme the perks go to', 'choose_program');
             }
             if ($program !== null && in_array($perk['kind'], ['points', 'stamps'], true) && $perk['kind'] !== $program['kind']) {
-                throw LoyaltyRejectedException::field($side, 'This programme collects ' . $program['kind'] . ', so the perk is ' . $program['kind'] . ' too');
+                throw LoyaltyRejectedException::field($side, 'This programme collects ' . $program['kind'] . ', so the perk is ' . $program['kind'] . ' too', 'perk_' . $program['kind']);
             }
             if ($perk['kind'] === 'loyalty_reward') {
                 $reward = $this->programs->reward($tenantId, (int) ($perk['reward_id'] ?? 0));
                 if ($reward['program_id'] !== $program['id'] || $reward['archived']) {
-                    throw LoyaltyRejectedException::field($side, 'Choose one of this programme\'s rewards');
+                    throw LoyaltyRejectedException::field($side, 'Choose one of this programme\'s rewards', 'choose_reward');
                 }
             }
         }
         if ($s['enabled'] && $s['referrer_perk']['kind'] === 'none' && $s['friend_perk']['kind'] === 'none') {
-            throw LoyaltyRejectedException::field('referrer_perk', 'Say what the customer or their friend gets');
+            throw LoyaltyRejectedException::field('referrer_perk', 'Say what the customer or their friend gets', 'no_perk');
         }
     }
 
@@ -194,7 +194,7 @@ final class ReferralSettings
         return match ($kind) {
             'none' => ['kind' => 'none'],
             'points', 'stamps' => ['kind' => $kind, 'value' => LoyaltyPrograms::whole($raw['value'] ?? null, $field, 'Say how many', 1, 100_000)],
-            'loyalty_reward' => ['kind' => $kind, 'reward_id' => LoyaltyPrograms::whole($raw['reward_id'] ?? null, $field, 'Choose a reward', 1, PHP_INT_MAX)],
+            'loyalty_reward' => ['kind' => $kind, 'reward_id' => LoyaltyPrograms::whole($raw['reward_id'] ?? null, $field, 'Choose a reward', 1, PHP_INT_MAX, 'choose_reward')],
             default => self::discount($raw, $field),
         };
     }
@@ -208,13 +208,13 @@ final class ReferralSettings
         $percent = $raw['percent_bp'] ?? null;
         $amount = $raw['amount_minor'] ?? null;
         if (($percent === null) === ($amount === null)) {
-            throw LoyaltyRejectedException::field($field, 'Say how much comes off: a percentage or an amount');
+            throw LoyaltyRejectedException::field($field, 'Say how much comes off: a percentage or an amount', 'no_discount');
         }
         $perk = ['kind' => 'discount'];
         if ($percent !== null) {
-            $perk['percent_bp'] = LoyaltyPrograms::whole($percent, $field, 'A percentage is more than 0 and up to 100', 1, 10_000);
+            $perk['percent_bp'] = LoyaltyPrograms::whole($percent, $field, 'A percentage is more than 0 and up to 100', 1, 10_000, 'percent_range');
         } else {
-            $perk['amount_minor'] = LoyaltyPrograms::whole($amount, $field, 'Say how much comes off', 1, 1_000_000_000);
+            $perk['amount_minor'] = LoyaltyPrograms::whole($amount, $field, 'Say how much comes off', 1, 1_000_000_000, 'amount_range');
         }
         $days = $raw['valid_days'] ?? null;
         $perk['valid_days'] = $days === null ? null : LoyaltyPrograms::whole($days, $field, 'Say how many days the coupon lasts', 1, self::MOST_DAYS);

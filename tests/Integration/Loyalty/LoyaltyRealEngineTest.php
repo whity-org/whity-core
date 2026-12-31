@@ -279,10 +279,10 @@ final class LoyaltyRealEngineTest extends TestCase
         $first = $this->did('earn', $earn(5099)); // $50.99: 2 for each whole dollar
         self::assertSame([100, 'Gold', null], [$first['account']['balance'], $first['account']['tier']['names']['en'], $first['account']['next_tier']]);
         self::assertSame(30, $this->did('earn', $earn(1000))['entry']['points'], 'half as much again in Gold');
-        self::assertSame('amount_minor', $this->refused(422, null, 'earn', $earn(99))['field']);
-        self::assertSame('amount_minor', $this->refused(422, null, 'earn', $earn(100_000))['field'], 'more than anyone may add at once');
-        self::assertSame('points', $this->refused(422, null, 'earn', $earn(100) + ['points' => 3])['field']);
-        self::assertSame('points', $this->refused(422, null, 'earn', ['points' => 501, 'amount_minor' => null] + $earn(0))['field']);
+        self::assertSame('amount_minor', $this->refused(422, 'too_little', 'earn', $earn(99))['field']);
+        self::assertSame('amount_minor', $this->refused(422, 'too_much', 'earn', $earn(100_000))['field'], 'more than anyone may add at once');
+        self::assertSame('points', $this->refused(422, 'how_many', 'earn', $earn(100) + ['points' => 3])['field']);
+        self::assertSame('points', $this->refused(422, 'number_range', 'earn', ['points' => 501, 'amount_minor' => null] + $earn(0))['field']);
 
         // Undoing what was earned takes the tier back too.
         $this->did('reverse', [], ['id' => $first['entry']['id']]);
@@ -354,8 +354,8 @@ final class LoyaltyRealEngineTest extends TestCase
     {
         [$card] = $this->coffeeCard();
         $id = $this->did('earn', ['program_id' => $card['id'], 'contact_id' => self::EMAD, 'points' => 3])['account']['id'];
-        self::assertSame('note', $this->refused(422, null, 'adjust', ['points' => 2], ['id' => $id])['field']);
-        self::assertSame('points', $this->refused(422, null, 'adjust', ['points' => -4, 'note' => 'x'], ['id' => $id])['field']);
+        self::assertSame('note', $this->refused(422, 'no_reason', 'adjust', ['points' => 2], ['id' => $id])['field']);
+        self::assertSame('points', $this->refused(422, 'only_have', 'adjust', ['points' => -4, 'note' => 'x'], ['id' => $id])['field']);
         $up = $this->did('adjust', ['points' => 20, 'note' => 'Lost paper card'], ['id' => $id]);
         self::assertSame([23, 3, 'Lost paper card'], [$up['account']['balance'], $up['account']['lifetime'], $up['entry']['note']]);
         self::assertSame([self::AMRO, $id, ['entry_id' => $up['entry']['id'], 'points' => 20]], $this->kept['loyalty.balance.corrected'], 'ids only: no name, no note');
@@ -375,8 +375,8 @@ final class LoyaltyRealEngineTest extends TestCase
         $this->ok('updateProgram', ['status' => 'live'], ['id' => $card['id']]);
         $this->did('earn', $earn);
         $this->did('earn', $earn);
-        self::assertSame('status', $this->refused(422, null, 'updateProgram', ['status' => 'draft'], ['id' => $card['id']])['field']);
-        self::assertSame('kind', $this->refused(422, null, 'updateProgram', ['kind' => 'points'], ['id' => $card['id']])['field']);
+        self::assertSame('status', $this->refused(422, 'already_seen', 'updateProgram', ['status' => 'draft'], ['id' => $card['id']])['field']);
+        self::assertSame('kind', $this->refused(422, 'kind_fixed', 'updateProgram', ['kind' => 'points'], ['id' => $card['id']])['field']);
 
         $this->ok('updateProgram', ['status' => 'paused'], ['id' => $card['id']]);
         $this->refused(409, 'not_live', 'earn', $earn);
@@ -397,19 +397,19 @@ final class LoyaltyRealEngineTest extends TestCase
     {
         $card = ['kind' => 'stamps', 'name' => 'Card'];
         foreach ([
-            'kind' => ['kind' => 'cash'] + $card,
-            'name' => ['name' => ' '] + $card,
-            'earn' => $card + ['earn' => ['points' => 1, 'per_amount_minor' => 100, 'currency' => 'USD']],
-            'earn.currency' => ['kind' => 'points', 'name' => 'P', 'earn' => ['points' => 1, 'per_amount_minor' => 100, 'currency' => 'dollars']],
-            'tiers.1.from' => $card + ['tiers' => [['name' => 'A', 'from' => 0], ['name' => 'B', 'from' => 0]]],
-            'most_at_once' => $card + ['most_at_once' => '5'],
-            'expire_days' => $card + ['expire_days' => 0],
-            'status' => $card + ['status' => 'open'],
-        ] as $field => $data) {
-            self::assertSame($field, $this->refused(422, null, 'createProgram', $data)['field'] ?? null);
+            'kind' => ['program_kind', ['kind' => 'cash'] + $card],
+            'name' => [null, ['name' => ' '] + $card],
+            'earn' => [null, $card + ['earn' => ['points' => 1, 'per_amount_minor' => 100, 'currency' => 'USD']]],
+            'earn.currency' => ['currency_wrong', ['kind' => 'points', 'name' => 'P', 'earn' => ['points' => 1, 'per_amount_minor' => 100, 'currency' => 'dollars']]],
+            'tiers.1.from' => ['tiers_same', $card + ['tiers' => [['name' => 'A', 'from' => 0], ['name' => 'B', 'from' => 0]]]],
+            'most_at_once' => ['number_range', $card + ['most_at_once' => '5']],
+            'expire_days' => ['number_range', $card + ['expire_days' => 0]],
+            'status' => [null, $card + ['status' => 'open']],
+        ] as $field => [$code, $data]) {
+            self::assertSame($field, $this->refused(422, $code, 'createProgram', $data)['field'] ?? null);
         }
         [$made] = $this->coffeeCard();
-        self::assertSame('cost', $this->refused(422, null, 'addReward', ['name' => 'Free', 'cost' => 0], ['id' => $made['id']])['field']);
+        self::assertSame('cost', $this->refused(422, 'number_range', 'addReward', ['name' => 'Free', 'cost' => 0], ['id' => $made['id']])['field']);
     }
 
     // ── who collects ─────────────────────────────────────────────────────

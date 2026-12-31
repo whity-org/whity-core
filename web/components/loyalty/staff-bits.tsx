@@ -8,8 +8,9 @@
 
 import Link from 'next/link';
 import { Badge } from '@whity/ui/badge';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { LoyaltyRequestError, type LoyaltyStatus } from '@/lib/loyalty/api';
+import { refusedText } from '@/lib/refused-text';
 
 export function ProgramStatus({ status }: { status: LoyaltyStatus }) {
   const t = useTranslation('admin');
@@ -24,6 +25,7 @@ export function ProgramStatus({ status }: { status: LoyaltyStatus }) {
 
 export function useLoyaltyError(): (error: unknown) => string {
   const t = useTranslation('admin');
+  const language = useLanguageCode();
   return (error) => {
     if (!(error instanceof LoyaltyRequestError)) return t('loyalty.error.other', 'That didn’t work. Check your connection and try again.');
     switch (error.code) {
@@ -49,10 +51,49 @@ export function useLoyaltyError(): (error: unknown) => string {
         return t('loyalty.error.notWaiting', 'This referral isn’t waiting any more. Someone may just have decided it.');
       case 'archived':
         return t('loyalty.error.archived', 'This contact is archived. Bring them back first.');
-      default:
-        return (error.status === 422 || error.status === 409) && error.serverMessage !== null
-          ? error.serverMessage
-          : t('loyalty.error.other', 'That didn’t work. Check your connection and try again.');
+      default: {
+        const other = t('loyalty.error.other', 'That didn’t work. Check your connection and try again.');
+        if (error.status !== 422 && error.status !== 409) return other;
+        const count = (key: string): string => Number(error.details[key] ?? 0).toLocaleString('en-US');
+        const words = {
+          how_many: t('loyalty.refused.howMany', 'Say how many to add, or how much was spent.'),
+          too_little: t('loyalty.refused.tooLittle', 'This is too little to earn a point.'),
+          too_much: t('loyalty.refused.tooMuch', 'This earns {count}. The most added at once is {most}.', { count: count('count'), most: count('most') }),
+          how_many_change: t('loyalty.refused.howManyChange', 'Say how many to add or take away.'),
+          no_reason: t('loyalty.refused.noReason', 'Say why, so others understand it later.'),
+          only_have: t('loyalty.refused.onlyHave', 'They only have {count}.', { count: count('count') }),
+          note_long: t('loyalty.refused.noteLong', 'Keep the note to {most} characters.', { most: count('most') }),
+          choose_contact_id: t('loyalty.refused.chooseContactId', 'Choose a customer.'),
+          choose_program_id: t('loyalty.refused.chooseProgramId', 'Choose a programme.'),
+          choose_reward_id: t('loyalty.refused.chooseRewardId', 'Choose a reward.'),
+          program_kind: t('loyalty.refused.programKind', 'Choose stamps or points.'),
+          kind_fixed: t('loyalty.refused.kindFixed', 'A programme can’t change between stamps and points. Make a new one.'),
+          counts_no_spend: t('loyalty.refused.countsNoSpend', 'This programme doesn’t count what a customer spends. Say how many to add.'),
+          currency_wrong: t('loyalty.refused.currencyWrong', 'Give the currency’s three letters, such as USD.'),
+          tiers_many: t('loyalty.refused.tiersMany', 'A programme can have up to {most} levels.', { most: count('most') }),
+          tier_incomplete: t('loyalty.refused.tierIncomplete', 'Each level needs a name and where it starts.'),
+          tiers_same: t('loyalty.refused.tiersSame', 'Two levels can’t start at the same number.'),
+          no_name: t('loyalty.refused.noName', 'Give it a name.'),
+          choose_program: t('loyalty.refused.chooseProgram', 'Choose the loyalty programme the perks go to.'),
+          perk_stamps: t('loyalty.refused.perkStamps', 'This programme collects stamps, so what they get must be stamps too.'),
+          perk_points: t('loyalty.refused.perkPoints', 'This programme collects points, so what they get must be points too.'),
+          choose_reward: t('loyalty.refused.chooseReward', 'Choose one of this programme’s rewards.'),
+          no_perk: t('loyalty.refused.noPerk', 'Say what the customer or their friend gets.'),
+          no_discount: t('loyalty.refused.noDiscount', 'Say how much comes off: a percentage or an amount.'),
+          dates_order: t('loyalty.refused.datesOrder', 'The first day must be on or before the last day.'),
+          dates_long: t('loyalty.refused.datesLong', 'Choose at most a year.'),
+          most_programs: t('loyalty.refused.mostPrograms', 'You have as many programmes as a workspace can. End one you no longer use first.'),
+          most_rewards: t('loyalty.refused.mostRewards', 'This programme has as many rewards as it can. Remove one first.'),
+          already_seen: t('loyalty.refused.alreadySeen', 'Customers have seen this programme. Pause or end it instead.'),
+          // An amount's range is in the currency's smallest unit, which nobody types.
+          percent_range: t('loyalty.refused.percentRange', 'A percentage is more than 0 and up to 100.'),
+          amount_range: t('loyalty.refused.amountRange', 'That amount can’t be used. Type another one.'),
+          number_range: (error.field ?? '').endsWith('_minor')
+            ? t('loyalty.refused.amountRange', 'That amount can’t be used. Type another one.')
+            : t('loyalty.refused.numberRange', 'Type a whole number from {least} to {most}.', { least: count('least'), most: count('most') }),
+        };
+        return refusedText({ error: error.serverMessage, details: error.details }, language, words, other);
+      }
     }
   };
 }

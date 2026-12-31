@@ -91,12 +91,6 @@ export function PageTitle({ children, action }: { children: ReactNode; action?: 
   );
 }
 
-/** The server's plain sentence from an error answer, if it sent one. */
-export function serverText(error: unknown): string | null {
-  const text = (error as { error?: unknown } | null | undefined)?.error;
-  return typeof text === 'string' && text !== '' ? text : null;
-}
-
 /** A `{en, ar}` name in the reader's language, falling back to the other. */
 export function useLocalized(): (text: Record<string, string> | null | undefined) => string {
   const lang = String(useLanguageCode() ?? 'en').slice(0, 2);

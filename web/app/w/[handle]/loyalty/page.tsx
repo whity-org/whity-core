@@ -20,7 +20,8 @@ import { api } from '@/lib/api/client';
 import { useCustomerArea } from '@/lib/customer-area';
 import { navigateExternal } from '@/lib/external-navigate';
 import { walletsHere, type PhoneWallet } from '@/lib/phone-wallet';
-import { LoadState, Outcome, PageTitle, serverText, useAreaLoad, useLocalized } from '@/components/customer-area/area-parts';
+import { LoadState, Outcome, PageTitle, useAreaLoad, useLocalized } from '@/components/customer-area/area-parts';
+import { useAreaRefusal } from '@/components/customer-area/use-area-refusal';
 import { InviteFriend } from '@/components/customer-area/invite-friend';
 import { StampRow } from '@/components/loyalty/stamp-row';
 import { countText, nextReward, useCount, useEntryWords } from '@/components/loyalty/words';
@@ -84,6 +85,7 @@ interface ProgramCardProps {
 
 function ProgramCard({ handle, program, wallets, primary, onJoined }: ProgramCardProps) {
   const t = useTranslation('customer');
+  const refused = useAreaRefusal();
   const name = useLocalized();
   const count = useCount();
   const words = useEntryWords();
@@ -101,7 +103,7 @@ function ProgramCard({ handle, program, wallets, primary, onJoined }: ProgramCar
     try {
       const { data, error, response } = await api.POST('/api/v1/customer-area/{handle}/loyalty/{id}/join', { params: { path: { handle, id: program.id } }, body: {} as never });
       if (response.ok && data) onJoined((data as { data: Loyalty }).data);
-      else setProblem(response.status === 409 ? t('loyalty.closed', 'Nobody can join this now.') : (serverText(error) ?? t('loyalty.joinFailed', 'You weren’t added. Try again.')));
+      else setProblem(response.status === 409 ? t('loyalty.closed', 'Nobody can join this now.') : (refused(error, t('loyalty.joinFailed', 'You weren’t added. Try again.'))));
     } catch {
       setProblem(t('loyalty.joinFailed', 'You weren’t added. Try again.'));
     } finally {

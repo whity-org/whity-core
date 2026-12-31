@@ -43,7 +43,9 @@ export class LoyaltyRequestError extends Error {
     public readonly status: number,
     public readonly serverMessage: string | null,
     public readonly code: string | null = null,
-    public readonly field: string | null = null
+    public readonly field: string | null = null,
+    /** Everything the server said about it: the values its words need. */
+    public readonly details: Readonly<Record<string, unknown>> = {}
   ) {
     super(message);
     this.name = 'LoyaltyRequestError';
@@ -57,11 +59,11 @@ interface Result {
 }
 
 function refused(result: Result, fallback: string): LoyaltyRequestError {
-  const error = result.error as { error?: unknown; details?: { code?: unknown; field?: unknown } } | null | undefined;
+  const error = result.error as { error?: unknown; details?: Record<string, unknown> } | null | undefined;
   const text = typeof error?.error === 'string' && error.error !== '' ? error.error : null;
   const code = typeof error?.details?.code === 'string' ? error.details.code : null;
   const field = typeof error?.details?.field === 'string' ? error.details.field : null;
-  return new LoyaltyRequestError(fallback, result.response.status, text, code, field);
+  return new LoyaltyRequestError(fallback, result.response.status, text, code, field, error?.details ?? {});
 }
 
 function read<T>(result: Result, fallback: string): T {

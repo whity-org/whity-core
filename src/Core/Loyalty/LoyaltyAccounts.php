@@ -275,7 +275,7 @@ final class LoyaltyAccounts
         $points = $data['points'] ?? null;
         $amount = $data['amount_minor'] ?? null;
         if (($points === null) === ($amount === null)) {
-            throw LoyaltyRejectedException::field('points', 'Say how many to add, or how much was spent');
+            throw LoyaltyRejectedException::field('points', 'Say how many to add, or how much was spent', 'how_many');
         }
         $amount = $amount === null ? null : LoyaltyPrograms::whole($amount, 'amount_minor', 'Say how much was spent', 1, 1_000_000_000);
         $most = $program['most_at_once'];
@@ -284,10 +284,10 @@ final class LoyaltyAccounts
         return $this->write($tenantId, $program, self::id($data, 'contact_id', 'Choose a customer'), 'earn', $data, $actor, function (LoyaltyBalance $has) use ($tenantId, $program, $points, $amount, $most): array {
             $points ??= LoyaltyPrograms::pointsFor($program, (int) $amount, $has->lifetime);
             if ($points < 1) {
-                throw LoyaltyRejectedException::field('amount_minor', 'That is too little to earn a point.');
+                throw LoyaltyRejectedException::field('amount_minor', 'That is too little to earn a point.', 'too_little');
             }
             if ($points > $most) {
-                throw LoyaltyRejectedException::field('amount_minor', 'That earns ' . number_format($points) . '. The most added at once is ' . number_format($most) . '.');
+                throw LoyaltyRejectedException::field('amount_minor', 'That earns ' . number_format($points) . '. The most added at once is ' . number_format($most) . '.', 'too_much', ['count' => $points, 'most' => $most]);
             }
 
             return ['points' => $points, 'expires_at' => $this->endOfLastDay($tenantId, $program['expire_days'])];
@@ -358,15 +358,15 @@ final class LoyaltyAccounts
         $program = $this->programs->get($tenantId, (int) $row['program_id']);
         $points = LoyaltyPrograms::whole($data['points'] ?? null, 'points', 'Say how many to add or take away', -LoyaltyPrograms::MOST_POINTS, LoyaltyPrograms::MOST_POINTS);
         if ($points === 0) {
-            throw LoyaltyRejectedException::field('points', 'Say how many to add or take away');
+            throw LoyaltyRejectedException::field('points', 'Say how many to add or take away', 'how_many_change');
         }
         if (self::note($data) === '') {
-            throw LoyaltyRejectedException::field('note', 'Say why, so others understand it later');
+            throw LoyaltyRejectedException::field('note', 'Say why, so others understand it later', 'no_reason');
         }
 
         return $this->write($tenantId, $program, (int) $row['contact_id'], 'adjust', $data, $actor, function (LoyaltyBalance $has) use ($tenantId, $program, $points): array {
             if ($has->balance + $points < 0) {
-                throw LoyaltyRejectedException::field('points', 'They only have ' . number_format($has->balance) . '.');
+                throw LoyaltyRejectedException::field('points', 'They only have ' . number_format($has->balance) . '.', 'only_have', ['count' => $has->balance]);
             }
 
             return ['points' => $points, 'expires_at' => $points > 0 ? $this->endOfLastDay($tenantId, $program['expire_days']) : null];
@@ -901,7 +901,7 @@ final class LoyaltyAccounts
     {
         $id = $data[$field] ?? null;
 
-        return is_int($id) && $id > 0 ? $id : throw LoyaltyRejectedException::field($field, $message);
+        return is_int($id) && $id > 0 ? $id : throw LoyaltyRejectedException::field($field, $message, 'choose_' . $field);
     }
 
     /** @param array<array-key, mixed> $data */
@@ -909,7 +909,7 @@ final class LoyaltyAccounts
     {
         $note = is_string($data['note'] ?? null) ? trim($data['note']) : '';
 
-        return mb_strlen($note) > self::NOTE_MAX ? throw LoyaltyRejectedException::field('note', 'Keep the note under ' . self::NOTE_MAX . ' characters') : $note;
+        return mb_strlen($note) > self::NOTE_MAX ? throw LoyaltyRejectedException::field('note', 'Keep the note under ' . self::NOTE_MAX . ' characters', 'note_long', ['most' => self::NOTE_MAX]) : $note;
     }
 
     private static function newCode(): string

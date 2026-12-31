@@ -20,12 +20,14 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { LanguageSwitcher, useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { UserText } from '@/components/ui/user-text';
-import { LoadState, PageTitle, serverText, useAreaLoad, useLocalized } from '@/components/customer-area/area-parts';
+import { LoadState, PageTitle, useAreaLoad, useLocalized } from '@/components/customer-area/area-parts';
+import { useAreaRefusal } from '@/components/customer-area/use-area-refusal';
 
 type Account = components['schemas']['CustomerAreaAccount'];
 
 export default function CustomerAccount() {
   const t = useTranslation('customer');
+  const refused = useAreaRefusal();
   const dates = useDateDisplay();
   const name = useLocalized();
   const router = useRouter();
@@ -49,7 +51,7 @@ export default function CustomerAccount() {
       reload();
       return;
     }
-    setProblem(serverText(error) ?? t('account.leaveFailed', 'That didn’t work. Try again.'));
+    setProblem(refused(error, t('account.leaveFailed', 'That didn’t work. Try again.')));
   };
 
   return (
