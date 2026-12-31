@@ -34,7 +34,7 @@ final class GuidedQuestions
     public static function checked(mixed $raw, array $optionKeys): array
     {
         if (!is_array($raw) || !array_is_list($raw) || count($raw) > self::MAX_QUESTIONS) {
-            throw ProposalsRejectedException::field('questions', 'questions is a list of up to ' . self::MAX_QUESTIONS . ' questions');
+            throw ProposalsRejectedException::field('questions', 'questions is a list of up to ' . self::MAX_QUESTIONS . ' questions', code: 'questions_many', more: ['max' => self::MAX_QUESTIONS]);
         }
         $out = [];
         $keys = self::keys($raw, 'q', 'questions');
@@ -50,7 +50,7 @@ final class GuidedQuestions
             }
             $answers = $q['answers'] ?? null;
             if (!is_array($answers) || !array_is_list($answers) || $answers === [] || count($answers) > self::MAX_ANSWERS) {
-                throw ProposalsRejectedException::field($at . '.answers', 'A question has 1 to ' . self::MAX_ANSWERS . ' answers');
+                throw ProposalsRejectedException::field($at . '.answers', 'A question has 1 to ' . self::MAX_ANSWERS . ' answers', code: 'answers_many', more: ['max' => self::MAX_ANSWERS]);
             }
             $answerKeys = self::keys($answers, 'a', $at . '.answers');
             $checked = [];
@@ -59,7 +59,7 @@ final class GuidedQuestions
                 $add = self::options($a['add'] ?? [], $optionKeys, $where . '.add');
                 $remove = self::options($a['remove'] ?? [], $optionKeys, $where . '.remove');
                 if (array_intersect($add, $remove) !== []) {
-                    throw ProposalsRejectedException::field($where . '.remove', 'An answer can\'t add an option and take it out');
+                    throw ProposalsRejectedException::field($where . '.remove', 'An answer can\'t add an option and take it out', code: 'adds_and_removes');
                 }
                 $checked[] = [
                     'key' => $answerKeys[$j], 'text' => ProposalText::required($a['text'] ?? null, $where . '.text', 200),
@@ -110,10 +110,10 @@ final class GuidedQuestions
             }
             $picked = array_values(array_filter($q['answers'], static fn (array $a): bool => in_array($a['key'], $chosen, true)));
             if ($q['kind'] === 'one' && count($picked) > 1) {
-                throw ProposalsRejectedException::field('answers.' . $q['key'], 'This question takes one answer');
+                throw ProposalsRejectedException::field('answers.' . $q['key'], 'This question takes one answer', code: 'one_answer');
             }
             if ($q['required'] && $picked === []) {
-                throw ProposalsRejectedException::field('answers.' . $q['key'], 'This question needs an answer');
+                throw ProposalsRejectedException::field('answers.' . $q['key'], 'This question needs an answer', code: 'needs_answer');
             }
             $out[] = ['key' => $q['key'], 'text' => $q['text'], 'answers' => array_map(static fn (array $a): array => ['key' => $a['key'], 'text' => $a['text']], $picked)];
         }
@@ -170,7 +170,7 @@ final class GuidedQuestions
         $used = [];
         foreach ($rows as $i => $row) {
             if (!is_array($row)) {
-                throw ProposalsRejectedException::field($field . '.' . $i, 'Each one has its text');
+                throw ProposalsRejectedException::field($field . '.' . $i, 'Each one has its text', code: 'text_empty');
             }
             $key = $row['key'] ?? null;
             if ($key === null || $key === '') {
@@ -202,7 +202,7 @@ final class GuidedQuestions
     private static function options(mixed $raw, array $optionKeys, string $field): array
     {
         if (!is_array($raw) || !array_is_list($raw) || array_filter($raw, static fn (mixed $v): bool => !is_string($v) || !in_array($v, $optionKeys, true)) !== []) {
-            throw ProposalsRejectedException::field($field, 'Each one is the key of an option in this catalog');
+            throw ProposalsRejectedException::field($field, 'Each one is the key of an option in this catalog', code: 'option_gone');
         }
 
         return array_values(array_unique($raw));

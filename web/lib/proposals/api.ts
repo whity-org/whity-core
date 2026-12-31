@@ -132,14 +132,6 @@ export const proposalsApi = {
   priceChecks: async (id: number) => read<ProposalPriceCheck[]>(await api.GET('/api/v1/proposals/price-book/{id}/checks', path(id)), 'The history could not be loaded'),
 };
 
-/** The server's sentence for a refusal worth showing (409, 422), else our own words. */
-export function proposalsErrorText(error: unknown): string {
-  if (error instanceof ProposalsRequestError) {
-    return (error.status === 422 || error.status === 409) && error.serverMessage !== null ? error.serverMessage : error.message;
-  }
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** Where a suggested rate, usual hours or a customer's answers waiting in the inbox open; null for anything else. */
 export function proposalsInboxHref(item: { resource_type?: string | null; resource_id?: string | null; meta?: unknown }): string | null {
   if (item.resource_type === 'proposal' && item.resource_id) return `/sales/proposals/${encodeURIComponent(item.resource_id)}`;

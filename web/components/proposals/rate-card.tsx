@@ -16,7 +16,7 @@ import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { ACCOUNTING_READ } from '@/lib/accounting/api';
-import { proposalsErrorText, type ProposalCatalog } from '@/lib/proposals/api';
+import { type ProposalCatalog } from '@/lib/proposals/api';
 import { PROPOSALS_RATES, proposalDocumentsApi, type ProposalRate } from '@/lib/proposals/documents';
 import { useToast } from '@/lib/toast-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -27,6 +27,7 @@ import { Money } from '@whity/ui/money/money';
 import { MoneyInput } from '@whity/ui/money/money-input';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from './use-proposals-refusal';
 
 export function RateCard({ catalog }: { catalog: ProposalCatalog }) {
   const t = useTranslation('admin');
@@ -131,6 +132,7 @@ export function RateCard({ catalog }: { catalog: ProposalCatalog }) {
 
 function RateDialog({ catalog, current, onClose, onSaved }: { catalog: ProposalCatalog; current: ProposalRate | null; onClose: () => void; onSaved: () => void }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const [rate, setRate] = useState(current ? toDecimalString(current.rate_minor, catalog.currency) : '');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);

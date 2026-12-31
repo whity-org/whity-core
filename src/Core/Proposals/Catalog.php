@@ -140,7 +140,7 @@ final class Catalog
     {
         $row = $this->catalogRow($tenantId, $id);
         if (array_key_exists('currency', $changes) && $changes['currency'] !== $row['currency']) {
-            throw ProposalsRejectedException::field('currency', 'A catalog keeps its currency; make a new catalog for another one');
+            throw ProposalsRejectedException::field('currency', 'A catalog keeps its currency; make a new catalog for another one', code: 'currency_kept');
         }
         $name = array_key_exists('name', $changes) ? ProposalText::required($changes['name'], 'name', 200) : ProposalText::decode($row['names']);
         $rules = $this->rules($changes, [
@@ -369,7 +369,7 @@ final class Catalog
             [':tenant_id' => $tenantId, ':id' => $optionId]
         ) ?? throw ProposalsRejectedException::conflict('There is no draft to publish', 'no_draft');
         if (mb_strlen($note) > 500) {
-            throw ProposalsRejectedException::field('note', 'note is at most 500 characters');
+            throw ProposalsRejectedException::field('note', 'note is at most 500 characters', code: 'text_long', more: ['max' => 500]);
         }
         $missing = ProposalText::missingArabic([
             'name' => ProposalText::decode($draft['names']),
@@ -386,10 +386,10 @@ final class Catalog
             );
         }
         if ($draft['pricing'] === 'hours' && (int) $draft['default_minutes'] <= 0) {
-            throw ProposalsRejectedException::field('default_minutes', 'An option priced by the hour needs its default hours');
+            throw ProposalsRejectedException::field('default_minutes', 'An option priced by the hour needs its default hours', code: 'needs_hours');
         }
         if ($draft['pricing'] === 'fixed' && $draft['fixed_price_minor'] === null) {
-            throw ProposalsRejectedException::field('fixed_price_minor', 'An option with a fixed price needs the price');
+            throw ProposalsRejectedException::field('fixed_price_minor', 'An option with a fixed price needs the price', code: 'needs_price');
         }
         $this->noNeedsCycle($tenantId, (int) $option['catalog_id'], $optionId, (int) $draft['id']);
         $this->needsArePublished($tenantId, (int) $draft['id']);
@@ -690,10 +690,10 @@ final class Catalog
         $out = [];
         foreach ($ids as $id) {
             if (!is_int($id) || $id === $optionId) {
-                throw ProposalsRejectedException::field($field, $field . ' lists other options of this catalog');
+                throw ProposalsRejectedException::field($field, $field . ' lists other options of this catalog', code: 'option_gone');
             }
             if ($this->db->one('SELECT id FROM prop_options WHERE tenant_id = :tenant_id AND catalog_id = :catalog_id AND id = :id', [':tenant_id' => $tenantId, ':catalog_id' => $catalogId, ':id' => $id]) === null) {
-                throw ProposalsRejectedException::field($field, $field . ' lists other options of this catalog');
+                throw ProposalsRejectedException::field($field, $field . ' lists other options of this catalog', code: 'option_gone');
             }
             $out[$id] = $id;
         }
@@ -711,7 +711,7 @@ final class Catalog
         foreach ($costs as $cost) {
             $entry = is_array($cost) ? ($cost['price_entry_id'] ?? null) : null;
             if (!is_int($entry) || $this->db->one('SELECT id FROM prop_price_entries WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $entry]) === null) {
-                throw ProposalsRejectedException::field('costs', 'Each running cost is an entry of this workspace\'s price book');
+                throw ProposalsRejectedException::field('costs', 'Each running cost is an entry of this workspace\'s price book', code: 'price_gone');
             }
             $out[$entry] = [
                 'price_entry_id' => $entry,
@@ -786,7 +786,7 @@ final class Catalog
         $payment = array_key_exists('payment_terms', $data) ? ProposalText::optional($data['payment_terms'], 'payment_terms', 2000) : ProposalText::decode($row['payment_terms'] ?? null);
         $valid = array_key_exists('valid_days', $data) ? self::count($data['valid_days'], 'valid_days', 365) : (int) ($row['valid_days'] ?? 10);
         if ($valid < 1) {
-            throw ProposalsRejectedException::field('valid_days', 'valid_days is 1 to 365');
+            throw ProposalsRejectedException::field('valid_days', 'valid_days is 1 to 365', code: 'number_range', more: ['min' => 1, 'max' => 365]);
         }
         $picks = $row === [] ? [] : (json_decode((string) $row['picks'], true) ?: []);
         if (array_key_exists('picks', $data)) {
@@ -797,7 +797,7 @@ final class Catalog
             foreach ($data['picks'] as $pick) {
                 $key = is_array($pick) ? ($pick['key'] ?? null) : null;
                 if (!is_string($key) || $this->db->one('SELECT id FROM prop_options WHERE tenant_id = :tenant_id AND catalog_id = :catalog_id AND key = :key', [':tenant_id' => $tenantId, ':catalog_id' => $catalogId, ':key' => $key]) === null) {
-                    throw ProposalsRejectedException::field('picks', 'Each pick is the key of an option in this catalog');
+                    throw ProposalsRejectedException::field('picks', 'Each pick is the key of an option in this catalog', code: 'option_gone');
                 }
                 $minutes = $pick['minutes'] ?? null;
                 $picks[] = ['key' => $key, 'minutes' => $minutes === null ? null : self::count($minutes, 'picks', 100000)];
@@ -971,7 +971,7 @@ final class Catalog
             'SELECT id FROM prop_groups WHERE tenant_id = :tenant_id AND catalog_id = :catalog_id AND id = :id AND archived_at IS NULL',
             [':tenant_id' => $tenantId, ':catalog_id' => $catalogId, ':id' => $id]
         ) === null) {
-            throw ProposalsRejectedException::field('group_id', 'Choose a group of this catalog');
+            throw ProposalsRejectedException::field('group_id', 'Choose a group of this catalog', code: 'choose_group');
         }
 
         return $id;
@@ -980,7 +980,7 @@ final class Catalog
     private static function key(mixed $value, string $field = 'key'): string
     {
         if (!is_string($value) || preg_match('/^[a-z0-9][a-z0-9_.-]{0,59}$/', $value) !== 1) {
-            throw ProposalsRejectedException::field($field, $field . ' is a short key of lowercase letters, digits, dots, dashes or underscores');
+            throw ProposalsRejectedException::field($field, $field . ' is a short key of lowercase letters, digits, dots, dashes or underscores', code: 'key_wrong');
         }
 
         return $value;
@@ -998,7 +998,7 @@ final class Catalog
     private static function count(mixed $value, string $field, int $max = 1000000): int
     {
         if (!is_int($value) || $value < 0 || $value > $max) {
-            throw ProposalsRejectedException::field($field, $field . ' is a whole number from 0 to ' . number_format($max));
+            throw ProposalsRejectedException::field($field, $field . ' is a whole number from 0 to ' . number_format($max), code: 'number_range', more: ['min' => 0, 'max' => $max]);
         }
 
         return $value;

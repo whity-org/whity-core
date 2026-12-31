@@ -1,0 +1,1 @@
+- **Proposals, their catalog and rates say why in the reader's language.** When a project proposal, an option, a price or an hourly rate can't be saved or sent, Arabic readers now see the reason and what to do in Arabic.

@@ -18,7 +18,6 @@ import {
   filled,
   keyFrom,
   proposalsApi,
-  proposalsErrorText,
   westernDigits,
   type Bilingual,
   type PriceUnit,
@@ -33,6 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@whity/ui/textarea';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from './use-proposals-refusal';
 
 /** YYYY-MM-DD of a local calendar day. */
 function dayOf(date: Date): string {
@@ -41,6 +41,7 @@ function dayOf(date: Date): string {
 
 export function PriceSheet({ entry, canWrite, onClose, onSaved }: { entry?: ProposalPriceEntry; canWrite: boolean; onClose: () => void; onSaved: () => void }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const unitLabel = useUnitLabel();
   const workspaceCurrency = useWorkspaceCurrency();
   const start = entry?.currency ?? workspaceCurrency;

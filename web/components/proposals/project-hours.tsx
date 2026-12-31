@@ -11,13 +11,14 @@ import { useState } from 'react';
 import { useLocalName } from '@/components/crm/deal-bits';
 import { UserText } from '@/components/ui/user-text';
 import { TaskaatState, type ProposalWork } from '@/components/proposals/phase-work';
-import { hoursText, proposalsErrorText } from '@/lib/proposals/api';
+import { hoursText } from '@/lib/proposals/api';
 import { proposalDocumentsApi } from '@/lib/proposals/documents';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { AreaError } from '@whity/ui/page-states';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from './use-proposals-refusal';
 
 /** Hours in digits, kept left to right inside Arabic. */
 export function Hours({ minutes }: { minutes: number }) {
@@ -44,6 +45,7 @@ function Difference({ minutes }: { minutes: number }) {
 
 export function ProjectHours({ proposalId, work, canWrite }: { proposalId: number; work: ProposalWork; canWrite: boolean }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const name = useLocalName();
   const [busy, setBusy] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
