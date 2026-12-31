@@ -2165,6 +2165,8 @@
         "routing.refused.chooseWho": "Choose again who step {step} goes to. Nobody is chosen, or the choice can’t be used.",
         "routing.refused.finalNoTemplate": "This route ends with a final document, but no template is chosen for it. Choose one on the route first.",
         "routing.refused.finalNotPossible": "This route ends with a final document, but this can’t have one.",
+        "routing.refused.finalNotYours": "Only somebody who manages this route can try again.",
+        "routing.refused.finalNothingToRetry": "There is no final document to try again. Load the page again to see how it stands.",
         "routing.refused.finalTemplateGone": "The template for the final document no longer exists. Choose another one on the route.",
         "routing.refused.finalTemplateUnpublished": "The template for the final document isn’t published yet. Publish it first.",
         "routing.refused.finalUnavailable": "This route ends with a final document, but PDFs can’t be made here. Remove that step, or ask your administrator to set up PDFs.",

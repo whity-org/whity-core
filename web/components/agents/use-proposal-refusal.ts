@@ -29,6 +29,13 @@ export function useProposalRefusal(): (answer: unknown, fallback: string) => str
     left_workspace: t('proposalRefused.leftWorkspace', 'You are not in this workspace any more, so nothing can run.'),
     decline_is_final: t('proposalRefused.declineIsFinal', 'This decline can no longer be undone.'),
     person_only: t('proposalRefused.personOnly', 'Only a signed-in person can decide this.'),
+    undo_gone: t('proposalRefused.undoGone', 'This is no longer here, so there is nothing to undo.'),
+    undone_already: t('proposalRefused.undoneAlready', 'This was already undone.'),
+    undo_late: t('proposalRefused.undoLate', 'The time to undo this has ended.'),
+    undo_none: t('proposalRefused.undoNone', 'This can’t be undone.'),
+    undo_changed: t('proposalRefused.undoChanged', 'It wasn’t undone. It has changed since, or can’t be read any more.'),
+    undo_not_allowed: t('proposalRefused.undoNotAllowed', 'It wasn’t undone, because you may not make this change any more.'),
+    undo_refused: t('proposalRefused.undoRefused', 'It wasn’t undone. Undoing it was refused. Open the record and change it there.'),
   };
 
   return (answer, fallback) => refusedText(answer, language, words, fallback);

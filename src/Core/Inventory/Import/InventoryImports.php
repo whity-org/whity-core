@@ -10,6 +10,7 @@ use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Import\ImportJobRepository;
 use Whity\Core\Import\ImportUndo;
 use Whity\Core\Import\ImportWhy;
+use Whity\Core\Import\SkippedRowWords;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryNames;
 use Whity\Core\Inventory\InventoryRejectedException;
@@ -245,7 +246,7 @@ final class InventoryImports
     }
 
     /** The skipped rows as a CSV, each with its reason, to fix and import again. */
-    public function skippedCsv(int $tenantId, string $kind, int $id, bool $seesPurchases = true): string
+    public function skippedCsv(int $tenantId, string $kind, int $id, bool $seesPurchases = true, ?SkippedRowWords $words = null): string
     {
         $job = $this->jobs($kind)->find($tenantId, $id) ?? throw InventoryRejectedException::notFound('Import');
         if ($job['options'] === []) {
@@ -257,12 +258,12 @@ final class InventoryImports
         }
         fwrite($stream, "\u{FEFF}");
         $hidden = $seesPurchases ? [] : $this->buyingColumns($kind, $job);
-        \Whity\Http\CsvCell::writeRow($stream, array_merge(['Row', 'Reason'], $job['header']));
+        \Whity\Http\CsvCell::writeRow($stream, $words?->header($job['header']) ?? array_merge(['Row', 'Reason'], $job['header']));
         foreach ($this->plan($tenantId, $kind, $job['rows'], $job['options']) as $row) {
             if ($row['action'] === 'skip') {
                 $cells = $job['rows'][$row['row'] - 2] ?? [];
                 \Whity\Http\CsvCell::writeRow($stream, array_merge(
-                    [(string) $row['row'], (string) ($row['reason'] ?? '')],
+                    [(string) $row['row'], $words?->reason('inventory.' . $kind, $row) ?? (string) ($row['reason'] ?? '')],
                     array_replace($cells, array_fill_keys(array_intersect(array_keys($cells), $hidden), ''))
                 ));
             }

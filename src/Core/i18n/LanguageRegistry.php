@@ -176,7 +176,8 @@ final class LanguageRegistry implements HostWiredService
      * @param string $domain       The translation domain.
      * @param string $key          The translation key.
      * @param int|null $tenantId   The current tenant ID, or null for system tenant.
-     * @return string The translated string, or the key if not found.
+     * @return string The translated string, or the key if not found. A string with number
+     *                forms comes back with a plain hole: see {@see NumberForms}.
      */
     public function translate(string $languageCode, string $domain, string $key, ?int $tenantId = null): string
     {
@@ -226,13 +227,13 @@ final class LanguageRegistry implements HostWiredService
             if ($tenantId !== null && $tenantId !== self::SYSTEM_TENANT_ID) {
                 $override = $this->getTranslationForTenant($code, $domain, $key, $tenantId);
                 if ($override !== null) {
-                    return $override;
+                    return NumberForms::plain($override);
                 }
             }
 
             $default = $this->translations[$code][$domain][$key] ?? null;
             if ($default !== null) {
-                return $default;
+                return NumberForms::plain($default);
             }
         }
 

@@ -105,6 +105,19 @@ translator cannot reorder pieces they never see together.
 <p>{t('login.welcome', 'Welcome to {site}, choose a workspace', { site: siteName })}</p>
 ```
 
+**Counts in Arabic.** Arabic changes the noun with its number: 2 days, 5 days and
+11 days are three different words. The Arabic text carries the forms in place of
+the plain hole, and the screen picks one. English stays as it is.
+
+```json
+"plans.gap": "بعد {days: one يوم واحد | two يومين | few # أيام | many # يومًا | other # يوم} من الزيارة السابقة"
+```
+
+`#` is the number, and `other` is required. It works where the screen passes the
+number to `t()`; anywhere else, the server's own sentences included, the text reads
+its `other` form with the plain hole. A test refuses forms on a key nobody passes a
+number to. Don't put `<0>` tags inside the forms.
+
 **5. Style with LOGICAL CSS utilities** (`ms`/`me`, `ps`/`pe`, `start`/`end`,
 `text-start`) so the layout follows the writing direction automatically. Never
 branch on a language code to decide direction — read `useLanguageDirection()`.

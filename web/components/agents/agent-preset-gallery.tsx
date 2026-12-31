@@ -8,11 +8,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Icon, type IconName } from '@whity/ui/icon';
 import { AreaError, LoadingRows } from '@whity/ui/page-states';
 import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
-import { refusalText, toolsetLabel, type AgentPreset, type WorkspaceAgent } from '@/components/agents/workspace-agents';
+import { toolsetLabel, type AgentPreset, type WorkspaceAgent } from '@/components/agents/workspace-agents';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { localizedText } from '@whity/ui/localized-text';
+import { useAgentRefusal } from '@/components/agents/use-agent-refusal';
 
 /**
  * New agent (AI.2, TplAgentPresets): a gallery of ready agents with Start from
@@ -23,6 +24,7 @@ import { localizedText } from '@whity/ui/localized-text';
  */
 export function AgentPresetGallery({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const t = useTranslation('admin');
+  const refusal = useAgentRefusal();
   const arabic = useFormattingLocale() === 'ar';
   const router = useRouter();
   const { addToast } = useToast();
@@ -40,7 +42,7 @@ export function AgentPresetGallery({ open, onOpenChange }: { open: boolean; onOp
     try {
       const { data, error, response } = await api.POST('/api/v1/agents', { body: { presetKey: preset.key } as never });
       if (!response.ok) {
-        addToast(refusalText(error, t('agents.error.save', 'This agent could not be saved. Try again.')), 'error');
+        addToast(refusal(error, t('agents.error.save', 'This agent could not be saved. Try again.')), 'error');
         return;
       }
       const body = data as unknown as { data: WorkspaceAgent };

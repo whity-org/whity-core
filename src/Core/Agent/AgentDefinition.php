@@ -45,12 +45,14 @@ final class AgentDefinition
      * are checked (a PATCH); otherwise `name` is required and the rest default.
      *
      * @param array<mixed> $input
-     * @return array{0: array<string, mixed>, 1: list<string>} the normalised fields and the errors
+     * @return array{0: array<string, mixed>, 1: list<string>, 2: array<string, int|string>} the normalised
+     *         fields, the errors, and the first error's fixed code with its values, for a screen to word
      */
     public static function validate(array $input, bool $partial = false): array
     {
         $out    = [];
         $errors = [];
+        $why    = [];
 
         foreach (self::TEXT_LIMITS as $field => $max) {
             foreach ([$field, $field . '_ar'] as $key) {
@@ -65,6 +67,7 @@ final class AgentDefinition
                 $value = trim($value);
                 if (mb_strlen($value) > $max) {
                     $errors[] = "{$key} must be at most {$max} characters";
+                    $why = $why ?: ['code' => 'agent_too_long', 'field' => $key, 'max' => $max];
                     continue;
                 }
                 $out[$key] = $value;
@@ -72,6 +75,7 @@ final class AgentDefinition
         }
         if ((!$partial || array_key_exists('name', $input)) && ($out['name'] ?? '') === '') {
             $errors[] = 'name is required';
+            $why = $why ?: ['code' => 'agent_no_name'];
         }
 
         if (array_key_exists('slug', $input)) {
@@ -158,7 +162,7 @@ final class AgentDefinition
             }
         }
 
-        return [$out, $errors];
+        return [$out, $errors, $errors === [] ? [] : ($why ?: ['code' => 'agent_invalid'])];
     }
 
     /**

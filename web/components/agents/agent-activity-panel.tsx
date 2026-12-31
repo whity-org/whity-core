@@ -19,6 +19,7 @@ import {
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
+import { useProposalRefusal } from './use-proposal-refusal';
 
 /**
  * What agents did for this person and what they asked (A23, AgentActivity,
@@ -33,6 +34,7 @@ export function AgentActivityPanel() {
   const language = useFormattingLocale();
   const dates = useDateDisplay();
   const { addToast } = useToast();
+  const refused = useProposalRefusal();
   const [undoingId, setUndoingId] = useState<number | null>(null);
 
   // The undo meters count down without a request: the window's end is known.
@@ -85,9 +87,8 @@ export function AgentActivityPanel() {
         params: { path: { id: action.id } },
         body: {} as never,
       });
-      const body = (error ?? null) as { error?: string } | null;
       if (!response.ok) {
-        addToast(body?.error ?? t('agentActivity.error.undo', 'That could not be undone.'), 'error', 8000);
+        addToast(refused(error, t('agentActivity.error.undo', 'That could not be undone.')), 'error', 8000);
       } else {
         addToast(t('agentActivity.toast.undone', 'Undone: {summary}', { summary: action.summary }), 'info');
       }

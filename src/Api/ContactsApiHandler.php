@@ -11,6 +11,7 @@ use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Contacts\ContactService;
 use Whity\Core\Contacts\ContactTags;
 use Whity\Core\Contacts\Import\ContactImportService;
+use Whity\Core\Import\SkippedRowWords;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -43,6 +44,7 @@ final class ContactsApiHandler
         // Contacts as the one customer record: what the customer did here.
         private readonly ?\Whity\Core\Contacts\CustomerActivity $activity = null,
         private readonly ?BranchAccess $branches = null,
+        private readonly ?SkippedRowWords $skippedWords = null,
     ) {
     }
 
@@ -212,7 +214,7 @@ final class ContactsApiHandler
     public function skippedCsv(Request $request, array $params): Response
     {
         return $this->run($request, 'skipped', function (int $tenantId) use ($params): Response {
-            $csv = $this->imports->skippedCsv($tenantId, (int) $params['id']);
+            $csv = $this->imports->skippedCsv($tenantId, (int) $params['id'], $this->skippedWords);
 
             return new Response(200, $csv, [
                 'Content-Type' => 'text/csv; charset=utf-8',

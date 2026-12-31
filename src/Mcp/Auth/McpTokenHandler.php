@@ -294,6 +294,7 @@ final class McpTokenHandler
         $before = AgentScopeGrant::fromScope($scope)->entries();
         $view   = new AgentGrantView($this->operations());
         $errors = [];
+        $why    = null;
         foreach ($body as $permission => $mode) {
             $permission = (string) $permission;
             if (!is_string($mode) || !in_array($mode, [...AgentScopeGrant::MODES, 'default'], true)) {
@@ -307,12 +308,13 @@ final class McpTokenHandler
             $choices = $view->choices($permission, $scope, $this->held([$permission], $profileId, $tenantId));
             if (!in_array($mode, $choices['modes'], true)) {
                 $errors[] = "{$permission}: " . ($choices['withheld'][$mode]['message'] ?? 'not possible');
+                $why ??= $choices['withheld'][$mode]['reason'] ?? null;
                 continue;
             }
             $scope = AgentScopeGrant::withMode($scope, $permission, $mode);
         }
         if ($errors !== []) {
-            return Response::error(implode('; ', $errors), 422);
+            return Response::error(implode('; ', $errors), 422, $why === null ? [] : ['code' => $why]);
         }
 
         $this->mcpTokenService->updateScope((string) $token['jti'], $profileId, $tenantId, $scope);

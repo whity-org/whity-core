@@ -25,15 +25,17 @@ import { TaskaatConnection } from './taskaat-connection';
 import { TaskaatUpdateNote } from './taskaat-update-note';
 import { TaskPanel } from './task-panel';
 import { GateBadge } from './task-status';
-import { taskPersonId, tasksResult, type TaskBoard, type TaskBoardSummary, type TaskColumn } from './task-types';
+import { taskPersonId, type TaskBoard, type TaskBoardSummary, type TaskColumn } from './task-types';
 import { useTaskaat } from './use-taskaat';
+import { useTasksResult } from './use-tasks-refusal';
 
 /** /boards: every board, with how many tasks are open and done. */
 export function BoardsScreen() {
   const t = useTranslation('tasks');
+  const tasksResult = useTasksResult();
   const loaded = useTaskaat<TaskBoardSummary[]>(async () =>
     tasksResult(await api.GET('/api/v1/tasks/boards'), t('error.boards', 'Could not load the boards. Try again.')).boards,
-  [t]);
+  [t, tasksResult]);
 
   if (loaded.data?.gap === 'connect') return <TaskaatConnection />;
 
@@ -80,12 +82,13 @@ export function BoardScreen({ board }: { board: string }) {
   const [phoneColumn, setPhoneColumn] = useState<TaskColumn>('todo');
   const [creating, setCreating] = useState(false);
 
+  const tasksResult = useTasksResult();
   const loaded = useTaskaat<TaskBoard>(async () =>
     tasksResult(
       await api.GET('/api/v1/tasks/boards/{board}', { params: { path: { board } } }),
       t('error.board', 'Could not load this board. Try again.'),
     ),
-  [board, t]);
+  [board, t, tasksResult]);
 
   if (loaded.data?.gap === 'connect') return <TaskaatConnection />;
   const value = loaded.data?.value ?? null;

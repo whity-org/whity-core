@@ -97,11 +97,11 @@ final class TaskaatApiHandler
         try {
             return $work($tenantId, $actor);
         } catch (TaskaatException $e) {
-            return Response::error($e->clientMessage, $e->status);
+            return Response::error($e->clientMessage, $e->status, $e->errorCode !== null ? ['code' => $e->errorCode] : []);
         } catch (\Throwable $e) {
             error_log('[TaskaatApiHandler] failed: ' . $e->getMessage());
 
-            return Response::error('Taskaat could not be reached. Try again in a minute.', 500);
+            return Response::error('Taskaat could not be reached. Try again in a minute.', 500, ['code' => TaskaatException::NOT_ANSWERING]);
         }
     }
 }

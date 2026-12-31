@@ -8,6 +8,7 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Branch\BranchRefusedException;
 use Whity\Core\Contacts\ContactRejectedException;
+use Whity\Core\Import\SkippedRowWords;
 use Whity\Core\Inventory\Import\InventoryImports;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\RBAC\CorePermissions;
@@ -31,6 +32,7 @@ final class InventoryImportApiHandler
         private readonly InventoryImports $imports,
         private readonly ?RoleChecker $roleChecker = null,
         private readonly ?BranchAccess $branches = null,
+        private readonly ?SkippedRowWords $skippedWords = null,
     ) {
     }
 
@@ -84,7 +86,7 @@ final class InventoryImportApiHandler
     public function skippedCsv(Request $request, array $params): Response
     {
         return $this->run($request, $params, function (int $tenantId, string $kind, ?int $actor) use ($params): Response {
-            $csv = $this->imports->skippedCsv($tenantId, $kind, (int) $params['id'], $this->seesPurchases($tenantId, $actor));
+            $csv = $this->imports->skippedCsv($tenantId, $kind, (int) $params['id'], $this->seesPurchases($tenantId, $actor), $this->skippedWords);
 
             return new Response(200, $csv, [
                 'Content-Type' => 'text/csv; charset=utf-8',

@@ -51,7 +51,8 @@ describe('the Arabic catalogue', () => {
   it('keeps every placeholder of the English text', () => {
     const english = read('forms.json');
     const arabic = read('ar/forms.json');
-    const placeholders = (text: string) => (text.match(/\{[a-z_]+\}/g) ?? []).sort();
+    // `{max: one … | other …}` is the hole `{max}`, with the forms Arabic needs for its number.
+    const placeholders = (text: string) => [...text.matchAll(/\{([a-z_]+)(?:: [^{}]*)?\}/g)].map((hole) => hole[1]).sort();
 
     for (const [key, text] of Object.entries(english)) {
       expect([key, placeholders(arabic[key] ?? '')]).toEqual([key, placeholders(text)]);

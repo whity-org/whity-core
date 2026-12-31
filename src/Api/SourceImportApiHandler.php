@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
 use Whity\Core\Contacts\ContactRejectedException;
+use Whity\Core\Import\SkippedRowWords;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceImportRejectedException;
 use Whity\Core\Import\Sources\SourceImports;
@@ -30,6 +31,7 @@ final class SourceImportApiHandler
     public function __construct(
         private readonly SourceImports $imports,
         private readonly ?RoleChecker $roleChecker = null,
+        private readonly ?SkippedRowWords $skippedWords = null,
     ) {
     }
 
@@ -83,7 +85,7 @@ final class SourceImportApiHandler
     public function skippedCsv(Request $request, array $params): Response
     {
         return $this->run($request, $params, function (int $tenantId, SourceFile $file, ?int $actor) use ($params): Response {
-            $csv = $this->imports->skippedCsv($tenantId, $file, (int) $params['id'], $this->mayEnterBills($tenantId, $actor));
+            $csv = $this->imports->skippedCsv($tenantId, $file, (int) $params['id'], $this->mayEnterBills($tenantId, $actor), $this->skippedWords);
 
             return new Response(200, $csv, [
                 'Content-Type' => 'text/csv; charset=utf-8',

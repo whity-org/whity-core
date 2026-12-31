@@ -34,9 +34,10 @@ import { useFetch } from '@/hooks/useFetch';
 import { api, apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import {
-  refusalText, startOfToday, templateGroups, toolsetsFromSplits, type AgentLanguage, type AgentPersona, type AgentTone, type WorkspaceAgent
+  startOfToday, templateGroups, toolsetsFromSplits, type AgentLanguage, type AgentPersona, type AgentTone, type WorkspaceAgent
 } from './workspace-agents';
 import { localizedText } from '@whity/ui/localized-text';
+import { useAgentRefusal } from '@/components/agents/use-agent-refusal';
 
 const NAME_MAX = 60;
 const ROLE_MAX = 200;
@@ -63,6 +64,7 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 
 export function AgentRecord({ agent: initial, onChanged }: { agent: WorkspaceAgent; onChanged: () => void }) {
   const t = useTranslation('admin');
+  const refusal = useAgentRefusal();
   const arabic = useFormattingLocale() === 'ar';
   const { addToast } = useToast();
 
@@ -102,7 +104,7 @@ export function AgentRecord({ agent: initial, onChanged }: { agent: WorkspaceAge
         body: draft as never,
       });
       if (!response.ok) {
-        setError(refusalText(refused, t('agents.error.save', 'This agent could not be saved. Try again.')));
+        setError(refusal(refused, t('agents.error.save', 'This agent could not be saved. Try again.')));
         return;
       }
       setSaved(draft);
@@ -121,7 +123,7 @@ export function AgentRecord({ agent: initial, onChanged }: { agent: WorkspaceAge
       ? await api.POST('/api/v1/agents/{id}/archive', params)
       : await api.POST('/api/v1/agents/{id}/restore', params);
     if (!response.ok) {
-      addToast(refusalText(error, t('agents.error.save', 'This agent could not be saved. Try again.')), 'error');
+      addToast(refusal(error, t('agents.error.save', 'This agent could not be saved. Try again.')), 'error');
       return;
     }
     const name = localizedText({ en: saved.name, ar: saved.nameAr }, arabic ? 'ar' : 'en');
@@ -140,7 +142,7 @@ export function AgentRecord({ agent: initial, onChanged }: { agent: WorkspaceAge
       ? await api.POST('/api/v1/agents/{id}/pause', params)
       : await api.POST('/api/v1/agents/{id}/resume', params);
     if (!response.ok) {
-      addToast(refusalText(error, t('agents.error.save', 'This agent could not be saved. Try again.')), 'error');
+      addToast(refusal(error, t('agents.error.save', 'This agent could not be saved. Try again.')), 'error');
       return;
     }
     const name = localizedText({ en: saved.name, ar: saved.nameAr }, arabic ? 'ar' : 'en');

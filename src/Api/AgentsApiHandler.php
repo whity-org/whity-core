@@ -80,7 +80,7 @@ final class AgentsApiHandler
         $agent = $this->agents->find((int) ($params['id'] ?? 0), $caller[0]);
 
         return $agent === null
-            ? Response::error('Agent not found', 404)
+            ? Response::error('Agent not found', 404, ['code' => 'agent_gone'])
             : Response::json(['data' => $this->presentAll([$agent], $caller[0], $caller[1])[0]], 200);
     }
 
@@ -104,7 +104,7 @@ final class AgentsApiHandler
         if ($presetKey !== null) {
             $preset = is_string($presetKey) ? $this->presets->find($tenantId, $presetKey) : null;
             if ($preset === null) {
-                return Response::error('No such preset', 422);
+                return Response::error('No such preset', 422, ['code' => 'agent_preset_gone']);
             }
         }
         unset($body['presetKey']);
@@ -113,18 +113,18 @@ final class AgentsApiHandler
         $start = $preset === null ? [] : array_intersect_key($preset, array_flip([
             'name', 'name_ar', 'role', 'role_ar', 'instructions', 'instructions_ar', 'tone', 'language', 'toolsets', 'grant',
         ]));
-        [$fields, $errors] = AgentDefinition::validate($body + $start);
+        [$fields, $errors, $why] = AgentDefinition::validate($body + $start);
         if ($errors !== []) {
-            return Response::json(['error' => 'Invalid agent', 'errors' => $errors], 422);
+            return Response::json(['error' => 'Invalid agent', 'errors' => $errors, 'details' => $why], 422);
         }
         $unreadable = $this->unreadableSources($fields, $tenantId, $profileId);
         if ($unreadable !== []) {
-            return Response::json(['error' => 'Invalid agent', 'errors' => $unreadable], 422);
+            return Response::json(['error' => 'Invalid agent', 'errors' => $unreadable, 'details' => ['code' => 'agent_document_gone']], 422);
         }
 
         if (isset($fields['slug'])) {
             if ($this->agents->slugTaken($tenantId, $fields['slug'])) {
-                return Response::error('Another agent in this workspace already uses that slug', 409);
+                return Response::error('Another agent in this workspace already uses that slug', 409, ['code' => 'agent_slug_taken']);
             }
         } else {
             $base           = AgentDefinition::slugFrom((string) $fields['name']);
@@ -173,25 +173,25 @@ final class AgentsApiHandler
 
         $existing = $this->agents->find($id, $tenantId);
         if ($existing === null) {
-            return Response::error('Agent not found', 404);
+            return Response::error('Agent not found', 404, ['code' => 'agent_gone']);
         }
         $body = json_decode($request->getBody(), true);
         if (!is_array($body) || $body === []) {
             return Response::error('Send the fields to change', 422);
         }
-        [$fields, $errors] = AgentDefinition::validate(self::input($body), partial: true);
+        [$fields, $errors, $why] = AgentDefinition::validate(self::input($body), partial: true);
         if ($errors !== []) {
-            return Response::json(['error' => 'Invalid agent', 'errors' => $errors], 422);
+            return Response::json(['error' => 'Invalid agent', 'errors' => $errors, 'details' => $why], 422);
         }
         if ($fields === []) {
             return Response::error('Nothing to change', 422);
         }
         $unreadable = $this->unreadableSources($fields, $tenantId, $profileId, $existing['may_read']);
         if ($unreadable !== []) {
-            return Response::json(['error' => 'Invalid agent', 'errors' => $unreadable], 422);
+            return Response::json(['error' => 'Invalid agent', 'errors' => $unreadable, 'details' => ['code' => 'agent_document_gone']], 422);
         }
         if (isset($fields['slug']) && $this->agents->slugTaken($tenantId, $fields['slug'], $id)) {
-            return Response::error('Another agent in this workspace already uses that slug', 409);
+            return Response::error('Another agent in this workspace already uses that slug', 409, ['code' => 'agent_slug_taken']);
         }
 
         $this->agents->update($id, $tenantId, $fields, $profileId);
@@ -270,7 +270,7 @@ final class AgentsApiHandler
         $id = (int) ($params['id'] ?? 0);
 
         if (!$this->agents->setPaused($id, $tenantId, $paused, $profileId)) {
-            return Response::error('Agent not found', 404);
+            return Response::error('Agent not found', 404, ['code' => 'agent_gone']);
         }
         $this->audit?->record($event, ['tenant_id' => $tenantId, 'target_type' => 'agent', 'target_id' => $id]);
         $this->announce($event, $tenantId, $id, $profileId);
@@ -361,7 +361,7 @@ final class AgentsApiHandler
         $id = (int) ($params['id'] ?? 0);
 
         if (!$this->agents->setStatus($id, $tenantId, $status, $profileId)) {
-            return Response::error('Agent not found', 404);
+            return Response::error('Agent not found', 404, ['code' => 'agent_gone']);
         }
         $this->audit?->record($event, ['tenant_id' => $tenantId, 'target_type' => 'agent', 'target_id' => $id]);
         $this->announce($event, $tenantId, $id, $profileId);

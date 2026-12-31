@@ -48,7 +48,7 @@
         "bodies.loading": "جارٍ تحميل هيئات الاجتماعات",
         "bodies.manage": "عرض كل الهيئات",
         "bodies.meetings": "عرض اجتماعاتها",
-        "bodies.memberCount": "{n} أعضاء",
+        "bodies.memberCount": "{n: one عضو واحد | two عضوان | few # أعضاء | many # عضوًا | other # عضو}",
         "bodies.members": "الأعضاء",
         "bodies.new": "هيئة جديدة",
         "bodies.none": "لا توجد هيئات بعد.",
