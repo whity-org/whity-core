@@ -9955,7 +9955,10 @@ $tenantMcpEnabled = static function (int $tenantId) use ($featureService): bool 
 // FrankenPHP workers answers for itself and none announces a change it cannot
 // then serve; the shared store is what keeps eight workers from each announcing
 // the same change to the same client.
-$mcpCatalogSignature = new CatalogSignature($toolDeriver, $resourceDeriver, $promptRegistry);
+$mcpCatalogSignature = new CatalogSignature($toolDeriver, $resourceDeriver, $promptRegistry, static function () use (&$mcpDiscovery): array {
+    /** @var \Whity\Mcp\Tools\Discovery\DiscoveryTools $mcpDiscovery built further down, before the first request */
+    return $mcpDiscovery->ownTools();
+});
 $mcpListChangedNotifier = new ListChangedNotifier(
     $mcpCatalogSignature,
     new DatabaseSharedStore($db->getPdo()),
@@ -10699,11 +10702,11 @@ $mcpTransportHandler = new McpTransportHandler(
     protectedResource: $mcpProtectedResource,
     splits: $mcpSplits,
     // WHIT-748: /mcp?tools=default lists the always-on tools, then the same
-    // discovery tools, which reach everything else. Its list changes only when
-    // the always-on set does, so it announces no list_changed either.
+    // discovery tools, which reach everything else. It says when tools changed
+    // (WHIT-2274): an update can add one of Whity's own to this list too.
     defaultDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
-            'initialize' => new InitializeHandler(listChanged: false, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
+            'initialize' => new InitializeHandler(listChanged: true, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
             'server/discover' => new DiscoverHandler(
                 \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions() . ' A few everyday tools are listed directly. Add ?tools=full to the URL for every operation as its own tool.',
             ),
@@ -10713,6 +10716,7 @@ $mcpTransportHandler = new McpTransportHandler(
         $tokenValidator,
         $mcpRateLimiter,
         $tenantMcpEnabled,
+        $mcpListChangedNotifier,
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
         connectedApp: $mcpConnectedApp,
@@ -10722,7 +10726,7 @@ $mcpTransportHandler = new McpTransportHandler(
     // annotations, and no call_operation. What connector directories require.
     guidedDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
-            'initialize' => new InitializeHandler(listChanged: false, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
+            'initialize' => new InitializeHandler(listChanged: true, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
             'server/discover' => new DiscoverHandler(
                 'Call init_session first. Find operations with search_operations; each operation is its own tool, named by its operationId.',
             ),
@@ -10739,6 +10743,7 @@ $mcpTransportHandler = new McpTransportHandler(
         $tokenValidator,
         $mcpRateLimiter,
         $tenantMcpEnabled,
+        $mcpListChangedNotifier,
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
         connectedApp: $mcpConnectedApp,
