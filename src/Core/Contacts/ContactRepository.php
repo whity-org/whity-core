@@ -401,7 +401,7 @@ final class ContactRepository
                 $this->db->prepare('SELECT pg_advisory_unlock(:ns, :id)')->execute($key);
             } catch (\PDOException $e) {
                 // The connection is gone, and the lock with it.
-                error_log('[ContactRepository] letting go of a held name failed: ' . $e->getMessage());
+                \Whity\Core\Log\ScrubbedErrorLog::failure('[ContactRepository] letting go of a held name failed', $e);
             }
         }
     }
