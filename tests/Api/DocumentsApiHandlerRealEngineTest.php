@@ -1059,6 +1059,158 @@ final class DocumentsApiHandlerRealEngineTest extends TestCase
         self::assertCount($before, $this->fakeRender->flowCalls);
     }
 
+    public function testAPrintAfterTheApprovalKeepsTheNameTheRecordsAndTheCharts(): void
+    {
+        [$live, $source, $document] = $this->issueWithLiveBlocks();
+        $before = $this->lastFlowCall();
+        self::assertStringContainsString('Order 131', (string) json_encode($before), 'fixture setup: the record printed');
+        self::assertStringContainsString('Sales in units', (string) json_encode($before), 'fixture setup: the chart printed');
+
+        // The figures move on, and the engine may see none of them.
+        $live->amount = '99.000';
+        (new \Whity\Core\Document\Numbering\DocumentNumbering($this->pdo))->assign(self::TENANT, (int) $document['id']);
+        $document = $this->documentRepo->findById((int) $document['id'], self::TENANT);
+        self::assertNotNull($document);
+        $outcome = $this->editor->issuing->reprintNumbered(\Whity\Core\Document\Issuing\ActingAs::engine(self::TENANT), $source, $document);
+
+        self::assertTrue($outcome['stored'] ?? false);
+        $after = $this->lastFlowCall();
+        self::assertContains('LIVE-001', EditorTemplateFixture::texts($after), 'the number is what is new');
+        self::assertSame(self::withoutNumber($before), self::withoutNumber($after), 'all else is what was approved');
+        self::assertStringContainsString('Example Bakery order', (string) json_encode($after));
+    }
+
+    public function testACorrectionKeepsTheNameAndReadsTheRecordsAgain(): void
+    {
+        [$live, $source, $document] = $this->issueWithLiveBlocks();
+        $live->amount = '99.000';
+
+        $corrector = new \Whity\Core\Document\Issuing\ActingAs(self::TENANT, self::OWNER, static fn (string $permission): bool => true);
+        self::assertTrue($this->editor->issuing->rerender($corrector, $source, $document)['stored'] ?? false);
+
+        $printed = (string) json_encode($this->lastFlowCall());
+        self::assertStringContainsString('Example Bakery order', $printed);
+        self::assertStringContainsString('99.000', $printed);
+        self::assertStringNotContainsString('49.000', $printed);
+    }
+
+    public function testADocumentFromBeforeThisIsPrintedAgainAsItWasThen(): void
+    {
+        [, $source, $document] = $this->issueWithLiveBlocks();
+        $this->pdo->exec('DELETE FROM document_print_data');
+        $outcome = $this->editor->issuing->reprintNumbered(\Whity\Core\Document\Issuing\ActingAs::engine(self::TENANT), $source, $document);
+
+        self::assertTrue($outcome['stored'] ?? false);
+        $printed = (string) json_encode($this->lastFlowCall());
+        self::assertStringNotContainsString('Example Bakery order', $printed);
+        self::assertStringNotContainsString('Order 131', $printed);
+    }
+
+    public function testWhatADocumentWasPrintedFromStaysInItsWorkspaceAndGoesWithIt(): void
+    {
+        [, , $document] = $this->issueWithLiveBlocks();
+        $id = (int) $document['id'];
+        $kept = new \Whity\Core\Document\Print\PrintedDataRepository($this->pdo);
+        self::assertSame('Example Bakery order', $kept->find($id, self::TENANT)?->recordLabel);
+        self::assertNull($kept->find($id, self::TENANT + 1));
+        $kept->save($id, self::TENANT + 1, new \Whity\Core\Document\Print\PrintedData('Somebody else', 'en'));
+        self::assertSame('Example Bakery order', $kept->find($id, self::TENANT)?->recordLabel);
+
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite') {
+            $this->pdo->exec('PRAGMA foreign_keys = ON');
+        }
+        $this->pdo->exec("DELETE FROM documents WHERE id = {$id}");
+        self::assertNull($kept->find($id, self::TENANT));
+    }
+
+    /**
+     * A document numbered at its final approval, with a Record and a Chart block
+     * that only somebody with permissions may see.
+     *
+     * @return array{0: \stdClass, 1: array<string, mixed>, 2: array<string, mixed>} The figures, the template, the document.
+     */
+    private function issueWithLiveBlocks(): array
+    {
+        $live = (object) ['amount' => '49.000'];
+        $this->editor->embeds->addRecordProvider(new class ($live) implements \Whity\Core\Document\Embed\DocumentRecordProvider {
+            public function __construct(private readonly \stdClass $live)
+            {
+            }
+
+            public function type(): string
+            {
+                return 'test.order';
+            }
+
+            public function label(): string
+            {
+                return 'Order';
+            }
+
+            public function resolve(int $tenantId, int $callerId, callable $hasPermission, string $id): ?array
+            {
+                return $hasPermission('orders:read') ? ['type_label' => 'Order', 'title' => 'Order ' . $id, 'amount' => (string) $this->live->amount] : null;
+            }
+        });
+        $this->editor->embeds->addChartSource(new class ($live) implements \Whity\Core\Document\Embed\DocumentChartSource {
+            public function __construct(private readonly \stdClass $live)
+            {
+            }
+
+            public function key(): string
+            {
+                return 'test-sales';
+            }
+
+            public function label(): string
+            {
+                return 'Sales';
+            }
+
+            public function load(int $tenantId, int $callerId, callable $hasPermission, array $params): ?array
+            {
+                return $hasPermission('orders:read') ? ['points' => [['label' => 'May', 'value' => (float) $this->live->amount]], 'value_label' => 'Sales in units'] : null;
+            }
+        });
+        $template = $this->editor->published(self::TENANT, self::OWNER, 'Live', [
+            $this->editor->para($this->editor->field('issued_document.number')),
+            ['id' => 'live1', 'type' => 'record', 'ref' => ['type' => 'test.order', 'id' => '131']],
+            ['id' => 'live2', 'type' => 'chart', 'source' => ['query' => 'test-sales'], 'title' => 'Sales'],
+        ]);
+        $this->editor->sourceRepo->updateNumbering($template, self::TENANT, ['pattern' => 'LIVE-{SEQ:3}', 'assign' => 'on_final_approval']);
+        $source = $this->editor->sourceRepo->findById($template, self::TENANT);
+        self::assertNotNull($source);
+        $version = $this->editor->issuing->published(self::TENANT, $source);
+        self::assertNotNull($version);
+        $actor = new \Whity\Core\Document\Issuing\ActingAs(self::TENANT, self::OWNER, static fn (string $permission): bool => true);
+        $issued = $this->editor->issuing->issue(new \Whity\Core\Document\Issuing\IssueRequest(
+            source: $source,
+            version: $version,
+            values: [],
+            title: 'Live one',
+            recordLabel: 'Example Bakery order',
+        ), $actor);
+        self::assertTrue($issued['render']['stored'], 'fixture setup: the first PDF must be stored');
+        $document = $this->documentRepo->findById((int) $issued['document']['id'], self::TENANT);
+        self::assertNotNull($document);
+
+        return [$live, $source, $document];
+    }
+
+    /**
+     * The payload without the paragraph that shows the number.
+     *
+     * @param array<string, mixed> $payload
+     * @return array<string, mixed>
+     */
+    private static function withoutNumber(array $payload): array
+    {
+        self::assertIsArray($payload['content']);
+        $payload['content'] = array_values(array_filter($payload['content'], static fn (mixed $block): bool => !is_array($block) || ($block['type'] ?? null) !== 'paragraph'));
+
+        return $payload;
+    }
+
     // ── what matters at a glance (WHIT-1807) ─────────────────────────────────
 
     /**

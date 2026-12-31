@@ -144,6 +144,7 @@ document_comment_threads.source_id -> document_sources CASCADE
 document_comments.thread_id -> document_comment_threads CASCADE
 document_issue_batch_items.batch_id -> document_issue_batches CASCADE
 document_issue_batch_items.document_id -> documents SET NULL
+document_print_data.document_id -> documents CASCADE
 document_qr_scans.document_id -> documents CASCADE
 document_qr_scans.qr_token_id -> document_qr_tokens CASCADE
 document_qr_tokens.document_id -> documents CASCADE

@@ -409,6 +409,8 @@ final class TenantOwnedTables
         // tenant-wide documents:read:all grant).
         'documents'          => '108_create_documents.php',
         'document_artifacts' => '108_create_documents.php',
+        // What a document's PDF was printed from, beyond its values (#3475).
+        'document_print_data' => '530_create_document_print_data.php',
 
         // #947 item 3 — the document ROUTING engine (migration 112). Four
         // tables, all tenant-owned with an explicit `tenant_id` rather than one

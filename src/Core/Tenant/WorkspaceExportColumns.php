@@ -142,6 +142,7 @@ final class WorkspaceExportColumns
         'document_artifacts' => 'id document_id rendered_by rendered_at pages stored_file_id',
         'document_comment_threads' => 'id source_id anchor_block_id quote created_by_profile_id resolved_by_profile_id resolved_at created_at updated_at',
         'document_comments' => 'id thread_id created_by_profile_id actor_kind agent_principal_id on_behalf_of_profile_id body mentions created_at edited_at',
+        'document_print_data' => 'document_id record_label lang blocks printed_at',
         'document_qr_tokens' => 'id document_id issued_by issued_at revoked_at revoked_by revoked_reason',
         'document_route_edges' => 'id route_id from_step_id to_step_id verdict created_at',
         'document_route_events' => 'id document_id route_id step_id actor_profile_id action from_ou_id to_ou_id note occurred_at verdict withdrawal subject_version content_hash '
