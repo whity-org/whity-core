@@ -34,20 +34,20 @@ export function AppointmentsReportCard() {
         <dl className="grid grid-cols-2 gap-3">
           <div>
             <dt className="text-muted-foreground">{t('reports.due', 'Due')}</dt>
-            <dd className="text-xl font-semibold tabular-nums" dir="ltr">{totals.due}</dd>
+            <dd className="text-xl font-semibold tabular-nums"><bdi dir="ltr">{totals.due}</bdi></dd>
           </div>
           <div>
             <dt className="text-muted-foreground">{t('reports.unmarked', 'Not marked')}</dt>
-            <dd className="text-xl font-semibold tabular-nums" dir="ltr">{totals.unmarked}</dd>
+            <dd className="text-xl font-semibold tabular-nums"><bdi dir="ltr">{totals.unmarked}</bdi></dd>
           </div>
           <div>
             <dt className="text-muted-foreground">{t('reports.noShowRate', 'No-show rate')}</dt>
-            <dd className="text-xl font-semibold tabular-nums" dir="ltr">{percent(totals.no_show_rate)}</dd>
+            <dd className="text-xl font-semibold tabular-nums"><bdi dir="ltr">{percent(totals.no_show_rate)}</bdi></dd>
             <dd className="text-muted-foreground">{trend(totals.no_show_rate, previous.no_show_rate)}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground">{t('reports.lateCancelRate', 'Late-cancel rate')}</dt>
-            <dd className="text-xl font-semibold tabular-nums" dir="ltr">{percent(totals.late_cancel_rate)}</dd>
+            <dd className="text-xl font-semibold tabular-nums"><bdi dir="ltr">{percent(totals.late_cancel_rate)}</bdi></dd>
             <dd className="text-muted-foreground">{trend(totals.late_cancel_rate, previous.late_cancel_rate)}</dd>
           </div>
         </dl>

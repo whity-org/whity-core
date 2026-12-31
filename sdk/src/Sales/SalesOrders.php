@@ -10,8 +10,15 @@ namespace Whity\Sdk\Sales;
  * takes new ones; core then reserves the goods, and people deliver and
  * invoice them in parts on the order's page.
  *
- * Reach it through the container (`\Whity\app(SalesOrders::class)`). It works
- * in the workspace the call runs in; with none, it throws
+ * Get it from {@see \Whity\Sdk\Context\PluginScope::sales()} (SDK 1.293):
+ *
+ *     $order = \Whity\app(PluginContext::class)->for($this)->sales()->create($data, $profileId, 'till-981');
+ *
+ * There the reference in {@see create()} is your plugin's own. The older way,
+ * the container (`\Whity\app(SalesOrders::class)`), can't tell plugins apart:
+ * two that use the same reference there share one order.
+ *
+ * It works in the workspace the call runs in; with none, it throws
  * {@see SalesOrderRefused} `no_workspace`.
  */
 interface SalesOrders
@@ -38,7 +45,11 @@ interface SalesOrders
      * `customerRef`, `notes`, and `lines` (each `variantId` or `description`,
      * `quantity` as text such as "2.5", `unit`, `priceMinor`, `discountBp`,
      * `taxBp`, `taxCategory`). `externalRef` makes it idempotent: the same
-     * reference again answers the order it made.
+     * reference again answers the order it made. From
+     * {@see \Whity\Sdk\Context\PluginScope::sales()} that is your plugin's
+     * order, never another plugin's, and `sourcePlugin` names your plugin. An
+     * order you took through the container isn't known there, because nobody
+     * noted whose it was: retry it the way you took it.
      *
      * @param array<string, mixed> $data
      * @throws SalesOrderRefused
