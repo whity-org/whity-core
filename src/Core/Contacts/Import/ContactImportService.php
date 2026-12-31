@@ -15,6 +15,7 @@ use Whity\Core\Import\ArchivedContacts;
 use Whity\Core\Import\ImportJobRepository;
 use Whity\Core\Import\ImportUndo;
 use Whity\Core\Import\ImportWhy;
+use Whity\Core\Import\SkippedRowWords;
 use Whity\Database\LongWork;
 use Whity\Database\QueryLimits;
 
@@ -301,7 +302,7 @@ final class ContactImportService
     /**
      * The skipped rows as a CSV, each with its reason, to fix and import again.
      */
-    public function skippedCsv(int $tenantId, int $id): string
+    public function skippedCsv(int $tenantId, int $id, ?SkippedRowWords $words = null): string
     {
         $import = $this->imports->find($tenantId, $id) ?? throw ContactRejectedException::notFound('Import');
         if ($import['options'] === []) {
@@ -313,10 +314,10 @@ final class ContactImportService
             throw new \RuntimeException('temp stream');
         }
         fwrite($stream, "\u{FEFF}");
-        \Whity\Http\CsvCell::writeRow($stream, array_merge(['Row', 'Reason'], $import['header']));
+        \Whity\Http\CsvCell::writeRow($stream, $words?->header($import['header']) ?? array_merge(['Row', 'Reason'], $import['header']));
         foreach ($plan as $row) {
             if ($row['action'] === 'skip') {
-                \Whity\Http\CsvCell::writeRow($stream, array_merge([(string) $row['row'], (string) ($row['reason'] ?? '')], $import['rows'][$row['row'] - 2] ?? []));
+                \Whity\Http\CsvCell::writeRow($stream, array_merge([(string) $row['row'], $words?->reason('contacts', $row) ?? (string) ($row['reason'] ?? '')], $import['rows'][$row['row'] - 2] ?? []));
             }
         }
         rewind($stream);

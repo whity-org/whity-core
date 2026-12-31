@@ -3230,6 +3230,8 @@
         "import.downloadSkipped": "تنزيل الصفوف المتخطاة",
         "import.emptyColumn": "(فارغ)",
         "import.file": "جدول البيانات",
+        "import.file.reason": "السبب",
+        "import.file.row": "الصف",
         "import.fileHint": "Excel (.xlsx) أو CSV، حتى 5 ميغابايت و5,000 صف. يجد {product} صف العناوين.",
         "import.from.description": "استخدم ملفات التصدير التي تصنعها هذه الأدوات. يعرف {product} أعمدتها، ويعرض ما سيحدث قبل أن يتغير أي شيء، ولا ينشئ السجل نفسه مرتين حين تُدخل الملف مرة أخرى.",
         "import.from.hubspot": "جهات الاتصال والشركات والصفقات المفتوحة.",

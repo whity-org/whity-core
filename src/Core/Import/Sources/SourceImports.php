@@ -12,6 +12,7 @@ use Whity\Core\Import\ArchivedContacts;
 use Whity\Core\Import\ImportJobRepository;
 use Whity\Core\Import\ImportUndo;
 use Whity\Core\Import\ImportWhy;
+use Whity\Core\Import\SkippedRowWords;
 use Whity\Database\LongWork;
 use Whity\Database\QueryLimits;
 
@@ -190,7 +191,7 @@ final class SourceImports
     }
 
     /** The skipped rows as a CSV, each with its reason, to fix and bring in again. */
-    public function skippedCsv(int $tenantId, SourceFile $file, int $id, bool $bills = false): string
+    public function skippedCsv(int $tenantId, SourceFile $file, int $id, bool $bills = false, ?SkippedRowWords $words = null): string
     {
         $job = $this->jobs($file)->find($tenantId, $id) ?? throw SourceImportRejectedException::notFound('Import');
         if ($job['options'] === []) {
@@ -204,10 +205,10 @@ final class SourceImports
             throw new \RuntimeException('temp stream');
         }
         fwrite($stream, "\u{FEFF}");
-        \Whity\Http\CsvCell::writeRow($stream, array_merge(['Row', 'Reason'], $job['header']));
+        \Whity\Http\CsvCell::writeRow($stream, $words?->header($job['header']) ?? array_merge(['Row', 'Reason'], $job['header']));
         foreach (is_array($summary['skipped'] ?? null) ? $summary['skipped'] : [] as $skip) {
             $rowNumber = (int) $skip['row'];
-            \Whity\Http\CsvCell::writeRow($stream, array_merge([(string) $rowNumber, (string) $skip['reason']], $job['rows'][$rowNumber - 2] ?? []));
+            \Whity\Http\CsvCell::writeRow($stream, array_merge([(string) $rowNumber, $words?->reason($file->key(), $skip) ?? (string) $skip['reason']], $job['rows'][$rowNumber - 2] ?? []));
         }
         rewind($stream);
         $csv = (string) stream_get_contents($stream);
@@ -323,7 +324,7 @@ final class SourceImports
         foreach ($plan as $row) {
             $counts[$row['action']]++;
             if ($row['action'] === 'skip') {
-                $skipped[] = ['row' => $row['row'], 'reason' => (string) ($row['reason'] ?? '')];
+                $skipped[] = ['row' => $row['row'], 'reason' => (string) ($row['reason'] ?? ''), 'why' => $row['why'] ?? null];
             }
             if (count($rows) < self::MAX_LISTED) {
                 $rows[] = array_filter([

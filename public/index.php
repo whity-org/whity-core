@@ -6835,6 +6835,10 @@ $customFieldRepository = new \Whity\Core\CustomFields\CustomFieldRepository($db-
 $customFieldService = new \Whity\Core\CustomFields\CustomFieldService($db->getPdo(), $customFieldRepository, $customFieldRecordTypes);
 $contactEvents = new \Whity\Core\Contacts\ContactEvents($hookManager);
 $contactService = new \Whity\Core\Contacts\ContactService($contactRepository, $contactTags, $customFieldService, $contactEvents, $auditLogger);
+// What the shared import screen lists; each kind joins below, once what it needs is built.
+$importKinds = new \Whity\Core\Import\ImportKinds();
+// #3480: the file of skipped rows says why in the reader's language.
+$skippedRowWords = new \Whity\Core\Import\SkippedRowWords($serverLabels, $importKinds, $brandingService->productName(...));
 $contactImportService = new \Whity\Core\Contacts\Import\ContactImportService(
     $db->getPdo(),
     $contactRepository,
@@ -6866,7 +6870,7 @@ $pluginLoader->onWorkspaceSwitch(static function (string $plugin, int $tenantId)
         $profileId,
     )($permission),
 ));
-$contactsHandler = new \Whity\Api\ContactsApiHandler($contactService, $contactTags, $contactImportService, $roleChecker, new \Whity\Core\Contacts\CustomerActivity($db->getPdo()), $branchAccess);
+$contactsHandler = new \Whity\Api\ContactsApiHandler($contactService, $contactTags, $contactImportService, $roleChecker, new \Whity\Core\Contacts\CustomerActivity($db->getPdo()), $branchAccess, $skippedRowWords);
 $customFieldsHandler = new \Whity\Api\CustomFieldsApiHandler($customFieldService, $roleChecker);
 // Listing a type's fields checks that type's read permission in the handler.
 $router->register('GET',    '/api/custom-fields/record-types',             [$customFieldsHandler, 'recordTypes'], null);
@@ -7740,7 +7744,7 @@ $router->register('PATCH',  '/api/proposals/price-book/{id:\d+}',              [
 $router->register('GET',    '/api/proposals/price-book/{id:\d+}/checks',       [$proposalsCatalogHandler, 'priceChecks'], null, null, CorePermissions::PROPOSALS_READ);
 $router->register('POST',   '/api/proposals/catalogs/{id:\d+}/publish',            [$proposalsCatalogHandler, 'publishReady'], null, null, CorePermissions::PROPOSALS_CATALOG);
 // WHIT-1475: options from a spreadsheet, on the import engine (design section 44 §4.2).
-$proposalImportHandler = new \Whity\Api\ProposalImportApiHandler(new \Whity\Core\Proposals\OptionImports($inventoryDb, $proposalCatalog));
+$proposalImportHandler = new \Whity\Api\ProposalImportApiHandler(new \Whity\Core\Proposals\OptionImports($inventoryDb, $proposalCatalog), $skippedRowWords);
 $router->register('GET',    '/api/proposals/imports/options',                        [$proposalImportHandler, 'list'],       null, null, CorePermissions::PROPOSALS_CATALOG);
 $router->register('POST',   '/api/proposals/imports/options',                        [$proposalImportHandler, 'upload'],     null, null, CorePermissions::PROPOSALS_CATALOG);
 $router->register('GET',    '/api/proposals/imports/options/{id:\d+}',               [$proposalImportHandler, 'show'],       null, null, CorePermissions::PROPOSALS_CATALOG);
@@ -7776,6 +7780,7 @@ $inventoryImportHandler = new \Whity\Api\InventoryImportApiHandler(
     new \Whity\Core\Inventory\Import\InventoryImports($inventoryDb, $inventoryWorkspace, $inventoryItems, $inventoryLedger, $inventoryItems->currencyFor(...), $inventorySuppliers, $inventoryOperations),
     $roleChecker,
     $branchAccess,
+    $skippedRowWords,
 );
 $router->register('GET',    '/api/inventory/imports/{kind:items|opening_stock|supplier_prices}',                         [$inventoryImportHandler, 'list'],       null, null, CorePermissions::INVENTORY_WRITE);
 $router->register('POST',   '/api/inventory/imports/{kind:items|opening_stock|supplier_prices}',                         [$inventoryImportHandler, 'upload'],     null, null, CorePermissions::INVENTORY_WRITE);
@@ -7785,7 +7790,6 @@ $router->register('POST',   '/api/inventory/imports/{kind:items|opening_stock|su
 $router->register('POST',   '/api/inventory/imports/{kind:items|opening_stock|supplier_prices}/{id:\d+}/undo',           [$inventoryImportHandler, 'undo'],       null, null, CorePermissions::INVENTORY_WRITE);
 $router->register('GET',    '/api/inventory/imports/{kind:items|opening_stock|supplier_prices}/{id:\d+}/skipped.csv',    [$inventoryImportHandler, 'skippedCsv'], null, null, CorePermissions::INVENTORY_WRITE);
 // WHIT-1326: every kind the shared import screen offers (design section 34 §6.5).
-$importKinds = new \Whity\Core\Import\ImportKinds();
 \Whity\Core\Import\CoreImportKinds::register($importKinds, $inventoryLocations, $contactRepository, $proposalCatalog);
 $router->register('GET',    '/api/imports/kinds',                                [new \Whity\Api\ImportKindsApiHandler($importKinds, $roleChecker), 'list']);
 $router->register('GET',    '/api/inventory/units',                            [$inventoryHandler, 'listUnits'],      null, null, CorePermissions::INVENTORY_READ);
@@ -8130,6 +8134,7 @@ $sourceImportHandler = new \Whity\Api\SourceImportApiHandler(
         ],
     ),
     $roleChecker,
+    $skippedRowWords,
 );
 $router->register('GET',    '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}',                          [$sourceImportHandler, 'list']);
 $router->register('POST',   '/api/imports/from/{source:hubspot|odoo|quickbooks}/{file:contacts|companies|deals|products|invoices|customers|suppliers|items|accounts|open_invoices}',                          [$sourceImportHandler, 'upload']);
