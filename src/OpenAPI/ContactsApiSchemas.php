@@ -379,6 +379,7 @@ final class ContactsApiSchemas
                         'name' => self::str(),
                         'contact_id' => self::int(),
                         'reason' => self::str(),
+                        'why' => ['type' => 'object', 'additionalProperties' => true, 'description' => 'The reason as a fixed `code`, with its values, for a screen to word in the reader\'s language. Left out when there is no code for it.'],
                         'changes' => ['type' => 'array', 'items' => self::str()],
                     ], ['row', 'action', 'name'])],
                     'fixes' => ['type' => 'array', 'items' => self::object([

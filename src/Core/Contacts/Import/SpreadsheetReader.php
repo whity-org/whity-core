@@ -43,14 +43,14 @@ final class SpreadsheetReader
     public static function read(string $bytes, string $fileName): array
     {
         if ($bytes === '') {
-            throw new ContactRejectedException('The file is empty');
+            throw new ContactRejectedException('The file is empty', 422, ['code' => 'file_empty']);
         }
         if (strlen($bytes) > self::MAX_BYTES) {
-            throw new ContactRejectedException('The file is too large; the limit is 5 MB');
+            throw new ContactRejectedException('The file is too large; the limit is 5 MB', 422, ['code' => 'file_large', 'max' => 5]);
         }
         $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
         if ($extension === 'xls') {
-            throw new ContactRejectedException('Older Excel files (.xls) can\'t be read. Save it as .xlsx or CSV and try again.');
+            throw new ContactRejectedException('Older Excel files (.xls) can\'t be read. Save it as .xlsx or CSV and try again.', 422, ['code' => 'old_excel']);
         }
         $rows = str_starts_with($bytes, "PK\x03\x04") ? self::xlsx($bytes) : self::csv($bytes);
 
@@ -62,11 +62,11 @@ final class SpreadsheetReader
             }
             $kept[] = $row;
             if (count($kept) > self::MAX_ROWS + 10) {
-                throw new ContactRejectedException('The file has more than ' . self::MAX_ROWS . ' rows; import it in parts');
+                throw new ContactRejectedException('The file has more than ' . self::MAX_ROWS . ' rows; import it in parts', 422, ['code' => 'too_many_rows', 'max' => self::MAX_ROWS]);
             }
         }
         if ($kept === []) {
-            throw new ContactRejectedException('The file has no rows');
+            throw new ContactRejectedException('The file has no rows', 422, ['code' => 'no_rows']);
         }
 
         return $kept;
@@ -105,7 +105,7 @@ final class SpreadsheetReader
             // Spreadsheets in some locales still save CSV as Windows-1256 or 1252.
             $converted = @mb_convert_encoding($bytes, 'UTF-8', 'Windows-1256');
             if (!mb_check_encoding($converted, 'UTF-8')) {
-                throw new ContactRejectedException('The CSV must be saved as UTF-8');
+                throw new ContactRejectedException('The CSV must be saved as UTF-8', 422, ['code' => 'csv_utf8']);
             }
             $bytes = $converted;
         }
@@ -151,7 +151,7 @@ final class SpreadsheetReader
             file_put_contents($path, $bytes);
             $zip = new ZipArchive();
             if ($zip->open($path, ZipArchive::RDONLY) !== true) {
-                throw new ContactRejectedException('The Excel file could not be opened');
+                throw new ContactRejectedException('The Excel file could not be opened', 422, ['code' => 'excel_unreadable']);
             }
             try {
                 [$rows, $wanted] = self::sheetRows($zip, self::firstSheetPath($zip));
@@ -286,10 +286,10 @@ final class SpreadsheetReader
             return true;
         });
         if ($read === null) {
-            throw new ContactRejectedException('The Excel file has no sheet');
+            throw new ContactRejectedException('The Excel file has no sheet', 422, ['code' => 'excel_unreadable']);
         }
         if (!$read) {
-            throw new ContactRejectedException('The Excel sheet could not be read');
+            throw new ContactRejectedException('The Excel sheet could not be read', 422, ['code' => 'excel_unreadable']);
         }
         $keep();
 
@@ -354,7 +354,7 @@ final class SpreadsheetReader
                 return;
             }
             if ($seen > self::MAX_CELL * 4) {
-                throw new ContactRejectedException('The Excel file is too large to read');
+                throw new ContactRejectedException('The Excel file is too large to read', 422, ['code' => 'excel_large']);
             }
             if ($xml->nodeType === XMLReader::ELEMENT) {
                 $names[$xml->depth] = $xml->localName;
@@ -389,7 +389,7 @@ final class SpreadsheetReader
                     return false;
                 }
                 if ($nodes > self::MAX_NODES) {
-                    throw new ContactRejectedException('The Excel file is too large to read');
+                    throw new ContactRejectedException('The Excel file is too large to read', 422, ['code' => 'excel_large']);
                 }
                 if (!$each($xml)) {
                     return true;
@@ -415,7 +415,7 @@ final class SpreadsheetReader
             return false;
         }
         if ((int) $stat['size'] > self::MAX_UNPACKED) {
-            throw new ContactRejectedException('The Excel file is too large to read');
+            throw new ContactRejectedException('The Excel file is too large to read', 422, ['code' => 'excel_large']);
         }
         $from = $zip->getStream($name);
         $to = fopen($path, 'wb');
@@ -424,7 +424,7 @@ final class SpreadsheetReader
         }
         try {
             if ((int) stream_copy_to_stream($from, $to, self::MAX_UNPACKED + 1) > self::MAX_UNPACKED) {
-                throw new ContactRejectedException('The Excel file is too large to read');
+                throw new ContactRejectedException('The Excel file is too large to read', 422, ['code' => 'excel_large']);
             }
 
             return true;
@@ -442,7 +442,7 @@ final class SpreadsheetReader
             return null;
         }
         if (strlen($data) > self::MAX_INDEX) {
-            throw new ContactRejectedException('The Excel file is too large to read');
+            throw new ContactRejectedException('The Excel file is too large to read', 422, ['code' => 'excel_large']);
         }
 
         return $data;

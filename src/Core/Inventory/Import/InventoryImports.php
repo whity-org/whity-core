@@ -9,6 +9,7 @@ use Whity\Core\Contacts\Import\SpreadsheetReader;
 use Whity\Core\Contacts\ContactRejectedException;
 use Whity\Core\Import\ImportJobRepository;
 use Whity\Core\Import\ImportUndo;
+use Whity\Core\Import\ImportWhy;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryNames;
 use Whity\Core\Inventory\InventoryRejectedException;
@@ -141,10 +142,10 @@ final class InventoryImports
         $headerAt = SpreadsheetReader::headerIndex($rows);
         $data = array_slice($rows, $headerAt + 1);
         if ($data === []) {
-            throw new InventoryRejectedException('The file has a header row but no rows under it');
+            throw new InventoryRejectedException('The file has a header row but no rows under it', 422, ['code' => 'no_rows']);
         }
         if (count($data) > SpreadsheetReader::MAX_ROWS) {
-            throw new InventoryRejectedException('The file has more than ' . SpreadsheetReader::MAX_ROWS . ' rows; import it in parts');
+            throw new InventoryRejectedException('The file has more than ' . SpreadsheetReader::MAX_ROWS . ' rows; import it in parts', 422, ['code' => 'too_many_rows', 'max' => SpreadsheetReader::MAX_ROWS]);
         }
 
         return $this->show($tenantId, $kind, $jobs->create($tenantId, $actor, $fileName, $rows[$headerAt], $data), $seesPurchases);
@@ -169,7 +170,7 @@ final class InventoryImports
         $jobs = $this->jobs($kind);
         $job = $jobs->find($tenantId, $id) ?? throw InventoryRejectedException::notFound('Import');
         if (!in_array($job['status'], ['uploaded', 'checked'], true)) {
-            throw new InventoryRejectedException('This import has already run', 409);
+            throw new InventoryRejectedException('This import has already run', 409, ['code' => 'already_run']);
         }
         $this->workspace->ensure($tenantId);
         $options = $this->options($tenantId, $kind, $job, $input);
@@ -190,7 +191,7 @@ final class InventoryImports
             QueryLimits::duringTransaction($this->db->pdo, LongWork::Imports);
             $job = $jobs->find($tenantId, $id, true) ?? throw InventoryRejectedException::notFound('Import');
             if ($job['status'] !== 'checked') {
-                throw new InventoryRejectedException($job['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run', 409);
+                throw new InventoryRejectedException($job['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run', 409, ['code' => $job['status'] === 'uploaded' ? 'check_first' : 'already_run']);
             }
             self::mayBringIn($kind, $job['options'], $seesPurchases);
             $plan = $this->plan($tenantId, $kind, $job['rows'], $job['options']);
@@ -219,10 +220,10 @@ final class InventoryImports
             QueryLimits::duringTransaction($this->db->pdo, LongWork::Imports);
             $job = $jobs->find($tenantId, $id, true) ?? throw InventoryRejectedException::notFound('Import');
             if ($job['status'] !== 'imported' || $job['imported_at'] === null) {
-                throw new InventoryRejectedException('Only an import that ran can be undone', 409);
+                throw new InventoryRejectedException('Only an import that ran can be undone', 409, ['code' => 'not_run']);
             }
             if (!$this->undoable($job['imported_at'], $jobs->now())) {
-                throw new InventoryRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409);
+                throw new InventoryRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409, ['code' => 'undo_late']);
             }
             $undo = new ImportUndo($this->db->pdo, $tenantId, $job['imported_at']);
             foreach ($jobs->changes($tenantId, $id) as $change) {
@@ -248,7 +249,7 @@ final class InventoryImports
     {
         $job = $this->jobs($kind)->find($tenantId, $id) ?? throw InventoryRejectedException::notFound('Import');
         if ($job['options'] === []) {
-            throw new InventoryRejectedException('Check the import first', 409);
+            throw new InventoryRejectedException('Check the import first', 409, ['code' => 'check_first']);
         }
         $stream = fopen('php://temp', 'r+');
         if ($stream === false) {
@@ -316,7 +317,7 @@ final class InventoryImports
     private static function mayBringIn(string $kind, array $options, bool $seesPurchases): void
     {
         if (!$seesPurchases && in_array(self::BUYING_TARGETS[$kind] ?? null, $options['mapping'] ?? [], true)) {
-            throw InventoryRejectedException::field('mapping', 'You can\'t import purchase prices, because you can\'t see purchases. Leave that column out.');
+            throw InventoryRejectedException::field('mapping', 'You can\'t import purchase prices, because you can\'t see purchases. Leave that column out.', 422, 'purchases_hidden');
         }
     }
 
@@ -356,7 +357,7 @@ final class InventoryImports
     {
         $mapping = $input['mapping'] ?? null;
         if (!is_array($mapping) || $mapping === []) {
-            throw InventoryRejectedException::field('mapping', 'Match at least one column');
+            throw InventoryRejectedException::field('mapping', 'Match at least one column', 422, 'match_none');
         }
         $width = count($job['header']);
         foreach ($job['rows'] as $row) {
@@ -369,13 +370,13 @@ final class InventoryImports
                 continue;
             }
             if (!is_numeric($index) || (int) $index < 0 || (int) $index >= $width) {
-                throw InventoryRejectedException::field('mapping', 'Column ' . $index . ' is not in the file');
+                throw InventoryRejectedException::field('mapping', 'Column ' . $index . ' is not in the file', 422, 'column_gone');
             }
             if (!is_string($target) || !isset(self::TARGETS[$kind][$target])) {
-                throw InventoryRejectedException::field('mapping', 'Column ' . $index . ' goes to a field Whity doesn\'t know');
+                throw InventoryRejectedException::field('mapping', 'Column ' . $index . ' goes to a field Whity doesn\'t know', 422, 'column_gone');
             }
             if (isset($used[$target])) {
-                throw InventoryRejectedException::field('mapping', 'Two columns go to ' . self::TARGETS[$kind][$target][0] . '; choose one');
+                throw InventoryRejectedException::field('mapping', 'Two columns go to ' . self::TARGETS[$kind][$target][0] . '; choose one', 422, 'column_twice', ['to' => $target]);
             }
             $used[$target] = true;
             $clean[(string) (int) $index] = $target;
@@ -387,7 +388,7 @@ final class InventoryImports
         };
         foreach ($required as $target => $label) {
             if (!isset($used[$target])) {
-                throw InventoryRejectedException::field('mapping', 'Choose the column with the ' . $label);
+                throw InventoryRejectedException::field('mapping', 'Choose the column with the ' . $label, 422, 'column_needed', ['to' => $target]);
             }
         }
         $options = ['mapping' => $clean];
@@ -395,10 +396,10 @@ final class InventoryImports
             $place = $input['location_id'] ?? null;
             if ($place !== null) {
                 if (!is_int($place) || $this->place($tenantId, (string) $place, true) === null) {
-                    throw InventoryRejectedException::field('location_id', 'location_id is a place here that holds stock');
+                    throw InventoryRejectedException::field('location_id', 'location_id is a place here that holds stock', 422, 'place_gone');
                 }
             } elseif (!isset($used['place'])) {
-                throw InventoryRejectedException::field('location_id', 'Choose the place the stock is in, or the column that names it');
+                throw InventoryRejectedException::field('location_id', 'Choose the place the stock is in, or the column that names it', 422, 'place_needed');
             }
             $options['location_id'] = $place;
         }
@@ -406,11 +407,11 @@ final class InventoryImports
             $supplier = $input['contact_id'] ?? null;
             if ($supplier !== null) {
                 if (!is_int($supplier)) {
-                    throw InventoryRejectedException::field('contact_id', 'contact_id is a supplier here');
+                    throw InventoryRejectedException::field('contact_id', 'contact_id is a supplier here', 422, 'supplier_gone');
                 }
                 $this->supplierItemsFor()->supplier($tenantId, $supplier, 'contact_id');
             } elseif (!isset($used['supplier'])) {
-                throw InventoryRejectedException::field('contact_id', 'Choose the supplier, or the column that names them');
+                throw InventoryRejectedException::field('contact_id', 'Choose the supplier, or the column that names them', 422, 'supplier_needed');
             }
             $options['contact_id'] = $supplier;
         }
@@ -421,10 +422,10 @@ final class InventoryImports
                 if (in_array($target, self::OPTION_TARGETS, true)) {
                     $axis = trim((string) ($job['header'][(int) $index] ?? ''));
                     if ($axis === '' || mb_strlen($axis) > 40) {
-                        throw InventoryRejectedException::field('mapping', 'Column ' . $index . ' needs a heading of up to 40 characters: it names the option (Size, Colour)');
+                        throw InventoryRejectedException::field('mapping', 'Column ' . $index . ' needs a heading of up to 40 characters: it names the option (Size, Colour)', 422, 'option_heading', ['column' => (int) $index + 1, 'max' => 40]);
                     }
                     if (in_array(mb_strtolower($axis), array_map('mb_strtolower', $axes), true)) {
-                        throw InventoryRejectedException::field('mapping', 'Two option columns are called "' . $axis . '"; rename one');
+                        throw InventoryRejectedException::field('mapping', 'Two option columns are called "' . $axis . '"; rename one', 422, 'option_twice', ['option' => $axis]);
                     }
                     $axes[$target] = $axis;
                 }
@@ -463,11 +464,11 @@ final class InventoryImports
             $sku = $values['sku'] ?? '';
             $base = ['row' => $rowNumber, 'name' => $sku, 'changes' => [], 'before' => null];
             if ($sku === '') {
-                $plan[$i] = ['action' => 'skip', 'reason' => 'No SKU'] + $base;
+                $plan[$i] = ImportWhy::skip('no_sku') + $base;
                 continue;
             }
             if (mb_strlen($sku) > 64) {
-                $plan[$i] = ['action' => 'skip', 'reason' => 'The SKU is longer than 64 characters'] + $base;
+                $plan[$i] = ImportWhy::skip('sku_long', ['max' => 64]) + $base;
                 continue;
             }
             $key = mb_strtolower($sku) . '|' . match ($kind) {
@@ -476,11 +477,11 @@ final class InventoryImports
                 default => '',
             };
             if (isset($seen[$key])) {
-                $plan[$i] = ['action' => 'skip', 'reason' => 'Same ' . match ($kind) {
-                    'items' => 'item',
-                    'supplier_prices' => 'item and supplier',
-                    default => 'item and place',
-                } . ' as row ' . $seen[$key]] + $base;
+                $plan[$i] = ImportWhy::skip(match ($kind) {
+                    'items' => 'same_item',
+                    'supplier_prices' => 'same_item_supplier',
+                    default => 'same_item_place',
+                }, ['row' => $seen[$key]]) + $base;
                 continue;
             }
             $seen[$key] = $rowNumber;
@@ -488,7 +489,7 @@ final class InventoryImports
                 // A row per variant: rows of one item share its group, or its name.
                 $group = mb_strtolower(($values['group'] ?? '') !== '' ? $values['group'] : ($values['name'] ?? ''));
                 if ($group === '') {
-                    $plan[$i] = ['action' => 'skip', 'reason' => 'A variant needs its item\'s name or group, to know which item it belongs to'] + $base;
+                    $plan[$i] = ImportWhy::skip('variant_no_item') + $base;
                     continue;
                 }
                 $groups[$group][$i] = ['values' => $values, 'base' => $base];
@@ -542,18 +543,18 @@ final class InventoryImports
             $options = [];
             foreach ($axes as $target => $axis) {
                 if (($v[$target] ?? '') === '') {
-                    $out[$i] = ['action' => 'skip', 'reason' => 'Every variant needs its ' . $axis] + $base;
+                    $out[$i] = ImportWhy::skip('variant_no_option', ['option' => $axis]) + $base;
                     continue 2;
                 }
                 if (mb_strlen($v[$target]) > 60) {
-                    $out[$i] = ['action' => 'skip', 'reason' => $axis . ' is longer than 60 characters'] + $base;
+                    $out[$i] = ImportWhy::skip('option_long', ['option' => $axis, 'max' => 60]) + $base;
                     continue 2;
                 }
                 $options[$axis] = $v[$target];
             }
             $combo = mb_strtolower(implode('|', $options));
             if (isset($combos[$combo])) {
-                $out[$i] = ['action' => 'skip', 'reason' => 'Same ' . implode(' and ', array_keys($options)) . ' as row ' . $combos[$combo]] + $base;
+                $out[$i] = ImportWhy::skip('same_options', ['options' => implode(', ', array_keys($options)), 'row' => $combos[$combo]], implode(' and ', array_keys($options))) + $base;
                 continue;
             }
             $parsed = $this->itemFields($v, $currency, $base);
@@ -567,9 +568,9 @@ final class InventoryImports
         if ($valid === []) {
             return $out;
         }
-        $skipAll = static function (string $reason) use ($valid, $out): array {
+        $skipAll = static function (array $skip) use ($valid, $out): array {
             foreach ($valid as $i => $m) {
-                $out[$i] = ['action' => 'skip', 'reason' => $reason] + $m['base'];
+                $out[$i] = $skip + $m['base'];
             }
 
             return $out;
@@ -583,14 +584,14 @@ final class InventoryImports
             }
         }
         if (count($itemIds) > 1) {
-            return $skipAll('These rows have the same item name or group, but their SKUs belong to different items');
+            return $skipAll(ImportWhy::skip('group_mixed'));
         }
         $leaderIndex = array_key_first($valid);
         $leader = $valid[$leaderIndex];
 
         if ($itemIds === []) {
             if (count($valid) > ItemService::MAX_VARIANTS) {
-                return $skipAll('An item can have at most ' . ItemService::MAX_VARIANTS . ' variants');
+                return $skipAll(ImportWhy::skip('variants_many', ['max' => ItemService::MAX_VARIANTS]));
             }
             $names = [];
             foreach ($valid as $m) {
@@ -600,17 +601,17 @@ final class InventoryImports
                 }
             }
             if ($names === []) {
-                return $skipAll('No name for a new item');
+                return $skipAll(ImportWhy::skip('item_no_name'));
             }
             $unit = ($leader['values']['unit'] ?? '') !== '' ? $leader['values']['unit'] : 'pc';
             if ($this->unitId($tenantId, $unit) === null) {
-                return $skipAll('There is no unit "' . $unit . '"; add it under Units first');
+                return $skipAll(ImportWhy::skip('unit_unknown', ['unit' => $unit]));
             }
             $variants = [];
             foreach ($valid as $i => $m) {
                 $barcode = $m['values']['barcode'] ?? '';
                 if ($barcode !== '' && $this->barcodeTaken($tenantId, $barcode)) {
-                    $out[$i] = ['action' => 'skip', 'reason' => 'The barcode belongs to another item'] + $m['base'];
+                    $out[$i] = ImportWhy::skip('barcode_taken') + $m['base'];
                     continue;
                 }
                 $variants[] = self::variantInput(null, $m, $leader['fields']);
@@ -633,7 +634,7 @@ final class InventoryImports
         $itemId = (int) array_key_first($itemIds);
         $item = $this->items->show($tenantId, $itemId);
         if ($item['archived']) {
-            return $skipAll('The item with this SKU is archived');
+            return $skipAll(ImportWhy::skip('item_archived'));
         }
         $live = array_values(array_filter($item['variants'], static fn (array $x): bool => !$x['archived']));
         $wanted = array_values($axes);
@@ -644,7 +645,9 @@ final class InventoryImports
             $has = array_keys($x['options']);
             sort($has);
             if (($has !== [] || count($live) > 1) && $has !== $wanted) {
-                return $skipAll($item['name'] . '\'s variants are by ' . ($has === [] ? 'nothing yet' : implode(' and ', $has)) . '; this file has ' . implode(' and ', $wanted));
+                return $skipAll($has === []
+                    ? ImportWhy::skip('variants_plain', ['name' => (string) $item['name'], 'options' => implode(', ', $wanted)], implode(' and ', $wanted))
+                    : ImportWhy::skip('variants_other', ['name' => (string) $item['name'], 'has' => implode(', ', $has), 'options' => implode(', ', $wanted)], implode(' and ', $wanted)));
             }
         }
         $list = array_map(static fn (array $x): array => self::variantFromShown($x), $live);
@@ -664,13 +667,13 @@ final class InventoryImports
                     $variantsChanged = true;
                     $out[$i] = ['action' => 'update', 'group' => true, 'changes' => ['options']] + $m['base'];
                 } else {
-                    $out[$i] = ['action' => 'skip', 'reason' => 'Already up to date', 'group' => true, 'item_id' => $itemId] + $m['base'];
+                    $out[$i] = ImportWhy::skip('up_to_date') + ['group' => true, 'item_id' => $itemId] + $m['base'];
                 }
                 continue;
             }
             $barcode = $m['values']['barcode'] ?? '';
             if ($barcode !== '' && $this->barcodeTaken($tenantId, $barcode)) {
-                $out[$i] = ['action' => 'skip', 'reason' => 'The barcode belongs to another item'] + $m['base'];
+                $out[$i] = ImportWhy::skip('barcode_taken') + $m['base'];
                 continue;
             }
             $list[] = self::variantInput(null, $m, $leader['fields'] + array_filter([
@@ -681,10 +684,10 @@ final class InventoryImports
         }
         // The single variant without options gets them from its row, or the item can't have more.
         if ($variantsChanged && count($live) === 1 && $live[0]['options'] === [] && !isset($rowsSeen[mb_strtolower((string) $live[0]['sku'])])) {
-            return $skipAll($item['name'] . ' has one variant (' . $live[0]['sku'] . ') with no ' . implode(' or ', $wanted) . '; add a row for it too');
+            return $skipAll(ImportWhy::skip('variant_first', ['name' => (string) $item['name'], 'sku' => (string) $live[0]['sku'], 'options' => implode(', ', $wanted)], implode(' or ', $wanted)));
         }
         if (count($list) > ItemService::MAX_VARIANTS) {
-            return $skipAll('An item can have at most ' . ItemService::MAX_VARIANTS . ' variants');
+            return $skipAll(ImportWhy::skip('variants_many', ['max' => ItemService::MAX_VARIANTS]));
         }
 
         // The item's own fields come from the first row, as for an item without variants.
@@ -770,14 +773,14 @@ final class InventoryImports
         $itemId = $this->items->itemIdBySku($tenantId, $v['sku']);
         if ($itemId === null) {
             if ($names === []) {
-                return ['action' => 'skip', 'reason' => 'No name for a new item'] + $base;
+                return ImportWhy::skip('item_no_name') + $base;
             }
             $unit = ($v['unit'] ?? '') !== '' ? $v['unit'] : 'pc';
             if ($this->unitId($tenantId, $unit) === null) {
-                return ['action' => 'skip', 'reason' => 'There is no unit "' . $unit . '"; add it under Units first'] + $base;
+                return ImportWhy::skip('unit_unknown', ['unit' => $unit]) + $base;
             }
             if (($v['barcode'] ?? '') !== '' && $this->barcodeTaken($tenantId, $v['barcode'])) {
-                return ['action' => 'skip', 'reason' => 'The barcode belongs to another item'] + $base;
+                return ImportWhy::skip('barcode_taken') + $base;
             }
             $create = $fields + ['name' => $names, 'unit' => $unit, 'sku' => $v['sku']];
             if (($v['barcode'] ?? '') !== '') {
@@ -789,11 +792,11 @@ final class InventoryImports
 
         $row = $this->items->row($tenantId, $itemId) ?? [];
         if (($row['archived_at'] ?? null) !== null) {
-            return ['action' => 'skip', 'reason' => 'The item with this SKU is archived'] + $base;
+            return ImportWhy::skip('item_archived') + $base;
         }
         ['fields' => $changed, 'before' => $before] = $this->itemChanges($tenantId, $itemId, $fields, $names);
         if ($changed === []) {
-            return ['action' => 'skip', 'reason' => 'Already up to date', 'item_id' => $itemId] + $base;
+            return ImportWhy::skip('up_to_date') + ['item_id' => $itemId] + $base;
         }
 
         return ['action' => 'update', 'item_id' => $itemId, 'fields' => $changed, 'before' => $before, 'changes' => array_keys($changed)] + $base;
@@ -816,24 +819,24 @@ final class InventoryImports
             try {
                 $amount = Currency::parse(str_replace([',', ' '], '', $v[$target]), $currency);
             } catch (MoneyException) {
-                return ['action' => 'skip', 'reason' => self::TARGETS['items'][$target][0] . ' is not an amount in ' . $currency] + $base;
+                return ImportWhy::skip('amount_wrong', ['field' => $target, 'currency' => $currency], self::TARGETS['items'][$target][0]) + $base;
             }
             if ($amount < 0) {
-                return ['action' => 'skip', 'reason' => self::TARGETS['items'][$target][0] . ' can\'t be below zero'] + $base;
+                return ImportWhy::skip('amount_below_zero', ['field' => $target], self::TARGETS['items'][$target][0]) + $base;
             }
             $fields[$field] = $amount;
         }
         if (($v['kind'] ?? '') !== '') {
             $kind = self::kindWord($v['kind']);
             if ($kind === null) {
-                return ['action' => 'skip', 'reason' => 'The kind is not one Whity understands (stocked, consumable or service)'] + $base;
+                return ImportWhy::skip('kind_unknown') + $base;
             }
             $fields['kind'] = $kind;
         }
         foreach (['tax_category' => 40, 'description' => 2000] as $target => $max) {
             if (($v[$target] ?? '') !== '') {
                 if (mb_strlen($v[$target]) > $max) {
-                    return ['action' => 'skip', 'reason' => self::TARGETS['items'][$target][0] . ' is longer than ' . $max . ' characters'] + $base;
+                    return ImportWhy::skip('too_long', ['field' => $target, 'max' => $max], self::TARGETS['items'][$target][0]) + $base;
                 }
                 $fields[$target] = $v[$target];
             }
@@ -847,7 +850,7 @@ final class InventoryImports
         }
         foreach ($names as $name) {
             if (mb_strlen($name) > 200) {
-                return ['action' => 'skip', 'reason' => 'The name is longer than 200 characters'] + $base;
+                return ImportWhy::skip('too_long', ['field' => 'name', 'max' => 200], 'The name') + $base;
             }
         }
 
@@ -900,28 +903,28 @@ final class InventoryImports
             [':tenant_id' => $tenantId, ':sku' => $v['sku']]
         );
         if ($variant === null) {
-            return ['action' => 'skip', 'reason' => 'No item has this SKU; import the items first'] + $base;
+            return ImportWhy::skip('item_unknown') + $base;
         }
         if ($variant['kind'] === 'service') {
-            return ['action' => 'skip', 'reason' => 'A service has no stock'] + $base;
+            return ImportWhy::skip('service_no_stock') + $base;
         }
         $placeId = ($v['place'] ?? '') !== '' ? $this->place($tenantId, $v['place'], false) : InventoryDb::int($options['location_id'] ?? null);
         if ($placeId === null) {
-            return ['action' => 'skip', 'reason' => ($v['place'] ?? '') !== '' ? 'There is no place called "' . $v['place'] . '"' : 'No place'] + $base;
+            return (($v['place'] ?? '') !== '' ? ImportWhy::skip('place_unknown', ['place' => $v['place']]) : ImportWhy::skip('no_place')) + $base;
         }
         $quantity = $v['quantity'] ?? '';
         if (preg_match('/^\d{1,15}(\.\d+)?$/', $quantity) !== 1 || (float) $quantity <= 0.0) {
-            return ['action' => 'skip', 'reason' => 'The quantity is not a number above zero'] + $base;
+            return ImportWhy::skip('quantity_wrong') + $base;
         }
         $cost = null;
         if (($v['unit_cost'] ?? '') !== '') {
             try {
                 $cost = Currency::parse(str_replace([',', ' '], '', $v['unit_cost']), $currency);
             } catch (MoneyException) {
-                return ['action' => 'skip', 'reason' => 'The unit cost is not an amount in ' . $currency] + $base;
+                return ImportWhy::skip('amount_wrong', ['field' => 'unit_cost', 'currency' => $currency], 'The unit cost') + $base;
             }
             if ($cost < 0) {
-                return ['action' => 'skip', 'reason' => 'The unit cost can\'t be below zero'] + $base;
+                return ImportWhy::skip('amount_below_zero', ['field' => 'unit_cost'], 'The unit cost') + $base;
             }
         }
 
@@ -931,7 +934,7 @@ final class InventoryImports
             'unit_cost_minor' => $cost, 'currency' => $cost === null ? null : $currency,
         ];
         if ($this->openingNeedsApproval($tenantId, $line)) {
-            return ['action' => 'skip', 'reason' => 'This item already has stock history at this place, and the amount needs approval; send an adjustment instead'] + $base;
+            return ImportWhy::skip('needs_approval') + $base;
         }
 
         return ['action' => 'create', 'line' => $line] + $base;
@@ -1094,7 +1097,7 @@ final class InventoryImports
                 [':tenant_id' => $tenantId, ':variant_id' => (int) $m['variant_id'], ':last' => $last, ':place' => (int) $m['to_location_id']]
             );
             if ($later !== null) {
-                throw new InventoryRejectedException('Some of this stock has moved since it was imported, so the import can\'t be undone. Adjust the stock instead.', 409);
+                throw new InventoryRejectedException('Some of this stock has moved since it was imported, so the import can\'t be undone. Adjust the stock instead.', 409, ['code' => 'stock_moved']);
             }
         }
         $this->ledger->reverse($tenantId, $batchKey, $actor, 'Import undone', 'opening');
@@ -1227,6 +1230,7 @@ final class InventoryImports
                     'name' => $row['name'],
                     'item_id' => $row['item_id'] ?? null,
                     'reason' => $row['reason'] ?? null,
+                    'why' => $row['why'] ?? null,
                     'changes' => $row['changes'] !== [] ? $row['changes'] : null,
                 ], static fn ($v): bool => $v !== null);
             }

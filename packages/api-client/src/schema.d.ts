@@ -31806,6 +31806,10 @@ export interface components {
                     name: string;
                     contact_id?: number;
                     reason?: string;
+                    /** @description The reason as a fixed `code`, with its values, for a screen to word in the reader's language. Left out when there is no code for it. */
+                    why?: {
+                        [key: string]: unknown;
+                    };
                     changes?: string[];
                 }[];
                 fixes?: {
