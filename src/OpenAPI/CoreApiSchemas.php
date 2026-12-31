@@ -5948,7 +5948,8 @@ final class CoreApiSchemas
                     'status' => ['type' => 'string', 'nullable' => true, 'enum' => ['pending', 'in_progress', 'done', null]],
                     'enforced' => array_merge(self::bool(), ['description' => 'true: the task can\'t be closed while this one is open. false: for information only.']),
                 ], ['hidden', 'id', 'short_id', 'title', 'status', 'enforced']), 'description' => 'The tasks this one waits for; empty when there are none. Left out when Taskaat is too old to say: `needs_update` then has `links`.'],
-                'needs_update' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['links']], 'description' => 'What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none.'],
+                'agent_ready' => array_merge(self::bool(), ['description' => 'Whether a person said a runner may start this task by itself. Left out when Taskaat is too old to say: `needs_update` then has `ready`.']),
+                'needs_update' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['links', 'ready']], 'description' => 'What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none.'],
             ], ['id', 'short_id', 'title', 'column', 'gate', 'url', 'checks', 'evidence'])),
             'TaskAssigneeRequest' => array_merge(self::object([
                 'kind' => ['type' => 'string', 'enum' => ['person', 'agent']],
@@ -5976,6 +5977,7 @@ final class CoreApiSchemas
                 'assignee' => ['$ref' => '#/components/schemas/TaskAssigneeRequest'],
                 'labels' => array_merge(['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid'], 'maxItems' => 20], ['description' => 'Label ids from the board (`labels[].id`). Replaces the task\'s labels; an empty list clears them. A Taskaat that cannot set labels yet answers 501.']),
                 'blocked_by' => ['type' => 'array', 'items' => self::str(), 'maxItems' => 50, 'description' => 'The tasks this one waits for, by short id or id. Replaces the list; an empty one removes them all. Links to tasks that are `hidden` stay. Send `enforce_blocked_by` with it.'],
+                'agent_ready' => array_merge(self::bool(), ['description' => 'true: a runner may start this task by itself. Only a person signed in to Whity can send true; an API key or an AI app gets 403.']),
                 'enforce_blocked_by' => array_merge(self::bool(), ['description' => 'true: the task can\'t be closed until those it waits for are done. false: for information only. For all its links.']),
                 'column' => array_merge(['type' => 'string', 'enum' => ['todo', 'doing', 'done']], ['description' => 'Awaiting review is reached by submitting evidence, never by moving the card.']),
             ], []),

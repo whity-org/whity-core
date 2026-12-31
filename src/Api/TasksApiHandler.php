@@ -11,6 +11,7 @@ use Whity\Core\Taskaat\TaskaatClient;
 use Whity\Core\Taskaat\TaskaatException;
 use Whity\Core\Taskaat\TaskPeople;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Mcp\Auth\SignedInPerson;
 
 /**
  * Tasks and Boards, read and written through the workspace's Taskaat (A10, T.2-T.4). Whity keeps
@@ -26,7 +27,7 @@ use Whity\Core\Tenant\TenantContext;
  * - GET   /api/tasks                     tasks: view=mine|by_me|agents|all, board, status
  * - GET   /api/tasks/{task}              one task with its checks, evidence and gate
  * - POST  /api/tasks                     a new task, optionally in a section (its id), with someone on it and labels
- * - PATCH /api/tasks/{task}              title, due date, priority, who, labels, the tasks it waits for, or the column
+ * - PATCH /api/tasks/{task}              title, due date, priority, who, labels, the tasks it waits for, whether a runner may start it, or the column
  * - DELETE /api/tasks/{task}             to Taskaat's Recycle Bin, restorable there for 7 days
  * - POST  /api/tasks/{task}/review       the gate: accept as done, or send back with a reason
  * - POST   /api/tasks/{task}/checklist          add a checklist item (a Taskaat milestone)
@@ -51,7 +52,7 @@ final class TasksApiHandler
     private const UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
     private const MAX_LINKS = 50;
     /** What a screen calls it => the key of a task record that an older Taskaat doesn't send. */
-    private const NEWER_PARTS = ['links' => 'blocked_by'];
+    private const NEWER_PARTS = ['links' => 'blocked_by', 'ready' => 'agent_ready'];
     private const LABELS_UPDATE_NEEDED = 'Taskaat needs an update before labels can be set here. Set them in Taskaat meanwhile.';
 
     public function __construct(
@@ -405,6 +406,16 @@ final class TasksApiHandler
             if ($refusal !== null) {
                 return $refusal;
             }
+            if (array_key_exists('agent_ready', $body)) {
+                if (!is_bool($body['agent_ready'])) {
+                    return Response::error('agent_ready is true or false.', 422);
+                }
+                // A runner starts what is ready, so no app or key says so for a person (WHIT-2196).
+                if ($body['agent_ready'] && !SignedInPerson::is($request)) {
+                    return Response::error('Only a person signed in to Whity can mark a task ready for a runner.', 403);
+                }
+                $arguments['agent_ready'] = $body['agent_ready'];
+            }
             if (array_key_exists('assignee', $body)) {
                 $assignee = $this->assignee($tenantId, $actor, $body['assignee']);
                 if ($assignee instanceof Response) {
@@ -429,6 +440,9 @@ final class TasksApiHandler
 
             if (isset($arguments['enforce_blocked_by'])) {
                 $this->assertKnows($tenantId, $task, 'links', 'Taskaat needs an update before links between tasks can be set here.');
+            }
+            if (isset($arguments['agent_ready'])) {
+                $this->assertKnows($tenantId, $task, 'ready', 'Taskaat needs an update before a task can be marked ready for a runner here.');
             }
             if (count($arguments) > 1) {
                 $this->write($tenantId, 'update_task', $arguments, isset($arguments['labels']) ? self::LABELS_UPDATE_NEEDED : null);

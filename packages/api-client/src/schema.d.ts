@@ -49242,8 +49242,10 @@ export interface components {
                     /** @description true: the task can't be closed while this one is open. false: for information only. */
                     enforced: boolean;
                 }[];
+                /** @description Whether a person said a runner may start this task by itself. Left out when Taskaat is too old to say: `needs_update` then has `ready`. */
+                agent_ready?: boolean;
                 /** @description What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none. */
-                needs_update?: "links"[];
+                needs_update?: ("links" | "ready")[];
             };
         };
         TaskListResponse: {
@@ -49330,6 +49332,8 @@ export interface components {
             labels?: string[];
             /** @description The tasks this one waits for, by short id or id. Replaces the list; an empty one removes them all. Links to tasks that are `hidden` stay. Send `enforce_blocked_by` with it. */
             blocked_by?: string[];
+            /** @description true: a runner may start this task by itself. Only a person signed in to Whity can send true; an API key or an AI app gets 403. */
+            agent_ready?: boolean;
             /** @description true: the task can't be closed until those it waits for are done. false: for information only. For all its links. */
             enforce_blocked_by?: boolean;
             /**

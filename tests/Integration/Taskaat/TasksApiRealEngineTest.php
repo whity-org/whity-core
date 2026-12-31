@@ -847,7 +847,7 @@ final class TasksApiRealEngineTest extends TestCase
             ['hidden' => false, 'id' => 'u2', 'short_id' => 'BAKE-2', 'title' => 'Order flour', 'status' => 'pending', 'enforced' => true],
             ['hidden' => true, 'id' => null, 'short_id' => null, 'title' => null, 'status' => null, 'enforced' => false],
         ];
-        $this->json('get_task_record', ['id' => 'u1', 'blocked_by' => $rows]);
+        $this->json('get_task_record', ['id' => 'u1', 'blocked_by' => $rows, 'agent_ready' => false]);
         $this->json('get_task_record', ['id' => 'u1']);
 
         $data = self::body($this->api->show($this->request('GET', '/x'), ['task' => 'BAKE-3']))['data'];
@@ -856,7 +856,7 @@ final class TasksApiRealEngineTest extends TestCase
 
         $old = self::body($this->api->show($this->request('GET', '/x'), ['task' => 'BAKE-3']))['data'];
         self::assertArrayNotHasKey('blocked_by', $old);
-        self::assertSame(['links'], $old['needs_update']);
+        self::assertSame(['links', 'ready'], $old['needs_update']);
     }
 
     public function testTheTasksItWaitsForAreSetAndClearedTogether(): void
@@ -914,6 +914,43 @@ final class TasksApiRealEngineTest extends TestCase
             self::assertStringContainsString($words, self::body($response)['error']);
             self::assertStringNotContainsString('blocked_by', self::body($response)['error']);
         }
+    }
+
+    /** WHIT-2196 */
+    public function testAPersonMarksATaskReadyForARunnerAndTakesItBack(): void
+    {
+        foreach ([true, false] as $ready) {
+            $this->json('get_task_record', ['id' => 'u1', 'agent_ready' => !$ready]);
+            $this->json('get_task_record', ['id' => 'u1', 'agent_ready' => $ready]);
+
+            $response = $this->api->update($this->request('PATCH', '/x', ['agent_ready' => $ready]), ['task' => 'BAKE-3']);
+
+            self::assertSame($ready, self::body($response)['data']['agent_ready']);
+            self::assertSame(['task_id' => 'BAKE-3', 'agent_ready' => $ready], $this->call('update_task')['arguments']);
+        }
+        self::assertSame(422, $this->api->update($this->request('PATCH', '/x', ['agent_ready' => 1]), ['task' => 'BAKE-3'])->getStatusCode());
+    }
+
+    public function testNoAppOrKeyMarksATaskReady(): void
+    {
+        foreach (['mcp', 'api_key'] as $type) {
+            $request = $this->request('PATCH', '/x', ['title' => 'Count', 'agent_ready' => true]);
+            $request->user = (object) ['profile_id' => self::AMRO, 'type' => $type];
+
+            self::assertSame(403, $this->api->update($request, ['task' => 'BAKE-3'])->getStatusCode());
+        }
+        self::assertSame([], $this->calls);
+    }
+
+    public function testAnOlderTaskaatSaysItNeedsAnUpdateForReady(): void
+    {
+        $this->json('get_task_record', ['id' => 'u1']);
+
+        $response = $this->api->update($this->request('PATCH', '/x', ['agent_ready' => true]), ['task' => 'BAKE-3']);
+
+        self::assertSame(501, $response->getStatusCode());
+        self::assertSame(['code' => 'taskaat_update_needed'], self::body($response)['details']);
+        self::assertSame(['get_task_record'], array_column($this->calls, 'name'));
     }
 
     public function testMalformedLabelsAreRefusedBeforeTaskaat(): void
