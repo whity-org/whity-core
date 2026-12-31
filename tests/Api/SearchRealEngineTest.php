@@ -126,6 +126,103 @@ final class SearchRealEngineTest extends TestCase
         self::assertSame([], $this->ids('orbit', [CorePermissions::BILLS_READ], [71]));
     }
 
+    /** Text inside a record is found by those who may open the record and read that text, and by nobody else. */
+    public function testTextInsideRecordsIsFoundOnlyByThoseWhoMayReadIt(): void
+    {
+        $pdo = $this->pdo;
+        $note = $pdo->prepare('INSERT INTO crm_activities (tenant_id, kind, deal_id, contact_id, lead_id, body, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+        $pdo->exec("INSERT INTO contacts (id, tenant_id, name, notes) VALUES (81, 1, 'Orbit Repairs', 'Fixes the walnut cabinets'), (82, 2, 'Orbit Elsewhere', 'walnut'), (83, 1, 'Learnco', ''), (84, 1, 'Sunrise', '')");
+        $pdo->exec("INSERT INTO crm_pipelines (id, tenant_id, name) VALUES (1, 1, 'Sales')");
+        $pdo->exec("INSERT INTO crm_stages (id, tenant_id, pipeline_id, name) VALUES (1, 1, 1, 'New')");
+        $pdo->exec("INSERT INTO crm_deals (id, tenant_id, number, title, pipeline_id, stage_id, currency, contact_id, owner_profile_id) VALUES
+            (51, 1, 'D-51', 'Mine', 1, 1, 'USD', 83, " . self::ME . "), (52, 1, 'D-52', 'Theirs', 1, 1, 'USD', 83, " . self::PEER . ")");
+        $pdo->exec("INSERT INTO crm_leads (id, tenant_id, name, currency, owner_profile_id) VALUES (41, 1, 'Maya', 'USD', " . self::PEER . ')');
+        foreach ([[51, 83, null, 'A walnut allergy', null], [52, 83, null, 'Wants a pistachio cake', null], [51, 83, null, 'It was about marzipan', '2026-12-01 10:00:00'], [null, 84, null, 'Asked for hazelnut', null], [null, null, 41, 'Loves almonds', null]] as [$deal, $contact, $lead, $body, $gone]) {
+            $note->execute([1, 'note', $deal, $contact, $lead, $body, $gone]);
+        }
+        $this->letter(71, self::TENANT, 'To the landlord', ['secretkey' => 'The chestnut tree is old', 'photo' => 'data:image/png;base64,macadamia']);
+        $all = [CorePermissions::CONTACTS_READ, CorePermissions::DEALS_READ, CorePermissions::DEALS_MANAGE, CorePermissions::LEADS_READ, CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL];
+
+        self::assertSame(['contact' => ['81'], 'deal' => ['51']], $this->ids('walnut', $all));
+        self::assertSame([['reason' => 'inside', 'word' => 'walnut']], $this->search('walnut', [CorePermissions::CONTACTS_READ])[0]['results'][0]['why']);
+        self::assertSame(['contact' => ['84']], $this->ids('hazelnut', $all));
+        self::assertSame(['lead' => ['41']], $this->ids('almonds', $all));
+        self::assertSame([], $this->ids('marzipan', $all), 'a deleted note is gone');
+
+        // What was written with the sales permission stays behind it, also on a contact.
+        self::assertSame([], $this->ids('hazelnut', [CorePermissions::CONTACTS_READ]));
+        self::assertSame([], $this->ids('almonds', [CorePermissions::DEALS_READ, CorePermissions::CONTACTS_READ]));
+
+        // Own deals only: a note on somebody else's deal isn't found, nor through its contact.
+        self::assertSame(['deal' => ['52']], $this->ids('pistachio', $all));
+        $pdo->exec("INSERT INTO tenant_settings (tenant_id, setting_key, value) VALUES (1, 'crm.own_deals_only', 'true')");
+        $own = array_values(array_diff($all, [CorePermissions::DEALS_MANAGE]));
+        foreach (['pistachio', 'pistachio cake', 'learnco pistachio', 'almonds'] as $typed) {
+            self::assertNotContains('52', $this->ids($typed, $own)['deal'] ?? [], $typed);
+            self::assertArrayNotHasKey('lead', $this->ids($typed, $own), $typed);
+        }
+        self::assertSame([], $this->ids('pistachio', $own));
+
+        // A document by what was filled in, not by the names of its fields or a picture kept as text.
+        self::assertSame(['document' => ['71']], $this->ids('chestnut tree', $all));
+        self::assertSame([], $this->ids('chestnut', [CorePermissions::DOCUMENTS_READ]));
+        self::assertSame([], $this->ids('secretkey', $all));
+        self::assertSame([], $this->ids('macadamia', $all));
+        self::assertSame([], $this->ids('chesnut', $all), 'inside, a word is there as typed or not at all');
+    }
+
+    /**
+     * A document keeps every field of its record, and not all of them may be for its readers.
+     * Only what its page prints counts, and the rest changes nothing: not what is found, nor the order, nor why.
+     */
+    public function testAFieldThatADocumentDoesNotPrintIsNeverFoundOrHintedAt(): void
+    {
+        $all = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL];
+        $this->letter(71, self::TENANT, 'Contract with Maya', ['secretkey' => 'She starts in spring']);
+        $this->letter(72, self::TENANT, 'Contract with Omar', ['secretkey' => 'He starts in autumn']);
+        $searches = ['chestnut', 'chestnut allergy', 'maya chestnut', 'contract maya chestnut', 'contract chestnut', 'spring chestnut', 'spring allergy', 'mayaa chestnut', 'letter chestnut', 'cntract chestnut', 'contract starts chestnut', '48213', 'contract 48213', 'salary'];
+        $found = fn (): array => array_combine($searches, array_map(fn (string $typed): array => $this->search($typed, $all), $searches));
+        $before = $found();
+        self::assertSame(['document' => ['71']], $this->ids('spring', $all));
+
+        $this->pdo->prepare('UPDATE documents SET variable_data = ? WHERE id = 71')
+            ->execute([json_encode([['secretkey' => 'She starts in spring', 'employee.salary' => '48213', 'employee.health' => 'A chestnut allergy']])]);
+
+        self::assertSame($before, $found());
+        // Printed, it is found: so it was the page that decided, not the search.
+        $this->pdo->exec("UPDATE document_source_versions SET blocks = '[{\"type\":\"paragraph\",\"content\":[{\"type\":\"field\",\"path\":\"employee.health\"}]}]' WHERE source_id = 71");
+        self::assertSame(['document' => ['71']], $this->ids('chestnut allergy', $all));
+        self::assertSame([], $this->ids('spring', $all));
+
+        // Without the version it was made from nobody can tell what it prints.
+        $this->pdo->exec('UPDATE documents SET document_source_version = 9 WHERE id = 71');
+        self::assertSame([], $this->ids('chestnut allergy', $all));
+    }
+
+    /** The same text in a record of another workspace, or in one the caller may not open, changes nothing. */
+    public function testTextInARecordOutOfReachChangesNothing(): void
+    {
+        $everything = static fn (string $permission): bool => true;
+        $searches = ['walnut', 'walnut cake', 'example walnut', 'exmaple walnut', 'orbit walnut'];
+        $results = fn (?array $mayDo): array => array_map(fn (string $typed): array => (new SearchService(fn (): array => CoreSearchSources::all($this->pdo, new BranchAccess($this->pdo, static fn (): array => [null]), static fn (): \DateTimeZone => new \DateTimeZone('Asia/Amman'))))
+            ->search(new SearchContext(self::TENANT, self::ME, $mayDo === null ? $everything : static fn (string $p): bool => in_array($p, $mayDo, true)), $typed), $searches);
+        $own = [CorePermissions::DOCUMENTS_READ, CorePermissions::INVOICES_READ];
+        $before = [$results(null), $results($own)];
+
+        $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, notes) VALUES (82, 2, 'Orbit Elsewhere', 'Example walnut cake')");
+        $this->pdo->exec("INSERT INTO crm_activities (tenant_id, kind, contact_id, body) VALUES (2, 'note', 82, 'Example walnut cake')");
+        $this->pdo->exec("INSERT INTO acc_invoices (id, tenant_id, kind, number, contact_id, issue_date, due_date, status, currency, total_minor, notes) VALUES (94, 2, 'sale', 'INV-94', 82, '2026-12-05', '2027-01-04', 'issued', 'USD', 100, 'Example walnut cake')");
+        $this->letter(75, self::OTHER, 'Orbit letter', ['secretkey' => 'Example walnut cake']);
+        self::assertSame($before, [$results(null), $results($own)], 'another workspace');
+
+        // Somebody else's document, a customer and a bill, for a person with neither permission.
+        $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, notes) VALUES (81, 1, 'Learnco', 'Example walnut cake')");
+        $this->pdo->exec("INSERT INTO acc_invoices (id, tenant_id, kind, number, contact_id, issue_date, due_date, status, currency, total_minor, notes) VALUES (93, 1, 'purchase', 'BILL-93', 81, '2026-12-05', '2027-01-04', 'issued', 'USD', 100, 'Example walnut cake')");
+        $this->letter(76, self::TENANT, 'Orbit letter', ['secretkey' => 'Example walnut cake']);
+        self::assertSame($before[1], $results($own), 'no permission');
+        self::assertNotSame($before[0], $results(null));
+    }
+
     public function testABookingOpensOnTheWorkspacesOwnDay(): void
     {
         $this->pdo->exec("INSERT INTO calendar_services (id, tenant_id, name, duration_minutes) VALUES (61, 1, '{\"en\":\"Cake tasting\"}', 60)");
@@ -316,6 +413,20 @@ final class SearchRealEngineTest extends TestCase
     }
 
     /** Grant $profileId a role on one document, as a resource role assignment. */
+    /**
+     * Somebody else's document whose page prints the field `secretkey` and a photo.
+     *
+     * @param array<string, string> $values
+     */
+    private function letter(int $id, int $tenantId, string $title, array $values): void
+    {
+        $blocks = '[{"type":"paragraph","content":[{"type":"field","path":"secretkey"},{"type":"field","path":"photo"}]}]';
+        $this->pdo->prepare("INSERT INTO document_sources (id, tenant_id, kind, blocks) VALUES (?, ?, 'template', ?)")->execute([$id, $tenantId, $blocks]);
+        $this->pdo->prepare("INSERT INTO document_source_versions (tenant_id, source_id, version, title, blocks) VALUES (?, ?, 1, 'Letter', ?)")->execute([$tenantId, $id, $blocks]);
+        $this->pdo->prepare("INSERT INTO documents (id, tenant_id, template_name, title, created_by, created_at, document_source_id, document_source_version, variable_data) VALUES (?, ?, 'Letter', ?, ?, CURRENT_TIMESTAMP, ?, 1, ?)")
+            ->execute([$id, $tenantId, $title, self::PEER, $id, json_encode([$values])]);
+    }
+
     private function grantTo(int $documentId, int $profileId): void
     {
         $this->pdo->prepare("INSERT INTO resource_role_assignments (tenant_id, resource_type, resource_id, profile_id, role_id, created_at) VALUES (?, 'document', ?, ?, ?, CURRENT_TIMESTAMP)")

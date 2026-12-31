@@ -8,7 +8,9 @@ use Whity\Auth\RoleChecker;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Search\SearchContext;
+use Whity\Core\Search\SearchPace;
 use Whity\Core\Search\SearchService;
+use Whity\Core\Store\SharedStoreInterface;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Mcp\Auth\McpCallerScope;
 
@@ -35,9 +37,14 @@ use Whity\Mcp\Auth\McpCallerScope;
  */
 final class SearchApiHandler
 {
+    /** The search field the request comes from: a name it made up when it opened. */
+    public const FIELD = 'X-Search-Field';
+
     public function __construct(
         private readonly SearchService $search,
         private readonly RoleChecker $roleChecker,
+        private readonly ?\PDO $db = null,
+        private readonly ?SharedStoreInterface $store = null,
     ) {
     }
 
@@ -65,11 +72,32 @@ final class SearchApiHandler
         $limit = isset($query['limit']) && is_numeric($query['limit']) ? (int) $query['limit'] : SearchService::DEFAULT_LIMIT;
 
         try {
-            return Response::json(['data' => $this->search->search($context, $q, $types, $limit)], 200);
+            $pace = $this->db === null ? null : new SearchPace($this->db, $this->dropped($context, $request->getHeader(self::FIELD)));
+            $find = fn (): array => $this->search->search($context, $q, $types, $limit, pace: $pace);
+
+            return Response::json(['data' => $pace === null ? $find() : $pace->during($find)] + ($pace?->isCutShort() ? ['incomplete' => true] : []), 200);
         } catch (\Throwable $e) {
             error_log('[search] ' . $e->getMessage());
             return Response::error('Search failed', 500);
         }
+    }
+
+    /**
+     * A search field names itself, so that its next search stops this one. Two
+     * windows, or a person and their assistant, don't stop each other.
+     *
+     * @return (\Closure(): bool)|null
+     */
+    private function dropped(SearchContext $context, ?string $field): ?\Closure
+    {
+        $store = $this->store;
+        if ($store === null || $field === null || preg_match('/^[a-z0-9-]{8,40}$/', $field) !== 1) {
+            return null;
+        }
+        $key = "search:{$context->tenantId}:{$context->profileId}:{$field}";
+        $mine = $store->increment($key, 600);
+
+        return static fn (): bool => $store->count($key) > $mine;
     }
 
     /** @param array<string, string> $params */

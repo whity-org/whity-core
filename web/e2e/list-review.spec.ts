@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { PICTURES, picture } from './support/pictures';
-import { PHONE, answer, cutOff, speak, still, type Language } from './support/phone';
+import { PHONE, answer, cutOff, speak, still, withLargerText, type Language } from './support/phone';
 import { sampleProposal } from './support/sample-inbox';
 
 /**
@@ -144,6 +144,26 @@ test.describe('A list an AI app asks for, on a small phone', () => {
       });
       await press(page, language === 'ar' ? 'وافِق على 10' : 'Approve 10');
       await expect.poll(() => sent).toEqual({ items: [1, 3, 4, 5, 6, 7, 8, 9, 10, 11], fingerprint: 'whole' });
+    });
+
+    test(`with Larger text, Keep and Leave out stand clear of both bars, ${language}`, async ({ page }) => {
+      const w = W[language];
+      await speak(page, language);
+      await withLargerText(page);
+      await open(page, tasks(language, 11, undefined, true));
+      await expect(page.locator('html')).toHaveAttribute('data-text-size', 'larger');
+      await press(page, w.go);
+      for (const where of ['folded', 'all of it']) {
+        if (where === 'all of it') await press(page, w.read);
+        for (const name of [w.out, w.keep]) {
+          const button = review(page).getByRole('button', { name, exact: true });
+          await button.evaluate((one) => one.scrollIntoView({ block: 'center' }));
+          const [box, top, bottom] = await Promise.all([button.boundingBox(), page.locator('[data-top-bar]').boundingBox(), page.locator('[data-slot="phone-tab-bar"]').boundingBox()]);
+          expect(box!.y, `${name}, ${where}: below the search bar`).toBeGreaterThanOrEqual(top!.y + top!.height);
+          expect(box!.y + box!.height, `${name}, ${where}: above the bottom bar`).toBeLessThanOrEqual(bottom!.y);
+        }
+        expect(await cutOff(page), `${where}: nothing is cut off`).toEqual([]);
+      }
     });
   }
 });

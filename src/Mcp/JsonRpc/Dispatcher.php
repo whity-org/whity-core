@@ -379,7 +379,7 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
             $named = $this->workspaces->namedIn($principal, $params);
             if ($named !== null) {
                 if ($named['workspace'] === null) {
-                    return $isNotification ? null : $this->makeSuccess($id, McpProtocol::adaptResult($method, WorkspaceTools::notYours(), $version));
+                    return $isNotification ? null : $this->makeSuccess($id, McpProtocol::adaptResult($method, $named['refusal'], $version));
                 }
                 $request['params'] = $named['params'];
 

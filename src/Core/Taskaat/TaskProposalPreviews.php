@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Taskaat;
 
 use Closure;
+use Whity\Core\Agent\ProposalDoubts;
 use Whity\Mcp\Tools\ProposalDiffRegistry;
 
 /**
@@ -47,8 +48,9 @@ final class TaskProposalPreviews
      */
     public function newTask(array $arguments, int $tenantId): ?array
     {
-        $title = is_string($arguments['text'] ?? null) ? trim($arguments['text']) : '';
-        if ($title === '') {
+        // Plain text: no controls, and no marks that turn the direction of what stands after them.
+        $title = ProposalDoubts::line($arguments['text'] ?? null);
+        if ($title === null) {
             return null;
         }
         $project = is_string($arguments['project_id'] ?? null) ? $this->projectName($tenantId, trim($arguments['project_id'])) : null;

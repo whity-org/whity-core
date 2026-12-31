@@ -40,6 +40,8 @@ final class LeadsSearchSource extends RecordSource
             $params[':viewer'] = $context->profileId;
         }
 
+        $written = new SearchNotes('crm_activities', 'lead_id', 'n.deleted_at IS NULL');
+
         return new SearchableRecords(
             'lead',
             'crm_leads l',
@@ -50,6 +52,7 @@ final class LeadsSearchSource extends RecordSource
                 'interest'     => ['l.interest', SearchableRecords::DETAIL],
                 'email'        => ['l.email', SearchableRecords::DETAIL],
                 'mobile'       => ['l.mobile', SearchableRecords::DETAIL],
+                'written' => [$written->all('l.id', 'l.tenant_id', $this->isPostgres()), SearchableRecords::INSIDE],
             ],
             $where,
             $params,
@@ -63,6 +66,7 @@ final class LeadsSearchSource extends RecordSource
             at: 'l.created_at',
             states: ['open' => 'l.id IS NOT NULL'],
             table: ['crm_leads', 'l'],
+            notes: ['written' => $written],
         );
     }
 

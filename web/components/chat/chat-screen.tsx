@@ -57,7 +57,8 @@ import { NOTHING_ASKED, SearchEverywhere, ThreadsView, type ChatPlace } from './
 import { LaterView, RemindDialog, SendLaterDialog } from './later';
 import { CommandAnswer, CommandDialog, commandQuery, readCommand, useChatCommands, type ChatCommand } from './commands';
 import { ChatSectionList, isAgentChat } from './chat-sections';
-import { MyStatus, StatusMark, StatusNotice, statusEmoji, useStatusLine } from './chat-status';
+import { OpeningHeader, PhonePane, PhoneScreen, chatAddress, useChatHistory, useChatScreens, useRoomAboveKeyboard, useScreenLayers, type ChatAddress } from './phone-screens';
+import { MyStatus, StatusDialog, StatusMark, StatusNotice, statusEmoji, useStatusLine } from './chat-status';
 import { AddMemberDialog } from './add-member-dialog';
 import { NewChatDialog, type NewChatKind } from './new-chat-dialog';
 import { useNewIntent } from '@/lib/commands/new-intent';
@@ -193,8 +194,13 @@ export function ChatScreen() {
   const api = useMemo(() => chatApi(apiFetch), []);
   const privateApi = useMemo(() => privateChatApi(SESSION_BASE), []);
   const privateChats = usePrivateChats(privateApi);
-  const privateRow = privateChats.rows?.find((r) => r.id === privateId) ?? null;
-  const openPrivate = useCallback((id: number) => router.replace(`/chat?p=${id}`, { scroll: false }), [router]);
+  // On a phone each of these is a screen of its own, and a step in the history (WHIT-2295).
+  const screens = useChatScreens();
+  const { open: openScreen, back: backScreen, still } = useChatHistory(screens);
+  const openPrivate = useCallback(
+    (id: number) => (screens ? openScreen(chatAddress({ privateChat: id })) : router.replace(`/chat?p=${id}`, { scroll: false })),
+    [router, screens, openScreen]
+  );
 
   const [items, setItems] = useState<ChatInboxItem[] | null>(null);
   const [customersOn, setCustomersOn] = useState(false);
@@ -288,8 +294,6 @@ export function ChatScreen() {
   }, [api, myId]);
 
   const current = items?.find((i) => i.id === selected) ?? null;
-  const currentKind: 'team' | 'customer' | null =
-    selected === null ? null : current ? current.kind : items === null ? null : (kindHint ?? 'team');
   // Not for a channel being read without joining: it sends nothing to this person's devices.
   useChatFocus(current?.kind === 'team' ? selected : null, api.focus);
 
@@ -301,31 +305,40 @@ export function ChatScreen() {
 
   const open = useCallback(
     (id: number | null) => {
+      if (screens) {
+        if (id === null) backScreen();
+        else openScreen(chatAddress({ chat: id }));
+        return;
+      }
       router.replace(id === null ? '/chat' : `/chat?c=${id}`, {
         scroll: false,
       });
     },
-    [router]
+    [router, screens, backScreen, openScreen]
   );
 
   const show = useCallback(
     (next: ListView) => {
       setCameFrom(null);
-      router.replace(`/chat?view=${next}`, { scroll: false });
+      if (screens) openScreen(chatAddress({ view: next }));
+      else router.replace(`/chat?view=${next}`, { scroll: false });
     },
-    [router]
+    [router, screens, openScreen]
   );
   const openPlace = useCallback(
     (place: ChatPlace) => {
       if (view !== null) setCameFrom({ view, chatId: place.chatId, words: place.words ?? [] });
-      const where = new URLSearchParams({ c: String(place.chatId) });
-      if (place.customer) where.set('k', 'customer');
-      if (place.message !== undefined) where.set('m', String(place.message));
-      if (place.thread !== undefined) where.set('t', String(place.thread));
+      const where: ChatAddress = { chat: place.chatId, customer: place.customer, message: place.message, thread: place.thread };
+      if (screens) {
+        // Back from the thread shows its conversation.
+        if (place.thread !== undefined) openScreen(chatAddress({ ...where, message: place.thread, thread: undefined }));
+        openScreen(chatAddress(where));
+        return;
+      }
       // Pushed, so the browser's Back returns to the list it came from.
-      router.push(`/chat?${where.toString()}`, { scroll: false });
+      router.push(chatAddress(where), { scroll: false });
     },
-    [router, view]
+    [router, view, screens, openScreen]
   );
   const searchFor = useCallback(
     (q: string) => {
@@ -337,7 +350,8 @@ export function ChatScreen() {
     [show]
   );
   const back = () => {
-    if (cameFrom !== null && cameFrom.chatId === selected) show(cameFrom.view);
+    if (screens) backScreen();
+    else if (cameFrom !== null && cameFrom.chatId === selected) show(cameFrom.view);
     else open(null);
   };
 
@@ -441,6 +455,12 @@ export function ChatScreen() {
     });
   }, [items, tab, query, t]);
 
+  const place: Place | null = selected !== null ? { chat: selected } : privateId !== null ? { privateChat: privateId } : view !== null ? { view } : null;
+  const layers = useScreenLayers(place, placeKey, placeLevel, screens && !still);
+  // Under an open conversation the list keeps its place, unseen.
+  const covered = screens && layers.length === 1 && layers[0].motion === 'still';
+  const room = useRoomAboveKeyboard(screens && layers.length === 0);
+
   if (listError !== null && items === null) {
     return (
       <AreaError
@@ -451,8 +471,126 @@ export function ChatScreen() {
     );
   }
 
+  const placePane = (at: Place, isOpen: boolean) => {
+    if (at.privateChat !== undefined) {
+      const id = at.privateChat;
+      if (privateChats.rows === null) {
+        return privateChats.failed ? (
+          <div className="grid flex-1 content-start justify-items-start gap-4 p-6">
+            <Button variant="ghost" size="sm" className="max-sm:min-h-12 md:hidden" onClick={() => open(null)}>
+              <Icon name="chevron-left" size={18} />
+              {t('action.back', 'Back to chats')}
+            </Button>
+            <AreaError message={t('private.error.open', 'This chat didn’t open. Check your connection and try again.')} retryLabel={t('action.retry', 'Try again')} onRetry={() => void privateChats.reload()} />
+          </div>
+        ) : (
+          <Opening onBack={back} />
+        );
+      }
+      return (
+        <PrivateThread
+          key={id}
+          api={privateApi}
+          // The list leaves out a one to one chat nobody has written in yet.
+          type={privateChats.rows.find((r) => r.id === id)?.type ?? 'direct'}
+          id={id}
+          onBack={() => open(null)}
+          onOpen={(next) => void privateChats.reload().then(() => openPrivate(next))}
+          onRead={privateChats.seen}
+          onChanged={() => void privateChats.reload()}
+        />
+      );
+    }
+    if (at.view === 'threads') return <ThreadsView api={api} onOpen={openPlace} onBack={() => open(null)} />;
+    if (at.view === 'later') {
+      return (
+        <LaterView
+          key={asPart}
+          api={api}
+          myId={myId}
+          part={asPart === 'scheduled' || asPart === 'drafts' ? asPart : 'saved'}
+          onOpen={openPlace}
+          onBack={() => open(null)}
+          onChanged={() => void loadList()}
+        />
+      );
+    }
+    if (at.view === 'search') return <SearchEverywhere api={api} chats={items ?? []} asked={asked} onAsk={setAsked} onOpen={openPlace} onBack={() => open(null)} />;
+    if (at.chat === undefined) return null;
+    const id = at.chat;
+    const item = items?.find((i) => i.id === id) ?? null;
+    const kind = item ? item.kind : items === null ? null : ((isOpen ? kindHint : null) ?? 'team');
+    if (kind === null) return <Opening onBack={back} />;
+    const details = screens ? isOpen && params.get('pane') === 'details' : detailsOpen;
+    const customer = kind === 'customer';
+    if (customer) {
+      return (
+        <CustomerChat
+          key={id}
+          id={id}
+          canReply={has('messages:reply')}
+          canManage={has('messages:manage')}
+          unreadAtOpen={unreadAtOpen?.id === id ? unreadAtOpen.n : 0}
+          detailsOpen={details}
+          screens={screens}
+          moves={!still}
+          pinned={item?.pinned ?? false}
+          onPin={(pinned) => void pin(id, pinned)}
+          muted={item?.muted ?? false}
+          onMute={(muted) => void notify(id, muted ? 'mentions' : 'all')}
+          onToggleDetails={() => {
+            if (!screens) toggleDetails();
+            else if (details) backScreen();
+            else openScreen(chatAddress({ chat: id, customer, details: true }));
+          }}
+          onBack={back}
+          onChanged={() => void loadList()}
+          onRead={(messageId) => readCustomer(id, messageId)}
+        />
+      );
+    }
+    return (
+      <OpenChat
+        key={id}
+        t={t}
+        api={api}
+        chatId={id}
+        title={item?.title}
+        myId={myId}
+        layout={layout}
+        unreadAtOpen={unreadAtOpen?.id === id ? unreadAtOpen.n : 0}
+        pinned={item?.pinned ?? false}
+        onPin={(pinned) => void pin(id, pinned)}
+        level={item?.notify ?? 'all'}
+        onNotify={(level) => void notify(id, level)}
+        saved={saved}
+        detailsOpen={details}
+        onToggleDetails={toggleDetails}
+        screens={screens}
+        moves={!still}
+        onOpenScreen={openScreen}
+        onBackScreen={backScreen}
+        initialDraft={askDraft?.chatId === id ? askDraft.text : undefined}
+        toMessage={isOpen ? toMessage : null}
+        toThread={isOpen ? toThread : null}
+        found={cameFrom?.chatId === id ? cameFrom.words : NO_WORDS}
+        onBack={back}
+        onChanged={() => void loadList()}
+      />
+    );
+  };
+
   return (
-    <div data-fills-phone="" className="relative flex h-[calc(100dvh-8.5rem)] min-h-[32rem] overflow-hidden rounded-card border border-border bg-card max-sm:h-[calc(100dvh-10.25rem-env(safe-area-inset-bottom))] max-sm:min-h-0 max-sm:rounded-none max-sm:border-0">
+    <div
+      data-fills-phone=""
+      data-chat-phone={screens ? '' : undefined}
+      style={room === null ? undefined : { paddingBottom: `max(0px, calc(100dvh - ${room.top + room.height}px))` }}
+      className={cn(
+        'flex overflow-hidden bg-card',
+        // On a phone it takes the room between the bars, whatever stands above it (globals.css).
+        screens ? 'absolute inset-0' : 'relative h-[calc(100dvh-8.5rem)] min-h-[32rem] rounded-card border border-border max-sm:h-[calc(100dvh-10.25rem-env(safe-area-inset-bottom))] max-sm:min-h-0 max-sm:rounded-none max-sm:border-0'
+      )}
+    >
       <ChatList
         t={t}
         api={api}
@@ -477,90 +615,18 @@ export function ChatScreen() {
         later={later}
         onLater={() => show('later')}
         onSearch={searchFor}
-        hidden={selected !== null || view !== null || privateId !== null}
+        phone={screens}
+        covered={covered}
+        hidden={!screens && (selected !== null || view !== null || privateId !== null)}
         below={<PrivateStaffSection api={privateApi} chats={privateChats} selected={privateId} onOpen={openPrivate} />}
       />
-      <div className={cn('relative min-w-0 flex-1', selected === null && view === null && privateId === null ? 'hidden md:flex' : 'flex')}>
-        {privateId !== null && privateChats.rows !== null ? (
-          <PrivateThread
-            key={privateId}
-            api={privateApi}
-            // The list leaves out a one to one chat nobody has written in yet.
-            type={privateRow?.type ?? 'direct'}
-            id={privateId}
-            onBack={() => open(null)}
-            onOpen={(id) => void privateChats.reload().then(() => openPrivate(id))}
-            onRead={privateChats.seen}
-            onChanged={() => void privateChats.reload()}
-          />
-        ) : view === 'threads' ? (
-          <ThreadsView api={api} onOpen={openPlace} onBack={() => open(null)} />
-        ) : view === 'later' ? (
-          <LaterView
-            key={asPart}
-            api={api}
-            myId={myId}
-            part={asPart === 'scheduled' || asPart === 'drafts' ? asPart : 'saved'}
-            onOpen={openPlace}
-            onBack={() => open(null)}
-            onChanged={() => void loadList()}
-          />
-        ) : view === 'search' ? (
-          <SearchEverywhere api={api} chats={items ?? []} asked={asked} onAsk={setAsked} onOpen={openPlace} onBack={() => open(null)} />
-        ) : selected !== null && currentKind === 'customer' ? (
-          <CustomerChat
-            key={selected}
-            id={selected}
-            canReply={has('messages:reply')}
-            canManage={has('messages:manage')}
-            unreadAtOpen={unreadAtOpen?.id === selected ? unreadAtOpen.n : 0}
-            detailsOpen={detailsOpen}
-            pinned={current?.pinned ?? false}
-            onPin={(pinned) => void pin(selected, pinned)}
-            muted={current?.muted ?? false}
-            onMute={(muted) => void notify(selected, muted ? 'mentions' : 'all')}
-            onToggleDetails={toggleDetails}
-            onBack={back}
-            onChanged={() => void loadList()}
-            onRead={(messageId) => readCustomer(selected, messageId)}
-          />
-        ) : selected !== null && currentKind === 'team' ? (
-          <OpenChat
-            key={selected}
-            t={t}
-            api={api}
-            chatId={selected}
-            myId={myId}
-            layout={layout}
-            unreadAtOpen={unreadAtOpen?.id === selected ? unreadAtOpen.n : 0}
-            pinned={current?.pinned ?? false}
-            onPin={(pinned) => void pin(selected, pinned)}
-            level={current?.notify ?? 'all'}
-            onNotify={(level) => void notify(selected, level)}
-            saved={saved}
-            detailsOpen={detailsOpen}
-            onToggleDetails={toggleDetails}
-            initialDraft={askDraft?.chatId === selected ? askDraft.text : undefined}
-            toMessage={toMessage}
-            toThread={toThread}
-            found={cameFrom?.chatId === selected ? cameFrom.words : NO_WORDS}
-            onBack={back}
-            onChanged={() => void loadList()}
-          />
-        ) : privateId !== null && privateChats.failed ? (
-          <div className="grid flex-1 content-start justify-items-start gap-4 p-6">
-            <Button variant="ghost" size="sm" className="max-sm:min-h-12 md:hidden" onClick={() => open(null)}>
-              <Icon name="chevron-left" size={18} />
-              {t('action.back', 'Back to chats')}
-            </Button>
-            <AreaError message={t('private.error.open', 'This chat didn’t open. Check your connection and try again.')} retryLabel={t('action.retry', 'Try again')} onRetry={() => void privateChats.reload()} />
-          </div>
-        ) : selected !== null || (privateId !== null && privateChats.rows === null) ? (
-          <div className="grid flex-1 content-start gap-3 p-6" aria-busy="true">
-            <Skeleton className="h-10 w-2/3" />
-            <Skeleton className="h-64 w-full" />
-          </div>
-        ) : (
+      <div className={cn('relative min-w-0 flex-1', screens ? 'contents' : layers.length === 0 ? 'hidden md:flex' : 'flex')}>
+        {layers.map((layer) => (
+          <PhoneScreen key={layer.key} on={screens} motion={layer.motion}>
+            {placePane(layer.item, layer.item === place)}
+          </PhoneScreen>
+        ))}
+        {layers.length === 0 && !screens && (
           <div className="grid flex-1 place-items-center p-8">
             <EmptyState
               icon={<Icon name="comment" size={28} />}
@@ -614,6 +680,29 @@ export function ChatScreen() {
 }
 
 // ── The list ─────────────────────────────────────────────────────────────────
+
+/** What is open beside the list, or over it on a phone. */
+interface Place {
+  chat?: number;
+  privateChat?: number;
+  view?: ListView;
+}
+const placeKey = (at: Place): string => (at.chat !== undefined ? `c${at.chat}` : at.privateChat !== undefined ? `p${at.privateChat}` : `v${at.view}`);
+/** A conversation opens on top of Threads, Later and the search. */
+const placeLevel = (at: Place): number => (at.view !== undefined ? 1 : 2);
+
+/** A conversation on its way: its name if the list has it, and the way back. */
+function Opening({ title, onBack }: { title?: string | null; onBack: () => void }) {
+  return (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <OpeningHeader title={title} onBack={onBack} />
+      <div className="grid content-start gap-3 p-6" aria-busy="true">
+        <Skeleton className="h-10 w-2/3" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    </div>
+  );
+}
 
 /** The list's tabs (UC.1). Customers shows only to people who may read customer conversations. */
 /** What takes the open chat's place. */
@@ -681,6 +770,8 @@ function ChatList({
   later,
   onLater,
   onSearch,
+  phone,
+  covered,
   hidden,
   below,
 }: {
@@ -708,6 +799,10 @@ function ChatList({
   onLater: () => void;
   /** Search the messages of every chat for these words. */
   onSearch: (q: string) => void;
+  /** Chat has the whole phone: the chats come first, the newest on top. */
+  phone: boolean;
+  /** A conversation lies over it. */
+  covered: boolean;
   hidden: boolean;
   /** Under every chat of the team: private chats. */
   below: ReactNode;
@@ -725,17 +820,25 @@ function ChatList({
     { value: 'agents', label: t('tab.agents', 'Agents and bots') },
   ];
 
+  // On a phone Threads and Later stand over the chats only while something in them waits; the menu always has them.
+  const showThreads = !phone || threadsUnread > 0;
+  const showLater = !phone || later.due + later.not_sent > 0;
+  const starred = visible.filter((i) => i.pinned);
+  const others = visible.filter((i) => !i.pinned);
+
   return (
     <nav
       aria-label={t('list.label', 'Chats')}
-      className={cn('flex min-h-0 w-full shrink-0 flex-col border-e border-border md:w-[21.25rem]', hidden && 'hidden md:flex')}
+      className={cn('flex min-h-0 w-full shrink-0 flex-col md:w-[21.25rem]', !phone && 'border-e border-border', hidden && 'hidden md:flex', covered && 'invisible')}
     >
-      <header className="grid gap-3 px-4 pt-4 pb-3">
+      <header className={cn('grid gap-3 px-4 pt-4 pb-3', phone && 'gap-1 pt-2 pb-2')}>
         <div className="flex items-center gap-2">
           <h1 className="flex-1 text-xl font-semibold">{t('title', 'Chat')}</h1>
-          <IconButton tooltip="bottom" icon="edit" label={t('new.action', 'New chat')} onClick={onNew} />
+          {phone && <ListMenu api={api} myId={myId} onThreads={onThreads} onLater={onLater} onBrowse={onBrowse} />}
+          <IconButton tooltip={phone ? 'bottom-end' : 'bottom'} icon="edit" label={t('new.action', 'New chat')} className={cn(phone && '[&_button]:size-12')} onClick={onNew} />
         </div>
-        <MyStatus api={api} myId={myId} />
+        {!phone && <MyStatus api={api} myId={myId} />}
+        {/* On a phone the app's own search has it, by the thumb (PW.12). */}
         <SearchField
           value={query}
           onValueChange={onQuery}
@@ -765,15 +868,15 @@ function ChatList({
         ) : (
           tab === 'all' && (
             <>
-              <ViewLink icon="comment" label={t('threads.title', 'Threads')} on={view === 'threads'} count={threadsUnread} countLabel={t('list.unread', '{count} unread', { count: String(threadsUnread) })} onOpen={onThreads} />
-              <ViewLink
+              {showThreads && <ViewLink icon="comment" label={t('threads.title', 'Threads')} on={view === 'threads'} count={threadsUnread} countLabel={t('list.unread', '{count} unread', { count: String(threadsUnread) })} onOpen={onThreads} />}
+              {showLater && <ViewLink
                 icon="clock"
                 label={t('later.title', 'Later')}
                 on={view === 'later'}
                 count={later.due + later.not_sent}
                 countLabel={t('later.waiting', '{count} waiting for you', { count: String(later.due + later.not_sent) })}
                 onOpen={onLater}
-              />
+              />}
             </>
           )
         )}
@@ -783,6 +886,12 @@ function ChatList({
               <Skeleton key={i} className="h-12 w-full" />
             ))}
           </div>
+        ) : inSections && phone ? (
+          <>
+            {starred.length > 0 && <PhoneChats title={t('section.starred', 'Starred')} items={starred} row={row} />}
+            {others.length > 0 && <PhoneChats title={starred.length > 0 ? t('list.others', 'All chats') : null} items={others} row={row} />}
+            {visible.length === 0 && <p className="p-4 text-sm text-muted-foreground">{t('list.none', 'No chats yet. Start one with the pencil at the top.')}</p>}
+          </>
         ) : inSections ? (
           <ChatSectionList items={visible} selected={selected} sections={sections} onSections={onSections} onBrowse={onBrowse} row={row} />
         ) : visible.length === 0 ? (
@@ -797,6 +906,59 @@ function ChatList({
         {items !== null && inSections && below}
       </div>
     </nav>
+  );
+}
+
+function PhoneChats({ title, items, row }: { title: string | null; items: ChatInboxItem[]; row: (item: ChatInboxItem) => ReactNode }) {
+  return (
+    <section>
+      {title !== null && <h2 className="px-4 pt-2 pb-0.5 text-sm font-medium text-muted-foreground">{title}</h2>}
+      <ul>
+        {items.map((i) => (
+          <li key={i.id}>{row(i)}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** What stands over the list on a computer, by name behind one button on a phone. */
+function ListMenu({ api, myId, onThreads, onLater, onBrowse }: { api: ChatApi; myId: number; onThreads: () => void; onLater: () => void; onBrowse: () => void }) {
+  const t = useTranslation('chat');
+  const status = useStatusOf()(myId);
+  const line = useStatusLine();
+  const [choosing, setChoosing] = useState(false);
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="ghost" size="icon" className="size-12 text-xl" aria-label={t('list.more', 'Threads, Later and your status')}>
+            {status ? <span aria-hidden="true">{statusEmoji(status)}</span> : <Icon name="more" size={18} />}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="max-w-[min(20rem,90vw)]">
+          <DropdownMenuItem className="min-h-12" onSelect={onThreads}>
+            <Icon name="comment" size={18} />
+            {t('threads.title', 'Threads')}
+          </DropdownMenuItem>
+          <DropdownMenuItem className="min-h-12" onSelect={onLater}>
+            <Icon name="clock" size={18} />
+            {t('later.title', 'Later')}
+          </DropdownMenuItem>
+          <DropdownMenuItem className="min-h-12" onSelect={onBrowse}>
+            <Icon name="search" size={18} />
+            {t('channels.browse', 'All channels')}
+          </DropdownMenuItem>
+          <DropdownMenuItem className="min-h-12" onSelect={() => setChoosing(true)}>
+            <Icon name="user" size={18} />
+            <span dir="auto" className="min-w-0 truncate">
+              {status ? line(status) || t('status.yours', 'Your status') : t('status.set', 'Set a status')}
+            </span>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {choosing && <StatusDialog api={api} status={status} onClose={() => setChoosing(false)} />}
+    </>
   );
 }
 
@@ -963,6 +1125,8 @@ function canReplyIn(chat: ChatDetail): boolean {
 /** What the right pane shows for a team chat (UC.2): its people and agents, a thread, or search. */
 type Side = { kind: 'details' } | { kind: 'thread'; rootId: number } | { kind: 'search' } | null;
 
+const sideKey = (side: NonNullable<Side>): string => (side.kind === 'thread' ? `t${side.rootId}` : side.kind);
+
 function OpenChat({
   t,
   api,
@@ -977,6 +1141,11 @@ function OpenChat({
   saved,
   detailsOpen,
   onToggleDetails,
+  title,
+  screens,
+  moves,
+  onOpenScreen,
+  onBackScreen,
   initialDraft,
   toMessage,
   toThread,
@@ -999,6 +1168,13 @@ function OpenChat({
   onPin: (pinned: boolean) => void;
   detailsOpen: boolean;
   onToggleDetails: () => void;
+  /** Its name from the list, until it has opened. */
+  title?: string | null;
+  /** On a phone the thread and the details are screens of their own, in the address (WHIT-2295). */
+  screens: boolean;
+  moves: boolean;
+  onOpenScreen: (address: string) => void;
+  onBackScreen: (steps?: number) => void;
   /** Words to start the message box with (⌘K `/ask`). */
   initialDraft?: string;
   /** Open at this message, or with this thread beside the chat (WHIT-1498). */
@@ -1022,7 +1198,19 @@ function OpenChat({
   const [readMarks, setReadMarks] = useState<ChatReadMark[]>([]);
   const [typing, setTyping] = useState<string[]>([]);
   const [pins, setPins] = useState<ChatMessage[]>([]);
-  const [side, setSide] = useState<Side>(toThread !== null ? { kind: 'thread', rootId: toThread } : detailsOpen ? { kind: 'details' } : null);
+  const [beside, setBeside] = useState<Side>(toThread !== null ? { kind: 'thread', rootId: toThread } : detailsOpen ? { kind: 'details' } : null);
+  const side: Side = !screens ? beside : toThread !== null ? { kind: 'thread', rootId: toThread } : detailsOpen ? { kind: 'details' } : null;
+  const setSide = useCallback(
+    (next: Side) => {
+      setBeside(next);
+      if (!screens) return;
+      if (next === null) onBackScreen();
+      else onOpenScreen(chatAddress(next.kind === 'thread' ? { chat: chatId, thread: next.rootId } : { chat: chatId, details: true }));
+    },
+    [screens, chatId, onOpenScreen, onBackScreen]
+  );
+  const sides = useScreenLayers(side, sideKey, () => 1, screens && moves);
+  const sideCovers = screens && sides.length === 1 && sides[0].motion === 'still';
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
   const [highlight, setHighlight] = useState<{ id: number; words: string[] } | null>(null);
@@ -1277,28 +1465,24 @@ function OpenChat({
       },
       onRemind: (m) => setReminding(m),
     }),
-    [api, t, addToast, replace, goTo, canTask, canPost, canReply, joined, onChanged, saved]
+    [api, t, addToast, replace, goTo, setSide, canTask, canPost, canReply, joined, onChanged, saved]
   );
 
   if (error !== null) {
     return (
-      <div className="grid flex-1 place-items-center p-8">
-        <AreaError
-          message={error || t('error.generic', 'Something went wrong with Chat. Please try again.')}
-          retryLabel={t('action.retry', 'Try again')}
-          onRetry={() => void load()}
-        />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <OpeningHeader title={chat?.title ?? title} onBack={onBack} />
+        <div className="grid flex-1 place-items-center p-8">
+          <AreaError
+            message={error || t('error.generic', 'Something went wrong with Chat. Please try again.')}
+            retryLabel={t('action.retry', 'Try again')}
+            onRetry={() => void load()}
+          />
+        </div>
       </div>
     );
   }
-  if (!chat) {
-    return (
-      <div className="grid flex-1 content-start gap-3 p-6" aria-busy="true">
-        <Skeleton className="h-10 w-2/3" />
-        <Skeleton className="h-64 w-full" />
-      </div>
-    );
-  }
+  if (!chat) return <Opening title={title} onBack={onBack} />;
 
   const agents = chat.members.filter((m): m is ChatAgentMember => m.type === 'agent');
   const people = chat.members.filter((m) => m.type === 'person');
@@ -1312,8 +1496,11 @@ function OpenChat({
       await api.remove(chat.id, memberId);
       onChanged();
       // Only a public channel can still be read after leaving it.
-      if (memberId === chat.my_member_id && info?.visibility !== 'public') onBack();
-      else await refreshMembers();
+      if (memberId === chat.my_member_id && info?.visibility !== 'public') {
+        // From the details, past the conversation that has gone.
+        if (screens && side !== null) onBackScreen(2);
+        else onBack();
+      } else await refreshMembers();
     } catch (e) {
       setNotice(chatErrorText(e, ''));
     }
@@ -1323,15 +1510,15 @@ function OpenChat({
     if (chat.my_member_id !== null) void removeMember(chat.my_member_id);
   };
   const toggleSide = (kind: 'details' | 'search') => {
-    if (kind === 'details') onToggleDetails();
-    setSide((s) => (s?.kind === kind ? null : { kind }));
+    if (kind === 'details' && !screens) onToggleDetails();
+    setSide(side?.kind === kind ? null : { kind });
   };
 
   return (
     <>
-      <section aria-label={chatTitle(chat)} className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-2.5 border-b border-border px-4 py-2.5">
-          <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden" onClick={onBack} />
+      <section aria-label={chatTitle(chat)} className={cn('flex min-h-0 min-w-0 flex-1 flex-col', sideCovers && 'invisible')}>
+        <header className="flex items-center gap-2.5 border-b border-border px-4 py-2.5 max-sm:gap-2 max-sm:px-2 max-sm:py-2">
+          <IconButton tooltip="bottom" icon="chevron-left" label={t('action.back', 'Back to chats')} className="md:hidden max-sm:[&_button]:size-12" onClick={onBack} />
           <ChatIcon chat={chat} size={36} />
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-base font-semibold">{chat.title}</h1>
@@ -1357,7 +1544,8 @@ function OpenChat({
           )}
           <IconButton
             tooltip="bottom-end"
-            icon="users"
+            className="max-sm:[&_button]:size-12"
+            icon={screens ? 'info' : 'users'}
             label={side?.kind === 'details' ? t('details.hide', 'Hide details') : t('details.show', 'Show details')}
             pressed={side?.kind === 'details'}
             onClick={() => toggleSide('details')}
@@ -1419,27 +1607,54 @@ function OpenChat({
           />
         )}
       </section>
-      {side?.kind === 'details' && (
-        <SidePanel
-          t={t}
-          api={api}
-          level={level}
-          onNotify={onNotify}
-          onClose={() => toggleSide('details')}
-          chat={chat}
-          people={people}
-          agents={agents}
-          myId={myId}
-          focusAgent={focusAgent}
-          onFocusAgent={setFocusAgent}
-          onAdd={(kind) => setAdding(kind)}
-          onManage={() => setManaging(true)}
-          onNews={() => setNews(true)}
-          onPrograms={() => setPrograms(true)}
-          onRemove={removeMember}
-          onLeave={() => (info?.visibility === 'private' ? setLeaving(true) : leave())}
-        />
-      )}
+      {sides.map((layer) => (
+        <PhonePane key={layer.key} on={screens} motion={layer.motion}>
+          {layer.item.kind === 'details' && (
+            <SidePanel
+              t={t}
+              api={api}
+              level={level}
+              onNotify={onNotify}
+              onClose={() => toggleSide('details')}
+              chat={chat}
+              people={people}
+              agents={agents}
+              myId={myId}
+              focusAgent={focusAgent}
+              onFocusAgent={setFocusAgent}
+              onAdd={(kind) => setAdding(kind)}
+              onManage={() => setManaging(true)}
+              onNews={() => setNews(true)}
+              onPrograms={() => setPrograms(true)}
+              onRemove={removeMember}
+              onLeave={() => (info?.visibility === 'private' ? setLeaving(true) : leave())}
+            />
+          )}
+          {layer.item.kind === 'thread' && (
+            <ThreadPane
+              key={layer.item.rootId}
+              t={t}
+              api={api}
+              chat={chat}
+              rootId={layer.item.rootId}
+              toReply={layer.item.rootId === toThread ? toMessage : null}
+              found={found}
+              onRead={onChanged}
+              myId={myId}
+              layout={layout}
+              readMarks={readMarks}
+              actions={actions}
+              onPosted={(m) => {
+                if (m.in_chat) merge([m]);
+              }}
+              onClose={() => setSide(null)}
+            />
+          )}
+          {layer.item.kind === 'search' && (
+            <SearchPane t={t} api={api} chat={chat} people={people} onOpen={(id, words) => void goTo(id, words.split(/\s+/))} onClose={() => setSide(null)} />
+          )}
+        </PhonePane>
+      ))}
       {news && <ChannelNewsDialog chat={chat} api={api} onClose={() => setNews(false)} />}
       {programs && <ChannelProgramsDialog chat={chat} api={api} onClose={() => setPrograms(false)} />}
       {managing && info !== null && (
@@ -1467,29 +1682,6 @@ function OpenChat({
           leave();
         }}
       />
-      {side?.kind === 'thread' && (
-        <ThreadPane
-          key={side.rootId}
-          t={t}
-          api={api}
-          chat={chat}
-          rootId={side.rootId}
-          toReply={side.rootId === toThread ? toMessage : null}
-          found={found}
-          onRead={onChanged}
-          myId={myId}
-          layout={layout}
-          readMarks={readMarks}
-          actions={actions}
-          onPosted={(m) => {
-            if (m.in_chat) merge([m]);
-          }}
-          onClose={() => setSide(null)}
-        />
-      )}
-      {side?.kind === 'search' && (
-        <SearchPane t={t} api={api} chat={chat} people={people} onOpen={(id, words) => void goTo(id, words.split(/\s+/))} onClose={() => setSide(null)} />
-      )}
       {forwarding !== null && (
         <ForwardDialog
           t={t}
@@ -1711,6 +1903,8 @@ function Thread({
   const scroller = useRef<HTMLDivElement>(null);
   // Stays at the newest line while the reader is there; reading further up, nothing jumps.
   const atBottom = useRef(true);
+  // How tall the lines were when last looked at (0: not measured yet): a keyboard opening isn't the reader leaving the newest line.
+  const seenHeight = useRef(0);
   // The newest line when the reader left the bottom: what came after it is new to them.
   const [leftAt, setLeftAt] = useState<number | null>(null);
   const isMine = (m: ChatMessage) => m.author?.type === 'person' && m.author.profile_id === myId;
@@ -1767,6 +1961,7 @@ function Thread({
     const el = scroller.current;
     if (!el) return undefined;
     const stick = () => {
+      seenHeight.current = el.clientHeight;
       if (atBottom.current) el.scrollTop = el.scrollHeight;
     };
     stick();
@@ -1805,6 +2000,12 @@ function Thread({
         aria-live="polite"
         onScroll={(e) => {
           const el = e.currentTarget;
+          const resized = seenHeight.current > 0 && el.clientHeight !== seenHeight.current;
+          seenHeight.current = el.clientHeight;
+          if (resized && atBottom.current) {
+            el.scrollTop = el.scrollHeight;
+            return;
+          }
           fromBottom.current = el.scrollHeight - el.scrollTop;
           atBottom.current = fromBottom.current - el.clientHeight < 80;
           setLeftAt((was) => (atBottom.current ? null : (was ?? newestId)));
@@ -2856,6 +3057,8 @@ function ThreadPane({
   const [replies, setReplies] = useState<ChatMessage[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const [following, setFollowing] = useState(false);
+  // The first reply they had not read when the thread opened, and how many there were.
+  const [fresh, setFresh] = useState<{ id: number; count: number } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -2872,6 +3075,9 @@ function ThreadPane({
     api.thread(rootId).then(
       (thread) => {
         if (!live) return;
+        const readTo = thread.read_to ?? null;
+        const unread = readTo === null ? [] : thread.replies.filter((m) => m.id > readTo && !(m.author?.type === 'person' && m.author.profile_id === myId));
+        setFresh(unread[0] ? { id: unread[0].id, count: unread.length } : null);
         setRoot(thread.root);
         setReplies(thread.replies);
         setFollowing(thread.following ?? false);
@@ -2881,7 +3087,7 @@ function ThreadPane({
     return () => {
       live = false;
     };
-  }, [api, rootId]);
+  }, [api, rootId, myId]);
   useLivePoll(() => void load(), { every: THREAD_MS, everyLive: replies.some(awaitsPreview) ? THREAD_MS : LIVE_MS, gap: 500, wants: (n) => n.chat === chat.id && n.kind === 'message', on: root !== null });
   useEffect(
     () =>
@@ -2902,12 +3108,61 @@ function ThreadPane({
     void api.readThread(rootId, newestReply).then(onRead, () => undefined);
   }, [api, rootId, following, newestReply, onRead]);
 
-  const went = useRef(false);
+  // Opens at the reply asked for, else at the first new one, else at the newest.
+  const body = useRef<HTMLDivElement>(null);
+  /** What scrolls: the side pane around it. */
+  const pane = useRef<HTMLElement | null>(null);
+  const newLine = useRef<HTMLDivElement>(null);
+  const atNewest = useRef(false);
+  const [firstAway, setFirstAway] = useState(false);
+  const loaded = root !== null;
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    const inner = body.current;
+    const el = inner?.parentElement;
+    if (!loaded || !inner || !el) return undefined;
+    pane.current = el;
+    let height = el.clientHeight;
+    const look = () => {
+      atNewest.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+      setFirstAway(el.scrollTop > 120);
+    };
+    const stick = () => {
+      height = el.clientHeight;
+      if (atNewest.current) el.scrollTop = el.scrollHeight;
+    };
+    if (!opened.current) {
+      opened.current = true;
+      if (toReply !== null) document.getElementById(`chat-reply-${toReply}`)?.scrollIntoView({ block: 'center' });
+      // Not scrollIntoView: on a phone the screen is still sliding in, and it would be pulled sideways.
+      else if (newLine.current) el.scrollTop += newLine.current.getBoundingClientRect().top - el.getBoundingClientRect().top - 64;
+      else el.scrollTop = el.scrollHeight;
+      look();
+    }
+    // A keyboard opening isn't the reader leaving the newest reply.
+    const onScroll = () => (height !== el.clientHeight ? stick() : look());
+    el.addEventListener('scroll', onScroll, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(stick);
+    observer?.observe(inner);
+    observer?.observe(el);
+    return () => {
+      el.removeEventListener('scroll', onScroll);
+      observer?.disconnect();
+    };
+  }, [loaded, toReply]);
+
+  const toFirst = () => {
+    atNewest.current = false;
+    pane.current?.scrollTo?.({ top: 0 });
+  };
+  // What you send, you see, wherever you were reading.
+  const newestPending = pending[pending.length - 1]?.message.client_id ?? undefined;
   useEffect(() => {
-    if (toReply === null || went.current || root === null) return;
-    went.current = true;
-    document.getElementById(`chat-reply-${toReply}`)?.scrollIntoView({ block: 'center' });
-  }, [toReply, root]);
+    if (newestPending === undefined) return;
+    atNewest.current = true;
+    const el = pane.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [newestPending]);
 
   const follow = (next: boolean) => {
     setFollowing(next);
@@ -2937,8 +3192,17 @@ function ThreadPane({
       {root === null ? (
         <Skeleton className="h-24 w-full" />
       ) : (
-        <div className="-mx-4 -mt-4 -mb-4 flex flex-1 flex-col">
-          <div className="grid gap-3 px-4 pt-4">
+        <div ref={body} className="-mx-4 -mt-4 -mb-4 flex flex-1 flex-col">
+          {firstAway && (
+            <div className="pointer-events-none sticky top-0 z-10 flex h-0 justify-center">
+              <Button type="button" variant="outline" size="sm" className="pointer-events-auto mt-2 shrink-0 bg-card shadow-md max-sm:h-12" onClick={toFirst}>
+                <Icon name="chevron-up" size={16} />
+                {t('thread.first', 'First message')}
+              </Button>
+            </div>
+          )}
+          {/* The reply box stands the pane's padding above its end: the last reply needs as much under it. */}
+          <div className="grid gap-3 px-4 py-4">
             <Button type="button" variant="outline" size="sm" className="justify-self-start max-sm:h-12" onClick={() => follow(!following)}>
               {following ? t('thread.unfollow', 'Stop following') : t('thread.follow', 'Follow this thread')}
             </Button>
@@ -2949,7 +3213,12 @@ function ThreadPane({
               <span className="h-px flex-1 bg-border" />
             </div>
             {replies.map((m) => (
-              <div key={m.id} id={`chat-reply-${m.id}`}>
+              <div key={m.id} id={`chat-reply-${m.id}`} className="grid gap-3">
+                {fresh?.id === m.id && (
+                  <div ref={newLine}>
+                    <NewLine t={t} count={fresh.count} />
+                  </div>
+                )}
                 <MessageRow
                   highlight={m.id === toReply ? found : undefined}
                   t={t}
@@ -2988,7 +3257,7 @@ function ThreadPane({
             </p>
           )}
           {canReplyIn(chat) && (
-            <div className="sticky bottom-0 mt-auto bg-card pt-3">
+            <div data-thread-reply="" className="sticky bottom-0 mt-auto bg-card pt-3">
               <Composer
                 t={t}
                 api={api}
@@ -3183,9 +3452,9 @@ function SidePanel({
                         ? t('side.addedBy', 'Added by {name}', {
                             name: p.added_by.name,
                           })
-                        : info !== null
-                          ? t('side.joined', 'Joined')
-                          : t('side.started', 'Started the chat')
+                        : info === null && p.started === true
+                          ? t('side.started', 'Started the chat')
+                          : t('side.joined', 'Joined')
                   }
                 />
               </div>
@@ -3244,12 +3513,12 @@ function SidePanel({
       <PhotosAndFiles t={t} api={api} chatId={chat.id} />
       <div className="grid gap-2">
         {inIt && info?.archived !== true && (
-          <Button variant="outline" size="sm" icon="plus" onClick={() => onAdd(info !== null ? 'person' : 'agent')}>
+          <Button variant="outline" size="sm" icon="plus" className="max-sm:min-h-12" onClick={() => onAdd(info !== null ? 'person' : 'agent')}>
             {t('side.add', 'Add a person or an agent')}
           </Button>
         )}
         {inIt && (chat.type === 'group' ? people.length > 1 : info !== null && !info.general) && (
-          <Button variant="ghost" size="sm" onClick={onLeave}>
+          <Button variant="ghost" size="sm" className="max-sm:min-h-12" onClick={onLeave}>
             {info !== null ? t('channel.leave', 'Leave this channel') : t('side.leave', 'Leave this chat')}
           </Button>
         )}
