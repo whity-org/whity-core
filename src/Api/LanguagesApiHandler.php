@@ -353,11 +353,11 @@ final class LanguagesApiHandler
             return Response::error(
                 'code is required and must be a valid language code (e.g. "en", "ar", "en-US")',
                 422,
-                ['code' => $code]
+                ['code' => $code, 'reason' => 'code_invalid']
             );
         }
         if ($name === '') {
-            return Response::error('name is required', 422, ['name' => 'Name must be a non-empty string']);
+            return Response::error('name is required', 422, ['name' => 'Name must be a non-empty string', 'reason' => 'name_missing']);
         }
         if ($tooLong = InputLimits::firstViolation([
             'code' => [$code, 10],
@@ -381,7 +381,7 @@ final class LanguagesApiHandler
                 $direction ?? Language::DIRECTION_LTR
             );
             if ($language === null) {
-                return Response::error('A language with this code already exists', 409);
+                return Response::error('A language with this code already exists', 409, ['code' => 'language_exists']);
             }
 
             $this->languageRegistry->invalidateCache();
@@ -427,7 +427,7 @@ final class LanguagesApiHandler
         if (array_key_exists('name', $body)) {
             $name = is_string($body['name']) ? trim($body['name']) : '';
             if ($name === '') {
-                return Response::error('name must be a non-empty string', 422);
+                return Response::error('name must be a non-empty string', 422, ['code' => 'name_missing']);
             }
             if ($tooLong = InputLimits::firstViolation(['name' => [$name, InputLimits::NAME_MAX]])) {
                 return $tooLong;
@@ -450,7 +450,7 @@ final class LanguagesApiHandler
         try {
             $language = $this->languageRepository->update($id, $name, $enabled, $direction);
             if ($language === null) {
-                return Response::error('Language not found', 404);
+                return Response::error('Language not found', 404, ['code' => 'language_gone']);
             }
 
             $this->languageRegistry->invalidateCache();
@@ -490,7 +490,7 @@ final class LanguagesApiHandler
         }
 
         if ($tenantId !== 0) {
-            return Response::error('Language management is restricted to the system tenant', 403);
+            return Response::error('Language management is restricted to the system tenant', 403, ['code' => 'operator_only']);
         }
 
         return ['tenantId' => $tenantId, 'userId' => $userId];

@@ -5,15 +5,20 @@ import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { refusedText } from '@/lib/refused-text';
 
 /** Why a document could not be sent along a route, answered, signed or asked about, in the reader’s language (#3480). */
-export function useRoutingRefusal(): (answer: unknown, fallback: string) => string {
+export function useRoutingRefusal(): (answer: unknown, fallback: string, status?: number) => string {
   const t = useTranslation('documents');
   const language = useLanguageCode();
 
   return useCallback(
-    (answer, fallback) => {
+    (answer, fallback, status) => {
       const details = (answer as { details?: Record<string, unknown> } | null | undefined)?.details ?? {};
       const value = (key: string): string => String(details[key] ?? '');
       const words = {
+        not_allowed: t('routing.refused.notAllowed', 'You don’t have the permission for this. Ask an administrator.'),
+        document_gone: t('routing.refused.documentGone', 'This document isn’t here any more, or you can’t open it.'),
+        route_not_here: t('routing.refused.routeNotHere', 'This route isn’t on the document any more. Load the page again.'),
+        group_gone: t('routing.refused.groupGone', 'This group no longer exists. Choose another one.'),
+        rule_refused: t('routing.refused.ruleRefused', 'This rule can’t be used. Check what you chose, or choose another rule.'),
         no_steps: t('routing.refused.noSteps', 'This route has no steps, so it would reach nobody. Add at least one.'),
         template_empty: t('routing.refused.templateEmpty', 'This route has no stages yet, so it would reach nobody. Draw at least one on it first.'),
         too_many_steps: t('routing.refused.tooManySteps', 'This route has {count} steps. The most allowed here is {limit}.', { count: value('count'), limit: value('limit') }),
@@ -117,7 +122,7 @@ export function useRoutingRefusal(): (answer: unknown, fallback: string) => stri
             ? t('where.stuckNext', 'Nobody can do the next step now. Ask an administrator to give somebody this role, or to choose somebody else for it on the route, then try again. Somebody who was invited has to accept first.')
             : t('where.stuckAt', 'Nobody can do "{step}" now. Ask an administrator to give somebody this role, or to choose somebody else for it on the route, then try again. Somebody who was invited has to accept first.', { step: value('step') }),
       };
-      return refusedText(answer, language, words, fallback);
+      return refusedText(answer, language, words, fallback, status);
     },
     [language, t]
   );

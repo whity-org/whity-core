@@ -826,7 +826,7 @@ function PluginImageGallery({
               type="button"
               onClick={() => setActiveIndex(idx)}
               className={cn(
-                "relative h-14 rounded-lg overflow-hidden border transition-all text-left p-2 flex flex-col justify-end",
+                "relative h-14 rounded-lg overflow-hidden border transition-all text-start p-2 flex flex-col justify-end",
                 activeIndex === idx
                   ? "border-primary ring-2 ring-primary/40 shadow-xs"
                   : "border-border/50 opacity-70 hover:opacity-100 hover:border-border"

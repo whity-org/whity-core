@@ -138,11 +138,11 @@ export default function McpToolsPage() {
 
   const undoWords = {
     minute: t('agentActivity.undo.minute', '1 minute'),
-    minutes: t('agentActivity.undo.minutes', '{n} minutes'),
+    minutes: (n) => t('agentActivity.undo.minutes', '{n} minutes', { n }),
     hour: t('agentActivity.undo.hour', '1 hour'),
-    hours: t('agentActivity.undo.hours', '{n} hours'),
+    hours: (n) => t('agentActivity.undo.hours', '{n} hours', { n }),
     day: t('agentActivity.undo.day', '1 day'),
-    days: t('agentActivity.undo.days', '{n} days'),
+    days: (n) => t('agentActivity.undo.days', '{n} days', { n }),
   } as ProposalWords;
 
   /** "If it goes wrong" (AI.4). */

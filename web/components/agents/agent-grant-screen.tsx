@@ -81,11 +81,11 @@ export function AgentGrantScreen({ subject, backHref, backLabel }: { subject: Gr
     approved: '',
     declined: '',
     minute: t('agentGrant.undo.minute', '1 minute'),
-    minutes: t('agentGrant.undo.minutes', '{n} minutes'),
+    minutes: (n) => t('agentGrant.undo.minutes', '{n} minutes', { n }),
     hour: t('agentGrant.undo.hour', '1 hour'),
-    hours: t('agentGrant.undo.hours', '{n} hours'),
+    hours: (n) => t('agentGrant.undo.hours', '{n} hours', { n }),
     day: t('agentGrant.undo.day', '1 day'),
-    days: t('agentGrant.undo.days', '{n} days'),
+    days: (n) => t('agentGrant.undo.days', '{n} days', { n }),
   };
 
   const hint = (row: GrantRow): string | undefined => {

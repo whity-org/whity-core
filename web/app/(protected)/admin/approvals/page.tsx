@@ -169,11 +169,11 @@ function Approvals() {
     arabic: language === 'ar',
     unknownAgent: t('approvals.agent.unknown', 'An agent'),
     minute: t('approvals.undo.minute', '1 minute'),
-    minutes: t('approvals.undo.minutes', '{n} minutes'),
+    minutes: (n) => t('approvals.undo.minutes', '{n} minutes', { n }),
     hour: t('approvals.undo.hour', '1 hour'),
-    hours: t('approvals.undo.hours', '{n} hours'),
+    hours: (n) => t('approvals.undo.hours', '{n} hours', { n }),
     day: t('approvals.undo.day', '1 day'),
-    days: t('approvals.undo.days', '{n} days'),
+    days: (n) => t('approvals.undo.days', '{n} days', { n }),
     acted: t('approvals.activity.acted', '{summary}'),
     asked: t('approvals.activity.asked', 'Asked: {summary}'),
     approved: t('approvals.activity.approved', 'Approved: {summary}'),
@@ -293,7 +293,7 @@ function Approvals() {
       if (verdict === 'approve' && proposal.tier === 3 && extra.code === undefined) {
         const started = await startProposalIdentityCheck(proposal.id);
         if ('error' in started) {
-          addToast(checkProblem(started.body) ?? started.error ?? t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.'), 'error', 6000);
+          addToast(checkProblem(started.body) ?? refusal(started.body, t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.')), 'error', 6000);
           return;
         }
         setGateError(null);
@@ -399,7 +399,7 @@ function Approvals() {
       }
       if (failed.length > 0) {
         addToast(
-          t('approvals.toast.approvedNotRun', '{count} approved but did not run. Decided says why.').replace('{count}', String(failed.length)),
+          t('approvals.toast.approvedNotRun', '{count} approved but did not run. Decided says why.', { count: failed.length }),
           'error',
           8000,
           { label: t('approvals.toast.seeDecided', 'See them'), onClick: () => setTab('decided') },
@@ -407,7 +407,7 @@ function Approvals() {
       }
       if (refused.length > 0) {
         addToast(
-          t('approvals.toast.someLeft', '{count} did not go through and are still here to open one by one.').replace('{count}', String(refused.length)),
+          t('approvals.toast.someLeft', '{count} did not go through and are still here to open one by one.', { count: refused.length }),
           'error',
           8000,
         );

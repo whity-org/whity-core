@@ -342,7 +342,7 @@ export function RouteComposer({
           params: { path: { id } },
         });
         const body = ((response.ok ? loaded : loadFailure) ?? null) as
-          | (RouteTemplateGraphResponse & { error?: string })
+          | RouteTemplateGraphResponse
           | null;
         const data = body?.data;
         // `== null` catches BOTH an absent `data` and an explicit null: a 200
@@ -352,9 +352,7 @@ export function RouteComposer({
           setTemplateEntry({
             status: 'error',
             graph: null,
-            error:
-              body?.error ??
-              t('routing.compose.template.loadError', 'This route template could not be read.'),
+            error: refused(loadFailure, t('routing.compose.template.loadError', 'This route template could not be read.'), response.status),
           });
           return;
         }
@@ -367,7 +365,7 @@ export function RouteComposer({
         });
       }
     },
-    [t]
+    [refused, t]
   );
 
   /**
@@ -420,9 +418,7 @@ export function RouteComposer({
         // `.total` off it would throw inside a state updater — which takes the
         // whole composer down over a failed side panel.
         if (!response.ok || data == null) {
-          // Verbatim: a deleted group's refusal names it by id, and a 403 names
-          // the permission that is missing.
-          fail(body?.error ?? t('routing.compose.group.previewError', 'Who this group reaches could not be worked out.'));
+          fail(refused(previewFailure, t('routing.compose.group.previewError', 'Who this group reaches could not be worked out.'), response.status));
           return;
         }
 
@@ -446,7 +442,7 @@ export function RouteComposer({
         fail(t('routing.compose.group.previewNetworkError', 'Who this group reaches could not be worked out.'));
       }
     },
-    [t]
+    [refused, t]
   );
 
   const rulesByKind = useMemo(() => {

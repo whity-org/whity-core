@@ -45,7 +45,7 @@ final class AccountingReports
         $from = Periods::date($from, 'from');
         $to = Periods::date($to, 'to');
         if ($from > $to) {
-            throw AccountingRejectedException::field('from', 'from is on or before to');
+            throw AccountingRejectedException::field('from', 'from is on or before to')->because('dates_order');
         }
         $this->workspace->ensure($tenantId);
         $yearStart = $this->periods->yearStart($tenantId, $from);
@@ -117,7 +117,7 @@ final class AccountingReports
         $from = Periods::date($from, 'from');
         $to = Periods::date($to, 'to');
         if ($from > $to) {
-            throw AccountingRejectedException::field('from', 'from is on or before to');
+            throw AccountingRejectedException::field('from', 'from is on or before to')->because('dates_order');
         }
         $this->workspace->ensure($tenantId);
         $account = $this->db->one(

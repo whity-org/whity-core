@@ -165,7 +165,7 @@ final class ReportsApiHandler
         } catch (RenderRejectedException $e) {
             // ->clientMessage, never ->getMessage(): the first is written to be
             // shown, the second is whatever the nearest throw site put there.
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, ['code' => 'render_refused']);
         } catch (RenderUnavailableException $e) {
             error_log('[ReportsApiHandler] rendering report ' . $source->key() . ' failed: ' . $e->getMessage());
 

@@ -13,11 +13,15 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = path.join(root, 'packages/ui/src/editor/labels.ts');
 const target = path.join(root, 'packages/features/src/document-editor/editor-labels.ts');
 
-const text = fs.readFileSync(source, 'utf8');
+const text = fs.readFileSync(source, 'utf8').replace(/\r\n/g, '\n');
 const body = /export const EDITOR_LABELS = \{([\s\S]*?)\n\}/.exec(text)?.[1];
 if (!body) throw new Error('EDITOR_LABELS not found in labels.ts');
 const entries = [...body.matchAll(/^\s+(\w+): ("(?:[^"\\]|\\.)*"),?$/gm)].map((m) => [m[1], JSON.parse(m[2])]);
 if (entries.length < 10) throw new Error(`only ${entries.length} labels parsed; the parser no longer matches labels.ts`);
+
+// Labels whose word changes with the number are filled by t() itself (#3481).
+const counts = new Set([.../^type CountLabel = (.*)$/m.exec(text)?.[1].matchAll(/"(\w+)"/g) ?? []].map((m) => m[1]));
+if (counts.size === 0) throw new Error('CountLabel not found in labels.ts');
 
 const quote = (s) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 const lines = [
@@ -32,7 +36,10 @@ const lines = [
   'export function useEditorLabels(): EditorLabels {',
   "  const t = useTranslation('documents');",
   '  return {',
-  ...entries.map(([key, english]) => `    ${key}: t(${quote(`blockEditor.${key}`)}, ${quote(english)}),`),
+  ...entries.map(([key, english]) => {
+    const words = `${quote(`blockEditor.${key}`)}, ${quote(english)}`;
+    return counts.has(key) ? `    ${key}: ({ n }) => t(${words}, { n }),` : `    ${key}: t(${words}),`;
+  }),
   '  };',
   '}',
   '',

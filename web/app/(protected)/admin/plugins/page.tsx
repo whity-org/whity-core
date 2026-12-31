@@ -20,6 +20,7 @@ import { PluginsTabs } from '@/components/plugins/plugins-tabs';
 import { PluginWorkspaceAccess, WorkspaceCodePlugins } from '@/components/plugins/workspace-code-plugins';
 import { PluginUpdateDialog, type PluginUpdateTarget } from '@/components/plugins/plugin-update-dialog';
 import { PluginCoreAccess } from '@/components/plugins/plugin-core-access';
+import { useStoreRefusal } from '@/components/plugins/use-store-refusal';
 import { useDateDisplay } from '@whity/features/datetime';
 import { Button } from '@whity/ui/button';
 import { Badge } from '@whity/ui/badge';
@@ -107,6 +108,7 @@ export default function PluginsPage() {
   const { hasPermission, loading: isCapabilitiesLoading } = useCapabilities();
   const t = useTranslation('admin');
   const counted = useCounted();
+  const refusal = useStoreRefusal();
   const rt = useRichTranslation('admin');
   const hasAccess = hasPermission(PLUGINS_READ);
 
@@ -175,13 +177,16 @@ export default function PluginsPage() {
       return next;
     });
     try {
-      const { error: switchError } = on
+      const { error: switchError, response: switched } = on
         ? await api.POST('/api/v1/workspace-plugins/{plugin}/enable', { params: { path: { plugin: slug } } })
         : await api.POST('/api/v1/workspace-plugins/{plugin}/disable', { params: { path: { plugin: slug } } });
       if (switchError) {
         addToast(
-          switchError.error ||
-            (on ? t('plugins.error.enable', 'Failed to enable plugin') : t('plugins.error.disable', 'Failed to disable plugin')),
+          refusal(
+            switchError,
+            on ? t('plugins.error.enable', 'Failed to enable plugin') : t('plugins.error.disable', 'Failed to disable plugin'),
+            switched.status,
+          ),
           'error',
         );
         return;
@@ -226,11 +231,11 @@ export default function PluginsPage() {
     if (pendingActions[name]) return;
     setPluginPending(name, 'reinstalling');
     try {
-      const { error: reinstallError } = await api.POST('/api/v1/plugins/{name}/reinstall', {
+      const { error: reinstallError, response: reinstalled } = await api.POST('/api/v1/plugins/{name}/reinstall', {
         params: { path: { name } },
       });
       if (reinstallError) {
-        addToast(reinstallError.error || t('plugins.error.reinstall', 'Failed to reinstall plugin'), 'error');
+        addToast(refusal(reinstallError, t('plugins.error.reinstall', 'Failed to reinstall plugin'), reinstalled.status), 'error');
         return;
       }
       addToast(t('plugins.toast.reinstalled', '{name} is back, with its data.', { name }), 'success');
@@ -349,10 +354,13 @@ export default function PluginsPage() {
 
       if (response.error) {
         throw new Error(
-          response.error.error ||
-            (isCurrentlyActive
+          refusal(
+            response.error,
+            isCurrentlyActive
               ? t('plugins.error.disable', 'Failed to disable plugin')
-              : t('plugins.error.enable', 'Failed to enable plugin'))
+              : t('plugins.error.enable', 'Failed to enable plugin'),
+            response.response.status
+          )
         );
       }
 
@@ -391,12 +399,12 @@ export default function PluginsPage() {
       'info'
     );
     try {
-      const { error: reEnableError } = await api.POST('/api/v1/plugins/{id}/re-enable', {
+      const { error: reEnableError, response: reEnabled } = await api.POST('/api/v1/plugins/{id}/re-enable', {
         params: { path: { id: pluginId } },
       });
       if (reEnableError) {
         throw new Error(
-          reEnableError.error || t('plugins.error.reEnable', 'Failed to re-enable plugin')
+          refusal(reEnableError, t('plugins.error.reEnable', 'Failed to re-enable plugin'), reEnabled.status)
         );
       }
       addToast(t('plugins.toast.reEnabled', 'Plugin re-enabled successfully.'), 'success');
@@ -423,21 +431,23 @@ export default function PluginsPage() {
     setReloadPending(true);
     addToast(t('plugins.toast.reloading', 'Scanning plugins directory...'), 'info');
     try {
-      const { data: reloadData, error: reloadError } = await api.POST('/api/v1/plugins/reload');
+      const { data: reloadData, error: reloadError, response: reloaded } = await api.POST('/api/v1/plugins/reload');
       if (reloadError) {
-        throw new Error(reloadError.error || t('plugins.error.reload', 'Failed to reload plugins'));
+        throw new Error(refusal(reloadError, t('plugins.error.reload', 'Failed to reload plugins'), reloaded.status));
       }
 
       const reloadBody = reloadData as unknown as {
-        message?: string;
-        data?: { message?: string; worker_restart_required?: boolean };
+        data?: { changed?: boolean; worker_restart_required?: boolean };
         worker_restart_required?: boolean;
       };
-      const msg =
-        reloadBody?.data?.message ||
-        reloadBody?.message ||
-        t('plugins.toast.reloaded', 'Plugins scanned');
-      addToast(msg, 'success');
+      addToast(
+        reloadBody?.data?.changed === undefined
+          ? t('plugins.toast.reloaded', 'Plugins scanned')
+          : reloadBody.data.changed
+            ? t('plugins.toast.reloadedChanged', 'Plugins reloaded')
+            : t('plugins.toast.reloadedSame', 'No plugin changes detected'),
+        'success'
+      );
 
       if (reloadBody?.data?.worker_restart_required || reloadBody?.worker_restart_required) {
         addToast(
@@ -484,9 +494,9 @@ export default function PluginsPage() {
       'info'
     );
     try {
-      const { error: uploadError } = await uploadPluginPackage(uploadFile);
+      const { error: uploadError, response: uploaded } = await uploadPluginPackage(uploadFile);
       if (uploadError) {
-        throw new Error(uploadError.error || t('plugins.error.upload', 'Failed to upload plugin'));
+        throw new Error(refusal(uploadError, t('plugins.error.upload', 'Failed to upload plugin'), uploaded?.status));
       }
       addToast(
         t('plugins.upload.staged', 'Plugin staged successfully. Review it, then Enable.'),
@@ -546,14 +556,15 @@ export default function PluginsPage() {
         }),
         'info'
       );
-      const { data: uninstalled, error: uninstallError } = await api.POST('/api/v1/plugins/{id}/uninstall', {
+      const { data: uninstalled, error: uninstallError, response: removal } = await api.POST('/api/v1/plugins/{id}/uninstall', {
         params: { path: { id: target.id } },
       });
 
       if (uninstallError) {
         throw new Error(
-          ('error' in uninstallError ? uninstallError.error : uninstallError.message) ||
-            t('plugins.error.uninstall', 'Failed to uninstall plugin')
+          'error' in uninstallError
+            ? refusal(uninstallError, t('plugins.error.uninstall', 'Failed to uninstall plugin'), removal.status)
+            : uninstallError.message || t('plugins.error.uninstall', 'Failed to uninstall plugin')
         );
       }
 

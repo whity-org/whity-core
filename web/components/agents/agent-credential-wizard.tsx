@@ -35,6 +35,7 @@ import { apiFetch } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
 import { useToast } from '@/lib/toast-context';
 import { grantGroups, shownMode, type GrantMode, type GrantRow } from './agent-grant';
+import { useAgentRefusal } from './use-agent-refusal';
 
 /** What `GET /api/mcp/tokens/starting-grant` answers (not in openapi.json, like the grant routes). */
 export interface StartingGrant {
@@ -73,6 +74,7 @@ function permissionWords(permission: string): string {
 
 export function AgentCredentialWizard() {
   const t = useTranslation('admin');
+  const refusal = useAgentRefusal();
   const roleLabel = useRoleLabel();
   const arabic = useFormattingLocale() === 'ar';
   const dates = useDateDisplay();
@@ -174,7 +176,7 @@ export function AgentCredentialWizard() {
           setRefused(true);
           return;
         }
-        addToast(body?.error ?? t('agentKey.error.make', 'The key could not be made. Try again.'), 'error', 6000);
+        addToast(refusal(body, t('agentKey.error.make', 'The key could not be made. Try again.')), 'error', 6000);
         return;
       }
       setIssued(body);

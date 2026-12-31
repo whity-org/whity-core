@@ -18,12 +18,11 @@ import {
   SYSTEM_TENANT_ID,
   RegistrySettingControl,
   groupRegistry,
-  errorMessage,
-  fieldErrorsFrom,
   type RegistryEntry,
   type SettingsMap,
   type AddToast,
 } from '../settings-shared';
+import { useSettingErrors, useSettingsRefusal } from '../use-settings-refusal';
 
 /**
  * Storage — where uploaded files and assets are kept (formerly Global
@@ -91,11 +90,13 @@ export default function StorageSettingsPage() {
 
 function StorageSettingsForm({ addToast }: { addToast: AddToast }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
+  const errorsOf = useSettingErrors();
   const { data, loading, error, refetch } = useFetch(async () => {
-    const { data: body, error: getError } = await api.GET('/api/v1/settings/global');
+    const { data: body, error: getError, response: answered } = await api.GET('/api/v1/settings/global');
     if (body === undefined) {
       throw new Error(
-        errorMessage(getError, t('settings.storage.loadFailed', 'Failed to load storage settings'))
+        refusal(getError, t('settings.storage.loadFailed', 'Failed to load storage settings'), answered.status)
       );
     }
     return body.data;
@@ -143,13 +144,13 @@ function StorageSettingsForm({ addToast }: { addToast: AddToast }) {
     setSaving(true);
     setFieldErrors({});
     try {
-      const { error: patchError } = await api.PATCH('/api/v1/settings/global', {
+      const { error: patchError, response: answered } = await api.PATCH('/api/v1/settings/global', {
         body: { settings },
       });
       if (patchError) {
-        setFieldErrors(fieldErrorsFrom(patchError));
+        setFieldErrors(errorsOf(patchError));
         throw new Error(
-          errorMessage(patchError, t('settings.storage.saveFailed', 'Failed to save storage settings'))
+          refusal(patchError, t('settings.storage.saveFailed', 'Failed to save storage settings'), answered.status)
         );
       }
       addToast(t('settings.storage.saved', 'Storage settings saved.'), 'success');

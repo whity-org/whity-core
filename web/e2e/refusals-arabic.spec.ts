@@ -1,0 +1,110 @@
+import { test, expect, type Page } from '@playwright/test';
+import { answer, expectNothingSideways, speak } from './support/phone';
+import { picture } from './support/pictures';
+import { sampleProposal } from './support/sample-inbox';
+import { systemStatePath } from './support/storage';
+
+/**
+ * WHIT-2241, WHIT-2242: a refusal reads in Arabic for an Arabic reader, and a
+ * count has the right word for its number. The refused answers are made up here,
+ * as the server sends them: an English sentence with a fixed code beside it.
+ *   gh workflow run e2e.yml --ref <branch> -f pictures=true
+ */
+
+/** One answer the server refuses. */
+const refuse = (page: Page, method: string, path: string, status: number, error: string, details: object) =>
+  page.route(
+    (url) => url.pathname === `/api/v1/${path}`,
+    (route) => (route.request().method() === method ? route.fulfill({ status, json: { error, details } }) : route.fallback()),
+  );
+
+const NOW = new Date().toISOString().slice(0, 19).replace('T', ' ');
+const DEVICES = {
+  phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
+  computer: { viewport: { width: 1280, height: 800 } },
+} as const;
+
+for (const [device, use] of Object.entries(DEVICES)) {
+  test.describe(`Refusals and counts in Arabic, on a ${device} @pictures`, () => {
+    test.use({ ...use, deviceScaleFactor: 2 });
+    test.beforeEach(({ page }) => speak(page, 'ar'));
+    test.afterEach(async ({ page }) => {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await speak(page, 'en');
+    });
+
+    test('a setting that can’t be saved', async ({ page }, testInfo) => {
+      const english = 'timezone must be a valid IANA time zone identifier.';
+      await refuse(page, 'PATCH', 'settings', 422, 'Validation failed', { timezone: english, reasons: { timezone: { code: 'timezone_wrong' } } });
+      await page.goto('/admin/settings');
+      await page.locator('#tenant-support_email').fill('hello@example.com');
+      await page.getByRole('button', { name: 'حفظ إعدادات مساحة العمل' }).click();
+      await expect(page.getByText('اختر منطقة زمنية من القائمة.')).toBeInViewport();
+      await expect(page.getByText(english)).toHaveCount(0);
+      await expectNothingSideways(page);
+      await picture(page, testInfo, `refusals-${device}-ar-1-setting`);
+    });
+
+    test('a two-step reset the same person can’t approve twice', async ({ page }, testInfo) => {
+      const english = 'You gave the first approval. A different admin has to give the second.';
+      await answer(page, {
+        '2fa-recovery/pending': [
+          {
+            id: 7, profile_id: 9001, email: 'amira@example.com', display_name: 'أميرة خالد', reason: 'ضاع هاتفي', created_at: NOW,
+            requested_from: null, last_signed_in_at: NOW, checks: [], first_approval: null,
+          },
+        ],
+      });
+      await refuse(page, 'POST', '2fa-recovery/identity-check', 409, english, { reason: 'same_admin' });
+      await page.goto('/admin/approval-gating/two-factor-recovery');
+      await page.getByRole('button', { name: 'أكّد هويتك ووافِق' }).click();
+      await expect(page.getByText('أعطيت أنت الموافقة الأولى.')).toBeInViewport();
+      await expect(page.getByText(english)).toHaveCount(0);
+      await expectNothingSideways(page);
+      await picture(page, testInfo, `refusals-${device}-ar-2-two-step`);
+    });
+
+    test('requests that waited, each with the right word for its number', async ({ page }, testInfo) => {
+      const day = 24 * 60;
+      const contact = (id: number, ago: number, name: string, undoWindowSeconds: number) =>
+        sampleProposal(id, ago, {
+          summary: 'Add a contact', subject: name, permissions: ['contacts:write'], arguments: { name }, undoWindowSeconds, expiresAt: null,
+          toolInfo: { plainName: 'Add a contact', plainNameAr: 'إضافة جهة اتصال' },
+        });
+      await answer(page, {
+        'me/agent-proposals': [contact(1, 11 * day, 'Orbit', 11 * 86400), contact(2, 5 * day, 'Northwind', 3 * 86400), contact(3, 2 * day, 'Example Bakery', 2 * 3600)],
+      });
+      await page.goto('/admin/approvals');
+      await expect(page.locator('main')).toContainText('11 يومًا');
+      await picture(page, testInfo, `refusals-${device}-ar-3-one-request`);
+      await page.getByTestId('approvals-view').click();
+      await page.getByRole('menuitemradio').last().click();
+      await expect(page.locator('main')).toContainText('5 أيام');
+      await expect(page.locator('main')).toContainText('يومان');
+      await expectNothingSideways(page);
+      await picture(page, testInfo, `refusals-${device}-ar-4-counts`);
+    });
+  });
+
+  test.describe(`What a store refuses, in Arabic, on a ${device} @pictures`, () => {
+    test.use({ ...use, deviceScaleFactor: 2, storageState: systemStatePath });
+    test.beforeEach(({ page }) => speak(page, 'ar'));
+    test.afterEach(async ({ page }) => {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await speak(page, 'en');
+    });
+
+    test('a store that can’t be reached', async ({ page }, testInfo) => {
+      const english = 'The store could not be reached.';
+      await answer(page, {
+        'plugins/store/allowed': { hosts: ['store.example.com'], enabled: true, can_install: true, can_install_declarative: true, connection: { connected: false } },
+      });
+      await refuse(page, 'GET', 'plugins/store/catalog', 502, english, { code: 'store_unreachable' });
+      await page.goto('/admin/plugins/store');
+      await expect(page.getByText('تعذّر الوصول إلى المتجر', { exact: false })).toBeVisible();
+      await expect(page.getByText(english)).toHaveCount(0);
+      await expectNothingSideways(page);
+      await picture(page, testInfo, `refusals-${device}-ar-5-store`);
+    });
+  });
+}

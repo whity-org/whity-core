@@ -120,9 +120,10 @@ export function PersonaEditor({ agent }: { agent: WorkspaceAgent | null }) {
   const counter = (text: string, id: string) =>
     tooLong(text) ? (
       <p id={id} className="text-sm text-error-text">
-        {t('agents.instructions.tooLong', '{count} of {max} characters. Shorten it a little.')
-          .replace('{count}', text.length.toLocaleString('en'))
-          .replace('{max}', INSTRUCTIONS_MAX.toLocaleString('en'))}
+        {t('agents.instructions.tooLong', '{count} of {max} characters. Shorten it a little.', {
+          count: text.length.toLocaleString('en'),
+          max: INSTRUCTIONS_MAX.toLocaleString('en'),
+        })}
       </p>
     ) : (
       <p id={id} className="text-end text-sm text-muted-foreground tabular-nums">

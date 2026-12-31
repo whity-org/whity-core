@@ -16,6 +16,7 @@ import { resolveText } from '@whity/plugin-sdk';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
+import { refusedText } from '@/lib/refused-text';
 
 type Preview = components['schemas']['LookPreview'];
 export type Skin = { id: string; name: Record<string, string> };
@@ -104,7 +105,17 @@ export function LookStart({ skins, onStarted }: { skins: Skin[]; onStarted: () =
       });
       if (!response.ok) {
         const said = error as { error?: string; details?: { fields?: Record<string, string> } } | undefined;
-        setProblem(Object.values(said?.details?.fields ?? {})[0] ?? said?.error ?? failed);
+        const words = {
+          fix_looks: t('looks.refused.looks', 'Choose at least two installed looks whose shares add up to 100.'),
+          fix_tenant_ids: t('looks.refused.workspaces', 'A workspace you chose isn’t here any more. Load the page again.'),
+          fix_starts_on: t('looks.refused.starts', 'Choose today or a later day to start.'),
+          fix_ends_on: t('looks.refused.ends', 'The last day must be after the first one.'),
+          look_not_chosen: t('looks.refused.lookNotChosen', 'Choose the look of this installation first.'),
+          nobody_takes_part: t('looks.refused.nobody', 'Nobody would take part: every workspace has a look of its own, or nobody working in it.'),
+          running_already: t('looks.refused.running', 'A comparison is running already. Stop it first.'),
+        };
+        const sentence = Object.values(said?.details?.fields ?? {})[0] ?? said?.error;
+        setProblem(refusedText({ ...said, error: sentence }, language, words, failed, response.status));
         return;
       }
       addToast(t('looks.started', 'The comparison starts on the first day you chose.'), 'success');

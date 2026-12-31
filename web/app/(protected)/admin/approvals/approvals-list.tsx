@@ -53,9 +53,9 @@ export function ApprovalsList({ proposals, words, onOpen, onApproveTogether, onD
   const chosen = [...selected].map((id) => byId.get(id)).filter((p): p is AgentProposal => p !== undefined && !opens(p));
 
   const waited: WaitedWords = {
-    minutes: t('approvals.list.waited.minutes', '{n} min'),
-    hours: t('approvals.list.waited.hours', '{n} h'),
-    days: t('approvals.list.waited.days', '{n} d'),
+    minutes: (n) => t('approvals.list.waited.minutes', '{n} min', { n }),
+    hours: (n) => t('approvals.list.waited.hours', '{n} h', { n }),
+    days: (n) => t('approvals.list.waited.days', '{n} d', { n }),
   };
 
   const kind = (proposal: AgentProposal) => {

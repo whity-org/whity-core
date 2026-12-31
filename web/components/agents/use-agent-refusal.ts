@@ -29,6 +29,8 @@ export function useAgentRefusal(): (answer: unknown, fallback: string) => string
       agent_preset_gone: t('agentRefused.presetGone', 'This ready-made agent is no longer offered. Choose another one.'),
       agent_used_already: t('agentRefused.usedAlready', 'You already use this agent.'),
       agent_paused: t('agentRefused.paused', 'This agent is paused, so it can’t connect. Somebody who manages agents can resume it.'),
+      key_no_name: t('agentRefused.keyNoName', 'Give the key a name.'),
+      key_name_long: t('agentRefused.keyNameLong', 'The key’s name is too long. Choose a shorter one.'),
       agent_invalid: t('agentRefused.invalid', 'Something in this agent can’t be saved. Check what you changed.'),
     };
     // With no words for it, the whole list of reasons beats the one sentence above it.

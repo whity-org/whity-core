@@ -25,11 +25,10 @@ import {
   SYSTEM_TENANT_ID,
   RegistrySettingControl,
   fieldMetaFor,
-  errorMessage,
-  fieldErrorsFrom,
   type RegistryEntry,
   type SettingsMap,
 } from '../(protected)/admin/settings/settings-shared';
+import { useSettingErrors, useSettingsRefusal } from '@/app/(protected)/admin/settings/use-settings-refusal';
 import { useBranding, useHomePath } from '@/lib/branding-context';
 import { SkinBrand } from '@/components/skin/skin-brand';
 
@@ -73,11 +72,11 @@ import { SkinBrand } from '@/components/skin/skin-brand';
  * the caller can surface it — the saved global settings are the durable result;
  * this flips the operator-visible "seen" flag so the wizard is not shown again.
  */
-async function markInstanceConfigured(t: TranslateFn): Promise<void> {
-  const { error } = await api.POST('/api/v1/instance/complete-setup', {});
+async function markInstanceConfigured(t: TranslateFn, refusal: ReturnType<typeof useSettingsRefusal>): Promise<void> {
+  const { error, response: answered } = await api.POST('/api/v1/instance/complete-setup', {});
   if (error) {
     throw new Error(
-      errorMessage(error, t('error.finalize', 'Could not finalize first-run setup'))
+      refusal(error, t('error.finalize', 'Could not finalize first-run setup'), answered.status)
     );
   }
 }
@@ -456,6 +455,8 @@ function OnboardingWizard() {
   const { skin } = useBranding();
   const { addToast } = useToast();
   const t = useTranslation('onboarding');
+  const refusal = useSettingsRefusal();
+  const errorsOf = useSettingErrors();
 
   // Resolved to a STRING before the fetch closure captures it, and listed as the
   // dependency in that form. `t`'s identity changes the moment the bundle
@@ -464,9 +465,9 @@ function OnboardingWizard() {
   const loadErrorMessage = t('error.load', 'Failed to load instance settings');
 
   const { data, loading, error } = useFetch(async () => {
-    const { data: body, error: getError } = await api.GET('/api/v1/settings/global');
+    const { data: body, error: getError, response: answered } = await api.GET('/api/v1/settings/global');
     if (body === undefined) {
-      throw new Error(errorMessage(getError, loadErrorMessage));
+      throw new Error(refusal(getError, loadErrorMessage, answered.status));
     }
     return body.data;
   }, [loadErrorMessage]);
@@ -545,7 +546,7 @@ function OnboardingWizard() {
     if (changedKeys.length === 0) {
       setSaving(true);
       try {
-        await markInstanceConfigured(t);
+        await markInstanceConfigured(t, refusal);
         addToast(
           t('finish.defaults', 'Setup complete. You can fine-tune everything in Settings.'),
           'success'
@@ -570,20 +571,20 @@ function OnboardingWizard() {
     setSaving(true);
     setFieldErrors({});
     try {
-      const { error: patchError } = await api.PATCH('/api/v1/settings/global', {
+      const { error: patchError, response: answered } = await api.PATCH('/api/v1/settings/global', {
         body: { settings },
       });
       if (patchError) {
-        const errors = fieldErrorsFrom(patchError);
+        const errors = errorsOf(patchError);
         setFieldErrors(errors);
         // Jump back to the earliest step that owns a rejected field.
         const firstBadStep = activeSteps.findIndex((s) => s.keys.some((k) => k in errors));
         if (firstBadStep >= 0) setStepIndex(firstBadStep);
         throw new Error(
-          errorMessage(patchError, t('error.save', 'Could not save your settings'))
+          refusal(patchError, t('error.save', 'Could not save your settings'), answered.status)
         );
       }
-      await markInstanceConfigured(t);
+      await markInstanceConfigured(t, refusal);
       addToast(t('finish.saved', 'Setup complete. Your instance is ready.'), 'success');
       router.push('/admin/settings');
     } catch (err) {

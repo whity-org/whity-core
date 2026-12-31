@@ -146,7 +146,7 @@ class PluginsApiHandler
         } catch (\Throwable $e) {
             // A malformed multipart body / cap violation from the parser.
             error_log('[PluginsApiHandler] upload parse failed: ' . $e->getMessage());
-            return Response::error('The uploaded package could not be read.', 400);
+            return Response::error('The uploaded package could not be read.', 400, ['code' => 'package_broken']);
         }
 
         $package = $files['package'] ?? null;
@@ -1170,7 +1170,7 @@ class PluginsApiHandler
         }
 
         if ($this->records->removal($name) !== null) {
-            return Response::error('This plugin was already uninstalled.', 409);
+            return Response::error('This plugin was already uninstalled.', 409, ['code' => 'already_uninstalled']);
         }
         $version ??= $this->records->install($name)['version'] ?? null;
 

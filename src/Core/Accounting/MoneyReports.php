@@ -134,7 +134,8 @@ final class MoneyReports implements BranchAwareReports
             // basis) is the reader's to fix, so it reads as a bad query.
             if ($e->status === 422) {
                 $field = $e->extra['field'] ?? 'from';
-                throw new InvalidReportQueryException($e->clientMessage, is_string($field) ? $field : 'from');
+                $why = $e->extra['why'] ?? null;
+                throw new InvalidReportQueryException($e->clientMessage, is_string($field) ? $field : 'from', is_string($why) ? $why : null);
             }
             throw $e;
         }

@@ -26,7 +26,7 @@ import { fromEditorContent, toEditorContent } from "./convert"
 import { DocumentBehaviour } from "./behaviour"
 import { documentExtensions } from "./extensions"
 import { BlockGutter } from "./gutter"
-import { EDITOR_LABELS, fill, type EditorLabels } from "./labels"
+import { EDITOR_LABELS, fill, type EditorLabelKey, type EditorLabels } from "./labels"
 import { LinkCard, LinkPopover } from "./link-tools"
 import { SlashCommand, type SlashState } from "./slash"
 import { EditorToolbar, insertField, type EditorView, type PageZoom } from "./toolbar"
@@ -69,7 +69,7 @@ const KIND_ICON: Record<DocumentKind, IconName> = {
   wiki: "world",
   label: "print",
 }
-const KIND_LABEL: Record<DocumentKind, keyof EditorLabels> = {
+const KIND_LABEL: Record<DocumentKind, EditorLabelKey> = {
   template: "kindTemplate",
   letter: "kindLetter",
   report: "kindReport",

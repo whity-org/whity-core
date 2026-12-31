@@ -55,6 +55,7 @@ it('has words for every code the server refuses with', () => {
     'src/Api/GuidedAskingApiHandler.php',
     'src/Api/GuidedReviewsApiHandler.php',
     'src/Api/RoutesApiHandler.php',
+    'src/Api/DocumentRoutingApiHandler.php',
   ]) {
     const source = read(file);
     for (const match of [
@@ -68,6 +69,15 @@ it('has words for every code the server refuses with', () => {
   }
   expect(codes.size).toBeGreaterThan(70);
   expect([...codes].filter((code) => !words.includes(`        ${code}:`))).toEqual([]);
+});
+
+it('says why the size of a group or a rule can’t be shown, on both screens that ask for it', () => {
+  const codes = [...read('src/Api/UserGroupsApiHandler.php').matchAll(/\['code' => '(group_gone|rule_refused)'/g)].map((match) => match[1]);
+  expect(new Set(codes).size).toBe(2);
+  for (const file of ['web/components/documents/use-routing-refusal.ts', 'web/app/(protected)/admin/document-route-templates/use-route-refusal.ts']) {
+    const words = read(file);
+    expect(['not_allowed', ...codes].filter((code) => !words.includes(`        ${code}:`))).toEqual([]);
+  }
 });
 
 it('never sends a question, or who asked it, with a refusal', () => {

@@ -26,4 +26,9 @@ final class OAuthTokenException extends MailException
     {
         return $this->state->hint();
     }
+
+    public function publicCode(): string
+    {
+        return 'mail_oauth';
+    }
 }

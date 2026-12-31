@@ -12,6 +12,7 @@ import { AccessDenied } from '@/components/ui/access-denied';
 import { Pagination } from '@whity/ui/pagination';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { AreaError, LoadingRows } from '@whity/ui/page-states';
+import { useRecoveryRefusal } from '@/components/security/use-recovery-refusal';
 import { useDateDisplay } from '@whity/features/datetime';
 import { IconCheck, IconInbox, IconX } from '@tabler/icons-react';
 import { useTranslation } from '@whity/features/i18n';
@@ -62,6 +63,7 @@ export default function PasswordResetApprovalsPage() {
   const { hasPermission, loading: isCapabilitiesLoading } = useCapabilities();
   const t = useTranslation('admin');
   const checkProblem = useIdentityCheckProblem();
+  const refused = useRecoveryRefusal();
 
   const canApprove = hasPermission(PASSWORD_RESETS_APPROVE);
 
@@ -128,7 +130,7 @@ export default function PasswordResetApprovalsPage() {
           addToast(moreAccess, 'error', 10000);
           return;
         }
-        addToast(checkProblem(started.body) ?? started.error ?? t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.'), 'error');
+        addToast(checkProblem(started.body) ?? refused(started.body, t('twoStep.identity.failed', 'We could not start the check. Try again in a few minutes.')), 'error');
         return;
       }
       setCodeError(null);

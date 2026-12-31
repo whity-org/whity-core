@@ -15,4 +15,9 @@ final class SmtpAuthRejectedException extends MailException
     {
         return OAuth\SmtpOAuthState::SmtpRejected->hint();
     }
+
+    public function publicCode(): string
+    {
+        return 'mail_oauth';
+    }
 }

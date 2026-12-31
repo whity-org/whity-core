@@ -48,7 +48,7 @@ import {
   DialogTitle,
 } from '@whity/ui/dialog';
 import { useTranslation } from '@whity/features/i18n';
-import { useRefusalText } from '@/lib/ownership-words';
+import { useOwnershipRefusal } from '@/lib/ownership-words';
 import { ownersApi, type OwnershipKind as Kind } from '@/lib/workspaces/owners-api';
 import { useDateDisplay } from '@whity/features/datetime';
 
@@ -92,7 +92,7 @@ export function WorkspaceOwners({
 }) {
   const t = useTranslation('admin');
   const checkProblem = useIdentityCheckProblem();
-  const refusalText = useRefusalText();
+  const refused = useOwnershipRefusal();
   const { addToast } = useToast();
   const { user, sessionChanged } = useAuth();
   const dates = useDateDisplay();
@@ -138,7 +138,7 @@ export function WorkspaceOwners({
     const started = await startIdentityCheck(() => ownersApi(workspaceId).checkOffer(to, dialog));
     setBusy(false);
     if ('error' in started) {
-      setProblem(checkProblem(started.body) ?? started.error ?? failed);
+      setProblem(checkProblem(started.body) ?? refused(started.body, failed));
       return;
     }
     setPending({ action: 'offer', kind: dialog, to, leaveAfter: dialog === 'transfer' && leaveAfter, check: started.check });
@@ -149,7 +149,7 @@ export function WorkspaceOwners({
   const startRemove = async (profileId: number) => {
     const started = await startIdentityCheck(() => ownersApi(workspaceId).checkRemove(profileId));
     if ('error' in started) {
-      addToast(checkProblem(started.body) ?? started.error ?? failed, 'error');
+      addToast(checkProblem(started.body) ?? refused(started.body, failed), 'error');
       return;
     }
     setPending({ action: 'remove', profileId, check: started.check });
@@ -172,8 +172,7 @@ export function WorkspaceOwners({
       const done = pending;
       setPending(null);
       if (!response.ok) {
-        const body = (err ?? {}) as { details?: { code?: string }; error?: string };
-        addToast(refusalText(body.details?.code, checkProblem(err) ?? body.error ?? failed), 'error');
+        addToast(checkProblem(err) ?? refused(err, failed, response.status), 'error');
         return;
       }
       if (done.action === 'offer') {
@@ -202,8 +201,7 @@ export function WorkspaceOwners({
   const withdraw = async (offer: Offer) => {
     const { error: err, response } = await ownersApi(workspaceId).withdraw(offer.id);
     if (!response.ok) {
-      const body = (err ?? {}) as { details?: { code?: string }; error?: string };
-      addToast(refusalText(body.details?.code, failed), 'error');
+      addToast(refused(err, failed, response.status), 'error');
     } else {
       addToast(t('owners.offer.withdrawn', 'Offer withdrawn.'), 'success');
     }

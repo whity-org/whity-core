@@ -139,11 +139,11 @@ export function InstallPluginDialog({ plugin, storeUrl, connected = false, onOpe
     if (!installed && !installedSlug) return;
     setTurningOn(true);
     try {
-      const { error: enableError } = installedSlug
+      const { error: enableError, response: enabled } = installedSlug
         ? await api.POST('/api/v1/workspace-plugins/{plugin}/enable', { params: { path: { plugin: installedSlug } } })
         : await api.POST('/api/v1/plugins/{name}/enable', { params: { path: { name: installed?.id ?? '' } } });
       if (enableError) {
-        addToast(refusal(enableError, t('plugins.error.enable', 'Failed to enable plugin')), 'error');
+        addToast(refusal(enableError, t('plugins.error.enable', 'Failed to enable plugin'), enabled.status), 'error');
         return;
       }
       setTurnedOn(true);

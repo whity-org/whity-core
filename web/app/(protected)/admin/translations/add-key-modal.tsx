@@ -26,7 +26,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
-import { errorMessage } from '../languages/shared';
+import { useLanguageRefusal } from '../languages/use-language-refusal';
 
 /**
  * Built from `t` rather than declared at module scope: a validation message is
@@ -67,6 +67,7 @@ export function AddKeyModal({
 }: AddKeyModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refusal = useLanguageRefusal();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const schema = useMemo(() => buildAddKeySchema(t), [t]);
@@ -78,7 +79,7 @@ export function AddKeyModal({
   const onSubmit = async (values: AddKeyFormData) => {
     setIsSubmitting(true);
     try {
-      const { error } = await api.POST('/api/v1/translations', {
+      const { error, response: answered } = await api.POST('/api/v1/translations', {
         body: {
           language_code: languageCode,
           domain,
@@ -88,7 +89,7 @@ export function AddKeyModal({
       });
       if (error) {
         throw new Error(
-          errorMessage(error, t('translations.add.error', 'Failed to create translation'))
+          refusal(error, t('translations.add.error', 'Failed to create translation'), answered.status)
         );
       }
 

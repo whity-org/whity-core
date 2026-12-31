@@ -27,7 +27,7 @@ import { IconPlus } from '@tabler/icons-react';
 import { useI18nAvailability, useTranslation } from '@whity/features/i18n';
 import { EditableTranslationCell } from './editable-cell';
 import { AddKeyModal } from './add-key-modal';
-import { errorMessage } from '../languages/shared';
+import { useLanguageRefusal } from '../languages/use-language-refusal';
 import type { TranslationAdminRow } from './types';
 
 /**
@@ -62,6 +62,7 @@ export default function TranslationsPage() {
   const { addToast } = useToast();
   const { hasPermission, loading: isCapabilitiesLoading } = useCapabilities();
   const t = useTranslation('admin');
+  const refusal = useLanguageRefusal();
   // Three-valued: the notice below ASSERTS the feature is off, so it must wait
   // for a real answer rather than treating "not loaded yet" as "off".
   const i18n = useI18nAvailability();
@@ -78,9 +79,9 @@ export default function TranslationsPage() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
 
   const { data: coverage, refetch: refetchCoverage } = useFetch(async () => {
-    const { data: body, error } = await api.GET('/api/v1/translations/coverage');
+    const { data: body, error, response: answered } = await api.GET('/api/v1/translations/coverage');
     if (body === undefined) {
-      throw new Error(errorMessage(error, t('translations.coverage.error', 'Failed to load translation coverage')));
+      throw new Error(refusal(error, t('translations.coverage.error', 'Failed to load translation coverage'), answered.status));
     }
     return body.data;
   }, []);
@@ -91,7 +92,7 @@ export default function TranslationsPage() {
     error,
     refetch,
   } = useFetch(async () => {
-    const { data: body, error } = await api.GET('/api/v1/translations', {
+    const { data: body, error, response: answered } = await api.GET('/api/v1/translations', {
       params: {
         query: {
           language_code: appliedFilter.languageCode,
@@ -101,7 +102,7 @@ export default function TranslationsPage() {
       },
     });
     if (body === undefined) {
-      throw new Error(errorMessage(error, t('translations.error.load', 'Failed to load translations')));
+      throw new Error(refusal(error, t('translations.error.load', 'Failed to load translations'), answered.status));
     }
     return body.data;
   }, [languageCode, domain, untranslatedOnly]);
@@ -135,7 +136,7 @@ export default function TranslationsPage() {
 
   const handleSaveCell = useCallback(
     async (row: TranslationAdminRow, existingId: number | undefined, value: string) => {
-      const { error } = existingId
+      const { error, response: answered } = existingId
         ? await api.PATCH('/api/v1/translations/{id}', {
             params: { path: { id: existingId } },
             body: { translation: value },
@@ -149,23 +150,23 @@ export default function TranslationsPage() {
             },
           });
       if (error) {
-        throw new Error(errorMessage(error, t('translations.error.save', 'Failed to save translation')));
+        throw new Error(refusal(error, t('translations.error.save', 'Failed to save translation'), answered.status));
       }
       addToast(t('translations.saved', 'Translation saved.'), 'success');
       refetch();
       refetchCoverage();
     },
-    [languageCode, domain, addToast, refetch, refetchCoverage, t]
+    [languageCode, domain, addToast, refetch, refetchCoverage, refusal, t]
   );
 
   const handleDelete = useCallback(
     async (id: number, label: string) => {
-      const { error } = await api.DELETE('/api/v1/translations/{id}', {
+      const { error, response: answered } = await api.DELETE('/api/v1/translations/{id}', {
         params: { path: { id } },
       });
       if (error) {
         addToast(
-          errorMessage(error, t('translations.delete.failed', 'Failed to delete the {label}', { label })),
+          refusal(error, t('translations.delete.failed', 'Failed to delete the {label}', { label }), answered.status),
           'error'
         );
         return;
@@ -174,7 +175,7 @@ export default function TranslationsPage() {
       refetch();
       refetchCoverage();
     },
-    [addToast, refetch, refetchCoverage, t]
+    [addToast, refetch, refetchCoverage, refusal, t]
   );
 
   if (isCapabilitiesLoading) {

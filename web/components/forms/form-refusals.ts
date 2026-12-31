@@ -41,6 +41,8 @@ export function useRefusalMessage(): RefusalMessage {
     const params = details.params ?? {};
     const label = details.field_key !== undefined ? labelOf(details.field_key) : '';
     const vars = { ...params, label };
+    // Handed over by name, so a language can change the noun with the number (#3481).
+    const count = (name: string): string | number => params[name] ?? '';
 
     switch (details.reason) {
       case 'required':
@@ -56,7 +58,9 @@ export function useRefusalMessage(): RefusalMessage {
       case 'not_text':
         return t('refusal.notText', '{label} must be text.', vars);
       case 'too_long':
-        return t('refusal.tooLong', '{label} must be {limit} characters or fewer.', vars);
+        return t('refusal.tooLong', '{label} must be {limit} characters or fewer.', { label, limit: count('limit') });
+      case 'too_many_words':
+        return t('refusal.tooManyWords', '{label} must be {limit} words or fewer.', { label, limit: count('limit') });
       case 'bad_format':
         return t('refusal.badFormat', '{label} is not in the expected format.', vars);
       case 'not_a_number':
@@ -70,9 +74,9 @@ export function useRefusalMessage(): RefusalMessage {
       case 'not_a_choice':
         return t('refusal.notAChoice', '{label} must be one of the offered choices.', vars);
       case 'too_few_choices':
-        return t('refusal.tooFewChoices', '{label} needs at least {min} choices.', vars);
+        return t('refusal.tooFewChoices', '{label} needs at least {min} choices.', { label, min: count('min') });
       case 'too_many_choices':
-        return t('refusal.tooManyChoices', '{label} allows at most {max} choices.', vars);
+        return t('refusal.tooManyChoices', '{label} allows at most {max} choices.', { label, max: count('max') });
       case 'not_yes_or_no':
         return t('refusal.notYesOrNo', '{label} must be yes or no.', vars);
       case 'bad_file_reference':
@@ -81,13 +85,13 @@ export function useRefusalMessage(): RefusalMessage {
       case 'bad_reference':
         return t('refusal.badReference', '{label} must name a record in this workspace.', vars);
       case 'too_many_files':
-        return t('refusal.tooManyFiles', '{label} allows at most {max} files.', vars);
+        return t('refusal.tooManyFiles', '{label} allows at most {max} files.', { label, max: count('max') });
       case 'bad_rows':
         return t('refusal.badRows', '{label} must be a list of rows.', vars);
       case 'too_few_rows':
-        return t('refusal.tooFewRows', '{label} needs at least {min} rows.', vars);
+        return t('refusal.tooFewRows', '{label} needs at least {min} rows.', { label, min: count('min') });
       case 'too_many_rows':
-        return t('refusal.tooManyRows', '{label} allows at most {max} rows.', vars);
+        return t('refusal.tooManyRows', '{label} allows at most {max} rows.', { label, max: count('max') });
       case 'bad_signature':
         return t('refusal.badSignature', '{label} must be your full name.', vars);
       case 'file_too_large':

@@ -61,7 +61,8 @@ final class InstanceApiHandler
         if (TenantContext::getTenantId() !== SettingsService::SYSTEM_TENANT_ID) {
             return Response::error(
                 'First-run setup can only be completed from the system tenant.',
-                422
+                422,
+                ['code' => 'operator_only']
             );
         }
 

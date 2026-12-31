@@ -14,6 +14,7 @@ use Whity\Core\i18n\SchemaLabels;
 use Whity\Core\i18n\ServerLabels;
 use Whity\Core\Settings\SettingsRegistry;
 use Whity\Core\Settings\SettingsService;
+use Whity\Core\Settings\SettingWhy;
 use Whity\Core\Settings\SettingsValidationException;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
@@ -537,7 +538,7 @@ final class SettingsApiHandler
         if ($this->pdo !== null && ($wanted === false || $wanted === 'false')) {
             $problem = \Whity\Core\Identity\PasswordSignIn::cannotTurnOff($this->pdo, $context['userId']);
             if ($problem !== null) {
-                return Response::error($problem, 422, [\Whity\Core\Identity\PasswordSignIn::SETTING => $problem]);
+                return Response::error($problem, 422, SettingWhy::details([\Whity\Core\Identity\PasswordSignIn::SETTING => $problem]));
             }
         }
 
@@ -682,7 +683,7 @@ final class SettingsApiHandler
         }
 
         if ($details !== []) {
-            return Response::error('Validation failed', 422, $details);
+            return Response::error('Validation failed', 422, SettingWhy::details($details));
         }
 
         $asked = $this->askPlugins($request, $body, $normalised, $tenantId, $deployment);
@@ -699,7 +700,7 @@ final class SettingsApiHandler
         } catch (SettingsValidationException $e) {
             // Defence in depth: the registry already validated above, but the
             // service revalidates — surface it as a clean 422, never the raw text.
-            return Response::error('Validation failed', 422, [$e->settingKey() => $e->reason()]);
+            return Response::error('Validation failed', 422, SettingWhy::details([$e->settingKey() => $e->reason()]));
         } catch (\Throwable $e) {
             error_log('[SettingsApiHandler] write failed: ' . $e->getMessage());
             return Response::error('Failed to update settings', 500);
@@ -870,7 +871,7 @@ final class SettingsApiHandler
         // permission is necessary but not sufficient: the caller must also be
         // acting in the system tenant (id 0).
         if ($systemTenantOnly && $tenantId !== SettingsService::SYSTEM_TENANT_ID) {
-            return Response::error('Global settings are managed by the system tenant only', 403);
+            return Response::error('Global settings are managed by the system tenant only', 403, ['code' => 'operator_only']);
         }
 
         return ['tenantId' => $tenantId, 'userId' => $userId];

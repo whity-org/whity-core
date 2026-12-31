@@ -26,11 +26,10 @@ import {
   SYSTEM_TENANT_ID,
   RegistrySettingControl,
   enumOptionLabel,
-  errorMessage,
-  fieldErrorsFrom,
   type RegistryEntry,
   type SettingsMap,
 } from '../settings-shared';
+import { useSettingErrors, useSettingsRefusal } from '../use-settings-refusal';
 
 /**
  * Outgoing email (SMTP) settings — WC-3ac81b7e. Operator-only: the non-secret
@@ -258,12 +257,18 @@ function EmailSettingsForm({
   addToast: ReturnType<typeof useToast>['addToast'];
 }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
+  const errorsOf = useSettingErrors();
+  const refusalOf = async (res: Response, fallback: string): Promise<string> =>
+    res.status === 404
+      ? t('settings.email.error.unavailable', 'Email is not available on this server yet.')
+      : refusal(await res.json().catch(() => null), fallback, res.status);
   const dates = useDateDisplay();
 
   const { data, error, refetch } = useFetch(async () => {
-    const { data: body, error: getError } = await api.GET('/api/v1/settings/global');
+    const { data: body, error: getError, response: answered } = await api.GET('/api/v1/settings/global');
     if (body === undefined) {
-      throw new Error(errorMessage(getError, t('settings.email.error.load', 'Failed to load settings')));
+      throw new Error(refusal(getError, t('settings.email.error.load', 'Failed to load settings'), answered.status));
     }
     return body.data;
   }, []);
@@ -379,11 +384,11 @@ function EmailSettingsForm({
     setSaving(true);
     setFieldErrors({});
     try {
-      const { data: saved, error: patchError } = await api.PATCH('/api/v1/settings/global', { body: { settings } });
+      const { data: saved, error: patchError, response: answered } = await api.PATCH('/api/v1/settings/global', { body: { settings } });
       if (patchError) {
-        setFieldErrors(fieldErrorsFrom(patchError));
+        setFieldErrors(errorsOf(patchError));
         throw new Error(
-          errorMessage(patchError, t('settings.email.error.save', 'Failed to save email settings'))
+          refusal(patchError, t('settings.email.error.save', 'Failed to save email settings'), answered.status)
         );
       }
       if (saved?.mail_password_cleared) {
@@ -422,10 +427,9 @@ function EmailSettingsForm({
       });
       if (!res.ok && res.status !== 204) {
         addToast(
-          await readError(
+          await refusalOf(
             res,
-            t('settings.email.smtp.password.error.save', 'Could not save the SMTP password'),
-            t
+            t('settings.email.smtp.password.error.save', 'Could not save the SMTP password')
           ),
           'error'
         );
@@ -455,7 +459,7 @@ function EmailSettingsForm({
       });
       if (!res.ok && res.status !== 204) {
         addToast(
-          await readError(res, t('settings.email.oauth.error.save', 'Could not save the credentials'), t),
+          await refusalOf(res, t('settings.email.oauth.error.save', 'Could not save the credentials')),
           'error'
         );
         return;
@@ -509,7 +513,7 @@ function EmailSettingsForm({
         body: JSON.stringify({ to: testTo.trim() }),
       });
       if (!res.ok) {
-        addToast(await readError(res, t('settings.email.test.error', 'Test email failed'), t), 'error');
+        addToast(await refusalOf(res, t('settings.email.test.error', 'Test email failed')), 'error');
         return;
       }
       addToast(
@@ -867,21 +871,4 @@ function EmailSettingsForm({
       </Card>
     </div>
   );
-}
-
-/** Read the `{ error }` envelope from a failed response; friendly 404 fallback. */
-async function readError(res: Response, fallback: string, t: TranslateFn): Promise<string> {
-  if (res.status === 404) {
-    return t('settings.email.error.unavailable', 'Email is not available on this server yet.');
-  }
-  try {
-    const body: unknown = await res.json();
-    if (body && typeof body === 'object' && 'error' in body) {
-      const value = (body as { error?: unknown }).error;
-      if (typeof value === 'string' && value !== '') return value;
-    }
-  } catch {
-    // no JSON body
-  }
-  return fallback;
 }

@@ -24,7 +24,8 @@ import { IconPencil, IconPlus, IconShieldLock, IconTrash } from '@tabler/icons-r
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { useLocalizedUnits } from '@/hooks/useLocalizedUnits';
 import { useDateDisplay } from '@whity/features/datetime';
-import { SECURITY_MANAGE, errorMessage, type AddToast } from '../settings-shared';
+import { SECURITY_MANAGE, type AddToast } from '../settings-shared';
+import { useSettingsRefusal } from '../use-settings-refusal';
 import type { components } from '@whity/api-client';
 
 type TwoFactorPolicy = components['schemas']['TwoFactorPolicy'];
@@ -125,6 +126,7 @@ function TwoFactorPoliciesSection({
   onPoliciesChanged: () => void;
 }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
   const dates = useDateDisplay();
   const [adding, setAdding] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<number | null>(null);
@@ -135,10 +137,10 @@ function TwoFactorPoliciesSection({
     error: policiesError,
     refetch: refetchPolicies,
   } = useFetch<TwoFactorPolicy[]>(async () => {
-    const { data: body, error } = await api.GET('/api/v1/2fa-policies');
+    const { data: body, error, response: answered } = await api.GET('/api/v1/2fa-policies');
     if (body === undefined) {
       throw new Error(
-        errorMessage(error, t('settings.security.policies.loadError', 'Failed to load 2FA policies'))
+        refusal(error, t('settings.security.policies.loadError', 'Failed to load 2FA policies'), answered.status)
       );
     }
     return body.data;
@@ -180,7 +182,7 @@ function TwoFactorPoliciesSection({
     });
     if (error !== undefined || !response.ok) {
       addToast(
-        errorMessage(error, t('settings.security.policies.deleteError', 'Failed to delete policy')),
+        refusal(error, t('settings.security.policies.deleteError', 'Failed to delete policy'), response.status),
         'error'
       );
       return;
@@ -371,6 +373,7 @@ function PolicyFormCard({
   addToast: AddToast;
 }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
   const [scopeType, setScopeType] = useState<ScopeChoice>('tenant');
   const [scopeId, setScopeId] = useState<string>('');
   const [gracePeriodDays, setGracePeriodDays] = useState(String(editing?.grace_period_days ?? 0));
@@ -409,7 +412,7 @@ function PolicyFormCard({
         });
         if (error !== undefined || !response.ok) {
           throw new Error(
-            errorMessage(error, t('settings.security.form.updateError', 'Failed to update policy'))
+            refusal(error, t('settings.security.form.updateError', 'Failed to update policy'), response.status)
           );
         }
         addToast(t('settings.security.form.updated', '2FA policy updated.'), 'success');
@@ -425,7 +428,7 @@ function PolicyFormCard({
       });
       if (error !== undefined || !response.ok) {
         throw new Error(
-          errorMessage(error, t('settings.security.form.createError', 'Failed to create policy'))
+          refusal(error, t('settings.security.form.createError', 'Failed to create policy'), response.status)
         );
       }
       addToast(t('settings.security.form.created', '2FA policy created.'), 'success');
@@ -591,6 +594,7 @@ function RemindButton({
   onReminded: () => void;
 }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
   const [busy, setBusy] = useState(false);
 
   const remind = async () => {
@@ -602,7 +606,7 @@ function RemindButton({
       if (response.status === 429) {
         addToast(t('settings.security.remind.already', 'They were already reminded today.'), 'error');
       } else if (error !== undefined || !response.ok) {
-        addToast(errorMessage(error, t('settings.security.remind.failed', 'The reminder was not sent.')), 'error');
+        addToast(refusal(error, t('settings.security.remind.failed', 'The reminder was not sent.'), response.status), 'error');
       } else {
         addToast(
           t('settings.security.remind.sent', 'Reminder sent to {name}.', { name: entry.name || entry.email }),
@@ -630,15 +634,16 @@ function RemindButton({
 
 function EnrollmentStatusSection({ refreshKey }: { refreshKey: number }) {
   const t = useTranslation('admin');
+  const refusal = useSettingsRefusal();
   const dates = useDateDisplay();
   const { addToast } = useToast();
   const { data, error, refetch } = useFetch<StatusEntry[]>(async () => {
-    const { data: body, error: statusError } = await api.GET('/api/v1/2fa-policies/status');
+    const { data: body, error: statusError, response: answered } = await api.GET('/api/v1/2fa-policies/status');
     if (body === undefined) {
       throw new Error(
-        errorMessage(
+        refusal(
           statusError,
-          t('settings.security.status.loadError', 'Failed to load enrollment status')
+          t('settings.security.status.loadError', 'Failed to load enrollment status'), answered.status
         )
       );
     }
