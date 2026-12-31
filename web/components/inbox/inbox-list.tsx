@@ -182,7 +182,7 @@ function Row({ row, narrow, open, source, words, order, busy, locked, onAnswer, 
             {words.action !== null && !answers && <span className="sr-only">. {words.action}</span>}
           </Link>
           {(words.urgent || words.state !== null || words.detail) && (
-            <p className="line-clamp-2 text-sm text-muted-foreground">
+            <p className="line-clamp-2 text-sm wrap-anywhere text-muted-foreground">
               {words.urgent && (
                 <Badge variant="destructive" className="me-2 align-middle">
                   {t('inbox.urgent', 'Urgent')}

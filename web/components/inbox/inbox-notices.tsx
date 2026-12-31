@@ -163,7 +163,7 @@ export function InboxNotices({ tab, onChanged }: { tab: 'mentions' | 'updates'; 
                     <span className={cn('block truncate', notice.read ? 'text-foreground' : 'font-semibold text-foreground')}>
                       {words.subject}
                     </span>
-                    {words.body !== '' && <span className="line-clamp-2 block text-sm text-muted-foreground">{words.body}</span>}
+                    {words.body !== '' && <span className="line-clamp-2 block text-sm wrap-anywhere text-muted-foreground">{words.body}</span>}
                   </span>
                   {notice.created_at && dates.dateTime(notice.created_at) !== null && (
                     <span className="shrink-0 text-sm text-muted-foreground">
