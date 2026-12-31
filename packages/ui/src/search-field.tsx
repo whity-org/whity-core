@@ -51,7 +51,7 @@ function SearchField({ value, onValueChange, onSearch, label, clearLabel, shortc
             onSearch?.(value)
           }
         }}
-        className="h-10 w-full min-w-0 rounded-control border border-input bg-card ps-8.5 pe-12 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 [&::-webkit-search-cancel-button]:hidden"
+        className="h-[var(--control-h,2.5rem)] w-full min-w-0 rounded-control border border-input bg-card ps-8.5 pe-12 text-sm outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 [&::-webkit-search-cancel-button]:hidden"
       />
       {value !== "" ? (
         <button
