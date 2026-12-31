@@ -26,6 +26,7 @@ final class SearchWords
         'lead'     => ['lead', 'leads', 'enquiry', 'inquiry', 'استفسار'],
         'contact'  => ['contact', 'contacts', 'customer', 'customers', 'client', 'clients', 'زبون', 'زبائن', 'عميل', 'عملاء'],
         'invoice'  => ['invoice', 'invoices', 'bill', 'bills', 'inv', 'فاتورة', 'فواتير'],
+        'bill'     => ['bill', 'bills', 'فاتورة', 'فواتير'],
         'quote'    => ['quote', 'quotes', 'quotation', 'estimate', 'offer', 'عرض سعر', 'عروض أسعار', 'عرض', 'عروض'],
         'booking'  => ['booking', 'bookings', 'appointment', 'appointments', 'meeting', 'reservation', 'موعد', 'مواعيد', 'حجز', 'حجوزات'],
         'message'  => ['message', 'messages', 'chat', 'رسالة', 'رسائل', 'محادثة', 'محادثات'],
