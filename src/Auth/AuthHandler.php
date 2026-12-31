@@ -9,6 +9,7 @@ use Whity\Core\Audit\AuditAddress;
 use Whity\Core\Audit\AuditLogger;
 use Whity\Core\Identity\AuthMethod;
 use Whity\Core\PasswordPolicy;
+use Whity\Core\PasswordRefused;
 use Whity\Core\RateLimit\ClientIp;
 use Whity\Core\RateLimit\RateLimited;
 use Whity\Core\Request;
@@ -2072,7 +2073,7 @@ class AuthHandler
         // #2249: the sign-in email and password belong to the person's global
         // account, which a workspace's own sign-in provider may not change.
         if (TenantConfinement::of($claims) !== null) {
-            return Response::error(TenantConfinement::REFUSAL, 403);
+            return Response::error(TenantConfinement::REFUSAL, 403, ['code' => 'workspace_sign_in']);
         }
 
         $body = JsonBody::parsed($request);
@@ -2081,7 +2082,7 @@ class AuthHandler
         $passwordProvided = isset($body['password']) && is_string($body['password']) && $body['password'] !== '';
 
         if (!$emailProvided && !$passwordProvided) {
-            return Response::error('No changes provided', 400);
+            return Response::error('No changes provided', 400, ['code' => 'no_changes']);
         }
 
         // WHIT-1168: both changes are proved with the current password, and with
@@ -2127,7 +2128,8 @@ class AuthHandler
             return Response::error(
                 'This account signs in through an identity provider and has no local password. '
                 . 'Manage its credentials with the provider, or ask an administrator to set a local password.',
-                409
+                409,
+                ['code' => 'no_password_here']
             );
         }
 
@@ -2144,7 +2146,7 @@ class AuthHandler
                 $this->proofThrottle?->recordFailure($profileId, $ip);
             }
 
-            return CredentialRefusal::error('Current password is incorrect');
+            return CredentialRefusal::error('Current password is incorrect', ['code' => 'password_wrong']);
         }
         $this->proofThrottle?->clearUser($profileId);
 
@@ -2155,7 +2157,7 @@ class AuthHandler
         if ($emailProvided) {
             $email = self::normalizeEmail((string) $body['email']);
             if (filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-                return Response::error('Invalid email format', 400);
+                return Response::error('Invalid email format', 400, ['code' => 'email_invalid']);
             }
 
             if ($email !== (string) $profileEmail['email']) {
@@ -2166,7 +2168,7 @@ class AuthHandler
                 );
                 $checkStmt->execute([$email, $profileId]);
                 if ($checkStmt->fetch()) {
-                    return Response::error('Email already exists', 409);
+                    return Response::error('Email already exists', 409, ['code' => 'email_taken']);
                 }
 
                 // WHIT-1246: the new address is ADDED, unconfirmed, beside the
@@ -2187,14 +2189,15 @@ class AuthHandler
                 if (is_array($own) && self::dbTruthy($own['verified'])) {
                     return Response::error(
                         'That address is already confirmed. Make it your main address under Email addresses.',
-                        409
+                        409,
+                        ['code' => 'email_yours']
                     );
                 }
                 if ($own === false) {
                     $countStmt = $this->db->prepare('SELECT COUNT(*) FROM profile_emails WHERE profile_id = ?');
                     $countStmt->execute([$profileId]);
                     if ((int) $countStmt->fetchColumn() >= MeEmailsApiHandler::MAX_EMAILS_PER_PROFILE) {
-                        return Response::error('You have reached the maximum number of email addresses', 422);
+                        return Response::error('You have reached the maximum number of email addresses', 422, ['code' => 'too_many_emails', 'limit' => MeEmailsApiHandler::MAX_EMAILS_PER_PROFILE]);
                     }
                     $this->db->prepare(
                         'INSERT INTO profile_emails (profile_id, email, verified, is_primary, created_at)
@@ -2220,8 +2223,8 @@ class AuthHandler
             $newPassword = (string) $body['password'];
             try {
                 PasswordPolicy::validate($newPassword);
-            } catch (\InvalidArgumentException $e) {
-                return Response::error($e->getMessage(), 400);
+            } catch (PasswordRefused $e) {
+                return Response::error($e->getMessage(), 400, $e->details);
             }
 
             // Written through AuthMethod, the single writer of
