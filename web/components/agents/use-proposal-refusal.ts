@@ -17,6 +17,16 @@ export function useProposalRefusal(): (answer: unknown, fallback: string) => str
     preview_failed: t('proposalRefused.previewFailed', 'What this changes could not be shown, so it can not be approved. Try again to see it, or decline it.'),
     tests_failed: t('proposalRefused.testsFailed', 'Its tests failed, so it can not be approved. Decline it, or ask the agent to fix it.'),
     acknowledge_destructive: t('proposalRefused.acknowledgeDestructive', 'This stops showing data people entered. Tick that you understand, then approve.'),
+    no_longer_waiting: t('proposalRefused.noLongerWaiting', 'This is no longer waiting. It was decided already, or its time ran out.'),
+    hidden_values_removed: t('proposalRefused.hiddenValuesRemoved', 'Nothing ran. This request is finished and its hidden values were removed. Ask the app to send it again.'),
+    could_not_read: t('proposalRefused.couldNotRead', 'Nothing was approved. What it acts on could not be read just now. Try again.'),
+    could_not_queue: t('proposalRefused.couldNotQueue', 'Nothing was approved. It could not be put in line to go. Try again.'),
+    agent_paused: t('proposalRefused.agentPaused', 'This agent is paused, so nothing can run. Resume the agent, then approve this.'),
+    agent_not_granted: t('proposalRefused.agentNotGranted', 'This agent is no longer granted for you, so nothing can run.'),
+    connection_ended: t('proposalRefused.connectionEnded', 'This connection was disconnected or has expired, so nothing can run. Decline it, or connect again and ask again.'),
+    connection_not_allowed: t('proposalRefused.connectionNotAllowed', 'This connection may not do anything here any more, so nothing can run. Decline it, or connect again and ask again.'),
+    left_workspace: t('proposalRefused.leftWorkspace', 'You are not in this workspace any more, so nothing can run.'),
+    decline_is_final: t('proposalRefused.declineIsFinal', 'This decline can no longer be undone.'),
     person_only: t('proposalRefused.personOnly', 'Only a signed-in person can decide this.'),
   };
 

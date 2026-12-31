@@ -167,7 +167,7 @@ final class DecidedSecretsRealEngineTest extends TestCase
         $call = new ToolsCallHandler(new ToolDeriver([], [], $router, static fn (string $m): null => null), $router, $this->createStub(RoleChecker::class), $this->createStub(TokenValidator::class), proposals: $this->proposals, actions: $this->actions);
 
         $approve = (new AgentProposalsApiHandler($this->proposals, $call))->approve($this->rana(), ['id' => (string) $id]);
-        self::assertSame(409, $approve->getStatusCode());
+        self::assertSame([409, 'hidden_values_removed'], self::refusal($approve));
         self::assertStringContainsString('its hidden values were removed. Ask the app to send it again.', $approve->getBody());
         $undo = (new AgentActionsApiHandler($this->actions, $call, $this->proposals))->undo($this->rana(), ['id' => (string) $action]);
         self::assertSame(409, $undo->getStatusCode());
@@ -409,5 +409,15 @@ final class DecidedSecretsRealEngineTest extends TestCase
         $request->user = (object) ['user_id' => 101, 'profile_id' => 101, 'tenant_id' => 1, 'token_use' => 'session'];
 
         return $request;
+    }
+
+    /**
+     * Its status and the fixed code a screen words in the reader's language.
+     *
+     * @return array{int, ?string}
+     */
+    private static function refusal(\Whity\Core\Response $answer): array
+    {
+        return [$answer->getStatusCode(), json_decode($answer->getBody(), true)['details']['code'] ?? null];
     }
 }
