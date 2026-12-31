@@ -7514,6 +7514,7 @@
         "sales.refused.lineGone": "لم يعد هذا في الطلب. أعد تحميل الصفحة.",
         "sales.refused.linesCount": "أضف سطرًا واحدًا على الأقل. الحد الأقصى هو {limit}.",
         "sales.refused.nameNeeded": "اكتب اسم من يقبل العرض، حتى 200 حرف.",
+        "sales.refused.named": "{name}: {problem}",
         "sales.refused.needsNoDelivery": "لا يحتاج {name} إلى تسليم.",
         "sales.refused.noInvoicing": "الفوترة غير متاحة في مساحة العمل هذه.",
         "sales.refused.noLink": "لا رابط إلا لعرض سعر أُرسل.",

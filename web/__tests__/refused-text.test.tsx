@@ -178,11 +178,12 @@ it('says which line of an order was refused, and never shows our own English to 
     code: 'over_delivery',
     name: 'Cake',
   });
+  const zero = new SalesRequestError('Not saved', 422, 'lines[1].quantity must be more than 0', 'quantity_zero', { field: 'lines[1]', code: 'quantity_zero' });
   const veto = new SalesRequestError('Not saved', 409, 'Our add-on says no', 'vetoed', { code: 'vetoed' });
   const lost = new SalesRequestError('The order could not be saved', 500, null);
   const Shown = () => {
     const refused = useSalesRefusal();
-    return <p>{[over, veto, lost].map((error) => refused(error)).join(' | ')}</p>;
+    return <p>{[over, zero, veto, lost].map((error) => refused(error)).join(' | ')}</p>;
   };
   const context = {
     currentLanguage: 'ar',
@@ -195,6 +196,6 @@ it('says which line of an order was refused, and never shows our own English to 
     </LanguageContext.Provider>
   );
   expect(
-    screen.getByText('Line 2: That is more Cake than is left to deliver. | Our add-on says no | That didn’t work. Try again.')
+    screen.getByText('That is more Cake than is left to deliver. | Line 2: The quantity has to be more than 0. | Our add-on says no | That didn’t work. Try again.')
   ).toBeInTheDocument();
 });

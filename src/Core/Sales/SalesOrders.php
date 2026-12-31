@@ -316,7 +316,7 @@ final class SalesOrders
                         if (!$line['needs_delivery']) {
                             throw SalesRejectedException::field($field, $field . ': ' . $line['description'] . ' needs no delivery', 422, 'needs_no_delivery', ['name' => (string) $line['description']]);
                         }
-                        $steps = $this->steps($raw['quantity'] ?? null, $line['quantity_decimals'], $field . '.quantity');
+                        $steps = $this->steps($raw['quantity'] ?? null, $line['quantity_decimals'], $field . '.quantity', (string) $line['description']);
                         if ($steps === 0) {
                             continue;
                         }
@@ -469,7 +469,7 @@ final class SalesOrders
                         if ($line === null) {
                             throw SalesRejectedException::field($field, $field . '.line_id is not a line of this order', 422, 'line_gone');
                         }
-                        $steps = $this->steps($raw['quantity'] ?? null, $line['quantity_decimals'], $field . '.quantity');
+                        $steps = $this->steps($raw['quantity'] ?? null, $line['quantity_decimals'], $field . '.quantity', (string) $line['description']);
                         if ($steps === 0) {
                             continue;
                         }
@@ -1165,16 +1165,16 @@ final class SalesOrders
     }
 
     /** A quantity typed in a line's unit as whole steps; 0 allowed (skipped), negative refused. */
-    private function steps(mixed $raw, int $decimals, string $field): int
+    private function steps(mixed $raw, int $decimals, string $field, string $name): int
     {
         $text = is_string($raw) || is_int($raw) ? trim((string) $raw) : '';
         try {
             $q = Quantity::parse($text, $decimals);
         } catch (\InvalidArgumentException) {
-            throw SalesRejectedException::field($field, $field . ' is a number with up to ' . $decimals . ' decimals', 422, 'quantity_decimals', ['limit' => $decimals]);
+            throw SalesRejectedException::field($field, $field . ' is a number with up to ' . $decimals . ' decimals', 422, 'quantity_decimals', ['name' => $name, 'limit' => $decimals]);
         }
         if ($q->steps < 0) {
-            throw SalesRejectedException::field($field, $field . ' must be 0 or more', 422, 'quantity_negative');
+            throw SalesRejectedException::field($field, $field . ' must be 0 or more', 422, 'quantity_negative', ['name' => $name]);
         }
 
         return $q->steps;

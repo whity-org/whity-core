@@ -7,7 +7,8 @@ import { salesErrorText, SalesRequestError } from '@/lib/sales/api';
 /**
  * Why a quote or an order was refused, in the reader’s language (#3480).
  * English readers keep the server's sentence. A refusal about one line says
- * which one, counted as the form counts them.
+ * which one: by its name when the server gives it, because a delivery sends only
+ * some of the lines, or else by its number in the form.
  */
 export function useSalesRefusal(): (error: unknown) => string {
   const t = useTranslation('admin');
@@ -83,6 +84,8 @@ export function useSalesRefusal(): (error: unknown) => string {
       const own = error.code !== null && Object.hasOwn(words, error.code) ? words[error.code] : undefined;
       if (own === undefined) return error.serverMessage === null ? other : salesErrorText(error);
 
+      const name = value('name');
+      if (name !== '') return own.includes(name) ? own : t('sales.refused.named', '{name}: {problem}', { name, problem: own });
       const line = /^lines\[(\d+)\]/.exec(value('field'));
       return line === null ? own : t('sales.refused.line', 'Line {line}: {problem}', { line: String(Number(line[1]) + 1), problem: own });
     },

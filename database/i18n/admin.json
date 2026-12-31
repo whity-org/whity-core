@@ -7513,6 +7513,7 @@
         "sales.refused.lineGone": "This is no longer on the order. Reload the page.",
         "sales.refused.linesCount": "Add at least one line. The most allowed is {limit}.",
         "sales.refused.nameNeeded": "Type the name of the person accepting, up to 200 characters.",
+        "sales.refused.named": "{name}: {problem}",
         "sales.refused.needsNoDelivery": "{name} needs no delivery.",
         "sales.refused.noInvoicing": "Invoicing isn’t available in this workspace.",
         "sales.refused.noLink": "Only a quote that has gone out has a link.",
