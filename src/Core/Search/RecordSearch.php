@@ -244,7 +244,7 @@ final class RecordSearch
             $ids = self::linked($db, $link, (int) $records->params[':tenant_id'], $query, $i, $term, $slips);
             if ($ids !== []) {
                 $postgres = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql';
-                $in = $postgres ? "= ANY(CAST(:l{$i}_{$link->table}" . ($slips ? 'b' : 'a') . ' AS BIGINT[]))' : 'IN (' . implode(', ', $ids) . ')';
+                $in = $postgres ? "= ANY(CAST(:l{$i}_{$link->table}" . ($slips ? 'b' : 'a') . ' AS INTEGER[]))' : 'IN (' . implode(', ', $ids) . ')';
                 foreach ($link->from as $column) {
                     $any[] = "{$column} {$in}";
                 }
