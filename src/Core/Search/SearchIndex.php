@@ -21,11 +21,13 @@ final class SearchIndex
 {
     /** Table => the columns indexed together. */
     public const COLUMNS = [
-        'documents' => ['title', 'template_name', 'number'],
-        'contacts'  => ['name', 'contact_person', 'email', 'phone', 'mobile'],
-        'crm_deals' => ['title', 'number'],
-        'crm_leads' => ['name', 'company_name', 'interest', 'email', 'mobile'],
-        'inv_items' => ['names', 'name'],
+        'documents'         => ['title', 'template_name', 'number'],
+        'contacts'          => ['name', 'contact_person', 'email', 'phone', 'mobile'],
+        'crm_deals'         => ['title', 'number'],
+        'crm_leads'         => ['name', 'company_name', 'interest', 'email', 'mobile'],
+        'inv_items'         => ['names', 'name'],
+        'acc_invoices'      => ['number', 'supplier_number'],
+        'calendar_bookings' => ['customer_name', 'customer_email', 'customer_phone'],
     ];
 
     /** @var \WeakMap<PDO, list<string>>|null the indexes each connection's database has */

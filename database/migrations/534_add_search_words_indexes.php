@@ -21,6 +21,8 @@ use Whity\Database\Migration\SafeIndex;
  */
 final class AddSearchWordsIndexes
 {
+    private const TABLES = ['documents', 'contacts', 'crm_deals', 'crm_leads', 'inv_items', 'acc_invoices', 'calendar_bookings'];
+
     public static function up(Database $db): void
     {
         $pdo = $db->getPdo();
@@ -40,14 +42,14 @@ final class AddSearchWordsIndexes
         if ($known === false || $known->fetchColumn() === false) {
             return;
         }
-        foreach (array_keys(SearchIndex::COLUMNS) as $table) {
+        foreach (self::TABLES as $table) {
             SafeIndex::create($db, SearchIndex::name($table), $table, '(' . SearchIndex::words($table) . ') gin_trgm_ops', using: 'gin');
         }
     }
 
     public static function down(Database $db): void
     {
-        foreach (array_keys(SearchIndex::COLUMNS) as $table) {
+        foreach (self::TABLES as $table) {
             SafeIndex::drop($db, SearchIndex::name($table));
         }
     }
