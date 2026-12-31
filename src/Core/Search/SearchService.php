@@ -49,6 +49,7 @@ final class SearchService
         $limit   = max(1, min(self::MAX_LIMIT, $limit));
 
         $sources = $found = [];
+        $nearly  = [];
         foreach (($this->sources)() as $source) {
             if ($types !== null && !in_array($source->type(), $types, true)) {
                 continue;
@@ -57,6 +58,9 @@ final class SearchService
                 continue;
             }
             try {
+                if ($source instanceof RankedSearchSource) {
+                    $nearly[] = $source;
+                }
                 $matches = $source instanceof RankedSearchSource
                     ? $source->find($context, $read, $limit)
                     : self::wordByWord($source, $context, $read, $limit);
@@ -67,6 +71,14 @@ final class SearchService
             }
             $sources[$source->type()] = $source;
             array_push($found, ...$matches);
+        }
+        // Nobody has all of it: then a slip, or a word too many. That is the slow part, and next to a real match it is noise.
+        foreach ($found === [] ? $nearly : [] as $source) {
+            try {
+                array_push($found, ...$source->findNearly($context, $read, $limit));
+            } catch (\Throwable $e) {
+                ScrubbedErrorLog::write('[SearchService] ' . $source->type() . ' could not be searched: ' . $e->getMessage());
+            }
         }
 
         $groups = [];

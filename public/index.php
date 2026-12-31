@@ -6068,7 +6068,11 @@ $searchPdo = $db->getPdo();
 $searchHandler = new \Whity\Api\SearchApiHandler(
     new \Whity\Core\Search\SearchService(
         static fn (): array => array_merge(
-            \Whity\Core\Search\CoreSearchSources::all($searchPdo),
+            \Whity\Core\Search\CoreSearchSources::all(
+                $searchPdo,
+                $branchAccess,
+                static fn (int $tenantId): \DateTimeZone => \Whity\Core\Calendar\CalendarSettings::fromSettings($settingsService->effective($tenantId))->zone,
+            ),
             \Whity\Core\Search\DataTypeSearchSource::fromRegistry(
                 $searchPdo,
                 $dataTypeRegistry,

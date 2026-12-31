@@ -11,9 +11,8 @@ use Whity\Core\Text\SearchText;
  * Finds the records of one source that fit what was typed (WHIT-2300).
  *
  * The database picks the likeliest among those the caller may see, and
- * {@see SearchScore} judges them. Records with every word come first; only when
- * there are none is a slip forgiven, in the words found nowhere, and then a word
- * left out. A {@see SearchIndex} makes it quick, but nothing depends on one.
+ * {@see SearchScore} judges them. {@see find()} wants every word; {@see nearly()}
+ * forgives a slip in the words found nowhere, and then a word left out. A {@see SearchIndex} makes it quick, but nothing depends on one.
  */
 final class RecordSearch
 {
@@ -23,19 +22,19 @@ final class RecordSearch
     /** @var \WeakMap<SearchQuery, array<string, list<int>>>|null linked records found for a query, by what was looked for */
     private static ?\WeakMap $linked = null;
 
-    /** @return list<SearchMatch> best first */
+    /** @return list<SearchMatch> the records with every word, best first */
     public static function find(PDO $db, SearchableRecords $records, SearchQuery $query, int $limit): array
     {
-        // Naming the kind of record is met by every record of it.
-        $terms = array_filter($query->terms, static fn (SearchTerm $term): bool => !in_array($records->type, $term->types, true));
         if ($query->terms === []) {
             return [];
         }
-
         $params = $records->params;
         $needs = [];
-        foreach ($terms as $i => $term) {
+        foreach (self::telling($records, $query) as $i => $term) {
             $needs[$i] = self::met($db, $records, $query, $i, $term, false, $params);
+            if ($needs[$i] === 'FALSE') {
+                return [];
+            }
         }
         // Source-written SQL; its $where holds the tenant and the caller's own view.
         $newest = CoreSearchSources::fetch(
@@ -45,28 +44,32 @@ final class RecordSearch
             $params + [':typed_' => $query->folded],
             self::LIKELY
         );
-        $found = self::judge($db, $records, $query, array_column($newest, 'id'));
-        // With descriptions alone, all of them count.
-        if ($found === [] && array_filter($terms, static fn (SearchTerm $term): bool => !$term->describes()) !== []) {
-            $found = self::nearly($db, $records, $query, $terms, $needs, $params);
-        }
 
-        return array_slice($found, 0, $limit);
+        return array_slice(self::judge($db, $records, $query, array_column($newest, 'id')), 0, $limit);
+    }
+
+    /** @return array<int, SearchTerm> without those that name the kind of record: every record of it meets them */
+    private static function telling(SearchableRecords $records, SearchQuery $query): array
+    {
+        return array_filter($query->terms, static fn (SearchTerm $term): bool => !in_array($records->type, $term->types, true));
     }
 
     /**
      * No record has every word. Each is looked up alone, with a slip if it is nowhere, and the records with the most of them are judged.
      *
-     * @param array<int, SearchTerm>    $terms
-     * @param array<int, string>        $needs
-     * @param array<string, int|string> $params
-     * @return list<SearchMatch>
+     * @return list<SearchMatch> best first
      */
-    private static function nearly(PDO $db, SearchableRecords $records, SearchQuery $query, array $terms, array $needs, array $params): array
+    public static function nearly(PDO $db, SearchableRecords $records, SearchQuery $query, int $limit): array
     {
+        $terms = self::telling($records, $query);
+        // With descriptions alone, all of them count.
+        if (array_filter($terms, static fn (SearchTerm $term): bool => !$term->describes()) === []) {
+            return [];
+        }
+        $params = $records->params;
         $times = $counts = [];
         foreach ($terms as $i => $term) {
-            $rows = count($terms) === 1 ? [] : self::having($db, $records, $needs[$i], $params);
+            $rows = count($terms) === 1 ? [] : self::having($db, $records, self::met($db, $records, $query, $i, $term, false, $params), $params);
             if ($rows === [] && $term->forgives()) {
                 $rows = self::having($db, $records, self::met($db, $records, $query, $i, $term, true, $params), $params);
             }
@@ -84,7 +87,7 @@ final class RecordSearch
             usort($ids, static fn (int|string $a, int|string $b): int => [$times[$b], $b] <=> [$times[$a], $a]);
             $found = self::judge($db, $records, $query, array_slice($ids, 0, self::LIKELY));
             if ($found !== []) {
-                return $found;
+                return array_slice($found, 0, $limit);
             }
         }
 
@@ -150,7 +153,7 @@ final class RecordSearch
                 $params[":t{$i}_to"] = $term->time[1];
             }
         }
-        $own = array_diff_key($records->fields, $records->links);
+        $own = array_diff_key($records->fields, $records->links, $records->amounts);
         // The index can't help with a state or a time, and folding every record without it is slow.
         $table = $any === [] && $records->table !== null && SearchIndex::isBuilt($db, $records->table[0]) ? $records->table : null;
         if ($own !== []) {
@@ -163,6 +166,15 @@ final class RecordSearch
                 foreach ($link->from as $column) {
                     $any[] = "{$column} IN (" . implode(', ', $ids) . ')';
                 }
+            }
+        }
+
+        // Compared as a number: 522 in any currency, with or without its cents.
+        if (!$slips && preg_match('/^[1-9]\d{0,11}$/', $term->word) === 1) {
+            foreach ($records->amounts as $minor) {
+                $any[] = "{$minor} BETWEEN {$term->word}00 AND {$term->word}99";
+                $any[] = "{$minor} BETWEEN {$term->word}000 AND {$term->word}999";
+                $any[] = "{$minor} = {$term->word}";
             }
         }
 
@@ -244,8 +256,6 @@ final class RecordSearch
 
         return true;
     }
-
-
 
     /**
      * What stands on the picked records. The same `where` again: this query too reads only what the caller may see.

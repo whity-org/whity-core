@@ -163488,7 +163488,7 @@
         "/api/v1/search": {
             "get": {
                 "operationId": "get_api_v1_search",
-                "summary": "Search records: documents, forms, people, units and plugin records you can see",
+                "summary": "Search records: documents, contacts, invoices, quotes, bookings, deals, items, people, forms and plugin records you can see",
                 "tags": [
                     "search"
                 ],

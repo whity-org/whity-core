@@ -179,14 +179,14 @@ final class RealLifeSearches
         }
 
         foreach ([
-            'northwind' => ['invoice', 'INV-2026-0114', 'northwind', '2026-12-04', 'issued', 52200, 0, 'Flour and butter'],
-            'cafe'      => ['invoice', 'INV-2026-0098', 'cafe', '2026-10-12', 'paid', 18000, 18000, 'Birthday cakes'],
-            'november'  => ['invoice', 'INV-2026-0107', 'sunrise', '2026-11-18', 'issued', 9600, 0, 'Sample box'],
-            'november2' => ['invoice', 'INV-2026-0109', 'cafe', '2026-11-25', 'paid', 7500, 7500, 'Breakfast rolls'],
-            'olive'     => ['invoice', 'INV-2026-0120', 'olive', '2026-12-22', 'issued', 31000, 0, 'خبز الأسبوع'],
-            'bill'      => ['bill', 'BILL-2026-0031', 'mill', '2026-12-10', 'issued', 44000, 0, 'White flour, 20 sacks'],
+            'northwind' => ['sale', 'INV-2026-0114', 'northwind', '2026-12-04', 'issued', 52200, 0, 'Flour and butter'],
+            'cafe'      => ['sale', 'INV-2026-0098', 'cafe', '2026-10-12', 'paid', 18000, 18000, 'Birthday cakes'],
+            'november'  => ['sale', 'INV-2026-0107', 'sunrise', '2026-11-18', 'issued', 9600, 0, 'Sample box'],
+            'november2' => ['sale', 'INV-2026-0109', 'cafe', '2026-11-25', 'paid', 7500, 7500, 'Breakfast rolls'],
+            'olive'     => ['sale', 'INV-2026-0120', 'olive', '2026-12-22', 'issued', 31000, 0, 'خبز الأسبوع'],
+            'bill'      => ['purchase', 'BILL-2026-0031', 'mill', '2026-12-10', 'issued', 44000, 0, 'White flour, 20 sacks'],
         ] as $key => [$kind, $number, $contact, $day, $status, $total, $paid, $notes]) {
-            $found["invoice:{$key}"] = ['invoice', (string) $add('acc_invoices', $t + ['kind' => $kind, 'number' => $number, 'contact_id' => $contacts[$contact], 'issue_date' => $day, 'due_date' => date('Y-m-d', (int) strtotime("{$day} +30 days")), 'status' => $status, 'currency' => 'USD', 'total_minor' => $total, 'paid_minor' => $paid, 'notes' => $notes])];
+            $found["invoice:{$key}"] = [$kind === 'purchase' ? 'bill' : 'invoice', (string) $add('acc_invoices', $t + ['kind' => $kind, 'number' => $number, 'contact_id' => $contacts[$contact], 'issue_date' => $day, 'due_date' => date('Y-m-d', (int) strtotime("{$day} +30 days")), 'status' => $status, 'currency' => 'USD', 'total_minor' => $total, 'paid_minor' => $paid, 'notes' => $notes])];
         }
 
         $found['quote:sunrise'] = ['quote', (string) $add('sales_quotes', $t + ['number' => 'QT-0031', 'status' => 'sent', 'contact_id' => $contacts['sunrise'], 'issue_date' => '2026-12-15', 'valid_until' => '2027-01-15', 'currency' => 'USD', 'total_minor' => 64000])];

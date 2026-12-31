@@ -32,6 +32,7 @@ final class SearchableRecords
      * @param array<string, string>                               $states by a name of {@see SearchWords}: the SQL that is true for a record in it
      * @param array<string, SearchLink>                           $links  the $fields that stand on another table's record, by the same name
      * @param array{0: string, 1: string}|null                    $table  a table of {@see SearchIndex} and its name in $from, when the other fields are exactly its columns
+     * @param array<string, string>                               $amounts the $fields that are an amount, by the same name: the column with its minor units
      */
     public function __construct(
         public readonly string $type,
@@ -46,6 +47,7 @@ final class SearchableRecords
         public readonly array $states = [],
         public readonly array $links = [],
         public readonly ?array $table = null,
+        public readonly array $amounts = [],
     ) {
     }
 }

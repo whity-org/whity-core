@@ -8,6 +8,7 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\RealLifeSearches;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Search\CoreSearchSources;
 use Whity\Core\Search\SearchContext;
 use Whity\Core\Search\SearchService;
@@ -18,8 +19,8 @@ use Whity\Core\Search\SearchService;
  */
 final class RealLifeSearchesRealEngineTest extends TestCase
 {
-    /** How many of the list are right: 37 found, and 3 where nothing is right. */
-    private const FOUND = 40;
+    /** How many of the list are right: 60 found, and 3 where nothing is right. */
+    private const FOUND = 63;
 
     private PDO $pdo;
 
@@ -43,7 +44,7 @@ final class RealLifeSearchesRealEngineTest extends TestCase
     public function testSearchFindsWhatAPersonHalfRemembers(): void
     {
         $records = RealLifeSearches::seed($this->pdo);
-        $service = new SearchService(fn (): array => CoreSearchSources::all($this->pdo));
+        $service = new SearchService(fn (): array => CoreSearchSources::all($this->pdo, new BranchAccess($this->pdo, static fn (): array => [null]), static fn (): \DateTimeZone => new \DateTimeZone('Asia/Amman')));
         $context = new SearchContext(RealLifeSearches::TENANT, RealLifeSearches::ME, static fn (string $permission): bool => true);
 
         $missed = [];

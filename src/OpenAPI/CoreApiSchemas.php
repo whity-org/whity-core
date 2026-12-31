@@ -23133,7 +23133,7 @@ final class CoreApiSchemas
                 'requiredRole' => null,
                 'requiredPermission' => null,
                 'schema' => [
-                    'summary' => 'Search records: documents, forms, people, units and plugin records you can see',
+                    'summary' => 'Search records: documents, contacts, invoices, quotes, bookings, deals, items, people, forms and plugin records you can see',
                     'description' => 'One search across every record type the caller may list, filtered exactly as each list is. '
                         . 'Type what is remembered: words in any order, with typing mistakes, in English or Arabic, a state ("unpaid") or a time ("last month"). '
                         . 'Results are grouped by type, best first, at most `limit` per type; `rank` orders them all and `why` says what matched.',
