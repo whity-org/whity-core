@@ -104,6 +104,16 @@ final class ChosenSkinTest extends TestCase
         }
     }
 
+    /** WHIT-2312: a reader with Higher contrast gets it in the page's own colours. */
+    public function test_a_public_page_carries_its_own_higher_contrast(): void
+    {
+        $this->settings->setTenant(2, 'branding_theme', 'whity.harbour');
+        $branding = $this->branding();
+        $high = array_filter($branding->effective(2)->themeHigh);
+        self::assertNotSame([], $high);
+        self::assertSame($high, self::publicPage($branding, 2)['theme_high'] ?? null);
+    }
+
     public function test_the_installations_skin_reaches_every_workspace(): void
     {
         $this->settings->setGlobal('branding_skin', 'sample.fernlight');

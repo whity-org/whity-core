@@ -45906,6 +45906,15 @@ export interface components {
                     [key: string]: string;
                 };
             } | null;
+            /** @description The tokens a person's Higher contrast changes (TH.12), per mode. Absent when it changes none. */
+            theme_high?: {
+                light?: {
+                    [key: string]: string;
+                };
+                dark?: {
+                    [key: string]: string;
+                };
+            };
             /** @description False when the plan of the workspace removes "Built on Whity" (brand.remove_badge). */
             built_on_whity?: boolean;
             /** @description The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown. */

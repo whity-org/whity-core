@@ -13863,6 +13863,14 @@ final class CoreApiSchemas
                     ],
                     'required' => ['light', 'dark'],
                 ],
+                'theme_high' => [
+                    'type' => 'object',
+                    'description' => 'The tokens a person\'s Higher contrast changes (TH.12), per mode. Absent when it changes none.',
+                    'properties' => [
+                        'light' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']],
+                        'dark' => ['type' => 'object', 'additionalProperties' => ['type' => 'string']],
+                    ],
+                ],
                 'built_on_whity' => self::bool() + ['description' => 'False when the plan of the workspace removes "Built on Whity" (brand.remove_badge).'],
                 'country' => ['type' => 'string', 'nullable' => true, 'description' => 'The country of the workspace as an ISO 3166 code such as JO: the one in an Arabic main language (ar-JO), else that of its time zone; null when unknown.'],
                 'arabic_months' => ['type' => 'string', 'enum' => ['levant', 'gregorian'], 'description' => 'Which Arabic month names the workspace uses, by its country: levant (كانون الأول) or gregorian (ديسمبر).'],

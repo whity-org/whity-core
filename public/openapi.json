@@ -252443,6 +252443,24 @@
                             "dark"
                         ]
                     },
+                    "theme_high": {
+                        "type": "object",
+                        "description": "The tokens a person's Higher contrast changes (TH.12), per mode. Absent when it changes none.",
+                        "properties": {
+                            "light": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "string"
+                                }
+                            },
+                            "dark": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    },
                     "built_on_whity": {
                         "type": "boolean",
                         "description": "False when the plan of the workspace removes \"Built on Whity\" (brand.remove_badge)."
