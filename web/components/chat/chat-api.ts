@@ -105,7 +105,7 @@ export function chatApi(api: ApiClient) {
     followThread: (messageId: number, following: boolean) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/follow`, json('PUT', { following })),
     readThread: (messageId: number, upTo: number) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/thread-read`, json('POST', { message_id: upTo })),
     markUnread: (messageId: number) => call<unknown>(api, `/api/v1/chat/messages/${messageId}/unread`, { method: 'POST' }),
-    thread: (messageId: number) => call<{ root: ChatMessage; replies: ChatMessage[]; following?: boolean }>(api, `/api/v1/chat/messages/${messageId}/thread`),
+    thread: (messageId: number) => call<{ root: ChatMessage; replies: ChatMessage[]; following?: boolean; read_to?: number | null }>(api, `/api/v1/chat/messages/${messageId}/thread`),
     search: (id: number, q: string, from: number | null) =>
       call<ChatMessage[]>(api, `/api/v1/chat/chats/${id}/search?q=${encodeURIComponent(q)}${from ? `&from=${from}` : ''}`),
     // Start a customer chat by email (UC.1); the reply comes back to Chat.

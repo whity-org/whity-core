@@ -203683,6 +203683,11 @@
                             "following": {
                                 "type": "boolean",
                                 "description": "Whether it is in your Threads."
+                            },
+                            "read_to": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The last message you read in it. Null when you do not follow it."
                             }
                         },
                         "required": [

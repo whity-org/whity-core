@@ -134,7 +134,7 @@ test.describe('Chat on a phone', () => {
       await page.locator('[data-chat-screen] section').getByRole('button').filter({ hasText: '4' }).first().click();
       await expect.poll(() => at(page)).toBe(`/chat?c=${TEAM}&t=${ROOT}`);
       await expect(page.locator('[data-chat-pane="still"]')).toBeVisible();
-      await expect(page.getByText(words.replies4[3])).toBeVisible();
+      await expect(page.getByText(words.replies4[3]), 'opens at the newest reply').toBeInViewport({ ratio: 1 });
 
       await page.goBack();
       await expect(page.locator('[data-chat-pane]')).toHaveCount(0);

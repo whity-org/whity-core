@@ -215,9 +215,12 @@ final class ChatKeepingUpRealEngineTest extends TestCase
         $reply = $this->reply(self::AWSS, $chat, $root, 'I will');
         self::assertTrue($this->thread(self::AMRO, $root)['following']);
         self::assertFalse($this->thread(self::EMAD, $root)['following']);
+        self::assertLessThan($reply, $this->thread(self::AMRO, $root)['read_to'], 'the answer is still new');
+        self::assertNull($this->thread(self::EMAD, $root)['read_to']);
 
         $this->ok($this->handler->readThread($this->as(self::AMRO, ['message_id' => $reply]), ['id' => (string) $root]));
         self::assertSame(0, $this->threads(self::AMRO)[0][0]);
+        self::assertSame($reply, $this->thread(self::AMRO, $root)['read_to']);
         self::assertSame([], $this->threads(self::AMRO, '?unread=1'));
 
         $this->follow(self::AMRO, $root, false);

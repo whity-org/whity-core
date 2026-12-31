@@ -1716,8 +1716,12 @@ final class ChatService
         $floor = (int) $me['reads_after_message_id'];
         $replies = $this->repo->threadMessages($tenantId, (int) $root['conversation_id'], (int) $root['id'], $floor);
 
+        $readTo = $viewer->isAgent() ? null : $this->repo->threadReadTo($tenantId, (int) $root['id'], $viewer->profileId);
+
         return [
-            'following' => !$viewer->isAgent() && $this->repo->followsThread($tenantId, (int) $root['id'], $viewer->profileId),
+            'following' => $readTo !== null,
+            // Where the thread opens: at the first reply after it.
+            'read_to' => $readTo,
             'root' => $this->presentMessages($tenantId, [$root], $viewer, $floor)[0],
             'replies' => $this->presentMessages($tenantId, $replies, $viewer, $floor),
         ];

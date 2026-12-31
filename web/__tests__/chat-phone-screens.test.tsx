@@ -8,7 +8,7 @@
 
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, act, render, screen, waitFor } from '@testing-library/react';
 
 // The real address: what the router does with the browser's own history.
 jest.mock('next/navigation', () => {
@@ -229,4 +229,44 @@ test('Threads, Later and the status are behind one button', async () => {
   await user.click(screen.getByRole('button', { name: 'Threads, Later and your status' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Later' }));
   expect(at()).toBe('/chat?view=later');
+});
+
+describe('where a thread opens', () => {
+  const reply = (id: number, body: string, who = { type: 'person', profile_id: 8, name: 'Awss Haddad' }) => message(id, body, { thread_root_id: 20, in_chat: false, author: who });
+  const serve = (thread: Record<string, unknown>) => {
+    const others = mockApiFetch.getMockImplementation() as (url: string) => Promise<unknown>;
+    mockApiFetch.mockImplementation((url: string) =>
+      url.endsWith('/messages/20/thread') ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ data: { root, following: true, ...thread } }) }) : others(url)
+    );
+  };
+  const tall = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight') as PropertyDescriptor;
+  beforeEach(() => Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get: () => 2000 }));
+  afterEach(() => Object.defineProperty(Element.prototype, 'scrollHeight', tall));
+  const scroller = (line: HTMLElement) => line.closest('.overflow-y-auto') as HTMLElement;
+
+  test('at the newest reply when all are read, with the first message one tap away', async () => {
+    const user = userEvent.setup();
+    serve({ replies: [reply(26, 'He is here'), reply(27, 'All done')], read_to: 27 });
+    arrive('/chat?c=4&t=20');
+    render(<ChatScreen />);
+    const pane = scroller(await screen.findByText('All done'));
+    expect(pane.scrollTop).toBe(2000);
+    expect(screen.queryByText(/new$/)).not.toBeInTheDocument();
+    pane.scrollTo = (({ top }: { top: number }) => {
+      pane.scrollTop = top;
+      fireEvent.scroll(pane);
+    }) as never;
+    await user.click(await screen.findByRole('button', { name: 'First message' }));
+    expect(pane.scrollTop).toBe(0);
+    expect(screen.queryByRole('button', { name: 'First message' })).not.toBeInTheDocument();
+  });
+
+  test('at the first unread reply from somebody else', async () => {
+    serve({ replies: [reply(26, 'He is here'), reply(27, 'My own', { type: 'person', profile_id: 7, name: 'Amro Saleh' }), reply(28, 'New one'), reply(29, 'And another')], read_to: 26 });
+    arrive('/chat?c=4&t=20');
+    render(<ChatScreen />);
+    const line = await screen.findByText('2 new');
+    expect(line.parentElement?.parentElement?.textContent).toContain('New one');
+    expect(scroller(line).scrollTop).not.toBe(2000);
+  });
 });
