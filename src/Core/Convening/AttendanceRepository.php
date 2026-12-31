@@ -125,7 +125,8 @@ final class AttendanceRepository
             if (array_diff($profileIds, $members) !== []) {
                 throw ConveningRejectedException::because(
                     'Everyone recorded by name must be a member of this workspace. Record a guest by '
-                    . 'their name instead.'
+                    . 'their name instead.',
+                    ['code' => 'person_not_here']
                 );
             }
         }

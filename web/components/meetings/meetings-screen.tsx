@@ -28,7 +28,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
-import { meetingErrorText, meetingsApi, type ConveningBody, type Meeting } from '@/lib/meetings/api';
+import { meetingsApi, type ConveningBody, type Meeting } from '@/lib/meetings/api';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
@@ -48,6 +48,7 @@ import {
   wallClock,
   type BodyWithMembers,
 } from './meetings-shared';
+import { useMeetingErrorText } from './use-meeting-refusal';
 
 type Tab = 'upcoming' | 'past';
 const ALL = 'all';
@@ -297,6 +298,7 @@ function NewMeetingDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslation('meetings');
+  const meetingErrorText = useMeetingErrorText();
   const router = useRouter();
   const { addToast } = useToast();
   const [body, setBody] = useState('');

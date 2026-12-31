@@ -170,18 +170,19 @@ final class DecisionRecorder
         if (!DecisionVerdict::isValid($verdict)) {
             throw ConveningRejectedException::because(
                 "'{$verdict}' is not a decision; expected one of: "
-                . implode(', ', DecisionVerdict::all()) . '.'
+                . implode(', ', DecisionVerdict::all()) . '.',
+                ['code' => 'choose_decision']
             );
         }
 
         $item = $this->agenda->find($tenantId, $agendaItemId);
         if ($item === null) {
-            throw ConveningRejectedException::because('That agenda item does not exist in this tenant.');
+            throw ConveningRejectedException::because('That agenda item does not exist in this tenant.', ['code' => 'item_gone']);
         }
 
         $meeting = $this->meetings->find($tenantId, (int) $item['meeting_id']);
         if ($meeting === null) {
-            throw ConveningRejectedException::because('That agenda item names a meeting that could not be read.');
+            throw ConveningRejectedException::because('That agenda item names a meeting that could not be read.', ['code' => 'meeting_gone']);
         }
 
         if ((string) $meeting['status'] !== MeetingStatus::HELD) {
@@ -192,13 +193,14 @@ final class DecisionRecorder
             // that act is a single call and it is the assertion being made.
             throw ConveningRejectedException::because(
                 'Decisions can only be recorded against a meeting that has been held. This one is '
-                . '"' . (string) $meeting['status'] . '". Record that the meeting took place first.'
+                . '"' . (string) $meeting['status'] . '". Record that the meeting took place first.',
+                ['code' => 'decide_not_held']
             );
         }
 
         $body = $this->bodies->find($tenantId, (int) $meeting['body_id']);
         if ($body === null) {
-            throw ConveningRejectedException::because('That meeting names a body that could not be read.');
+            throw ConveningRejectedException::because('That meeting names a body that could not be read.', ['code' => 'body_gone']);
         }
 
         $decidedAt = self::normalizeTimestamp($decidedAt, 'decided_at');
@@ -274,7 +276,8 @@ final class DecisionRecorder
                 throw ConveningRejectedException::because(
                     'Decision number "' . $number . '" was taken by another decision while this one '
                     . 'was being recorded. Nothing was saved. Try again — with a different number if '
-                    . 'you supplied this one.'
+                    . 'you supplied this one.',
+                    ['code' => 'number_just_taken', 'number' => $number]
                 );
             }
 
@@ -373,7 +376,8 @@ final class DecisionRecorder
             'Decision number "' . $number . '" is already used by ' . $where . ' (recorded '
             . (string) $existing['decided_at'] . '). Two minutes under one number cannot be told '
             . 'apart afterwards, which is the whole reason a decision has a number. Use the number '
-            . 'the minute book actually carries for this decision.'
+            . 'the minute book actually carries for this decision.',
+            ['code' => 'number_taken', 'number' => $number]
         );
     }
 
@@ -406,7 +410,8 @@ final class DecisionRecorder
             . self::ALLOCATION_ATTEMPTS . ' the sequence produced are all already in use. That '
             . 'means the counter is behind the decisions recorded against it — an operator should '
             . 'look at the "' . DecisionNumbers::counterName($bodyKey, $year) . '" counter. You can '
-            . 'record this decision now by supplying decision_number yourself.'
+            . 'record this decision now by supplying decision_number yourself.',
+            ['code' => 'number_none_free']
         );
     }
 
@@ -447,14 +452,15 @@ final class DecisionRecorder
     {
         $trimmed = trim($value);
         if ($trimmed === '') {
-            throw ConveningRejectedException::because("{$field} is required.");
+            throw ConveningRejectedException::because("{$field} is required.", ['code' => 'time_needed']);
         }
 
         $timestamp = strtotime($trimmed);
         if ($timestamp === false) {
             throw ConveningRejectedException::because(
                 "{$field} is not a date and time this system can read. Send it as "
-                . '"YYYY-MM-DD HH:MM:SS" or as an ISO-8601 instant.'
+                . '"YYYY-MM-DD HH:MM:SS" or as an ISO-8601 instant.',
+                ['code' => 'time_wrong']
             );
         }
 

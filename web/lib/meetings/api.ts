@@ -33,7 +33,9 @@ export class MeetingRequestError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly serverMessage: string | null
+    public readonly serverMessage: string | null,
+    /** What the server said about it: a `code` a screen has words for, and their values (#3480). */
+    public readonly details: Record<string, unknown> = {}
   ) {
     super(message);
     this.name = 'MeetingRequestError';
@@ -51,14 +53,18 @@ function serverText(error: unknown): string | null {
   return typeof text === 'string' && text !== '' ? text : null;
 }
 
+function detailsOf(error: unknown): Record<string, unknown> {
+  return (error as { details?: Record<string, unknown> } | null | undefined)?.details ?? {};
+}
+
 function read<T>(result: Result, fallback: string): T {
   if (result.response.status === 403) throw new ForbiddenError();
-  if (!result.response.ok) throw new MeetingRequestError(fallback, result.response.status, serverText(result.error));
+  if (!result.response.ok) throw new MeetingRequestError(fallback, result.response.status, serverText(result.error), detailsOf(result.error));
   return (result.data as { data: T }).data;
 }
 
 function send<T>(result: Result, fallback: string): T {
-  if (!result.response.ok) throw new MeetingRequestError(fallback, result.response.status, serverText(result.error));
+  if (!result.response.ok) throw new MeetingRequestError(fallback, result.response.status, serverText(result.error), detailsOf(result.error));
   return (result.data as { data: T }).data;
 }
 
@@ -117,7 +123,7 @@ export const meetingsApi = {
       params: { path: { id, itemId } },
     })) as Result;
     if (!result.response.ok) {
-      throw new MeetingRequestError('The agenda item could not be removed', result.response.status, serverText(result.error));
+      throw new MeetingRequestError('The agenda item could not be removed', result.response.status, serverText(result.error), detailsOf(result.error));
     }
   },
   decide: async (
@@ -148,13 +154,3 @@ export const meetingsApi = {
   createBody: async (body: { body_key: string; name: string; description?: string }) =>
     send<ConveningBody>(await api.POST('/api/v1/convening-bodies', { body }), 'The body could not be created'),
 };
-
-/** A plain sentence for a refused request. A 422 says which value is wrong, so its words are kept. */
-export function meetingErrorText(error: unknown, fallback: string): string {
-  if (error instanceof MeetingRequestError) {
-    if (error.status === 422 && error.serverMessage) return error.serverMessage;
-    if (error.status === 403) return 'You are not allowed to do that.';
-    if (error.status === 404) return 'That meeting is gone.';
-  }
-  return fallback;
-}

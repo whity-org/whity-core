@@ -29,7 +29,6 @@ import { Input } from '@/components/ui/input';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
 import {
-  meetingErrorText,
   meetingsApi,
   type MeetingAgendaItem,
   type MeetingDecision,
@@ -49,11 +48,13 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { ExtensionRecordLinks, ExtensionRecordTabContents, ExtensionRecordTabTriggers } from '@/lib/plugin-web-extensions';
 import { MeetingStatusBadge, MeetingsNav, useMeetingAccess, usePeopleNames, wallClock } from './meetings-shared';
+import { useMeetingErrorText } from './use-meeting-refusal';
 
 type Confirming = 'hold' | 'cancel' | null;
 
 export function MeetingScreen({ id }: { id: number }) {
   const t = useTranslation('meetings');
+  const meetingErrorText = useMeetingErrorText();
   const access = useMeetingAccess();
   const { addToast } = useToast();
   const dates = useDateDisplay();
@@ -266,6 +267,7 @@ function AgendaTab({
   onChanged: () => void;
 }) {
   const t = useTranslation('meetings');
+  const meetingErrorText = useMeetingErrorText();
   const { addToast } = useToast();
   const [title, setTitle] = useState('');
   const [deciding, setDeciding] = useState<MeetingAgendaItem | null>(null);
@@ -391,6 +393,7 @@ function DecideDialog({
   onDone: () => void;
 }) {
   const t = useTranslation('meetings');
+  const meetingErrorText = useMeetingErrorText();
   const words = useVerdictWords();
   const { addToast } = useToast();
   const [verdict, setVerdict] = useState<MeetingVerdict>('approved');
@@ -470,6 +473,7 @@ function AttendanceTab({
   onChanged: () => void;
 }) {
   const t = useTranslation('meetings');
+  const meetingErrorText = useMeetingErrorText();
   const { addToast } = useToast();
   const held = meeting.status === 'held';
   const [present, setPresent] = useState<Set<number>>(

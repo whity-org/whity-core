@@ -136,7 +136,8 @@ final class DecisionNumbers
         if ($number === '') {
             throw ConveningRejectedException::because(
                 'decision_number was sent but is empty. Omit it entirely to have one allocated from '
-                . "this body's sequence, or send the number the minute book actually carries."
+                . "this body's sequence, or send the number the minute book actually carries.",
+                ['code' => 'number_empty']
             );
         }
 
@@ -147,14 +148,16 @@ final class DecisionNumbers
             throw ConveningRejectedException::because(
                 'decision_number contains control characters or is not valid text. A decision number '
                 . 'is one line that gets quoted inside letters and exports; a newline or a tab in it '
-                . 'corrupts every one of them.'
+                . 'corrupts every one of them.',
+                ['code' => 'number_line']
             );
         }
 
         if (mb_strlen($number) > self::MAX_LENGTH) {
             throw ConveningRejectedException::because(
                 'decision_number must be ' . self::MAX_LENGTH . ' characters or fewer; that one is '
-                . mb_strlen($number) . '.'
+                . mb_strlen($number) . '.',
+                ['code' => 'number_long', 'max' => self::MAX_LENGTH]
             );
         }
 

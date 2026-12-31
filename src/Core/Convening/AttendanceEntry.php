@@ -85,7 +85,8 @@ final class AttendanceEntry
             throw ConveningRejectedException::because(
                 'That is ' . count($raw) . ' attendees, and this accepts at most '
                 . self::MAX_ATTENDEES . ' in one list. A list that long is usually a list that was '
-                . 'appended to rather than replaced.'
+                . 'appended to rather than replaced.',
+                ['code' => 'people_many', 'max' => self::MAX_ATTENDEES]
             );
         }
 
@@ -116,7 +117,8 @@ final class AttendanceEntry
                 throw ConveningRejectedException::because(
                     "Attendee {$position} identifies nobody. Give a profile_id for somebody with an "
                     . 'account, or an attendee_name for a guest who has none — a row with neither '
-                    . 'records that somebody unnamed was present, which no minute can use.'
+                    . 'records that somebody unnamed was present, which no minute can use.',
+                    ['code' => 'person_unnamed', 'position' => $position]
                 );
             }
 
@@ -125,7 +127,8 @@ final class AttendanceEntry
                     throw ConveningRejectedException::because(
                         "Profile {$profileId} appears twice in this attendance list (at "
                         . $seenProfiles[$profileId] . " and {$position}). One person attended once; "
-                        . 'a duplicate would count them twice in every figure taken off this list.'
+                        . 'a duplicate would count them twice in every figure taken off this list.',
+                        ['code' => 'person_twice', 'position' => $position]
                     );
                 }
                 $seenProfiles[$profileId] = $position;
@@ -201,13 +204,15 @@ final class AttendanceEntry
         if (mb_strlen($name) > AttendanceRepository::NAME_MAX) {
             throw ConveningRejectedException::because(
                 "Attendee {$position}'s name must be " . AttendanceRepository::NAME_MAX
-                . ' characters or fewer.'
+                . ' characters or fewer.',
+                ['code' => 'person_name_long', 'position' => $position, 'max' => AttendanceRepository::NAME_MAX]
             );
         }
 
         if (self::hasControlCharacters($name)) {
             throw ConveningRejectedException::because(
-                "Attendee {$position}'s name contains control characters. A name is one line of text."
+                "Attendee {$position}'s name contains control characters. A name is one line of text.",
+                ['code' => 'person_name_line', 'position' => $position]
             );
         }
 
@@ -263,7 +268,8 @@ final class AttendanceEntry
 
         if (mb_strlen($note) > self::NOTE_MAX) {
             throw ConveningRejectedException::because(
-                "Attendee {$position}'s note must be " . self::NOTE_MAX . ' characters or fewer.'
+                "Attendee {$position}'s note must be " . self::NOTE_MAX . ' characters or fewer.',
+                ['code' => 'person_note_long', 'position' => $position, 'max' => self::NOTE_MAX]
             );
         }
 
