@@ -225,7 +225,7 @@ export function PhonePane({ on, motion, children }: { on: boolean; motion: Scree
 }
 
 /** While a conversation opens, or when it didn't: whose it is, and the way back. */
-export function OpeningHeader({ title, onBack }: { title?: string; onBack: () => void }) {
+export function OpeningHeader({ title, onBack }: { title?: string | null; onBack: () => void }) {
   const t = useTranslation('chat');
   return (
     <header className="flex min-h-16 items-center gap-2.5 border-b border-border px-2 md:hidden">

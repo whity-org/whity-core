@@ -692,7 +692,7 @@ const placeKey = (at: Place): string => (at.chat !== undefined ? `c${at.chat}` :
 const placeLevel = (at: Place): number => (at.view !== undefined ? 1 : 2);
 
 /** A conversation on its way: its name if the list has it, and the way back. */
-function Opening({ title, onBack }: { title?: string; onBack: () => void }) {
+function Opening({ title, onBack }: { title?: string | null; onBack: () => void }) {
   return (
     <div className="flex min-w-0 flex-1 flex-col">
       <OpeningHeader title={title} onBack={onBack} />
@@ -1172,7 +1172,7 @@ function OpenChat({
   detailsOpen: boolean;
   onToggleDetails: () => void;
   /** Its name from the list, until it has opened. */
-  title?: string;
+  title?: string | null;
   /** On a phone the thread and the details are screens of their own, in the address (WHIT-2295). */
   screens: boolean;
   moves: boolean;
