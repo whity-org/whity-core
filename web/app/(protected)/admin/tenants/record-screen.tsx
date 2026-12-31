@@ -36,6 +36,7 @@ import { api, apiFetch } from '@/lib/api/client';
 import type { components } from '@whity/api-client';
 import { fetchAllPages } from '@/lib/api/fetch-all-pages';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 import {
   RecordCollectionPanel,
   RecordList,
@@ -186,6 +187,7 @@ export function TenantRecordScreen({
   backLabel,
 }: TenantRecordScreenProps) {
   const t = useTranslation('admin');
+  const structureRefusal = useStructureRefusal();
   const currentLanguage = useLanguageCode();
   const handleProblem = useHandleProblem();
 
@@ -369,12 +371,7 @@ export function TenantRecordScreen({
         return;
       }
       if (!response.ok) {
-        const body: unknown = errorBody ?? {};
-        const message =
-          body !== null && typeof body === 'object' && 'error' in body
-            ? String((body as { error: unknown }).error)
-            : t('tenants.record.error.save', 'Failed to save this workspace');
-        throw new Error(message);
+        throw new Error(structureRefusal(errorBody, t('tenants.record.error.save', 'Failed to save this workspace')));
       }
 
       onNotify(t('tenants.record.save.success', 'Workspace updated'), 'success');

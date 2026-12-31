@@ -314,7 +314,7 @@ class OusApiHandler
                     InputLimits::NAME_MAX
                 );
             } catch (LocalizedTextRejected $e) {
-                return Response::error($e->clientMessage, 422);
+                return Response::error($e->clientMessage, 422, $e->details);
             }
 
             $name = $naming['name'];
@@ -636,7 +636,7 @@ class OusApiHandler
                         InputLimits::NAME_MAX
                     );
                 } catch (LocalizedTextRejected $e) {
-                    return Response::error($e->clientMessage, 422);
+                    return Response::error($e->clientMessage, 422, $e->details);
                 }
             }
 

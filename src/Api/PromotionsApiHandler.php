@@ -94,7 +94,7 @@ final class PromotionsApiHandler
             // guessing when they sent both.
             if (isset($body['percent_off'])) {
                 if (!is_int($body['percent_off'])) {
-                    return Response::error('Validation failed', 422, ['percent_off' => 'must be a whole number 1-100']);
+                    return Response::error('Validation failed', 422, ['percent_off' => 'must be a whole number 1-100', 'reason' => 'percent_wrong']);
                 }
                 $id = $this->promotions->createPercentOff(
                     $name,
@@ -114,7 +114,7 @@ final class PromotionsApiHandler
                     return Response::error(
                         'Validation failed',
                         422,
-                        ['amount_off' => 'must be an integer of minor units (5000 for 50.00), not a decimal']
+                        ['amount_off' => 'must be an integer of minor units (5000 for 50.00), not a decimal', 'reason' => 'amount_wrong']
                     );
                 }
                 $id = $this->promotions->createAmountOff(
@@ -132,20 +132,21 @@ final class PromotionsApiHandler
                 return Response::error(
                     'Validation failed',
                     422,
-                    ['percent_off' => 'a promotion needs either percent_off or amount_off']
+                    ['percent_off' => 'a promotion needs either percent_off or amount_off', 'reason' => 'no_discount']
                 );
             }
         } catch (PromotionValidationException $e) {
             // The exception's STRUCTURED fields, never its message — a handler
             // interpolating getMessage() is refused by ExceptionLeakageTest, and
             // rightly: the next exception type to reach here carries a SQLSTATE.
-            return Response::error('Validation failed', 422, [$e->field => $e->reason]);
+            return Response::error('Validation failed', 422, $e->details());
         } catch (\PDOException) {
             // The partial unique index on live codes. A conflict with its reason,
             // not a 500 naming an index.
             return Response::error(
                 'Another live promotion already uses that code. Retire it first, or choose another code.',
-                409
+                409,
+                ['reason' => 'promo_code_taken']
             );
         }
 
@@ -162,7 +163,7 @@ final class PromotionsApiHandler
 
         $id = (int) ($params['id'] ?? 0);
         if ($this->promotions->findById($id) === null) {
-            return Response::error('Promotion not found', 404);
+            return Response::error('Promotion not found', 404, ['reason' => 'promotion_gone']);
         }
 
         $this->promotions->deactivate($id);

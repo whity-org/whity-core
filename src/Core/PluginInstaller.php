@@ -337,7 +337,7 @@ final class PluginInstaller
             [$meta, $isSingleFile, $artifactPath] = $this->locatePlugin($kind, $root);
             $name = $this->deriveAndValidateName($meta, $isSingleFile ? null : basename($artifactPath));
             if ($name !== $expectedName) {
-                throw new PluginPackageInvalid('This package is a different plugin.', ['plugin' => $name]);
+                throw new PluginPackageInvalid('This package is a different plugin.', ['plugin' => $name, 'code' => 'package_other_plugin']);
             }
             $this->assertCompatible($meta, $name);
 
@@ -383,7 +383,7 @@ final class PluginInstaller
         $pendingDir = $this->pluginDir . '/' . self::PENDING_DIR;
         $pending = $this->stagedPath($name, $sha256);
         if ($pending === null) {
-            throw new PluginPackageInvalid('No update is staged for this plugin.');
+            throw new PluginPackageInvalid('No update is staged for this plugin.', ['code' => 'no_update']);
         }
 
         $live = null;
@@ -394,7 +394,7 @@ final class PluginInstaller
             }
         }
         if ($live === null) {
-            throw new PluginPackageInvalid('The plugin is no longer installed.');
+            throw new PluginPackageInvalid('The plugin is no longer installed.', ['code' => 'plugin_gone']);
         }
 
         $aside = $pendingDir . '/.' . $name . '.old_' . bin2hex(random_bytes(8));
@@ -479,7 +479,7 @@ final class PluginInstaller
         if ($size > self::MAX_UPLOAD_BYTES) {
             throw new PluginPackageInvalid(
                 'The uploaded package exceeds the maximum allowed size.',
-                ['max_bytes' => self::MAX_UPLOAD_BYTES]
+                ['max_bytes' => self::MAX_UPLOAD_BYTES, 'code' => 'package_large']
             );
         }
 
@@ -544,7 +544,7 @@ final class PluginInstaller
         if ($size > self::MAX_UPLOAD_BYTES) {
             throw new PluginPackageInvalid(
                 'The package exceeds the maximum allowed size.',
-                ['max_bytes' => self::MAX_UPLOAD_BYTES]
+                ['max_bytes' => self::MAX_UPLOAD_BYTES, 'code' => 'package_large']
             );
         }
 

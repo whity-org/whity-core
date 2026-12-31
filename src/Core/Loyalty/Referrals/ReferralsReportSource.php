@@ -81,7 +81,7 @@ final class ReferralsReportSource implements QueryableReportSource, TitledReport
             }
             $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
 
-            return $parsed !== false && $parsed->format('Y-m-d') === $value ? $value : throw new InvalidReportQueryException($field . ' is a date written YYYY-MM-DD', $field);
+            return $parsed !== false && $parsed->format('Y-m-d') === $value ? $value : throw new InvalidReportQueryException($field . ' is a date written YYYY-MM-DD', $field, 'date_wrong');
         };
 
         return new self($this->referrals, $this->labels, $this->zone, $this->clock, $day('from'), $day('to'));
@@ -129,10 +129,10 @@ final class ReferralsReportSource implements QueryableReportSource, TitledReport
         $to = $this->to === null ? $today : new DateTimeImmutable($this->to, $zone);
         $from = $this->from === null ? $to->modify('first day of this month') : new DateTimeImmutable($this->from, $zone);
         if ($from > $to) {
-            throw new InvalidReportQueryException('from is on or before to', 'from');
+            throw new InvalidReportQueryException('from is on or before to', 'from', 'dates_order');
         }
         if ($from->diff($to)->days >= self::MOST_DAYS) {
-            throw new InvalidReportQueryException('Choose at most a year', 'from');
+            throw new InvalidReportQueryException('Choose at most a year', 'from', 'dates_long');
         }
         $this->dates = $from->format('Y-m-d') . ' – ' . $to->format('Y-m-d');
         $end = $to->modify('+1 day');

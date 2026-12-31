@@ -59,7 +59,7 @@ final class PlanPricesApiHandler
 
         $planId = (int) ($params['id'] ?? 0);
         if ($this->plans->findById($planId) === null) {
-            return Response::error('Plan not found', 404);
+            return Response::error('Plan not found', 404, ['reason' => 'plan_gone']);
         }
 
         // Retired prices are INCLUDED. A screen showing only live ones cannot
@@ -78,7 +78,7 @@ final class PlanPricesApiHandler
 
         $planId = (int) ($params['id'] ?? 0);
         if ($this->plans->findById($planId) === null) {
-            return Response::error('Plan not found', 404);
+            return Response::error('Plan not found', 404, ['reason' => 'plan_gone']);
         }
 
         $body = JsonBody::parsed($request);
@@ -90,7 +90,8 @@ final class PlanPricesApiHandler
         if (!is_int($amount)) {
             return Response::error(
                 'unit_amount must be an integer number of minor units (4900 for 49.00), not a decimal',
-                422
+                422,
+                ['reason' => 'price_wrong']
             );
         }
 
@@ -109,7 +110,7 @@ final class PlanPricesApiHandler
             // rightly: you cannot tell a safe message from one carrying a
             // SQLSTATE by looking, and the next exception type to arrive here
             // will be the unsafe one. Mirrors PlansApiHandler.
-            return Response::error('Validation failed', 422, [$e->field() => $e->reason()]);
+            return Response::error('Validation failed', 422, $e->details());
         } catch (\PDOException) {
             // NOT DEAD, whatever the analyser thinks: the partial unique index
             // on `plan_prices` raises this, and two tests prove it — the
@@ -122,7 +123,8 @@ final class PlanPricesApiHandler
             return Response::error(
                 'This plan already has a live price for that currency, period and unit basis. '
                 . 'Retire the existing one first.',
-                409
+                409,
+                ['reason' => 'price_exists']
             );
         }
 
@@ -140,7 +142,7 @@ final class PlanPricesApiHandler
         $priceId = (int) ($params['priceId'] ?? 0);
         $price = $this->prices->findById($priceId);
         if ($price === null || $price['plan_id'] !== (int) ($params['id'] ?? 0)) {
-            return Response::error('Price not found', 404);
+            return Response::error('Price not found', 404, ['reason' => 'price_gone']);
         }
 
         $this->prices->deactivate($priceId);

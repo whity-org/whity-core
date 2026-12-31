@@ -398,7 +398,7 @@ final class LoyaltyRealEngineTest extends TestCase
         $card = ['kind' => 'stamps', 'name' => 'Card'];
         foreach ([
             'kind' => ['program_kind', ['kind' => 'cash'] + $card],
-            'name' => [null, ['name' => ' '] + $card],
+            'name' => ['text_empty', ['name' => ' '] + $card],
             'earn' => [null, $card + ['earn' => ['points' => 1, 'per_amount_minor' => 100, 'currency' => 'USD']]],
             'earn.currency' => ['currency_wrong', ['kind' => 'points', 'name' => 'P', 'earn' => ['points' => 1, 'per_amount_minor' => 100, 'currency' => 'dollars']]],
             'tiers.1.from' => ['tiers_same', $card + ['tiers' => [['name' => 'A', 'from' => 0], ['name' => 'B', 'from' => 0]]]],
@@ -638,7 +638,8 @@ final class LoyaltyRealEngineTest extends TestCase
         [$status, $body] = $get('loyalty_days', '?from=2026-12-01&to=2026-12-04');
         self::assertSame([200, 'Loyalty by day, 2026-12-01 – 2026-12-04', ['key' => 'day', 'label' => 'Day', 'type' => 'date'], 1, false], [$status, $body['data']['title'], $body['data']['columns'][0], $body['data']['total_rows'], $body['data']['truncated']]);
         self::assertSame(['2026-12-04', 4], [$body['data']['rows'][0]['day'], $body['data']['rows'][0]['given']]);
-        self::assertSame(422, $get('loyalty_days', '?from=today')[0]);
+        [$status, $body] = $get('loyalty_days', '?from=today');
+        self::assertSame([422, ['field' => 'from', 'code' => 'date_wrong']], [$status, $body['details']]);
         self::assertSame(404, $get('nothing')[0]);
 
         self::assertSame([200, 200, 404], [$get('loyalty_staff')[0], $get('loyalty_branches', '', self::AHMAD)[0], $get('loyalty_staff', '', self::AHMAD)[0]], 'who gave what is for the people who run it');

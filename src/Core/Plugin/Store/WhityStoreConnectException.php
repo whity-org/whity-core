@@ -10,7 +10,8 @@ namespace Whity\Core\Plugin\Store;
  */
 final class WhityStoreConnectException extends \RuntimeException
 {
-    public function __construct(string $message, public readonly int $status = 502)
+    /** @param string|null $why the fixed code a screen words it by (#3480) */
+    public function __construct(string $message, public readonly int $status = 502, private readonly ?string $why = null)
     {
         parent::__construct($message);
     }
@@ -19,5 +20,11 @@ final class WhityStoreConnectException extends \RuntimeException
     public function clientMessage(): string
     {
         return $this->getMessage();
+    }
+
+    /** @return array<string, string> the `details` of the answer */
+    public function details(): array
+    {
+        return $this->why === null ? [] : ['code' => $this->why];
     }
 }

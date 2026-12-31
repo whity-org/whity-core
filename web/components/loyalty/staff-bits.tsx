@@ -11,6 +11,7 @@ import { Badge } from '@whity/ui/badge';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { LoyaltyRequestError, type LoyaltyStatus } from '@/lib/loyalty/api';
 import { refusedText } from '@/lib/refused-text';
+import { ReportRequestError } from '@/lib/reports/api';
 
 export function ProgramStatus({ status }: { status: LoyaltyStatus }) {
   const t = useTranslation('admin');
@@ -73,6 +74,8 @@ export function useLoyaltyError(): (error: unknown) => string {
           tiers_many: t('loyalty.refused.tiersMany', 'A programme can have up to {most} levels.', { most: count('most') }),
           tier_incomplete: t('loyalty.refused.tierIncomplete', 'Each level needs a name and where it starts.'),
           tiers_same: t('loyalty.refused.tiersSame', 'Two levels can’t start at the same number.'),
+          text_empty: t('loyalty.refused.textEmpty', 'Write something here first.'),
+          text_long: t('loyalty.refused.textLong', 'This is too long. Use at most {most} characters.', { most: count('most') }),
           no_name: t('loyalty.refused.noName', 'Give it a name.'),
           choose_program: t('loyalty.refused.chooseProgram', 'Choose the loyalty programme the perks go to.'),
           perk_stamps: t('loyalty.refused.perkStamps', 'This programme collects stamps, so what they get must be stamps too.'),
@@ -95,6 +98,26 @@ export function useLoyaltyError(): (error: unknown) => string {
         return refusedText({ error: error.serverMessage, details: error.details }, language, words, other);
       }
     }
+  };
+}
+
+/** Why a report’s file wasn’t made, in the reader’s language (#3480). */
+export function useLoyaltyReportError(): (error: unknown) => string {
+  const t = useTranslation('admin');
+  const language = useLanguageCode();
+  return (error) => {
+    const refused = error instanceof ReportRequestError ? error : null;
+    const words = {
+      date_wrong: t('loyalty.refused.dateWrong', 'Choose the first and the last day.'),
+      dates_order: t('loyalty.refused.datesOrder', 'The first day must be on or before the last day.'),
+      dates_long: t('loyalty.refused.datesLong', 'Choose at most a year.'),
+    };
+    return refusedText(
+      { error: refused?.serverMessage, details: refused?.details },
+      language,
+      words,
+      t('loyalty.report.saveFailed', 'The file wasn’t made. Try again.')
+    );
   };
 }
 

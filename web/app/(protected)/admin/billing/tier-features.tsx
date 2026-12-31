@@ -6,6 +6,7 @@ import { useToast } from '@/lib/toast-context';
 import { FigureCell, phoneBody, phoneHead, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useFetch } from '@/hooks/useFetch';
 import { useTranslation } from '@whity/features/i18n';
+import { useOperatorRefusal } from '@/components/billing/use-operator-refusal';
 import { Button } from '@whity/ui/button';
 import { Badge } from '@whity/ui/badge';
 import { Checkbox } from '@whity/ui/checkbox';
@@ -87,6 +88,7 @@ interface LoadedTiers {
 export function TierFeatures() {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refusal = useOperatorRefusal();
 
   const [edits, setEdits] = useState<Record<number, Bundle>>({});
   const [saving, setSaving] = useState<number | null>(null);
@@ -188,14 +190,10 @@ export function TierFeatures() {
 
       if (res.status === 409) {
         // The server refused because this takes something away from live
-        // workspaces, and its message carries the count. Shown as-is rather
-        // than reworded: the number is the whole point.
-        const body = (failure ?? data) as { details?: unknown; error?: unknown } | null | undefined;
-        const reason =
-          typeof body?.details === 'object' && body.details !== null
-            ? String(Object.values(body.details)[0] ?? '')
-            : String(body?.error ?? '');
-        setReduction({ tierId, reason });
+        // workspaces. How many is the whole point, so every wording has it.
+        const body = (failure ?? data) as { details?: Record<string, unknown> } | null | undefined;
+        const key = Object.keys(body?.details ?? {})[0] ?? '';
+        setReduction({ tierId, reason: refusal(body, '', featureLabel(key, t)) });
         return;
       }
 

@@ -5,6 +5,7 @@ import { api } from '@/lib/api/client';
 import type { components } from '@whity/api-client';
 import { useToast } from '@/lib/toast-context';
 import { useTranslation } from '@whity/features/i18n';
+import { useStoreRefusal } from '@/components/plugins/use-store-refusal';
 import { useDateDisplay } from '@whity/features/datetime';
 import { Button } from '@whity/ui/button';
 
@@ -27,6 +28,7 @@ interface PaidPluginLicenceProps {
  */
 export function PaidPluginLicence({ plugin, storeUrl, connected, onUsable }: PaidPluginLicenceProps) {
   const t = useTranslation('admin');
+  const refusal = useStoreRefusal();
   const { addToast } = useToast();
   const { date } = useDateDisplay();
   const [licence, setLicence] = useState<Licence | null>(null);
@@ -55,7 +57,7 @@ export function PaidPluginLicence({ plugin, storeUrl, connected, onUsable }: Pai
         body: { store_url: storeUrl, slug: plugin.slug, period, currency, trial },
       });
       if (error || !data) {
-        addToast(error?.error || t('pluginStore.licence.buyError', 'The store could not start the purchase.'), 'error');
+        addToast(refusal(error, t('pluginStore.licence.buyError', 'The store could not start the purchase.')), 'error');
         return;
       }
       if (data.data.checkout_url) {

@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { renderHook } from '@testing-library/react';
 import { useAreaBookingRefusal, useAreaRefusal } from '@/components/customer-area/use-area-refusal';
-import { useLoyaltyError } from '@/components/loyalty/staff-bits';
+import { useLoyaltyError, useLoyaltyReportError } from '@/components/loyalty/staff-bits';
 import { LoyaltyRequestError } from '@/lib/loyalty/api';
+import { ReportRequestError } from '@/lib/reports/api';
 
 let language = 'ar';
 jest.mock('@whity/features/i18n', () => {
@@ -42,6 +43,23 @@ it('leaves an English reader the server’s sentence', () => {
   language = 'en';
   expect(staff('too_little')).toBe('The server’s sentence');
   expect(renderHook(() => useAreaBookingRefusal()).result.current({ error: 'Too soon.', details: { code: 'too_soon' } }, 422, 'Try again')).toBe('Too soon.');
+});
+
+it('words a refused report, and has words for every code a loyalty report refuses with', () => {
+  const said = (error: unknown) => renderHook(() => useLoyaltyReportError()).result.current(error);
+  expect(said(new ReportRequestError('x', 'Choose at most a year', { field: 'from', code: 'dates_long' }))).toBe('«Choose at most a year.»');
+  expect(said(new Error('Failed to fetch'))).toBe('«The file wasn’t made. Try again.»');
+  language = 'en';
+  expect(said(new ReportRequestError('x', 'from is on or before to', { field: 'from', code: 'dates_order' }))).toBe('from is on or before to');
+
+  const root = path.resolve(__dirname, '../..');
+  const words = fs.readFileSync(path.join(root, 'web/components/loyalty/staff-bits.tsx'), 'utf8').split('function useLoyaltyReportError')[1] ?? '';
+  for (const file of ['LoyaltyReportSource.php', 'Referrals/ReferralsReportSource.php']) {
+    const source = fs.readFileSync(path.join(root, 'src/Core/Loyalty', file), 'utf8');
+    const codes = [...source.matchAll(/new InvalidReportQueryException\(.*, '([a-z_]+)'\)/g)].map((match) => match[1] ?? '');
+    expect(codes).toHaveLength((source.match(/new InvalidReportQueryException\(/g) ?? []).length);
+    expect(codes.filter((code) => !words.includes(` ${code}: t(`))).toEqual([]);
+  }
 });
 
 it('has words for every code loyalty refuses with', () => {

@@ -77,7 +77,7 @@ final class PlansApiHandler
                 isset($body['sort_order']) ? (int) $body['sort_order'] : 0,
             );
         } catch (PlanValidationException $e) {
-            return Response::error('Validation failed', 422, [$e->field() => $e->reason()]);
+            return Response::error('Validation failed', 422, $e->details());
         }
 
         return Response::json(['data' => $this->plans->getPlanWithEntitlements($id)], 201);
@@ -94,7 +94,7 @@ final class PlansApiHandler
 
         $plan = $this->plans->getPlanWithEntitlements((int) ($params['id'] ?? 0));
         if ($plan === null) {
-            return Response::error('Plan not found', 404);
+            return Response::error('Plan not found', 404, ['reason' => 'plan_gone']);
         }
 
         return Response::json(['data' => $plan]);
@@ -144,10 +144,10 @@ final class PlansApiHandler
             /** @var array{name?: string, description?: ?string, is_active?: bool, sort_order?: int, is_private?: bool, offered_to?: list<int>} $fields */
             $updated = $this->plans->updatePlan($id, $fields);
         } catch (PlanValidationException $e) {
-            return Response::error('Validation failed', 422, [$e->field() => $e->reason()]);
+            return Response::error('Validation failed', 422, $e->details());
         }
         if (!$updated) {
-            return Response::error('Plan not found', 404);
+            return Response::error('Plan not found', 404, ['reason' => 'plan_gone']);
         }
 
         return Response::json(['data' => $this->plans->getPlanWithEntitlements($id)]);
@@ -164,7 +164,7 @@ final class PlansApiHandler
 
         try {
             if (!$this->plans->deletePlan((int) ($params['id'] ?? 0))) {
-                return Response::error('Plan not found', 404);
+                return Response::error('Plan not found', 404, ['reason' => 'plan_gone']);
             }
         } catch (PlanValidationException $e) {
             // 409, NOT 422. The request is perfectly well formed; it is refused
@@ -174,7 +174,7 @@ final class PlansApiHandler
             return Response::error(
                 'This tier is still in use',
                 409,
-                [$e->field() => $e->reason()]
+                $e->details()
             );
         }
 
@@ -198,7 +198,7 @@ final class PlansApiHandler
 
         $id = (int) ($params['id'] ?? 0);
         if ($this->plans->getPlanWithEntitlements($id) === null) {
-            return Response::error('Plan not found', 404);
+            return Response::error('Plan not found', 404, ['reason' => 'plan_gone']);
         }
 
         $usage = $this->plans->usageFor($id);
@@ -245,7 +245,7 @@ final class PlansApiHandler
         try {
             $moved = $this->plans->moveSubscribers($from, (int) $to, null);
         } catch (PlanValidationException $e) {
-            return Response::error('Validation failed', 422, [$e->field() => $e->reason()]);
+            return Response::error('Validation failed', 422, $e->details());
         }
 
         return Response::json(['data' => [
@@ -273,7 +273,7 @@ final class PlansApiHandler
         }
         $id = (int) ($params['id'] ?? 0);
         if ($this->plans->getPlanWithEntitlements($id) === null) {
-            return Response::error('Plan not found', 404);
+            return Response::error('Plan not found', 404, ['reason' => 'plan_gone']);
         }
 
         $body = JsonBody::parsed($request);
@@ -346,7 +346,7 @@ final class PlansApiHandler
             return Response::error(
                 $status === 409 ? 'This change reduces access for existing workspaces' : 'Validation failed',
                 $status,
-                [$e->field() => $e->reason()]
+                $e->details()
             );
         }
 
@@ -404,7 +404,7 @@ final class PlansApiHandler
         try {
             $this->plans->applyToTenant($planId, $targetTenant, $userId);
         } catch (PlanValidationException $e) {
-            return Response::error('Validation failed', 422, [$e->field() => $e->reason()]);
+            return Response::error('Validation failed', 422, $e->details());
         }
 
         return Response::json(['data' => $this->plans->getTenantPlan($targetTenant)]);
@@ -476,7 +476,7 @@ final class PlansApiHandler
         try {
             $this->plans->setTenantAddon($targetTenant, $planId, $body['quantity'], $userId);
         } catch (PlanValidationException $e) {
-            return Response::error('Validation failed', 422, [$e->field() => $e->reason()]);
+            return Response::error('Validation failed', 422, $e->details());
         }
 
         return Response::json(['data' => $this->plans->listTenantAddons($targetTenant)]);

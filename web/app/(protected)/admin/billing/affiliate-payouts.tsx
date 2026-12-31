@@ -7,6 +7,7 @@ import { useToast } from '@/lib/toast-context';
 import { FigureCell, phoneBody, phoneHead, phoneRow, phoneTable } from '@/components/money/phone-figures';
 import { useFetch } from '@/hooks/useFetch';
 import { useTranslation } from '@whity/features/i18n';
+import { useOperatorRefusal } from '@/components/billing/use-operator-refusal';
 import { Button } from '@whity/ui/button';
 import { Badge } from '@whity/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -75,6 +76,7 @@ export function AffiliatePayouts({
 }) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refusal = useOperatorRefusal();
 
   const [busy, setBusy] = useState(false);
   const [settling, setSettling] = useState<Payout | null>(null);
@@ -95,12 +97,6 @@ export function AffiliatePayouts({
     onChanged();
   };
 
-  /** The server's own words when it refuses — it names the reason, we do not. */
-  const reasonFrom = (error: unknown, fallback: string): string => {
-    const body = (error ?? null) as { error?: string; details?: Record<string, string> } | null;
-    return Object.values(body?.details ?? {})[0] ?? body?.error ?? fallback;
-  };
-
   const assemble = async (currency: string) => {
     setBusy(true);
     try {
@@ -110,7 +106,7 @@ export function AffiliatePayouts({
       });
       if (!res.ok) {
         addToast(
-          reasonFrom(error, t('payout.assemble.failed', 'Could not assemble a payout.')),
+          refusal(error, t('payout.assemble.failed', 'Could not assemble a payout.')),
           'error'
         );
         return;
@@ -136,7 +132,7 @@ export function AffiliatePayouts({
         body: { reference },
       });
       if (!res.ok) {
-        addToast(reasonFrom(error, t('payout.settle.failed', 'Could not record this payment.')), 'error');
+        addToast(refusal(error, t('payout.settle.failed', 'Could not record this payment.')), 'error');
         return;
       }
       addToast(t('payout.settled', 'Payment recorded.'), 'success');
@@ -155,7 +151,7 @@ export function AffiliatePayouts({
         params: { path: { id: payout.id } },
       });
       if (!res.ok) {
-        addToast(reasonFrom(error, t('payout.discard.failed', 'Could not discard this draft.')), 'error');
+        addToast(refusal(error, t('payout.discard.failed', 'Could not discard this draft.')), 'error');
         return;
       }
       addToast(

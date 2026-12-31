@@ -15,4 +15,5 @@ namespace Whity\Core\Exception;
  */
 final class PluginExtractionUnsafe extends PluginInstallException
 {
+    protected const CODE = 'package_unsafe';
 }

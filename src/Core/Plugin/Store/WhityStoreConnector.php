@@ -120,13 +120,13 @@ final class WhityStoreConnector
         $issuer = is_string($servers[0] ?? null) ? rtrim($servers[0], '/') : '';
 
         if ($resource === '' || $issuer === '') {
-            throw new WhityStoreConnectException('This store does not accept Whity ID sign-in.', 422);
+            throw new WhityStoreConnectException('This store does not accept Whity ID sign-in.', 422, 'store_no_sign_in');
         }
         if (!str_starts_with($resource, $storeOrigin . '/')) {
-            throw new WhityStoreConnectException('The store named a resource on another host.', 502);
+            throw new WhityStoreConnectException('The store named a resource on another host.', 502, 'store_answer_wrong');
         }
         if (!in_array($issuer, $this->issuers, true)) {
-            throw new WhityStoreConnectException('The store uses a sign-in service this installation does not trust.', 422);
+            throw new WhityStoreConnectException('The store uses a sign-in service this installation does not trust.', 422, 'sign_in_untrusted');
         }
 
         $endpoints = $this->discover($issuer);
@@ -176,15 +176,15 @@ final class WhityStoreConnector
         // so a stray or forged callback can't cancel someone else's.
         $pending = $this->pending();
         if ($pending === null || !hash_equals((string) $pending['state'], hash('sha256', $state))) {
-            throw new WhityStoreConnectException('This sign-in has expired or was not started here. Connect again.', 422);
+            throw new WhityStoreConnectException('This sign-in has expired or was not started here. Connect again.', 422, 'sign_in_expired');
         }
         if ((int) $pending['expires_at'] < ($this->clock)()) {
             $this->globals->delete(self::PENDING_KEY);
-            throw new WhityStoreConnectException('This sign-in has expired or was not started here. Connect again.', 422);
+            throw new WhityStoreConnectException('This sign-in has expired or was not started here. Connect again.', 422, 'sign_in_expired');
         }
         // Started by a person: only that person finishes it, never a caller with no person behind it.
         if ($pending['actor'] !== null && ($actor === null || (int) $pending['actor'] !== $actor)) {
-            throw new WhityStoreConnectException('Finish connecting as the person who started it.', 403);
+            throw new WhityStoreConnectException('Finish connecting as the person who started it.', 403, 'other_person');
         }
         // The state matched: it is used once, whatever Taskaat or Whity ID answers next.
         $this->globals->delete(self::PENDING_KEY);
@@ -200,7 +200,7 @@ final class WhityStoreConnector
         $accessToken = $response['access_token'] ?? null;
         $refreshToken = $response['refresh_token'] ?? null;
         if (!is_string($accessToken) || $accessToken === '' || !is_string($refreshToken) || $refreshToken === '') {
-            throw new WhityStoreConnectException('Whity ID did not connect this installation.', 502);
+            throw new WhityStoreConnectException('Whity ID did not connect this installation.', 502, 'connect_failed');
         }
 
         $account = $this->accountFrom($response, $pending);
@@ -405,7 +405,7 @@ final class WhityStoreConnector
     {
         $doc = $this->fetchJson($issuer . '/.well-known/oauth-authorization-server');
         if (($doc['issuer'] ?? null) !== $issuer) {
-            throw new WhityStoreConnectException('The sign-in service did not describe itself.', 502);
+            throw new WhityStoreConnectException('The sign-in service did not describe itself.', 502, 'sign_in_unavailable');
         }
 
         $endpoint = static function (mixed $url) use ($issuer): ?string {
@@ -415,7 +415,7 @@ final class WhityStoreConnector
         $token = $endpoint($doc['token_endpoint'] ?? null);
         $register = $endpoint($doc['registration_endpoint'] ?? null);
         if ($authorize === null || $token === null || $register === null) {
-            throw new WhityStoreConnectException('The sign-in service cannot connect installations.', 502);
+            throw new WhityStoreConnectException('The sign-in service cannot connect installations.', 502, 'sign_in_unavailable');
         }
 
         return [
@@ -445,7 +445,8 @@ final class WhityStoreConnector
 
         throw new WhityStoreConnectException(
             'Connecting needs this installation to be served over https (set APP_URL or FRONTEND_URL).',
-            422
+            422,
+            'needs_https'
         );
     }
 
@@ -474,7 +475,7 @@ final class WhityStoreConnector
 
         $clientId = $registered['client_id'] ?? null;
         if (!is_string($clientId) || $clientId === '') {
-            throw new WhityStoreConnectException('Whity ID did not register this installation.', 502);
+            throw new WhityStoreConnectException('Whity ID did not register this installation.', 502, 'connect_failed');
         }
 
         $this->globals->set(self::CLIENT_KEY, (string) json_encode([
@@ -607,7 +608,7 @@ final class WhityStoreConnector
             $doc = null;
         }
         if (!is_array($doc)) {
-            throw new WhityStoreConnectException('Could not reach ' . (string) parse_url($url, PHP_URL_HOST) . '.', 502);
+            throw new WhityStoreConnectException('Could not reach ' . (string) parse_url($url, PHP_URL_HOST) . '.', 502, 'store_unreachable');
         }
 
         return $doc;
@@ -627,11 +628,11 @@ final class WhityStoreConnector
             $response = null;
         }
         if (!is_array($response)) {
-            throw new WhityStoreConnectException('Could not reach Whity ID.', 502);
+            throw new WhityStoreConnectException('Could not reach Whity ID.', 502, 'sign_in_unreachable');
         }
         if (is_string($response['error'] ?? null)) {
             error_log('[WhityStore] Whity ID refused: ' . $response['error'] . ' ' . (string) ($response['error_description'] ?? ''));
-            throw new WhityStoreConnectException('Whity ID refused to connect this installation. Try again, or check the server log.', 502);
+            throw new WhityStoreConnectException('Whity ID refused to connect this installation. Try again, or check the server log.', 502, 'connect_failed');
         }
 
         return $response;

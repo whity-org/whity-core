@@ -58,6 +58,7 @@ final class ImportWhy
         'supplier_unknown' => 'There is no contact called "{name}"; add the supplier first',
         'supplier_twice' => 'More than one contact is called "{name}"; give them different names, or choose the supplier for the whole file',
         'not_a_supplier' => '{name} is not marked as a supplier; mark them as one on their contact page first',
+        'supplier_gone' => 'contact_id is not a contact here',
         'no_supplier' => 'No supplier',
         'account_no_name' => 'No account name',
         'account_no_type' => 'No account type',

@@ -146,7 +146,7 @@ final class ReportsApiHandler
             $rows = $source->rows($tenantId, $callerId, $can, $reach, $limit);
             $total = $source->total($tenantId, $callerId, $can, $reach);
         } catch (InvalidReportQueryException $e) {
-            return Response::error($e->clientMessage, 422, ['field' => $e->field]);
+            return Response::error($e->clientMessage, 422, $e->details());
         } catch (\Throwable $e) {
             error_log('[ReportsApiHandler] running report ' . $source->key() . ' failed: ' . $e->getMessage());
 
@@ -292,7 +292,7 @@ final class ReportsApiHandler
                 'title' => $source instanceof TitledReportSource ? $source->title($language) : $source->label($language),
             ];
         } catch (InvalidReportQueryException $e) {
-            return Response::error($e->clientMessage, 422, ['field' => $e->field]);
+            return Response::error($e->clientMessage, 422, $e->details());
         } catch (\Throwable $e) {
             \Whity\Core\Log\ScrubbedErrorLog::failure('[ReportsApiHandler] running report ' . $source->key() . ' failed', $e);
 

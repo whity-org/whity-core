@@ -128,10 +128,10 @@ final class InstallFromStoreApiHandler
         }
         // Safe path segments — never let slug/version inject into the download path.
         if (preg_match('/^[a-z0-9][a-z0-9._-]{0,127}$/', $slug) !== 1) {
-            return Response::error('Invalid slug.', 422);
+            return Response::error('Invalid slug.', 422, ['code' => 'store_answer_wrong']);
         }
         if (preg_match('/^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$/', $version) !== 1) {
-            return Response::error('Invalid version.', 422);
+            return Response::error('Invalid version.', 422, ['code' => 'store_answer_wrong']);
         }
 
         // ── SSRF allowlist (primary control) ─────────────────────────────────
@@ -152,10 +152,10 @@ final class InstallFromStoreApiHandler
         } catch (\Throwable $e) {
             // HttpFetcher guard refusal / transport error — logged, never leaked.
             error_log('[InstallFromStore] fetch refused/failed: ' . $e->getMessage());
-            return Response::error('The store package could not be fetched.', 502);
+            return Response::error('The store package could not be fetched.', 502, ['code' => 'store_unreachable']);
         }
         if ($bytes === null || $bytes === '') {
-            return Response::error('The store rejected the request or the package was not found.', 502);
+            return Response::error('The store rejected the request or the package was not found.', 502, ['code' => 'store_refused']);
         }
 
         // WHIT-1308 (#2189): Whity's signature on these exact bytes, before anything is unpacked.
@@ -179,7 +179,7 @@ final class InstallFromStoreApiHandler
             return Response::error($e->clientMessage(), 409, $e->clientDetails());
         } catch (\Throwable $e) {
             error_log('[InstallFromStore] install failed: ' . $e->getMessage());
-            return Response::error('Failed to install the plugin.', 500);
+            return Response::error('Failed to install the plugin.', 500, ['code' => 'install_failed']);
         }
 
         $inspected = $installer->lastInspected();
@@ -229,10 +229,10 @@ final class InstallFromStoreApiHandler
     {
         $tenantId = TenantContext::getTenantId();
         if ($tenantId === null || $tenantId <= 0) {
-            return Response::error('A workspace is required', 403);
+            return Response::error('A workspace is required', 403, ['code' => 'choose_workspace']);
         }
         if ($this->publisher === null || $this->workspacePlugins === null) {
-            return Response::error('Workspace plugins are unavailable', 503);
+            return Response::error('Workspace plugins are unavailable', 503, ['code' => 'not_available']);
         }
 
         $body = json_decode($request->getBody(), true);
@@ -247,10 +247,10 @@ final class InstallFromStoreApiHandler
             return Response::error('store_url, slug and version are required.', 422);
         }
         if (preg_match('/^[a-z0-9][a-z0-9._-]{0,127}$/', $slug) !== 1) {
-            return Response::error('Invalid slug.', 422);
+            return Response::error('Invalid slug.', 422, ['code' => 'store_answer_wrong']);
         }
         if (preg_match('/^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$/', $version) !== 1) {
-            return Response::error('Invalid version.', 422);
+            return Response::error('Invalid version.', 422, ['code' => 'store_answer_wrong']);
         }
 
         [$origin, $originError] = $this->resolveStoreOrigin($storeUrl);
@@ -266,28 +266,28 @@ final class InstallFromStoreApiHandler
             );
         } catch (\Throwable $e) {
             error_log('[InstallFromStore] manifest fetch refused/failed: ' . $e->getMessage());
-            return Response::error('The store manifest could not be fetched.', 502);
+            return Response::error('The store manifest could not be fetched.', 502, ['code' => 'store_unreachable']);
         }
         $manifest = is_string($bytes) ? json_decode($bytes, true) : null;
         if (!is_array($manifest)) {
-            return Response::error('The store did not return a plugin manifest.', 502);
+            return Response::error('The store did not return a plugin manifest.', 502, ['code' => 'store_answer_wrong']);
         }
 
         $actor = PluginOperatorGate::actorProfile($request);
         try {
             $parsed = $this->publisher->check($tenantId, $manifest);
             if ($parsed->version() !== $version) {
-                return Response::error('The manifest is a different version.', 422);
+                return Response::error('The manifest is a different version.', 422, ['code' => 'other_version']);
             }
             if ($this->workspacePlugins->liveVersionId($tenantId, $parsed->name()) !== null) {
-                return Response::error('This plugin is already in this workspace.', 409);
+                return Response::error('This plugin is already in this workspace.', 409, ['code' => 'plugin_here']);
             }
             $published = $this->publisher->publishTurnedOff($tenantId, $manifest, $actor);
         } catch (InvalidManifestException $e) {
-            return Response::json(['error' => 'This plugin is not allowed in a workspace.', 'details' => ['errors' => $e->getErrors()]], 422);
+            return Response::json(['error' => 'This plugin is not allowed in a workspace.', 'details' => ['errors' => $e->getErrors(), 'code' => 'not_allowed_here']], 422);
         } catch (\Throwable $e) {
             error_log('[InstallFromStore] declarative install failed: ' . $e->getMessage());
-            return Response::error('Failed to install the plugin.', 500);
+            return Response::error('Failed to install the plugin.', 500, ['code' => 'install_failed']);
         }
 
         $enabled = false;
@@ -529,13 +529,13 @@ final class InstallFromStoreApiHandler
         $name = $params['name'] ?? '';
         $install = $this->records?->install($name);
         if ($this->records === null || $install === null) {
-            return Response::error('Plugin not found', 404);
+            return Response::error('Plugin not found', 404, ['code' => 'plugin_gone']);
         }
         if ($install['source'] !== 'store' || !is_string($install['store_host']) || !is_string($install['store_slug'])) {
-            return Response::error('This plugin was not installed from a store.', 422);
+            return Response::error('This plugin was not installed from a store.', 422, ['code' => 'not_from_store']);
         }
         if ($this->records->removal($name) !== null) {
-            return Response::error('This plugin was uninstalled. Reinstall it first.', 409);
+            return Response::error('This plugin was uninstalled. Reinstall it first.', 409, ['code' => 'plugin_uninstalled']);
         }
 
         [$origin, $originError] = $this->resolveStoreOrigin('https://' . $install['store_host']);
@@ -546,13 +546,13 @@ final class InstallFromStoreApiHandler
         $listed = $this->catalogueEntry((string) $origin, $install['store_slug']);
         $latest = is_string($listed['latest_version'] ?? null) ? $listed['latest_version'] : null;
         if ($latest === null) {
-            return Response::error('The store has no version of this plugin.', 502);
+            return Response::error('The store has no version of this plugin.', 502, ['code' => 'no_version']);
         }
         if (preg_match('/^[A-Za-z0-9][A-Za-z0-9.+_-]{0,63}$/', $latest) !== 1) {
-            return Response::error('Invalid version.', 502);
+            return Response::error('Invalid version.', 502, ['code' => 'store_answer_wrong']);
         }
         if (!version_compare($latest, (string) $install['version'], '>')) {
-            return Response::error('This plugin is up to date.', 409);
+            return Response::error('This plugin is up to date.', 409, ['code' => 'up_to_date']);
         }
 
         $body = json_decode($request->getBody(), true);
@@ -566,10 +566,10 @@ final class InstallFromStoreApiHandler
             $bytes = ($this->fetchPackage)($downloadUrl, $headers);
         } catch (\Throwable $e) {
             error_log('[InstallFromStore] update fetch refused/failed: ' . $e->getMessage());
-            return Response::error('The store package could not be fetched.', 502);
+            return Response::error('The store package could not be fetched.', 502, ['code' => 'store_unreachable']);
         }
         if ($bytes === null || $bytes === '') {
-            return Response::error('The store rejected the request or the package was not found.', 502);
+            return Response::error('The store rejected the request or the package was not found.', 502, ['code' => 'store_refused']);
         }
 
         // WHIT-1308 (#2189): an update is new code too, so it needs the same signature.
@@ -587,7 +587,7 @@ final class InstallFromStoreApiHandler
             return Response::error($e->clientMessage(), 422, $e->clientDetails());
         } catch (\Throwable $e) {
             error_log('[InstallFromStore] update failed: ' . $e->getMessage());
-            return Response::error('The update could not be prepared.', 500);
+            return Response::error('The update could not be prepared.', 500, ['code' => 'update_failed']);
         }
 
         // The package decides what version it is, not the catalogue, and it may
@@ -595,7 +595,7 @@ final class InstallFromStoreApiHandler
         if (!version_compare($staged['version'], (string) $install['version'], '>')) {
             // An update that already waits for a yes stays as it is.
             $installer->discardStagedUpdate($name, is_string($install['pending_sha256'] ?? null) ? $install['pending_sha256'] : null);
-            return Response::error('The package is not newer than what is installed.', 422);
+            return Response::error('The package is not newer than what is installed.', 422, ['code' => 'not_newer']);
         }
 
         $domains = StoreCatalogueEntry::domains($listed['outside_domains'] ?? null);
@@ -646,7 +646,7 @@ final class InstallFromStoreApiHandler
         $name = $params['name'] ?? '';
         $install = $this->records?->install($name);
         if ($this->records === null || $install === null || !is_string($install['pending_version'] ?? null)) {
-            return Response::error('No update is waiting for this plugin.', 404);
+            return Response::error('No update is waiting for this plugin.', 404, ['code' => 'no_update']);
         }
         // Signed when it was fetched; Whity may have withdrawn it while it waited.
         if ($this->trust?->isWithdrawn($name, $install['pending_version']) === true) {
@@ -698,7 +698,7 @@ final class InstallFromStoreApiHandler
         $name = $params['name'] ?? '';
         $install = $this->records?->install($name);
         if ($this->records === null || $install === null || !is_string($install['pending_version'] ?? null)) {
-            return Response::error('No update is waiting for this plugin.', 404);
+            return Response::error('No update is waiting for this plugin.', 404, ['code' => 'no_update']);
         }
 
         (new PluginInstaller($this->pluginDir, $this->pluginLoader, $this->auditLogger))->discardStagedUpdate($name);
@@ -739,7 +739,7 @@ final class InstallFromStoreApiHandler
         // Another update may have gone in while this one was fetched.
         $now = $this->records?->install($name)['version'] ?? null;
         if (is_string($now) && !version_compare($version, $now, '>')) {
-            return Response::error('This plugin is up to date.', 409);
+            return Response::error('This plugin is up to date.', 409, ['code' => 'up_to_date']);
         }
 
         $loader = $this->pluginLoader;
@@ -767,7 +767,7 @@ final class InstallFromStoreApiHandler
                 return Response::error($e->clientMessage(), 409, $e->clientDetails());
             }
             error_log('[InstallFromStore] update apply failed: ' . $e->getMessage());
-            return Response::error('The update could not be applied.', 500);
+            return Response::error('The update could not be applied.', 500, ['code' => 'update_failed']);
         }
 
         $this->records?->recordUpdated($name, $version, $sha256, $permissions, $domains);
@@ -897,10 +897,10 @@ final class InstallFromStoreApiHandler
             $payload = ($this->fetchJson)($origin . '/api/v1/plugin-store/plugins', $this->authHeaders((string) $origin, ''));
         } catch (\Throwable $e) {
             error_log('[StoreBrowse] catalogue fetch refused/failed: ' . $e->getMessage());
-            return Response::error('The store catalogue could not be fetched.', 502);
+            return Response::error('The store catalogue could not be fetched.', 502, ['code' => 'store_unreachable']);
         }
         if (!is_array($payload) || !isset($payload['data']) || !is_array($payload['data'])) {
-            return Response::error('The store returned an unexpected catalogue response.', 502);
+            return Response::error('The store returned an unexpected catalogue response.', 502, ['code' => 'store_answer_wrong']);
         }
 
         /** @var list<array<string, mixed>> $plugins */
@@ -967,7 +967,7 @@ final class InstallFromStoreApiHandler
             return $refusal;
         }
         if ($this->connector === null) {
-            return Response::error('Buying from a store is unavailable.', 503);
+            return Response::error('Buying from a store is unavailable.', 503, ['code' => 'not_available']);
         }
         $body = json_decode($request->getBody(), true);
         if (!is_array($body)) {
@@ -975,7 +975,7 @@ final class InstallFromStoreApiHandler
         }
         $slug = trim((string) ($body['slug'] ?? ''));
         if (preg_match('/^[a-z0-9][a-z0-9._-]{0,127}$/', $slug) !== 1) {
-            return Response::error('Invalid slug.', 422);
+            return Response::error('Invalid slug.', 422, ['code' => 'store_answer_wrong']);
         }
         [$origin, $originError] = $this->resolveStoreOrigin(trim((string) ($body['store_url'] ?? '')));
         if ($originError !== null) {
@@ -984,7 +984,7 @@ final class InstallFromStoreApiHandler
         $host = (string) parse_url((string) $origin, PHP_URL_HOST);
         $token = $this->connector->accessTokenFor($host);
         if ($token === null) {
-            return Response::error('Connect this installation to the store first.', 409);
+            return Response::error('Connect this installation to the store first.', 409, ['code' => 'connect_first']);
         }
 
         $period = (string) ($body['period'] ?? '');
@@ -1011,10 +1011,10 @@ final class InstallFromStoreApiHandler
         }
         $data = is_array($response) && is_array($response['data'] ?? null) ? $response['data'] : null;
         if ($data === null) {
-            // The store's own sentence when it gave one (a closed set of plain messages).
+            // The store's own sentence when it gave one (a closed set of plain messages), with no code of ours.
             $reason = is_array($response) && is_string($response['error'] ?? null) ? mb_substr($response['error'], 0, 200) : null;
 
-            return Response::error($reason ?? 'The store could not start the purchase.', 502);
+            return Response::error($reason ?? 'The store could not start the purchase.', 502, $reason === null ? ['code' => 'purchase_failed'] : []);
         }
 
         $this->auditLogger?->record('plugin_store.checkout', [
@@ -1092,7 +1092,7 @@ final class InstallFromStoreApiHandler
             return $refusal;
         }
         if ($this->connector === null) {
-            return Response::error('Connecting to a store is unavailable.', 503);
+            return Response::error('Connecting to a store is unavailable.', 503, ['code' => 'not_available']);
         }
 
         $body = json_decode($request->getBody(), true);
@@ -1113,7 +1113,7 @@ final class InstallFromStoreApiHandler
         try {
             $url = $this->connector->start((string) $origin, PluginOperatorGate::actorProfile($request));
         } catch (WhityStoreConnectException $e) {
-            return Response::error($e->clientMessage(), $e->status);
+            return Response::error($e->clientMessage(), $e->status, $e->details());
         }
 
         return Response::json(['data' => ['authorize_url' => $url]]);
@@ -1132,7 +1132,7 @@ final class InstallFromStoreApiHandler
             return $refusal;
         }
         if ($this->connector === null) {
-            return Response::error('Connecting to a store is unavailable.', 503);
+            return Response::error('Connecting to a store is unavailable.', 503, ['code' => 'not_available']);
         }
 
         $body = json_decode($request->getBody(), true);
@@ -1145,7 +1145,7 @@ final class InstallFromStoreApiHandler
         try {
             $status = $this->connector->complete($code, $state, PluginOperatorGate::actorProfile($request));
         } catch (WhityStoreConnectException $e) {
-            return Response::error($e->clientMessage(), $e->status);
+            return Response::error($e->clientMessage(), $e->status, $e->details());
         }
 
         $this->auditLogger?->record('plugin_store.connected', [
@@ -1172,7 +1172,7 @@ final class InstallFromStoreApiHandler
             return $refusal;
         }
         if ($this->connector === null) {
-            return Response::error('Connecting to a store is unavailable.', 503);
+            return Response::error('Connecting to a store is unavailable.', 503, ['code' => 'not_available']);
         }
 
         $before = $this->connector->status();
@@ -1225,7 +1225,8 @@ final class InstallFromStoreApiHandler
         if (!$this->storeEnabled()) {
             return [null, Response::error(
                 'Installing from a store is disabled on this instance.',
-                403
+                403,
+                ['code' => 'stores_off']
             )];
         }
 
@@ -1233,27 +1234,28 @@ final class InstallFromStoreApiHandler
         if ($allowed === []) {
             return [null, Response::error(
                 'Installing from a store is disabled (no trusted store hosts are configured).',
-                403
+                403,
+                ['code' => 'no_stores']
             )];
         }
 
         $parts = parse_url($storeUrl);
         if (!is_array($parts)) {
-            return [null, Response::error('The store URL is malformed.', 422)];
+            return [null, Response::error('The store URL is malformed.', 422, ['code' => 'store_address_wrong'])];
         }
         $scheme = strtolower((string) ($parts['scheme'] ?? ''));
         $host = strtolower((string) ($parts['host'] ?? ''));
         $port = $parts['port'] ?? null;
         $path = (string) ($parts['path'] ?? '');
         if ($scheme !== 'https' || $host === '' || !in_array($host, $allowed, true)) {
-            return [null, Response::error('The store host is not in the trusted allowlist.', 403)];
+            return [null, Response::error('The store host is not in the trusted allowlist.', 403, ['code' => 'store_not_trusted'])];
         }
         if (($port !== null && $port !== 443)
             || isset($parts['user']) || isset($parts['pass'])
             || isset($parts['query']) || isset($parts['fragment'])
             || ($path !== '' && $path !== '/')
         ) {
-            return [null, Response::error('The store URL must be a bare https origin (no path, query, port or credentials).', 422)];
+            return [null, Response::error('The store URL must be a bare https origin (no path, query, port or credentials).', 422, ['code' => 'store_address_wrong'])];
         }
 
         return ['https://' . $host, null];

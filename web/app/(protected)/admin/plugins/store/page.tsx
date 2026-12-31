@@ -8,6 +8,7 @@ import { useCapabilities } from '@/hooks/useCapabilities';
 import { useAuth } from '@/lib/auth-context';
 import { SYSTEM_TENANT_ID } from '@/app/(protected)/admin/settings/settings-shared';
 import { useTranslation } from '@whity/features/i18n';
+import { useStoreRefusal } from '@/components/plugins/use-store-refusal';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { PluginsTabs } from '@/components/plugins/plugins-tabs';
 import { InstallPluginDialog } from '@/components/plugins/install-plugin-dialog';
@@ -26,6 +27,7 @@ const PLUGINS_READ = 'plugins:read';
 
 export default function PluginStorePage() {
   const t = useTranslation('admin');
+  const refusal = useStoreRefusal();
   const router = useRouter();
   const addsLabels = usePluginAddsLabels();
   const priceLabel = usePriceLabel();
@@ -54,7 +56,7 @@ export default function PluginStorePage() {
   const loadHosts = useCallback(async () => {
     const { data, error } = await api.GET('/api/v1/plugins/store/allowed');
     if (error || !data) {
-      setLoadError(error?.error || t('pluginStore.error.loadStores', 'Could not load the configured stores.'));
+      setLoadError(refusal(error, t('pluginStore.error.loadStores', 'Could not load the configured stores.')));
       return;
     }
     setLoadError(null);
@@ -67,7 +69,7 @@ export default function PluginStorePage() {
     if (data.data.hosts.length > 0) {
       setStoreUrl(`https://${data.data.hosts[0]}`);
     }
-  }, [t]);
+  }, [refusal, t]);
 
   useEffect(() => {
     if (!hasAccess) return;
@@ -84,7 +86,7 @@ export default function PluginStorePage() {
           params: { query: { store_url: storeUrl, q: term || undefined } },
         });
         if (error || !data) {
-          setLoadError(error?.error || t('pluginStore.error.catalogue', 'The store catalogue could not be loaded.'));
+          setLoadError(refusal(error, t('pluginStore.error.catalogue', 'The store catalogue could not be loaded.')));
           return;
         }
         setLoadError(null);
@@ -94,7 +96,7 @@ export default function PluginStorePage() {
         setBrowsing(false);
       }
     },
-    [storeUrl, t],
+    [refusal, storeUrl, t],
   );
 
   // The store shows its plugins as soon as it is chosen.

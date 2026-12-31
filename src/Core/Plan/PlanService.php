@@ -78,14 +78,14 @@ final class PlanService
         self::assertValidKey($key);
         $name = trim($name);
         if ($name === '') {
-            throw new PlanValidationException('name', 'name is required');
+            throw new PlanValidationException('name', 'name is required', 'name_missing');
         }
 
         try {
             return $this->plans->createPlan($key, $name, $this->trimOrNull($description), $isActive, $sortOrder, $isAddon);
         } catch (\PDOException $e) {
             if (stripos($e->getMessage(), 'unique') !== false) {
-                throw new PlanValidationException('plan_key', "A plan with key '{$key}' already exists");
+                throw new PlanValidationException('plan_key', "A plan with key '{$key}' already exists", 'key_taken');
             }
             throw $e;
         }
@@ -124,7 +124,7 @@ final class PlanService
         $offeredTo = array_values(array_unique($offeredTo));
         foreach ($offeredTo as $tenantId) {
             if (!$this->plans->canBeOffered($tenantId)) {
-                throw new PlanValidationException('offered_to', "There is no workspace {$tenantId}");
+                throw new PlanValidationException('offered_to', "There is no workspace {$tenantId}", 'workspace_gone');
             }
         }
 
@@ -164,7 +164,7 @@ final class PlanService
         $usage = $this->plans->usageFor($id);
         $reason = $usage->refusalReason();
         if ($reason !== null) {
-            throw new PlanValidationException('plan_id', $reason);
+            throw new PlanValidationException('plan_id', $reason, $usage->refusalCode(), array_filter(['workspaces' => $usage->subscribers, 'invoices' => $usage->invoices]));
         }
 
         return $this->plans->deletePlan($id) > 0;
@@ -201,13 +201,13 @@ final class PlanService
     public function moveSubscribers(int $fromPlanId, int $toPlanId, ?int $movedBy = null): int
     {
         if ($fromPlanId === $toPlanId) {
-            throw new PlanValidationException('to_plan_id', 'Choose a different tier to move these workspaces to.');
+            throw new PlanValidationException('to_plan_id', 'Choose a different tier to move these workspaces to.', 'same_tier');
         }
         if ($this->plans->findById($fromPlanId) === null) {
-            throw new PlanValidationException('plan_id', "Plan {$fromPlanId} not found");
+            throw new PlanValidationException('plan_id', "Plan {$fromPlanId} not found", 'plan_gone');
         }
         if ($this->plans->findById($toPlanId) === null) {
-            throw new PlanValidationException('to_plan_id', "Plan {$toPlanId} not found");
+            throw new PlanValidationException('to_plan_id', "Plan {$toPlanId} not found", 'plan_gone');
         }
 
         // REFUSED WITHOUT SOMEWHERE TO RECORD IT, and that is the whole point of
@@ -226,7 +226,8 @@ final class PlanService
                 'audit',
                 'Moving workspaces between tiers needs an audit log to record it — otherwise '
                 . 'which tier they were on is lost, which is the one thing moving them is meant '
-                . 'to avoid.'
+                . 'to avoid.',
+                'no_audit_log'
             );
         }
 
@@ -251,7 +252,9 @@ final class PlanService
                     . 'would be undone by the next billing reconciliation. Move them through the '
                     . 'billing service instead.',
                     count($externallyBilled)
-                )
+                ),
+                'billed_elsewhere',
+                ['workspaces' => count($externallyBilled)]
             );
         }
 
@@ -406,7 +409,9 @@ final class PlanService
                 $current,
                 $normalized,
                 $affected
-            )
+            ),
+            'reduces_access',
+            ['workspaces' => $affected]
         );
     }
 
@@ -578,10 +583,10 @@ final class PlanService
     public static function assertValidKey(string $key): void
     {
         if ($key === '') {
-            throw new PlanValidationException('plan_key', 'plan_key is required');
+            throw new PlanValidationException('plan_key', 'plan_key is required', 'key_missing');
         }
         if (strlen($key) > 64) {
-            throw new PlanValidationException('plan_key', 'plan_key must be 64 characters or fewer');
+            throw new PlanValidationException('plan_key', 'plan_key must be 64 characters or fewer', 'key_long', ['max' => 64]);
         }
         // Dot-separated segments too: a paid plugin's add-on plans are
         // `plugin.<slug>.<plan>` (`plugin.salons.monthly`), the key every
@@ -589,7 +594,8 @@ final class PlanService
         if (preg_match('/^[a-z0-9][a-z0-9_-]*(\.[a-z0-9][a-z0-9_-]*)*$/', $key) !== 1) {
             throw new PlanValidationException(
                 'plan_key',
-                'plan_key must be lowercase alphanumeric, starting with a letter or digit (hyphens/underscores allowed, and dots between parts, as in plugin.salons.monthly)'
+                'plan_key must be lowercase alphanumeric, starting with a letter or digit (hyphens/underscores allowed, and dots between parts, as in plugin.salons.monthly)',
+                'key_wrong'
             );
         }
     }

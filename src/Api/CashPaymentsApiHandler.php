@@ -67,7 +67,7 @@ final class CashPaymentsApiHandler
                 self::profileId($request),
             );
         } catch (\Whity\Core\Billing\Cash\CashPaymentRejected $e) {
-            return Response::error($e->clientMessage, 422, ['reason' => 'invalid_cash_payment']);
+            return Response::error($e->clientMessage, 422, ['reason' => 'invalid_cash_payment'] + $e->details);
         } catch (Throwable $e) {
             error_log('[CashPaymentsApiHandler] ' . $e->getMessage());
 
@@ -102,7 +102,7 @@ final class CashPaymentsApiHandler
         try {
             $payment = $this->payments->void((int) ($params['id'] ?? 0), is_string($reason) ? $reason : '', self::profileId($request));
         } catch (\Whity\Core\Billing\Cash\CashPaymentRejected $e) {
-            return Response::error($e->clientMessage, 422, ['reason' => 'invalid_void']);
+            return Response::error($e->clientMessage, 422, ['reason' => 'invalid_void'] + $e->details);
         }
 
         $this->audit?->record(self::AUDIT_VOIDED, [
@@ -127,7 +127,7 @@ final class CashPaymentsApiHandler
         $amount = trim($amount);
         $exponent = Currency::exponentFor($currency);
         if (preg_match('/^\d+(?:\.(\d+))?$/', $amount, $m) !== 1 || strlen($m[1] ?? '') > $exponent) {
-            throw new \Whity\Core\Billing\Cash\CashPaymentRejected("Write the amount like 15 or 15.000, with at most {$exponent} decimals for {$currency}.");
+            throw new \Whity\Core\Billing\Cash\CashPaymentRejected("Write the amount like 15 or 15.000, with at most {$exponent} decimals for {$currency}.", ['code' => 'amount_wrong', 'max' => $exponent, 'currency' => $currency]);
         }
         [$whole, $fraction] = array_pad(explode('.', $amount, 2), 2, '');
 

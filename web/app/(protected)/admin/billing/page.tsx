@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/dialog';
 import { IconPlus } from '@tabler/icons-react';
 import { useTranslation } from '@whity/features/i18n';
+import { useOperatorRefusal } from '@/components/billing/use-operator-refusal';
 
 /**
  * BILLING: the plan catalogue and what each plan costs.
@@ -101,6 +102,7 @@ export default function BillingPage() {
   const { addToast } = useToast();
   const { hasPermission } = useCapabilities();
   const t = useTranslation('admin');
+  const refusal = useOperatorRefusal();
   const canManage = hasPermission(PLANS_MANAGE);
 
   const { data, loading, error, refetch } = useFetch(async () => {
@@ -289,9 +291,8 @@ export default function BillingPage() {
                             { params: { path: { id: plan.id, priceId: price.id } } }
                           );
                           if (!res.ok) {
-                            const body = (failure ?? null) as { error?: string } | null;
                             addToast(
-                              body?.error ?? t('billing.price.retireFailed', 'Could not retire this price.'),
+                              refusal(failure, t('billing.price.retireFailed', 'Could not retire this price.')),
                               'error'
                             );
                             return;
@@ -410,6 +411,7 @@ function AddPriceDialog({
 }) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refusal = useOperatorRefusal();
 
   const workspaceCurrency = useWorkspaceCurrency();
   const [currency, setCurrency] = useState(workspaceCurrency);
@@ -524,11 +526,7 @@ function AddPriceDialog({
               setSaving(false);
 
               if (!res.ok) {
-                const body = (failure ?? null) as { error?: string } | null;
-                // The server's own words. A 409 explains that a live price
-                // already exists on these terms and what to do about it, and no
-                // rewording here would be more accurate than that.
-                addToast(body?.error ?? t('billing.price.saveFailed', 'Could not save this price.'), 'error');
+                addToast(refusal(failure, t('billing.price.saveFailed', 'Could not save this price.')), 'error');
                 return;
               }
 
@@ -548,6 +546,7 @@ function AddPriceDialog({
 function CreatePlanDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refusal = useOperatorRefusal();
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [key, setKey] = useState('');
@@ -570,9 +569,7 @@ function CreatePlanDialog({ onClose, onSaved }: { onClose: () => void; onSaved: 
         },
       });
       if (!res.ok) {
-        const body = (failure ?? null) as { error?: string; details?: Record<string, string> } | null;
-        const detail = body?.details ? Object.values(body.details)[0] : undefined;
-        setProblem(detail ?? body?.error ?? t('billing.plan.saveFailed', 'Could not create this plan.'));
+        setProblem(refusal(failure, t('billing.plan.saveFailed', 'Could not create this plan.')));
         return;
       }
       addToast(t('billing.plan.saved', 'Plan created. Give it a price next.'), 'success');

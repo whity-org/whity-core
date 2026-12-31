@@ -47,28 +47,28 @@ final class CashPayments
         ?int $profileId,
     ): array {
         if ($tenantId <= 0) {
-            throw new CashPaymentRejected('Choose the workspace that paid.');
+            throw new CashPaymentRejected('Choose the workspace that paid.', ['code' => 'choose_workspace']);
         }
         $months = $this->monthsOf($planKey);
         if ($quantity < 1 || $quantity > 1000) {
-            throw new CashPaymentRejected('Quantity: a number from 1 to 1000.');
+            throw new CashPaymentRejected('Quantity: a number from 1 to 1000.', ['code' => 'quantity_range', 'max' => 1000]);
         }
         if ($amountMinor < 0) {
-            throw new CashPaymentRejected('The amount can\'t be negative.');
+            throw new CashPaymentRejected('The amount can\'t be negative.', ['code' => 'amount_negative']);
         }
         if (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-            throw new CashPaymentRejected('Currency: a three-letter code such as JOD.');
+            throw new CashPaymentRejected('Currency: a three-letter code such as JOD.', ['code' => 'currency_wrong']);
         }
         $receiptNumber = trim($receiptNumber);
         if ($receiptNumber === '' || mb_strlen($receiptNumber) > 64) {
-            throw new CashPaymentRejected('Write the receipt number (at most 64 characters).');
+            throw new CashPaymentRejected('Write the receipt number (at most 64 characters).', ['code' => 'receipt_wrong', 'max' => 64]);
         }
         $paid = \DateTimeImmutable::createFromFormat('!Y-m-d', $paidOn, new \DateTimeZone('UTC'));
         if ($paid === false || $paid->format('Y-m-d') !== $paidOn) {
-            throw new CashPaymentRejected('The date paid must be a date like 2026-11-16.');
+            throw new CashPaymentRejected('The date paid must be a date like 2026-11-16.', ['code' => 'date_wrong']);
         }
         if ($this->receiptExists($tenantId, $receiptNumber)) {
-            throw new CashPaymentRejected('That receipt number is already recorded for this workspace.');
+            throw new CashPaymentRejected('That receipt number is already recorded for this workspace.', ['code' => 'receipt_taken']);
         }
 
         // Starts when paid, or when the current cash cover for this plugin ends.
@@ -111,14 +111,14 @@ final class CashPayments
     {
         $reason = trim($reason);
         if ($reason === '') {
-            throw new CashPaymentRejected('Say why it is voided.');
+            throw new CashPaymentRejected('Say why it is voided.', ['code' => 'say_why']);
         }
         $row = $this->byId($id);
         if ($row === null) {
-            throw new CashPaymentRejected('No such cash payment.');
+            throw new CashPaymentRejected('No such cash payment.', ['code' => 'payment_gone']);
         }
         if ($row['voided_at'] !== null) {
-            throw new CashPaymentRejected('It is already voided.');
+            throw new CashPaymentRejected('It is already voided.', ['code' => 'already_voided']);
         }
         $stmt = $this->db->prepare(
             'UPDATE plugin_cash_payments SET voided_at = CURRENT_TIMESTAMP, voided_by_profile_id = :profile, void_reason = :reason
@@ -255,7 +255,7 @@ final class CashPayments
         $stmt->execute();
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         if ($rows === [] || !DbBool::of($rows[0]['is_addon']) || !str_starts_with($planKey, 'plugin.')) {
-            throw new CashPaymentRejected('Choose one of the paid plugins\' plans.');
+            throw new CashPaymentRejected('Choose one of the paid plugins\' plans.', ['code' => 'choose_plan']);
         }
         foreach ($rows as $row) {
             $months = self::MONTHS[(string) ($row['billing_period'] ?? '')] ?? null;
@@ -263,7 +263,7 @@ final class CashPayments
                 return $months;
             }
         }
-        throw new CashPaymentRejected('That plan has no monthly, 6-month or yearly price.');
+        throw new CashPaymentRejected('That plan has no monthly, 6-month or yearly price.', ['code' => 'no_period_price']);
     }
 
     private function receiptExists(int $tenantId, string $receipt): bool

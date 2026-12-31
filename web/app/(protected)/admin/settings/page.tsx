@@ -15,6 +15,7 @@ import { Button } from '@whity/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@whity/ui/card';
 import { IconDeviceFloppy } from '@tabler/icons-react';
 import { useTranslation } from '@whity/features/i18n';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 import { TENANTS_READ, TENANTS_WRITE } from '@/lib/capabilities';
 import { Input } from '@/components/ui/input';
 import {
@@ -146,6 +147,7 @@ function TenantSettingsSection({
   addToast: AddToast;
 }) {
   const t = useTranslation('admin');
+  const structureRefusal = useStructureRefusal();
   const { user, memberships, refreshAuth } = useAuth();
   const savedWorkspaceName = memberships.find((m) => m.tenant_id === user?.tenant_id)?.tenant_name ?? '';
   const [nameDraft, setNameDraft] = useState<string | undefined>(undefined);
@@ -285,7 +287,7 @@ function TenantSettingsSection({
           body: { name: workspaceName.trim() },
         });
         if (renameError) {
-          throw new Error(errorMessage(renameError, t('settings.workspaceName.saveFailed', 'Failed to rename the workspace')));
+          throw new Error(structureRefusal(renameError, t('settings.workspaceName.saveFailed', 'Failed to rename the workspace')));
         }
         setNameDraft(undefined);
         // The workspace switcher and every "Workspace settings for …" line read it.

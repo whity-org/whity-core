@@ -15,7 +15,7 @@ import { useState } from 'react';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { FieldSelect } from '@/components/field-select';
 import { LoadProblem } from '@/components/load-problem';
-import { LoyaltyNav } from '@/components/loyalty/staff-bits';
+import { LoyaltyNav, useLoyaltyReportError } from '@/components/loyalty/staff-bits';
 import { countText } from '@/components/loyalty/words';
 import { DateRange, thisMonth } from '@/components/money/ledger-bits';
 import { NoAccess } from '@/components/no-access';
@@ -44,6 +44,7 @@ function nextDays(days: number): ReportDates {
 
 export default function LoyaltyReportsPage() {
   const t = useTranslation('admin');
+  const saveError = useLoyaltyReportError();
   const dates = useDateDisplay();
   const { has, loading: accessLoading } = useCapabilities();
   const [report, setReport] = useState<Report>('loyalty_programs');
@@ -118,8 +119,7 @@ export default function LoyaltyReportsPage() {
       if (file) saveFile(file, `${name}.${kind}`);
       else setNote({ text: t('money.report.pdfLater', 'The PDF is being made. You’ll find it in Documents in a moment.'), problem: false });
     } catch (e) {
-      const words = e instanceof ReportRequestError ? e.serverMessage : null;
-      setNote({ text: words ?? t('loyalty.report.saveFailed', 'The file wasn’t made. Try again.'), problem: true });
+      setNote({ text: saveError(e), problem: true });
     } finally {
       setBusy(null);
     }

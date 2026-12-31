@@ -46,7 +46,7 @@ final class PromotionRepository
         array $planIds = [],
     ): int {
         if ($percentOff <= 0 || $percentOff > 100) {
-            throw new PromotionValidationException('percent_off', 'must be between 1 and 100');
+            throw new PromotionValidationException('percent_off', 'must be between 1 and 100', 'percent_wrong');
         }
 
         return $this->insert(
@@ -81,11 +81,11 @@ final class PromotionRepository
         array $planIds = [],
     ): int {
         if ($amountOff <= 0) {
-            throw new PromotionValidationException('amount_off', 'must be a positive number of minor units');
+            throw new PromotionValidationException('amount_off', 'must be a positive number of minor units', 'amount_wrong');
         }
         $currency = strtoupper(trim($currency));
         if (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-            throw new PromotionValidationException('currency', "must be a three-letter ISO 4217 code, got '{$currency}'");
+            throw new PromotionValidationException('currency', "must be a three-letter ISO 4217 code, got '{$currency}'", 'currency_wrong');
         }
 
         return $this->insert(
@@ -119,13 +119,13 @@ final class PromotionRepository
         array $planIds,
     ): int {
         if (trim($name) === '') {
-            throw new PromotionValidationException('name', 'is required — a report listing only a code tells nobody what it was for');
+            throw new PromotionValidationException('name', 'is required — a report listing only a code tells nobody what it was for', 'name_missing');
         }
         if ($maxPerTenant < 1) {
             throw new PromotionValidationException('max_redemptions_per_tenant', 'must be at least 1');
         }
         if ($maxRedemptions !== null && $maxRedemptions < 1) {
-            throw new PromotionValidationException('max_redemptions', 'must be at least 1, or null for unlimited');
+            throw new PromotionValidationException('max_redemptions', 'must be at least 1, or null for unlimited', 'uses_wrong');
         }
         // A window that closes before it opens can never be used, and a
         // promotion nobody can take is more likely a typo than an intention.
