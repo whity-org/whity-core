@@ -182,6 +182,15 @@ it('sends a refund again as the same refund, and a new one once it was refused',
   expect(sent(2).request_key).not.toBe(sent(0).request_key);
 });
 
+it('names the most that can be refunded, in its own words', async () => {
+  const user = userEvent.setup();
+  await open(taking());
+  await user.click(screen.getByTestId('taking-refund'));
+  POST.mockResolvedValueOnce({ data: undefined, error: { error: 'No more than JOD 3.000 can be given back.', details: { field: 'amount_minor', why: 'refund_range', amount: 'JOD 3.000' } }, response: { ok: false, status: 422 } });
+  await user.click(screen.getByTestId('taking-refund-confirm'));
+  expect(await screen.findByText('You can refund at most JOD 3.000.')).toBeInTheDocument();
+});
+
 it('asks what became of a refund nobody confirmed', async () => {
   const user = userEvent.setup();
   await open(taking({ refunds: [refund({ state: 'pending' })] }));

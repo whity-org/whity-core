@@ -102,13 +102,13 @@ final class PaymentIntentsApiHandler
             $currency = $body['currency'] ?? null;
             $capture = CaptureMode::tryFrom(is_string($body['capture'] ?? null) ? $body['capture'] : CaptureMode::Now->value);
             if (!is_string($gateway) || $gateway === '') {
-                throw PaymentRejectedException::field('gateway', 'Choose how the customer pays.');
+                throw PaymentRejectedException::field('gateway', 'Choose how the customer pays.')->because('way_missing');
             }
             if (!is_int($amount) || $amount <= 0) {
-                throw PaymentRejectedException::field('amount_minor', 'The amount is a whole number of minor units above 0 (JOD 5.000 is 5000, $12.50 is 1250).');
+                throw PaymentRejectedException::field('amount_minor', 'The amount is a whole number of minor units above 0 (JOD 5.000 is 5000, $12.50 is 1250).')->because('amount_missing');
             }
             if (!is_string($currency) || preg_match('/^[A-Za-z]{3}$/', $currency) !== 1) {
-                throw PaymentRejectedException::field('currency', 'The currency is a three-letter code such as JOD.');
+                throw PaymentRejectedException::field('currency', 'The currency is a three-letter code such as JOD.')->because('currency_missing');
             }
             if ($capture === null) {
                 throw PaymentRejectedException::field('capture', 'capture is now or later.');
@@ -116,7 +116,7 @@ final class PaymentIntentsApiHandler
             $contactId = $body['contact_id'] ?? null;
             $contact = is_int($contactId) ? $this->contacts->find($tenantId, $contactId) : null;
             if ($contactId !== null && $contact === null) {
-                throw PaymentRejectedException::field('contact_id', 'This contact isn\'t in your workspace.');
+                throw PaymentRejectedException::field('contact_id', 'This contact isn\'t in your workspace.')->because('contact_gone');
             }
             [$subjectType, $subjectId] = $this->subject($body);
             $email = self::text($body, 'email', 255) ?? (is_string($contact['email'] ?? null) && $contact['email'] !== '' ? $contact['email'] : null);
@@ -260,10 +260,10 @@ final class PaymentIntentsApiHandler
                 }
                 $can = $gateway->capabilities($tenantId);
                 if ($deposits !== null && (!$can->redirect || $this->gateways->usable($tenantId, $key) === null)) {
-                    throw PaymentRejectedException::field('deposits', 'Turn it on first. It also needs a page where the customer can pay on the spot.');
+                    throw PaymentRejectedException::field('deposits', 'Turn it on first. It also needs a page where the customer can pay on the spot.')->because('deposits_need');
                 }
                 if ($deposits === 'hold' && !$can->holds) {
-                    throw PaymentRejectedException::field('deposits', 'This way of paying can\'t reserve money and take it later.');
+                    throw PaymentRejectedException::field('deposits', 'This way of paying can\'t reserve money and take it later.')->because('cannot_reserve');
                 }
                 $this->gateways->setDeposits($tenantId, $key, $deposits);
             }
@@ -411,7 +411,7 @@ final class PaymentIntentsApiHandler
             throw PaymentRejectedException::field('subject_type', 'subject_type is a short lowercase name and subject_id its number.');
         }
         if ($this->payments->isCoreSubject($type)) {
-            throw PaymentRejectedException::field('subject_type', 'Whity makes the payments for a ' . $type . ' itself.');
+            throw PaymentRejectedException::field('subject_type', 'Whity makes the payments for a ' . $type . ' itself.')->because('made_by_whity');
         }
 
         return [$type, $id];

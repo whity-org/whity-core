@@ -28,7 +28,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { useFetch } from '@/hooks/useFetch';
 import { taxCodeText } from '@/components/money/invoice-form';
-import { accountingApi, accountingErrorText, idempotencyKey, isoDay, today, type ExpenseClaimRequest, type TaxCode } from '@/lib/accounting/api';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { accountingApi, idempotencyKey, isoDay, today, type ExpenseClaimRequest, type TaxCode } from '@/lib/accounting/api';
 
 interface Line {
   key: number;
@@ -65,6 +66,7 @@ export function ExpenseDialog({
   onOpenChange: (open: boolean) => void;
   onSave: (body: ExpenseClaimRequest) => Promise<void>;
 }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const language = useLanguageCode();
   const taxCodes = useFetch(() => accountingApi.taxCodes('input'), []);

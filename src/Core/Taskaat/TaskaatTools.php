@@ -33,6 +33,10 @@ use Whity\Sdk\Mcp\McpToolContext;
 final class TaskaatTools
 {
     public const KEY = self::class;
+
+    /** Said to an assistant, app or key that would change the rules its own work is judged by (WHIT-2200). */
+    public const RULES_ARE_SET = 'This task has started, so only a person can change what "done" means for it, in Whity. Nothing was changed.';
+
     private const PREFIX = 'taskaat_';
 
     private const ID = ['type' => 'string', 'description' => 'Task short id (e.g. WHIT-12) or UUID.'];
@@ -94,7 +98,7 @@ final class TaskaatTools
             'task_id' => self::ID,
             'index' => ['type' => 'number', 'description' => 'The milestone\'s position, from 0.'],
         ], ['task_id', 'index'], true],
-        'set_output_contract' => ['Write a Taskaat task\'s done-when check: the rules its evidence must meet. An agent\'s task needs one before work starts.', [
+        'set_output_contract' => ['Write a Taskaat task\'s done-when check: the rules its evidence must meet. An agent\'s task needs one before work starts. Refused once the task has started: only a person changes it then.', [
             'task_id' => self::ID,
             'contract' => ['type' => 'object', 'description' => 'The rules, as Taskaat\'s set_output_contract takes them.'],
         ], ['task_id', 'contract'], true],
@@ -121,8 +125,17 @@ final class TaskaatTools
         'create_kb_entry' => ['source' => 'agent'],
     ];
 
-    public function __construct(private readonly TaskaatClient $client)
+    public function __construct(
+        private readonly TaskaatClient $client,
+        // WHIT-2200: keeps that an assistant set the rules; a person's name never goes through here.
+        private readonly ?TaskRulesSetBy $rulesSetBy = null,
+    ) {
+    }
+
+    /** Whether this is the tool that sets what "done" means. */
+    public static function setsRules(string $toolName): bool
     {
+        return $toolName === self::PREFIX . 'set_output_contract';
     }
 
     /**
@@ -136,6 +149,17 @@ final class TaskaatTools
     public static function alwaysWaits(string $toolName, array $arguments): bool
     {
         return str_starts_with($toolName, self::PREFIX) && ($arguments['agent_ready'] ?? false) !== false;
+    }
+
+    /**
+     * Whether work on a task ever began. Taskaat keeps the time it did, also when the task
+     * goes back to To do, so moving it back doesn't open its rules again.
+     *
+     * @param array<string, mixed> $record from get_task_record
+     */
+    public static function hasStarted(array $record): bool
+    {
+        return ($record['status'] ?? null) !== 'pending' || ($record['started_at'] ?? null) !== null;
     }
 
     /** @return list<string> Taskaat tool names forwarded. */
@@ -191,11 +215,22 @@ final class TaskaatTools
         $arguments = array_replace($arguments, self::SET_BY_CORE[$tool] ?? []);
 
         try {
+            // Whoever does the work doesn't change what it is judged by.
+            if ($tool === 'set_output_contract' && self::hasStarted($this->client->callJson($context->tenantId, 'get_task_record', ['task_id' => $arguments['task_id'] ?? '']))) {
+                return ['error' => self::RULES_ARE_SET];
+            }
             $result = $this->client->callTool($context->tenantId, $tool, $arguments);
         } catch (TaskaatException $e) {
             return ['error' => $e->clientMessage];
         }
 
-        return $result['isError'] ? ['error' => $result['text']] : $result['text'];
+        if ($result['isError']) {
+            return ['error' => $result['text']];
+        }
+        if ($tool === 'set_output_contract') {
+            $this->rulesSetBy?->assistant($context->tenantId, $arguments);
+        }
+
+        return $result['text'];
     }
 }

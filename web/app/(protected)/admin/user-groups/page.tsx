@@ -93,7 +93,8 @@ import {
   type AudiencePersonOption,
 } from '@whity/ui/audience-people-picker';
 import { IconMenu2, IconPlus } from '@tabler/icons-react';
-import { useTranslation } from '@whity/features/i18n';
+import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { refusedText } from '@/lib/refused-text';
 import {
   EXPLICIT_KIND,
   configuredProfileIds,
@@ -454,6 +455,7 @@ function UserGroupDialog({
   onSaved: () => void;
 }) {
   const t = useTranslation('admin');
+  const language = useLanguageCode();
   const [name, setName] = useState(group?.name ?? '');
   const [description, setDescription] = useState(group?.description ?? '');
   const [kind, setKind] = useState(group?.rule_kind ?? (rules[0]?.kind ?? ''));
@@ -466,6 +468,22 @@ function UserGroupDialog({
 
   const selectedRoleId = configuredRoleId(config);
   const selectedProfileIds = configuredProfileIds(config);
+
+  /** Why the server refused, in the reader’s language (#3480). A plugin’s own words about its rule are English. */
+  const refusedWords = (answer: unknown, fallback: string): string => {
+    const details = (answer as { details?: { name?: unknown; limit?: unknown } } | null)?.details ?? {};
+    return refusedText(
+      answer,
+      language,
+      {
+        group_name_taken: t('userGroups.refused.nameTaken', 'There is already a group called “{name}”. Choose another name.', { name: String(details.name ?? '') }),
+        name_missing: t('userGroups.refused.nameMissing', 'Enter a name.'),
+        too_long: t('userGroups.refused.tooLong', 'That text is too long. The most allowed is {limit} characters.', { limit: String(details.limit ?? '') }),
+        rule_refused: t('userGroups.refused.rule', 'This rule can’t be used. Check what you chose, or choose another rule.'),
+      },
+      fallback
+    );
+  };
 
   /** Whether the rule is filled in enough to be worth sending anywhere. */
   const configured =
@@ -492,7 +510,7 @@ function UserGroupDialog({
         setPreview(null);
         // Verbatim — a plugin's own validator wrote some of these.
         setPreviewError(
-          body?.error ?? t('userGroups.preview.error', 'This rule could not be resolved.')
+          refusedWords(body, t('userGroups.preview.error', 'This rule could not be resolved.'))
         );
         return;
       }
@@ -523,7 +541,7 @@ function UserGroupDialog({
       if (!response.ok) {
         // Verbatim: the server's 409 names the group that already has the name,
         // and its 422 quotes whichever resolver refused the definition.
-        setRefusal(body?.error ?? t('userGroups.form.error', 'The group could not be saved.'));
+        setRefusal(refusedWords(body, t('userGroups.form.error', 'The group could not be saved.')));
         return;
       }
       addToast(

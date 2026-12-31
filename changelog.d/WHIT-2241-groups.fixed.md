@@ -1,0 +1,1 @@
+- **The Groups page says why a group was refused, in Arabic too.** A name that is already taken, a text that is too long and a rule that can't be used were in English only.

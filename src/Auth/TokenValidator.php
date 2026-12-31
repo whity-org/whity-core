@@ -46,6 +46,9 @@ class TokenValidator
     /** Access tokens from the configured OAuth authorization server (WHIT-709); null when off. */
     private ?OAuthAccessTokenVerifier $oauthVerifier = null;
 
+    /** The workspace the call being handled named; only ever set inside {@see workingIn()}. */
+    private ?int $namedWorkspace = null;
+
     /**
      * @param JwtParser $jwtParser The JWT parser instance for token validation
      * @param PDO $db Database connection for revocation checks
@@ -461,7 +464,7 @@ class TokenValidator
     {
         $principal = $this->validateMcpToken($token)
             ?? $this->validateSessionBearerForMcp($token)
-            ?? $this->oauthVerifier?->verify($token);
+            ?? $this->oauthVerifier?->verify($token, $this->namedWorkspace);
 
         $working = TenantContext::getTenantId();
         if ($principal !== null && $working !== null && $principal->tenantId !== $working) {
@@ -469,6 +472,25 @@ class TokenValidator
         }
 
         return $principal;
+    }
+
+    /**
+     * Run one call in a workspace it named, in place of the one its app remembers (WHIT-2304).
+     * Every check of the token inside then answers for that workspace, or refuses.
+     *
+     * @template T
+     * @param \Closure(): T $call
+     * @return T
+     */
+    public function workingIn(int $workspace, \Closure $call): mixed
+    {
+        $before = $this->namedWorkspace;
+        $this->namedWorkspace = $workspace;
+        try {
+            return $call();
+        } finally {
+            $this->namedWorkspace = $before;
+        }
     }
 
     /**

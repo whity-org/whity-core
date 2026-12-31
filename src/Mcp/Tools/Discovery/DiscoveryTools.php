@@ -277,7 +277,8 @@ final class DiscoveryTools
         return [
             'name'        => self::CALL_LIST,
             'description' => 'Ask the person to approve several calls of ONE operation together, instead of one call at a time. '
-                . 'Nothing runs now: the list waits in their Approvals, where they can leave items out, whatever approval the operation usually needs. '
+                . 'Nothing runs now: the list waits in their Approvals, where they go through the items one by one and can leave any out, whatever approval the operation usually needs. '
+                . 'Ask for at most five items at once: a person reads each one. Send the next five after they decided. '
                 . 'Not for reading, nor for decisions on people\'s applications.',
             'inputSchema' => [
                 'type'       => 'object',

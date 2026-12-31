@@ -1,6 +1,7 @@
 'use client';
 
 import { forgetChatDrafts } from '@/lib/chat-drafts';
+import { forgetListChoices } from '@/lib/list-review-choices';
 import { forgetPageSearch } from '@whity/ui/page-search';
 import { forgetLanguageChoice, saveLanguageChoice } from '@whity/features/i18n';
 import { forgetOutbox } from '@/lib/chat-outbox';
@@ -417,6 +418,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   const signedOutHere = (): void => {
     forgetChatDrafts();
+    forgetListChoices();
     forgetOutbox();
     forgetPageSearch();
     // Every tab of the app signs out with this one.

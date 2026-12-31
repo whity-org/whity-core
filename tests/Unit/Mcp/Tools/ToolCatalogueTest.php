@@ -64,6 +64,38 @@ final class ToolCatalogueTest extends TestCase
         self::assertNull($tool['undoWindowSeconds']);
     }
 
+    /** WHIT-2294: a description is written for AI apps, so it never becomes a title a person reads. */
+    public function testAPluginsToolWithoutANameGetsAPlainOne(): void
+    {
+        $tool = ['name' => 'lessons_make', 'description' => 'Make a lesson. Write the detail so someone with no context can act on it.', '_meta' => []];
+
+        $plain = ToolCatalogue::forPeople($tool, null, [], true);
+        self::assertStringStartsWith('A change in ', $plain['plainName']);
+        self::assertStringStartsWith('تغيير في ', (string) $plain['plainNameAr']);
+        self::assertFalse($plain['named']);
+
+        $named = ToolCatalogue::forPeople($tool, null, ['en' => 'Make a lesson', 'ar' => 'إنشاء درس'], true);
+        self::assertSame(['Make a lesson', 'إنشاء درس', true, null], [$named['plainName'], $named['plainNameAr'], $named['named'], $named['counted']]);
+
+        $task = ToolCatalogue::forPeople(['name' => 'taskaat_create_task', 'description' => 'Create a task in a Taskaat project. Write the detail so someone can act on it.'], null, [], true);
+        self::assertSame(['Create a task in Taskaat', true, 'Add {n} tasks'], [$task['plainName'], $task['named'], $task['counted']['en']['other']]);
+    }
+
+    /** Every form a language counts in is there, and none has lost its number. */
+    public function testCountedNamesHaveEveryForm(): void
+    {
+        $names = json_decode((string) file_get_contents(dirname(__DIR__, 4) . '/database/mcp-tool-names.json'), true);
+        $counted = array_filter(array_column($names, 'counted', null));
+        self::assertNotEmpty($counted);
+        foreach ($counted as $forms) {
+            self::assertSame(['one', 'other'], array_keys($forms['en']));
+            self::assertSame(['one', 'two', 'few', 'other'], array_keys($forms['ar']));
+            foreach ([$forms['en']['other'], $forms['ar']['few'], $forms['ar']['other']] as $form) {
+                self::assertStringContainsString('{n}', $form);
+            }
+        }
+    }
+
     public function testEveryWriteThatCanRunDeclaresAnUndo(): void
     {
         foreach ($this->tools() as $name => $tool) {

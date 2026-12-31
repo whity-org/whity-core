@@ -26,7 +26,9 @@ export class TakingRequestError extends Error {
   constructor(
     message: string,
     public readonly status: number,
-    public readonly code: string | null = null
+    public readonly code: string | null = null,
+    /** What the server says about the refusal: `why`, and what the sentence names. */
+    public readonly about: Readonly<Record<string, unknown>> = {}
   ) {
     super(message);
     this.name = 'TakingRequestError';
@@ -42,11 +44,12 @@ interface Result {
 function body(result: Result, reading = false): unknown {
   if (reading && result.response.status === 403) throw new ForbiddenError();
   if (!result.response.ok) {
-    const error = result.error as { error?: unknown; details?: { code?: unknown } } | null | undefined;
+    const error = result.error as { error?: unknown; details?: Record<string, unknown> } | null | undefined;
     throw new TakingRequestError(
       typeof error?.error === 'string' ? error.error : '',
       result.response.status,
-      typeof error?.details?.code === 'string' ? error.details.code : null
+      typeof error?.details?.code === 'string' ? error.details.code : null,
+      error?.details ?? {}
     );
   }
   return result.data;

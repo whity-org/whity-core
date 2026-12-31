@@ -149,7 +149,7 @@ final class ManualEntries
                 $params
             );
             if ($updated->rowCount() !== 1) {
-                throw new AccountingRejectedException('Only a draft entry can be changed', 409);
+                throw (new AccountingRejectedException('Only a draft entry can be changed', 409))->because('entry_not_draft');
             }
             if ($lines !== null) {
                 $this->db->run('DELETE FROM acc_manual_entry_lines WHERE tenant_id = :tenant_id AND manual_entry_id = :id', [':tenant_id' => $tenantId, ':id' => $id]);
@@ -186,7 +186,7 @@ final class ManualEntries
                 [':tenant_id' => $tenantId, ':id' => $id]
             )->rowCount();
             if ($claimed !== 1) {
-                throw new AccountingRejectedException('This entry was already posted or cancelled', 409);
+                throw (new AccountingRejectedException('This entry was already posted or cancelled', 409))->because('entry_done');
             }
             $posted = $this->ledger->post($tenantId, $actor, [
                 'journal' => $draft['journal_id'],
@@ -226,7 +226,7 @@ final class ManualEntries
     {
         $entry = $this->get($tenantId, $id, $branches);
         if ($entry['status'] !== 'draft') {
-            throw new AccountingRejectedException('Only a draft can change; this one is ' . $entry['status'], 409);
+            throw (new AccountingRejectedException('Only a draft can change; this one is ' . $entry['status'], 409))->because('entry_not_draft');
         }
 
         return $entry;
@@ -242,7 +242,7 @@ final class ManualEntries
             throw AccountingRejectedException::field('journal', 'journal is the code of a journal in use here, such as GEN');
         }
         if (!in_array($row['kind'], self::JOURNAL_KINDS, true)) {
-            throw AccountingRejectedException::field('journal', 'Sales, purchases and stock are posted by their documents; write this in the general journal');
+            throw AccountingRejectedException::field('journal', 'Sales, purchases and stock are posted by their documents; write this in the general journal')->because('journal_not_general');
         }
 
         return (int) $row['id'];
@@ -256,7 +256,7 @@ final class ManualEntries
     private function lines(int $tenantId, mixed $raw, ?BranchScope $branches): array
     {
         if (!is_array($raw) || !array_is_list($raw) || count($raw) < 2 || count($raw) > Ledger::MAX_LINES) {
-            throw AccountingRejectedException::field('lines', 'An entry has 2 to ' . Ledger::MAX_LINES . ' lines');
+            throw AccountingRejectedException::field('lines', 'An entry has 2 to ' . Ledger::MAX_LINES . ' lines')->because('entry_lines', ['limit' => Ledger::MAX_LINES]);
         }
         $currency = $this->workspace->books($tenantId)['base_currency'];
         $out = [];
@@ -270,12 +270,12 @@ final class ManualEntries
                 'SELECT 1 AS hit FROM acc_accounts WHERE tenant_id = :tenant_id AND id = :id',
                 [':tenant_id' => $tenantId, ':id' => $accountId]
             ) === null) {
-                throw AccountingRejectedException::field($field, $field . '.account_id is not an account here');
+                throw AccountingRejectedException::field($field, $field . '.account_id is not an account here')->because('account_unusable');
             }
             $debit = self::amount($line['debit'] ?? null, $currency, $field . '.debit');
             $credit = self::amount($line['credit'] ?? null, $currency, $field . '.credit');
             if (($debit > 0) === ($credit > 0)) {
-                throw AccountingRejectedException::field($field, $field . ' is a debit or a credit above 0, not both');
+                throw AccountingRejectedException::field($field, $field . ' is a debit or a credit above 0, not both')->because('debit_or_credit');
             }
             $contactId = $line['contact_id'] ?? null;
             $ouId = $line['ou_id'] ?? null;
@@ -325,15 +325,15 @@ final class ManualEntries
             return 0;
         }
         if (!is_string($value) && !is_int($value)) {
-            throw AccountingRejectedException::field($field, $field . ' is an amount written like 12.50');
+            throw AccountingRejectedException::field($field, $field . ' is an amount written like 12.50')->because('amount_number', ['currency' => $currency]);
         }
         try {
             $minor = Currency::parse((string) $value, $currency);
         } catch (MoneyException) {
-            throw AccountingRejectedException::field($field, $field . ' is an amount in ' . $currency . ' with at most ' . Currency::exponentFor($currency) . ' decimals');
+            throw AccountingRejectedException::field($field, $field . ' is an amount in ' . $currency . ' with at most ' . Currency::exponentFor($currency) . ' decimals')->because('amount_number', ['currency' => $currency]);
         }
         if ($minor < 0) {
-            throw AccountingRejectedException::field($field, $field . ' is not negative; put it on the other side');
+            throw AccountingRejectedException::field($field, $field . ' is not negative; put it on the other side')->because('amount_negative');
         }
 
         return $minor;

@@ -39,14 +39,14 @@ final class CommissionBooks implements WorkspaceCommissionExpenses
                 continue;
             }
             if (strtoupper($line->currency) !== $currency) {
-                throw new AccountingRejectedException('Commission in ' . $line->currency . ' waits for the books in other currencies; the books are in ' . $currency, 409);
+                throw (new AccountingRejectedException('Commission in ' . $line->currency . ' waits for the books in other currencies; the books are in ' . $currency, 409))->because('other_currency', ['currency' => $currency]);
             }
             $name = $this->personName($line->profileId);
             $lines[] = ['account_id' => $payable, 'credit_minor' => $line->commissionMinor, 'description' => $name, 'source_line_type' => 'profile', 'source_line_id' => $line->profileId];
             $total += $line->commissionMinor;
         }
         if ($total === 0) {
-            throw new AccountingRejectedException('There is no commission to book in this period', 409);
+            throw (new AccountingRejectedException('There is no commission to book in this period', 409))->because('no_commission');
         }
         array_unshift($lines, ['account_id' => $expense, 'debit_minor' => $total, 'description' => 'Commission ' . $close->from . ' to ' . $close->to]);
         $posted = $this->ledger->post($tenantId, $close->closedByProfileId, [
