@@ -190,7 +190,7 @@ leak rather than a protection.
 
 ## Making records searchable (`search`)
 
-`GET /api/search` (WHIT-783) searches documents, forms, people, organisational units, items, deals, leads, contacts, invoices, bills, quotes and bookings, and the records of any data type that opts in. It serves the ⌘K palette and the always-on "search records" MCP tool. To opt in, add a `search` key to the declaration:
+`GET /api/search` (WHIT-783) searches documents, forms, people, organisational units, items, deals, leads, contacts, invoices, bills, quotes, bookings, messages with customers and the chats the person is in, and the records of any data type that opts in. It serves the ⌘K palette and the always-on "search records" MCP tool. To opt in, add a `search` key to the declaration:
 
 ```php
 'record' => [

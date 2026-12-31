@@ -36,6 +36,7 @@ final class SearchableRecords
      * @param array{0: string, 1: string}|null                    $table  a table of {@see SearchIndex} and its name in $from, when the other fields are exactly its columns. The fields that count as {@see self::INSIDE} are its {@see SearchIndex::TEXTS}
      * @param array<string, SearchNotes>                          $notes  the $fields that are notes in a table of their own, by the same name
      * @param array<string, string>                               $amounts the $fields that are an amount, by the same name: the column with its minor units
+     * @param string                                              $newest the order that puts the newest first, when an index has one
      */
     public function __construct(
         public readonly string $type,
@@ -52,6 +53,7 @@ final class SearchableRecords
         public readonly ?array $table = null,
         public readonly array $amounts = [],
         public readonly array $notes = [],
+        public readonly string $newest = 'at DESC, id DESC',
     ) {
     }
 }

@@ -134,6 +134,7 @@ export function CustomerChat({
   onBack,
   onChanged,
   onRead,
+  toMessage = null,
 }: {
   id: number;
   canReply: boolean;
@@ -152,6 +153,8 @@ export function CustomerChat({
   onBack: () => void;
   onChanged: () => void;
   onRead: (messageId: number) => void;
+  /** Opened at this message (a search result). */
+  toMessage?: number | null;
 }) {
   const t = useTranslation('admin');
   const tc = useTranslation('chat');
@@ -211,9 +214,19 @@ export function CustomerChat({
     setNewFrom(first ? first.id : 0);
   }
 
+  const went = useRef<number | null>(null);
+  const newest = useRef(0);
   useEffect(() => {
-    bottom.current?.scrollIntoView?.({ block: 'end' });
-  }, [lastId]);
+    const added = newest.current !== lastId;
+    newest.current = lastId;
+    const line = toMessage === null || went.current === toMessage ? null : document.getElementById(`chat-msg-${toMessage}`);
+    if (line !== null) {
+      went.current = toMessage;
+      line.scrollIntoView?.({ block: 'center' });
+    } else if (added) {
+      bottom.current?.scrollIntoView?.({ block: 'end' });
+    }
+  }, [lastId, toMessage]);
 
   // What is on screen is read, for this person.
   const readMark = useRef(0);
@@ -779,7 +792,7 @@ function CustomerMessageItem({
           <span className="h-px flex-1 bg-primary" />
         </li>
       )}
-      <li className={cn('grid max-w-[78%] gap-1', !inbound && 'ms-auto justify-items-end')}>
+      <li id={`chat-msg-${message.id}`} className={cn('grid max-w-[78%] gap-1', !inbound && 'ms-auto justify-items-end')}>
         <div
           className={cn(
             'grid gap-1 rounded-[14px] border px-3.5 py-2 text-start',

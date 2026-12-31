@@ -546,6 +546,7 @@ export function ChatScreen() {
           onBack={back}
           onChanged={() => void loadList()}
           onRead={(messageId) => readCustomer(id, messageId)}
+          toMessage={isOpen ? toMessage : null}
         />
       );
     }
@@ -1389,12 +1390,12 @@ function OpenChat({
     [api, chatId, merge, messages]
   );
 
-  // Opened at a message: once the chat is here.
-  const went = useRef(false);
+  // Opened at a message, or sent to another one of the same chat: once the chat is here.
+  const went = useRef<number | null>(null);
   const ready = chat !== null;
   useEffect(() => {
-    if (!ready || went.current || toMessage === null || toThread !== null) return;
-    went.current = true;
+    if (!ready || went.current === toMessage || toMessage === null || toThread !== null) return;
+    went.current = toMessage;
     void goTo(toMessage, found);
   }, [ready, toMessage, toThread, found, goTo]);
 
@@ -3116,7 +3117,8 @@ function ThreadPane({
   const atNewest = useRef(false);
   const [firstAway, setFirstAway] = useState(false);
   const loaded = root !== null;
-  const opened = useRef(false);
+  /** The reply it opened at. Another search result may ask for a second one. */
+  const opened = useRef<number | null | undefined>(undefined);
   useLayoutEffect(() => {
     const inner = body.current;
     const el = inner?.parentElement;
@@ -3131,8 +3133,8 @@ function ThreadPane({
       height = el.clientHeight;
       if (atNewest.current) el.scrollTop = el.scrollHeight;
     };
-    if (!opened.current) {
-      opened.current = true;
+    if (opened.current === undefined || (toReply !== null && opened.current !== toReply)) {
+      opened.current = toReply;
       if (toReply !== null) document.getElementById(`chat-reply-${toReply}`)?.scrollIntoView({ block: 'center' });
       // Not scrollIntoView: on a phone the screen is still sliding in, and it would be pulled sideways.
       else if (newLine.current) el.scrollTop += newLine.current.getBoundingClientRect().top - el.getBoundingClientRect().top - 64;

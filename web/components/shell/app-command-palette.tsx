@@ -200,6 +200,8 @@ export function AppCommandPalette() {
   const [groups, setGroups] = useState<SearchGroup[]>([]);
   // Until the server answers, "Nothing matches" would not be true.
   const [asking, setAsking] = useState(false);
+  /** Why the records may not be all there are: search stopped before it was done, or gave no answer. */
+  const [missing, setMissing] = useState<'some' | 'all' | null>(null);
   const request = useRef(0);
 
   // Recents are this person's in this workspace (WHIT-1070), read afresh at
@@ -245,6 +247,7 @@ export function AppCommandPalette() {
     // A command is not a record: `/new` asks nothing of the server.
     const asks = q.length >= MIN_QUERY && !q.startsWith('/');
     setAsking(asks);
+    setMissing(null);
     if (!asks) {
       setGroups([]);
       return;
@@ -259,12 +262,16 @@ export function AppCommandPalette() {
             headers: { 'X-Search-Field': field },
             signal: mine.signal,
           });
-          if (!response.ok) return;
-          const body = (data ?? {}) as { data?: SearchGroup[] };
+          if (!response.ok) throw new Error('search');
+          const body = (data ?? {}) as { data?: SearchGroup[]; incomplete?: boolean };
           // Only the latest query's answer lands; a slow earlier one is dropped.
-          if (id === request.current) setGroups(body.data ?? []);
+          if (id !== request.current) return;
+          setGroups(body.data ?? []);
+          setMissing(body.incomplete === true ? 'some' : null);
         } catch {
-          if (id === request.current) setGroups([]);
+          if (id !== request.current) return;
+          setGroups([]);
+          setMissing('all');
         } finally {
           if (id === request.current) setAsking(false);
         }
@@ -289,6 +296,7 @@ export function AppCommandPalette() {
     setOpen(false);
     setQuery('');
     setGroups([]);
+    setMissing(null);
     setFromPage(false);
   }, []);
   const { add: addBackEntry, remove: removeBackEntry } = useBackCloses(shut);
@@ -712,6 +720,13 @@ export function AppCommandPalette() {
     [phone, rows, removeBackEntry],
   );
 
+  const note =
+    commandMode || asking || missing === null
+      ? undefined
+      : missing === 'some'
+        ? t('palette.incomplete', 'The search stopped before it looked everywhere, so there may be more. Add a word to narrow it down.')
+        : t('palette.failed', 'Search didn’t work just now. Try again in a moment.');
+
   return (
     <CommandPalette
       open={open}
@@ -755,8 +770,9 @@ export function AppCommandPalette() {
           ? t('palette.empty.command', 'No command matches. Type /help to see them all.')
           : asking
           ? t('palette.searching', 'Searching…')
-          : t('palette.empty', 'Nothing matches')
+          : (note ?? t('palette.empty', 'Nothing matches'))
       }
+      note={note}
       footer={{
         move: t('palette.footer.move', 'to move'),
         open: t('palette.footer.open', 'to open'),

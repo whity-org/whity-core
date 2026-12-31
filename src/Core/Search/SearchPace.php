@@ -63,10 +63,10 @@ final class SearchPace
         return !$this->over;
     }
 
-    /** A step ended in an error. When it was the time limit, what is found isn't everything; the other steps still go on. */
+    /** A step ended in an error, by the time limit or another way: what is found isn't everything. The other steps still go on. */
     public function failed(): void
     {
-        $this->missed = $this->missed || QueryLimits::stopped() !== null;
+        $this->missed = true;
     }
 
     public function isCutShort(): bool

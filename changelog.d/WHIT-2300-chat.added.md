@@ -1,0 +1,1 @@
+- **Search finds what was written in Chat.** Messages with customers, for those who may read them, and the channels and groups you are in. Talks between two people, private chats, notes about a customer and channels you have not joined stay out, and a connected assistant never searches your chats.

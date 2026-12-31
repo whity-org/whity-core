@@ -56,7 +56,7 @@ final class RecordSearch
         $newest = CoreSearchSources::fetch(
             $db,
             'SELECT ' . self::idAndTime($records) . " FROM {$records->from} WHERE " . implode(' AND ', ["({$records->where})", ...$needs]) . '
-              ORDER BY ' . ($inside ? '' : 'CASE WHEN LOWER(' . (array_values($records->fields)[0][0] ?? "''") . ') = :typed_ THEN 0 ELSE 1 END, ') . 'at DESC, id DESC LIMIT :limit',
+              ORDER BY ' . ($inside ? '' : 'CASE WHEN LOWER(' . (array_values($records->fields)[0][0] ?? "''") . ') = :typed_ THEN 0 ELSE 1 END, ') . $records->newest . ' LIMIT :limit',
             $params + ($inside ? [] : [':typed_' => $query->folded]),
             self::LIKELY
         );
@@ -176,7 +176,7 @@ final class RecordSearch
     private static function having(PDO $db, SearchableRecords $records, string $need, array $params, int $limit, string $order = ''): array
     {
         // PostgreSQL refuses a value that the statement doesn't name.
-        preg_match_all('/:[a-z]\w*/', "{$records->where} {$need}", $names);
+        preg_match_all('/:[a-z]\w*/', "{$records->from} {$records->where} {$need}", $names);
 
         // Apart from the limit: told of it, PostgreSQL expects to come across a record soon and reads them all when there is none.
         return CoreSearchSources::fetch($db, 'WITH met AS MATERIALIZED (SELECT ' . self::idAndTime($records) . " FROM {$records->from} WHERE ({$records->where}) AND {$need})
@@ -302,12 +302,12 @@ final class RecordSearch
         $any = [];
         $texts = array_filter(array_diff_key($records->fields, $records->notes), static fn (array $field): bool => $field[1] <= SearchableRecords::INSIDE);
         if ($texts !== []) {
-            $index = $records->table !== null && SearchIndex::hasText($db, $records->table[0]) ? SearchText::postgresFold(SearchIndex::text(...$records->table)) : null;
+            $index = $records->table !== null && SearchIndex::hasText($db, $records->table[0]) ? SearchIndex::foldedText(...$records->table) : null;
             $text = implode(" || ' ' || ", array_map(static fn (array $field): string => "COALESCE({$field[0]}, '')", array_values($texts)));
             $any[] = self::holds($db, $text, $index, $term, false, ":n{$i}", $params, $written);
         }
         foreach (array_values($records->notes) as $n => $notes) {
-            $index = SearchIndex::hasText($db, $notes->table) ? SearchText::postgresFold(SearchIndex::text($notes->table, 'n')) : null;
+            $index = SearchIndex::hasText($db, $notes->table) ? SearchIndex::foldedText($notes->table, 'n') : null;
             $having = "SELECT n.{$notes->key} FROM {$notes->table} n WHERE n.tenant_id = :tenant_id AND {$notes->where} AND "
                 . self::holds($db, SearchIndex::text($notes->table, 'n'), $index, $term, false, ":m{$i}_{$n}", $params, $written);
             // As an array, PostgreSQL reads the notes once and can still use the indexes of the records; with IN it reads every record.

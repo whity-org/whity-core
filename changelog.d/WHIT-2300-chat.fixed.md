@@ -1,0 +1,2 @@
+- **Search says when it stopped early.** A search that ran out of time, or gave no answer, no longer reads as "Nothing matches".
+- **A search result in Chat opens the message.** Conversations with customers opened at their end, and a second result in the chat already open did nothing.

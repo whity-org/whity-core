@@ -7,6 +7,7 @@ namespace Whity\Api;
 use Whity\Auth\RoleChecker;
 use Whity\Core\Request;
 use Whity\Core\Response;
+use Whity\Core\Search\MessagesSearchSource;
 use Whity\Core\Search\SearchContext;
 use Whity\Core\Search\SearchPace;
 use Whity\Core\Search\SearchService;
@@ -127,8 +128,10 @@ final class SearchApiHandler
         return new SearchContext(
             $tenantId,
             $profile,
-            static fn (string $permission): bool => McpCallerScope::permits($actor, $permission, true)
-                && $checker->hasPermissionForProfile($profile, $permission, $tenantId),
+            static fn (string $permission): bool => $permission === MessagesSearchSource::IN_THE_CHAT
+                // The query itself holds who is in which chat. An assistant is in none of the person's.
+                ? ($actor->type ?? null) !== 'mcp' && McpCallerScope::active() === null
+                : McpCallerScope::permits($actor, $permission, true) && $checker->hasPermissionForProfile($profile, $permission, $tenantId),
         );
     }
 
