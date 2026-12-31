@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Migrations;
 
 use Whity\Database\Database;
+use Whity\Database\Migration\Backfill;
 
 /**
  * Which listeners of a queued event are done with it (#3445), so that a repeat
@@ -28,11 +29,13 @@ final class CreateEventListenerRuns
             )
         ');
         $db->exec('CREATE INDEX IF NOT EXISTS idx_event_listener_runs_tenant ON event_listener_runs(tenant_id)');
-        $db->exec(
-            "UPDATE event_outbox
-                SET status = 'dead', reserved_at = NULL, updated_at = NOW(),
-                    last_error = COALESCE(NULLIF(last_error, ''), 'Whity was updated before this event was delivered')
-              WHERE status IN ('pending', 'reserved') AND attempts > 0"
+        Backfill::inBatches(
+            $db,
+            table: 'event_outbox',
+            set: "status = 'dead', reserved_at = NULL, updated_at = NOW(),
+                  last_error = COALESCE(NULLIF(last_error, ''), 'Whity was updated before this event was delivered')",
+            where: "status IN ('pending', 'reserved') AND attempts > 0",
+            key: 'event_id',
         );
     }
 
