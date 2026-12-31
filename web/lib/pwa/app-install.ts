@@ -4,7 +4,7 @@ import { cache } from 'react';
 import { fetchBranding, fetchPublicBranding } from '@/lib/branding';
 import { offlineSkin } from '@/lib/pwa/offline-skin';
 import { type AppInstall, WHITY_BLUE } from '@/lib/pwa/shared';
-import { artIn } from '@whity/plugin-sdk/skin';
+import { artIn, bestLabel } from '@whity/plugin-sdk/skin';
 import { brandColour, parseSkin, parseTokens } from '@/lib/skin';
 
 function toAppInstall(d: Record<string, unknown> | null): AppInstall {
@@ -19,7 +19,8 @@ function toAppInstall(d: Record<string, unknown> | null): AppInstall {
   const logoSquareUrl = artIn(skin?.brand.mark, 'en')?.light ?? (typeof d.logoSquareUrl === 'string' ? d.logoSquareUrl : null);
   const arabicLogoSquareUrl = skin?.brand.mark?.ar?.light ?? null;
   const icon = skin?.brand.icon ?? null;
-  const own = skin && offlineSkin(skin, tokens);
+  const own = offlineSkin(skin, tokens);
+  const background = tokens.light.background ?? '';
 
   return {
     // An older backend does not send the field at all. Absent means the switch
@@ -30,6 +31,8 @@ function toAppInstall(d: Record<string, unknown> | null): AppInstall {
     arabicName: skin?.brand.name?.en === d.siteName ? (skin.brand.name.ar ?? null) : null,
     skin: own,
     themeColor,
+    labelColor: bestLabel(themeColor),
+    background: /^#[0-9a-f]{6}$/i.test(background) ? background : null,
     logoSquareUrl,
     arabicLogoSquareUrl,
     icon,
