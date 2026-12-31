@@ -33,7 +33,10 @@ export interface ImportSummaryRow {
   row: number;
   action: 'create' | 'update' | 'skip';
   name: string;
+  /** The server's own sentence. */
   reason?: string;
+  /** The same reason as a fixed code with its values; a row checked before they were kept has none. */
+  why?: { code: string } & Record<string, string | number>;
   changes?: string[];
 }
 
@@ -71,7 +74,9 @@ export interface ImportJob {
 export class ImportRequestError extends Error {
   constructor(
     public readonly status: number,
-    public readonly serverMessage: string | null
+    public readonly serverMessage: string | null,
+    /** The refusal's fixed `code` and its values. */
+    public readonly details: Record<string, unknown> = {}
   ) {
     super(serverMessage ?? `HTTP ${status}`);
     this.name = 'ImportRequestError';
@@ -100,8 +105,8 @@ async function json<T>(response: Response): Promise<T> {
     body = null;
   }
   if (!response.ok) {
-    const text = (body as { error?: unknown } | null)?.error;
-    throw new ImportRequestError(response.status, typeof text === 'string' && text !== '' ? text : null);
+    const { error: text, details } = (body ?? {}) as { error?: unknown; details?: Record<string, unknown> | null };
+    throw new ImportRequestError(response.status, typeof text === 'string' && text !== '' ? text : null, details ?? {});
   }
   return (body as { data: T }).data;
 }

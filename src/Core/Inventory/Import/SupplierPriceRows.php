@@ -6,6 +6,7 @@ namespace Whity\Core\Inventory\Import;
 
 use Whity\Core\Db\DbBool;
 use Whity\Core\Import\ImportUndo;
+use Whity\Core\Import\ImportWhy;
 use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\ItemService;
@@ -69,19 +70,19 @@ final class SupplierPriceRows
             [':tenant_id' => $tenantId, ':sku' => $v['sku']]
         );
         if ($variant === null) {
-            return ['action' => 'skip', 'reason' => 'No item has this SKU; import the items first'] + $base;
+            return ImportWhy::skip('item_unknown') + $base;
         }
         if ($variant['archived_at'] !== null || $variant['item_archived_at'] !== null) {
-            return ['action' => 'skip', 'reason' => 'The item with this SKU is archived'] + $base;
+            return ImportWhy::skip('item_archived') + $base;
         }
         if ($variant['kind'] === 'service') {
-            return ['action' => 'skip', 'reason' => 'A service has no supplier price'] + $base;
+            return ImportWhy::skip('service_no_price') + $base;
         }
         $variantId = (int) $variant['id'];
 
         $supplier = ($v['supplier'] ?? '') !== '' ? $this->supplierByName($tenantId, $v['supplier']) : $this->supplierById($tenantId, InventoryDb::int($options['contact_id'] ?? null));
-        if (is_string($supplier)) {
-            return ['action' => 'skip', 'reason' => $supplier] + $base;
+        if (isset($supplier['action'])) {
+            return $supplier + $base;
         }
         $base['name'] = $v['sku'] . ' · ' . $supplier['name'];
 
@@ -89,27 +90,27 @@ final class SupplierPriceRows
         if ($currency === '') {
             $currency = ($this->currency)($tenantId);
         } elseif (preg_match('/^[A-Z]{3}$/', $currency) !== 1) {
-            return ['action' => 'skip', 'reason' => 'The currency is a 3-letter code, like USD'] + $base;
+            return ImportWhy::skip('currency_wrong') + $base;
         }
         try {
             $price = Currency::parse(str_replace([',', ' '], '', $v['price'] ?? ''), $currency);
         } catch (MoneyException) {
-            return ['action' => 'skip', 'reason' => 'The price is not an amount in ' . $currency] + $base;
+            return ImportWhy::skip('amount_wrong', ['field' => 'price', 'currency' => $currency], 'The price') + $base;
         }
         if ($price < 0) {
-            return ['action' => 'skip', 'reason' => 'The price can\'t be below zero'] + $base;
+            return ImportWhy::skip('amount_below_zero', ['field' => 'price'], 'The price') + $base;
         }
 
         $existing = $this->existing($tenantId, $variantId, $supplier['id']);
         $found = $this->items->variantForStock($tenantId, $variantId);
         if ($found === null) {
-            return ['action' => 'skip', 'reason' => 'No item has this SKU; import the items first'] + $base;
+            return ImportWhy::skip('item_unknown') + $base;
         }
         $unitCode = ($v['unit'] ?? '') !== '' ? $v['unit'] : ($existing['unit'] ?? (string) $found['unit']['code']);
         try {
             $unit = $this->supplierItems->unitFor($tenantId, (int) $found['item']['id'], $found['unit'], $unitCode, 'unit');
         } catch (InventoryRejectedException $e) {
-            return ['action' => 'skip', 'reason' => 'The unit ' . $e->clientMessage] + $base;
+            return self::unitWhy($e) + $base;
         }
 
         $min = $existing['min_quantity'] ?? null;
@@ -117,13 +118,13 @@ final class SupplierPriceRows
             try {
                 $min = Quantity::parse($v['min_quantity'], (int) $unit['decimals'])->toDecimal();
             } catch (\InvalidArgumentException) {
-                return ['action' => 'skip', 'reason' => 'The least they take is not a quantity in ' . $unitCode] + $base;
+                return ImportWhy::skip('min_wrong', ['unit' => $unitCode]) + $base;
             }
         }
         $lead = $existing['lead_days'] ?? null;
         if (($v['lead_days'] ?? '') !== '') {
             if (preg_match('/^\d{1,3}$/', $v['lead_days']) !== 1 || (int) $v['lead_days'] > 365) {
-                return ['action' => 'skip', 'reason' => 'Lead days is a whole number from 0 to 365'] + $base;
+                return ImportWhy::skip('lead_days_wrong') + $base;
             }
             $lead = (int) $v['lead_days'];
         }
@@ -133,7 +134,7 @@ final class SupplierPriceRows
         if (!$keepPreferred) {
             $word = mb_strtolower($v['preferred']);
             if (!in_array($word, self::YES, true) && !in_array($word, self::NO, true)) {
-                return ['action' => 'skip', 'reason' => 'Preferred is yes or no'] + $base;
+                return ImportWhy::skip('preferred_wrong') + $base;
             }
             $preferred = in_array($word, self::YES, true);
         }
@@ -154,7 +155,7 @@ final class SupplierPriceRows
             }
         }
         if ($changes === []) {
-            return ['action' => 'skip', 'reason' => 'Already up to date'] + $base;
+            return ImportWhy::skip('up_to_date') + $base;
         }
 
         return ['action' => 'update', 'data' => $data, 'before' => $before, 'changes' => $changes, 'keep_preferred' => $keepPreferred] + $base;
@@ -290,36 +291,48 @@ final class SupplierPriceRows
         ];
     }
 
-    /** @return array{id: int, name: string}|string the supplier, or why the row is skipped */
-    private function supplierByName(int $tenantId, string $name): array|string
+    /** @return array{id: int, name: string}|array{action: string, reason: string, why?: array<string, int|string>} the supplier, or why the row is skipped */
+    private function supplierByName(int $tenantId, string $name): array
     {
         $rows = $this->db->all(
             'SELECT id, name, is_supplier FROM contacts WHERE tenant_id = :tenant_id AND archived_at IS NULL AND LOWER(name) = :name',
             [':tenant_id' => $tenantId, ':name' => mb_strtolower(trim($name))]
         );
         if ($rows === []) {
-            return 'There is no contact called "' . $name . '"; add the supplier first';
+            return ImportWhy::skip('supplier_unknown', ['name' => $name]);
         }
         if (count($rows) > 1) {
-            return 'More than one contact is called "' . $name . '"; give them different names, or choose the supplier for the whole file';
+            return ImportWhy::skip('supplier_twice', ['name' => $name]);
         }
         if (!DbBool::of($rows[0]['is_supplier'])) {
-            return $rows[0]['name'] . ' is not marked as a supplier; mark them as one on their contact page first';
+            return ImportWhy::skip('not_a_supplier', ['name' => (string) $rows[0]['name']]);
         }
 
         return ['id' => (int) $rows[0]['id'], 'name' => (string) $rows[0]['name']];
     }
 
-    /** @return array{id: int, name: string}|string */
-    private function supplierById(int $tenantId, ?int $id): array|string
+    /** @return array{id: int, name: string}|array{action: string, reason: string, why?: array<string, int|string>} */
+    private function supplierById(int $tenantId, ?int $id): array
     {
         if ($id === null) {
-            return 'No supplier';
+            return ImportWhy::skip('no_supplier');
         }
         try {
             return $this->supplierItems->supplier($tenantId, $id, 'contact_id');
         } catch (InventoryRejectedException $e) {
-            return $e->clientMessage;
+            return ($e->extra['code'] ?? null) === 'not_a_supplier'
+                ? ImportWhy::skip('not_a_supplier', ['name' => (string) $e->extra['name']])
+                : ['action' => 'skip', 'reason' => $e->clientMessage];
         }
+    }
+
+    /** @return array{action: string, reason: string, why?: array<string, int|string>} */
+    private static function unitWhy(InventoryRejectedException $e): array
+    {
+        $code = $e->extra['code'] ?? null;
+
+        return $code === 'unit_mismatch'
+            ? ImportWhy::skip('unit_mismatch', ['unit' => (string) $e->extra['unit'], 'base' => (string) $e->extra['base']])
+            : ['action' => 'skip', 'reason' => 'The unit ' . $e->clientMessage];
     }
 }

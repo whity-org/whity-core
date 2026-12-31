@@ -93,10 +93,10 @@ final class OptionImports
         $headerAt = SpreadsheetReader::headerIndex($rows);
         $data = array_slice($rows, $headerAt + 1);
         if ($data === []) {
-            throw new ProposalsRejectedException('The file has a header row but no rows under it');
+            throw new ProposalsRejectedException('The file has a header row but no rows under it', 422, ['code' => 'no_rows']);
         }
         if (count($data) > SpreadsheetReader::MAX_ROWS) {
-            throw new ProposalsRejectedException('The file has more than ' . SpreadsheetReader::MAX_ROWS . ' rows; import it in parts');
+            throw new ProposalsRejectedException('The file has more than ' . SpreadsheetReader::MAX_ROWS . ' rows; import it in parts', 422, ['code' => 'too_many_rows', 'max' => SpreadsheetReader::MAX_ROWS]);
         }
 
         return $this->show($tenantId, $this->jobs->create($tenantId, $actor, $fileName, $rows[$headerAt], $data));
@@ -118,7 +118,7 @@ final class OptionImports
     {
         $job = $this->jobs->find($tenantId, $id) ?? throw ProposalsRejectedException::notFound('Import');
         if (!in_array($job['status'], ['uploaded', 'checked'], true)) {
-            throw new ProposalsRejectedException('This import has already run', 409);
+            throw new ProposalsRejectedException('This import has already run', 409, ['code' => 'already_run']);
         }
         $options = $this->options($tenantId, $job, $input);
         $this->jobs->saveCheck($tenantId, $id, $options, self::summary($this->plan($tenantId, $job['rows'], $options)));
@@ -132,7 +132,7 @@ final class OptionImports
         $this->db->transaction(function () use ($tenantId, $id, $actor): void {
             $job = $this->jobs->find($tenantId, $id, true) ?? throw ProposalsRejectedException::notFound('Import');
             if ($job['status'] !== 'checked') {
-                throw new ProposalsRejectedException($job['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run', 409);
+                throw new ProposalsRejectedException($job['status'] === 'uploaded' ? 'Check the import before running it' : 'This import has already run', 409, ['code' => $job['status'] === 'uploaded' ? 'check_first' : 'already_run']);
             }
             $plan = $this->plan($tenantId, $job['rows'], $job['options']);
             $this->apply($tenantId, $id, $plan, ($job['options']['new_groups'] ?? 'phase') === 'phase', $actor);
@@ -152,10 +152,10 @@ final class OptionImports
         $this->db->transaction(function () use ($tenantId, $id, $actor): void {
             $job = $this->jobs->find($tenantId, $id, true) ?? throw ProposalsRejectedException::notFound('Import');
             if ($job['status'] !== 'imported' || $job['imported_at'] === null) {
-                throw new ProposalsRejectedException('Only an import that ran can be undone', 409);
+                throw new ProposalsRejectedException('Only an import that ran can be undone', 409, ['code' => 'not_run']);
             }
             if (!self::undoable($job['imported_at'], $this->jobs->now())) {
-                throw new ProposalsRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409);
+                throw new ProposalsRejectedException('An import can be undone for 24 hours after it runs; this one ran longer ago', 409, ['code' => 'undo_late']);
             }
             foreach ($this->jobs->changes($tenantId, $id) as $change) {
                 if ($change['entity_type'] === 'proposals.group') {
@@ -177,7 +177,7 @@ final class OptionImports
     {
         $job = $this->jobs->find($tenantId, $id) ?? throw ProposalsRejectedException::notFound('Import');
         if ($job['options'] === []) {
-            throw new ProposalsRejectedException('Check the import first', 409);
+            throw new ProposalsRejectedException('Check the import first', 409, ['code' => 'check_first']);
         }
         $stream = fopen('php://temp', 'r+');
         if ($stream === false) {

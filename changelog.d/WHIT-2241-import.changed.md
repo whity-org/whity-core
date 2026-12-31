@@ -1,0 +1,1 @@
+- **The import screen says why in your language.** Why a file can't be read, why a row is left out and why an import can't be undone now read in Arabic for contacts, items, stock and supplier prices. The file of skipped rows is still in English.
