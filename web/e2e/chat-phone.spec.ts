@@ -57,7 +57,7 @@ async function serve(page: Page, words: typeof EN) {
     line(ROOT + 1, 'awss', words.lines[2], 40),
     line(ROOT + 2, 'amro', words.lines[3], 31),
     line(ROOT + 3, 'emad', words.lines[4], 22),
-    line(ROOT + 4, 'awss', words.lines[5], 6, { reactions: [{ emoji: '🎉', count: 2, mine: true, names: [words.names.amro, words.names.emad] }] }),
+    line(ROOT + 4, 'awss', words.lines[5], 6, { reactions: [{ emoji: '🎉', count: 2, mine: true, people: [words.names.amro, words.names.emad] }] }),
   ];
   const replies = (['emad', 'awss', 'ibrahim', 'ibrahim'] as const).map((who, i) => line(ROOT + 20 + i, who, words.replies4[i], 50 - i * 12, { thread_root_id: ROOT, in_chat: false }));
   const team = (id: number, title: string, ago: number, over: Record<string, unknown> = {}) => ({
@@ -93,7 +93,7 @@ async function serve(page: Page, words: typeof EN) {
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 const at = (page: Page) => page.evaluate(() => location.pathname + location.search);
 const still = (page: Page) => expect(page.locator('[data-chat-screen="still"]')).toHaveCount(1);
-/** The rows seen whole between the header and the search. */
+/** The rows seen whole between the header and the tab bar. */
 const wholeRows = (page: Page) =>
   page.locator('[data-chat-phone] nav li > button').evaluateAll((rows) => {
     const list = rows[0]?.closest('.overflow-y-auto')?.getBoundingClientRect();
@@ -216,7 +216,8 @@ test.describe('Chat on a phone, pictures @pictures', () => {
 
   test('in a window of its own, as the installed app has', async ({ baseURL }, testInfo) => {
     const cookies = (JSON.parse(readFileSync(adminStatePath, 'utf8')) as { cookies: Parameters<Awaited<ReturnType<typeof chromium.launchPersistentContext>>['addCookies']>[0] }).cookies;
-    const app = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'chat-app-')), { channel: 'chrome', headless: true, args: ['--app=about:blank'], ...PHONE, baseURL });
+    // Emulating a phone's browser (isMobile) would take the window's own mode away.
+    const app = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'chat-app-')), { channel: 'chrome', headless: true, args: [`--app=${baseURL}/login`], viewport: PHONE.viewport, hasTouch: true, baseURL });
     try {
       await app.addCookies(cookies);
       const page = app.pages()[0] ?? (await app.waitForEvent('page'));

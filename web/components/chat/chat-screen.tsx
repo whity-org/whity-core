@@ -799,7 +799,7 @@ function ChatList({
   onLater: () => void;
   /** Search the messages of every chat for these words. */
   onSearch: (q: string) => void;
-  /** Chat has the whole phone: the chats come first, the newest on top, and the search is by the thumb (PW.12). */
+  /** Chat has the whole phone: the chats come first, the newest on top. */
   phone: boolean;
   /** A conversation lies over it. */
   covered: boolean;
@@ -820,16 +820,6 @@ function ChatList({
     { value: 'agents', label: t('tab.agents', 'Agents and bots') },
   ];
 
-  const search = (
-    <SearchField
-      value={query}
-      onValueChange={onQuery}
-      onSearch={onSearch}
-      label={t('list.search', 'Search chats')}
-      clearLabel={t('list.clear', 'Clear search')}
-      placeholder={t('list.search', 'Search chats')}
-    />
-  );
   // On a phone Threads and Later stand over the chats only while something in them waits; the menu always has them.
   const showThreads = !phone || threadsUnread > 0;
   const showLater = !phone || later.due + later.not_sent > 0;
@@ -848,7 +838,15 @@ function ChatList({
           <IconButton tooltip={phone ? 'bottom-end' : 'bottom'} icon="edit" label={t('new.action', 'New chat')} className={cn(phone && '[&_button]:size-12')} onClick={onNew} />
         </div>
         {!phone && <MyStatus api={api} myId={myId} />}
-        {!phone && search}
+        {/* On a phone the app's own search has it, by the thumb (PW.12). */}
+        <SearchField
+          value={query}
+          onValueChange={onQuery}
+          onSearch={onSearch}
+          label={t('list.search', 'Search chats')}
+          clearLabel={t('list.clear', 'Clear search')}
+          placeholder={t('list.search', 'Search chats')}
+        />
         {/* The kinds that don't fit go into More (WHIT-1815). */}
         <Tabs value={tab} onValueChange={(next) => onTab(next as Tab)} className="min-w-0">
           <TabsList variant="chips" aria-label={t('list.show', 'Show')}>
@@ -907,7 +905,6 @@ function ChatList({
         )}
         {items !== null && inSections && below}
       </div>
-      {phone && <div className="border-t border-border px-4 py-2">{search}</div>}
     </nav>
   );
 }

@@ -212,13 +212,11 @@ test('leaving a chat from its details goes to the list, not to the chat that has
   await waitFor(() => expect(at()).toBe('/chat'));
 });
 
-test('the search stands under the chats, and Threads, Later and the status are behind one button', async () => {
+test('Threads, Later and the status are behind one button', async () => {
   const user = userEvent.setup();
   arrive('/chat');
   render(<ChatScreen />);
-  const row = await screen.findByRole('button', { name: /Ovens/ });
-  const search = screen.getByRole('searchbox', { name: 'Search chats' });
-  expect(row.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  await screen.findByRole('button', { name: /Ovens/ });
   expect(screen.queryByRole('button', { name: /Threads$/ })).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Threads, Later and your status' }));
   await user.click(await screen.findByRole('menuitem', { name: 'Later' }));
