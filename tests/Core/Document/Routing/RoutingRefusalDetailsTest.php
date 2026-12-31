@@ -25,7 +25,7 @@ final class RoutingRefusalDetailsTest extends TestCase
 
     public function testAMissingAnswerNamesWhatToFillIn(): void
     {
-        $input = ['key' => 'file_no', 'label' => 'File number', 'type' => RouteStepInputs::TYPE_TEXT, 'required' => true, 'max_length' => 20];
+        $input = ['key' => 'file_no', 'label' => 'File number', 'label_ar' => null, 'type' => RouteStepInputs::TYPE_TEXT, 'required' => true, 'max_length' => 20];
         try {
             RouteStepInputs::accept([$input], ['file_no' => ' ']);
             self::fail('An empty answer was accepted.');
