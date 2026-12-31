@@ -121,6 +121,7 @@ final class CoreTables
         'desktop_plugin_releases' => '097_create_desktop_plugin_releases.php',
         'devices' => '044_create_devices.php',
         'document_artifacts' => '108_create_documents.php',
+        'document_print_data' => '530_create_document_print_data.php',
         'document_collection_items' => '114_create_document_collections.php',
         'document_collections' => '114_create_document_collections.php',
         'document_qr_scans' => '122_create_document_qr_tracking.php',
