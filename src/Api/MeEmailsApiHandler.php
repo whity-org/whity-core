@@ -100,11 +100,11 @@ final class MeEmailsApiHandler
         $email = strtolower(trim((string) ($body['email'] ?? '')));
 
         if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false || strlen($email) > self::MAX_EMAIL_LENGTH) {
-            return Response::error('A valid email address is required', 422);
+            return Response::error('A valid email address is required', 422, ['code' => 'email_invalid']);
         }
 
         if ($this->emails->countForProfile($profileId) >= self::MAX_EMAILS_PER_PROFILE) {
-            return Response::error('You have reached the maximum number of email addresses', 422);
+            return Response::error('You have reached the maximum number of email addresses', 422, ['code' => 'too_many_emails', 'limit' => self::MAX_EMAILS_PER_PROFILE]);
         }
 
         // An address signs in and resets the password, so adding one asks for the
@@ -118,7 +118,7 @@ final class MeEmailsApiHandler
         // distinguishing the two in the response (no enumeration of other
         // profiles' addresses).
         if ($this->emails->findByEmail($email) !== null) {
-            return Response::error('This email address is already registered', 409);
+            return Response::error('This email address is already registered', 409, ['code' => 'email_taken']);
         }
 
         $id = $this->emails->insert($profileId, $email, verified: false, isPrimary: false);
@@ -158,11 +158,11 @@ final class MeEmailsApiHandler
 
         $row = $this->findOwn($profileId, $params);
         if ($row === null) {
-            return Response::error('Email address not found', 404);
+            return Response::error('Email address not found', 404, ['code' => 'email_gone']);
         }
 
         if ($row['verified'] === true) {
-            return Response::error('This email address is already verified', 400);
+            return Response::error('This email address is already verified', 400, ['code' => 'email_confirmed']);
         }
 
         $limited = RateLimits::meEmailsResend()->take($this->store, 'me-emails:resend:' . $row['id']);
@@ -197,11 +197,11 @@ final class MeEmailsApiHandler
 
         $row = $this->findOwn($profileId, $params);
         if ($row === null) {
-            return Response::error('Email address not found', 404);
+            return Response::error('Email address not found', 404, ['code' => 'email_gone']);
         }
 
         if ($row['verified'] !== true) {
-            return Response::error('Verify this email address before setting it as primary', 400);
+            return Response::error('Verify this email address before setting it as primary', 400, ['code' => 'email_unconfirmed']);
         }
 
         $before = (string) ($this->emails->findPrimaryForProfile($profileId)['email'] ?? '');
@@ -217,7 +217,7 @@ final class MeEmailsApiHandler
 
         $updated = $this->emails->findById((int) $row['id']);
         if ($updated === null) {
-            return Response::error('Email address not found', 404);
+            return Response::error('Email address not found', 404, ['code' => 'email_gone']);
         }
 
         return Response::json(['data' => self::toPublicEmail($updated)]);
@@ -235,27 +235,28 @@ final class MeEmailsApiHandler
 
         $row = $this->findOwn($profileId, $params);
         if ($row === null) {
-            return Response::error('Email address not found', 404);
+            return Response::error('Email address not found', 404, ['code' => 'email_gone']);
         }
 
         // WHIT-1549: removed here it would be back on the next sign-in.
         if (self::managedBy($row) !== null) {
-            return Response::error('This address comes from your Whity ID. Remove it there.', 409);
+            return Response::error('This address comes from your Whity ID. Remove it there.', 409, ['code' => 'email_managed']);
         }
 
         if ($this->emails->countForProfile($profileId) <= 1) {
-            return Response::error('Cannot remove your only email address', 409);
+            return Response::error('Cannot remove your only email address', 409, ['code' => 'email_only']);
         }
 
         if ($row['is_primary'] === true) {
             return Response::error(
                 'Cannot remove your primary email address. Set a different address as primary first.',
-                409
+                409,
+                ['code' => 'email_primary']
             );
         }
 
         if ($this->emails->delete((int) $row['id']) === 0) {
-            return Response::error('Email address not found', 404);
+            return Response::error('Email address not found', 404, ['code' => 'email_gone']);
         }
         // A reset link that went to it, or to an address not noted, stops working.
         // Password_resets is a sanctioned GLOBAL identity table (ADR 0005 §2)
