@@ -266,6 +266,27 @@ describe('AppCommandPalette', () => {
     await waitFor(() => expect(push).toHaveBeenCalledWith('/admin/document-library/42'));
   });
 
+  it.each([
+    ['stopped early', { ok: true, json: async () => ({ data: [], incomplete: true }) }, /stopped before it looked everywhere/],
+    ['was refused', { ok: false, status: 500, json: async () => ({}) }, /didn’t work just now/],
+  ])('a search that %s never reads as nothing found', async (_what, answer, says) => {
+    jest.useFakeTimers();
+    fetchMock.mockResolvedValue(answer);
+    mockNav = [];
+    render(<AppCommandPalette />);
+    fireEvent.keyDown(window, { key: 'k', metaKey: true });
+    fireEvent.change(screen.getByTestId('command-palette-input'), { target: { value: 'walnut' } });
+    await act(async () => {
+      jest.advanceTimersByTime(250);
+    });
+    jest.useRealTimers();
+    expect(await screen.findByText(says)).toBeInTheDocument();
+    expect(screen.queryByText('Nothing matches')).not.toBeInTheDocument();
+    // The next words are a new search: nothing is known of it yet.
+    fireEvent.change(screen.getByTestId('command-palette-input'), { target: { value: 'walnuts' } });
+    expect(screen.queryByText(says)).not.toBeInTheDocument();
+  });
+
   it('ends the search on its way when the person types on, and names its field to the server', async () => {
     jest.useFakeTimers();
     fetchMock.mockReset();

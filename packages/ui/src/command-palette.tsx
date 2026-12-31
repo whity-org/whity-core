@@ -78,6 +78,8 @@ export interface CommandPaletteProps {
   items: CommandPaletteItem[]
   placeholder?: string
   emptyLabel?: string
+  /** Said above the results, when they aren't all there is. An empty list says it as its `emptyLabel`. */
+  note?: string
   /** Accessible name for the dialog. */
   label?: string
   /**
@@ -183,6 +185,7 @@ export function CommandPalette({
   items,
   placeholder = "Type a command…",
   emptyLabel = "No matching command",
+  note,
   label = "Command palette",
   onQueryChange,
   footer,
@@ -384,6 +387,12 @@ export function CommandPalette({
     </span>
   )
 
+  const remark = note !== undefined && shown.length > 0 && (
+    <p role="status" className="shrink-0 px-4 pt-2 text-sm text-muted-foreground" data-testid="command-palette-note">
+      {note}
+    </p>
+  )
+
   const list = (
     <div
       ref={listRef}
@@ -514,6 +523,7 @@ export function CommandPalette({
             </div>
             {scope !== undefined && <div className="shrink-0 px-3 pt-1.5">{scope}</div>}
             {count}
+            {remark}
             {list}
             <div aria-hidden className="mx-auto my-2 h-1 w-10 shrink-0 rounded-full bg-border" />
           </div>
@@ -544,6 +554,7 @@ export function CommandPalette({
         <div className="flex items-center gap-2 border-b border-border px-4">{field}</div>
         {scope !== undefined && <div className="px-3 pt-2">{scope}</div>}
         {count}
+        {remark}
         {list}
         {footer !== undefined && (
           <div className="flex gap-4 border-t border-border px-4 py-2 text-[0.8125rem] text-muted-foreground">

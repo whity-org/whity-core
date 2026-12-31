@@ -84,6 +84,17 @@ final class SearchPaceRealEngineTest extends TestCase
         self::assertSame([['second'], false, ['first', 'second']], $this->after($pdo, $store, ['first' => $newer('field-one-1'), 'second' => null], '4:8:field-one-1'));
     }
 
+    /** One that broke is said too, or its silence would read as "there is none". */
+    public function testASourceThatBreaksDoesNotLookLikeNothingFound(): void
+    {
+        $breaks = static function (): void {
+            throw new \RuntimeException('no such column');
+        };
+
+        self::assertSame(['found' => ['second'], 'incomplete' => true], $this->ask(new PDO('sqlite::memory:'), ['first' => $breaks, 'second' => null]));
+        self::assertSame(['found' => [], 'incomplete' => true], $this->ask(new PDO('sqlite::memory:'), ['first' => $breaks]));
+    }
+
     public function testNoStepBeginsAfterTheTime(): void
     {
         $pace = new SearchPace(new PDO('sqlite::memory:'), totalMs: 50);

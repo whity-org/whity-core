@@ -546,6 +546,7 @@ export function ChatScreen() {
           onBack={back}
           onChanged={() => void loadList()}
           onRead={(messageId) => readCustomer(id, messageId)}
+          toMessage={isOpen ? toMessage : null}
         />
       );
     }
@@ -1389,12 +1390,12 @@ function OpenChat({
     [api, chatId, merge, messages]
   );
 
-  // Opened at a message: once the chat is here.
-  const went = useRef(false);
+  // Opened at a message, or sent to another one of the same chat: once the chat is here.
+  const went = useRef<number | null>(null);
   const ready = chat !== null;
   useEffect(() => {
-    if (!ready || went.current || toMessage === null || toThread !== null) return;
-    went.current = true;
+    if (!ready || went.current === toMessage || toMessage === null || toThread !== null) return;
+    went.current = toMessage;
     void goTo(toMessage, found);
   }, [ready, toMessage, toThread, found, goTo]);
 
@@ -3103,10 +3104,10 @@ function ThreadPane({
     void api.readThread(rootId, newestReply).then(onRead, () => undefined);
   }, [api, rootId, following, newestReply, onRead]);
 
-  const went = useRef(false);
+  const went = useRef<number | null>(null);
   useEffect(() => {
-    if (toReply === null || went.current || root === null) return;
-    went.current = true;
+    if (toReply === null || went.current === toReply || root === null) return;
+    went.current = toReply;
     document.getElementById(`chat-reply-${toReply}`)?.scrollIntoView({ block: 'center' });
   }, [toReply, root]);
 
