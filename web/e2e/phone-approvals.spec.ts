@@ -38,7 +38,11 @@ const one = (id: number, language: Language, more: object = {}) =>
     diff: [{ field: 'website', before: LINK, after: `${LINK}/${ID}` }, { field: 'notes', before: LONG[language], after: ID }], ...more,
   });
 
-/** The words and buttons that stand outside the screen, or outside a part that cuts them off. */
+/**
+ * The words and buttons that stand outside the screen, or outside a part that cuts them off.
+ * A part that scrolls cuts them off too: a page or a chat that scrolls up and down says it
+ * scrolls sideways as well. Only tables and strips of tabs are meant to.
+ */
 const cutOff = (page: Page) =>
   page.evaluate(() => {
     const found: string[] = [];
@@ -51,8 +55,9 @@ const cutOff = (page: Page) =>
       let skip = false;
       for (let part: Element | null = holder; part; part = part.parentElement) {
         const style = getComputedStyle(part);
-        if (style.textOverflow === 'ellipsis' || ['auto', 'scroll'].includes(style.overflowX)) skip = true;
-        if (['clip', 'hidden'].includes(style.overflowX)) {
+        const sideways = ['auto', 'scroll'].includes(style.overflowX) && (part.matches('[role="tablist"]') || part.querySelector(':scope > table, :scope > [role="tablist"]') !== null);
+        if (style.textOverflow === 'ellipsis' || sideways) skip = true;
+        if (style.overflowX !== 'visible') {
           const box = part.getBoundingClientRect();
           left = Math.max(left, box.left);
           right = Math.min(right, box.right);
