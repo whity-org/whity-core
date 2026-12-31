@@ -19,7 +19,8 @@ import { Icon } from '@whity/ui/icon';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { UserText } from '@/components/ui/user-text';
-import { LoadState, Outcome, PageTitle, serverText, useAreaLoad } from '@/components/customer-area/area-parts';
+import { LoadState, Outcome, PageTitle, useAreaLoad } from '@/components/customer-area/area-parts';
+import { useAreaRefusal } from '@/components/customer-area/use-area-refusal';
 import { MessageThread } from '@/components/customer-area/message-thread';
 import { ListHeading } from '@/components/private-chats/private-chat-list';
 import { PrivateChatsHome } from '@/components/private-chats/private-chats-home';
@@ -41,6 +42,7 @@ export default function CustomerMessages() {
 
 function Messages() {
   const t = useTranslation('customer');
+  const refused = useAreaRefusal();
   const dates = useDateDisplay();
   const router = useRouter();
   const { handle, phase, reload } = useCustomerArea();
@@ -57,7 +59,7 @@ function Messages() {
       router.push(areaHref(handle, `messages/${id}`));
       return null;
     }
-    return serverText(error) ?? t('messages.failed', 'Your message wasn’t sent. Try again.');
+    return refused(error, t('messages.failed', 'Your message wasn’t sent. Try again.'));
   };
 
   const rows =

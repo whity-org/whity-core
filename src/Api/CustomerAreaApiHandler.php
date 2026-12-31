@@ -204,7 +204,7 @@ final class CustomerAreaApiHandler
             }
             $email = $this->verifiedEmailFor((int) $ws['id'], $me);
             if ($email === null) {
-                return Response::error('Confirm your email address first, then try again.', 409);
+                return Response::error('Confirm your email address first, then try again.', 409, ['code' => 'confirm_email']);
             }
             // WHIT-1551: the code of who invited them, from their link. A bad one never stops joining.
             $code = JsonBody::parsed($request)['referral_code'] ?? null;
@@ -330,7 +330,7 @@ final class CustomerAreaApiHandler
     {
         return $this->ownBooking($request, $params, true, function (int $tenantId, int $id) use ($request): Response {
             $start = Interval::fromApi(JsonBody::parsed($request)['starts_at'] ?? null)
-                ?? throw new CalendarRejectedException('Choose a time', 422);
+                ?? throw new CalendarRejectedException('Choose a time', 422, ['code' => 'no_start']);
             $booking = $this->booking->moveByCustomer($tenantId, $id, $start);
 
             return Response::json(['data' => PublicBookingApiHandler::forCustomer($booking, new \Whity\Core\Calendar\CustomerPrices($this->db), $tenantId)]);
@@ -610,7 +610,7 @@ final class CustomerAreaApiHandler
             }
             $text = $this->messageText($request);
             if ($text === null) {
-                return Response::error('Write a message first.', 422);
+                return Response::error('Write a message first.', 422, ['code' => 'no_message']);
             }
             $requestId = $this->requestId($request, (int) $me['profile_id']);
             if ($requestId === false) {
@@ -648,7 +648,7 @@ final class CustomerAreaApiHandler
             }
             $text = $this->messageText($request);
             if ($text === null) {
-                return Response::error('Write a message first.', 422);
+                return Response::error('Write a message first.', 422, ['code' => 'no_message']);
             }
             $requestId = $this->requestId($request, (int) $me['profile_id']);
             if ($requestId === false) {
@@ -988,7 +988,7 @@ final class CustomerAreaApiHandler
                 return Response::error(self::NOT_FOUND, 404);
             }
             if ($me['staff']) {
-                return Response::error(self::LEAVE_STAFF, 409);
+                return Response::error(self::LEAVE_STAFF, 409, ['code' => 'leave_staff']);
             }
             $stmt = $this->db->prepare(
                 "SELECT id FROM memberships WHERE tenant_id = :tid AND profile_id = :pid AND kind = 'customer'"

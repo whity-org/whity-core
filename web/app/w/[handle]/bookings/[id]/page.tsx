@@ -20,7 +20,8 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { UserText } from '@/components/ui/user-text';
-import { LoadState, PageTitle, serverText, useAreaLoad, useLocalized } from '@/components/customer-area/area-parts';
+import { LoadState, PageTitle, useAreaLoad, useLocalized } from '@/components/customer-area/area-parts';
+import { useAreaBookingRefusal } from '@/components/customer-area/use-area-refusal';
 
 type Booking = components['schemas']['CustomerAreaBooking'];
 type Slot = { starts_at: string; ends_at: string };
@@ -48,6 +49,7 @@ export default function CustomerBooking({ params }: { params: Promise<{ id: stri
 
 function BookingView({ handle, booking, onChanged }: { handle: string; booking: Booking; onChanged: () => void }) {
   const t = useTranslation('customer');
+  const refused = useAreaBookingRefusal();
   const name = useLocalized();
   const dates = useDateDisplay({ timeZone: booking.time_zone });
   const [mode, setMode] = useState<'view' | 'move' | 'cancel'>('view');
@@ -84,7 +86,7 @@ function BookingView({ handle, booking, onChanged }: { handle: string; booking: 
       setMode('view');
       onChanged();
     } else {
-      setProblem(serverText(error) ?? t('booking.moveFailed', 'The booking didn’t move. Choose another time.'));
+      setProblem(refused(error, response.status, t('booking.moveFailed', 'The booking didn’t move. Choose another time.')));
     }
   };
 
@@ -100,7 +102,7 @@ function BookingView({ handle, booking, onChanged }: { handle: string; booking: 
       setMode('view');
       onChanged();
     } else {
-      setProblem(serverText(error) ?? t('booking.cancelFailed', 'The booking wasn’t cancelled. Try again.'));
+      setProblem(refused(error, response.status, t('booking.cancelFailed', 'The booking wasn’t cancelled. Try again.')));
     }
   };
 
