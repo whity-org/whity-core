@@ -6,7 +6,7 @@
  * that narrow it down by kind and time.
  */
 
-import { useCallback, type ReactNode } from 'react';
+import { Fragment, useCallback, type ReactNode } from 'react';
 import type { components } from '@whity/api-client';
 import { cn } from '@whity/ui/utils';
 import { useCurrentLanguage, useTranslation } from '@whity/features/i18n';
@@ -38,8 +38,32 @@ export function bestFirst(groups: SearchGroup[]): { hit: SearchHit; label: Searc
     .sort((a, b) => (a.hit.rank ?? 0) - (b.hit.rank ?? 0));
 }
 
-/** A text with the words that matched underlined. The words come folded, as the server compares them. */
+/**
+ * A stretch without Arabic or Hebrew that may hold an amount, a phone number,
+ * a date or a document number: $522.00, JOD 312.000, 079 100 0142, INV-2026-0114.
+ */
+const LEFT_TO_RIGHT =
+  /((?:[+\-\u2212]|\p{Sc}|\((?=\d+\)))*[\p{Script=Latin}\d](?:[^\n·\u0590-\u08FF\u2066-\u2069\uFB1D-\uFDFF\uFE70-\uFEFF]*[\p{Script=Latin}\d%\p{Sc}])?)/u;
+
+/**
+ * A text of a record with the words that matched underlined. Whatever has
+ * digits reads from left to right, also between Arabic words (CU.1: $522.00 in
+ * both languages).
+ */
 export function Marked({ text, words = [] }: { text: string; words?: readonly string[] }): ReactNode {
+  return text.split(LEFT_TO_RIGHT).map((part, i) =>
+    /[0-9]/.test(part) ? (
+      <bdi key={i} dir="ltr">
+        {underlined(part, words)}
+      </bdi>
+    ) : (
+      <Fragment key={i}>{underlined(part, words)}</Fragment>
+    )
+  );
+}
+
+/** The words come folded, as the server compares them. */
+function underlined(text: string, words: readonly string[]): ReactNode {
   if (words.length === 0) return text;
   return text.split(/([^\p{L}\p{M}\p{N}]+)/u).map((part, i) =>
     words.includes(fold(part)) ? (

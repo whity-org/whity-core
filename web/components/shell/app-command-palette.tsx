@@ -697,7 +697,11 @@ export function AppCommandPalette() {
     // to connect one (D2), to people who may open AI principals.
     const askable = data.agents !== null && data.agents.length > 0;
     const words = query.trim();
-    const agent: CommandPaletteItem[] = askable
+    // On a phone, what the results were narrowed down to needs the room.
+    const crowded = phone && records.length > 0 && (only.type !== null || only.time !== null);
+    const agent: CommandPaletteItem[] = crowded
+      ? []
+      : askable
       ? [
           {
             id: 'agent-ask',
@@ -728,7 +732,7 @@ export function AppCommandPalette() {
       : [];
 
     return [...recentRows, ...settingRows, ...records, ...chatRows, ...pages, ...actions, ...commandRows, ...agent];
-  }, [groups, only, whyFound, navItems, navLabels, settingsHidden, settingsLabel, settingsIndex, isSystemTenant, ta, workspaceName, currentLanguage, theme, toggleTheme, router, t, query, commands, commandRow, recent, data.recentDocuments, data.chats, data.agents, aiPage, openPlace, pluginActions]);
+  }, [groups, only, phone, whyFound, navItems, navLabels, settingsHidden, settingsLabel, settingsIndex, isSystemTenant, ta, workspaceName, currentLanguage, theme, toggleTheme, router, t, query, commands, commandRow, recent, data.recentDocuments, data.chats, data.agents, aiPage, openPlace, pluginActions]);
 
   const commandMode = commandItems !== null;
   const rows = commandItems ?? items;

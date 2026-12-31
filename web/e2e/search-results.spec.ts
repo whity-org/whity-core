@@ -29,7 +29,7 @@ const WORDS = {
     typed: 'فاتوره نورثوند', best: 'الأقرب', why: 'السبب: قريب من', only: 'الشهر الماضي فقط', kind: /^الفواتير .*فقط$/, nothing: 'لا نتيجة قريبة',
     hits: [
       { type: 'invoice', title: 'INV-2026-0114 · نورثويند', subtitle: 'غير مدفوعة · $522.00', at: '2026-12-08 00:00:00', why: [{ reason: 'close', word: 'نورثويند' }], words: ['نورثويند'] },
-      { type: 'message', title: 'نورثويند', subtitle: 'هل يمكن إرسال فاتورة الطحين مرة أخرى؟', at: '2026-12-12 09:00:00', why: [{ reason: 'close', word: 'نورثويند' }, { reason: 'inside', word: 'فاتوره' }], words: ['نورثويند', 'فاتوره'] },
+      { type: 'message', title: 'نورثويند', subtitle: 'أرسل فاتورة JOD 312.000 إلى 079 100 0142 قبل 2027-01-05', at: '2026-12-12 09:00:00', why: [{ reason: 'close', word: 'نورثويند' }, { reason: 'inside', word: 'فاتوره' }], words: ['نورثويند', 'فاتوره'] },
       { type: 'invoice', title: 'INV-2026-0121 · نورثويند', subtitle: 'مدفوعة · $96.00', at: '2026-11-20 00:00:00', why: [{ reason: 'close', word: 'نورثويند' }], words: ['نورثويند'] },
       { type: 'item', title: 'زبدة، صندوق 5 كغ', subtitle: 'من نورثويند', at: '2026-10-02 00:00:00', why: [{ reason: 'close', word: 'نورثويند' }], words: ['نورثويند'] },
     ] as Hit[],
@@ -62,6 +62,26 @@ async function open(page: Page, phone: boolean) {
   await expect(box(page)).toBeFocused();
 }
 
+/** Whether each letter of a text stands to the right of the one before it. */
+const inOrder = (page: Page, written: string) =>
+  results(page).evaluate((root, text) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const places: { letter: string; left: number; top: number }[] = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (let i = 0; i < (node.textContent ?? '').length; i++) {
+        const range = document.createRange();
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const at = range.getBoundingClientRect();
+        places.push({ letter: node.textContent![i], left: at.left, top: at.top });
+      }
+    }
+    const from = places.map((place) => place.letter).join('').indexOf(text);
+    if (from < 0) return null;
+    // A line may end within it.
+    return places.slice(from + 1, from + text.length).every((place, i) => place.left > places[from + i].left || place.top > places[from + i].top + 4);
+  }, written);
+
 const DEVICES = {
   'small-phone': { viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true },
   phone: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true },
@@ -92,6 +112,9 @@ for (const [device, use] of Object.entries(DEVICES)) {
         await expect(records(page).first()).toContainText(words.why);
         await expect(records(page).first()).toBeInViewport({ ratio: 1 });
         await expect(records(page).first().locator('mark')).toHaveCount(1);
+        for (const written of language === 'ar' ? ['$522.00', 'JOD 312.000', '079 100 0142', '2027-01-05'] : ['$522.00']) {
+          expect(await inOrder(page, written), `${written} reads from left to right`).toBe(true);
+        }
         await shot('1-found');
 
         await results(page).getByRole('button', { name: words.kind }).click();
@@ -101,6 +124,7 @@ for (const [device, use] of Object.entries(DEVICES)) {
         await month.click();
         await expect(records(page)).toHaveCount(1);
         await expect(month).toHaveAttribute('aria-pressed', 'true');
+        await expect(results(page).getByTestId(/^command-item-agent-/)).toHaveCount(phone ? 0 : 1);
         await shot('2-narrowed');
         // Once more, and everything is back.
         await month.click();
