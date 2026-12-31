@@ -79,6 +79,11 @@ final class SanctionedGlobalTables
         'external_identities' => 'Federated (SSO/OIDC) account links to global profiles (WC-7ad4); identity is per-person, not per-tenant — no tenant_id column.',
         'identity_account_events' => 'The ids of account events the trusted issuer pushed (WHIT-1635), so each is applied once; an event is about a person, not a workspace — no tenant_id column.',
 
+        // WHIT-2301 (migration 533) — the pattern or photo a person chose for
+        // themselves, in every workspace, like their name. Rows join only to profiles.
+        // Who may see one is asked at every read, by a shared workspace.
+        'person_pictures' => 'The picture a person chose for themselves (WHIT-2301); it is theirs in every workspace — no tenant_id column.',
+
         // WC-91f2 (Phase F) — cross-worker atomic counter store (migration 032).
         // Keys are platform-wide identifiers (e.g. "login:fail:user:42",
         // "login:fail:ip:1.2.3.4") with no inherent tenant scope; the same counter

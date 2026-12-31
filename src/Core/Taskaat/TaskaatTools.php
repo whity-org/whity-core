@@ -33,6 +33,7 @@ use Whity\Sdk\Mcp\McpToolContext;
 final class TaskaatTools
 {
     public const KEY = self::class;
+    private const PREFIX = 'taskaat_';
 
     private const ID = ['type' => 'string', 'description' => 'Task short id (e.g. WHIT-12) or UUID.'];
     private const PROJECT = ['type' => 'string', 'description' => 'Project prefix, slug or UUID. A board is a Taskaat project.'];
@@ -72,13 +73,16 @@ final class TaskaatTools
             'section_id' => ['type' => 'string'],
             'milestones' => ['type' => 'array', 'items' => ['type' => 'string']],
         ], ['project_id', 'text'], true],
-        'update_task' => ['Change a Taskaat task: title, detail, priority, due date or status. Setting done runs the same checks as completing it.', [
+        'update_task' => ['Change a Taskaat task: title, detail, priority, due date, status, or which tasks it waits for. Setting done runs the same checks as completing it.', [
             'task_id' => self::ID,
             'text' => ['type' => 'string'],
             'detail' => ['type' => 'string'],
             'priority' => ['type' => 'string', 'enum' => ['rush', 'high', 'medium', 'low']],
             'status' => ['type' => 'string', 'enum' => ['pending', 'in_progress', 'done']],
             'due_date' => ['type' => 'string'],
+            'blocked_by' => ['type' => 'array', 'items' => ['type' => 'string'], 'description' => 'The tasks this one waits for, by id (WHIT-12). The whole list: read the task first, because what you leave out is removed. [] removes them all. A circle is refused.'],
+            'enforce_blocked_by' => ['type' => 'boolean', 'description' => 'Send it with blocked_by. true: this task can\'t be closed until those are done. false: for information only, which is also what leaving it out does.'],
+            'agent_ready' => ['type' => 'boolean', 'description' => 'true: a runner may start this task by itself. Only a person decides that, so it always waits for their approval, each time. false takes it back.'],
         ], ['task_id'], true],
         'complete_task' => ['Mark a Taskaat task done. Without passing evidence it stays Done, unverified.', ['task_id' => self::ID], ['task_id'], true],
         'uncomplete_task' => ['Reopen a done Taskaat task.', ['task_id' => self::ID], ['task_id'], true],
@@ -121,6 +125,19 @@ final class TaskaatTools
     {
     }
 
+    /**
+     * Whether a call waits for a person whatever they chose for the app that asks: a
+     * runner starts a task that is marked ready, so only a person marks one (WHIT-2196).
+     * On every Taskaat tool, because arguments core doesn't know are passed through; and
+     * any value but false, because Taskaat reads the value, not core.
+     *
+     * @param array<string, mixed> $arguments
+     */
+    public static function alwaysWaits(string $toolName, array $arguments): bool
+    {
+        return str_starts_with($toolName, self::PREFIX) && ($arguments['agent_ready'] ?? false) !== false;
+    }
+
     /** @return list<string> Taskaat tool names forwarded. */
     public static function forwarded(): array
     {
@@ -147,7 +164,7 @@ final class TaskaatTools
                 $schema['required'] = $required;
             }
             $reason = $registry->register([
-                'name' => 'taskaat_' . $tool,
+                'name' => self::PREFIX . $tool,
                 'description' => $description . ' Other Taskaat arguments are passed through.',
                 'inputSchema' => $schema,
                 'annotations' => $writes

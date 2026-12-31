@@ -13,7 +13,7 @@ namespace Whity\Auth;
  * therefore stay inside that workspace: it may not switch into another of the
  * person's workspaces (System Tenant 0 included), and it may not change what
  * every other workspace relies on: the person's email addresses, linked
- * sign-ins, phone, two-step setup, devices, MCP tokens, sessions elsewhere, or
+ * sign-ins, phone, picture, two-step setup, devices, MCP tokens, sessions elsewhere, or
  * workspace ownership offers.
  *
  * The confinement is a signed claim on the access and refresh tokens, so it
@@ -62,6 +62,7 @@ final class TenantConfinement
         '#^/api(?:/v1)?/me$#',
         '#^/api(?:/v1)?/me/phone$#',
         '#^/api(?:/v1)?/me/signature$#',
+        '#^/api(?:/v1)?/me/picture$#',
         // Creating a workspace spends the person's own owner quota and trial,
         // which a workspace's sign-in provider does not speak for (TM-9).
         '#^/api(?:/v1)?/workspaces$#',

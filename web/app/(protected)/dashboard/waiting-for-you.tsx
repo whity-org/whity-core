@@ -199,7 +199,7 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
             : t('dashboard.waiting.hint', 'Urgent first, then newest. Agents’ suggestions are dashed until you decide.')}
         </p>
       </div>
-      <ul className="grid gap-3">
+      <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
         {shown.map((row) => {
           const changes = row.proposal !== undefined ? changesInRow(row.proposal) : null;
           return (
@@ -221,10 +221,10 @@ export function WaitingForYou({ onChange }: { onChange?: () => void }) {
             >
               <Icon name={row.kind !== 'document' ? 'robot' : 'document'} size={16} />
             </span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 wrap-anywhere">
               <p className="font-medium text-foreground">{row.title}</p>
               {row.proposal?.subject && (
-                <p className="text-sm break-words text-foreground">
+                <p className="text-sm text-foreground">
                   <SubjectParts subject={row.proposal.subject} />
                 </p>
               )}

@@ -90,8 +90,11 @@ final class SanctionedGlobalTablesTest extends TestCase
         // 14 (WHIT-2159): sign_in_limits — sign-ins refused by a limit, counted
         // beside shared_store until the limit ends; nobody is signed in yet, so
         // there is no workspace, and a row is gone minutes after its limit.
+        // 15 (WHIT-2301): person_pictures — the pattern or photo a person chose,
+        // theirs in every workspace as their name is; a read asks for a shared
+        // workspace first.
         self::assertLessThanOrEqual(
-            14,
+            15,
             count(SanctionedGlobalTables::all()),
             'The sanctioned global-table allowlist should stay minimal; review any growth.'
         );

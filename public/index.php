@@ -8444,6 +8444,12 @@ $myPhoneHandler = new \Whity\Api\MyPhoneApiHandler($tokenValidator, new \Whity\C
 $router->register('GET', '/api/me/phone', [$myPhoneHandler, 'get'], null);
 $router->register('PUT', '/api/me/phone', [$myPhoneHandler, 'update'], null);
 $router->register('PUT', '/api/me/name', [new \Whity\Api\MyNameApiHandler($tokenValidator, new \Whity\Core\Identity\ChosenName($db->getPdo())), 'update'], null);
+// WHIT-2301: the pattern or photo a person chose, and who of the people on a screen chose one.
+$peoplePicturesHandler = new \Whity\Api\PeoplePicturesApiHandler($tokenValidator, new \Whity\Core\Identity\PersonPicture($db->getPdo()));
+$router->register('GET', '/api/me/picture', [$peoplePicturesHandler, 'mine'], null);
+$router->register('PUT', '/api/me/picture', [$peoplePicturesHandler, 'update'], null);
+$router->register('GET', '/api/people/pictures', [$peoplePicturesHandler, 'people'], null);
+$router->register('GET', '/api/people/{id:\d+}/picture', [$peoplePicturesHandler, 'photo'], null);
 
 // Per-tenant notification SENDER configuration (WC-notifications, d70c6083). A
 // tenant admin manages their OWN tenant's per-channel sender (from/reply-to,

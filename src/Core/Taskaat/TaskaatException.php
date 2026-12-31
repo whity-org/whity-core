@@ -20,6 +20,15 @@ final class TaskaatException extends \RuntimeException
     /** A label is not one of the board's (422); nothing was written. */
     public const UNKNOWN_LABEL = 'taskaat_unknown_label';
 
+    /** A task to wait for isn't there, or the person can't open it (422); nothing was written. */
+    public const LINK_NOT_FOUND = 'taskaat_link_not_found';
+
+    /** A task was asked to wait for itself (422); nothing was written. */
+    public const LINK_SELF = 'taskaat_link_self';
+
+    /** The tasks would wait for each other (422); nothing was written. */
+    public const LINK_CIRCLE = 'taskaat_link_circle';
+
     /** Taskaat made the task but could not save its labels or who has it (502). */
     public const CREATED_INCOMPLETE = 'task_created_incomplete';
 
