@@ -138,7 +138,10 @@ final class PipelineReportsRealEngineTest extends TestCase
         $this->deals->move(1, DealViewer::everyone(), $a, ['stage_id' => $this->stages[1]['id']], self::AMRO);
         $this->deals->win(1, DealViewer::everyone(), $a, [], self::AMRO);
 
-        $conversion = $this->report('stage_conversion');
+        // A move is kept with the database's own time and is never changed, so this report looks at the days around now.
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        [$from, $to, $previous] = $this->reports->range(1, $now->modify('-2 days')->format('Y-m-d'), $now->modify('+2 days')->format('Y-m-d'));
+        $conversion = $this->reports->build(1, 'stage_conversion', $from, $to, $previous);
         self::assertSame(2, $conversion['rows'][0]['entered']);
         self::assertSame(1, $conversion['rows'][0]['moved_on']);
         self::assertSame(0.5, $conversion['rows'][0]['won_rate']);
