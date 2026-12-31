@@ -13,7 +13,8 @@
 
 import { useState } from 'react';
 import { useToast } from '@/lib/toast-context';
-import { inventoryErrorText, savePdf, type PrintLanguage, type Printed } from '@/lib/inventory/api';
+import { savePdf, type PrintLanguage, type Printed } from '@/lib/inventory/api';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import { Button } from '@whity/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@whity/ui/dropdown-menu';
 import { Icon } from '@whity/ui/icon';
@@ -31,6 +32,7 @@ interface PrintMenuProps {
 
 export function PrintMenu({ print, fileName, label, size = 'default', testId }: PrintMenuProps) {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
 
@@ -45,7 +47,7 @@ export function PrintMenu({ print, fileName, label, size = 'default', testId }: 
       }
       savePdf(pdf, `${fileName}${lang === 'ar' ? '-ar' : ''}`);
     } catch (error) {
-      toast.addToast(inventoryErrorText(error), 'error');
+      toast.addToast(refused(error), 'error');
     } finally {
       setBusy(false);
     }

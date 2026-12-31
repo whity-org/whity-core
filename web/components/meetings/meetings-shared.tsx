@@ -51,6 +51,11 @@ export function rolesOf(body: BodyWithMembers, role: ConveningBodyMember['member
   return body.members.filter((m) => m.left_at === null && m.member_role === role).map((m) => nameOf(m.profile_id));
 }
 
+/** The same people with their ids, for their pictures. */
+export function membersIn(body: BodyWithMembers, role: ConveningBodyMember['member_role']): number[] {
+  return body.members.filter((m) => m.left_at === null && m.member_role === role).map((m) => m.profile_id);
+}
+
 export interface MeetingAccess {
   loading: boolean;
   canRead: boolean;

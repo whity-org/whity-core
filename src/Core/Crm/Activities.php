@@ -323,6 +323,7 @@ final class Activities
                     'to_stage_names' => is_string($m['to_names']) ? json_decode($m['to_names'], true) : null,
                     'value_minor' => (int) $m['value_minor'], 'currency' => (string) $m['currency'],
                     'by_name' => is_string($m['moved_by_name']) ? $m['moved_by_name'] : null,
+                    'by_profile_id' => InventoryDb::int($m['moved_by_profile_id']),
                 ];
             }
         }

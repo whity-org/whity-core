@@ -268,7 +268,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <Avatar name={contact.name} pattern={`contact-${contact.id}`} size={48} />
+        <Avatar name={contact.name} contactId={contact.id} size={48} />
         {contact.mobile !== '' && (
           <Button variant="outline" asChild>
             <a href={`https://wa.me/${digits(contact.mobile)}`} target="_blank" rel="noreferrer">
@@ -349,7 +349,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
           )}
           {contact.profile && (
             <p className="flex items-center gap-2 pt-2 text-sm">
-              <Avatar name={contact.profile.display_name ?? ''} pattern={String(contact.profile.id ?? '')} size={24} />
+              <Avatar name={contact.profile.display_name ?? ''} personId={contact.profile.id} size={24} />
               {t('contacts.linked', 'Linked to {name} in {product}', { name: contact.profile.display_name ?? '' })}
             </p>
           )}

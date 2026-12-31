@@ -2,6 +2,7 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { LanguageContext } from '@whity/features/i18n';
+import { InventoryRequestError } from '@/lib/inventory/api';
 import { SalesRequestError } from '@/lib/sales/api';
 import { RefusedAnswer, refusedText } from '@/lib/refused-text';
 
@@ -13,6 +14,7 @@ jest.mock('next/navigation', () => ({ ...jest.requireActual('next/navigation'), 
 
 import { useLibraryRefusal } from '@/app/(protected)/admin/document-library/use-library-refusal';
 import { useRouteRefusal } from '@/app/(protected)/admin/document-route-templates/use-route-refusal';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import { useSalesRefusal } from '@/components/sales/use-sales-refusal';
 import { useAdapterInWords } from '@/components/use-people-refusal';
 import { useAccountRefusal } from '@/components/use-account-refusal';
@@ -198,4 +200,28 @@ it('says which line of an order was refused, and never shows our own English to 
   expect(
     screen.getByText('That is more Cake than is left to deliver. | Line 2: The quantity has to be more than 0. | Our add-on says no | That didn’t work. Try again.')
   ).toBeInTheDocument();
+});
+
+it('names the item when stock is refused, also when an order moves it', () => {
+  const details = { field: 'lines[1].quantity', code: 'unit_mismatch', name: 'Flour', unit: 'box', base: 'kg' };
+  const flour = new InventoryRequestError('Not saved', 422, '"box" doesn\'t convert to kg for this item', 'unit_mismatch', details);
+  const gone = new InventoryRequestError('Not saved', 404, 'Count not found');
+  const order = new SalesRequestError('Not saved', 422, '"box" doesn\'t convert to kg for this item', 'unit_mismatch', details);
+  const Shown = () => {
+    const stock = useInventoryRefusal();
+    const sales = useSalesRefusal();
+    return <p>{[stock(flour), stock(gone), sales(order)].join(' | ')}</p>;
+  };
+  const context = {
+    currentLanguage: 'ar',
+    ensureDomain: () => undefined,
+    getTranslation: (_domain: string, key: string, fallback?: string) => fallback ?? key,
+  } as unknown as React.ContextType<typeof LanguageContext>;
+  render(
+    <LanguageContext.Provider value={context}>
+      <Shown />
+    </LanguageContext.Provider>
+  );
+  const said = 'Flour: “box” can’t be turned into “kg” for this item.';
+  expect(screen.getByText(`${said} | This is no longer here. Reload the page. | ${said}`)).toBeInTheDocument();
 });

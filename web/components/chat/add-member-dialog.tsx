@@ -161,7 +161,7 @@ export function AddMemberDialog({
                     onClick={() => void addPerson(p.id)}
                     className="flex w-full items-center gap-2.5 rounded-control px-2 py-2 text-start text-sm hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
                   >
-                    <Avatar name={p.name} size={28} />
+                    <Avatar name={p.name} personId={p.id} size={28} />
                     <span className="flex-1 truncate">{p.name}</span>
                     <span className="text-xs text-primary">{t('add.add', 'Add')}</span>
                   </button>

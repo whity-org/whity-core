@@ -17,7 +17,8 @@ use Whity\Mcp\Auth\ConnectedApps;
  *
  * WHO. Every read and write names the workspace. The person's side also names the
  * person; the assistant's side names both the person and the asker, so an
- * assistant sees only what it asked itself. Only {@see self::answer()} and
+ * assistant sees only what it asked itself. Assistants that share a connection
+ * are kept apart by the name each gave itself ({@see AskerName}, migration 532). Only {@see self::answer()} and
  * {@see self::later()} write for the person, and only
  * {@see \Whity\Api\AgentQuestionsApiHandler} calls them, for somebody signed in.
  *
@@ -34,13 +35,16 @@ final class AgentQuestionRepository
     public const ANSWERED = 'answered';
     public const TAKEN_BACK = 'taken_back';
 
-    /** The most one assistant may have waiting for one person. */
+    /** The most one assistant may have waiting for one person: one name on a connection, or all without a name. */
     public const MOST_OPEN = 3;
+
+    /** The most one connection may have waiting for one person, whatever names it uses. */
+    public const MOST_OPEN_TOGETHER = 60;
 
     /** The most of one person's open questions that are read at once. */
     private const READ = 300;
 
-    private const COLUMNS = 'id, tenant_id, agent_principal_id, profile_id, question, reason, options, suggested, suggested_why, not_checked,
+    private const COLUMNS = 'id, tenant_id, agent_principal_id, asked_as, asker_key, profile_id, question, reason, options, suggested, suggested_why, not_checked,
                              reason_against, link, due_at, urgent, status, answer, note, answered_at, read_at, snoozed_until, announced_at, created_at';
 
     public function __construct(private readonly PDO $db, private readonly ?\Closure $clock = null)
@@ -49,21 +53,34 @@ final class AgentQuestionRepository
 
     /**
      * Keep a question. Null when this assistant has three open for this person
-     * already: the unique index decides that, also for two asked at once.
+     * already, or its connection sixty: the unique indexes decide that, also for
+     * many asked at once.
      */
-    public function ask(int $tenantId, string $asker, int $profileId, AgentQuestionDraft $draft): ?int
+    public function ask(int $tenantId, string $asker, int $profileId, AgentQuestionDraft $draft, ?AskerName $name = null): ?int
     {
+        $name ??= AskerName::none();
         $stmt = $this->db->prepare(
             'INSERT INTO agent_questions
-                 (tenant_id, agent_principal_id, profile_id, question, reason, options, suggested, suggested_why, not_checked,
-                  reason_against, link, due_at, urgent, status, open_slot, created_at)
-             VALUES (:tenant_id, :asker, :profile, :question, :reason, :options, :suggested, :why, :not_checked,
-                  :against, :link, :due, :urgent, :open, :slot, :now)
-             ON CONFLICT (tenant_id, profile_id, agent_principal_id, open_slot) WHERE open_slot IS NOT NULL DO NOTHING'
+                 (tenant_id, agent_principal_id, asked_as, asker_key, profile_id, question, reason, options, suggested, suggested_why, not_checked,
+                  reason_against, link, due_at, urgent, status, open_slot, connection_slot, created_at)
+             VALUES (:tenant_id, :asker, :asked_as, :key, :profile, :question, :reason, :options, :suggested, :why, :not_checked,
+                  :against, :link, :due, :urgent, :open, :slot, :connection_slot, :now)
+             ON CONFLICT DO NOTHING'
         );
-        for ($slot = 1; $slot <= self::MOST_OPEN; $slot++) {
+        // Each time a place is lost, another question took it, so this ends.
+        for ($try = 0; $try <= self::MOST_OPEN_TOGETHER; $try++) {
+            $taken = $this->taken($tenantId, $asker, $profileId, $name);
+            $slot = array_values(array_diff(range(1, self::MOST_OPEN), $taken['name']))[0] ?? null;
+            $left = array_values(array_diff(range(1, self::MOST_OPEN_TOGETHER), $taken['connection']));
+            if ($slot === null || $left === []) {
+                return null;
+            }
+            // Any free place will do. A different one each keeps many at once out of each other's way.
+            $together = $try === 0 ? $left[0] : $left[random_int(0, count($left) - 1)];
             $stmt->bindValue(':tenant_id', $tenantId, PDO::PARAM_INT);
             $stmt->bindValue(':asker', $asker);
+            $stmt->bindValue(':asked_as', $name->shown);
+            $stmt->bindValue(':key', $name->key);
             $stmt->bindValue(':profile', $profileId, PDO::PARAM_INT);
             $stmt->bindValue(':question', $draft->question);
             $stmt->bindValue(':reason', $draft->reason);
@@ -77,6 +94,7 @@ final class AgentQuestionRepository
             $stmt->bindValue(':urgent', $draft->urgent, PDO::PARAM_BOOL);
             $stmt->bindValue(':open', self::OPEN);
             $stmt->bindValue(':slot', $slot, PDO::PARAM_INT);
+            $stmt->bindValue(':connection_slot', $together, PDO::PARAM_INT);
             $stmt->bindValue(':now', $this->now());
             $stmt->execute();
             if ($stmt->rowCount() === 1) {
@@ -87,18 +105,67 @@ final class AgentQuestionRepository
         return null;
     }
 
+    /**
+     * The places the open questions of a connection hold: for this name, and for all of them.
+     *
+     * @return array{name: list<int>, connection: list<int>}
+     */
+    private function taken(int $tenantId, string $asker, int $profileId, AskerName $name): array
+    {
+        $stmt = $this->db->prepare(
+            'SELECT asker_key, open_slot, connection_slot FROM agent_questions
+              WHERE tenant_id = :tenant_id AND agent_principal_id = :asker AND profile_id = :profile AND connection_slot IS NOT NULL'
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':asker' => $asker, ':profile' => $profileId]);
+        $taken = ['name' => [], 'connection' => []];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $taken['connection'][] = (int) $row['connection_slot'];
+            if ((string) $row['asker_key'] === $name->key) {
+                $taken['name'][] = (int) $row['open_slot'];
+            }
+        }
+
+        return $taken;
+    }
+
+    /** Whether the connection has all its places taken, whoever on it asked. */
+    public function connectionIsFull(int $tenantId, string $asker, int $profileId): bool
+    {
+        return count($this->taken($tenantId, $asker, $profileId, AskerName::none())['connection']) >= self::MOST_OPEN_TOGETHER;
+    }
+
+    /**
+     * What a connection has under names, for a reader that gave none: how many
+     * wait, and how many answers nobody has read.
+     *
+     * @return array{waiting: int, answered: int}
+     */
+    public function underNames(int $tenantId, string $asker, int $profileId): array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT status, COUNT(*) AS many FROM agent_questions
+              WHERE tenant_id = :tenant_id AND agent_principal_id = :asker AND profile_id = :profile AND asker_key <> ''
+                AND (status = :open OR (status = :answered AND read_at IS NULL))
+              GROUP BY status"
+        );
+        $stmt->execute([':tenant_id' => $tenantId, ':asker' => $asker, ':profile' => $profileId, ':open' => self::OPEN, ':answered' => self::ANSWERED]);
+        $many = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'many', 'status');
+
+        return ['waiting' => (int) ($many[self::OPEN] ?? 0), 'answered' => (int) ($many[self::ANSWERED] ?? 0)];
+    }
+
     /** The open question this assistant asked in the same words, for a call that is sent twice. */
-    public function openLike(int $tenantId, string $asker, int $profileId, AgentQuestionDraft $draft): ?int
+    public function openLike(int $tenantId, string $asker, int $profileId, AgentQuestionDraft $draft, ?AskerName $name = null): ?int
     {
         $stmt = $this->db->prepare(
             'SELECT id FROM agent_questions
-              WHERE tenant_id = :tenant_id AND agent_principal_id = :asker AND profile_id = :profile AND status = :open
+              WHERE tenant_id = :tenant_id AND agent_principal_id = :asker AND asker_key = :key AND profile_id = :profile AND status = :open
                 AND question = :question AND options = :options
               ORDER BY id LIMIT 1'
         );
         $stmt->execute([
             ':tenant_id' => $tenantId, ':asker' => $asker, ':profile' => $profileId, ':open' => self::OPEN,
-            ':question' => $draft->question, ':options' => self::encode($draft->options),
+            ':key' => ($name ?? AskerName::none())->key, ':question' => $draft->question, ':options' => self::encode($draft->options),
         ]);
         $id = $stmt->fetchColumn();
 
@@ -180,7 +247,7 @@ final class AgentQuestionRepository
     {
         $stmt = $this->db->prepare(
             'UPDATE agent_questions
-                SET status = :answered, answer = :option, note = :note, answered_at = :now, open_slot = NULL, snoozed_until = NULL
+                SET status = :answered, answer = :option, note = :note, answered_at = :now, open_slot = NULL, connection_slot = NULL, snoozed_until = NULL
               WHERE id = :id AND tenant_id = :tenant_id AND profile_id = :profile
                 AND status IN (:open, :answered2) AND read_at IS NULL'
         );
@@ -207,14 +274,14 @@ final class AgentQuestionRepository
     /**
      * What an assistant sees of its own questions, newest first: what waits, and
      * every answer it has not read yet. With $id, that one question whatever its
-     * state. Reading an answer marks it as read, before it is handed over.
+     * state. Only what was asked under the same name. Reading an answer marks it as read, before it is handed over.
      *
      * @return list<array<string, mixed>>
      */
-    public function readOwn(int $tenantId, string $asker, int $profileId, ?int $id = null): array
+    public function readOwn(int $tenantId, string $asker, int $profileId, ?int $id = null, ?AskerName $name = null): array
     {
-        $own = 'tenant_id = :tenant_id AND agent_principal_id = :asker AND profile_id = :profile' . ($id !== null ? ' AND id = :id' : '');
-        $who = [':tenant_id' => $tenantId, ':asker' => $asker, ':profile' => $profileId] + ($id !== null ? [':id' => $id] : []);
+        $own = 'tenant_id = :tenant_id AND agent_principal_id = :asker AND asker_key = :key AND profile_id = :profile' . ($id !== null ? ' AND id = :id' : '');
+        $who = [':tenant_id' => $tenantId, ':asker' => $asker, ':key' => ($name ?? AskerName::none())->key, ':profile' => $profileId] + ($id !== null ? [':id' => $id] : []);
 
         $read = $this->db->prepare('UPDATE agent_questions SET read_at = :now WHERE ' . $own . ' AND status = :answered AND read_at IS NULL RETURNING id');
         $read->execute($who + [':now' => $this->now(), ':answered' => self::ANSWERED]);
@@ -233,13 +300,13 @@ final class AgentQuestionRepository
     }
 
     /** The assistant takes its own open question back. False when it no longer waits, or is not its own. */
-    public function takeBack(int $tenantId, string $asker, int $profileId, int $id): bool
+    public function takeBack(int $tenantId, string $asker, int $profileId, int $id, ?AskerName $name = null): bool
     {
         $stmt = $this->db->prepare(
-            'UPDATE agent_questions SET status = :taken_back, open_slot = NULL
-              WHERE id = :id AND tenant_id = :tenant_id AND agent_principal_id = :asker AND profile_id = :profile AND status = :open'
+            'UPDATE agent_questions SET status = :taken_back, open_slot = NULL, connection_slot = NULL
+              WHERE id = :id AND tenant_id = :tenant_id AND agent_principal_id = :asker AND asker_key = :key AND profile_id = :profile AND status = :open'
         );
-        $stmt->execute([':taken_back' => self::TAKEN_BACK, ':id' => $id, ':tenant_id' => $tenantId, ':asker' => $asker, ':profile' => $profileId, ':open' => self::OPEN]);
+        $stmt->execute([':taken_back' => self::TAKEN_BACK, ':key' => ($name ?? AskerName::none())->key, ':id' => $id, ':tenant_id' => $tenantId, ':asker' => $asker, ':profile' => $profileId, ':open' => self::OPEN]);
 
         return $stmt->rowCount() === 1;
     }
@@ -341,6 +408,7 @@ final class AgentQuestionRepository
             'id'                 => (int) $row['id'],
             'tenant_id'          => (int) $row['tenant_id'],
             'agent_principal_id' => (string) $row['agent_principal_id'],
+            'asked_as'           => (string) $row['asked_as'],
             'profile_id'         => (int) $row['profile_id'],
             'question'           => (string) $row['question'],
             'reason'             => $text('reason'),

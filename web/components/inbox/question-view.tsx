@@ -22,6 +22,7 @@ import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { laterChoices, type LaterChoice } from '@/lib/later-choices';
+import { questionAsker } from '@/lib/question-asker';
 import { useWhen } from '@/lib/use-when';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 
@@ -82,7 +83,7 @@ function Question({ question, onChanged }: { question: AgentQuestion; onChanged:
   const said = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
 
-  const who = (arabic && question.agent.nameAr) || question.agent.name || t('question.assistant', 'Assistant');
+  const who = questionAsker(question, arabic, t('question.assistant', 'Assistant'));
   const answered = question.status === 'answered' && question.answer !== null;
   const putOff = question.status === 'open' && question.laterUntil !== null && Date.parse(question.laterUntil) > now;
   const readAt = question.readAt === null ? null : (dates.dateTime(question.readAt) ?? '');

@@ -6,6 +6,7 @@ namespace Whity\Core\Notification;
 
 use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Agent\AgentQuestionRepository;
+use Whity\Core\Agent\AskerName;
 use Whity\Core\Notification\Push\PushTransport;
 use Whity\Core\Queue\QueueService;
 use Whity\Core\Store\SharedStoreInterface;
@@ -86,8 +87,8 @@ final class AgentQuestionNotifier
         $question = $new[0];
         $asker = $question['agent_principal_id'];
         $agent = $this->proposals->agentNames($tenantId, [$asker])[$asker] ?? null;
-        $name = (string) ($agent['name'] ?? 'An assistant');
-        $nameAr = (string) ($agent['nameAr'] ?? $agent['name'] ?? 'مساعد');
+        $name = AskerName::beside((string) ($agent['name'] ?? 'An assistant'), $question['asked_as']);
+        $nameAr = AskerName::beside((string) ($agent['nameAr'] ?? $agent['name'] ?? 'مساعد'), $question['asked_as'], true);
         $many = count($waiting);
 
         $this->dispatcher->dispatch($tenantId, $profileId, self::TYPE, [

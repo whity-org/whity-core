@@ -78,7 +78,7 @@ export function RequestsCard({ requests, services, staff, timeZone, canChange, o
             return (
               <div key={booking.id} className="grid gap-2" data-testid={`calendar-request-${booking.id}`}>
                 <div className="flex items-center gap-3">
-                  <Avatar name={name} size={32} />
+                  <Avatar name={name} contactId={booking.contact_id} personId={booking.customer_profile_id} size={32} />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-foreground">{name}</p>
                     <p className="text-sm text-muted-foreground">
@@ -177,7 +177,7 @@ export function DidTheyComeCard({
           return (
             <div key={booking.id} className="grid gap-2" data-testid={`calendar-unmarked-${booking.id}`}>
               <div className="flex items-center gap-3">
-                <Avatar name={name} size={32} />
+                <Avatar name={name} contactId={booking.contact_id} personId={booking.customer_profile_id} size={32} />
                 <div className="min-w-0">
                   <p className="truncate text-sm font-semibold text-foreground">{name}</p>
                   <p className="text-sm text-muted-foreground">
@@ -294,7 +294,7 @@ export function CalendarChecksCard({ timeZone, reloadKey, className }: { timeZon
       <CardContent className="grid gap-3">
         {recent.map((check) => (
           <div key={`${check.profile_id}-${check.source}`} className="flex items-center gap-3" data-testid={`calendar-check-${check.profile_id}`}>
-            <Avatar name={check.name} size={32} />
+            <Avatar name={check.name} personId={check.profile_id} size={32} />
             <p className="m-0 min-w-0 text-sm text-foreground">
               {check.source === 'external'
                 ? t('checks.lineOutside', 'Couldn’t check {name}’s outside calendar at {time}', { name: check.name, time: dates.time(check.failed_at) ?? '—' })

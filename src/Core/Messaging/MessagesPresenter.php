@@ -30,6 +30,8 @@ final class MessagesPresenter
             'subject' => $row['subject'] !== null ? (string) $row['subject'] : null,
             'status' => (string) $row['status'],
             'contact' => [
+                // The saved contact, for their picture; null when the address isn't in Contacts.
+                'id' => ($row['contact_id'] ?? null) !== null ? (int) $row['contact_id'] : null,
                 'name' => $row['contact_name'] !== null ? (string) $row['contact_name'] : null,
                 'address' => (string) $row['contact_address'],
             ],

@@ -25,6 +25,8 @@ export interface AgentActivityItem {
   kind: AgentActivityKind
   actor: string
   actorKind?: ActorKind
+  /** For a person: their profile id, for their picture. */
+  actorId?: number | string | null
   onBehalfOf?: string | true
   text: React.ReactNode
   /**
@@ -116,10 +118,11 @@ function AgentActivity({ items, filter = false, label = "Agent activity", labels
               <ActorChip
                 kind={item.actorKind ?? "agent"}
                 name={item.actor}
+                personId={item.actorId}
                 onBehalfOf={item.onBehalfOf}
                 labels={{ for: L.for, forYou: L.forYou }}
               />
-              <span className={cn("text-sm", item.kind === "read" && "text-muted-foreground")}>{item.text}</span>
+              <span className={cn("min-w-0 text-sm [overflow-wrap:anywhere]", item.kind === "read" && "text-muted-foreground")}>{item.text}</span>
             </div>
             <div className="flex flex-wrap gap-2 text-muted-foreground tabular-nums">
               <ActivityTime item={item} />

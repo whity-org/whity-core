@@ -232,7 +232,7 @@ function StaffBranchesCard({
           <ul className="divide-y divide-divider">
             {staff.map((person) => (
               <li key={person.profile_id} className="flex min-h-12 flex-wrap items-center gap-3 py-2">
-                <Avatar name={person.display_name} size={28} />
+                <Avatar name={person.display_name} personId={person.profile_id} size={28} />
                 <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{person.display_name}</span>
                 <div className="w-full sm:w-56">
                   <label htmlFor={`staff-branch-${person.profile_id}`} className="sr-only">

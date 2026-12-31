@@ -126,7 +126,7 @@ export default function ContactsPage() {
       header: t('contacts.column.name', 'Name'),
       cell: (row) => (
         <div className="flex items-center gap-3">
-          <Avatar name={row.name} pattern={`contact-${row.id}`} size={32} />
+          <Avatar name={row.name} contactId={row.id} size={32} />
           <div className="min-w-0">
             <div className="truncate font-medium max-sm:whitespace-normal">{row.name}</div>
             <div className="text-xs text-muted-foreground">

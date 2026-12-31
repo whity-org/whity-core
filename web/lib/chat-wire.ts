@@ -376,7 +376,8 @@ export interface CustomerChatItem {
   channel: string;
   status: 'open' | 'pending' | 'closed';
   subject: string | null;
-  contact: { name: string | null; address: string };
+  /** `id`: the saved contact, when the address is in Contacts. */
+  contact: { id?: number | null; name: string | null; address: string };
   customer: ChatPerson | null;
   assignee: ChatPerson | null;
   waiting_since: string | null;

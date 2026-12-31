@@ -128,31 +128,31 @@ final class ReorderRules
         $variantId = $data['variant_id'] ?? null;
         $found = is_int($variantId) ? $this->items->variantForStock($tenantId, $variantId) : null;
         if ($found === null || $found['item']['kind'] === 'service') {
-            throw InventoryRejectedException::field('variant_id', 'variant_id is not an item with stock here');
+            throw InventoryRejectedException::field('variant_id', 'variant_id is not an item with stock here', 422, 'item_gone');
         }
         $place = $data['location_id'] ?? null;
         if (!is_int($place) || $this->db->one(
             "SELECT id FROM inv_locations WHERE tenant_id = :tenant_id AND id = :id AND kind <> 'virtual'",
             [':tenant_id' => $tenantId, ':id' => $place]
         ) === null) {
-            throw InventoryRejectedException::field('location_id', 'location_id is not a place here');
+            throw InventoryRejectedException::field('location_id', 'location_id is not a place here', 422, 'place_gone');
         }
         $decimals = (int) $found['unit']['decimals'];
         $min = $this->quantity($data['min_quantity'] ?? null, $decimals, 'min_quantity');
         $upTo = ($data['order_up_to'] ?? null) === null ? null : $this->quantity($data['order_up_to'], $decimals, 'order_up_to');
         if ($upTo !== null && $upTo < $min) {
-            throw InventoryRejectedException::field('order_up_to', 'order_up_to is at least the reorder level');
+            throw InventoryRejectedException::field('order_up_to', 'order_up_to is at least the reorder level', 422, 'order_up_to_low');
         }
         $supplier = $data['supplier_contact_id'] ?? null;
         if ($supplier !== null && (!is_int($supplier) || $this->db->one(
             'SELECT id FROM contacts WHERE tenant_id = :tenant_id AND id = :id',
             [':tenant_id' => $tenantId, ':id' => $supplier]
         ) === null)) {
-            throw InventoryRejectedException::field('supplier_contact_id', 'supplier_contact_id is not a contact here');
+            throw InventoryRejectedException::field('supplier_contact_id', 'supplier_contact_id is not a contact here', 422, 'supplier_gone');
         }
         $lead = $data['lead_days'] ?? null;
         if ($lead !== null && (!is_int($lead) || $lead < 0 || $lead > 365)) {
-            throw InventoryRejectedException::field('lead_days', 'lead_days is 0 to 365');
+            throw InventoryRejectedException::field('lead_days', 'lead_days is 0 to 365', 422, 'lead_days_invalid');
         }
         $active = $data['is_active'] ?? true;
         if (!is_bool($active)) {
@@ -268,12 +268,12 @@ final class ReorderRules
     {
         $text = is_string($raw) || is_int($raw) ? trim((string) $raw) : '';
         if ($text === '' || str_starts_with($text, '-')) {
-            throw InventoryRejectedException::field($field, $field . ' is a quantity, 0 or more');
+            throw InventoryRejectedException::field($field, $field . ' is a quantity, 0 or more', 422, 'quantity_negative');
         }
         try {
             return Quantity::parse($text, $decimals)->steps;
         } catch (\InvalidArgumentException $e) {
-            throw InventoryRejectedException::field($field, $field . ': ' . $e->getMessage());
+            throw InventoryRejectedException::field($field, $field . ': ' . $e->getMessage(), 422, 'quantity_decimals', ['limit' => $decimals]);
         }
     }
 

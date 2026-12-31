@@ -242,7 +242,7 @@ function PlanItem({ plan, canChange, onChanged }: { plan: CalendarPlan; canChang
         {!active && <Badge variant="outline">{plan.status === 'done' ? t('plans.statusDone', 'Finished') : t('plans.statusStopped', 'Stopped')}</Badge>}
       </div>
       <p className="m-0 flex items-center gap-2 text-sm text-muted-foreground">
-        <Avatar name={plan.staff.name} pattern={String(plan.staff.profile_id)} size={20} />
+        <Avatar name={plan.staff.name} personId={plan.staff.profile_id} size={20} />
         {t('plans.with', 'With {name}', { name: plan.staff.name })}
       </p>
       <ol className="m-0 grid gap-1 p-0">

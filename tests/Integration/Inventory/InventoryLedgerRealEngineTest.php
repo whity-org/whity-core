@@ -139,6 +139,28 @@ final class InventoryLedgerRealEngineTest extends TestCase
         self::assertSame('-2.000', $this->onHand($variant, $shop), 'register IV.8: allowed by default');
     }
 
+    /** A screen words these in the reader's language and names the item (#3480). */
+    public function testARefusalHasAFixedCodeAndNamesTheItem(): void
+    {
+        [$variant, $shop] = $this->butterInAbdoun('10');
+        $refused = function (array $line, string $reason = 'spoiled') use ($variant, $shop): array {
+            try {
+                $this->ledger->adjust(1, 11, 'adjustment', [$line + ['variant_id' => $variant, 'location_id' => $shop, 'change' => '-1']], $reason, '', null, null);
+            } catch (InventoryRejectedException $e) {
+                return $e->extra;
+            }
+            self::fail('This must be refused.');
+        };
+
+        $unit = $refused(['unit' => 'nothing']);
+        self::assertSame(['unit_mismatch', 'nothing', 'kg'], [$unit['code'], $unit['unit'], $unit['base']]);
+        self::assertStringContainsString('utter', $unit['name']);
+        self::assertSame(['quantity_decimals', 3], [$refused(['change' => '-1.23456'])['code'], $refused(['change' => '-1.23456'])['limit']]);
+        self::assertSame('quantity_zero', $refused(['change' => '-0'])['code']);
+        self::assertSame('item_gone', $refused(['variant_id' => 999999])['code']);
+        self::assertSame('reason_needed', $refused([], 'no such reason')['code']);
+    }
+
     public function testAPostWithTheSameKeyHappensOnce(): void
     {
         [$variant, $shop] = $this->butterInAbdoun('5');

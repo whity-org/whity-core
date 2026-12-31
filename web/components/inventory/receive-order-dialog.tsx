@@ -28,10 +28,10 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Textarea } from '@whity/ui/textarea';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import {
   InventoryRequestError,
   inventoryApi,
-  inventoryErrorText,
   nameIn,
   quantityText,
   type InventoryPurchaseOrder,
@@ -56,6 +56,7 @@ export function ReceiveOrderDialog({
   onDone: (order: InventoryPurchaseOrder) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const lines = (order.lines ?? []).filter((l) => !l.is_closed);
   const [amounts, setAmounts] = useState<Record<number, string>>(
@@ -107,9 +108,9 @@ export function ReceiveOrderDialog({
       onDone(await inventoryApi.receivePurchaseOrder(order.id, body, allowOver, note.trim() === '' ? undefined : note.trim()));
     } catch (error) {
       if (error instanceof InventoryRequestError && error.status === 409 && error.code === 'over_receipt') {
-        setOver(error.serverMessage);
+        setOver(refused(error));
       } else {
-        setProblem(inventoryErrorText(error));
+        setProblem(refused(error));
       }
     } finally {
       setSaving(false);

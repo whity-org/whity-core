@@ -280,7 +280,7 @@ function SeenTicks({ t, message, readMarks, myId }: { t: TranslateFn; message: C
             const yes = r.last_read_message_id >= message.id;
             return (
               <li key={r.member_id} className="grid grid-cols-[1.75rem_minmax(0,1fr)] items-center gap-2 text-sm">
-                <Avatar name={r.name} size={28} />
+                <Avatar name={r.name} personId={r.profile_id} size={28} />
                 <span className="min-w-0">
                   <span className="block truncate">{r.name}</span>
                   <span className="block text-xs text-muted-foreground">
@@ -593,7 +593,7 @@ export function MessageItem({
           (continues ? (
             <span className="w-8 shrink-0" aria-hidden="true" />
           ) : (
-            <Avatar name={author?.name ?? ''} kind={isAgent ? 'agent' : 'person'} size={32} className="mt-auto" />
+            <Avatar name={author?.name ?? ''} kind={isAgent ? 'agent' : 'person'} personId={author?.profile_id} size={32} className="mt-auto" />
           ))}
         <div className={cn('grid max-w-[min(32.5rem,85%)] justify-items-start', mine && 'justify-items-end')}>
           <div
@@ -635,7 +635,7 @@ export function MessageItem({
         continued ? '-mt-1.5 py-0.5' : 'py-1'
       )}
     >
-      {continued ? <span aria-hidden="true" /> : <Avatar name={author?.name ?? ''} kind={isAgent ? 'agent' : 'person'} size={32} />}
+      {continued ? <span aria-hidden="true" /> : <Avatar name={author?.name ?? ''} kind={isAgent ? 'agent' : 'person'} personId={author?.profile_id} size={32} />}
       <div className="min-w-0">
         {heard}
         {!continued && (
