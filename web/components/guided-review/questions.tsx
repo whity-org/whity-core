@@ -14,7 +14,7 @@ import type { components } from '@whity/api-client';
 import { EasyProblem } from '@/components/easy/easy-parts';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { saidBy } from './asking';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 export type RouteQuestions = components['schemas']['RouteQuestionsResponse']['data'];
 export type RouteQuestion = RouteQuestions['questions'][number];
@@ -35,6 +35,7 @@ export interface QuestionsState {
 
 export function useQuestions(routeId: number | null, wanted: boolean): QuestionsState {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const [data, setData] = useState<RouteQuestions | null>(null);
   const reload = useCallback(async () => {
     if (!wanted || routeId === null) return;
@@ -70,12 +71,12 @@ export function useQuestions(routeId: number | null, wanted: boolean): Questions
         const { response, error } = await call();
         // Closed or answered since: what stands now is shown under the reason.
         await reload();
-        return response.ok ? null : saidBy(error, failed);
+        return response.ok ? null : whyRefused(error, failed);
       } catch {
         return failed;
       }
     },
-    [reload, t],
+    [reload, t, whyRefused],
   );
   return { data: wanted ? data : null, reload, send };
 }

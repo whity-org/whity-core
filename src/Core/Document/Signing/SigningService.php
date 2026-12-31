@@ -125,13 +125,14 @@ final class SigningService
             throw new SigningRefusedException(
                 SigningRefusedException::SECOND_FACTOR_REQUIRED,
                 'This account has no email address to send a code to.',
+                todo: 'no_email'
             );
         }
 
         // The code is good for this route and for the content as it is now.
         $content = $this->currentContent($tenantId, $route);
         if ($content === null) {
-            throw RoutingRejectedException::because('This cannot be signed: its content could not be read.');
+            throw RoutingRejectedException::because('This cannot be signed: its content could not be read.', ['code' => 'unreadable']);
         }
 
         $code = $this->challenges->issueEmailCode($tenantId, $actorId, (int) $route['id'], $content['content_hash']);
@@ -185,6 +186,7 @@ final class SigningService
             throw new SigningRefusedException(
                 SigningRefusedException::CONSENT_REQUIRED,
                 'The consent wording has changed. Read it again and tick it to sign.',
+                todo: 'consent_changed'
             );
         }
 
@@ -196,7 +198,7 @@ final class SigningService
         $subjectId = self::subjectId($route);
         $snapshot = $this->subjects->get($subjectType)?->snapshot($tenantId, $subjectId);
         if ($snapshot === null) {
-            throw RoutingRejectedException::because('This cannot be signed: its content could not be read.');
+            throw RoutingRejectedException::because('This cannot be signed: its content could not be read.', ['code' => 'unreadable']);
         }
         $expected = $input['content_hash'] ?? null;
         if (!is_string($expected) || !hash_equals(RouteSubjectVersionRepository::hash($snapshot), $expected)) {
@@ -373,7 +375,7 @@ final class SigningService
         }
         $stamp = $this->stampOf($tenantId, $item['step']);
         if ($stamp === null || $stamp['archived_at'] !== null) {
-            throw RoutingRejectedException::because('The company stamp this step asks for is no longer available.');
+            throw RoutingRejectedException::because('The company stamp this step asks for is no longer available.', ['code' => 'stamp_gone']);
         }
         if ($this->stamps === null || !$this->stamps->isHolder($tenantId, (int) $stamp['id'], $actorId)) {
             throw new SigningRefusedException(
@@ -394,6 +396,7 @@ final class SigningService
             throw new SigningRefusedException(
                 SigningRefusedException::CONSENT_REQUIRED,
                 'The consent wording has changed. Read it again and tick it to apply the stamp.',
+                todo: 'consent_changed'
             );
         }
 
@@ -401,7 +404,7 @@ final class SigningService
         $subjectId = self::subjectId($route);
         $snapshot = $this->subjects->get($subjectType)?->snapshot($tenantId, $subjectId);
         if ($snapshot === null) {
-            throw RoutingRejectedException::because('This cannot be stamped: its content could not be read.');
+            throw RoutingRejectedException::because('This cannot be stamped: its content could not be read.', ['code' => 'unreadable']);
         }
         $expected = $input['content_hash'] ?? null;
         if (!is_string($expected) || !hash_equals(RouteSubjectVersionRepository::hash($snapshot), $expected)) {

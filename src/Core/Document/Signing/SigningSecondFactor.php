@@ -131,6 +131,7 @@ final class SigningSecondFactor
                 $method === self::FRESH_SIGN_IN
                     ? 'Sign in again to confirm it is you, then sign within five minutes.'
                     : 'That code is not correct or has expired.',
+                todo: $method === self::FRESH_SIGN_IN ? 'fresh_sign_in' : null
             );
         }
 

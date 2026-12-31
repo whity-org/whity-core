@@ -15,9 +15,9 @@ import { useChangedSince } from '@/components/documents/route-where';
 import { EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { api } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
-import { saidBy } from './asking';
 import { FIELD_PART, type ReadingSection } from './model';
 import { NOTE_CARD } from './notes';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 type Opinion = components['schemas']['RouteOpinion'];
 type Part = Opinion['parts'][number];
@@ -73,6 +73,7 @@ export function useAnsweredLine(): (opinions: RouteOpinionsState['data']) => str
 
 export function ReviewerNoteCard({ note, n, total, current, about, reload }: { note: ReviewerNote; n: number; total: number; current: boolean; /** What it is about, when it doesn't stand under an answer. */ about: string | null; reload: () => Promise<void> }) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   // The page's own words, under an answer in the application's language.
   const language = useFormattingLocale() === 'ar' ? 'ar' : 'en';
   const changedSince = useChangedSince();
@@ -112,7 +113,7 @@ export function ReviewerNoteCard({ note, n, total, current, about, reload }: { n
         // What it was read as: if the other coordinator chose something since, that is shown first.
         body: { decision: chosen, text: chosen === 'edited' ? text.trim() : null, part: part.part, seen: opinion.state },
       });
-      if (!response.ok) setProblem(changedSince(response.status, error) ?? saidBy(error, failed));
+      if (!response.ok) setProblem(changedSince(response.status, error) ?? whyRefused(error, failed));
       await reload();
       if (response.ok) {
         setOpen(null);

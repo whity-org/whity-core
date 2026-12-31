@@ -291,23 +291,25 @@ final class RouteStepInputs
             $value = trim($values[$input['key']] ?? '');
             if ($value === '') {
                 if ($input['required']) {
-                    throw new InvalidArgumentException("Fill in “{$input['label']}” before you approve.");
+                    throw RouteStepRefused::because("Fill in “{$input['label']}” before you approve.", 'value_empty', ['label' => $input['label']]);
                 }
                 continue;
             }
             if ($input['type'] === self::TYPE_CHOICE) {
                 if (!in_array($value, array_column($input['options'] ?? [], 'value'), true)) {
-                    throw new InvalidArgumentException("Choose one of the options for “{$input['label']}”.");
+                    throw RouteStepRefused::because("Choose one of the options for “{$input['label']}”.", 'value_choice', ['label' => $input['label']]);
                 }
             } elseif ($input['type'] === self::TYPE_PERSON) {
                 // A person is their user id. Whether they belong to this
                 // workspace is the router's check, which can read it.
                 if (preg_match('/^[1-9][0-9]{0,18}$/', $value) !== 1) {
-                    throw new InvalidArgumentException("Choose a person for “{$input['label']}”.");
+                    throw RouteStepRefused::because("Choose a person for “{$input['label']}”.", 'value_person', ['label' => $input['label']]);
                 }
             } elseif (mb_strlen($value) > $input['max_length']) {
-                throw new InvalidArgumentException(
-                    "“{$input['label']}” must be {$input['max_length']} characters or fewer."
+                throw RouteStepRefused::because(
+                    "“{$input['label']}” must be {$input['max_length']} characters or fewer.",
+                    'value_long',
+                    ['label' => $input['label'], 'limit' => $input['max_length']]
                 );
             }
             $out[$input['key']] = $value;

@@ -32,6 +32,7 @@ import {
   pointCount,
   type SignatureAppearance,
 } from './signature-drawing';
+import { useRoutingRefusal } from './use-routing-refusal';
 
 type SecondFactorMethod = 'totp' | 'email_code' | 'fresh_sign_in';
 
@@ -65,13 +66,9 @@ export interface SignPanelProps {
   onSigned?: () => void;
 }
 
-export function errorOf(body: unknown, fallback: string): string {
-  const error = typeof body === 'object' && body !== null ? (body as { error?: unknown }).error : undefined;
-  return typeof error === 'string' && error !== '' ? error : fallback;
-}
-
 export function SignPanel({ documentId, route, onActed, onSigned }: SignPanelProps) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const { addToast } = useToast();
 
   const [context, setContext] = useState<SigningContext | null>(null);
@@ -143,7 +140,7 @@ export function SignPanel({ documentId, route, onActed, onSigned }: SignPanelPro
         params: { path: { id: documentId, routeId: route.id } },
       });
       if (!response.ok) {
-        setRefusal(errorOf(error, t('signing.code.error', 'The code could not be sent.')));
+        setRefusal(whyRefused(error, t('signing.code.error', 'The code could not be sent.')));
         return;
       }
       const body = data as unknown as { data: { email_hint: string | null } };
@@ -185,7 +182,7 @@ export function SignPanel({ documentId, route, onActed, onSigned }: SignPanelPro
       });
       if (!response.ok) {
         const changed = changedSince(response.status, error);
-        const message = changed ?? errorOf(error, t('signing.error', 'The signature could not be recorded.'));
+        const message = changed ?? whyRefused(error, t('signing.error', 'The signature could not be recorded.'));
         setRefusal(message);
         addToast(message, 'error');
         if (changed !== null) onActed();
@@ -212,7 +209,7 @@ export function SignPanel({ documentId, route, onActed, onSigned }: SignPanelPro
       });
       if (!response.ok) {
         const changed = changedSince(response.status, error);
-        setRefusal(changed ?? errorOf(error, t('signing.decline.error', 'Your decline could not be recorded.')));
+        setRefusal(changed ?? whyRefused(error, t('signing.decline.error', 'Your decline could not be recorded.')));
         if (changed !== null) onActed();
         return;
       }

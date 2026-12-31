@@ -24,6 +24,8 @@ final class SigningRefusedException extends \RuntimeException
         public readonly string $reason,
         public readonly string $clientMessage,
         public readonly int $status = 422,
+        /** What to do, where the reason alone doesn't say; for a screen's own words (#3480). */
+        public readonly ?string $todo = null,
     ) {
         parent::__construct($clientMessage);
     }

@@ -29,7 +29,7 @@ import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { useChangedSince } from './route-where';
 import type { DocumentRoute } from './routing-wire';
-import { errorOf } from './sign-panel';
+import { useRoutingRefusal } from './use-routing-refusal';
 
 type SecondFactorMethod = 'totp' | 'email_code' | 'fresh_sign_in';
 
@@ -62,6 +62,7 @@ export interface StampPanelProps {
 
 export function StampPanel({ documentId, route, onActed, onStamped }: StampPanelProps) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const { addToast } = useToast();
 
   const [context, setContext] = useState<StampingContext | null>(null);
@@ -128,7 +129,7 @@ export function StampPanel({ documentId, route, onActed, onStamped }: StampPanel
         params: { path: { id: documentId, routeId: route.id } },
       });
       if (!response.ok) {
-        setRefusal(errorOf(error, t('signing.code.error', 'The code could not be sent.')));
+        setRefusal(whyRefused(error, t('signing.code.error', 'The code could not be sent.')));
         return;
       }
       const body = data as unknown as { data: { email_hint: string | null } };
@@ -168,7 +169,7 @@ export function StampPanel({ documentId, route, onActed, onStamped }: StampPanel
       });
       if (!response.ok) {
         const changed = changedSince(response.status, error);
-        const message = changed ?? errorOf(error, t('stamping.error', 'The stamp could not be recorded.'));
+        const message = changed ?? whyRefused(error, t('stamping.error', 'The stamp could not be recorded.'));
         setRefusal(message);
         addToast(message, 'error');
         if (changed !== null) onActed();
@@ -195,7 +196,7 @@ export function StampPanel({ documentId, route, onActed, onStamped }: StampPanel
       });
       if (!response.ok) {
         const changed = changedSince(response.status, error);
-        setRefusal(changed ?? errorOf(error, t('signing.decline.error', 'Your decline could not be recorded.')));
+        setRefusal(changed ?? whyRefused(error, t('signing.decline.error', 'Your decline could not be recorded.')));
         if (changed !== null) onActed();
         return;
       }

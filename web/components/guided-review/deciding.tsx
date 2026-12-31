@@ -13,7 +13,6 @@ import { useChangedSince } from '@/components/documents/route-where';
 import { EasyButton, EasyChoices, EasyFailed, EasyLoading, EasyPage, EasyProblem, EasyText } from '@/components/easy/easy-parts';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
-import { saidBy } from './asking';
 import type { ContentLanguage } from '@whity/ui/localized-text';
 import { CertificatePreview } from './papers';
 import type { GuidedRoute } from './model';
@@ -21,6 +20,7 @@ import { Buttons, EmailCard, Fact, Quoted, Told } from './parts';
 import { inputsHere } from './passing-on';
 import { SettledSummary, type Settled } from './settled';
 import { missingInput, StepValues, valuesBody } from './step-values';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 
 type Decision = components['schemas']['GuidedReviewDecisionResponse']['data'];
 type Email = components['schemas']['GuidedDecisionEmail'];
@@ -66,6 +66,7 @@ interface Props {
 
 export function Deciding({ at, route, page, decision, title, applicant, question, reason, onQuestion, onReason, settled, content, last, onDecided, onRefused }: Props) {
   const t = useTranslation('documents');
+  const whyRefused = useRoutingRefusal();
   const router = useRouter();
   const changedSince = useChangedSince();
   const [busy, setBusy] = useState(false);
@@ -101,7 +102,7 @@ export function Deciding({ at, route, page, decision, title, applicant, question
         return;
       }
       const why = changedSince(response.status, error);
-      setProblem(why ?? saidBy(error, failed));
+      setProblem(why ?? whyRefused(error, failed));
       onRefused(why);
     } catch {
       setProblem(failed);
