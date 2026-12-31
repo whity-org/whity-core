@@ -253,7 +253,8 @@ final class StockLedger
                 'unit_cost_minor' => null, 'currency' => null, 'note' => '', 'reason_code' => ''];
             // Out of "no batch", into OPENING (the other way round for stock below 0).
             $lines[] = $base + ['lot_id' => null, 'from_location_id' => $steps > 0 ? $place : $opening, 'to_location_id' => $steps > 0 ? $opening : $place];
-            $lines[] = $base + ['lot_id' => $lot, 'from_location_id' => $steps > 0 ? $opening : $place, 'to_location_id' => $steps > 0 ? $place : $opening];
+            // Always right after its other half (a chunk holds whole pairs), so it is worth the same.
+            $lines[] = $base + ['value_of_line_before' => true, 'lot_id' => $lot, 'from_location_id' => $steps > 0 ? $opening : $place, 'to_location_id' => $steps > 0 ? $place : $opening];
         }
         if ($lines === []) {
             return;
