@@ -19,8 +19,8 @@ use Whity\Core\Search\SearchService;
  */
 final class RealLifeSearchesRealEngineTest extends TestCase
 {
-    /** How many of the list are right: 60 found, and 3 where nothing is right. */
-    private const FOUND = 71;
+    /** How many of the list are right: 71 found, and 3 where nothing is right. */
+    private const FOUND = 74;
 
     private PDO $pdo;
 

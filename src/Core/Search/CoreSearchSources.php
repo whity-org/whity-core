@@ -11,7 +11,7 @@ use Whity\Core\Branch\BranchAccess;
 
 /**
  * The record types core searches (WHIT-783): documents, forms, people, units,
- * items, deals, leads, contacts, invoices, bills, quotes and bookings. Each applies the same visibility as its list route.
+ * items, deals, leads, contacts, invoices, bills, quotes, bookings and messages. Each applies the same visibility as its list route.
  *
  * The queries are written here rather than borrowed from each list route's
  * repository, deliberately: those repositories match with `LOWER(...) LIKE`,
@@ -43,6 +43,8 @@ final class CoreSearchSources
             new InvoicesSearchSource($db, $invoices, bills: true),
             new QuotesSearchSource($db),
             new BookingsSearchSource($db, $zone),
+            new MessagesSearchSource($db),
+            new MessagesSearchSource($db, team: true),
         ];
     }
 

@@ -36,6 +36,7 @@ final class SearchIndex
         'contacts'       => ['%snotes'],
         'acc_invoices'   => ['%snotes'],
         'crm_activities' => ['%ssubject', '%sbody'],
+        'messages'       => ['%sbody_text'],
     ];
 
     /** @var \WeakMap<PDO, list<string>>|null the indexes each connection's database has */
@@ -48,7 +49,14 @@ final class SearchIndex
 
     public static function textName(string $table): string
     {
-        return "{$table}_search_text_idx";
+        // Chat's own search made this one (migration 396).
+        return $table === 'messages' ? 'messages_words_idx' : "{$table}_search_text_idx";
+    }
+
+    /** The texts, folded exactly as {@see self::textName()} holds them. */
+    public static function foldedText(string $table, string $alias): string
+    {
+        return $table === 'messages' ? SearchText::sqlFold("{$alias}.body_text") : SearchText::postgresFold(self::text($table, $alias));
     }
 
     /** The texts inside a record, as they are written. */
@@ -86,7 +94,7 @@ final class SearchIndex
         self::$built ??= new \WeakMap();
         if (!isset(self::$built[$db])) {
             $stmt = $db->query("SELECT c.relname FROM pg_class c JOIN pg_index i ON i.indexrelid = c.oid
-                WHERE i.indisvalid AND (c.relname LIKE '%\\_search\\_words\\_idx' OR c.relname LIKE '%\\_search\\_text\\_idx') AND pg_table_is_visible(c.oid)");
+                WHERE i.indisvalid AND (c.relname LIKE '%\\_search\\_words\\_idx' OR c.relname LIKE '%\\_search\\_text\\_idx' OR c.relname = 'messages_words_idx') AND pg_table_is_visible(c.oid)");
             self::$built[$db] = $stmt === false ? [] : array_values(array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
         }
 
