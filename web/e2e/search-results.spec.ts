@@ -55,9 +55,11 @@ async function open(page: Page, phone: boolean) {
   await page.goto('/dashboard');
   if (phone) await page.getByTestId('phone-search').tap();
   else {
-    // Before the field is there, nothing listens to the keys.
-    await expect(page.locator('[data-search-anchor]').filter({ visible: true }).first()).toBeVisible();
-    await page.keyboard.press('Control+k');
+    // Search may start to listen a moment after the page is drawn. The keys close it too, so never twice once it is open.
+    await expect(async () => {
+      if (!(await box(page).isVisible())) await page.keyboard.press('Control+k');
+      await expect(box(page)).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 12_000 });
   }
   await expect(box(page)).toBeFocused();
 }
