@@ -6,19 +6,14 @@ namespace Whity\Core\Search;
 
 use PDO;
 use Whity\Core\RBAC\CorePermissions;
-use Whity\Core\Text\SearchText;
 
 /**
  * Inventory items in search and ⌘K (WHIT-1232): names in every language,
  * folded the Arabic way, and SKUs. A barcode typed or scanned exactly finds
  * its item too.
  */
-final class ItemsSearchSource implements SearchSource
+final class ItemsSearchSource extends RecordSource
 {
-    public function __construct(private readonly PDO $db)
-    {
-    }
-
     public function type(): string
     {
         return 'item';
@@ -34,17 +29,23 @@ final class ItemsSearchSource implements SearchSource
         return CorePermissions::INVENTORY_READ;
     }
 
-    public function search(SearchContext $context, string $pattern, int $limit): array
+    protected function records(SearchContext $context): SearchableRecords
     {
-        $sql = 'SELECT i.id, i.name, (SELECT MIN(v.sku) FROM inv_variants v WHERE v.tenant_id = i.tenant_id AND v.item_id = i.id) AS sku
-                  FROM inv_items i
-                 WHERE i.tenant_id = :tenant_id AND i.archived_at IS NULL
-                   AND (' . SearchText::sqlFold('i.names') . " LIKE :pattern ESCAPE '\'
-                        OR EXISTS (SELECT 1 FROM inv_variants v2 WHERE v2.tenant_id = i.tenant_id AND v2.item_id = i.id
-                                   AND LOWER(v2.sku) LIKE :pattern ESCAPE '\'))
-                 ORDER BY i.id DESC LIMIT :limit";
+        // ', ' keeps the SKUs apart; both engines have one of the two.
+        $together = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'pgsql' ? "STRING_AGG(v.sku, ', ' ORDER BY v.sku)" : "GROUP_CONCAT(v.sku, ', ')";
 
-        return array_map(
+        return new SearchableRecords(
+            'item',
+            'inv_items i',
+            'i.id',
+            [
+                // The name in every language, as JSON.
+                'names' => ['i.names', SearchableRecords::TITLE, true],
+                'name'  => ['i.name', SearchableRecords::TITLE],
+                'skus'  => ["(SELECT {$together} FROM inv_variants v WHERE v.tenant_id = i.tenant_id AND v.item_id = i.id)", SearchableRecords::SUBTITLE],
+            ],
+            'i.tenant_id = :tenant_id AND i.archived_at IS NULL',
+            [':tenant_id' => $context->tenantId],
             static fn (array $row): SearchHit => new SearchHit(
                 'item',
                 (string) $row['id'],
@@ -52,7 +53,9 @@ final class ItemsSearchSource implements SearchSource
                 isset($row['sku']) ? (string) $row['sku'] : null,
                 '/inventory/items/' . $row['id'],
             ),
-            CoreSearchSources::fetch($this->db, $sql, [':tenant_id' => $context->tenantId, ':pattern' => $pattern], $limit),
+            also: ['sku' => '(SELECT MIN(v.sku) FROM inv_variants v WHERE v.tenant_id = i.tenant_id AND v.item_id = i.id)'],
+            links: ['skus' => new SearchLink('inv_variants', 'sku', 'item_id', ['i.id'])],
+            table: ['inv_items', 'i'],
         );
     }
 }

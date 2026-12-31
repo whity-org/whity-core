@@ -23136,7 +23136,7 @@ export interface paths {
         };
         /**
          * Search records: documents, forms, people, units and plugin records you can see
-         * @description One search across every record type the caller may list, filtered exactly as each list is. Arabic spellings are matched loosely (أ/إ/آ/ا, ة/ه, ى/ي, diacritics and tatweel ignored, Arabic-Indic digits read as Western). Results are grouped by type, newest first, at most `limit` per type.
+         * @description One search across every record type the caller may list, filtered exactly as each list is. Type what is remembered: words in any order, with typing mistakes, in English or Arabic, a state ("unpaid") or a time ("last month"). Results are grouped by type, best first, at most `limit` per type; `rank` orders them all and `why` says what matched.
          */
         get: operations["get_api_v1_search"];
         put?: never;
@@ -47970,6 +47970,21 @@ export interface components {
             title: string;
             subtitle: string | null;
             url: string | null;
+            /** @description Its place among all results of every type, from 1 for the best */
+            rank: number;
+            /** @description The record's own date, when it has one */
+            at: string | null;
+            /** @description Why it was found, when that isn't plain to see. `word` is the record's own word, for `fits` the one typed */
+            why: {
+                /**
+                 * @description close: a slip in the typing; means: another word for it, or the other language; inside: in the text, not on its line; fits: its state or time
+                 * @enum {string}
+                 */
+                reason: "close" | "means" | "inside" | "fits";
+                word: string;
+            }[];
+            /** @description Its words that matched, in lower case, to mark them */
+            words: string[];
         };
         SearchLabel: {
             en: string;

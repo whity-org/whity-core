@@ -12,6 +12,7 @@ use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Search\CoreSearchSources;
 use Whity\Core\Search\DocumentsSearchSource;
 use Whity\Core\Search\SearchContext;
+use Whity\Core\Search\SearchIndex;
 use Whity\Core\Search\SearchService;
 use Whity\Core\Text\SearchText;
 
@@ -55,6 +56,44 @@ final class SearchRealEngineTest extends TestCase
         self::assertSame('احمد', SearchText::fold('أَحْمَد'));
     }
 
+    // ---- with and without the index ----
+
+    /** PostgreSQL without pg_trgm finds the same, only slower. */
+    public function testTheIndexChangesNothingThatIsFound(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Only PostgreSQL has the index.');
+        }
+        foreach (array_keys(SearchIndex::COLUMNS) as $table) {
+            self::assertTrue(SearchIndex::isBuilt($this->pdo, $table), $table);
+        }
+        $all = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL];
+        $typed = ['example', 'recipt bakery', 'مدرسه احمد', 'المدرسة', 'مدرصة', 'bakery nowhere', 'private memo', 'ab', 'withdrawn', 'today'];
+        $with = array_map(fn (string $q): array => $this->search($q, $all), $typed);
+
+        foreach (array_keys(SearchIndex::COLUMNS) as $table) {
+            $this->pdo->exec('DROP INDEX ' . SearchIndex::name($table));
+        }
+        (new \ReflectionProperty(SearchIndex::class, 'built'))->setValue(null, null);
+        self::assertFalse(SearchIndex::isBuilt($this->pdo, 'documents'));
+
+        self::assertSame($with, array_map(fn (string $q): array => $this->search($q, $all), $typed));
+    }
+
+    /** The database uses the index only for the very expression it holds. */
+    public function testTheDatabaseCanUseTheIndex(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Only PostgreSQL has the index.');
+        }
+        $this->pdo->exec('SET enable_seqscan = off');
+        foreach (array_keys(SearchIndex::COLUMNS) as $table) {
+            $plan = $this->pdo->query("EXPLAIN SELECT x.id FROM {$table} x WHERE " . SearchIndex::words($table, 'x') . " ~ 'bakery'");
+            self::assertNotFalse($plan);
+            self::assertStringContainsString(SearchIndex::name($table), implode("\n", $plan->fetchAll(PDO::FETCH_COLUMN)));
+        }
+    }
+
     // ---- what each caller sees ----
 
     public function testArabicVariantsFindEachOther(): void
@@ -69,7 +108,7 @@ final class SearchRealEngineTest extends TestCase
     {
         $everything = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL, CorePermissions::FORMS_READ, CorePermissions::USERS_READ, CorePermissions::OUS_READ];
 
-        self::assertSame(['document', 'form', 'person', 'ou'], array_column($this->search('example', $everything), 'type'));
+        self::assertEqualsCanonicalizing(['document', 'form', 'person', 'ou'], array_column($this->search('example', $everything), 'type'));
         self::assertSame(['form'], array_column($this->search('example', [CorePermissions::FORMS_READ]), 'type'));
         self::assertSame([], $this->search('example', []));
     }
@@ -82,11 +121,34 @@ final class SearchRealEngineTest extends TestCase
         self::assertEqualsCanonicalizing(['Example Bakery invoice', 'Example Bakery receipt'], $titles);
     }
 
+    /** Not by a slip, a synonym, the kind, a date or the whole list: what I may not open stays unsaid. */
+    public function testNoSearchGivesAwayADocumentTheCallerMayNotOpen(): void
+    {
+        foreach (['private memo', 'privte', 'memo', 'document', 'today', 'example', 'example bakery private memo', 'مستند'] as $typed) {
+            $found = $this->search($typed, [CorePermissions::DOCUMENTS_READ]);
+            self::assertStringNotContainsStringIgnoringCase('memo', (string) json_encode(array_column($found, 'results')), $typed);
+        }
+        self::assertSame([], $this->search('private memo', [CorePermissions::DOCUMENTS_READ]));
+        self::assertNotSame([], $this->search('private memo', [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL]));
+    }
+
+    public function testTheBestMatchComesFirstAndSaysWhy(): void
+    {
+        $everything = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL];
+        $results = $this->search('recipt bakery', $everything)[0]['results'];
+
+        self::assertSame(['Example Bakery receipt', 1], [$results[0]['title'], $results[0]['rank']]);
+        self::assertSame([['reason' => 'close', 'word' => 'receipt']], $results[0]['why']);
+        self::assertSame(['receipt', 'bakery'], $results[0]['words']);
+    }
+
     public function testNothingFromAnotherTenantIsFound(): void
     {
         $everything = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL, CorePermissions::FORMS_READ, CorePermissions::USERS_READ, CorePermissions::OUS_READ];
 
-        self::assertSame([], $this->search('elsewhere', $everything));
+        foreach (['elsewhere', 'elsewere', 'office', 'elsewhere person'] as $typed) {
+            self::assertStringNotContainsStringIgnoringCase('elsewhere', (string) json_encode($this->search($typed, $everything)), $typed);
+        }
     }
 
     public function testFormsMatchEitherLanguageAndPeopleMatchNameOrEmail(): void
