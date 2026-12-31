@@ -17,7 +17,7 @@ import { Input } from '@/components/ui/input';
 import { useFetch } from '@/hooks/useFetch';
 import { useWorkspaceCurrency } from '@/lib/branding-context';
 import { contactsApi } from '@/lib/contacts/api';
-import { crmApi, crmErrorText, type CrmDeal, type CrmDealRequest, type CrmPipeline } from '@/lib/crm/api';
+import { crmApi, type CrmDeal, type CrmDealRequest, type CrmPipeline } from '@/lib/crm/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
@@ -27,6 +27,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
 import { isoDay, useDealPeople, useLocalName } from './deal-bits';
+import { useCrmErrorText } from './use-crm-refusal';
 
 const NONE = '__none';
 
@@ -45,6 +46,7 @@ export function DealFormDialog({
   onSaved: (deal: CrmDeal) => void;
 }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const name = useLocalName();
   const workspaceCurrency = useWorkspaceCurrency();
   const people = useDealPeople();
@@ -252,6 +254,7 @@ export function DealFormDialog({
 /** Mark won: the final value, which may have changed since. */
 export function WinDialog({ deal, onOpenChange, onDone }: { deal: CrmDeal; onOpenChange: (open: boolean) => void; onDone: (deal: CrmDeal) => void }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const [value, setValue] = useState(toDecimalString(deal.value_minor, deal.currency));
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -310,6 +313,7 @@ export function WinDialog({ deal, onOpenChange, onDone }: { deal: CrmDeal; onOpe
 /** Mark lost: a reason from the workspace's list (CR.12), and a note. */
 export function LoseDialog({ deal, onOpenChange, onDone }: { deal: CrmDeal; onOpenChange: (open: boolean) => void; onDone: (deal: CrmDeal) => void }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const name = useLocalName();
   const reasons = useFetch(() => crmApi.lostReasons(), []);
   const [reasonId, setReasonId] = useState<number | null>(null);

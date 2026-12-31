@@ -90,7 +90,7 @@ final class Activities
             ? $this->member($tenantId, $data['assignee_profile_id'], 'assignee_profile_id')
             : ($planned ? ($actor ?? InventoryDb::int($meta['on_behalf_of'] ?? null)) : null);
         if ($planned && $assignee === null) {
-            throw CrmRejectedException::field('assignee_profile_id', 'A planned activity needs someone to do it');
+            throw CrmRejectedException::field('assignee_profile_id', 'A planned activity needs someone to do it', code: 'needs_person');
         }
         $mentions = $this->mentions($tenantId, $data['mentions'] ?? []);
 
@@ -151,7 +151,7 @@ final class Activities
         $due = $row['due_at'];
         if (array_key_exists('due_at', $changes)) {
             if ($row['done_at'] !== null) {
-                throw CrmRejectedException::field('due_at', 'This one is done; its time can\'t change');
+                throw CrmRejectedException::field('due_at', 'This one is done; its time can\'t change', code: 'done_time');
             }
             $due = self::moment($changes['due_at'], 'due_at');
         }
@@ -448,7 +448,7 @@ final class Activities
             }
             $lead = $this->lead($tenantId, $viewer, $leadId);
             if (!in_array($lead['status'], ['new', 'contacted'], true)) {
-                throw new CrmRejectedException('This lead is closed; log it on its contact or deal', 409, ['code' => 'closed']);
+                throw new CrmRejectedException('This lead is closed; log it on its contact or deal', 409, ['code' => 'closed', 'kind' => 'lead']);
             }
 
             return [null, null, $leadId];
@@ -465,7 +465,7 @@ final class Activities
                 'SELECT id FROM contacts WHERE tenant_id = :tenant_id AND id = :id',
                 [':tenant_id' => $tenantId, ':id' => $contactId]
             ) === null) {
-                throw CrmRejectedException::field('contact_id', 'Choose a contact of this workspace');
+                throw CrmRejectedException::field('contact_id', 'Choose a contact of this workspace', code: 'choose_contact');
             }
         } elseif ($deal !== null) {
             $contactId = $deal['contact_id'];
@@ -609,17 +609,17 @@ final class Activities
     {
         $subject = $data['subject'] ?? '';
         if (!is_string($subject) || mb_strlen($subject) > 200) {
-            throw CrmRejectedException::field('subject', 'subject is text of up to 200 characters');
+            throw CrmRejectedException::field('subject', 'subject is text of up to 200 characters', code: 'text_long', values: ['max' => 200]);
         }
         $body = $data['body'] ?? '';
         if (!is_string($body) || mb_strlen($body) > self::BODY_MAX) {
-            throw CrmRejectedException::field('body', 'body is text of up to ' . self::BODY_MAX . ' characters');
+            throw CrmRejectedException::field('body', 'body is text of up to ' . self::BODY_MAX . ' characters', code: 'text_long', values: ['max' => self::BODY_MAX]);
         }
         if ($kind === 'note' && trim($body) === '') {
-            throw CrmRejectedException::field('body', 'Write the note');
+            throw CrmRejectedException::field('body', 'Write the note', code: 'note_empty');
         }
         if ($kind !== 'note' && trim($subject) === '' && trim($body) === '') {
-            throw CrmRejectedException::field('subject', 'Say what it is about');
+            throw CrmRejectedException::field('subject', 'Say what it is about', code: 'subject_empty');
         }
         $outcome = $data['outcome'] ?? '';
         if (!is_string($outcome) || !in_array($outcome, self::OUTCOMES, true)) {
@@ -631,7 +631,7 @@ final class Activities
         }
         $duration = $data['duration_minutes'] ?? null;
         if ($duration !== null && (!is_numeric($duration) || (int) $duration < 0 || (int) $duration > 1440)) {
-            throw CrmRejectedException::field('duration_minutes', 'duration_minutes is 0 to 1440');
+            throw CrmRejectedException::field('duration_minutes', 'duration_minutes is 0 to 1440', code: 'duration_range');
         }
         $booking = $data['booking_id'] ?? null;
         if ($booking !== null) {
@@ -671,7 +671,7 @@ final class Activities
             "SELECT 1 AS ok FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active' AND kind <> 'customer' LIMIT 1",
             [':tenant_id' => $tenantId, ':profile_id' => $profileId]
         ) === null) {
-            throw CrmRejectedException::field($field, 'Choose a person in this workspace');
+            throw CrmRejectedException::field($field, 'Choose a person in this workspace', code: 'choose_person');
         }
 
         return $profileId;
@@ -783,12 +783,12 @@ final class Activities
     private static function moment(mixed $value, string $field): string
     {
         if (!is_string($value) || $value === '' || strlen($value) > 40) {
-            throw CrmRejectedException::field($field, "{$field} is a time such as 2026-12-03T10:00:00+03:00");
+            throw CrmRejectedException::field($field, "{$field} is a time such as 2026-12-03T10:00:00+03:00", code: 'choose_time');
         }
         try {
             $d = new \DateTimeImmutable($value, new \DateTimeZone('UTC'));
         } catch (\Exception) {
-            throw CrmRejectedException::field($field, "{$field} is a time such as 2026-12-03T10:00:00+03:00");
+            throw CrmRejectedException::field($field, "{$field} is a time such as 2026-12-03T10:00:00+03:00", code: 'choose_time');
         }
 
         return $d->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');

@@ -78,7 +78,7 @@ final class LocalizedText
         if (is_string($raw) && $bareLanguage !== null) {
             $raw = trim($raw);
             if ($raw === '') {
-                throw new LocalizedTextRejected("{$field} must not be empty.");
+                throw new LocalizedTextRejected("{$field} must not be empty.", ['code' => 'text_empty']);
             }
             $raw = [$bareLanguage => $raw];
         }
@@ -98,7 +98,7 @@ final class LocalizedText
         if ($maxLength !== null) {
             foreach ($out as $language => $text) {
                 if (mb_strlen($text) > $maxLength) {
-                    throw new LocalizedTextRejected("{$field}.{$language} must be {$maxLength} characters or fewer.");
+                    throw new LocalizedTextRejected("{$field}.{$language} must be {$maxLength} characters or fewer.", ['code' => 'text_long', 'max' => $maxLength]);
                 }
             }
         }
@@ -109,7 +109,8 @@ final class LocalizedText
             throw new LocalizedTextRejected(
                 $languages === null
                     ? "{$field} cannot be empty in every language."
-                    : "{$field} must carry at least one of '" . implode("' or '", $languages) . "'."
+                    : "{$field} must carry at least one of '" . implode("' or '", $languages) . "'.",
+                ['code' => 'text_empty']
             );
         }
 
@@ -154,7 +155,7 @@ final class LocalizedText
         }
         foreach ($label as $text) {
             if (mb_strlen($text) > $maxLength) {
-                throw new LocalizedTextRejected("{$field} must be {$maxLength} characters or fewer.");
+                throw new LocalizedTextRejected("{$field} must be {$maxLength} characters or fewer.", ['code' => 'text_long', 'max' => $maxLength]);
             }
         }
 
@@ -334,10 +335,10 @@ final class LocalizedText
 
         $original = $names[$language] ?? '';
         if ($original === '') {
-            throw new LocalizedTextRejected("The name in the original language ({$language}) is required.");
+            throw new LocalizedTextRejected("The name in the original language ({$language}) is required.", ['code' => 'text_empty']);
         }
         if (mb_strlen($original) > $maxLength) {
-            throw new LocalizedTextRejected("{$nameKey} must be {$maxLength} characters or fewer.");
+            throw new LocalizedTextRejected("{$nameKey} must be {$maxLength} characters or fewer.", ['code' => 'text_long', 'max' => $maxLength]);
         }
 
         unset($names[$language]);

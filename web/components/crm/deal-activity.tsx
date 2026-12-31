@@ -21,7 +21,7 @@ import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
-import { ACTIVITY_KINDS, DEALS_WRITE, LEADS_WRITE, crmApi, crmErrorText, type ActivityKind, type CrmActivity } from '@/lib/crm/api';
+import { ACTIVITY_KINDS, DEALS_WRITE, LEADS_WRITE, crmApi, type ActivityKind, type CrmActivity } from '@/lib/crm/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Avatar } from '@whity/ui/avatar';
 import { Badge } from '@whity/ui/badge';
@@ -33,6 +33,7 @@ import { Textarea } from '@whity/ui/textarea';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { useDealPeople, useLocalName } from './deal-bits';
+import { useCrmErrorText } from './use-crm-refusal';
 
 const NONE = '__none';
 type Filter = 'all' | 'note' | 'call' | 'email' | 'meeting' | 'task' | 'stage';
@@ -162,6 +163,7 @@ function ActivityComposer({
   onSaved: () => void;
 }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const toast = useToast();
   const people = useDealPeople();
   const [kind, setKind] = useState<ActivityKind>('note');

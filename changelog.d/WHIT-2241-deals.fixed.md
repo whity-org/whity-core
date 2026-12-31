@@ -1,0 +1,1 @@
+- **Deals, leads and shared calendars say why in the reader's language.** When a deal, a lead, a pipeline or a shared event can't be saved, Arabic readers now see the reason and what to do in Arabic. Adding too many calendar categories no longer says a time was taken.

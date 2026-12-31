@@ -30,10 +30,15 @@ final class CalendarRejectedException extends \RuntimeException
         return new self($what . ' not found', 404);
     }
 
-    /** A value that can't be used, naming its field (WHIT-1565). */
-    public static function field(string $field, string $message): self
+    /**
+     * A value that can't be used, naming its field (WHIT-1565).
+     *
+     * @param string|null $code what a screen words the refusal by (#3480)
+     * @param array<string, int|string> $values what those words need
+     */
+    public static function field(string $field, string $message, ?string $code = null, array $values = []): self
     {
-        return new self($message, 422, ['field' => $field]);
+        return new self($message, 422, ['field' => $field] + ($code === null ? [] : ['code' => $code]) + $values);
     }
 
     /** The booking no longer starts at the time that was shown. */

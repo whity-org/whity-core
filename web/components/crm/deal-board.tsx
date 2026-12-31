@@ -27,7 +27,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { UserText } from '@/components/ui/user-text';
 import { useFetch } from '@/hooks/useFetch';
 import { useToast } from '@/lib/toast-context';
-import { crmApi, crmErrorText, type CrmDeal, type CrmPipeline, type CrmPipelineSummary } from '@/lib/crm/api';
+import { crmApi, type CrmDeal, type CrmPipeline, type CrmPipelineSummary } from '@/lib/crm/api';
 import { Avatar } from '@whity/ui/avatar';
 import { Board, BoardCard, BoardColumn, BoardSlot } from '@whity/ui/board';
 import { Button } from '@whity/ui/button';
@@ -38,6 +38,7 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageDirection, useTranslation } from '@whity/features/i18n';
 import { LoseDialog, WinDialog } from './deal-dialogs';
 import { Percent, useLocalName } from './deal-bits';
+import { useCrmErrorText } from './use-crm-refusal';
 
 const PER_COLUMN = 50;
 const REFRESH_MS = 30_000;
@@ -53,6 +54,7 @@ export interface BoardFilter {
 
 export function DealBoard({ pipeline, filter, canWrite }: { pipeline: CrmPipeline; filter: BoardFilter; canWrite: boolean }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const router = useRouter();
   const toast = useToast();
   const name = useLocalName();

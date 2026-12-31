@@ -199,7 +199,7 @@ final class Leads
     {
         $row = $this->row($tenantId, $viewer, $id);
         if (!in_array($row['status'], ['new', 'contacted'], true)) {
-            throw new CrmRejectedException('This lead is ' . ($row['status'] === 'converted' ? 'converted' : 'marked not a fit') . '; it no longer changes.', 409, ['code' => 'closed']);
+            throw new CrmRejectedException('This lead is ' . ($row['status'] === 'converted' ? 'converted' : 'marked not a fit') . '; it no longer changes.', 409, ['code' => 'closed', 'kind' => 'lead']);
         }
         $fields = $this->fields($tenantId, $changes + [
             'name' => $row['name'], 'company_name' => $row['company_name'], 'email' => $row['email'], 'mobile' => $row['mobile'],
@@ -216,7 +216,7 @@ final class Leads
         if (array_key_exists('owner_profile_id', $changes)) {
             $new = $changes['owner_profile_id'] === null ? null : $this->member($tenantId, $changes['owner_profile_id']);
             if ($new !== $owner && !$viewer->canManage && ($owner === null || $owner !== $viewer->profileId)) {
-                throw CrmRejectedException::field('owner_profile_id', 'Only the lead\'s owner or a manager can hand it to someone else', 403);
+                throw CrmRejectedException::field('owner_profile_id', 'Only the lead\'s owner or a manager can hand it to someone else', 403, code: 'not_the_owner');
             }
             $owner = $new;
         }
@@ -250,11 +250,11 @@ final class Leads
     {
         $row = $this->row($tenantId, $viewer, $id);
         if (!in_array($row['status'], ['new', 'contacted'], true)) {
-            throw new CrmRejectedException('This lead is already closed', 409, ['code' => 'closed']);
+            throw new CrmRejectedException('This lead is already closed', 409, ['code' => 'closed', 'kind' => 'lead']);
         }
         $reason = trim($reason);
         if ($reason === '' || mb_strlen($reason) > 500) {
-            throw CrmRejectedException::field('reason', 'Say in a few words why it is not a fit');
+            throw CrmRejectedException::field('reason', 'Say in a few words why it is not a fit', code: 'why_not_fit');
         }
         $updated = $this->db->run(
             "UPDATE crm_leads SET status = 'disqualified', disqualify_reason = :reason, updated_at = CURRENT_TIMESTAMP
@@ -262,7 +262,7 @@ final class Leads
             [':reason' => $reason, ':tenant_id' => $tenantId, ':id' => $id]
         );
         if ($updated->rowCount() !== 1) {
-            throw new CrmRejectedException('This lead is already closed', 409, ['code' => 'closed']);
+            throw new CrmRejectedException('This lead is already closed', 409, ['code' => 'closed', 'kind' => 'lead']);
         }
         $this->event(Events::CRM_LEAD_DISQUALIFIED, $tenantId, $id, $actor, ['reason' => $reason]);
 
@@ -279,7 +279,7 @@ final class Leads
     {
         $lead = $this->row($tenantId, $viewer, $id);
         if (!in_array($lead['status'], ['new', 'contacted'], true)) {
-            throw new CrmRejectedException('This lead is already closed', 409, ['code' => 'closed']);
+            throw new CrmRejectedException('This lead is already closed', 409, ['code' => 'closed', 'kind' => 'lead']);
         }
         try {
             $this->hooks?->dispatch(Events::CRM_LEAD_CONVERTING, [
@@ -301,7 +301,7 @@ final class Leads
             }
             $lead = $this->row($tenantId, $viewer, $id);
             if (!in_array($lead['status'], ['new', 'contacted'], true)) {
-                throw new CrmRejectedException('This lead is already closed', 409, ['code' => 'closed']);
+                throw new CrmRejectedException('This lead is already closed', 409, ['code' => 'closed', 'kind' => 'lead']);
             }
             $companyId = $this->companyFor($tenantId, $lead, $choices['company_id'] ?? null, $actor, $added);
             $contactId = $this->personFor($tenantId, $lead, $choices['contact_id'] ?? null, $companyId, $actor, $added, $changed);
@@ -362,7 +362,7 @@ final class Leads
                 [':tenant_id' => $tenantId, ':id' => $chosen]
             ) : null;
 
-            return $row === null ? throw CrmRejectedException::field('company_id', 'Choose a company of this workspace') : (int) $row['id'];
+            return $row === null ? throw CrmRejectedException::field('company_id', 'Choose a company of this workspace', code: 'choose_company') : (int) $row['id'];
         }
         $name = trim((string) $lead['company_name']);
         if ($name === '') {
@@ -396,7 +396,7 @@ final class Leads
                 [':tenant_id' => $tenantId, ':id' => $chosen]
             ) : null;
             if ($row === null) {
-                throw CrmRejectedException::field('contact_id', 'Choose a contact of this workspace');
+                throw CrmRejectedException::field('contact_id', 'Choose a contact of this workspace', code: 'choose_contact');
             }
             $id = (int) $row['id'];
         } else {
@@ -445,10 +445,10 @@ final class Leads
                 $value = '';
             }
             if (!is_string($value) || mb_strlen(trim($value)) > $max) {
-                throw CrmRejectedException::field($field, "{$field} is text of up to {$max} characters");
+                throw CrmRejectedException::field($field, "{$field} is text of up to {$max} characters", code: 'text_long', values: ['max' => $max]);
             }
             if ($required && trim($value) === '') {
-                throw CrmRejectedException::field($field, 'Give the lead a name');
+                throw CrmRejectedException::field($field, 'Give the lead a name', code: 'lead_name');
             }
 
             return trim($value);
@@ -458,7 +458,7 @@ final class Leads
         if ($email !== '') {
             $check = FieldValidator::check(['email' => $email], ['email' => Field::email()]);
             if (!$check->ok()) {
-                throw CrmRejectedException::field('email', 'That email address doesn\'t look right');
+                throw CrmRejectedException::field('email', 'That email address doesn\'t look right', code: 'email_wrong');
             }
             $email = $check->value('email');
         }
@@ -468,15 +468,15 @@ final class Leads
                 return '';
             }
 
-            return PhoneNumber::tidy($raw)['value'] ?? throw CrmRejectedException::field($field, 'That number doesn\'t look right');
+            return PhoneNumber::tidy($raw)['value'] ?? throw CrmRejectedException::field($field, 'That number doesn\'t look right', code: 'phone_wrong');
         };
         $value = $data['estimated_value_minor'] ?? 0;
         if (!is_int($value) || $value < 0) {
-            throw CrmRejectedException::field('estimated_value_minor', 'estimated_value_minor is the amount in the currency\'s smallest unit, 0 or more');
+            throw CrmRejectedException::field('estimated_value_minor', 'estimated_value_minor is the amount in the currency\'s smallest unit, 0 or more', code: 'value_wrong');
         }
         $currency = $data['currency'] ?? null;
         if ($currency !== null && (!is_string($currency) || preg_match('/^[A-Z]{3}$/', $currency) !== 1)) {
-            throw CrmRejectedException::field('currency', 'currency is a three-letter code such as USD or JOD');
+            throw CrmRejectedException::field('currency', 'currency is a three-letter code such as USD or JOD', code: 'currency_wrong');
         }
         unset($tenantId, $new);
 
@@ -498,7 +498,7 @@ final class Leads
             "SELECT 1 AS ok FROM memberships WHERE tenant_id = :tenant_id AND profile_id = :profile_id AND status = 'active' AND kind <> 'customer' LIMIT 1",
             [':tenant_id' => $tenantId, ':profile_id' => $profileId]
         ) === null) {
-            throw CrmRejectedException::field('owner_profile_id', 'Choose a person in this workspace');
+            throw CrmRejectedException::field('owner_profile_id', 'Choose a person in this workspace', code: 'choose_person');
         }
 
         return $profileId;

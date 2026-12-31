@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { SearchField } from '@whity/ui/search-field';
 import { Textarea } from '@whity/ui/textarea';
-import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
+import { useTranslation } from '@whity/features/i18n';
 import type { components } from '@whity/api-client';
 import { api } from '@/lib/api/client';
 import { useAuth } from '@/lib/auth-context';
@@ -99,7 +99,6 @@ export function RouteStuck({ routeId, where, onChanged }: { routeId: number; whe
 export function EndIt({ routeId, withdraws, onClose, onChanged }: { routeId: number; withdraws: boolean; onClose: () => void; onChanged: () => void }) {
   const t = useTranslation('documents');
   const whyRefused = useRoutingRefusal();
-  const arabic = useFormattingLocale() === 'ar';
   const { addToast } = useToast();
   const id = useId();
   const [reason, setReason] = useState('');
@@ -186,7 +185,6 @@ export function MoveTo({
 }) {
   const t = useTranslation('documents');
   const whyRefused = useRoutingRefusal();
-  const arabic = useFormattingLocale() === 'ar';
   const { addToast } = useToast();
   const { user } = useAuth();
   const { hasPermission } = useCapabilities();

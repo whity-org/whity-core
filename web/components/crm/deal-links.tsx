@@ -29,7 +29,7 @@ import { UserText } from '@/components/ui/user-text';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { accountingApi, INVOICES_WRITE } from '@/lib/accounting/api';
-import { crmApi, crmErrorText, type CrmDeal, type CrmDealLinks } from '@/lib/crm/api';
+import { crmApi, type CrmDeal, type CrmDealLinks } from '@/lib/crm/api';
 import { PROPOSALS_WRITE, proposalDocumentsApi } from '@/lib/proposals/documents';
 import { QUOTES_WRITE, SALES_ORDERS_WRITE, salesApi, salesOrdersApi, type QuoteStatus as QuoteState } from '@/lib/sales/api';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -38,6 +38,7 @@ import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useCrmErrorText } from './use-crm-refusal';
 
 const HIDDEN_KEY = 'whity.crm.acceptedQuoteNotYet';
 
@@ -275,6 +276,7 @@ function PickDialog({
   onDone: () => void;
 }) {
   const t = useTranslation('admin');
+  const crmErrorText = useCrmErrorText();
   const options = useFetch(load, []);
   const [problem, setProblem] = useState<string | null>(null);
 

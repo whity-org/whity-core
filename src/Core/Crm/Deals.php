@@ -317,7 +317,7 @@ final class Deals
             ? self::id($data['pipeline_id'], 'pipeline_id') : $this->pipelines->defaultId($tenantId);
         $pipeline = $this->pipelines->get($tenantId, $pipelineId);
         if ($pipeline['archived_at'] !== null) {
-            throw CrmRejectedException::field('pipeline_id', 'This pipeline is archived; choose another');
+            throw CrmRejectedException::field('pipeline_id', 'This pipeline is archived; choose another', code: 'pipeline_archived');
         }
         $stageId = array_key_exists('stage_id', $data) && $data['stage_id'] !== null
             ? $this->openStageOf($tenantId, $pipelineId, self::id($data['stage_id'], 'stage_id'))
@@ -331,7 +331,7 @@ final class Deals
         $owner = array_key_exists('owner_profile_id', $data) && $data['owner_profile_id'] !== null
             ? $this->member($tenantId, $data['owner_profile_id'], 'owner_profile_id') : ($actor ?? $meta['on_behalf_of'] ?? null);
         if ($owner !== null && !$viewer->sees($owner)) {
-            throw CrmRejectedException::field('owner_profile_id', 'Here you can only add deals you own', 403);
+            throw CrmRejectedException::field('owner_profile_id', 'Here you can only add deals you own', 403, code: 'own_deals_only');
         }
         [$contactId, $companyId] = $this->parties($tenantId, $data['contact_id'] ?? null, $data['company_id'] ?? null);
         $people = array_key_exists('people', $data) ? $this->people($tenantId, $data['people']) : [];
@@ -435,7 +435,7 @@ final class Deals
             $newOwner = $changes['owner_profile_id'] === null ? null : $this->member($tenantId, $changes['owner_profile_id'], 'owner_profile_id');
             if ($newOwner !== $fromOwner) {
                 if (!$viewer->canManage && ($fromOwner === null || $fromOwner !== $viewer->profileId)) {
-                    throw CrmRejectedException::field('owner_profile_id', 'Only the deal\'s owner or a manager can hand it to someone else', 403);
+                    throw CrmRejectedException::field('owner_profile_id', 'Only the deal\'s owner or a manager can hand it to someone else', 403, code: 'not_the_owner');
                 }
                 $set[] = 'owner_profile_id = :owner';
                 $params[':owner'] = $newOwner;
@@ -483,7 +483,7 @@ final class Deals
         $fromStage = (int) $row['stage_id'];
         $toPipeline = array_key_exists('pipeline_id', $to) && $to['pipeline_id'] !== null ? self::id($to['pipeline_id'], 'pipeline_id') : $fromPipeline;
         if ($toPipeline !== $fromPipeline && $this->pipelines->get($tenantId, $toPipeline)['archived_at'] !== null) {
-            throw CrmRejectedException::field('pipeline_id', 'This pipeline is archived; choose another');
+            throw CrmRejectedException::field('pipeline_id', 'This pipeline is archived; choose another', code: 'pipeline_archived');
         }
         if (array_key_exists('stage_id', $to) && $to['stage_id'] !== null) {
             $toStage = $this->openStageOf($tenantId, $toPipeline, self::id($to['stage_id'], 'stage_id'));
@@ -627,12 +627,12 @@ final class Deals
     {
         $row = $this->visibleRow($tenantId, $viewer, $id);
         if (!array_key_exists('lost_reason_id', $data) || !is_int($data['lost_reason_id'])) {
-            throw CrmRejectedException::field('lost_reason_id', 'Choose why the deal was lost');
+            throw CrmRejectedException::field('lost_reason_id', 'Choose why the deal was lost', code: 'why_lost');
         }
         $reason = $this->pipelines->lostReason($tenantId, $data['lost_reason_id'], true);
         $note = $data['note'] ?? '';
         if (!is_string($note) || mb_strlen($note) > 1000) {
-            throw CrmRejectedException::field('note', 'note is text of up to 1000 characters');
+            throw CrmRejectedException::field('note', 'note is text of up to 1000 characters', code: 'text_long', values: ['max' => 1000]);
         }
 
         return $this->close($tenantId, $viewer, $row, 'lost', (int) $row['value_minor'], $reason['id'], trim($note), $actor, $meta);
@@ -771,7 +771,7 @@ final class Deals
             [':tenant_id' => $tenantId, ':id' => $stageId, ':pipeline_id' => $pipelineId]
         );
         if ($row === null) {
-            throw CrmRejectedException::field('stage_id', 'Choose an open stage of the deal\'s pipeline');
+            throw CrmRejectedException::field('stage_id', 'Choose an open stage of the deal\'s pipeline', code: 'choose_stage');
         }
 
         return $stageId;
@@ -799,12 +799,12 @@ final class Deals
             }
             $otherId = self::id($other, $field);
             if ($otherId === $movingId) {
-                throw CrmRejectedException::field($field, "{$field} names another deal");
+                throw CrmRejectedException::field($field, "{$field} names another deal", code: 'board_changed');
             }
             $row = $this->db->one(
                 "SELECT rank FROM crm_deals WHERE tenant_id = :tenant_id AND id = :id AND stage_id = :stage_id AND status = 'open'",
                 [':tenant_id' => $tenantId, ':id' => $otherId, ':stage_id' => $stageId]
-            ) ?? throw CrmRejectedException::field($field, "{$field} is an open deal in the stage it moves to");
+            ) ?? throw CrmRejectedException::field($field, "{$field} is an open deal in the stage it moves to", code: 'board_changed');
 
             return (string) $row['rank'];
         };
@@ -861,7 +861,7 @@ final class Deals
         if ($companyId !== null) {
             $company = $this->contact($tenantId, self::id($companyId, 'company_id'), 'company_id');
             if ($company['kind'] !== 'company') {
-                throw CrmRejectedException::field('company_id', 'company_id is a contact marked as a company');
+                throw CrmRejectedException::field('company_id', 'company_id is a contact marked as a company', code: 'choose_company');
             }
         } elseif ($contact !== null) {
             $company = $contact['kind'] === 'company' ? $contact
@@ -877,7 +877,7 @@ final class Deals
         $row = $this->db->one(
             'SELECT id, kind, company_id FROM contacts WHERE tenant_id = :tenant_id AND id = :id AND archived_at IS NULL',
             [':tenant_id' => $tenantId, ':id' => $id]
-        ) ?? throw CrmRejectedException::field($field, 'Choose a contact of this workspace');
+        ) ?? throw CrmRejectedException::field($field, 'Choose a contact of this workspace', code: 'choose_contact');
 
         return ['id' => (int) $row['id'], 'kind' => (string) $row['kind'], 'company_id' => InventoryDb::int($row['company_id'])];
     }
@@ -886,7 +886,7 @@ final class Deals
     private function people(int $tenantId, mixed $raw): array
     {
         if (!is_array($raw) || !array_is_list($raw) || count($raw) > self::MAX_PEOPLE) {
-            throw CrmRejectedException::field('people', 'people is a list of up to ' . self::MAX_PEOPLE . ' contacts, each with contact_id and an optional role');
+            throw CrmRejectedException::field('people', 'people is a list of up to ' . self::MAX_PEOPLE . ' contacts, each with contact_id and an optional role', code: 'people_many', values: ['max' => self::MAX_PEOPLE]);
         }
         $out = [];
         $seen = [];
@@ -897,7 +897,7 @@ final class Deals
             $id = $this->contact($tenantId, self::id($person['contact_id'] ?? null, "people.{$i}.contact_id"), "people.{$i}.contact_id")['id'];
             $role = $person['role'] ?? '';
             if (!is_string($role) || mb_strlen($role) > 100) {
-                throw CrmRejectedException::field("people.{$i}.role", 'role is text of up to 100 characters');
+                throw CrmRejectedException::field("people.{$i}.role", 'role is text of up to 100 characters', code: 'text_long', values: ['max' => 100]);
             }
             if (isset($seen[$id])) {
                 continue;
@@ -928,7 +928,7 @@ final class Deals
             [':tenant_id' => $tenantId, ':profile_id' => $id]
         );
         if ($row === null) {
-            throw CrmRejectedException::field($field, 'Choose a person in this workspace');
+            throw CrmRejectedException::field($field, 'Choose a person in this workspace', code: 'choose_person');
         }
 
         return $id;
@@ -1038,11 +1038,11 @@ final class Deals
     private static function title(mixed $value): string
     {
         if (!is_string($value) || trim($value) === '') {
-            throw CrmRejectedException::field('title', 'Give the deal a title');
+            throw CrmRejectedException::field('title', 'Give the deal a title', code: 'title_empty');
         }
         $value = trim($value);
         if (mb_strlen($value) > self::TITLE_MAX) {
-            throw CrmRejectedException::field('title', 'A title is ' . self::TITLE_MAX . ' characters or fewer');
+            throw CrmRejectedException::field('title', 'A title is ' . self::TITLE_MAX . ' characters or fewer', code: 'text_long', values: ['max' => self::TITLE_MAX]);
         }
 
         return $value;
@@ -1051,7 +1051,7 @@ final class Deals
     private static function value(mixed $value): int
     {
         if (!is_int($value) || $value < 0 || $value > self::VALUE_MAX) {
-            throw CrmRejectedException::field('value_minor', 'value_minor is the amount in the currency\'s smallest unit (cents, fils), 0 or more');
+            throw CrmRejectedException::field('value_minor', 'value_minor is the amount in the currency\'s smallest unit (cents, fils), 0 or more', code: 'value_wrong');
         }
 
         return $value;
@@ -1060,7 +1060,7 @@ final class Deals
     private static function currency(mixed $value): string
     {
         if (!is_string($value) || preg_match('/^[A-Z]{3}$/', $value) !== 1) {
-            throw CrmRejectedException::field('currency', 'currency is a three-letter code such as USD or JOD');
+            throw CrmRejectedException::field('currency', 'currency is a three-letter code such as USD or JOD', code: 'currency_wrong');
         }
 
         return $value;
@@ -1072,7 +1072,7 @@ final class Deals
             return null;
         }
         if (!is_int($value) || $value < 0 || $value > 100) {
-            throw CrmRejectedException::field('probability', 'probability is a whole percentage from 0 to 100, or null to follow the stage');
+            throw CrmRejectedException::field('probability', 'probability is a whole percentage from 0 to 100, or null to follow the stage', code: 'percentage');
         }
 
         return $value * 100;
@@ -1081,11 +1081,11 @@ final class Deals
     private static function date(mixed $value, string $field): string
     {
         if (!is_string($value) || preg_match('/^\d{4}-\d{2}-\d{2}$/', $value) !== 1) {
-            throw CrmRejectedException::field($field, "{$field} is a date written YYYY-MM-DD");
+            throw CrmRejectedException::field($field, "{$field} is a date written YYYY-MM-DD", code: 'choose_day');
         }
         $d = \DateTimeImmutable::createFromFormat('!Y-m-d', $value, new \DateTimeZone('UTC'));
         if ($d === false || $d->format('Y-m-d') !== $value) {
-            throw CrmRejectedException::field($field, "{$field} is a date written YYYY-MM-DD");
+            throw CrmRejectedException::field($field, "{$field} is a date written YYYY-MM-DD", code: 'choose_day');
         }
 
         return $value;
