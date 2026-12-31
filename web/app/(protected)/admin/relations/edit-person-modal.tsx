@@ -15,6 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
 import type { Person } from './types';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 interface EditPersonModalProps {
   isOpen: boolean;
@@ -30,6 +31,7 @@ interface EditPersonModalProps {
 export function EditPersonModal({ isOpen, onClose, onSuccess, person }: EditPersonModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
   const [isLoading, setIsLoading] = useState(false);
   const [displayName, setDisplayName] = useState(person.displayName);
   const [birthDate, setBirthDate] = useState(person.birthDate ?? '');
@@ -61,7 +63,7 @@ export function EditPersonModal({ isOpen, onClose, onSuccess, person }: EditPers
 
       if (!response.ok) {
         throw new Error(
-          (error as { error?: string } | undefined)?.error || t('relations.editPerson.error', 'Failed to update person')
+          refused(error, t('relations.editPerson.error', 'Failed to update person'))
         );
       }
 

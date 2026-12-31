@@ -19,6 +19,7 @@ import { useTranslation } from '@whity/features/i18n';
 import { useDateDisplay } from '@whity/features/datetime';
 import type { Person, RelationView } from './types';
 import type { PersonAction } from './relations-view';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 interface PersonDetailDrawerProps {
   /** The selected person (drawer is open when non-null), or null when closed. */
@@ -56,6 +57,7 @@ export function PersonDetailDrawer({
 }: PersonDetailDrawerProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
   const dates = useDateDisplay();
 
   const [relations, setRelations] = useState<RelationView[]>([]);
@@ -102,7 +104,7 @@ export function PersonDetailDrawer({
       });
       if (!res.ok) {
         throw new Error(
-          (body as { error?: string } | undefined)?.error || t('relations.detail.removeError', 'Failed to remove relation')
+          refused(body, t('relations.detail.removeError', 'Failed to remove relation'))
         );
       }
       addToast(t('relations.detail.removeSuccess', 'Relation removed'), 'success');

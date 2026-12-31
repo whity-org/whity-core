@@ -33,6 +33,7 @@ import {
 import { useTranslation } from '@whity/features/i18n';
 import type { OU } from './types';
 import type { OuAction } from './ou-view';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 /** A role as returned by GET /api/ous/{id}/roles and GET /api/roles. */
 interface OuRole {
@@ -83,6 +84,7 @@ export function OuDetailDrawer({
 }: OuDetailDrawerProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
 
   const [roles, setRoles] = useState<OuRole[]>([]);
   const [members, setMembers] = useState<OuMember[]>([]);
@@ -144,7 +146,7 @@ export function OuDetailDrawer({
         body: { role_id: parseInt(pendingRoleId, 10) },
       });
       if (!res.ok) {
-        throw new Error((body as { error?: string } | undefined)?.error || t('ous.detail.roles.assignError', 'Failed to assign role'));
+        throw new Error(refused(body, t('ous.detail.roles.assignError', 'Failed to assign role')));
       }
       addToast(t('ous.detail.roles.assignSuccess', 'Role assigned'), 'success');
       setPendingRoleId('');
@@ -175,7 +177,7 @@ export function OuDetailDrawer({
         throw new Error(
           isLastReportHandler(body)
             ? t('users.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.')
-            : (body as { error?: string } | undefined)?.error || t('ous.detail.roles.removeError', 'Failed to remove role')
+            : refused(body, t('ous.detail.roles.removeError', 'Failed to remove role'))
         );
       }
       addToast(t('ous.detail.roles.removeSuccess', 'Role removed'), 'success');

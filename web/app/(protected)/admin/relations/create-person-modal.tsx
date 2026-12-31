@@ -14,6 +14,7 @@ import { Button } from '@whity/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 interface CreatePersonModalProps {
   isOpen: boolean;
@@ -29,6 +30,7 @@ interface CreatePersonModalProps {
 export function CreatePersonModal({ isOpen, onClose, onSuccess }: CreatePersonModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
   const [isLoading, setIsLoading] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [birthDate, setBirthDate] = useState('');
@@ -65,7 +67,7 @@ export function CreatePersonModal({ isOpen, onClose, onSuccess }: CreatePersonMo
 
       if (!response.ok) {
         throw new Error(
-          (error as { error?: string } | undefined)?.error || t('relations.createPerson.error', 'Failed to create person')
+          refused(error, t('relations.createPerson.error', 'Failed to create person'))
         );
       }
 

@@ -192,25 +192,25 @@ class DelegationsApiHandler
 
             $permissions = $this->extractPermissions($body);
             if ($permissions === []) {
-                return Response::error('At least one permission is required', 400);
+                return Response::error('At least one permission is required', 400, ['code' => 'permission_missing']);
             }
 
             $ouId = $this->extractOuId($body);
 
             $expiresAt = self::parseExpiry($body['expiresAt'] ?? null);
             if ($expiresAt === false) {
-                return Response::error('expiresAt must be a date and time in the future', 422);
+                return Response::error('expiresAt must be a date and time in the future', 422, ['code' => 'end_not_ahead']);
             }
 
             // Grantee must be visible to the acting tenant; otherwise 404 so a
             // grantee's existence in another tenant is never disclosed.
             if (!$this->granteeVisible($granteeType, $granteeId, $tenantId)) {
-                return Response::error('Grantee not found', 404);
+                return Response::error('Grantee not found', 404, ['code' => 'grantee_gone']);
             }
 
             // An OU scope, when supplied, must belong to the acting tenant.
             if ($ouId !== null && !$this->ouVisible($ouId, $tenantId)) {
-                return Response::error('Organizational unit not found', 404);
+                return Response::error('Organizational unit not found', 404, ['code' => 'unit_gone']);
             }
 
             // Enforce the subset invariant + persist (one row per permission).
@@ -260,7 +260,8 @@ class DelegationsApiHandler
 
             return Response::error(
                 'You cannot delegate a permission you do not hold',
-                422
+                422,
+                ['code' => 'exceeds_your_access']
             );
         } catch (\Exception $e) {
             $this->log('error', 'Failed to create delegation', [
@@ -295,7 +296,7 @@ class DelegationsApiHandler
             $revoked = $this->service->revoke((int) $id, $tenantId, $this->actingUserId($request));
             if (!$revoked) {
                 // Not found, not visible to this tenant, or already revoked.
-                return Response::error('Delegation not found', 404);
+                return Response::error('Delegation not found', 404, ['code' => 'delegation_gone']);
             }
 
             // Revoking removes access; refresh the worker-level caches.
@@ -348,7 +349,7 @@ class DelegationsApiHandler
 
             $refused = $this->service->restore((int) $id, $tenantId, $actor);
             if ($refused === DelegationService::RESTORE_NOT_FOUND) {
-                return Response::error('Delegation not found', 404);
+                return Response::error('Delegation not found', 404, ['code' => 'delegation_gone']);
             }
             if ($refused !== null) {
                 return Response::error(self::RESTORE_REFUSALS[$refused], 409, ['reason' => $refused]);

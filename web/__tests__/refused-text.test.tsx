@@ -17,6 +17,7 @@ import { useRouteRefusal } from '@/app/(protected)/admin/document-route-template
 import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import { useSalesRefusal } from '@/components/sales/use-sales-refusal';
 import { useAdapterInWords } from '@/components/use-people-refusal';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 import { useAccountRefusal } from '@/components/use-account-refusal';
 import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 import ApprovalsPage from '@/app/(protected)/admin/approvals/page';
@@ -224,4 +225,30 @@ it('names the item when stock is refused, also when an order moves it', () => {
   );
   const said = 'Flour: “box” can’t be turned into “kg” for this item.';
   expect(screen.getByText(`${said} | This is no longer here. Reload the page. | ${said}`)).toBeInTheDocument();
+});
+
+it('says why a unit, a time away or a workspace was refused, with the count and the handle’s own Arabic', () => {
+  const answers = [
+    { error: 'Cannot delete organizational unit with 3 assigned member(s)', details: { code: 'unit_has_people', count: 3 } },
+    { error: 'Choose someone else to decide for you.', details: { code: 'away_self', reason: 'self' } },
+    { error: 'Another workspace already uses that handle.', details: { code: 'handle_taken', fields_ar: { slug: 'مساحة عمل أخرى تستخدم هذا المعرّف.' } } },
+  ];
+  const Shown = () => {
+    const refused = useStructureRefusal();
+    return <p>{answers.map((answer) => refused(answer, 'x')).join(' | ')}</p>;
+  };
+  const context = {
+    currentLanguage: 'ar',
+    ensureDomain: () => undefined,
+    getTranslation: (_domain: string, key: string, fallback?: string) =>
+      key === 'structure.refused.awaySelf' ? 'اختر شخصاً آخر يقرّر بدلاً منك.' : (fallback ?? key),
+  } as unknown as React.ContextType<typeof LanguageContext>;
+  render(
+    <LanguageContext.Provider value={context}>
+      <Shown />
+    </LanguageContext.Provider>
+  );
+  expect(
+    screen.getByText('People are still in it (3). Move them to another unit first. | اختر شخصاً آخر يقرّر بدلاً منك. | مساحة عمل أخرى تستخدم هذا المعرّف.')
+  ).toBeInTheDocument();
 });

@@ -1,0 +1,1 @@
+- **Units, family links, delegations, time away and new workspaces say why something was refused in your language.** For example, that people are still in a unit, and how many. Adding a workspace now gives the real reason, such as a name already in use, instead of only "Failed to create tenant".

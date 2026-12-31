@@ -21,6 +21,7 @@ import {
 } from '@whity/ui/select';
 import { useRichTranslation, useTranslation } from '@whity/features/i18n';
 import type { Person, RelationshipType } from './types';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 /**
  * An account-holder option for relating to a profile (resolved to its shadow person).
@@ -62,6 +63,7 @@ export function AddRelationModal({
 }: AddRelationModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
   const rt = useRichTranslation('admin');
   const [isLoading, setIsLoading] = useState(false);
   const [targetKind, setTargetKind] = useState<TargetKind>('person');
@@ -134,7 +136,7 @@ export function AddRelationModal({
 
       if (!response.ok) {
         throw new Error(
-          (error as { error?: string } | undefined)?.error || t('relations.addRelation.error', 'Failed to add relation')
+          refused(error, t('relations.addRelation.error', 'Failed to add relation'))
         );
       }
 

@@ -14,6 +14,7 @@ import { Button } from '@whity/ui/button';
 import { IconAlertTriangle } from '@tabler/icons-react';
 import { useTranslation } from '@whity/features/i18n';
 import type { Person } from './types';
+import { useStructureRefusal } from '@/components/use-structure-refusal';
 
 interface DeletePersonModalProps {
   isOpen: boolean;
@@ -30,6 +31,7 @@ interface DeletePersonModalProps {
 export function DeletePersonModal({ isOpen, onClose, onSuccess, person }: DeletePersonModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = useStructureRefusal();
   const [isLoading, setIsLoading] = useState(false);
 
   const handleDelete = async () => {
@@ -41,7 +43,7 @@ export function DeletePersonModal({ isOpen, onClose, onSuccess, person }: Delete
 
       if (!response.ok) {
         throw new Error(
-          (error as { error?: string } | undefined)?.error || t('relations.deletePerson.error', 'Failed to delete person')
+          refused(error, t('relations.deletePerson.error', 'Failed to delete person'))
         );
       }
 
