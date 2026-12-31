@@ -9,6 +9,8 @@ use DateTimeZone;
 use PDO;
 use Throwable;
 use Whity\Core\Calendar\CalendarSettings;
+use Whity\Core\Calendar\Shared\Closures;
+use Whity\Core\Calendar\Shared\WorkingDays;
 use Whity\Core\Delegation\AwayService;
 use Whity\Core\Document\Routing\DocumentRouteSubject;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
@@ -17,6 +19,7 @@ use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Document\Routing\RoutingNotifications;
 use Whity\Core\Form\FormSubmissionRouteSubject;
 use Whity\Core\Identity\ProfileEmailRepository;
+use Whity\Core\Inventory\InventoryDb;
 use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Mail\BrandedEmailSender;
 use Whity\Core\Mail\EmailContent;
@@ -31,12 +34,18 @@ use Whity\Sdk\JobInterface;
  * (WHIT-1874): how many, how long the oldest has waited, and one button.
  *
  * Off until an admin turns it on (`documents.waiting_email`). Queued hourly; it sends
- * from 9:00 to 18:00 where the workspace is, never on its weekend, and at most once a
- * day to a person, outside their quiet hours. Only what came before today counts:
+ * from 9:00 to 18:00 where the workspace is, never on its weekend or on a day its
+ * calendar marks as closed (WHIT-2302), and at most once a
+ * day to a person, outside their quiet hours. One that could not be sent is tried again
+ * the next hour, three times at most. Only what came before today counts:
  * whatever arrives has its own notice. What waits for somebody else's opinion, not yet
  * late, does not count either. A certificate still to be signed by hand waits for whoever
  * approved it (WHIT-2103). While somebody is away, the person who decides for them
  * is told instead.
+ *
+ * An opinion somebody was asked for waits for them too (WHIT-2302). Nobody can give it for
+ * them, so nobody hears of it while they are away. A person hears nothing on a day when all
+ * that waits for them has a notice of its own: an opinion due soon, or anything just late.
  *
  * Counts only: no names, titles or answers leave the app. It follows the same switch as
  * "Documents waiting for you" in the person's preferences.
@@ -46,6 +55,7 @@ final class WaitingEmailJob implements JobInterface
     public const NAME = 'core.documents.waiting_email';
 
     private const DAY = 86400;
+    private const TRIES = 3;
     private const FROM_HOUR = 9;
     private const TO_HOUR = 18;
 
@@ -88,7 +98,11 @@ final class WaitingEmailJob implements JobInterface
         $calendar = CalendarSettings::fromSettings($effective);
         $local = $now->setTimezone($calendar->zone);
         $hour = (int) $local->format('G');
-        if ($hour < self::FROM_HOUR || $hour >= self::TO_HOUR || in_array((int) $local->format('N'), $calendar->weekendDays, true)) {
+        if ($hour < self::FROM_HOUR || $hour >= self::TO_HOUR) {
+            return 0;
+        }
+        $workingDays = new WorkingDays(new Closures(new InventoryDb($this->db)), static fn (): array => $calendar->weekendDays);
+        if (!$workingDays->isWorkingDay($tenantId, null, $local->format('Y-m-d'))) {
             return 0;
         }
 
@@ -104,14 +118,20 @@ final class WaitingEmailJob implements JobInterface
                 continue;
             }
             // Counted before it is sent, so two runs at once never send it twice.
-            if ($this->store->increment("waiting-email:{$tenantId}:{$profileId}:" . $local->format('Y-m-d'), self::DAY) > 1) {
+            $key = "waiting-email:{$tenantId}:{$profileId}:" . $local->format('Y-m-d');
+            if ($this->store->increment($key, self::DAY) > 1) {
                 continue;
             }
+            $went = false;
             try {
                 ['subject' => $subject, 'content' => $content] = $this->words($this->language($tenantId, $profileId), $routes, $local);
-                $sent += $this->sender->send($tenantId, $email, $subject, $content) ? 1 : 0;
+                $went = $this->sender->send($tenantId, $email, $subject, $content);
+                $sent += $went ? 1 : 0;
             } catch (Throwable $e) {
                 ScrubbedErrorLog::failure('[routing] the daily email of what waits failed', $e);
+            }
+            if (!$went && $this->store->increment($key . ':failed', self::DAY) < self::TRIES) {
+                $this->store->delete($key);
             }
         }
 
@@ -127,7 +147,8 @@ final class WaitingEmailJob implements JobInterface
     {
         $utc = new DateTimeZone('UTC');
         $stmt = $this->db->prepare(
-            "SELECT r.profile_id, r.route_id, r.step_id, r.created_at, dr.subject_type, dr.subject_id
+            "SELECT r.profile_id, r.route_id, r.step_id, r.created_at, dr.subject_type, dr.subject_id,
+                    CASE WHEN r.late_told_at >= :today THEN 1 ELSE 0 END AS told
                FROM document_route_recipients r
                JOIN document_routes dr ON dr.id = r.route_id AND dr.tenant_id = r.tenant_id
                LEFT JOIN documents d ON d.id = r.document_id AND d.tenant_id = r.tenant_id
@@ -152,8 +173,9 @@ final class WaitingEmailJob implements JobInterface
 
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $certificates = $this->certificates($tenantId, $local);
-        if ($certificates !== []) {
-            $rows = [...$rows, ...$certificates];
+        $opinions = $this->opinions($tenantId, $local);
+        if ($certificates !== [] || $opinions !== []) {
+            $rows = [...$rows, ...$certificates, ...$opinions];
             usort($rows, static fn (array $a, array $b): int => strcmp((string) $a['created_at'], (string) $b['created_at']));
         }
 
@@ -162,9 +184,13 @@ final class WaitingEmailJob implements JobInterface
         $day = $local->format('Y-m-d');
         $tells = [];
         $people = [];
+        $news = [];
         foreach ($rows as $row) {
             $holder = (int) $row['profile_id'];
             $tells[$holder] ??= $this->decider($away, $tenantId, $holder, $day);
+            if (isset($row['opinion']) && $tells[$holder] !== $holder) {
+                continue;
+            }
             // What a stand-in may not answer waits for the holder (WHIT-2139).
             $tell = $tells[$holder] !== $holder && $recipients->leavesOut($tenantId, (int) $row['step_id'], $tells[$holder]) ? $holder : $tells[$holder];
             $people[$tell][(int) $row['route_id']] ??= [
@@ -173,9 +199,48 @@ final class WaitingEmailJob implements JobInterface
                 'id' => (int) $row['subject_id'],
                 'certificate' => isset($row['certificate']),
             ];
+            if ((int) ($row['told'] ?? 0) === 0) {
+                $news[$tell] = true;
+            }
         }
 
-        return $people;
+        return array_intersect_key($people, $news);
+    }
+
+    /**
+     * Opinions asked for before today and not given yet. `told` where the reviewer hears of
+     * that one today anyway: its reminder, a day before it is due, or that the day has passed.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function opinions(int $tenantId, DateTimeImmutable $local): array
+    {
+        $utc = new DateTimeZone('UTC');
+        $midnight = $local->setTime(0, 0);
+        $stmt = $this->db->prepare(
+            "SELECT o.reviewer_profile_id AS profile_id, o.route_id, o.step_id, o.requested_at AS created_at, dr.subject_type, dr.subject_id, 1 AS opinion,
+                    CASE WHEN o.reminded_at >= :today OR o.late_told_at >= :today
+                           OR (o.reminded_at IS NULL AND o.due_at >= :tomorrow AND o.due_at < :day_after)
+                           OR (o.late_told_at IS NULL AND o.due_at >= :today AND o.due_at < :tomorrow) THEN 1 ELSE 0 END AS told
+               FROM route_opinions o
+               JOIN document_routes dr ON dr.id = o.route_id AND dr.tenant_id = o.tenant_id
+               LEFT JOIN documents d ON d.id = dr.document_id AND d.tenant_id = o.tenant_id
+               LEFT JOIN form_submissions fs ON dr.subject_type = :submission AND fs.id = dr.subject_id AND fs.tenant_id = o.tenant_id
+              WHERE o.tenant_id = :tenant_id AND o.closed_at IS NULL AND o.requested_at < :today
+                AND dr.superseded_by_route_id IS NULL AND d.withdrawn_at IS NULL AND fs.withdrawn_at IS NULL
+                AND EXISTS (SELECT 1 FROM memberships m JOIN profiles p ON p.id = m.profile_id AND p.status <> 'inactive'
+                             WHERE m.tenant_id = o.tenant_id AND m.profile_id = o.reviewer_profile_id AND m.status = 'active')
+              ORDER BY o.requested_at, o.id"
+        );
+        $stmt->execute([
+            ':tenant_id' => $tenantId,
+            ':submission' => FormSubmissionRouteSubject::TYPE,
+            ':today' => $midnight->setTimezone($utc)->format('Y-m-d H:i:s'),
+            ':tomorrow' => $midnight->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s'),
+            ':day_after' => $midnight->modify('+2 days')->setTimezone($utc)->format('Y-m-d H:i:s'),
+        ]);
+
+        return array_values($stmt->fetchAll(PDO::FETCH_ASSOC));
     }
 
     /**

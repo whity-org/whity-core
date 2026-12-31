@@ -1646,7 +1646,7 @@ final class AccountingApiSchemas
     }
 
     /** @return array<string, mixed> */
-    private static function covers(): array
+    public static function covers(): array
     {
         return ['type' => 'array', 'description' => 'Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.',
             'items' => self::object(['id' => self::int(), 'name' => self::str()], ['id', 'name'])];

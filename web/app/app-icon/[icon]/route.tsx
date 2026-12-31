@@ -112,7 +112,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ icon
     return draw(
       tile(
         install.themeColor,
-        <div style={{ color: '#ffffff', fontSize: Math.round(size * (maskable ? 0.4 : 0.5)), fontWeight: 600, lineHeight: 1 }}>{initial}</div>,
+        <div style={{ color: install.labelColor ?? '#ffffff', fontSize: Math.round(size * (maskable ? 0.4 : 0.5)), fontWeight: 600, lineHeight: 1 }}>{initial}</div>,
       ),
       size,
     );

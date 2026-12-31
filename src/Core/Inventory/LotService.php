@@ -49,16 +49,17 @@ final class LotService
      * @param array<string, mixed> $line a prepared line: `variant_id`, `from_location_id`, `to_location_id`, `steps`, ...
      * @param array<string, mixed> $lot what the line says about its lot: `lot_id`, `lot_code`, `expires_on`, `made_on`, `supplier_contact_id`
      * @param bool $fromIsVirtual stock comes in from outside (supplier, opening, found)
+     * @param array<int, array<int, int>> $change what the earlier lines of the same post change, in steps, by lot and place
      * @return list<array<string, mixed>>
      */
-    public function linesFor(int $tenantId, array $found, array $line, array $lot, bool $fromIsVirtual, string $field, string $occurredOn): array
+    public function linesFor(int $tenantId, array $found, array $line, array $lot, bool $fromIsVirtual, string $field, string $occurredOn, array $change = []): array
     {
         $item = $found['item'];
         $tracking = (string) ($item['tracking'] ?? 'none');
         $named = ($lot['lot_id'] ?? null) !== null || trim((string) ($lot['lot_code'] ?? '')) !== '';
         if ($tracking === 'none') {
             if ($named) {
-                throw InventoryRejectedException::field($field, $field . ': ' . $item['name'] . ' doesn\'t keep batches; turn batches on for it first');
+                throw InventoryRejectedException::field($field, $field . ': ' . $item['name'] . ' doesn\'t keep batches; turn batches on for it first', 422, 'no_batches', ['name' => (string) $item['name']]);
             }
 
             return [$line + ['lot_id' => null]];
@@ -66,18 +67,18 @@ final class LotService
         $variantId = (int) $line['variant_id'];
         $serial = $tracking === 'serial';
         if ($serial && $line['steps'] !== 10 ** (int) $found['unit']['decimals']) {
-            throw InventoryRejectedException::field($field, $field . ': a serial number is one ' . $found['unit']['code'] . '; send one line for each');
+            throw InventoryRejectedException::field($field, $field . ': a serial number is one ' . $found['unit']['code'] . '; send one line for each', 422, 'serial_one', ['name' => (string) $item['name']]);
         }
 
         if ($fromIsVirtual) {
             if (!$named) {
-                throw InventoryRejectedException::field($field, $field . ': ' . $item['name'] . ' keeps ' . ($serial ? 'serial numbers' : 'batches') . '; give the ' . ($serial ? 'serial number' : 'batch code'));
+                throw InventoryRejectedException::field($field, $field . ': ' . $item['name'] . ' keeps ' . ($serial ? 'serial numbers' : 'batches') . '; give the ' . ($serial ? 'serial number' : 'batch code'), 422, $serial ? 'serial_needed' : 'batch_needed', ['name' => (string) $item['name']]);
             }
             $lotId = ($lot['lot_id'] ?? null) !== null
                 ? $this->own($tenantId, $variantId, $lot['lot_id'], $field)['id']
                 : $this->ensure($tenantId, $found, (string) $lot['lot_code'], $lot, $field, $occurredOn);
-            if ($serial && $this->onHandAnywhere($tenantId, $lotId) > 0) {
-                throw InventoryRejectedException::field($field, $field . ': serial number ' . $this->get($tenantId, $lotId)['code'] . ' is already in stock');
+            if ($serial && $this->onHandAnywhere($tenantId, (int) $lotId) + array_sum($change[(int) $lotId] ?? []) > 0) {
+                throw InventoryRejectedException::field($field, $field . ': serial number ' . $this->get($tenantId, $lotId)['code'] . ' is already in stock', 422, 'serial_in_stock', ['batch' => (string) $this->get($tenantId, $lotId)['code']]);
             }
 
             return [$line + ['lot_id' => $lotId]];
@@ -87,12 +88,12 @@ final class LotService
             $lotId = ($lot['lot_id'] ?? null) !== null
                 ? $this->own($tenantId, $variantId, $lot['lot_id'], $field)['id']
                 : ($this->findByCode($tenantId, $variantId, (string) $lot['lot_code'])['id']
-                    ?? throw InventoryRejectedException::field($field, $field . ': there is no batch "' . $lot['lot_code'] . '" of ' . $item['name']));
+                    ?? throw InventoryRejectedException::field($field, $field . ': there is no batch "' . $lot['lot_code'] . '" of ' . $item['name'], 422, 'batch_unknown', ['batch' => (string) $lot['lot_code'], 'name' => (string) $item['name']]));
 
             return [$line + ['lot_id' => $lotId]];
         }
 
-        return $this->pick($tenantId, $line, (int) $line['from_location_id'], $item, $field);
+        return $this->pick($tenantId, $line, (int) $line['from_location_id'], $item, $field, $change);
     }
 
     /**
@@ -110,7 +111,7 @@ final class LotService
         $named = ($lot['lot_id'] ?? null) !== null || trim((string) ($lot['lot_code'] ?? '')) !== '';
         if ($tracking === 'none') {
             if ($named) {
-                throw InventoryRejectedException::field($field, $field . ': ' . $item['name'] . ' doesn\'t keep batches; turn batches on for it first');
+                throw InventoryRejectedException::field($field, $field . ': ' . $item['name'] . ' doesn\'t keep batches; turn batches on for it first', 422, 'no_batches', ['name' => (string) $item['name']]);
             }
 
             return;
@@ -123,19 +124,19 @@ final class LotService
         self::date($lot['made_on'] ?? null, $field . '.made_on');
         if (!$fromIsVirtual) {
             if (($lot['lot_id'] ?? null) === null && $named && $this->findByCode($tenantId, $variantId, (string) $lot['lot_code']) === null) {
-                throw InventoryRejectedException::field($field, $field . ': there is no batch "' . $lot['lot_code'] . '" of ' . $item['name']);
+                throw InventoryRejectedException::field($field, $field . ': there is no batch "' . $lot['lot_code'] . '" of ' . $item['name'], 422, 'batch_unknown', ['batch' => (string) $lot['lot_code'], 'name' => (string) $item['name']]);
             }
 
             return;
         }
         $serial = $tracking === 'serial';
         if (!$named) {
-            throw InventoryRejectedException::field($field, $field . ': ' . $item['name'] . ' keeps ' . ($serial ? 'serial numbers' : 'batches') . '; give the ' . ($serial ? 'serial number' : 'batch code'));
+            throw InventoryRejectedException::field($field, $field . ': ' . $item['name'] . ' keeps ' . ($serial ? 'serial numbers' : 'batches') . '; give the ' . ($serial ? 'serial number' : 'batch code'), 422, $serial ? 'serial_needed' : 'batch_needed', ['name' => (string) $item['name']]);
         }
         if (($lot['lot_id'] ?? null) === null && DbBool::of($item['expires'] ?? false) && ($lot['expires_on'] ?? null) === null
             && InventoryDb::int($item['shelf_life_days'] ?? null) === null
             && $this->findByCode($tenantId, $variantId, (string) $lot['lot_code']) === null) {
-            throw InventoryRejectedException::field($field, $field . ': ' . $item['name'] . ' expires; give the expiry date of batch ' . $lot['lot_code']);
+            throw InventoryRejectedException::field($field, $field . ': ' . $item['name'] . ' expires; give the expiry date of batch ' . $lot['lot_code'], 422, 'expiry_needed', ['batch' => (string) $lot['lot_code'], 'name' => (string) $item['name']]);
         }
     }
 
@@ -145,9 +146,10 @@ final class LotService
      *
      * @param array<string, mixed> $line
      * @param array<string, mixed> $item
+     * @param array<int, array<int, int>> $change
      * @return list<array<string, mixed>>
      */
-    private function pick(int $tenantId, array $line, int $placeId, array $item, string $field): array
+    private function pick(int $tenantId, array $line, int $placeId, array $item, string $field, array $change): array
     {
         $fefo = $this->setting($tenantId, SettingsRegistry::INVENTORY_FEFO) !== 'false';
         $order = $fefo ? 'CASE WHEN t.expires_on IS NULL THEN 1 ELSE 0 END, t.expires_on, t.id' : 't.id';
@@ -161,9 +163,15 @@ final class LotService
             throw new InventoryRejectedException(
                 $field . ': there is no batch of ' . $item['name'] . ' here to take from; choose the batch',
                 409,
-                ['field' => $field, 'code' => 'no_lot']
+                ['field' => $field, 'code' => 'no_lot', 'name' => (string) $item['name']]
             );
         }
+        // Less what earlier lines of this post take. When they take it all, the last batch goes below zero, as with one line.
+        $last = $lots[count($lots) - 1];
+        $lots = array_values(array_filter(
+            array_map(static fn (array $l): array => ['on_hand' => (int) $l['on_hand'] + min(0, $change[(int) $l['lot_id']][$placeId] ?? 0)] + $l, $lots),
+            static fn (array $l): bool => $l['on_hand'] > 0
+        )) ?: [$last];
         $left = (int) $line['steps'];
         $out = [];
         foreach ($lots as $i => $l) {
@@ -196,7 +204,7 @@ final class LotService
     {
         $code = trim($code);
         if ($code === '' || mb_strlen($code) > self::MAX_CODE) {
-            throw InventoryRejectedException::field($field, $field . ': a batch code is up to ' . self::MAX_CODE . ' characters');
+            throw InventoryRejectedException::field($field, $field . ': a batch code is up to ' . self::MAX_CODE . ' characters', 422, 'batch_code_long', ['limit' => self::MAX_CODE]);
         }
         $variantId = (int) $found['variant']['id'];
         $expires = self::date($lot['expires_on'] ?? null, $field . '.expires_on');
@@ -204,7 +212,7 @@ final class LotService
         $existing = $this->findByCode($tenantId, $variantId, $code);
         if ($existing !== null) {
             if ($expires !== null && $existing['expires_on'] !== null && $existing['expires_on'] !== $expires) {
-                throw InventoryRejectedException::field($field, $field . ': batch ' . $code . ' expires on ' . $existing['expires_on'] . ', not ' . $expires);
+                throw InventoryRejectedException::field($field, $field . ': batch ' . $code . ' expires on ' . $existing['expires_on'] . ', not ' . $expires, 422, 'expiry_differs', ['batch' => $code, 'date' => (string) $existing['expires_on']]);
             }
 
             return (int) $existing['id'];
@@ -213,7 +221,7 @@ final class LotService
         if ($expires === null && DbBool::of($item['expires'] ?? false)) {
             $days = InventoryDb::int($item['shelf_life_days'] ?? null);
             if ($days === null) {
-                throw InventoryRejectedException::field($field, $field . ': ' . $item['name'] . ' expires; give the expiry date of batch ' . $code);
+                throw InventoryRejectedException::field($field, $field . ': ' . $item['name'] . ' expires; give the expiry date of batch ' . $code, 422, 'expiry_needed', ['batch' => $code, 'name' => (string) $item['name']]);
             }
             $expires = (new \DateTimeImmutable($made ?? $occurredOn))->modify('+' . $days . ' days')->format('Y-m-d');
         }
@@ -246,15 +254,15 @@ final class LotService
     // ── reading ──────────────────────────────────────────────────────────
 
     /** @return array<string, mixed> */
-    public function get(int $tenantId, int $lotId): array
+    public function get(int $tenantId, int $lotId, ?PlaceScope $places = null): array
     {
-        $rows = $this->rows($tenantId, ['id' => $lotId]);
+        $rows = $this->rows($tenantId, ['id' => $lotId], $places);
 
         return $rows[0] ?? throw InventoryRejectedException::notFound('Batch');
     }
 
     /** @return array<string, mixed>|null */
-    public function findByCode(int $tenantId, int $variantId, string $code): ?array
+    public function findByCode(int $tenantId, int $variantId, string $code, ?PlaceScope $places = null): ?array
     {
         return $this->rows($tenantId, ['variant_id' => $variantId, 'code' => trim($code)])[0] ?? null;
     }
@@ -265,9 +273,9 @@ final class LotService
      * @param array{item_id?: ?int, variant_id?: ?int, with_empty?: bool} $filter
      * @return list<array<string, mixed>>
      */
-    public function list(int $tenantId, array $filter): array
+    public function list(int $tenantId, array $filter, ?PlaceScope $places = null): array
     {
-        return $this->rows($tenantId, $filter);
+        return $this->rows($tenantId, $filter, $places);
     }
 
     /**
@@ -276,14 +284,14 @@ final class LotService
      *
      * @return list<array<string, mixed>>
      */
-    public function expiring(int $tenantId, ?int $days = null, ?string $today = null): array
+    public function expiring(int $tenantId, ?int $days = null, ?string $today = null, ?PlaceScope $places = null): array
     {
         $days ??= (int) ($this->setting($tenantId, SettingsRegistry::INVENTORY_EXPIRY_WARNING_DAYS) ?? '7');
         $today ??= gmdate('Y-m-d');
         $until = (new \DateTimeImmutable($today))->modify('+' . max(0, $days) . ' days')->format('Y-m-d');
 
         return array_values(array_filter(
-            $this->rows($tenantId, ['expires_by' => $until]),
+            $this->rows($tenantId, ['expires_by' => $until], $places),
             static fn (array $l): bool => $l['on_hand_steps'] > 0
         ));
     }
@@ -366,7 +374,7 @@ final class LotService
         }
         if (array_key_exists('notes', $input)) {
             if (!is_string($input['notes']) || mb_strlen($input['notes']) > 500) {
-                throw InventoryRejectedException::field('notes', 'notes is text of up to 500 characters');
+                throw InventoryRejectedException::field('notes', 'notes is text of up to 500 characters', 422, 'text_too_long', ['limit' => 500]);
             }
             $sets[] = 'notes = :notes';
             $params[':notes'] = trim($input['notes']);
@@ -382,7 +390,7 @@ final class LotService
      * @param array{id?: int, variant_id?: ?int, item_id?: ?int, code?: string, expires_by?: string, with_empty?: bool} $filter
      * @return list<array<string, mixed>>
      */
-    private function rows(int $tenantId, array $filter): array
+    private function rows(int $tenantId, array $filter, ?PlaceScope $places = null): array
     {
         $where = ['t.tenant_id = :tenant_id'];
         $params = [':tenant_id' => $tenantId];
@@ -404,18 +412,18 @@ final class LotService
             'SELECT t.id, t.variant_id, t.code, t.is_serial, t.made_on, t.expires_on, t.supplier_contact_id, t.notes, t.created_at,
                     v.item_id, v.sku, i.name AS item_name, i.names AS item_names, u.code AS unit, u.decimals,
                     c.name AS supplier_name,
-                    (SELECT SUM(l.on_hand) FROM inv_levels l WHERE l.tenant_id = t.tenant_id AND l.lot_id = t.id) AS on_hand
+                    (SELECT SUM(l.on_hand) FROM inv_levels l WHERE l.tenant_id = t.tenant_id AND l.lot_id = t.id' . ($places?->sql('l.location_id') ?? '') . ') AS on_hand
                FROM inv_lots t
                JOIN inv_variants v ON v.tenant_id = t.tenant_id AND v.id = t.variant_id
                JOIN inv_items i ON i.tenant_id = v.tenant_id AND i.id = v.item_id
                JOIN inv_units u ON u.tenant_id = i.tenant_id AND u.id = i.base_unit_id
                LEFT JOIN contacts c ON c.tenant_id = t.tenant_id AND c.id = t.supplier_contact_id
-              WHERE ' . implode(' AND ', $where) . '
+              WHERE ' . implode(' AND ', $where) . $this->known($places) . '
               ORDER BY CASE WHEN t.expires_on IS NULL THEN 1 ELSE 0 END, t.expires_on, t.id
               LIMIT 1000',
             $params
         );
-        $places = $this->places($tenantId, array_map(static fn (array $r): int => (int) $r['id'], $rows));
+        $held = $this->places($tenantId, array_map(static fn (array $r): int => (int) $r['id'], $rows), $places);
         $out = [];
         foreach ($rows as $r) {
             $decimals = (int) $r['decimals'];
@@ -442,7 +450,7 @@ final class LotService
                 'unit' => (string) $r['unit'],
                 'places' => array_map(static fn (array $p): array => [
                     'location_id' => $p['location_id'], 'on_hand' => (new Quantity($p['steps'], $decimals))->toDecimal(),
-                ], $places[(int) $r['id']] ?? []),
+                ], $held[(int) $r['id']] ?? []),
                 'created_at' => (string) $r['created_at'],
             ];
         }
@@ -454,7 +462,7 @@ final class LotService
      * @param list<int> $lotIds
      * @return array<int, list<array{location_id: int, steps: int}>>
      */
-    private function places(int $tenantId, array $lotIds): array
+    private function places(int $tenantId, array $lotIds, ?PlaceScope $places = null): array
     {
         if ($lotIds === []) {
             return [];
@@ -467,7 +475,7 @@ final class LotService
         }
         $out = [];
         foreach ($this->db->all(
-            'SELECT lot_id, location_id, on_hand FROM inv_levels WHERE tenant_id = :tenant_id AND on_hand <> 0 AND lot_id IN (' . implode(', ', $names) . ')
+            'SELECT lot_id, location_id, on_hand FROM inv_levels WHERE tenant_id = :tenant_id AND on_hand <> 0 AND lot_id IN (' . implode(', ', $names) . ')' . ($places?->sql('location_id') ?? '') . '
               ORDER BY lot_id, location_id',
             [':tenant_id' => $tenantId] + $params
         ) as $r) {
@@ -475,6 +483,12 @@ final class LotService
         }
 
         return $out;
+    }
+
+    /** ` AND …` for the batches that are or were at these places, or nothing for every place. */
+    private function known(?PlaceScope $places): string
+    {
+        return $places === null || $places->isWhole() ? '' : ' AND EXISTS (SELECT 1 FROM inv_levels lp WHERE lp.tenant_id = t.tenant_id AND lp.lot_id = t.id' . $places->sql('lp.location_id') . ')';
     }
 
     /** @return array{id: int} */
@@ -485,7 +499,7 @@ final class LotService
             [':tenant_id' => $tenantId, ':id' => $lotId, ':variant_id' => $variantId]
         ) : null;
         if ($row === null) {
-            throw InventoryRejectedException::field($field, $field . '.lot_id is not a batch of this item');
+            throw InventoryRejectedException::field($field, $field . '.lot_id is not a batch of this item', 422, 'batch_gone');
         }
 
         return ['id' => (int) $row['id']];
@@ -497,12 +511,12 @@ final class LotService
             return null;
         }
         if (!is_string($raw) || preg_match('/^\d{4}-\d{2}-\d{2}$/', InventoryNames::westernDigits(trim($raw))) !== 1) {
-            throw InventoryRejectedException::field($field, $field . ' is a date such as 2027-03-31');
+            throw InventoryRejectedException::field($field, $field . ' is a date such as 2027-03-31', 422, 'date_invalid');
         }
         $date = InventoryNames::westernDigits(trim($raw));
         $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
         if ($parsed === false || $parsed->format('Y-m-d') !== $date) {
-            throw InventoryRejectedException::field($field, $field . ' is a date such as 2027-03-31');
+            throw InventoryRejectedException::field($field, $field . ' is a date such as 2027-03-31', 422, 'date_invalid');
         }
 
         return $date;

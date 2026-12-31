@@ -11,6 +11,7 @@ use Whity\Core\Taskaat\TaskaatClient;
 use Whity\Core\Taskaat\TaskaatException;
 use Whity\Core\Taskaat\TaskPeople;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Mcp\Auth\SignedInPerson;
 
 /**
  * Tasks and Boards, read and written through the workspace's Taskaat (A10, T.2-T.4). Whity keeps
@@ -25,8 +26,8 @@ use Whity\Core\Tenant\TenantContext;
  * - DELETE /api/tasks/boards/{board}/sections/{section}  delete a section (with_tasks=true: and its tasks)
  * - GET   /api/tasks                     tasks: view=mine|by_me|agents|all, board, status
  * - GET   /api/tasks/{task}              one task with its checks, evidence and gate
- * - POST  /api/tasks                     a new task, optionally with someone on it and labels
- * - PATCH /api/tasks/{task}              title, due date, priority, who, labels, or the column
+ * - POST  /api/tasks                     a new task, optionally in a section (its id), with someone on it and labels
+ * - PATCH /api/tasks/{task}              title, due date, priority, who, labels, the tasks it waits for, whether a runner may start it, or the column
  * - DELETE /api/tasks/{task}             to Taskaat's Recycle Bin, restorable there for 7 days
  * - POST  /api/tasks/{task}/review       the gate: accept as done, or send back with a reason
  * - POST   /api/tasks/{task}/checklist          add a checklist item (a Taskaat milestone)
@@ -49,6 +50,9 @@ final class TasksApiHandler
     private const PRIORITIES = ['rush', 'high', 'medium', 'low'];
     private const PREFIX = '/^[A-Z0-9]{2,6}$/';
     private const UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
+    private const MAX_LINKS = 50;
+    /** What a screen calls it => the key of a task record that an older Taskaat doesn't send. */
+    private const NEWER_PARTS = ['links' => 'blocked_by', 'ready' => 'agent_ready'];
     private const LABELS_UPDATE_NEEDED = 'Taskaat needs an update before labels can be set here. Set them in Taskaat meanwhile.';
 
     public function __construct(
@@ -311,9 +315,7 @@ final class TasksApiHandler
             return Response::error('No such task.', 404);
         }
 
-        return $this->run($request, fn (int $tenantId): Response => Response::json([
-            'data' => $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task]),
-        ]));
+        return $this->run($request, fn (int $tenantId): Response => $this->record($tenantId, $task));
     }
 
     /** @param array<string, string> $params */
@@ -328,6 +330,10 @@ final class TasksApiHandler
             }
             if ($title === '' || mb_strlen($title) > 500) {
                 return Response::error('Give the task a title of up to 500 characters.', 422);
+            }
+            $section = $body['section'] ?? null;
+            if ($section !== null && (!is_string($section) || preg_match(self::UUID, $section) !== 1)) {
+                return Response::error('section is the id of a section on that board.', 422);
             }
 
             $arguments = ['project_id' => $board, 'text' => $title];
@@ -347,6 +353,13 @@ final class TasksApiHandler
                     $arguments['assignee'] = $assignee;
                 }
             }
+            if ($section !== null) {
+                // Taskaat takes any section id, so one from another board is refused here.
+                if (self::section($this->client->callJson($tenantId, 'get_board', ['project_id' => $board]), $section) === null) {
+                    return Response::error('No such section.', 404);
+                }
+                $arguments['section_id'] = $section;
+            }
 
             $text = $this->write($tenantId, 'create_task', $arguments, isset($arguments['labels']) ? self::LABELS_UPDATE_NEEDED : null);
             // "Created ..." first: a new task's own title may mention the guard.
@@ -354,7 +367,10 @@ final class TasksApiHandler
                 return stripos($text, 'DUPLICATE GUARD') !== false ? self::duplicate($text) : self::refusal($text, 'No such board.');
             }
 
-            return Response::json(['data' => ['created' => true]], 201);
+            // The new task's short id, when Taskaat's answer names it, so a page can open or show it.
+            $task = preg_match('/^Created (?:task|seed) ([A-Za-z0-9]{1,10}-[A-Za-z0-9-]{1,40})\b/', $text, $m) === 1 ? $m[1] : null;
+
+            return Response::json(['data' => ['created' => true] + ($task !== null ? ['task' => $task] : [])], 201);
         });
     }
 
@@ -386,6 +402,20 @@ final class TasksApiHandler
             if ($refusal !== null) {
                 return $refusal;
             }
+            $refusal = self::links($body, $arguments);
+            if ($refusal !== null) {
+                return $refusal;
+            }
+            if (array_key_exists('agent_ready', $body)) {
+                if (!is_bool($body['agent_ready'])) {
+                    return Response::error('agent_ready is true or false.', 422);
+                }
+                // A runner starts what is ready, so no app or key says so for a person (WHIT-2196).
+                if ($body['agent_ready'] && !SignedInPerson::is($request)) {
+                    return Response::error('Only a person signed in to Whity can mark a task ready for a runner.', 403);
+                }
+                $arguments['agent_ready'] = $body['agent_ready'];
+            }
             if (array_key_exists('assignee', $body)) {
                 $assignee = $this->assignee($tenantId, $actor, $body['assignee']);
                 if ($assignee instanceof Response) {
@@ -408,6 +438,12 @@ final class TasksApiHandler
                 $arguments['status'] = self::COLUMNS[$column];
             }
 
+            if (isset($arguments['enforce_blocked_by'])) {
+                $this->assertKnows($tenantId, $task, 'links', 'Taskaat needs an update before links between tasks can be set here.');
+            }
+            if (isset($arguments['agent_ready'])) {
+                $this->assertKnows($tenantId, $task, 'ready', 'Taskaat needs an update before a task can be marked ready for a runner here.');
+            }
             if (count($arguments) > 1) {
                 $this->write($tenantId, 'update_task', $arguments, isset($arguments['labels']) ? self::LABELS_UPDATE_NEEDED : null);
             }
@@ -417,7 +453,7 @@ final class TasksApiHandler
                 $this->write($tenantId, 'complete_task', ['task_id' => $task]);
             }
 
-            return Response::json(['data' => $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task])]);
+            return $this->record($tenantId, $task);
         });
     }
 
@@ -470,7 +506,7 @@ final class TasksApiHandler
                 $this->write($tenantId, 'complete_task', ['task_id' => $task]);
             }
 
-            return Response::json(['data' => $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task])]);
+            return $this->record($tenantId, $task);
         });
     }
 
@@ -686,7 +722,77 @@ final class TasksApiHandler
 
     private function record(int $tenantId, string $task, int $status = 200): Response
     {
-        return Response::json(['data' => $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task])], $status);
+        $data = $this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task]);
+
+        return Response::json(['data' => $data + ['needs_update' => self::missingFrom($data)]], $status);
+    }
+
+    /**
+     * The parts of a task this Taskaat is too old to give, so a screen says so rather
+     * than showing "none": the record always has the key once Taskaat knows it.
+     *
+     * @param array<string, mixed> $record
+     * @return list<string>
+     */
+    private static function missingFrom(array $record): array
+    {
+        return array_keys(array_filter(self::NEWER_PARTS, static fn (string $key): bool => !array_key_exists($key, $record)));
+    }
+
+    /**
+     * Refuses a change to a part this Taskaat does not know. Asked before the write,
+     * because an older one takes `blocked_by` and drops what it can't find in silence.
+     */
+    private function assertKnows(int $tenantId, string $task, string $part, string $updateNeeded): void
+    {
+        if (in_array($part, self::missingFrom($this->client->callJson($tenantId, 'get_task_record', ['task_id' => $task])), true)) {
+            throw new TaskaatException($updateNeeded, 501, TaskaatException::UPDATE_NEEDED);
+        }
+    }
+
+    /**
+     * The tasks this one waits for, checked and copied into Taskaat's arguments: the whole
+     * list, and whether it can close before they are done. Taskaat reads a list without
+     * the second as "information only", so an app says which it means.
+     *
+     * @param array<string, mixed> $body
+     * @param array<string, mixed> $arguments
+     */
+    private static function links(array $body, array &$arguments): ?Response
+    {
+        if (!array_key_exists('blocked_by', $body) && !array_key_exists('enforce_blocked_by', $body)) {
+            return null;
+        }
+        if (!is_bool($body['enforce_blocked_by'] ?? null)) {
+            return Response::error('enforce_blocked_by is true or false. Send it with blocked_by.', 422);
+        }
+        $arguments['enforce_blocked_by'] = $body['enforce_blocked_by'];
+        if (!array_key_exists('blocked_by', $body)) {
+            return null;
+        }
+        $ids = $body['blocked_by'];
+        if (!is_array($ids) || !array_is_list($ids) || count($ids) > self::MAX_LINKS
+            || array_filter($ids, static fn (mixed $id): bool => !is_string($id) || preg_match(self::ID, $id) !== 1) !== []) {
+            return Response::error('blocked_by is a list of up to ' . self::MAX_LINKS . ' task ids, like WHIT-12.', 422);
+        }
+        $arguments['blocked_by'] = array_values(array_unique($ids));
+
+        return null;
+    }
+
+    /** Taskaat's refusal of a link, by the code on its first line, in words for a person; null for any other refusal. */
+    private static function linkRefused(string $text): ?TaskaatException
+    {
+        if (preg_match('/^blocked_by_(not_found|self|circle)\b(?::[ ]*([^\r\n]{1,300}))?/', $text, $m) !== 1) {
+            return null;
+        }
+        $named = trim($m[2] ?? '');
+
+        return match ($m[1]) {
+            'not_found' => new TaskaatException('Not found among the tasks you can open here' . ($named !== '' ? ": {$named}" : '') . '. Nothing was saved.', 422, TaskaatException::LINK_NOT_FOUND),
+            'self' => new TaskaatException('A task can\'t wait for itself. Nothing was saved.', 422, TaskaatException::LINK_SELF),
+            'circle' => new TaskaatException('These tasks would wait for each other, so none could start' . ($named !== '' ? ": {$named}" : '') . '. Nothing was saved.', 422, TaskaatException::LINK_CIRCLE),
+        };
     }
 
     /**
@@ -847,7 +953,7 @@ final class TasksApiHandler
             if (isset($arguments['labels']) && preg_match('/^("[^"]*"(, )?)+ (is not a label|are not labels) on this board/i', $text) === 1) {
                 throw new TaskaatException('A label you chose is not on this board any more. Nothing was saved: choose the labels again.', 422, TaskaatException::UNKNOWN_LABEL);
             }
-            throw new TaskaatException($text !== '' ? mb_substr($text, 0, 500) : 'Taskaat refused the change.', 422);
+            throw self::linkRefused($text) ?? new TaskaatException($text !== '' ? mb_substr($text, 0, 500) : 'Taskaat refused the change.', 422);
         }
 
         return trim($result['text']);

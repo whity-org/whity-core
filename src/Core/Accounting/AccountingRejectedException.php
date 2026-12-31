@@ -36,4 +36,16 @@ final class AccountingRejectedException extends \RuntimeException
     {
         return new self($message, $status, $field === null ? ['code' => $code] : ['code' => $code, 'field' => $field]);
     }
+
+    /**
+     * The same refusal with `why`, a fixed word a screen turns into the reader's
+     * language (#3480), and what that sentence names. `code` stays what the SDK
+     * and other parts of core act on.
+     *
+     * @param array<string, string|int> $names
+     */
+    public function because(string $why, array $names = []): self
+    {
+        return new self($this->clientMessage, $this->status, $this->extra + ['why' => $why] + $names);
+    }
 }

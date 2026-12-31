@@ -4,21 +4,15 @@ declare(strict_types=1);
 
 namespace Whity\Core\Search;
 
-use PDO;
 use Whity\Core\Privacy\PrivatePeople;
 use Whity\Core\RBAC\CorePermissions;
-use Whity\Core\Text\SearchText;
 
 /**
  * People with an active membership in the tenant, by name and primary email.
  * `users:read`, as `GET /api/users`.
  */
-final class PeopleSearchSource implements SearchSource
+final class PeopleSearchSource extends RecordSource
 {
-    public function __construct(private readonly PDO $db)
-    {
-    }
-
     public function type(): string
     {
         return 'person';
@@ -34,21 +28,24 @@ final class PeopleSearchSource implements SearchSource
         return CorePermissions::USERS_READ;
     }
 
-    public function search(SearchContext $context, string $pattern, int $limit): array
+    protected function records(SearchContext $context): SearchableRecords
     {
-        $sql = 'SELECT p.id, p.display_name, COALESCE(m.contact_email, pe.email) AS email
-                  FROM memberships m
+        return new SearchableRecords(
+            'person',
+            'memberships m
                   JOIN profiles p ON p.id = m.profile_id
-                  LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = true
-                 WHERE m.tenant_id = :tenant_id AND m.is_primary AND m.status = \'active\'' . PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id') . '
-                   AND (' . SearchText::sqlFold('p.display_name') . " LIKE :pattern ESCAPE '\\'
-                        OR LOWER(COALESCE(m.contact_email, pe.email)) LIKE :pattern ESCAPE '\\')
-                 ORDER BY p.id DESC LIMIT :limit";
-
-        return array_map(
+                  LEFT JOIN profile_emails pe ON pe.profile_id = p.id AND pe.is_primary = true',
+            'p.id',
+            [
+                'display_name' => ['p.display_name', SearchableRecords::TITLE],
+                'email'        => ['COALESCE(m.contact_email, pe.email)', SearchableRecords::SUBTITLE],
+            ],
+            "m.tenant_id = :tenant_id AND m.is_primary AND m.status = 'active'" . PrivatePeople::leaveOut('m.profile_id', 'm.tenant_id'),
+            [':tenant_id' => $context->tenantId],
             static function (array $row): SearchHit {
                 $name  = trim((string) ($row['display_name'] ?? ''));
                 $email = isset($row['email']) ? (string) $row['email'] : null;
+
                 return new SearchHit(
                     'person',
                     (string) $row['id'],
@@ -57,7 +54,6 @@ final class PeopleSearchSource implements SearchSource
                     '/admin/users/' . (int) $row['id'],
                 );
             },
-            CoreSearchSources::fetch($this->db, $sql, [':tenant_id' => $context->tenantId, ':pattern' => $pattern], $limit),
         );
     }
 }

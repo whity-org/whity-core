@@ -180,6 +180,16 @@ export interface ThemeTokens {
 }
 
 /** The theme's colours and values as plain text, for `host.skin`. */
+/**
+ * The one colour a brand is known by (an installed app's bar and icon): the
+ * main colour set by hand, else the chosen theme's or skin's own, else null
+ * for Whity Blue. The same rule as Branding::brandColour().
+ */
+export function brandColour(mainColor: unknown, theme: ThemeTokens): string | null {
+  const found = [mainColor, theme.light.brand, theme.light.primary].find((value) => typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value));
+  return typeof found === 'string' ? found.toLowerCase() : null;
+}
+
 export function parseTokens(raw: unknown): ThemeTokens {
   const strings = (value: unknown) =>
     Object.fromEntries(Object.entries(object(value)).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));

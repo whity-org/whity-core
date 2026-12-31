@@ -28,12 +28,30 @@ final class SkinLibrary
     /** @var array<string, true> */
     private array $reported = [];
 
+    /** @var array<string, array{plugin: string, skin: string, problem: string}> By folder. */
+    private array $broken = [];
+
     /**
      * @param (\Closure(?int): list<string>)|null $folders Skin folders: every active
      *        plugin's for null, else those of the plugins on in that workspace.
+     * @param (\Closure(): list<array{plugin: string, skin: string, problem: string}>)|null $dropped
+     *        The skins left out when their plugin loaded.
      */
-    public function __construct(private readonly ?\Closure $folders = null)
+    public function __construct(private readonly ?\Closure $folders = null, private readonly ?\Closure $dropped = null)
     {
+    }
+
+    /**
+     * The skins that are left out, each with the first thing wrong with it.
+     *
+     * @return list<array{plugin: string, skin: string, problem: string}>
+     */
+    public function problems(): array
+    {
+        // One that was fine when its plugin loaded and has changed since.
+        $this->all(null);
+
+        return [...($this->dropped === null ? [] : ($this->dropped)()), ...array_values($this->broken)];
     }
 
     public function isEmpty(): bool
@@ -157,7 +175,9 @@ final class SkinLibrary
             // Checked when the plugin loaded, and again here when the file has changed since.
             $problems = SkinValidator::folder($folder);
             $skin = $problems === [] ? json_decode((string) file_get_contents($file), true) : null;
+            unset($this->broken[$folder]);
             if ($problems !== []) {
+                $this->broken[$folder] = ['plugin' => basename(dirname($folder)), 'skin' => basename($folder), 'problem' => $problems[0]['message'] . ' ' . $problems[0]['fix']];
                 $this->report(basename(dirname($folder)) . '/' . basename($folder) . ' is left out: ' . $problems[0]['message'] . ' ' . $problems[0]['fix']);
             }
             $this->read[$key] = is_array($skin) ? $skin : null;

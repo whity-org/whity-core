@@ -550,3 +550,66 @@ describe('batches and expiry (WHIT-1235)', () => {
     );
   });
 });
+
+describe('someone who works with some branches (WHIT-1897)', () => {
+  const covers = [{ id: 71, name: 'North shop' }];
+  beforeEach(() => {
+    permissions = ['inventory:read', 'inventory:write', 'stock:count', 'stock:transfer'];
+    GET.mockImplementation(async (path: string) => {
+      if (path === '/api/v1/inventory/locations') {
+        return ok({ data: [{ ...place(1, 'North store'), ou_id: 71, is_yours: true }, { ...place(3, 'South store'), is_yours: false }], covers });
+      }
+      if (path === '/api/v1/inventory/branches') return ok({ data: covers, limited: true });
+      if (path === '/api/v1/inventory/stock') return ok({ data: [level(1, '450.000')], covers });
+      return routeGet(path);
+    });
+  });
+
+  it('shows their places only, and says which branches they cover', async () => {
+    render(<InventoryPage />);
+    expect(await screen.findByTestId('covers-note')).toHaveTextContent('North shop');
+    expect(screen.getByText('North store')).toBeInTheDocument();
+    expect(screen.queryByText('South store')).toBeNull();
+  });
+
+  it('sends to another branch, which receives it', async () => {
+    POST.mockResolvedValue(ok({ data: operation({ kind: 'transfer', status: 'in_transit', number: 'TRF-0001' }) }));
+    render(<InventoryPage />);
+    fireEvent.click(await screen.findByTestId('inventory-transfer'));
+    expect(await screen.findByTestId('transfer-other-branch')).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /It arrives now/ })).toBeNull();
+    expect(screen.getByTestId('transfer-save')).toHaveTextContent('Send');
+    await userEvent.click(screen.getByLabelText('From'));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['North store']);
+  });
+
+  it('is not asked for the branch when there is one', async () => {
+    render(<InventoryPage />);
+    fireEvent.mouseDown(await screen.findByRole('tab', { name: /Places/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /Places/ }));
+    fireEvent.click(await screen.findByTestId('inventory-new-place'));
+    expect(await screen.findByTestId('place-form')).toBeInTheDocument();
+    await waitFor(() => expect(GET).toHaveBeenCalledWith('/api/v1/inventory/branches'));
+    expect(screen.queryByTestId('place-branch')).toBeNull();
+  });
+});
+
+it('puts a place in a branch, and says nothing about branches to someone who sees them all', async () => {
+  GET.mockImplementation(async (path: string) =>
+    path === '/api/v1/inventory/branches' ? ok({ data: [{ id: 71, name: 'North shop' }] })
+      : path === '/api/v1/inventory/locations' ? ok({ data: [place(1, 'Central kitchen')] })
+        : routeGet(path)
+  );
+  PATCH.mockResolvedValue(ok({ data: place(1, 'Central kitchen') }));
+  render(<InventoryPage />);
+  fireEvent.mouseDown(await screen.findByRole('tab', { name: /Places/ }));
+  fireEvent.click(screen.getByRole('tab', { name: /Places/ }));
+  expect(screen.queryByTestId('covers-note')).toBeNull();
+  fireEvent.click(await screen.findByText('Central kitchen'));
+  await userEvent.click(await screen.findByTestId('place-branch'));
+  await userEvent.click(await screen.findByRole('option', { name: 'North shop' }));
+  fireEvent.click(screen.getByTestId('place-form-save'));
+  await waitFor(() =>
+    expect(PATCH).toHaveBeenCalledWith('/api/v1/inventory/locations/{id}', expect.objectContaining({ body: expect.objectContaining({ ou_id: 71 }) }))
+  );
+});

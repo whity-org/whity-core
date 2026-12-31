@@ -38,7 +38,7 @@ Gemini signs in (OAuth) instead of using a token, so it needs `MCP_OAUTH_ISSUER`
 1. In **Connected AI apps**, choose **Connect an AI app**, then **Gemini**. The link `/admin/ai-principals?connect=gemini` opens this directly.
 2. **On a computer**, choose **Copy the address and open Gemini**. It copies the `/mcp` address and opens `https://gemini.google.com/apps`, the page Google's help links as the Connected Apps settings. Google documents no link that fills in the address, and none that opens the Gemini phone app on that screen: the phone app has no place to add a custom app, so on a phone the link only opens the app.
 3. If the page does not open on its own: at the bottom, *Settings*, then *Connected Apps* (or *Personal Intelligence*, then *Connected Apps*). Under *Custom apps*, choose *Add a custom app*, paste the address and choose *Next*.
-4. Sign in with Whity ID. With more than one workspace, the consent screen offers **All my workspaces** (first, and preselected) or one workspace. Either way Gemini works as the person who signed in, and can do only what they can.
+4. Sign in with Whity ID. With more than one workspace, the consent screen offers **All my workspaces** (first, and preselected), or any of them that you tick. Either way Gemini works as the person who signed in, and can do only what they can.
 5. The Whity page then says *Gemini is connected to Olive Grove*, or *Gemini is connected to all your workspaces*. From then on it also works in the Gemini app on the phone: type `@` and pick Whity.
 
 Google's own rules ([help page](https://support.google.com/gemini/answer/17209137), checked 6 December 2026): a personal Google account (not work or school), 18 or over, in the United States; Gemini in English; *History* on. Custom apps are added **only in the Gemini web app** at gemini.google.com; once added they work in the web app and the phone app. If the server does not support dynamic client registration Gemini asks for credentials under *Advanced features*; Whity ID supports it, so nothing goes there.
@@ -51,10 +51,12 @@ Owner decision, 6 December 2026. An app that signs in (Gemini, or any MCP client
 
 - A token with `tenant_id`, or a token for someone with one workspace, gets no extra tools and no extra text. Its tool results carry `_meta["whity/workspace"]` too, so an app can tell which workspace its connection is for.
 - A token without `tenant_id`, for someone with several, covers all of them. The app gets two more tools, **`list_workspaces`** and **`choose_workspace`** (by id, `@handle` or name), on every tool list (`/mcp`, `?tools=full`, `?tools=discover`).
+- A token may also name **some** of them, in `whity_workspaces` (a list of ids), when the person ticked several but not all. It works like a token for all, with only those listed and chosen; one the person has left is dropped, and when none is left the token is refused, never widened. A list that cannot be read is refused too. The list wins over `tenant_id`; the sign-in server sends `tenant_id` with one of them as well, so a Whity from before this stays in that one.
 - Until the person chooses, every other tool answers with the list of workspaces and asks for a choice, and resources are not read. Nothing is done in a workspace nobody picked.
 - The choice is remembered per person and app (the token's `client_id`), in `mcp_workspace_choices`, so the next conversation starts where the last one ended.
 - Every tool result then ends with `Workspace: Olive Grove (@olive-grove)` and carries `_meta["whity/workspace"]` (`id`, `name`, `handle`).
 - An app may name the workspace a request is for, in the request's own `_meta["whity/workspace"]` (`{"id": 7}`), on `tools/call` and `resources/read`. If the connection would act in another one, the request is refused before anything runs, and the refusal is in the audit log of the workspace it would have acted in (`mcp.workspace.refused`). Whity Desktop does this on every call. Without it, nothing changes.
+- **The choice is shared.** Everyone who uses the same sign-in from the same app shares it: choosing another workspace in one conversation moves all the others. So `ask_person` and `read_answers` take an optional `workspace` (id, `@handle` or name): that one call works there, after the same checks as if it were chosen (membership, the AI switch, an app whose access was removed, limits), and the choice stays as it was. A workspace this connection can't work in is refused, in the same words whether or not it exists, and is in the audit log. Both answers name the `workspace` they used.
 - The membership is checked on **every call**. Suspended or removed from the chosen workspace, the app must choose again; it never falls back to an older choice. Workspaces with MCP turned off are not offered. The system workspace (0) is never offered and cannot be chosen.
 - A workspace agent's own address (`/mcp/agents/<slug>`) still needs one workspace.
 
@@ -89,6 +91,16 @@ The endpoint `https://your-whity-host/mcp` gives the app `init_session`, a few e
 ### When a call answers with a proposal
 
 If you connect as an agent rather than as yourself, a write may not run straight away. `tools/call` then returns a normal result whose JSON has a top-level `proposal`, with an `id` and `status: "waiting"`. Nothing has happened yet: tell the person it's waiting for them. `get_proposal {id}` says whether it was approved, declined or expired. Once approved, `result` says whether it is done, which operation it was and a `reference`: the proposal's number, and the record's when there is one. What the operation answered is for the person, in Approvals.
+
+### When you need the person's choice
+
+Ask with `ask_person` and go on with other work; it waits in the person's Whity Inbox and their phone tells them. Read the answer later with `read_answers`. No answer is never a yes, and an answer is never an approval. See [MCP server](MCP-Server.md).
+
+### When a new tool is missing
+
+An app keeps the list of tools it got when it connected, so after an update it may not show a new one yet. The assistant can use it all the same: `search_operations` finds Whity's own tools too, and `call_operation` runs them by name (`ask_person`, for example). On `?tools=guided`, call the tool by its own name.
+
+To see it in the list, start a new session in the app. Reconnect only if that doesn't help. On `/mcp`, `?tools=guided` and `?tools=full`, Whity tells the app when the list has changed, but not every app listens.
 
 ### Per-app setup, and what is not yet confirmed
 

@@ -39,6 +39,9 @@ class HookManager
 
     private ?LoggerInterface $logger;
 
+    /** @var \WeakMap<\Closure, array{0: string, 1: \Closure}> listener => its owner, and what runs in its place for a queued event */
+    private \WeakMap $queued;
+
     /** @var array{0: string, 1: string}|null the stored event being delivered: its name and its id */
     private ?array $delivering = null;
 
@@ -68,6 +71,7 @@ class HookManager
     {
         $this->eventStore = $eventStore;
         $this->logger = $logger;
+        $this->queued = new \WeakMap();
     }
 
     /**
@@ -76,10 +80,16 @@ class HookManager
      * @param string $eventName The event to listen for
      * @param callable $callback The callback to execute
      * @param int $priority Priority for execution order (lower = earlier)
+     * @param array{0: string, 1: \Closure(array<mixed>, array<mixed>, bool): mixed}|null $queued For a listener whose
+     *        errors are kept from the rest: a name that stays the same after a restart, and one that throws them, which
+     *        {@see deliver()} runs instead. Its third argument says whether it is the first try.
      * @return void
      */
-    public function listen(string $eventName, callable $callback, int $priority = 10): void
+    public function listen(string $eventName, callable $callback, int $priority = 10, ?array $queued = null): void
     {
+        if ($queued !== null && $callback instanceof \Closure) {
+            $this->queued[$callback] = $queued;
+        }
         if (!isset($this->listeners[$eventName])) {
             $this->listeners[$eventName] = [];
         }
@@ -188,16 +198,68 @@ class HookManager
      * the context as `event_id`, the same each time it is delivered, so a
      * listener can tell a repeat.
      *
+     * Each listener stands alone: it gets the event as it was raised, and one
+     * that fails doesn't keep it from the others. Those in $done are passed
+     * over; after each of the others, $after gets its name and its error.
+     *
      * @param array<string, mixed> $data
+     * @param list<string> $done
+     * @param \Closure(string, ?\Throwable): void $after what it throws ends the delivery
      */
-    public function deliver(string $eventName, array $data, string $eventId): void
+    public function deliver(string $eventName, array $data, string $eventId, array $done, bool $firstTry, \Closure $after): void
     {
+        \Whity\Core\Sandbox\SideEffectGuard::assertAllowed('Dispatching ' . $eventName);
+        $levels = $this->listeners[$eventName] ?? [];
+        if ($levels === []) {
+            $this->reportUnmatchedPluginEvent($eventName);
+
+            return;
+        }
+        ksort($levels);
+        $context = ['tenant_id' => TenantContext::getTenantId(), 'timestamp' => time(), 'event_id' => $eventId];
         $this->delivering = [$eventName, $eventId];
+        $named = [];
         try {
-            $this->dispatch($eventName, $data);
+            foreach (array_merge(...$levels) as $callback) {
+                [$owner, $run] = $callback instanceof \Closure && isset($this->queued[$callback])
+                    ? $this->queued[$callback]
+                    : [self::nameOf($callback), $callback];
+                // The same name twice: told apart by their order.
+                $named[$owner] = ($named[$owner] ?? 0) + 1;
+                $name = self::fitted($owner . '#' . $named[$owner]);
+                if (in_array($name, $done, true)) {
+                    continue;
+                }
+                $error = null;
+                try {
+                    $run($data, $context, $firstTry);
+                } catch (\Throwable $e) {
+                    $error = $e;
+                }
+                $after($name, $error);
+            }
         } finally {
             $this->delivering = null;
         }
+    }
+
+    /** Core's own listener: the class that registered it. */
+    private static function nameOf(callable $callback): string
+    {
+        if (is_array($callback)) {
+            return (is_object($callback[0]) ? $callback[0]::class : $callback[0]) . '::' . $callback[1];
+        }
+        if ($callback instanceof \Closure) {
+            return (new \ReflectionFunction($callback))->getClosureScopeClass()?->getName() ?? 'closure';
+        }
+
+        return is_object($callback) ? $callback::class : (is_string($callback) ? $callback : 'listener');
+    }
+
+    /** As long as its column allows. */
+    private static function fitted(string $name): string
+    {
+        return strlen($name) <= 191 ? $name : hash('sha256', $name);
     }
 
     /**

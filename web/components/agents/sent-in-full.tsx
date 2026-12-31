@@ -35,7 +35,7 @@ export function SentInFull({ call, name }: { call: Pick<AgentProposal, 'tool' | 
       </CollapsibleTrigger>
       <CollapsibleContent className="grid min-w-0 gap-1 pb-1">
         {sent.map((one, index) => (
-          <div key={index} className="min-w-0 break-words text-muted-foreground">
+          <div key={index} className="min-w-0 wrap-anywhere text-muted-foreground">
             {one.label}: <bdi className="whitespace-pre-wrap text-foreground">{one.after}</bdi>
             <OtherLanguages others={one.others} />
           </div>

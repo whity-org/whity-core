@@ -802,7 +802,7 @@ function PendingQueue({ pendingCount, onDecided }: { pendingCount: number; onDec
                 data-testid={`customer-signup-request-${request.id}`}
               >
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <Avatar name={request.display_name} pattern={request.email} size={36} />
+                  <Avatar name={request.display_name} pattern={`signup-${request.id}`} size={36} />
                   <div className="min-w-0">
                     <p className="truncate text-sm text-foreground">{request.display_name}</p>
                     <p className="truncate text-xs text-muted-foreground" dir="ltr">

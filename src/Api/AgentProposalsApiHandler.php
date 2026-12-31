@@ -364,7 +364,7 @@ final class AgentProposalsApiHandler
         }
         // WHIT-2092: never with the dots in place of what was removed.
         if ($proposal['emptied']) {
-            return Response::error('Nothing ran. This request is finished and its hidden values were removed. Ask the app to send it again.', 409);
+            return Response::error('Nothing ran. This request is finished and its hidden values were removed. Ask the app to send it again.', 409, ['code' => 'hidden_values_removed']);
         }
         // Whatever the caller, a Needs verifying proposal never runs without
         // the person's fresh check (AG.1).
@@ -408,7 +408,7 @@ final class AgentProposalsApiHandler
             }
             $fingerprint = $this->checks?->fingerprint($proposal);
             if ($fingerprint === null) {
-                return Response::error('Nothing was approved. What it acts on could not be read just now. Try again.', 503);
+                return Response::error('Nothing was approved. What it acts on could not be read just now. Try again.', 503, ['code' => 'could_not_read']);
             }
             $held = [
                 'until' => gmdate('Y-m-d H:i:s', time() + ProposalKind::HOLD_SECONDS),
@@ -421,7 +421,7 @@ final class AgentProposalsApiHandler
 
         // Atomic: only the caller that moves it from waiting runs it.
         if (!$this->proposals->decide($id, $tenantId, $profileId, AgentProposalRepository::APPROVED, $held === null ? $arguments : null, held: $held)) {
-            return Response::error('This proposal is no longer waiting', 409);
+            return Response::error('This proposal is no longer waiting', 409, ['code' => 'no_longer_waiting']);
         }
 
         if ($held !== null) {
@@ -432,7 +432,7 @@ final class AgentProposalsApiHandler
                 $this->proposals->takeBackHeld($id, $tenantId, $profileId);
                 ScrubbedErrorLog::failure("[AgentProposals] proposal {$id} could not be queued", $e);
 
-                return Response::error('Nothing was approved. It could not be put in line to go. Try again.', 503);
+                return Response::error('Nothing was approved. It could not be put in line to go. Try again.', 503, ['code' => 'could_not_queue']);
             }
             $this->audit?->record('agent.proposal.held', [
                 'tenant_id'   => $tenantId,
@@ -720,10 +720,10 @@ final class AgentProposalsApiHandler
         if ($assignmentId !== null) {
             $active = $this->assignments?->activeScope($assignmentId, $tenantId, $profileId);
             if ($active === null && $this->assignments?->isPaused($assignmentId, $tenantId) === true) {
-                return Response::error('This agent is paused, so nothing can run. Resume the agent, then approve this.', 409);
+                return Response::error('This agent is paused, so nothing can run. Resume the agent, then approve this.', 409, ['code' => 'agent_paused']);
             }
             if ($active === null) {
-                return Response::error('This agent is no longer granted for you, so nothing can run', 409);
+                return Response::error('This agent is no longer granted for you, so nothing can run', 409, ['code' => 'agent_not_granted']);
             }
             $scope = [
                 ...array_values(array_filter(
@@ -740,14 +740,14 @@ final class AgentProposalsApiHandler
             // (`oauth-agent:…`) carries its scope in its own short-lived token.
             $live = $this->mcpTokens->findActive((string) $proposal['agent_principal_id'], $profileId, $tenantId);
             if ($live === null) {
-                return Response::error('This connection was disconnected or has expired, so nothing can run. Decline it, or connect again and ask again.', 409);
+                return Response::error('This connection was disconnected or has expired, so nothing can run. Decline it, or connect again and ask again.', 409, ['code' => 'connection_ended']);
             }
             $scope = $live['scope'];
         }
 
         $app = (string) ($proposal['item_list']['app'] ?? $proposal['agent_principal_id']);
         if ($this->connectedApps?->isRemoved($tenantId, $profileId, $app) === true) {
-            return Response::error('This connection was disconnected, so nothing can run. Decline it, or connect again and ask again.', 409);
+            return Response::error('This connection was disconnected, so nothing can run. Decline it, or connect again and ask again.', 409, ['code' => 'connection_ended']);
         }
         // An app that signed in again with less since it asked (WHIT-1892): the smaller of the two counts.
         // A key's own scope was read above.
@@ -756,10 +756,10 @@ final class AgentProposalsApiHandler
             $scope = McpScope::narrower($scope, $now);
         }
         if (!(new McpScope($scope))->allowsMethod('tools/call')) {
-            return Response::error('This connection may not do anything here any more, so nothing can run. Decline it, or connect again and ask again.', 409);
+            return Response::error('This connection may not do anything here any more, so nothing can run. Decline it, or connect again and ask again.', 409, ['code' => 'connection_not_allowed']);
         }
         if ($this->membership?->allows(['profile_id' => $profileId, 'active_tenant_id' => $tenantId]) === false) {
-            return Response::error('You are not in this workspace any more, so nothing can run', 403);
+            return Response::error('You are not in this workspace any more, so nothing can run', 403, ['code' => 'left_workspace']);
         }
 
         return $scope;
@@ -1015,7 +1015,7 @@ final class AgentProposalsApiHandler
             return Response::error('Proposal not found', 404);
         }
         if (!$this->proposals->decide($id, $tenantId, $profileId, AgentProposalRepository::DECLINED, null, $reason)) {
-            return Response::error('This proposal is no longer waiting', 409);
+            return Response::error('This proposal is no longer waiting', 409, ['code' => 'no_longer_waiting']);
         }
         $this->audit?->record('agent.proposal.declined', [
             'tenant_id'   => $tenantId,
@@ -1049,7 +1049,7 @@ final class AgentProposalsApiHandler
             return Response::error('Proposal not found', 404);
         }
         if ($proposal['status'] !== AgentProposalRepository::WAITING) {
-            return Response::error('This proposal is no longer waiting', 409);
+            return Response::error('This proposal is no longer waiting', 409, ['code' => 'no_longer_waiting']);
         }
         if ($proposal['preview_failed']) {
             $agent = new McpPrincipal($profileId, $profileId, $tenantId, $proposal['principal_kind'] ?? AgentScopeGrant::AGENT_KIND, $proposal['scope'], $proposal['agent_principal_id']);
@@ -1074,7 +1074,7 @@ final class AgentProposalsApiHandler
                 $shown = true;
             }
             if ($shown && !$this->proposals->savePreview($id, $tenantId, $profileId, $diff, $list)) {
-                return Response::error('This proposal is no longer waiting', 409);
+                return Response::error('This proposal is no longer waiting', 409, ['code' => 'no_longer_waiting']);
             }
         }
 
@@ -1103,7 +1103,7 @@ final class AgentProposalsApiHandler
             return Response::error('Proposal not found', 404);
         }
         if (!$this->proposals->takeBackDecline($id, $tenantId, $profileId)) {
-            return Response::error('This decline can no longer be undone', 409);
+            return Response::error('This decline can no longer be undone', 409, ['code' => 'decline_is_final']);
         }
         $this->audit?->record('agent.proposal.decline_undone', [
             'tenant_id'   => $tenantId,
@@ -1224,6 +1224,8 @@ final class AgentProposalsApiHandler
             'diff'              => SecretFields::coverRows($proposal['diff'], $proposal['secret_fields'] ?? []),
             // WHIT-1641: it could not be shown, so it can be declined or tried again, not approved.
             'previewFailed'     => ($proposal['preview_failed'] ?? false) === true,
+            // WHIT-2192: what the assistant says about its own request.
+            'doubts'            => ['notChecked' => $proposal['not_checked'] ?? null, 'against' => $proposal['reason_against'] ?? null],
             'permissions'       => $proposal['permissions'],
             'undoWindowSeconds' => $proposal['undo_window_seconds'],
             'result'            => $proposal['result'],

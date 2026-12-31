@@ -59,6 +59,8 @@ final class FormReferenceFormatTest extends TestCase
             'an answer with a capital in its key' => ['{ANSWER:Subject}-{SEQ}'],
             'an answer list with no equals sign' => ['{ANSWER:subject|human}-{SEQ}'],
             'a step value with a capital in its key' => ['{STEP:Meeting}-{SEQ}'],
+            'a step value padded to no digits' => ['{STEP:meeting_no:0}-{SEQ}'],
+            'a step value padded to too many digits' => ['{STEP:meeting_no:13}-{SEQ}'],
         ];
     }
 
@@ -177,6 +179,26 @@ final class FormReferenceFormatTest extends TestCase
             'one long answer cannot swallow the reference',
         );
         self::assertSame('a b-1', FormReferenceFormat::render('{ANSWER:t}-{SEQ}', 1, $at, ['t' => "a\n{b}"]));
+    }
+
+    /** WHIT-2275. */
+    public function testAStepValueCanBePaddedAndOnlyDigitsAre(): void
+    {
+        $format = 'R-{SEQ:2}_{STEP:meeting_no:2}_2026/2027';
+        self::assertSame($format, FormReferenceFormat::parse($format));
+        self::assertTrue(FormReferenceFormat::usesStepValues($format));
+
+        $at = self::at('2026-11-02 10:00:00');
+        foreach (['2' => '02', '02' => '02', '14' => '14', '114' => '114', '2/2026' => '2/2026', 'B' => 'B', '' => ''] as $typed => $printed) {
+            self::assertSame('R-19_' . $printed . '_2026/2027', FormReferenceFormat::render($format, 19, $at, [], ['meeting_no' => (string) $typed]));
+        }
+        // Not asked for, not padded.
+        self::assertSame('19/2', FormReferenceFormat::render('{SEQ}/{STEP:meeting_no}', 19, $at, [], ['meeting_no' => '2']));
+        // Padding is part of the text: turning it on does not restart the count.
+        self::assertSame(
+            FormReferenceFormat::counterName('R-{SEQ:2}_{STEP:meeting_no}_2026/2027', $at),
+            FormReferenceFormat::counterName($format, $at),
+        );
     }
 
     public function testAStepValueThatWasNotEnteredPrintsNothing(): void

@@ -26,6 +26,7 @@ use Whity\Core\Document\Routing\RouteFinalisationRepository;
 use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Form\CertificateReadyEmail;
 use Whity\Core\Form\FormDecisionEmail;
+use Whity\Core\Form\FormReferences;
 use Whity\Core\Form\Print\FormPrintoutService;
 use Whity\Core\Identity\ProfileEmailRepository;
 use Whity\Core\Mail\BrandedEmailSender;
@@ -108,6 +109,29 @@ final class ReviewPapersRealEngineTest extends TestCase
         }
         $this->approve($route);
         self::assertNull($this->papers()->certificate(Flow::TENANT, Flow::HEAD, $id, []), 'The certificate itself is there now.');
+    }
+
+    public function testThePreviewShowsTheNumberApprovingWouldGiveWithoutTakingIt(): void
+    {
+        [$submission, $route] = $this->passedOn();
+        $id = (int) $route['id'];
+        $this->endsInACertificate($id);
+        $preview = fn (): string => self::words($this->papers()->certificate(Flow::TENANT, Flow::HEAD, $id, []) ?? []);
+        self::assertStringNotContainsString('(expected)', $preview(), 'This form gives no numbers.');
+
+        $this->flow->pdo->exec("UPDATE forms SET reference_format = 'REC-{SEQ:2}-2026/2027', reference_assign = 'approval'");
+        self::assertStringContainsString('REC-01-2026/2027 (expected)', $preview());
+        self::assertStringContainsString('REC-01-2026/2027 (expected)', $preview(), 'Looking takes no number.');
+        self::assertStringContainsString('The reference shown is the expected one', $preview());
+        self::assertSame(0, $this->rows('sequence_counters'));
+
+        // Another application already has that one: the next is expected.
+        [$other] = $this->flow->send();
+        $this->flow->pdo->exec("UPDATE form_submissions SET reference = 'REC-01-2026/2027' WHERE id = {$other}");
+        self::assertStringContainsString('REC-02-2026/2027 (expected)', $preview());
+
+        self::assertSame('REC-02-2026/2027', (new FormReferences($this->flow->pdo))->onApproval(Flow::TENANT, $submission, $id), 'What was expected is what is given.');
+        self::assertStringNotContainsString('(expected)', $preview());
     }
 
     public function testADesignOfItsOwnHasNoPreview(): void

@@ -35,6 +35,7 @@ const FORM = {
 type Answer = { status: number; body: unknown };
 let verifyAnswers: Answer[] = [];
 let requestAnswer: Answer;
+let returnedAnswer: Answer;
 let earlier: unknown[] = [];
 const bodies: Array<{ url: string; body: Record<string, unknown> }> = [];
 
@@ -42,6 +43,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   bodies.length = 0;
   earlier = [];
+  returnedAnswer = { status: 200, body: { data: { returned: null } } };
   requestAnswer = { status: 202, body: { data: { challenge: 'c1', expires_in: 600, message: '' } } };
   verifyAnswers = [{ status: 200, body: { user: { id: 1 } } }];
   global.fetch = jest.fn(async (input: unknown, init?: { body?: string }) => {
@@ -49,7 +51,7 @@ beforeEach(() => {
     let answer: Answer = { status: 200, body: FORM };
     if (url.includes('/auth/email-code')) {
       bodies.push({ url, body: JSON.parse(String(init?.body ?? '{}')) });
-      answer = url.includes('/verify') ? verifyAnswers.shift()! : requestAnswer;
+      answer = url.includes('/verify') ? verifyAnswers.shift()! : url.includes('/returned') ? returnedAnswer : requestAnswer;
     } else if (url.includes('/me/form-submissions')) answer = { status: 200, body: { data: earlier } };
     return { ok: answer.status < 300, status: answer.status, json: async () => answer.body };
   }) as never;
@@ -163,4 +165,48 @@ test('a near-miss address on the form is caught before sending', async () => {
   fireEvent.change(await screen.findByLabelText('Your email address'), { target: { value: 'sam@uni.exmple' } });
 
   expect(screen.getByTestId('email-code-suggestion')).toHaveTextContent('Did you mean sam@uni.example?');
+});
+
+describe('when no code comes (WHIT-2260)', () => {
+  // The page loads on the real clock; the waiting is on the test's.
+  async function open() {
+    await renderForm();
+    await screen.findByLabelText('Your email address');
+    jest.useFakeTimers();
+  }
+  afterEach(() => jest.useRealTimers());
+  const pass = (seconds: number) => act(async () => {
+    await jest.advanceTimersByTimeAsync(seconds * 1000);
+  });
+
+  test('an address that does not exist is named, and asked for again', async () => {
+    requestAnswer = { status: 202, body: { data: { challenge: 'c1', expires_in: 600, message: '', watch: true } } };
+    await open();
+    await askFor('2026@uni.example');
+    await screen.findByTestId('email-code-verify');
+    await pass(6);
+    expect(screen.getByTestId('email-code-verify')).toBeInTheDocument();
+
+    returnedAnswer = { status: 200, body: { data: { returned: 'no_address' } } };
+    await pass(5);
+    expect(screen.getByText('The email address 2026@uni.example does not exist. Check it and try again.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Your email address')).toHaveValue('2026@uni.example');
+    const asked = bodies.filter((b) => b.url.includes('/returned'));
+    expect(asked).toHaveLength(2);
+    expect(asked[0].body).toEqual({ challenge: 'c1' });
+    await pass(400);
+    expect(bodies.filter((b) => b.url.includes('/returned'))).toHaveLength(2);
+  });
+
+  test('after a minute the page shows the address and a way to change it', async () => {
+    await open();
+    await askFor('2026@uni.example');
+    await screen.findByTestId('email-code-verify');
+    expect(screen.queryByTestId('email-code-check-address')).toBeNull();
+    await pass(61);
+    expect(screen.getByTestId('email-code-check-address')).toHaveTextContent('2026@uni.example');
+    expect(bodies.some((b) => b.url.includes('/returned'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Change the address' }));
+    expect(screen.getByLabelText('Your email address')).toHaveValue('2026@uni.example');
+  });
 });

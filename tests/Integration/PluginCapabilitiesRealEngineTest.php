@@ -259,6 +259,19 @@ final class PluginCapabilitiesRealEngineTest extends TestCase
         self::assertSame(1, $two->count('northwind_orders'));
     }
 
+    public function testAnInsertAnswersItsOwnRowsIdOrNull(): void
+    {
+        $this->pdo->exec('CREATE TABLE copycat_rows (id VARCHAR(36) PRIMARY KEY, tenant_id INTEGER NOT NULL, ref VARCHAR(20))');
+        $this->pdo->exec('CREATE TABLE copycat_links (tenant_id INTEGER NOT NULL, ref VARCHAR(20))');
+        $tables = new HostWorkspaceTables('Copycat', ['copycat_rows', 'copycat_links'], fn (): PDO => $this->pdo, static fn (): int => 1);
+        // Another table's row comes first, so there is a last id to mistake for this one's.
+        $this->tables(1)->insert('northwind_orders', ['ref' => 'A-1']);
+
+        self::assertSame('5b0c', $tables->insert('copycat_rows', ['id' => '5b0c', 'ref' => 'x']));
+        self::assertNull($tables->insert('copycat_links', ['ref' => 'x']));
+        self::assertSame(1, $tables->count('copycat_links'));
+    }
+
     public function testOrderLimitOffsetAndNulls(): void
     {
         $t = $this->tables();

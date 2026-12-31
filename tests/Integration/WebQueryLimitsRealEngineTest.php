@@ -234,6 +234,34 @@ final class WebQueryLimitsRealEngineTest extends TestCase
         }
     }
 
+    /** #3446: PostgreSQL rolls such a transaction back and says nothing. */
+    public function testATransactionPostgresGaveUpIsNotReportedAsSaved(): void
+    {
+        $pdo = Database::connectForWeb()->getPdo();
+        $pdo->exec('CREATE TEMPORARY TABLE kept (word TEXT)');
+        $fail = static function () use ($pdo): void {
+            try {
+                $pdo->exec('SELECT * FROM not_there');
+                self::fail('the table is there');
+            } catch (PDOException) {
+            }
+        };
+
+        $pdo->beginTransaction();
+        $pdo->exec("INSERT INTO kept VALUES ('lost')");
+        $fail();
+        self::assertStopped(static fn () => $pdo->commit(), 'the commit', '25P02');
+        self::assertFalse($pdo->inTransaction());
+
+        $pdo->beginTransaction();
+        $pdo->exec("INSERT INTO kept VALUES ('saved')");
+        $pdo->exec('SAVEPOINT here');
+        $fail();
+        $pdo->exec('ROLLBACK TO SAVEPOINT here');
+        self::assertTrue($pdo->commit());
+        self::assertSame('saved', self::value($pdo, 'SELECT word FROM kept'));
+    }
+
     private static function assertStopped(callable $send, string $what, string $state = '57014'): void
     {
         try {

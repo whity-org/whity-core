@@ -15,11 +15,21 @@ use Whity\Core\Audit\AuditLoggerInterface;
 use Whity\Core\Http\HttpClient;
 use Whity\Core\Identity\ExternalIdentityRepository;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Auth\RoleChecker;
+use Whity\Core\Agent\AgentProposalRepository;
+use Whity\Core\Agent\AgentQuestionRepository;
+use Whity\Core\Router;
+use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier;
 use Whity\Mcp\Auth\OAuth\OAuthTokenRefusedException;
 use Whity\Mcp\Auth\OAuth\WorkspaceChoices;
 use Whity\Mcp\JsonRpc\Dispatcher;
 use Whity\Mcp\JsonRpc\MethodHandler;
+use Whity\Mcp\Tools\Discovery\DiscoveryTools;
+use Whity\Mcp\Tools\Discovery\QuestionTools;
+use Whity\Mcp\Tools\ToolDeriver;
+use Whity\Mcp\Tools\ToolsCallHandler;
+use Whity\Mcp\Tools\ToolsListHandler;
 use Whity\Mcp\Tools\WorkspaceTools;
 
 /**
@@ -42,6 +52,11 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
     private array $jwks;
     /** @var array<int, bool> MCP on, by workspace; absent means on. */
     private array $mcpOn = [];
+    private bool $asking = false;
+    /** @var list<int> workspaces where a person removed this app */
+    private array $removedIn = [];
+    /** @var list<array{int, int}> who was told of a question: workspace, person */
+    private array $told = [];
 
     protected function setUp(): void
     {
@@ -192,6 +207,131 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
         $this->expectException(OAuthTokenRefusedException::class);
         $this->expectExceptionMessage('"tenant_id" claim');
         $this->verifier()->verify($this->token(['aud' => self::RESOURCE . '/agents/bookkeeper']));
+    }
+
+    // ── Some of the person's workspaces ──────────────────────────────────────
+
+    public function testAPickedFewAreTheOnlyOnesListedAndChosen(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7, name: 'Example Bakery');
+        $this->member($profileId, 8, name: 'Olive Grove');
+        $this->member($profileId, 9, name: 'Corner Cafe');
+        // The tenant claim is what an older instance reads; the list wins here.
+        $token = $this->token(['tenant_id' => 7, 'whity_workspaces' => [7, 8]]);
+
+        $principal = $this->verifier()->verify($token);
+        self::assertTrue($principal?->allWorkspaces);
+        self::assertSame([7, 8], $principal->onlyWorkspaces);
+        self::assertFalse($principal->workspaceChosen);
+
+        $call = fn (string $name, array $arguments = []): array => $this->rpc('tools/call', ['name' => $name, 'arguments' => $arguments], $token)['result'];
+
+        self::assertSame([7, 8], array_column($call(WorkspaceTools::LIST)['structuredContent']['workspaces'], 'id'));
+        foreach ([9, 'Corner Cafe'] as $notPicked) {
+            $refused = $call(WorkspaceTools::CHOOSE, ['workspace' => $notPicked]);
+            self::assertTrue($refused['isError'] ?? false);
+            self::assertStringNotContainsString('Corner Cafe', $refused['content'][0]['text']);
+        }
+        self::assertTrue($call('get_customers')['isError'], 'nothing is chosen yet');
+        self::assertSame(0, $this->innerCalls);
+
+        self::assertArrayNotHasKey('isError', $call(WorkspaceTools::CHOOSE, ['workspace' => 8]));
+        $call('get_customers');
+        self::assertSame(8, $this->innerTenant);
+    }
+
+    public function testAnEarlierChoiceOutsideThePickedFewIsNotUsed(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        foreach ([7, 8, 9] as $tenantId) {
+            $this->member($profileId, $tenantId);
+        }
+        $this->choices()->choose($profileId, WorkspaceChoices::clientKeyOf(['client_id' => self::GEMINI]), 9);
+
+        $principal = $this->verifier()->verify($this->token(['whity_workspaces' => [7, 8]]));
+
+        self::assertSame(7, $principal?->tenantId);
+        self::assertFalse($principal->workspaceChosen, 'the app must choose again');
+    }
+
+    public function testThePickedFewShrinkButNeverWiden(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        foreach ([7, 8, 9, 10] as $tenantId) {
+            $this->member($profileId, $tenantId);
+        }
+        $suspend = $this->pdo->prepare("UPDATE memberships SET status = 'suspended' WHERE profile_id = ? AND tenant_id = ?");
+        $token = $this->token(['tenant_id' => 7, 'whity_workspaces' => [7, 8]]);
+
+        $suspend->execute([$profileId, 7]);
+        $listed = $this->rpc('tools/call', ['name' => WorkspaceTools::LIST], $token)['result'];
+        self::assertSame([8], array_column($listed['structuredContent']['workspaces'], 'id'));
+
+        $suspend->execute([$profileId, 8]);
+        $this->expectException(OAuthTokenRefusedException::class);
+        $this->expectExceptionMessage('any of the workspaces you picked');
+        $this->verifier()->verify($token);
+    }
+
+    public function testPickedWorkspacesThePersonDoesNotBelongToAreNotReached(): void
+    {
+        $this->member($this->linkedProfile('sub-1'), 7);
+        $this->member($this->linkedProfile('sub-2'), 8);
+
+        $listed = $this->rpc('tools/call', ['name' => WorkspaceTools::LIST], $this->token(['whity_workspaces' => [7, 8]]))['result'];
+
+        self::assertSame([7], array_column($listed['structuredContent']['workspaces'], 'id'));
+    }
+
+    public function testAListOfOneIsThatWorkspace(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7);
+        $this->member($profileId, 8);
+
+        $principal = $this->verifier()->verify($this->token(['whity_workspaces' => [8]]));
+
+        self::assertSame(8, $principal?->tenantId);
+        self::assertFalse($principal->allWorkspaces);
+        self::assertNull($principal->onlyWorkspaces);
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function unreadableLists(): array
+    {
+        return [
+            'empty'     => [[]],
+            'null'      => [null],
+            'a number'  => [7],
+            'text'      => ['7,8'],
+            'text ids'  => [['7', '8']],
+            'system'    => [[0, 7]],
+            'keyed'     => [['a' => 7, 'b' => 8]],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('unreadableLists')]
+    public function testAListThatCannotBeReadIsRefusedAndNeverTakenForAll(mixed $list): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7);
+        $this->member($profileId, 8);
+
+        $this->expectException(OAuthTokenRefusedException::class);
+        $this->expectExceptionMessage('must list workspaces');
+        $this->verifier()->verify($this->token(['tenant_id' => 7, 'whity_workspaces' => $list]));
+    }
+
+    public function testAWorkspaceAgentsOwnResourceRefusesSeveral(): void
+    {
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7);
+        $this->member($profileId, 8);
+
+        $this->expectException(OAuthTokenRefusedException::class);
+        $this->expectExceptionMessage('needs one workspace');
+        $this->verifier()->verify($this->token(['aud' => self::RESOURCE . '/agents/bookkeeper', 'whity_workspaces' => [7, 8]]));
     }
 
     // ── The tools ────────────────────────────────────────────────────────────
@@ -358,6 +498,179 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
         self::assertSame(8, $this->innerTenant, 'the next request works in the new one');
     }
 
+    // ── A question names its own workspace (WHIT-2304) ───────────────────────
+
+    public function testAQuestionGoesToTheWorkspaceItNamesAndTheChoiceStays(): void
+    {
+        $profileId = $this->inTwoWorkspaces();
+        $this->rpc('tools/call', ['name' => WorkspaceTools::CHOOSE, 'arguments' => ['workspace' => 8]], $this->token());
+
+        [$asked, $result] = $this->question(QuestionTools::ASK, self::QUESTION + ['workspace' => '@example-bakery']);
+
+        self::assertSame(['id' => 7, 'name' => 'Example Bakery', 'handle' => 'example-bakery'], $asked['workspace']);
+        self::assertSame(7, $result['_meta'][WorkspaceTools::META_WORKSPACE]['id']);
+        self::assertSame([[7, $profileId]], $this->told, 'the person is told there');
+        self::assertEquals([7], array_column($this->stored(), 0));
+        self::assertSame(8, $this->chosen($profileId), 'the other conversations stay where they were');
+
+        // Named or not, a question is only seen in its own workspace.
+        self::assertSame([], $this->question(QuestionTools::READ)[0]['questions']);
+        self::assertSame(8, $this->question(QuestionTools::READ)[0]['workspace']['id']);
+        self::assertTrue($this->question(QuestionTools::READ, ['id' => $asked['id'], 'workspace' => 8])[1]['isError'] ?? false);
+        self::assertTrue($this->question(QuestionTools::READ, ['takeBack' => $asked['id'], 'workspace' => 8])[1]['isError'] ?? false);
+        self::assertSame([$asked['id']], array_column($this->question(QuestionTools::READ, ['workspace' => 'Example Bakery'])[0]['questions'], 'id'));
+        self::assertSame([$asked['id']], array_column($this->question(QuestionTools::READ, ['id' => $asked['id'], 'workspace' => '7'])[0]['questions'], 'id'));
+    }
+
+    public function testItWorksBeforeAnythingIsChosenAndChoosesNothing(): void
+    {
+        $profileId = $this->inTwoWorkspaces();
+
+        self::assertTrue($this->question(QuestionTools::ASK, self::QUESTION)[1]['isError'] ?? false, 'without a name, as before');
+        self::assertSame(8, $this->question(QuestionTools::ASK, self::QUESTION + ['workspace' => 8])[0]['workspace']['id']);
+        self::assertNull($this->chosen($profileId));
+    }
+
+    /** Two conversations on one sign-in, in one request and in turn. */
+    public function testTwoCallersNamingDifferentWorkspacesDoNotDisturbEachOther(): void
+    {
+        $profileId = $this->inTwoWorkspaces();
+        $this->rpc('tools/call', ['name' => WorkspaceTools::CHOOSE, 'arguments' => ['workspace' => 7]], $this->token());
+        $ask = static fn (string $what, ?int $where): array => ['tools/call', ['name' => QuestionTools::ASK, 'arguments' => ['question' => $what] + ($where === null ? [] : ['workspace' => $where]) + self::QUESTION]];
+
+        $out = $this->batch([$ask('One?', 8), $ask('Two?', 7), $ask('Three?', 8), $ask('Four?', null)], $this->token());
+
+        self::assertSame([8, 7, 8, 7], array_map(static fn (array $o): int => json_decode($o['result']['content'][0]['text'], true)['workspace']['id'], $out));
+        self::assertEquals([[8, 'One?'], [7, 'Two?'], [8, 'Three?'], [7, 'Four?']], $this->stored());
+        self::assertSame(7, $this->chosen($profileId));
+        self::assertNull(TenantContext::getTenantId(), 'nothing is left behind for the next request');
+    }
+
+    public function testAWorkspaceThisConnectionMayNotUseIsRefused(): void
+    {
+        $profileId = $this->inTwoWorkspaces();
+        $this->member($profileId, 9, 'suspended', name: 'Closed Shop');
+        $this->member($profileId, 11, name: 'Not Picked');
+        $this->member($profileId, 12, name: 'No Assistants');
+        $this->member($this->linkedProfile('sub-2'), 10, name: 'Someone Else');
+        $this->mcpOn[12] = false;
+        $picked = $this->token(['whity_workspaces' => [7, 8, 9, 12]]);
+
+        $answers = [];
+        foreach ([9, 10, 11, 12, 999, 0, 'Someone Else', '', null, [7], true] as $wanted) {
+            [, $result] = $this->question(QuestionTools::ASK, self::QUESTION + ['workspace' => $wanted], $picked);
+            self::assertTrue($result['isError'] ?? false, var_export($wanted, true));
+            $answers[] = $result['content'][0]['text'];
+        }
+        self::assertCount(1, array_unique($answers), 'the answer does not say which of them exist');
+        self::assertSame('mcp.workspace.refused', $this->recorded[0][0]);
+
+        // A connection to one workspace may name it, and no other.
+        $one = $this->token(['tenant_id' => 7]);
+        self::assertSame(7, $this->question(QuestionTools::ASK, self::QUESTION + ['workspace' => 7], $one)[0]['workspace']['id']);
+        self::assertTrue($this->question(QuestionTools::ASK, self::QUESTION + ['workspace' => 8], $one)[1]['isError'] ?? false);
+        self::assertEquals([7], array_column($this->stored(), 0));
+    }
+
+    public function testAnAppRemovedInTheNamedWorkspaceIsRefusedThere(): void
+    {
+        $this->inTwoWorkspaces();
+        $this->rpc('tools/call', ['name' => WorkspaceTools::CHOOSE, 'arguments' => ['workspace' => 7]], $this->token());
+        $this->removedIn = [8];
+
+        $out = $this->rpc('tools/call', ['name' => QuestionTools::ASK, 'arguments' => self::QUESTION + ['workspace' => 8]], $this->token());
+
+        self::assertSame(\Whity\Mcp\Auth\ConnectedApps::REFUSED, $out['error']['message']);
+        self::assertSame([], $this->told);
+        self::assertSame(7, $this->question(QuestionTools::ASK, self::QUESTION)[0]['workspace']['id']);
+    }
+
+    public function testAClosingWorkspaceRefusesTheCallAndTheNextOneGoesOn(): void
+    {
+        $this->inTwoWorkspaces();
+        $this->rpc('tools/call', ['name' => WorkspaceTools::CHOOSE, 'arguments' => ['workspace' => 7]], $this->token());
+        TenantContext::useGate(static function (int $tenantId): void {
+            if ($tenantId === 8) {
+                throw new \Whity\Core\Tenant\WorkspaceClosedException($tenantId);
+            }
+        });
+        try {
+            $out = $this->batch([
+                ['tools/call', ['name' => QuestionTools::ASK, 'arguments' => self::QUESTION + ['workspace' => 8]]],
+                ['tools/call', ['name' => QuestionTools::ASK, 'arguments' => self::QUESTION]],
+            ], $this->token());
+        } finally {
+            TenantContext::useGate(null);
+        }
+
+        self::assertSame('That workspace is closed.', $out[0]['error']['message']);
+        self::assertSame(7, json_decode($out[1]['result']['content'][0]['text'], true)['workspace']['id']);
+    }
+
+    public function testItWorksThroughCallOperationAndOnlyForQuestions(): void
+    {
+        $this->inTwoWorkspaces();
+        $this->rpc('tools/call', ['name' => WorkspaceTools::CHOOSE, 'arguments' => ['workspace' => 7]], $this->token());
+
+        $through = $this->rpc('tools/call', ['name' => DiscoveryTools::CALL, 'arguments' => ['operationId' => QuestionTools::ASK, 'arguments' => self::QUESTION + ['workspace' => 8]]], $this->token())['result'];
+        self::assertSame(8, json_decode($through['content'][0]['text'], true)['workspace']['id']);
+
+        $this->asking = false;
+        $this->rpc('tools/call', ['name' => 'get_customers', 'arguments' => ['workspace' => 8]], $this->token());
+        self::assertSame(7, $this->innerTenant, 'another tool stays in the chosen one');
+    }
+
+    private const QUESTION = ['question' => 'Which photo?', 'options' => ['The counter', 'The shelf'], 'suggested' => 1];
+
+    private function inTwoWorkspaces(): int
+    {
+        $this->asking = true;
+        $profileId = $this->linkedProfile('sub-1');
+        $this->member($profileId, 7, name: 'Example Bakery', slug: 'example-bakery');
+        $this->member($profileId, 8, name: 'Olive Grove', slug: 'olive-grove');
+        return $profileId;
+    }
+
+    /** @return list<array<int, mixed>> the workspace and words of each question asked */
+    private function stored(): array
+    {
+        $rows = $this->pdo->query('SELECT tenant_id, question FROM agent_questions ORDER BY id');
+        self::assertNotFalse($rows);
+        return array_values($rows->fetchAll(PDO::FETCH_NUM));
+    }
+
+    private function chosen(int $profileId): ?int
+    {
+        return $this->choices()->current($profileId, (string) WorkspaceChoices::clientKeyOf(['client_id' => self::GEMINI]));
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     * @return array{0: array<string, mixed>, 1: array<string, mixed>} what it says, and the whole result
+     */
+    private function question(string $tool, array $arguments = [], ?string $token = null): array
+    {
+        $result = $this->rpc('tools/call', ['name' => $tool, 'arguments' => $arguments], $token ?? $this->token())['result'];
+        $says = json_decode($result['content'][0]['text'], true);
+        return [is_array($says) ? $says : [], $result];
+    }
+
+    private function questionTools(TokenValidator $validator): MethodHandler
+    {
+        $roles   = $this->createStub(RoleChecker::class);
+        $router  = new Router('');
+        $deriver = new ToolDeriver([], [], $router, static fn (string $m): null => null);
+        return (new DiscoveryTools(
+            new ToolsListHandler($deriver, $roles, $validator),
+            new ToolsCallHandler($deriver, $router, $roles, $validator),
+            $validator,
+            proposals: new AgentProposalRepository($this->pdo),
+            questions: new QuestionTools(new AgentQuestionRepository($this->pdo), function (int $tenantId, int $profileId): void {
+                $this->told[] = [$tenantId, $profileId];
+            }, workspaceOf: $this->choices()->named(...)),
+        ))->callHandler();
+    }
+
     private function audit(): AuditLoggerInterface
     {
         $log = function (string $action, array $options): void {
@@ -440,11 +753,15 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
             }
         };
 
+        if ($this->asking) {
+            $call = $this->questionTools($validator);
+        }
+
         $dispatcher = new Dispatcher([
             'tools/list'     => $tools->wrapList($list),
             'tools/call'     => $tools->wrapCall($call),
             'resources/read' => $tools->wrapRead($read),
-        ], $validator, tenantMcpEnabled: fn (int $tenantId): bool => $this->mcpOn[$tenantId] ?? true);
+        ], $validator, tenantMcpEnabled: fn (int $tenantId): bool => $this->mcpOn[$tenantId] ?? true, connectedApp: fn (McpPrincipal $app): bool => !in_array($app->tenantId, $this->removedIn, true), workspaces: $tools);
 
         $out = json_decode($dispatcher->handle(
             (string) json_encode($body),

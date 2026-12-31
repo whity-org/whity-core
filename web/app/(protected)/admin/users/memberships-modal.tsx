@@ -24,6 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@whity/ui/select';
+import { usePeopleRefusal } from '@/components/use-people-refusal';
 import { useTranslation } from '@whity/features/i18n';
 import type { User } from './page';
 import { useRoleOptions } from './use-role-options';
@@ -76,6 +77,7 @@ export function MembershipsModal({
   const { user: actor } = useAuth();
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = usePeopleRefusal();
   const roleLabel = useRoleLabel();
   const isSystemAdmin = actor?.tenant_id === SYSTEM_TENANT_ID;
 
@@ -182,7 +184,7 @@ export function MembershipsModal({
 
       if (error !== undefined || !response.ok) {
         throw new Error(
-          error?.error ?? t('users.memberships.error.grant', 'Failed to grant the role')
+          refused(error, t('users.memberships.error.grant', 'Failed to grant the role'))
         );
       }
 
@@ -212,7 +214,7 @@ export function MembershipsModal({
         throw new Error(
           isLastReportHandler(error)
             ? t('users.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.')
-            : (error?.error ?? t('users.memberships.error.revoke', 'Failed to revoke the role'))
+            : refused(error, t('users.memberships.error.revoke', 'Failed to revoke the role'))
         );
       }
 

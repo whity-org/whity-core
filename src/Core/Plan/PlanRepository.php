@@ -56,7 +56,7 @@ final class PlanRepository
     /**
      * Update mutable plan fields. Only the supplied keys are changed.
      *
-     * @param array{name?: string, description?: ?string, is_active?: bool, sort_order?: int} $fields
+     * @param array{name?: string, description?: ?string, is_active?: bool, sort_order?: int, is_private?: bool} $fields
      * @return int Rows affected.
      */
     public function updatePlan(int $id, array $fields): int
@@ -78,6 +78,10 @@ final class PlanRepository
         if (array_key_exists('sort_order', $fields)) {
             $set[] = 'sort_order = :sort_order';
             $params[':sort_order'] = $fields['sort_order'];
+        }
+        if (array_key_exists('is_private', $fields)) {
+            $set[] = 'is_private = :is_private';
+            $params[':is_private'] = $fields['is_private'] ? 1 : 0;
         }
         if ($set === []) {
             return 0;
@@ -356,6 +360,77 @@ final class PlanRepository
         return $value !== false && self::toBool($value);
     }
 
+    // ── plan_offers (WHIT-2186): who a private plan is for ──────────────────
+
+    /**
+     * The workspaces a plan is offered to, for the operator who manages plans.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    public function offeredTo(int $planId): array
+    {
+        // @tenant-guard-ignore: the operator asks which workspaces one plan is offered to; the plan is the subject and only the operator's plan screens call this.
+        $stmt = $this->db->prepare(
+            'SELECT t.id, t.name FROM plan_offers po JOIN tenants t ON t.id = po.tenant_id
+              WHERE po.plan_id = :plan_id ORDER BY t.name, t.id'
+        );
+        $stmt->execute([':plan_id' => $planId]);
+
+        return array_values(array_map(
+            static fn (array $row): array => ['id' => (int) $row['id'], 'name' => (string) $row['name']],
+            $stmt->fetchAll(PDO::FETCH_ASSOC)
+        ));
+    }
+
+    /**
+     * The workspaces on a plan now, as their tier or as an add-on, for the operator
+     * who manages plans.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    public function workspacesOn(int $planId): array
+    {
+        // Across workspaces by design: the operator asks which workspaces are on one plan; the plan is the subject and only the operator's plan screens call this.
+        $stmt = $this->db->prepare(
+            "SELECT t.id, t.name FROM tenants t
+              WHERE t.id <> 0 AND t.lifecycle <> 'deleted'
+                AND (EXISTS (SELECT 1 FROM tenant_plan tp WHERE tp.tenant_id = t.id AND tp.plan_id = :tier)
+                  OR EXISTS (SELECT 1 FROM tenant_plan_addons ta WHERE ta.tenant_id = t.id AND ta.plan_id = :addon))
+              ORDER BY t.name, t.id"
+        );
+        $stmt->execute([':tier' => $planId, ':addon' => $planId]);
+
+        return array_values(array_map(
+            static fn (array $row): array => ['id' => (int) $row['id'], 'name' => (string) $row['name']],
+            $stmt->fetchAll(PDO::FETCH_ASSOC)
+        ));
+    }
+
+    /**
+     * Replace the workspaces a plan is offered to.
+     *
+     * @param list<int> $tenantIds
+     */
+    public function setOfferedTo(int $planId, array $tenantIds): void
+    {
+        // @tenant-guard-ignore: the operator replaces one plan's whole list of workspaces; plan_id is the predicate.
+        $clear = $this->db->prepare('DELETE FROM plan_offers WHERE plan_id = :plan_id');
+        $clear->execute([':plan_id' => $planId]);
+        $add = $this->db->prepare('INSERT INTO plan_offers (tenant_id, plan_id, offered_at) VALUES (:tenant_id, :plan_id, NOW())');
+        foreach ($tenantIds as $tenantId) {
+            $add->execute([':tenant_id' => $tenantId, ':plan_id' => $planId]);
+        }
+    }
+
+    /** Whether this is a workspace a plan can be offered to: a customer's, not a closed one. */
+    public function canBeOffered(int $tenantId): bool
+    {
+        $stmt = $this->db->prepare("SELECT 1 FROM tenants WHERE id = :id AND id <> 0 AND lifecycle <> 'deleted'");
+        $stmt->execute([':id' => $tenantId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
     // ── tenant_plan_addons (tenant-owned, WHIT-932) ────────────────────────
 
     /**
@@ -462,6 +537,7 @@ final class PlanRepository
             // WHIT-932: the pricing screen tells tiers from add-on packs by
             // these, and neither was ever sent, so every pack showed as a tier.
             'is_addon'    => self::toBool($row['is_addon'] ?? false),
+            'is_private'  => self::toBool($row['is_private'] ?? false),
             'provider'    => isset($row['provider']) && $row['provider'] !== '' ? (string) $row['provider'] : null,
             'created_at'  => (string) $row['created_at'],
             'updated_at'  => (string) $row['updated_at'],

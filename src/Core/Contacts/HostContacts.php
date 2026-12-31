@@ -23,7 +23,7 @@ use Whity\Sdk\Contacts\Contacts;
  * Reads are the plugin's own business (as with its own tables): not
  * permission-checked.
  */
-final class HostContacts implements Contacts
+final class HostContacts implements Contacts, CreatesUnlessExists
 {
     private const SYSTEM_TENANT_ID = 0;
 
@@ -115,6 +115,23 @@ final class HostContacts implements Contacts
         } catch (ContactRejectedException $e) {
             throw self::rejected($e);
         }
+    }
+
+    public function createUnlessExists(int $tenantId, array $data, string $fieldKey, int $actingProfileId): Contact
+    {
+        $this->writer($tenantId, $actingProfileId);
+        $given = is_array($data['fields'] ?? null) ? ($data['fields'][$fieldKey] ?? null) : null;
+        try {
+            // As it will be stored, so "1,200" finds the contact that has 1200.
+            $value = $this->fields->oneValue($tenantId, ContactService::RECORD_TYPE, $fieldKey, $given);
+        } catch (ContactRejectedException $e) {
+            throw self::rejected($e);
+        }
+
+        return $this->repository->oneAtATime(
+            $tenantId . ':' . $fieldKey . ':' . mb_strtolower($value),
+            fn (): Contact => $this->findByField($tenantId, $fieldKey, $value) ?? $this->create($tenantId, $data, $actingProfileId),
+        );
     }
 
     public function update(int $tenantId, int $contactId, array $changes, int $actingProfileId): Contact

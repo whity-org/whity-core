@@ -14,6 +14,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { FilterButton } from '@/components/filter-button';
 import { LoadProblem } from '@/components/load-problem';
+import { CoversNote } from '@/components/money/covers-note';
 import { NoAccess } from '@/components/no-access';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { UserText } from '@/components/ui/user-text';
@@ -109,6 +110,8 @@ export default function SalesOrdersPage() {
           testId="order-status-filter"
         />
       </div>
+
+      <CoversNote covers={orders.data?.covers} />
 
       {orders.error ? (
         <LoadProblem

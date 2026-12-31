@@ -233,7 +233,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
             data-slot="date-picker-trigger"
             disabled={disabled}
             className={cn(
-              "relative flex h-10 w-full items-center justify-start rounded-control border border-input bg-card ps-8 pe-8 py-0.5 text-sm text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
+              "relative flex h-[var(--control-h,2.5rem)] w-full items-center justify-start rounded-control border border-input bg-card ps-8 pe-8 py-0.5 text-sm text-foreground transition-colors outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20",
               !selectedDate && "text-muted-foreground font-normal",
               // Room for the clear button beside the arrow.
               clearable && selectedDate && !disabled && "pe-14",
@@ -262,7 +262,7 @@ const DatePicker = React.forwardRef<HTMLDivElement, DatePickerProps>(
             </div>
           </button>
         </PopoverTrigger>
-        <PopoverContent align="start" className="w-64 p-3 shadow-lg border border-border bg-popover text-popover-foreground rounded-xl">
+        <PopoverContent align="start" className="w-64">
           {/* Header Month / Year Nav */}
           <div className="flex items-center justify-between pb-2 mb-2 border-b border-border/50">
             <button

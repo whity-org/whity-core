@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Core\Agent;
 
 use PDO;
+use Whity\Core\Audit\SecretFields;
 use Whity\Mcp\Auth\ConnectedApps;
 
 /**
@@ -36,7 +37,7 @@ final class AgentProposalRepository
     private const COLUMNS = 'id, tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments, diff, scope,
                              permissions, summary, undo_window_seconds, status, result, decided_by_profile_id,
                              decided_at, expires_at, created_at, decline_reason, item_list, item_version, emptied_at,
-                             run_after, run_started_at, held, came_back, principal_kind';
+                             run_after, run_started_at, held, came_back, principal_kind, not_checked, reason_against';
 
     /** The agent may have asked for the same again meanwhile, and only one waiting call may hold a hash. */
     private const HASH_AGAIN = "arguments_hash = CASE WHEN EXISTS (
@@ -92,13 +93,19 @@ final class AgentProposalRepository
         bool $previewFailed = false,
         // WHIT-1892: the kind of the person's own app that asked, which the approved call runs as; null: an agent.
         ?string $principalKind = null,
+        // WHIT-2192: what the assistant says it didn't check, and its reason against.
+        ?ProposalDoubts $doubts = null,
     ): int {
+        // A secret the call carries is covered on the card, so also where its own words repeat it.
+        $marked = $this->secretFields !== null ? ($this->secretFields)($tool) : [];
+        $said   = static fn (?string $text): ?string => $text === null ? null
+            : (string) SecretFields::without($text, ['call' => $arguments, 'items' => array_column($itemList['items'] ?? [], 'arguments')], $marked);
         $stmt = $this->db->prepare(
             'INSERT INTO agent_proposals
                  (tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments, diff, scope, permissions,
-                  summary, undo_window_seconds, status, expires_at, created_at, arguments_hash, item_list, item_version, covered_fields, principal_kind)
+                  summary, undo_window_seconds, status, expires_at, created_at, arguments_hash, item_list, item_version, covered_fields, principal_kind, not_checked, reason_against)
              VALUES (:tenant_id, :agent, :profile, :tool, :arguments, :diff, :scope, :permissions,
-                  :summary, :undo, :status, :expires_at, NOW(), :arguments_hash, :item_list, :item_version, :covered_fields, :principal_kind)'
+                  :summary, :undo, :status, :expires_at, NOW(), :arguments_hash, :item_list, :item_version, :covered_fields, :principal_kind, :not_checked, :reason_against)'
             . ($argumentsHash !== null
                 ? " ON CONFLICT (tenant_id, agent_principal_id, on_behalf_of_profile_id, tool, arguments_hash)
                     WHERE status = 'waiting' AND arguments_hash IS NOT NULL DO NOTHING"
@@ -109,7 +116,9 @@ final class AgentProposalRepository
             ':item_version' => $itemVersion,
             ':principal_kind' => $principalKind,
             // WHIT-2092: for the hourly job, which has no list of operations.
-            ':covered_fields' => self::encode($this->secretFields !== null ? ($this->secretFields)($tool) : []),
+            ':covered_fields' => self::encode($marked),
+            ':not_checked' => $said($doubts?->notChecked),
+            ':reason_against' => $said($doubts?->against),
             ':item_list'   => $itemList !== null ? self::encode($itemList) : null,
             ':tenant_id'   => $tenantId,
             ':agent'       => $agentPrincipalId,
@@ -721,6 +730,9 @@ final class AgentProposalRepository
             'run_started_at'          => isset($row['run_started_at']) ? (string) $row['run_started_at'] : null,
             // WHIT-2154: why an approval that waited came back to the person; null otherwise.
             'came_back'               => isset($row['came_back']) ? (string) $row['came_back'] : null,
+            // WHIT-2192: the assistant's own words; null when it said nothing.
+            'not_checked'             => isset($row['not_checked']) ? (string) $row['not_checked'] : null,
+            'reason_against'          => isset($row['reason_against']) ? (string) $row['reason_against'] : null,
             'held'                    => $json($row['held'] ?? null, null),
         ];
     }

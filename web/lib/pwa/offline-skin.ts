@@ -1,7 +1,7 @@
 import { fullColours, skinFontCss, type Art, type SkinPayload } from '@whity/plugin-sdk/skin';
 import type { ThemeTokens } from '@/lib/skin';
 
-/** What the worker needs to draw the offline page in the skin (WHIT-1754). */
+/** What the worker needs to draw the offline page in the skin (WHIT-1754) or the theme (WHIT-2271). */
 export type OfflineSkin = {
   css: string;
   logo: Art | null;
@@ -26,18 +26,19 @@ const px = (values: (string | undefined)[], fallback: string): string => values.
  * stylesheet, so its colours, corners and fonts are worked out here. A font
  * from Whity's own catalogue is part of the app's build and isn't there
  * offline: the device's font stands in. Every address passed `parseSkin`.
+ * A theme on its own dresses the page too; it has no logo or drawing.
  */
 export function offlineSkin(skin: SkinPayload | null, tokens: ThemeTokens): OfflineSkin | null {
-  if (skin === null) return null;
+  if (skin === null && Object.keys({ ...tokens.light, ...tokens.dark, ...tokens.vars }).length === 0) return null;
   const family = (token: string): { css: string; used: string | null } => {
     const own = /^var\(--(font-skin-[a-z0-9-]+)\)/.exec(tokens.vars[token] ?? '')?.[1] ?? null;
     return { css: `${own === null ? '' : `"${own.slice(5)}",`}"Noto Sans","Noto Sans Arabic",system-ui,sans-serif`, used: own };
   };
   const body = family('font-sans');
   const heading = tokens.vars['font-heading'] === undefined ? body : family('font-heading');
-  const fonts = skin.fonts.filter((font) => font.variable === body.used || font.variable === heading.used);
-  const logo = skin.brand.standalone ?? skin.brand.logo;
-  const art = skin.art.error ?? skin.art.empty;
+  const fonts = (skin?.fonts ?? []).filter((font) => font.variable === body.used || font.variable === heading.used);
+  const logo = skin?.brand.standalone ?? skin?.brand.logo ?? null;
+  const art = skin?.art.error ?? skin?.art.empty ?? null;
   return {
     css:
       skinFontCss(fonts) +

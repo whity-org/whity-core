@@ -91,7 +91,7 @@ final class BranchDocumentsRealEngineTest extends TestCase
         $this->pdo->exec("INSERT INTO organizational_units (id, tenant_id, name, slug, parent_id) VALUES
             (71, 1, 'North shop', 'north', NULL), (72, 1, 'South shop', 'south', NULL), (73, 1, 'Kiosk', 'kiosk', 71)");
         $this->pdo->exec("INSERT INTO roles (id, name, tenant_id) VALUES (901, 'books', 1), (902, 'staff', 1)");
-        foreach (['invoices:read', 'invoices:write', 'bills:read', 'bills:write', 'payments:read', 'payments:write', 'expenses:submit'] as $permission) {
+        foreach (['invoices:read', 'invoices:write', 'bills:read', 'bills:write', 'payments:read', 'payments:write', 'expenses:submit', 'sales_orders:read'] as $permission) {
             $this->pdo->exec("INSERT INTO permissions (name) SELECT '{$permission}' WHERE NOT EXISTS (SELECT 1 FROM permissions WHERE name = '{$permission}')");
             $this->pdo->exec("INSERT INTO role_permissions (role_id, permission_id) SELECT 901, id FROM permissions WHERE name = '{$permission}'");
         }

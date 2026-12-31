@@ -19,9 +19,9 @@ use Whity\Core\Response;
  * same intent as the inline check RegisterApiHandler already applied to its
  * own fields.
  *
- * Byte length (strlen) is used deliberately: it is a conservative upper bound
- * that can never under-reject into a column overflow, and it matches the
- * existing RegisterApiHandler precedent. The bundled maxima mirror the two
+ * Characters are counted, not bytes: PostgreSQL's VARCHAR(n) holds n characters,
+ * and an Arabic letter is two bytes, so a byte count refuses an Arabic name at
+ * half the length the message promises. The bundled maxima mirror the two
  * column shapes in the schema — {@see NAME_MAX} for VARCHAR(255) identifiers
  * and {@see TEXT_MAX} for long-form TEXT (notes/descriptions).
  */
@@ -34,7 +34,7 @@ final class InputLimits
     public const TEXT_MAX = 10000;
 
     /**
-     * Validate a set of `label => [value, max]` byte-length limits. Returns a
+     * Validate a set of `label => [value, max]` length limits, in characters. Returns a
      * 422 {@see Response} naming the first field that exceeds its cap, or null
      * when every field is within bounds. Null values are skipped (an absent
      * optional field is not a length violation).
@@ -44,11 +44,11 @@ final class InputLimits
     public static function firstViolation(array $fields): ?Response
     {
         foreach ($fields as $label => [$value, $max]) {
-            if (is_string($value) && strlen($value) > $max) {
+            if (is_string($value) && mb_strlen($value) > $max) {
                 return Response::error(
                     ucfirst($label) . " must be {$max} characters or fewer",
                     422,
-                    ['field' => $label]
+                    ['code' => 'too_long', 'field' => $label, 'limit' => $max]
                 );
             }
         }

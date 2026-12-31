@@ -21,6 +21,7 @@ import Link from 'next/link';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { Chart } from '@/components/lazy-heavy';
 import { LoadProblem } from '@/components/load-problem';
+import { CoversNote } from '@/components/money/covers-note';
 import { NoAccess } from '@/components/no-access';
 import { UserText } from '@/components/ui/user-text';
 import { Breadcrumb } from '@/components/ui/breadcrumb';
@@ -46,6 +47,7 @@ import {
   STOCK_ADJUST,
   inventoryApi,
   nameIn,
+  yours,
   quantityText,
   type InventoryOperation,
   type InventoryOperationLine,
@@ -183,7 +185,7 @@ export default function WasteAndAdjustmentsPage() {
         title={t('inventory.waste.page', 'Waste and adjustments')}
         description={t('inventory.waste.pageHint', 'Every change to stock that isn’t a sale, a delivery or a transfer')}
         action={
-          canAdjust && (data?.places.length ?? 0) > 0 ? (
+          canAdjust && yours(data?.places ?? []).length > 0 ? (
             <Button onClick={() => setRecording(true)} data-testid="waste-record">
               <Icon name="plus" />
               {t('inventory.waste.title', 'Record waste')}
@@ -191,6 +193,8 @@ export default function WasteAndAdjustmentsPage() {
           ) : undefined
         }
       />
+
+      <CoversNote covers={data?.places.covers} />
 
       {error ? (
         <LoadProblem
@@ -362,7 +366,7 @@ export default function WasteAndAdjustmentsPage() {
         <RecordWasteDialog
           open={recording}
           onOpenChange={setRecording}
-          places={data.places.filter((p) => p.is_active)}
+          places={yours(data.places).filter((p) => p.is_active)}
           reasons={reasons}
           onDone={(adjustment) => {
             setRecording(false);

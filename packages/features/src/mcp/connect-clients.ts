@@ -23,6 +23,7 @@ export type McpClientId =
   | 'windsurf'
   | 'codex'
   | 'gemini-cli'
+  | 'antigravity'
   | 'gemini'
   | 'n8n'
   | 'claude'
@@ -409,6 +410,20 @@ export const MCP_CLIENTS: readonly McpClientSpec[] = [
       addCommand: ({ name, url }) => ['gemini', 'mcp', 'add', '--transport', 'http', '--scope', 'user', mcpServerName(name), url],
       verified: false,
     },
+  },
+  {
+    id: 'antigravity',
+    name: 'Google Antigravity',
+    // Checked 2026-12-30. The page names no install link for a remote server.
+    docs: 'https://antigravity.google/docs/mcp',
+    setup: ({ name, url, token }) => ({
+      file: {
+        paths: ['~/.gemini/config/mcp_config.json', '.agents/mcp_config.json'],
+        language: 'json',
+        // Like Windsurf, it reads a remote server's address from `serverUrl`.
+        text: json({ mcpServers: { [mcpServerName(name)]: { serverUrl: url, headers: { Authorization: bearer(token) } } } }),
+      },
+    }),
   },
   {
     id: 'n8n',

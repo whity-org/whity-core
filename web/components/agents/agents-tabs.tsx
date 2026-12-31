@@ -1,23 +1,33 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
+import { TabsCard, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs';
 import { useTranslation } from '@whity/features/i18n';
 import { useCapabilities } from '@/hooks/useCapabilities';
 
 /**
  * The two ways into the agents list (TplAgents): the agents this person uses,
  * and, for those who manage agents, every agent in the workspace. Two routes
- * stand in for the two tabs (owner answer Q6), so these are links.
+ * stand in for the two tabs (owner answer Q6), so these are links. What the
+ * route shows stands under them, in the same card (WHIT-2261).
  */
-export function AgentsTabs({ active, counts }: { active: 'mine' | 'everyone'; counts?: { mine?: number; everyone?: number } }) {
+export function AgentsTabs({
+  active,
+  counts,
+  children,
+}: {
+  active: 'mine' | 'everyone';
+  counts?: { mine?: number; everyone?: number };
+  children: ReactNode;
+}) {
   const t = useTranslation('admin');
   const { hasPermission } = useCapabilities();
   const canManage = hasPermission('agents:manage');
 
   return (
-    <Tabs value={active} className="mb-6">
-      <TabsList aria-label={t('agents.tabs.label', 'Agents')}>
+    <TabsCard value={active}>
+      <TabsCardList aria-label={t('agents.tabs.label', 'Agents')}>
         <TabsTrigger value="mine" asChild>
           <Link href="/admin/my-agents">
             {t('agents.tabs.mine', 'My agents')}
@@ -32,7 +42,8 @@ export function AgentsTabs({ active, counts }: { active: 'mine' | 'everyone'; co
             </Link>
           </TabsTrigger>
         )}
-      </TabsList>
-    </Tabs>
+      </TabsCardList>
+      <TabsContent value={active}>{children}</TabsContent>
+    </TabsCard>
   );
 }

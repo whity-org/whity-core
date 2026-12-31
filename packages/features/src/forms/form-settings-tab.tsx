@@ -275,7 +275,7 @@ export function FormSettingsTab({
             <p className="text-xs text-muted-foreground">
               {t(
                 "builder.settings.reference.more",
-                "Also: {AY:9} for the academic year starting in {month}, {ANSWER:question} for an answer, {ANSWER:question|yes=A|no=B} to turn an answer into text, and {STEP:key} for a value entered during review.",
+                "Also: {AY:9} for the academic year starting in {month}, {ANSWER:question} for an answer, {ANSWER:question|yes=A|no=B} to turn an answer into text, and {STEP:key} for a value entered during review ({STEP:key:2} writes 2 as 02).",
                 { month: september }
               )}
             </p>

@@ -10,6 +10,7 @@ use Whity\Core\RBAC\ScopedPermissionSet;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Http\QueryString;
 
 /**
  * Live data for the editor's Record and Chart blocks (editor M3, E.16).
@@ -99,13 +100,7 @@ final class DocumentEmbedsApiHandler
      */
     private static function stringQuery(Request $request): array
     {
-        $query = parse_url($request->getPath(), PHP_URL_QUERY);
-        $params = [];
-        if (is_string($query) && $query !== '') {
-            parse_str($query, $params);
-        }
-
-        return array_filter($params, static fn ($v, $k): bool => is_string($k) && is_string($v), ARRAY_FILTER_USE_BOTH);
+        return array_filter(QueryString::of($request), static fn ($v, $k): bool => is_string($k) && is_string($v), ARRAY_FILTER_USE_BOTH);
     }
 
     /**

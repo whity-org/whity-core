@@ -18,6 +18,7 @@ use Whity\Core\Document\Theme\FormPrintStyle;
 use Whity\Core\Entitlement\EntitlementRegistry;
 use Whity\Core\Entitlement\EntitlementService;
 use Whity\Core\Form\FormFieldRepository;
+use Whity\Core\Form\FormReferences;
 use Whity\Core\Form\FormRepository;
 use Whity\Core\Form\FormSubmissionRepository;
 use Whity\Core\Form\FormSubmissionRouteSubject;
@@ -159,6 +160,11 @@ final class FormPrintoutService
             ],
             'decision' => $routeId === null || $review !== null ? null : $this->decision($tenantId, $routeId, (string) ($submission['state'] ?? ''), ($options['approved'] ?? false) === true, $fields, (string) $lang, $draft),
             'preview' => $draft !== null,
+            'expectedReference' => $draft === null ? null : (new FormReferences($this->db))->expectedOnApproval(
+                $tenantId,
+                $submissionId,
+                $draft['values'] + ($routeId === null ? [] : (new RouteStepValueRepository($this->db))->valuesForRoute($tenantId, $routeId)),
+            ),
             'verify' => $options['verify'] ?? null,
             'link' => ($this->responseUrl ?? '') !== '' && $review === null ? rtrim((string) $this->responseUrl, '/') . '/' . $submissionId : null,
             'marks' => $style['marks'],

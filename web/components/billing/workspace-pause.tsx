@@ -162,8 +162,8 @@ export function WorkspacePausedPage({ pause }: { pause: WorkspacePause }) {
               </p>
               <ul className="flex flex-col gap-2" data-testid="workspace-paused-owners">
                 {pause.owners.map((owner) => (
-                  <li key={owner.name} className="flex items-center gap-2 text-foreground">
-                    <Avatar name={owner.name} size={32} />
+                  <li key={owner.profile_id} className="flex items-center gap-2 text-foreground">
+                    <Avatar name={owner.name} personId={owner.profile_id} size={32} />
                     <span>{owner.name}</span>
                   </li>
                 ))}

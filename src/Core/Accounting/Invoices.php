@@ -100,7 +100,7 @@ final class Invoices
     /**
      * @param \Closure(int): array<string, mixed> $settings the workspace's effective settings
      * @param (\Closure(): ?WorkspaceEInvoicing)|null $einvoicing the bound connector; the container's by default
-     * @param (\Closure(): \DateTimeImmutable)|null $clock
+     * @param (\Closure(int): \DateTimeImmutable)|null $clock
      */
     public function __construct(
         private readonly AccountingDb $db,
@@ -152,7 +152,7 @@ final class Invoices
      * @param array<string, mixed> $data `contact_id`, `issue_date`, `supply_date`, `due_date` or `payment_terms_days`,
      *     `prices_include_tax`, `notes`, `lines` (each `variant_id` or `description`, `quantity`, `unit`, `unit_price_minor`,
      *     `discount_bp`, `tax_code` (id or code) or `tax_category`, `account_id` or `account_code`, `ou_id`)
-     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string, quote_id?: ?int, branches?: ?BranchScope} $meta
+     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, earlier_ref?: ?string, owner_plugin?: ?string, quote_id?: ?int, branches?: ?BranchScope} $meta
      *     `branches`: whose document it is, from a form that can ask; without it the person's own branch, when they have one
      * @return array{invoice: array<string, mixed>, repeated: bool}
      *
@@ -162,12 +162,12 @@ final class Invoices
     {
         $this->workspace->ensure($tenantId);
         $external = self::externalRef($meta['external_ref'] ?? null);
-        if ($external !== null && ($done = $this->idByExternal($tenantId, $external)) !== null) {
-            return ['invoice' => $this->get($tenantId, $done), 'repeated' => true];
-        }
         $kind = $data['kind'] ?? 'sale';
         if (!in_array($kind, ['sale', 'purchase'], true)) {
             throw AccountingRejectedException::field('kind', 'kind is sale or purchase; credits are made from an issued document');
+        }
+        if ($external !== null && ($done = $this->idByExternal($tenantId, $external, [$kind], $meta['earlier_ref'] ?? null)) !== null) {
+            return ['invoice' => $this->get($tenantId, $done), 'repeated' => true];
         }
         $head = $this->head($tenantId, $data, null, $kind);
         $lines = $this->lines($tenantId, $data['lines'] ?? null, $head['issue_date'], $head['prices_include_tax'], $kind);
@@ -197,10 +197,10 @@ final class Invoices
                 return $id;
             });
         } catch (\PDOException $e) {
-            if ($external !== null && AccountingDb::isUniqueViolation($e) && ($done = $this->idByExternal($tenantId, $external)) !== null) {
+            if ($external !== null && AccountingDb::isUniqueViolation($e) && ($done = $this->idByExternal($tenantId, $external, [$kind], $meta['earlier_ref'] ?? null)) !== null) {
                 return ['invoice' => $this->get($tenantId, $done), 'repeated' => true];
             }
-            throw $e;
+            throw self::usedElsewhere($e, $external);
         }
 
         return ['invoice' => $this->get($tenantId, $id), 'repeated' => false];
@@ -216,10 +216,10 @@ final class Invoices
     {
         $invoice = $this->row($tenantId, $id, $branches) ?? throw AccountingRejectedException::notFound('Invoice');
         if ($invoice['status'] !== 'draft' || !in_array($invoice['kind'], ['sale', 'purchase'], true)) {
-            throw new AccountingRejectedException(
+            throw (new AccountingRejectedException(
                 $invoice['status'] === 'waiting_approval' ? 'This invoice is waiting for approval' : 'Only a draft invoice can be changed; credit an issued one instead',
                 409
-            );
+            ))->because($invoice['status'] === 'waiting_approval' ? 'invoice_waiting' : 'invoice_not_draft');
         }
         $current = [
             'contact_id' => (int) $invoice['contact_id'], 'issue_date' => substr((string) $invoice['issue_date'], 0, 10),
@@ -256,7 +256,7 @@ final class Invoices
                 ]
             );
             if ($updated->rowCount() !== 1) {
-                throw new AccountingRejectedException('Only a draft invoice can be changed; credit an issued one instead', 409);
+                throw (new AccountingRejectedException('Only a draft invoice can be changed; credit an issued one instead', 409))->because('invoice_not_draft');
             }
             // The replaced lines stay visible to the data feed as deleted (WHIT-1469).
             $replaced = array_map('intval', array_column($this->db->all(
@@ -280,10 +280,10 @@ final class Invoices
     {
         $invoice = $this->row($tenantId, $id) ?? throw AccountingRejectedException::notFound('Invoice');
         if (!in_array($invoice['status'], ['draft', 'waiting_approval'], true)) {
-            throw new AccountingRejectedException(
+            throw (new AccountingRejectedException(
                 $invoice['status'] === 'cancelled' ? 'This invoice is already cancelled' : 'An issued invoice is never cancelled; make a credit note for it',
                 409
-            );
+            ))->because($invoice['status'] === 'cancelled' ? 'invoice_cancelled' : 'invoice_never_cancelled');
         }
         $this->db->run(
             'UPDATE acc_invoices SET status = \'cancelled\', updated_at = CURRENT_TIMESTAMP
@@ -306,11 +306,15 @@ final class Invoices
     {
         $invoice = $this->row($tenantId, $id) ?? throw AccountingRejectedException::notFound('Invoice');
         if ($invoice['status'] !== 'draft') {
-            throw new AccountingRejectedException(match ($invoice['status']) {
+            throw (new AccountingRejectedException(match ($invoice['status']) {
                 'waiting_approval' => 'This invoice is waiting for approval',
                 'cancelled' => 'This invoice was cancelled',
                 default => 'This invoice is already issued',
-            }, 409);
+            }, 409))->because(match ($invoice['status']) {
+                'waiting_approval' => 'invoice_waiting',
+                'cancelled' => 'invoice_cancelled',
+                default => 'invoice_issued',
+            });
         }
         $this->ready($tenantId, $id);
         $approvals = !$route ? null : (self::sideOf((string) $invoice['kind']) === 'purchase' ? $this->billApprovals : $this->approvals);
@@ -323,7 +327,7 @@ final class Invoices
                     [':tenant_id' => $tenantId, ':id' => $id]
                 );
                 if ($held->rowCount() !== 1) {
-                    throw new AccountingRejectedException('This invoice is no longer a draft', 409);
+                    throw (new AccountingRejectedException('This invoice is no longer a draft', 409))->because('changed_meanwhile');
                 }
                 $routeId = $approvals->issue($tenantId, $actor, $this->get($tenantId, $id));
                 if ($routeId === null) {
@@ -372,57 +376,61 @@ final class Invoices
      * `lines` as `[{line_id, quantity}]` for part of it.
      *
      * @param array<string, mixed> $data `lines`, `reason`, `issue_date`
-     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string} $meta
+     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, earlier_ref?: ?string, owner_plugin?: ?string} $meta
      * @return array{invoice: array<string, mixed>, repeated: bool}
      */
     public function credit(int $tenantId, int $invoiceId, ?int $actor, array $data, array $meta = []): array
     {
         $external = self::externalRef($meta['external_ref'] ?? null);
-        if ($external !== null && ($done = $this->idByExternal($tenantId, $external)) !== null) {
+        if ($external !== null && ($done = $this->idByExternal($tenantId, $external, ['sale_credit', 'purchase_credit'], $meta['earlier_ref'] ?? null)) !== null) {
             return ['invoice' => $this->get($tenantId, $done), 'repeated' => true];
         }
-        $date = isset($data['issue_date']) ? Periods::date($data['issue_date'], 'issue_date') : $this->today();
+        $date = isset($data['issue_date']) ? Periods::date($data['issue_date'], 'issue_date') : $this->today($tenantId);
         $reason = is_string($data['reason'] ?? null) ? mb_substr(trim($data['reason']), 0, 2000) : '';
 
-        $id = $this->db->transaction(function () use ($tenantId, $actor, $invoiceId, $date, $reason, $data, $meta, $external): int {
-            // #2554: lock the original invoice row BEFORE reading remaining
-            // creditable quantities so concurrent credit() calls serialize.
-            if ($this->db->isPostgres()) {
-                $this->db->one('SELECT id FROM acc_invoices WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $invoiceId]);
-            }
-            $original = $this->row($tenantId, $invoiceId) ?? throw AccountingRejectedException::notFound('Invoice');
-            if (!in_array($original['kind'], ['sale', 'purchase'], true) || !in_array($original['status'], ['issued', 'partly_paid', 'paid'], true)) {
-                throw new AccountingRejectedException(
-                    !in_array($original['kind'], ['sale', 'purchase'], true) ? 'A credit is made from an invoice or a bill, not from another credit' : 'Only an issued invoice or a posted bill can be credited; change or cancel a draft instead',
-                    409
+        try {
+            $id = $this->db->transaction(function () use ($tenantId, $actor, $invoiceId, $date, $reason, $data, $meta, $external): int {
+                // #2554: lock the original invoice row BEFORE reading remaining
+                // creditable quantities so concurrent credit() calls serialize.
+                if ($this->db->isPostgres()) {
+                    $this->db->one('SELECT id FROM acc_invoices WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $invoiceId]);
+                }
+                $original = $this->row($tenantId, $invoiceId) ?? throw AccountingRejectedException::notFound('Invoice');
+                if (!in_array($original['kind'], ['sale', 'purchase'], true) || !in_array($original['status'], ['issued', 'partly_paid', 'paid'], true)) {
+                    throw (new AccountingRejectedException(
+                        !in_array($original['kind'], ['sale', 'purchase'], true) ? 'A credit is made from an invoice or a bill, not from another credit' : 'Only an issued invoice or a posted bill can be credited; change or cancel a draft instead',
+                        409
+                    ))->because(in_array($original['kind'], ['sale', 'purchase'], true) ? 'credit_not_issued' : 'credit_of_credit');
+                }
+                if ($date < substr((string) $original['issue_date'], 0, 10)) {
+                    throw AccountingRejectedException::field('issue_date', 'A credit note cannot be dated before its invoice (' . substr((string) $original['issue_date'], 0, 10) . ')')->because('credit_before_invoice', ['date' => substr((string) $original['issue_date'], 0, 10)]);
+                }
+                $creditKind = $original['kind'] . '_credit';
+                $lines = $this->creditLines($tenantId, $invoiceId, $data['lines'] ?? null, DbBool::of($original['prices_include_tax']));
+
+                $id = $this->db->insert(
+                    'INSERT INTO acc_invoices (tenant_id, kind, contact_id, issue_date, supply_date, due_date, status, currency,
+                            prices_include_tax, credits_invoice_id, notes, external_ref, created_by_profile_id, agent_id,
+                            on_behalf_of_profile_id, owner_plugin)
+                     VALUES (:tenant_id, :kind, :contact_id, :issue_date, :supply_date, :issue_date2, \'draft\', :currency,
+                            :inclusive, :credits, :notes, :external, :actor, :agent, :on_behalf, :owner)',
+                    [
+                        ':tenant_id' => $tenantId, ':kind' => $creditKind, ':contact_id' => (int) $original['contact_id'], ':issue_date' => $date,
+                        ':supply_date' => $date, ':issue_date2' => $date, ':currency' => (string) $original['currency'],
+                        ':inclusive' => DbBool::of($original['prices_include_tax']), ':credits' => $invoiceId, ':notes' => $reason,
+                        ':external' => $external, ':actor' => $actor, ':agent' => AccountingDb::int($meta['agent_id'] ?? null),
+                        ':on_behalf' => AccountingDb::int($meta['on_behalf_of'] ?? null),
+                        ':owner' => is_string($meta['owner_plugin'] ?? null) ? $meta['owner_plugin'] : null,
+                    ]
                 );
-            }
-            if ($date < substr((string) $original['issue_date'], 0, 10)) {
-                throw AccountingRejectedException::field('issue_date', 'A credit note cannot be dated before its invoice (' . substr((string) $original['issue_date'], 0, 10) . ')');
-            }
-            $creditKind = $original['kind'] . '_credit';
-            $lines = $this->creditLines($tenantId, $invoiceId, $data['lines'] ?? null, DbBool::of($original['prices_include_tax']));
+                $this->writeLines($tenantId, $id, $lines);
+                $this->issueNow($tenantId, $id, $actor);
 
-            $id = $this->db->insert(
-                'INSERT INTO acc_invoices (tenant_id, kind, contact_id, issue_date, supply_date, due_date, status, currency,
-                        prices_include_tax, credits_invoice_id, notes, external_ref, created_by_profile_id, agent_id,
-                        on_behalf_of_profile_id, owner_plugin)
-                 VALUES (:tenant_id, :kind, :contact_id, :issue_date, :supply_date, :issue_date2, \'draft\', :currency,
-                        :inclusive, :credits, :notes, :external, :actor, :agent, :on_behalf, :owner)',
-                [
-                    ':tenant_id' => $tenantId, ':kind' => $creditKind, ':contact_id' => (int) $original['contact_id'], ':issue_date' => $date,
-                    ':supply_date' => $date, ':issue_date2' => $date, ':currency' => (string) $original['currency'],
-                    ':inclusive' => DbBool::of($original['prices_include_tax']), ':credits' => $invoiceId, ':notes' => $reason,
-                    ':external' => $external, ':actor' => $actor, ':agent' => AccountingDb::int($meta['agent_id'] ?? null),
-                    ':on_behalf' => AccountingDb::int($meta['on_behalf_of'] ?? null),
-                    ':owner' => is_string($meta['owner_plugin'] ?? null) ? $meta['owner_plugin'] : null,
-                ]
-            );
-            $this->writeLines($tenantId, $id, $lines);
-            $this->issueNow($tenantId, $id, $actor);
-
-            return $id;
-        });
+                return $id;
+            });
+        } catch (\PDOException $e) {
+            throw self::usedElsewhere($e, $external);
+        }
         $this->afterIssue($tenantId, $id);
 
         return ['invoice' => $this->get($tenantId, $id), 'repeated' => false];
@@ -471,11 +479,11 @@ final class Invoices
                 [':number' => $number, ':actor' => $actor, ':tenant_id' => $tenantId, ':id' => $id]
             )->rowCount();
             if ($claimed !== 1) {
-                throw new AccountingRejectedException('This invoice was issued or changed at the same moment; open it again', 409, ['code' => 'conflict']);
+                throw (new AccountingRejectedException('This invoice was issued or changed at the same moment; open it again', 409, ['code' => 'conflict']))->because('changed_meanwhile');
             }
             // WHIT-2013: the row is ours from here. What was checked above has to be what is posted.
             if (self::content($this->get($tenantId, $id)) !== self::content($view)) {
-                throw new AccountingRejectedException('This invoice was issued or changed at the same moment; open it again', 409, ['code' => 'conflict']);
+                throw (new AccountingRejectedException('This invoice was issued or changed at the same moment; open it again', 409, ['code' => 'conflict']))->because('changed_meanwhile');
             }
             $posted = $this->ledger->post($tenantId, $actor, [
                 'journal' => $side['journal'],
@@ -712,7 +720,7 @@ final class Invoices
         if (isset($filter['status'])) {
             if ($filter['status'] === 'overdue') {
                 $where[] = 'i.status IN (\'issued\', \'partly_paid\') AND i.due_date < :today';
-                $params[':today'] = $this->today();
+                $params[':today'] = $this->today($tenantId);
             } elseif (in_array($filter['status'], self::STATUSES, true)) {
                 $where[] = 'i.status = :status';
                 $params[':status'] = $filter['status'];
@@ -746,7 +754,9 @@ final class Invoices
             $params
         );
 
-        return array_map(fn (array $r): array => $this->present($r), $rows);
+        $today = $this->today($tenantId);
+
+        return array_map(fn (array $r): array => $this->present($r, $today), $rows);
     }
 
     /**
@@ -781,7 +791,7 @@ final class Invoices
             [':tenant_id' => $tenantId, ':id' => $id, ':id2' => $id]
         );
 
-        return $this->present($row) + [
+        return $this->present($row, $this->today($tenantId)) + [
             'lines' => array_map(static fn (array $l): array => [
                 'id' => (int) $l['id'],
                 'line_no' => (int) $l['line_no'],
@@ -928,20 +938,20 @@ final class Invoices
             throw AccountingRejectedException::field('contact_id', 'contact_id is a ' . $side['who'] . ' here');
         }
         if (!DbBool::of($contact[$side['flag']])) {
-            throw AccountingRejectedException::field('contact_id', $contact['name'] . ' is not marked as a ' . $side['who'] . '; mark them as one on their contact page first');
+            throw AccountingRejectedException::field('contact_id', $contact['name'] . ' is not marked as a ' . $side['who'] . '; mark them as one on their contact page first')->because($side['who'] === 'supplier' ? 'not_supplier' : 'not_customer', ['name' => (string) $contact['name']]);
         }
         $settings = ($this->settings)($tenantId);
-        $issue = isset($data['issue_date']) && $data['issue_date'] !== '' ? Periods::date($data['issue_date'], 'issue_date') : $this->today();
+        $issue = isset($data['issue_date']) && $data['issue_date'] !== '' ? Periods::date($data['issue_date'], 'issue_date') : $this->today($tenantId);
         $supply = isset($data['supply_date']) && $data['supply_date'] !== '' ? Periods::date($data['supply_date'], 'supply_date') : null;
         $terms = $data['payment_terms_days'] ?? ($existing !== null ? (int) $existing['payment_terms_days'] : (int) ($settings[SettingsRegistry::ACCOUNTING_INVOICE_PAYMENT_TERMS_DAYS] ?? 0));
         if (!is_int($terms) || $terms < 0 || $terms > 365) {
-            throw AccountingRejectedException::field('payment_terms_days', 'payment_terms_days is 0 to 365');
+            throw AccountingRejectedException::field('payment_terms_days', 'payment_terms_days is 0 to 365')->because('terms_range', ['limit' => 365]);
         }
         $due = isset($data['due_date']) && $data['due_date'] !== ''
             ? Periods::date($data['due_date'], 'due_date')
             : (new \DateTimeImmutable($issue))->modify('+' . $terms . ' days')->format('Y-m-d');
         if ($due < $issue) {
-            throw AccountingRejectedException::field('due_date', 'The due date cannot be before the issue date');
+            throw AccountingRejectedException::field('due_date', 'The due date cannot be before the issue date')->because('due_before_issue');
         }
         $inclusive = $data['prices_include_tax'] ?? ($settings[SettingsRegistry::ACCOUNTING_PRICES_INCLUDE_TAX] ?? 'false') === 'true';
         if (!is_bool($inclusive)) {
@@ -949,7 +959,7 @@ final class Invoices
         }
         $currency = $this->workspace->books($tenantId)['base_currency'];
         if (isset($data['currency']) && $data['currency'] !== '' && strtoupper((string) $data['currency']) !== $currency) {
-            throw AccountingRejectedException::field('currency', 'Invoices are in the books\' currency, ' . $currency . ', until invoices in other currencies arrive');
+            throw AccountingRejectedException::field('currency', 'Invoices are in the books\' currency, ' . $currency . ', until invoices in other currencies arrive')->because('other_currency', ['currency' => $currency]);
         }
 
         return [
@@ -1011,15 +1021,15 @@ final class Invoices
             $unitId = $item['unit_id'];
         } else {
             if ($description === '') {
-                throw AccountingRejectedException::field($field, $field . ' needs an item (variant_id) or a description');
+                throw AccountingRejectedException::field($field, $field . ' needs an item (variant_id) or a description')->because('line_needs_words');
             }
             try {
                 $q = Quantity::parse($quantity, self::FREE_DECIMALS);
             } catch (\InvalidArgumentException) {
-                throw AccountingRejectedException::field($field, $field . '.quantity is a number with up to 3 decimals, such as 2.5');
+                throw AccountingRejectedException::field($field, $field . '.quantity is a number with up to 3 decimals, such as 2.5')->because('quantity_number', ['limit' => self::FREE_DECIMALS]);
             }
             if ($q->steps <= 0) {
-                throw AccountingRejectedException::field($field, $field . '.quantity must be more than 0');
+                throw AccountingRejectedException::field($field, $field . '.quantity must be more than 0')->because('quantity_zero');
             }
             $steps = $q->steps;
             $decimals = self::FREE_DECIMALS;
@@ -1027,16 +1037,16 @@ final class Invoices
         }
         $price ??= 0;
         if (!is_int($price) || $price < 0) {
-            throw AccountingRejectedException::field($field, $field . '.unit_price_minor is the price of one, in minor units, 0 or more');
+            throw AccountingRejectedException::field($field, $field . '.unit_price_minor is the price of one, in minor units, 0 or more')->because('price_missing');
         }
         $discount = $line['discount_bp'] ?? 0;
         if (!is_int($discount) || $discount < 0 || $discount > 10000) {
-            throw AccountingRejectedException::field($field, $field . '.discount_bp is basis points, 0 to 10000');
+            throw AccountingRejectedException::field($field, $field . '.discount_bp is basis points, 0 to 10000')->because('discount_range');
         }
         $code = isset($line['tax_code']) && $line['tax_code'] !== ''
             ? $this->taxes->usable($tenantId, $line['tax_code'], $side['direction'], $date, $field . '.tax_code')
             : ($this->taxes->codeFor($tenantId, $category, $side['direction'], $date)
-                ?? throw AccountingRejectedException::field($field, $field . ': no tax code fits the tax category "' . $category . '"; choose a tax_code'));
+                ?? throw AccountingRejectedException::field($field, $field . ': no tax code fits the tax category "' . $category . '"; choose a tax_code')->because('no_tax_code_fits'));
         $accountId = $sideName === 'purchase'
             ? $this->costAccount($tenantId, $line['account_id'] ?? null, $line['account_code'] ?? null, $field)
             : $this->incomeAccount($tenantId, $line['account_id'] ?? null, $line['account_code'] ?? null, $serviceItem, $field);
@@ -1086,7 +1096,7 @@ final class Invoices
             throw new AccountingRejectedException($e->clientMessage, $e->status, $e->extra);
         }
         if ($steps['steps'] <= 0) {
-            throw AccountingRejectedException::field($field, $field . '.quantity must be more than 0');
+            throw AccountingRejectedException::field($field, $field . '.quantity must be more than 0')->because('quantity_zero');
         }
         $priceColumn = $sideName === 'purchase' ? 'purchase_price_minor' : 'sale_price_minor';
         $variantPrice = AccountingDb::int($this->db->one(
@@ -1120,13 +1130,13 @@ final class Invoices
                 ? $this->db->one('SELECT id, type, role, is_group, archived_at FROM acc_accounts WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id])
                 : (is_string($code) ? $this->db->one('SELECT id, type, role, is_group, archived_at FROM acc_accounts WHERE tenant_id = :tenant_id AND code = :code', [':tenant_id' => $tenantId, ':code' => $code]) : null);
             if ($row === null || $row['archived_at'] !== null || DbBool::of($row['is_group'])) {
-                throw AccountingRejectedException::field($field, $field . '.account is not an account here that takes lines');
+                throw AccountingRejectedException::field($field, $field . '.account is not an account here that takes lines')->because('account_unusable');
             }
             // Goods received, not yet billed is allowed: a bill for goods already
             // received clears what the receipt put there (A4a; matching is A4b).
             $received = $row['role'] === 'goods_received_not_billed';
             if (!$received && (!in_array($row['type'], ['expense', 'asset'], true) || in_array($row['role'], ['receivable', 'bank', 'cash', 'sales_tax_input', 'cheques_to_collect', 'provider_clearing'], true))) {
-                throw AccountingRejectedException::field($field, $field . '.account must be a cost or an asset bought, such as equipment');
+                throw AccountingRejectedException::field($field, $field . '.account must be a cost or an asset bought, such as equipment')->because('account_not_cost');
             }
 
             return (int) $row['id'];
@@ -1139,7 +1149,7 @@ final class Invoices
             'SELECT id FROM acc_accounts WHERE tenant_id = :tenant_id AND type = \'expense\' AND is_group = FALSE AND archived_at IS NULL AND role IS NULL
               ORDER BY sort_order, code LIMIT 1',
             [':tenant_id' => $tenantId]
-        )['id'] ?? null) ?? throw AccountingRejectedException::field($field, 'The chart has no expense account to put this on; add one first');
+        )['id'] ?? null) ?? throw AccountingRejectedException::field($field, 'The chart has no expense account to put this on; add one first')->because('no_expense_account');
     }
 
     /** A supplier's own number for a bill, as printed on their paper. */
@@ -1149,7 +1159,7 @@ final class Invoices
             return null;
         }
         if (!is_string($value) || mb_strlen(trim($value)) > 80) {
-            throw AccountingRejectedException::field('supplier_number', 'supplier_number is the supplier\'s invoice number, up to 80 characters');
+            throw AccountingRejectedException::field('supplier_number', 'supplier_number is the supplier\'s invoice number, up to 80 characters')->because('supplier_number_long', ['limit' => 80]);
         }
 
         return trim($value);
@@ -1166,10 +1176,10 @@ final class Invoices
                 ? $this->db->one('SELECT id, type, is_group, archived_at FROM acc_accounts WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $id])
                 : (is_string($code) ? $this->db->one('SELECT id, type, is_group, archived_at FROM acc_accounts WHERE tenant_id = :tenant_id AND code = :code', [':tenant_id' => $tenantId, ':code' => $code]) : null);
             if ($row === null || $row['archived_at'] !== null || DbBool::of($row['is_group'])) {
-                throw AccountingRejectedException::field($field, $field . '.account is not an account here that takes lines');
+                throw AccountingRejectedException::field($field, $field . '.account is not an account here that takes lines')->because('account_unusable');
             }
             if ($row['type'] !== 'income') {
-                throw AccountingRejectedException::field($field, $field . '.account must be an income account');
+                throw AccountingRejectedException::field($field, $field . '.account must be an income account')->because('account_not_income');
             }
 
             return (int) $row['id'];
@@ -1188,7 +1198,7 @@ final class Invoices
             'SELECT id FROM acc_accounts WHERE tenant_id = :tenant_id AND type = \'income\' AND is_group = FALSE AND archived_at IS NULL AND role IS NULL
               ORDER BY sort_order, code LIMIT 1',
             [':tenant_id' => $tenantId]
-        )['id'] ?? null) ?? throw AccountingRejectedException::field($field, 'The chart has no income account to put sales on; add one first');
+        )['id'] ?? null) ?? throw AccountingRejectedException::field($field, 'The chart has no income account to put sales on; add one first')->because('no_income_account');
     }
 
     /**
@@ -1265,7 +1275,7 @@ final class Invoices
                     try {
                         $steps = Quantity::parse(trim((string) (is_scalar($given) ? $given : '')), (int) $l['quantity_decimals'])->steps;
                     } catch (\InvalidArgumentException) {
-                        throw AccountingRejectedException::field($field, $field . '.quantity is a number with up to ' . (int) $l['quantity_decimals'] . ' decimals');
+                        throw AccountingRejectedException::field($field, $field . '.quantity is a number with up to ' . (int) $l['quantity_decimals'] . ' decimals')->because('quantity_number', ['limit' => (int) $l['quantity_decimals']]);
                     }
                 }
                 $wanted[$lineId] = ($wanted[$lineId] ?? 0) + $steps;
@@ -1276,7 +1286,7 @@ final class Invoices
             $l = $source[$lineId];
             $left = (int) $l['quantity'] - (int) $l['credited'];
             if ($steps <= 0 || $steps > $left) {
-                throw AccountingRejectedException::field('lines', 'Line ' . (int) $l['line_no'] . ' has ' . $left . ' left to credit (in steps of its quantity)');
+                throw AccountingRejectedException::field('lines', 'Line ' . (int) $l['line_no'] . ' has ' . $left . ' left to credit (in steps of its quantity)')->because('credit_too_much', ['name' => (int) $l['line_no'], 'left' => $left]);
             }
             if ($steps === (int) $l['quantity']) {
                 $net = (int) $l['net_minor'];
@@ -1299,7 +1309,7 @@ final class Invoices
             ];
         }
         if ($out === []) {
-            throw new AccountingRejectedException('Everything on this invoice is already credited', 409);
+            throw (new AccountingRejectedException('Everything on this invoice is already credited', 409))->because('credited_already');
         }
 
         return $out;
@@ -1343,25 +1353,47 @@ final class Invoices
     {
         $row = $this->row($tenantId, $id) ?? throw AccountingRejectedException::notFound('Invoice');
         if ((int) $row['total_minor'] <= 0) {
-            throw AccountingRejectedException::field('lines', 'An invoice needs an amount above 0 to be issued');
+            throw AccountingRejectedException::field('lines', 'An invoice needs an amount above 0 to be issued')->because('invoice_zero');
         }
         $contact = $this->db->one(
             'SELECT archived_at FROM contacts WHERE tenant_id = :tenant_id AND id = :id',
             [':tenant_id' => $tenantId, ':id' => (int) $row['contact_id']]
         );
         if ($contact === null || $contact['archived_at'] !== null) {
-            throw AccountingRejectedException::field('contact_id', 'The contact on this document was archived; choose another');
+            throw AccountingRejectedException::field('contact_id', 'The contact on this document was archived; choose another')->because('contact_archived');
         }
     }
 
     // ── helpers ──────────────────────────────────────────────────────────
 
-    private function idByExternal(int $tenantId, string $external): ?int
+    /**
+     * The document a reference already made, when it is of these kinds: an
+     * invoice and a bill may be numbered alike by the system that sends them (#3455).
+     *
+     * @param list<string> $kinds
+     * @param ?string $earlier how the same reference was written before, so a request from then is still known
+     */
+    private function idByExternal(int $tenantId, string $external, array $kinds, ?string $earlier = null): ?int
     {
+        $marks = [];
+        $params = [':tenant_id' => $tenantId, ':ref' => $external, ':earlier' => $earlier ?? $external];
+        foreach ($kinds as $i => $kind) {
+            $marks[] = ':kind' . $i;
+            $params[':kind' . $i] = $kind;
+        }
+
         return AccountingDb::int($this->db->one(
-            'SELECT id FROM acc_invoices WHERE tenant_id = :tenant_id AND external_ref = :ref',
-            [':tenant_id' => $tenantId, ':ref' => $external]
+            'SELECT id FROM acc_invoices WHERE tenant_id = :tenant_id AND external_ref IN (:ref, :earlier) AND kind IN (' . implode(', ', $marks) . ') ORDER BY id DESC LIMIT 1',
+            $params
         )['id'] ?? null);
+    }
+
+    /** The answer when the reference belongs to a document of another kind. */
+    private static function usedElsewhere(\PDOException $e, ?string $external): \Throwable
+    {
+        return $external !== null && AccountingDb::isUniqueViolation($e) && str_contains($e->getMessage(), 'external_ref')
+            ? new AccountingRejectedException('This reference was already used for another kind of document', 409)
+            : $e;
     }
 
     private static function externalRef(mixed $ref): ?string
@@ -1376,9 +1408,9 @@ final class Invoices
         return $ref;
     }
 
-    private function today(): string
+    private function today(int $tenantId): string
     {
-        return ($this->clock !== null ? ($this->clock)() : new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d');
+        return ($this->clock !== null ? ($this->clock)($tenantId) : new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d');
     }
 
     /**
@@ -1423,7 +1455,7 @@ final class Invoices
      * @param array<string, mixed> $r
      * @return array<string, mixed>
      */
-    private function present(array $r): array
+    private function present(array $r, string $today): array
     {
         $date = static fn (mixed $v): ?string => is_string($v) && $v !== '' ? substr($v, 0, 10) : null;
         $total = (int) $r['total_minor'];
@@ -1441,7 +1473,7 @@ final class Invoices
             'supply_date' => $date($r['supply_date']),
             'due_date' => $date($r['due_date']),
             'payment_terms_days' => (int) $r['payment_terms_days'],
-            'overdue' => in_array($r['status'], self::OPEN, true) && $date($r['due_date']) !== null && $date($r['due_date']) < $this->today(),
+            'overdue' => in_array($r['status'], self::OPEN, true) && $date($r['due_date']) !== null && $date($r['due_date']) < $today,
             'currency' => (string) $r['currency'],
             'prices_include_tax' => DbBool::of($r['prices_include_tax']),
             'subtotal_minor' => (int) $r['subtotal_minor'],

@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Whity\Api;
 
+use Whity\Core\Inventory\BranchedPlaces;
 use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\Inventory\LotService;
+use Whity\Core\Inventory\PlaceScope;
+use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -19,13 +22,13 @@ use Whity\Http\JsonBody;
  */
 final class InventoryLotApiHandler
 {
-    public function __construct(private readonly LotService $lots)
+    public function __construct(private readonly LotService $lots, private readonly ?BranchedPlaces $branched = null)
     {
     }
 
     public function list(Request $request): Response
     {
-        return $this->run('list', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'list', function (int $tenantId, PlaceScope $places) use ($request): Response {
             $q = self::query($request);
             $item = self::id($q['item_id'] ?? null);
             $variant = self::id($q['variant_id'] ?? null);
@@ -33,15 +36,15 @@ final class InventoryLotApiHandler
                 throw InventoryRejectedException::field('item_id', 'Give item_id or variant_id');
             }
 
-            return Response::json(['data' => $this->lots->list($tenantId, [
+            return Response::json($places->stamp(['data' => $this->lots->list($tenantId, [
                 'item_id' => $item, 'variant_id' => $variant, 'with_empty' => ($q['with_empty'] ?? '') === 'true',
-            ])]);
+            ], $places)]));
         });
     }
 
     public function expiring(Request $request): Response
     {
-        return $this->run('expiring', function (int $tenantId) use ($request): Response {
+        return $this->run($request, 'expiring', function (int $tenantId, PlaceScope $places) use ($request): Response {
             $raw = self::query($request)['days'] ?? null;
             $days = null;
             if ($raw !== null && $raw !== '') {
@@ -51,25 +54,29 @@ final class InventoryLotApiHandler
                 $days = (int) $raw;
             }
 
-            return Response::json(['data' => $this->lots->expiring($tenantId, $days)]);
+            return Response::json($places->stamp(['data' => $this->lots->expiring($tenantId, $days, null, $places)]));
         });
     }
 
     /** @param array<string, string> $params */
     public function show(Request $request, array $params): Response
     {
-        return $this->run('show', fn (int $tenantId): Response => Response::json(['data' => $this->lots->get($tenantId, (int) $params['id'])]));
+        return $this->run($request, 'show', fn (int $tenantId, PlaceScope $places): Response => Response::json(['data' => $this->lots->get($tenantId, (int) $params['id'], $places)]));
     }
 
     /** @param array<string, string> $params */
     public function update(Request $request, array $params): Response
     {
-        return $this->run('update', fn (int $tenantId): Response => Response::json([
-            'data' => $this->lots->update($tenantId, (int) $params['id'], array_intersect_key(JsonBody::parsed($request), ['expires_on' => true, 'made_on' => true, 'notes' => true])),
-        ]));
+        return $this->run($request, 'update', function (int $tenantId, PlaceScope $places) use ($request, $params): Response {
+            $id = (int) $params['id'];
+            $this->lots->get($tenantId, $id, $places);
+            $lot = $this->lots->update($tenantId, $id, array_intersect_key(JsonBody::parsed($request), ['expires_on' => true, 'made_on' => true, 'notes' => true]));
+
+            return Response::json(['data' => $places->isWhole() ? $lot : $this->lots->get($tenantId, $id, $places)]);
+        }, CorePermissions::INVENTORY_WRITE);
     }
 
-    private function run(string $area, callable $work): Response
+    private function run(Request $request, string $area, callable $work, string $permission = CorePermissions::INVENTORY_READ): Response
     {
         try {
             $tenantId = TenantContext::getTenantId();
@@ -77,7 +84,10 @@ final class InventoryLotApiHandler
                 return Response::error('A workspace is needed for inventory', 403);
             }
 
-            return $work($tenantId);
+            $user = $request->user;
+            $actor = is_object($user) && isset($user->profile_id) && is_int($user->profile_id) ? $user->profile_id : null;
+
+            return $work($tenantId, $this->branched?->scope($tenantId, $actor, $permission) ?? PlaceScope::whole());
         } catch (InventoryRejectedException $e) {
             return Response::error($e->clientMessage, $e->status, $e->extra);
         } catch (\Throwable $e) {

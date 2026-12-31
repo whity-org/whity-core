@@ -42,17 +42,17 @@ import { useDateDisplay } from '@whity/features/datetime';
 import {
   type Answer, type KnownFiles, type LocalizedText, type ReferenceOption, type UploadedFileRef
 } from '@/components/forms/form-fields';
-import type { TableRow } from '@/components/forms/form-field-kinds';
 import { FormFill, formContentLanguage, type FillableField, type FormSectionSpec } from '@/components/forms/form-fill';
 import { FormHeading } from '@/components/forms/form-heading';
 import { MY_SUBMISSIONS_PATH } from '@/lib/form-return';
 import { ContentDirection } from '@whity/ui/content-direction';
 import { useRefusalMessage, type RefusalBody } from '@/components/forms/form-refusals';
-import { behindReason, useFormDraft } from '@/components/forms/use-form-draft';
+import { behindReason, DraftUnreadError, useFormDraft } from '@/components/forms/use-form-draft';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { useGuidedTest } from '@/components/forms/use-guided-test';
 import type { SuggestedMarks, Suggestions } from '@/components/forms/suggestions';
 import { localizedText } from '@whity/ui/localized-text';
+import { answersFrom } from '@/lib/form-answers';
 
 /** A unit from `GET /api/ous`, reduced to what the `ou_ref` picker reads. */
 type UnitRow = UnitNames & { id: number; ou_type_key?: string | null };
@@ -94,40 +94,6 @@ interface OwnSubmission {
 
 function positiveId(raw: string | null): number | null {
   return raw !== null && /^\d+$/.test(raw) && Number(raw) > 0 ? Number(raw) : null;
-}
-
-/** A table answer as its rows hold it: text and ticks, with a person's id as text. */
-function rowsFrom(value: unknown[]): TableRow[] {
-  return value
-    .filter((row): row is Record<string, unknown> => typeof row === 'object' && row !== null && !Array.isArray(row))
-    .map((row) =>
-      Object.fromEntries(
-        Object.entries(row).flatMap(([column, cell]) =>
-          typeof cell === 'string' || typeof cell === 'boolean' ? [[column, cell]] : typeof cell === 'number' ? [[column, String(cell)]] : []
-        )
-      )
-    );
-}
-
-/**
- * Earlier answers as the fill page holds them. A signature is left out: whoever signed
- * signs the changed answers again. A file is `true` on an edit, which the server reads
- * as the one already attached, and left out of a new submission.
- */
-function answersFrom(data: Record<string, unknown> | [], fileKeys: Set<string>, editing: boolean): Record<string, Answer> {
-  const out: Record<string, Answer> = {};
-  if (Array.isArray(data)) return out;
-  for (const [key, value] of Object.entries(data)) {
-    if (fileKeys.has(key)) {
-      if (editing && value === true) out[key] = true;
-      continue;
-    }
-    if (typeof value === 'string' || typeof value === 'boolean') out[key] = value;
-    else if (typeof value === 'number') out[key] = String(value);
-    else if (Array.isArray(value) && value.every((item) => typeof item === 'string')) out[key] = value as string[];
-    else if (Array.isArray(value)) out[key] = rowsFrom(value);
-  }
-  return out;
 }
 
 export default function FillFormPage({ params }: { params: Promise<{ id: string }> }) {
@@ -178,7 +144,9 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   const [rendered, setRendered] = useState<RenderedForm | null>(null);
   // Which failure, not its wording: the words are chosen when they are drawn, so a
   // language loading late can't refetch the form and reseed the answers below.
-  const [loadError, setLoadError] = useState<'notOpened' | 'loadFailed' | 'notSentBack' | null>(null);
+  const [loadError, setLoadError] = useState<'notOpened' | 'loadFailed' | 'notSentBack' | 'draftUnread' | null>(null);
+  // They chose to fill it in without the saved answers that could not be read. Nothing is saved then.
+  const [withoutSaved, setWithoutSaved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [marks, setMarks] = useState<SuggestedMarks>({});
@@ -337,7 +305,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         // later statement of intent than a default, so it wins.
         const accepts = body.data.accepts_submissions;
         const [saved] = await Promise.all([
-          accepts && keeps ? draft.load() : null,
+          accepts && keeps && !withoutSaved ? draft.load() : null,
           accepts && round === 0 && body.data.guided_test === true ? guidedTest.ask(seedId !== null) : null,
         ]);
         if (cancelled) return;
@@ -354,8 +322,8 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
         setStartStep(stepRef.current);
         setRendered(body.data);
       })
-      .catch(() => {
-        if (!cancelled) setLoadError('loadFailed');
+      .catch((error: unknown) => {
+        if (!cancelled) setLoadError(error instanceof DraftUnreadError ? 'draftUnread' : 'loadFailed');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -392,9 +360,9 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     if (editId === null || touched.current) keepDraft(answers, step, marks);
   }
 
-  function startOver() {
+  async function startOver() {
     setAskingToStartOver(false);
-    void draft.discard();
+    if (!(await draft.discard())) return;
     setAnswers(prefilled.current);
     setMarks({});
     setKnownFiles({});
@@ -408,6 +376,19 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
   /** What the other open page saved, in place of what is here. */
   function showOther() {
     draft.takeTheirs();
+    setRound((current) => current + 1);
+  }
+
+  function keepMine() {
+    keepDraft(answers, stepRef.current, marks);
+    void draft.keepMine();
+  }
+
+  /** Reads the saved answers again, or goes on without them. */
+  function openAgain(without: boolean) {
+    setWithoutSaved(without);
+    setLoadError(null);
+    setLoading(true);
     setRound((current) => current + 1);
   }
 
@@ -496,6 +477,23 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
     return (
       <Card>
         <CardContent className="py-10 text-center text-sm text-muted-foreground">{t('fill.loading', 'Loading…')}</CardContent>
+      </Card>
+    );
+  }
+
+  if (loadError === 'draftUnread') {
+    return (
+      <Card>
+        <CardHeader role="alert">
+          <CardTitle>{t('fill.draftUnread.title', 'Your saved answers could not be opened')}</CardTitle>
+          <CardDescription>
+            {t('fill.draftUnread', 'If you started this form before, your answers are safe. Try again in a moment. You can also fill it in without them, but then nothing is saved until you send it.')}
+          </CardDescription>
+          <div className="flex flex-wrap gap-2 pt-2">
+            <Button type="button" onClick={() => openAgain(false)}>{t('fill.draftUnread.retry', 'Try again')}</Button>
+            <Button type="button" variant="outline" onClick={() => openAgain(true)}>{t('fill.draftUnread.without', 'Fill it in without them')}</Button>
+          </div>
+        </CardHeader>
       </Card>
     );
   }
@@ -644,7 +642,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   upload={uploadAttachment}
                   knownFiles={knownFiles}
                   onAtStart={setAtStart}
-                  leave={{ href: MY_SUBMISSIONS_PATH, saved: keeps && draft.behind === null && !draft.failed }}
+                  leave={{ href: MY_SUBMISSIONS_PATH, saved: keeps && !withoutSaved && draft.behind === null && !draft.failed }}
                   guidedAvailable={rendered.guided_mode === true}
                   version={guidedTest.version}
                   onVersionChange={guidedTest.switched}
@@ -655,7 +653,7 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                   initialStep={startStep}
                   onStepChange={changeStep}
                   comeBack={
-                    seedId === null && !draft.failed ? (
+                    seedId === null && !withoutSaved && !draft.failed ? (
                       <>
                         {t('fill.comeBack', 'You don’t have to finish now. Your answers are saved as you go, and you can come back to this step another day.')}
                         {lastSaved !== null && ` ${t('fill.lastSaved', 'Last saved: {when}.', { when: lastSaved })}`}
@@ -672,11 +670,13 @@ export default function FillFormPage({ params }: { params: Promise<{ id: string 
                           <Button type="button" variant="outline" onClick={showOther}>
                             {t('fill.behind.theirs', 'Show the other changes')}
                           </Button>
-                          <Button type="button" variant="outline" onClick={() => void draft.keepMine()}>
+                          <Button type="button" variant="outline" onClick={keepMine}>
                             {t('fill.behind.mine', 'Keep what is on this page')}
                           </Button>
                         </div>
                       </div>
+                    ) : withoutSaved ? (
+                      t('fill.draftUnread.notSaved', 'What you write here is not saved until you send it.')
                     ) : draft.failed && draft.retrying ? (
                       t('fill.draftRetrying', 'Your last changes could not be saved yet. We keep trying, so leave this page open.')
                     ) : draft.failed ? (

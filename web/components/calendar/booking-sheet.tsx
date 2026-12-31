@@ -428,7 +428,7 @@ function BookingFacts({
   } else {
     rows.push({
       label: t('booking.fact.with', 'With'),
-      value: person ? <ActorChip name={person.display_name} /> : t('booking.fact.removedPerson', 'Someone no longer on the calendar'),
+      value: person ? <ActorChip name={person.display_name} personId={person.profile_id} /> : t('booking.fact.removedPerson', 'Someone no longer on the calendar'),
     });
     rows.push({ label: t('booking.fact.service', 'Service'), value: words.serviceName(service) });
   }

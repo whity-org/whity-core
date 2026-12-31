@@ -39,6 +39,9 @@ use Whity\Core\Support\Ulid;
  */
 final class DomainEventStore
 {
+    /** The first key of the lock on an event that is being delivered. */
+    private const HOLD = 3445;
+
     private PDO $pdo;
 
     public function __construct(PDO $pdo)
@@ -187,6 +190,79 @@ final class DomainEventStore
             "UPDATE event_outbox SET status = 'relayed', relayed_at = NOW(), reserved_at = NULL, updated_at = NOW() WHERE event_id = :id"
         );
         $stmt->execute([':id' => $eventId]);
+        // @tenant-guard-ignore: the relay clears one event's own rows by event_id (system infra; cross-tenant).
+        $this->pdo->prepare('DELETE FROM event_listener_runs WHERE event_id = :id')->execute([':id' => $eventId]);
+    }
+
+    /** Written as soon as a listener is done, so that no retry runs it again (#3445). */
+    public function listenerDone(string $eventId, string $listener, int $tenantId): void
+    {
+        $this->pdo->prepare('INSERT INTO event_listener_runs (event_id, listener, tenant_id) VALUES (:id, :listener, :tenant_id)')
+            ->execute([':id' => $eventId, ':listener' => $listener, ':tenant_id' => $tenantId]);
+    }
+
+    /** @return list<string> */
+    public function doneListeners(string $eventId): array
+    {
+        // @tenant-guard-ignore: the relay reads one event's own rows by event_id (system infra; cross-tenant).
+        $stmt = $this->pdo->prepare('SELECT listener FROM event_listener_runs WHERE event_id = :id');
+        $stmt->execute([':id' => $eventId]);
+
+        return array_values(array_map(strval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
+    }
+
+    /**
+     * Hold an event while this process delivers it, however slow a listener is:
+     * the reservation alone runs out. The lock lives in this process's database
+     * session, so the database lets go of it when the process is gone. False
+     * when another process is still on it.
+     */
+    public function hold(string $eventId): bool
+    {
+        if ($this->driver() !== 'pgsql') {
+            return true;
+        }
+        $stmt = $this->pdo->prepare('SELECT CASE WHEN pg_try_advisory_lock(:ns, :id) THEN 1 ELSE 0 END');
+        $stmt->execute([':ns' => self::HOLD, ':id' => crc32($eventId) - 2 ** 31]);
+
+        return (int) $stmt->fetchColumn() === 1;
+    }
+
+    public function letGo(string $eventId): void
+    {
+        if ($this->driver() === 'pgsql') {
+            $this->pdo->prepare('SELECT pg_advisory_unlock(:ns, :id)')->execute([':ns' => self::HOLD, ':id' => crc32($eventId) - 2 ** 31]);
+        }
+    }
+
+    public function isReserved(string $eventId): bool
+    {
+        // @tenant-guard-ignore: the relay looks at the outbox row it claimed by event_id (system infra; cross-tenant).
+        $stmt = $this->pdo->prepare("SELECT 1 FROM event_outbox WHERE event_id = :id AND status = 'reserved'");
+        $stmt->execute([':id' => $eventId]);
+
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** Give a claimed event back untried. Not when the worker that is on it settled it meanwhile. */
+    public function putBack(string $eventId, int $seconds): void
+    {
+        // @tenant-guard-ignore: the relay gives back the outbox row it claimed by event_id (system infra; cross-tenant).
+        $this->pdo->prepare(
+            "UPDATE event_outbox
+                SET status = 'pending', reserved_at = NULL, attempts = attempts - 1, available_at = :at, updated_at = NOW()
+              WHERE event_id = :id AND status = 'reserved'"
+        )->execute([':at' => date('Y-m-d H:i:s', time() + max(0, $seconds)), ':id' => $eventId]);
+    }
+
+    public function inTransaction(): bool
+    {
+        return $this->pdo->inTransaction();
+    }
+
+    public function rollBack(): void
+    {
+        $this->pdo->rollBack();
     }
 
     /**

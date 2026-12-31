@@ -31,10 +31,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@whity/ui/textarea';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { usePaymentMethodLabel } from '@/components/money/money-status';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
 import {
   PAYMENT_METHODS,
   accountingApi,
-  accountingErrorText,
   idempotencyKey,
   isoDay,
   moneyAccounts,
@@ -46,6 +46,7 @@ import {
 } from '@/lib/accounting/api';
 
 function useBusy() {
+  const accountingErrorText = useAccountingErrorText();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const run = async (work: () => Promise<void>) => {

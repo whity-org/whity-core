@@ -1,0 +1,1 @@
+- **Two open forms cannot overwrite each other's draft.** A save from a page that has not seen the latest answers is refused until the person chooses which changes to keep (#3472).

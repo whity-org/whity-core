@@ -15,6 +15,7 @@ use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Http\JsonBody;
+use Whity\Http\QueryString;
 use Whity\Sdk\Manifest\PluginManifest;
 use Whity\Sdk\PluginNamespace;
 
@@ -53,11 +54,7 @@ final class TenantAutomationsApiHandler
     public function runs(Request $request, array $params = []): Response
     {
         return $this->withPlugin($params, function (int $tenantId, PluginManifest $manifest) use ($request): Response {
-            $raw = parse_url($request->getPath(), PHP_URL_QUERY);
-            $query = [];
-            if (is_string($raw)) {
-                parse_str($raw, $query);
-            }
+            $query = QueryString::of($request);
             $before = is_string($query['before'] ?? null) && ctype_digit($query['before']) ? (int) $query['before'] : null;
             $limit = is_string($query['limit'] ?? null) && ctype_digit($query['limit']) ? (int) $query['limit'] : 50;
 

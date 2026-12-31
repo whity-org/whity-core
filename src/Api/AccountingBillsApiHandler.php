@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Core\Accounting\AccountingRejectedException;
+use Whity\Core\Accounting\ApiReference;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Accounting\Payments;
 use Whity\Core\Accounting\Receivables;
@@ -82,7 +83,7 @@ final class AccountingBillsApiHandler
             $body = JsonBody::parsed($request);
             $key = $body['idempotency_key'] ?? null;
             $result = $this->invoices->create($tenantId, $actor, ['kind' => 'purchase'] + $body, [
-                'external_ref' => is_string($key) && $key !== '' ? 'api:' . $key : null,
+                ...ApiReference::of('purchase', $key),
                 'branches' => $this->writes($tenantId, $actor),
             ]);
 
@@ -143,7 +144,7 @@ final class AccountingBillsApiHandler
             $body = JsonBody::parsed($request);
             $key = $body['idempotency_key'] ?? null;
             $result = $this->invoices->credit($tenantId, (int) $params['id'], $actor, $body, [
-                'external_ref' => is_string($key) && $key !== '' ? 'api:' . $key : null,
+                ...ApiReference::of('purchase_credit', $key),
             ]);
 
             return $this->made($tenantId, $actor, $result);
@@ -157,7 +158,7 @@ final class AccountingBillsApiHandler
             $key = $body['idempotency_key'] ?? null;
             $theirs = $this->branches->scope($tenantId, $actor, CorePermissions::PAYMENTS_WRITE);
             $result = $this->payments->pay($tenantId, $actor, $body, [
-                'external_ref' => is_string($key) && $key !== '' ? 'api:' . $key : null,
+                ...ApiReference::of('out', $key),
                 'branches' => $theirs,
             ]);
 

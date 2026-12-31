@@ -52,7 +52,7 @@ final class Payments
         p.notes, p.entry_id, p.deposit_entry_id, p.bounce_entry_id, p.external_ref, p.created_by_profile_id, p.agent_id,
         p.on_behalf_of_profile_id, p.owner_plugin, p.created_at';
 
-    /** @param (\Closure(): \DateTimeImmutable)|null $clock */
+    /** @param (\Closure(int): \DateTimeImmutable)|null $clock */
     public function __construct(
         private readonly AccountingDb $db,
         private readonly AccountingWorkspace $workspace,
@@ -72,7 +72,7 @@ final class Payments
      * @param array<string, mixed> $data `contact_id`, `paid_on`, `amount_minor` or `amount` ("12.500"), `method`,
      *     `account_id` (where it went, instead of the method's account), `reference`, `cheque_number`, `cheque_bank`,
      *     `cheque_due_on`, `fee_minor`, `notes`, `allocations` (`[{invoice_id, amount_minor?}]`) or `invoice_id`
-     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string, branches?: ?BranchScope} $meta `branches`: what the person writes for
+     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, earlier_ref?: ?string, owner_plugin?: ?string, branches?: ?BranchScope} $meta `branches`: what the person writes for
      * @return array{payment: array<string, mixed>, repeated: bool}
      */
     public function receive(int $tenantId, ?int $actor, array $data, array $meta = []): array
@@ -86,7 +86,7 @@ final class Payments
      * cheque dated later (until it clears).
      *
      * @param array<string, mixed> $data as {@see self::receive()}, with bills to settle
-     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string, branches?: ?BranchScope} $meta as {@see self::receive()}
+     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, earlier_ref?: ?string, owner_plugin?: ?string, branches?: ?BranchScope} $meta as {@see self::receive()}
      * @return array{payment: array<string, mixed>, repeated: bool}
      */
     public function pay(int $tenantId, ?int $actor, array $data, array $meta = []): array
@@ -96,7 +96,7 @@ final class Payments
 
     /**
      * @param array<string, mixed> $data
-     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string, branches?: ?BranchScope} $meta
+     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, earlier_ref?: ?string, owner_plugin?: ?string, branches?: ?BranchScope} $meta
      * @return array{payment: array<string, mixed>, repeated: bool}
      */
     private function record(int $tenantId, ?int $actor, array $data, array $meta, string $direction): array
@@ -104,12 +104,12 @@ final class Payments
         $this->workspace->ensure($tenantId);
         $out = $direction === 'out';
         $external = self::externalRef($meta['external_ref'] ?? null);
-        if ($external !== null && ($done = $this->idByExternal($tenantId, $external)) !== null) {
+        if ($external !== null && ($done = $this->idByExternal($tenantId, $external, $direction, $meta['earlier_ref'] ?? null)) !== null) {
             return ['payment' => $this->get($tenantId, $done), 'repeated' => true];
         }
         $currency = $this->workspace->books($tenantId)['base_currency'];
         $contactId = $this->counterpart($tenantId, $data['contact_id'] ?? null, $out ? 'is_supplier' : 'is_customer', $out ? 'supplier' : 'customer');
-        $date = isset($data['paid_on']) && $data['paid_on'] !== '' ? Periods::date($data['paid_on'], 'paid_on') : $this->today();
+        $date = isset($data['paid_on']) && $data['paid_on'] !== '' ? Periods::date($data['paid_on'], 'paid_on') : $this->today($tenantId);
         $amount = $this->amount($data, $currency, 'amount');
         $method = $data['method'] ?? 'bank_transfer';
         if (!in_array($method, self::METHODS, true)) {
@@ -117,10 +117,10 @@ final class Payments
         }
         $fee = $data['fee_minor'] ?? 0;
         if (!is_int($fee) || $fee < 0 || $fee >= $amount) {
-            throw AccountingRejectedException::field('fee_minor', 'fee_minor is what the provider kept, in minor units, from 0 to less than the amount');
+            throw AccountingRejectedException::field('fee_minor', 'fee_minor is what the provider kept, in minor units, from 0 to less than the amount')->because('fee_range');
         }
         if ($fee > 0 && ($out || !in_array($method, ['card', 'whity_pay'], true))) {
-            throw AccountingRejectedException::field('fee_minor', 'Only a card or Whity Pay payment has a provider\'s fee; record a bank\'s fee as its own entry');
+            throw AccountingRejectedException::field('fee_minor', 'Only a card or Whity Pay payment has a provider\'s fee; record a bank\'s fee as its own entry')->because('fee_not_here');
         }
         $cheque = null;
         if ($method === 'cheque') {
@@ -141,7 +141,7 @@ final class Payments
                 default => 'bank',
             });
         if ($out && $method === 'whity_pay') {
-            throw AccountingRejectedException::field('method', 'Whity Pay takes money in; pay a supplier by cash, transfer, CliQ, card or cheque');
+            throw AccountingRejectedException::field('method', 'Whity Pay takes money in; pay a supplier by cash, transfer, CliQ, card or cheque')->because('whity_pay_in_only');
         }
         $allocations = $this->wantedAllocations($data);
         $byInvoiceId = isset($data['invoice_id']);
@@ -149,7 +149,7 @@ final class Payments
         if ($branches !== null && $branches->isLimited()) {
             // A payment belongs with what it settles, so it has to settle something of theirs.
             if ($allocations === []) {
-                throw AccountingRejectedException::field('invoice_id', $out ? 'Choose the bill this pays' : 'Choose the invoice this pays');
+                throw AccountingRejectedException::field('invoice_id', $out ? 'Choose the bill this pays' : 'Choose the invoice this pays')->because($out ? 'choose_bill' : 'choose_invoice');
             }
             foreach ($allocations as $i => [$invoiceId]) {
                 $this->theirs($tenantId, $invoiceId, $branches, $out, $byInvoiceId ? 'invoice_id' : 'allocations[' . $i . ']');
@@ -215,10 +215,10 @@ final class Payments
                 return $id;
             });
         } catch (\PDOException $e) {
-            if ($external !== null && AccountingDb::isUniqueViolation($e) && ($done = $this->idByExternal($tenantId, $external)) !== null) {
+            if ($external !== null && AccountingDb::isUniqueViolation($e) && ($done = $this->idByExternal($tenantId, $external, $direction, $meta['earlier_ref'] ?? null)) !== null) {
                 return ['payment' => $this->get($tenantId, $done), 'repeated' => true];
             }
-            throw $e;
+            throw self::usedElsewhere($e, $external);
         }
 
         return ['payment' => $this->get($tenantId, $id), 'repeated' => false];
@@ -257,7 +257,7 @@ final class Payments
         }
         $payment = $this->row($tenantId, $paymentId) ?? throw AccountingRejectedException::notFound('Payment');
         if (!in_array($payment['direction'], ['in', 'out'], true) || $payment['status'] !== 'posted') {
-            throw new AccountingRejectedException('Only a payment that stands can settle an invoice or a bill', 409);
+            throw (new AccountingRejectedException('Only a payment that stands can settle an invoice or a bill', 409))->because('payment_undone');
         }
         $out = $payment['direction'] === 'out';
         $invoice = $this->invoices->row($tenantId, $invoiceId);
@@ -265,10 +265,10 @@ final class Payments
             throw AccountingRejectedException::field($field, $field . ($out ? ' is not a supplier bill here' : ' is not a sales invoice here'), 404);
         }
         if ((int) $invoice['contact_id'] !== (int) $payment['contact_id']) {
-            throw AccountingRejectedException::field($field, $out ? 'This bill is another supplier\'s' : 'This invoice is another customer\'s');
+            throw AccountingRejectedException::field($field, $out ? 'This bill is another supplier\'s' : 'This invoice is another customer\'s')->because($out ? 'bill_of_another' : 'invoice_of_another');
         }
         if (!in_array($invoice['status'], Invoices::OPEN, true)) {
-            throw AccountingRejectedException::coded('conflict', 'Invoice ' . ($invoice['number'] ?? '') . ' has nothing left to pay', 409, $field);
+            throw AccountingRejectedException::coded('conflict', 'Invoice ' . ($invoice['number'] ?? '') . ' has nothing left to pay', 409, $field)->because('nothing_owed', ['name' => (string) ($invoice['number'] ?? '')]);
         }
         $owed = (int) $invoice['total_minor'] - (int) $invoice['paid_minor'] - (int) $invoice['credited_minor'];
         $left = $this->unallocated($tenantId, $paymentId);
@@ -277,7 +277,7 @@ final class Payments
             throw AccountingRejectedException::field(
                 $field,
                 'Allocate from 1 to ' . min($owed, $left) . ' minor units: the invoice owes ' . $owed . ' and the payment has ' . $left . ' left'
-            );
+            )->because('allocate_range');
         }
         $this->db->run(
             'INSERT INTO acc_allocations (tenant_id, invoice_id, payment_id, amount_minor, allocated_on, created_by_profile_id)
@@ -312,7 +312,7 @@ final class Payments
     {
         $payment = $this->row($tenantId, $paymentId) ?? throw AccountingRejectedException::notFound('Payment');
         self::assertWaiting($payment);
-        $date = $date === null ? $this->today() : Periods::date($date, 'deposited_on');
+        $date = $date === null ? $this->today($tenantId) : Periods::date($date, 'deposited_on');
         $bank = $bankAccountId === null ? $this->workspace->roleAccountId($tenantId, 'bank') : $this->moneyAccount($tenantId, $bankAccountId, 'account_id');
         $contactId = AccountingDb::int($payment['contact_id']);
         $out = $payment['direction'] === 'out';
@@ -356,7 +356,7 @@ final class Payments
         if ($feeMinor < 0) {
             throw AccountingRejectedException::field('fee_minor', 'fee_minor is 0 or more');
         }
-        $date = $date === null ? $this->today() : Periods::date($date, 'bounced_on');
+        $date = $date === null ? $this->today($tenantId) : Periods::date($date, 'bounced_on');
         $reason = trim($note) !== '' ? mb_substr(trim($note), 0, 400) : 'Cheque ' . ($payment['cheque_number'] ?? '') . ' bounced';
         $this->db->transaction(function () use ($tenantId, $paymentId, $actor, $date, $feeMinor, $reason): void {
             $payment = $this->locked($tenantId, $paymentId);
@@ -387,7 +387,13 @@ final class Payments
                 'UPDATE acc_allocations SET reversed_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND payment_id = :id AND reversed_at IS NULL',
                 [':tenant_id' => $tenantId, ':id' => $paymentId]
             );
-            foreach (array_unique($released) as $invoiceId) {
+            $released = array_values(array_unique($released));
+            sort($released);
+            foreach ($released as $invoiceId) {
+                // Held as settle() holds it: another payment settling it now is counted, not overwritten (#3469).
+                if ($this->db->isPostgres()) {
+                    $this->db->one('SELECT id FROM acc_invoices WHERE tenant_id = :tenant_id AND id = :id FOR UPDATE', [':tenant_id' => $tenantId, ':id' => $invoiceId]);
+                }
                 $this->invoices->refresh($tenantId, $invoiceId);
             }
             $this->db->run(
@@ -395,7 +401,7 @@ final class Payments
                   WHERE tenant_id = :tenant_id AND id = :id',
                 [':entry_id' => (int) $reversal['entry']['id'], ':tenant_id' => $tenantId, ':id' => $paymentId]
             );
-            $this->notify(Events::ACCOUNTING_CHEQUE_BOUNCED, $tenantId, $paymentId, $actor, ['fee_minor' => $feeMinor, 'reopened_invoice_ids' => array_values(array_unique($released))]);
+            $this->notify(Events::ACCOUNTING_CHEQUE_BOUNCED, $tenantId, $paymentId, $actor, ['fee_minor' => $feeMinor, 'reopened_invoice_ids' => $released]);
         });
 
         return $this->get($tenantId, $paymentId);
@@ -408,24 +414,24 @@ final class Payments
      * bank, or a payment provider's payout to the bank.
      *
      * @param array<string, mixed> $data `from_account_id`, `to_account_id`, `amount_minor` or `amount`, `paid_on`, `reference`, `notes`
-     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, owner_plugin?: ?string} $meta
+     * @param array{agent_id?: ?int, on_behalf_of?: ?int, external_ref?: ?string, earlier_ref?: ?string, owner_plugin?: ?string} $meta
      * @return array{payment: array<string, mixed>, repeated: bool}
      */
     public function transfer(int $tenantId, ?int $actor, array $data, array $meta = []): array
     {
         $this->workspace->ensure($tenantId);
         $external = self::externalRef($meta['external_ref'] ?? null);
-        if ($external !== null && ($done = $this->idByExternal($tenantId, $external)) !== null) {
+        if ($external !== null && ($done = $this->idByExternal($tenantId, $external, 'transfer', $meta['earlier_ref'] ?? null)) !== null) {
             return ['payment' => $this->get($tenantId, $done), 'repeated' => true];
         }
         $currency = $this->workspace->books($tenantId)['base_currency'];
         $from = $this->moneyAccount($tenantId, $data['from_account_id'] ?? null, 'from_account_id');
         $to = $this->moneyAccount($tenantId, $data['to_account_id'] ?? null, 'to_account_id');
         if ($from === $to) {
-            throw AccountingRejectedException::field('to_account_id', 'A transfer goes to another account');
+            throw AccountingRejectedException::field('to_account_id', 'A transfer goes to another account')->because('transfer_same');
         }
         $amount = $this->amount($data, $currency, 'amount');
-        $date = isset($data['paid_on']) && $data['paid_on'] !== '' ? Periods::date($data['paid_on'], 'paid_on') : $this->today();
+        $date = isset($data['paid_on']) && $data['paid_on'] !== '' ? Periods::date($data['paid_on'], 'paid_on') : $this->today($tenantId);
         $reference = self::text($data['reference'] ?? null, 200, 'reference', false) ?? '';
         $notes = is_string($data['notes'] ?? null) ? mb_substr(trim($data['notes']), 0, 2000) : '';
         $cash = $this->workspace->roleAccountId($tenantId, 'cash');
@@ -468,10 +474,10 @@ final class Payments
                 return $id;
             });
         } catch (\PDOException $e) {
-            if ($external !== null && AccountingDb::isUniqueViolation($e) && ($done = $this->idByExternal($tenantId, $external)) !== null) {
+            if ($external !== null && AccountingDb::isUniqueViolation($e) && ($done = $this->idByExternal($tenantId, $external, 'transfer', $meta['earlier_ref'] ?? null)) !== null) {
                 return ['payment' => $this->get($tenantId, $done), 'repeated' => true];
             }
-            throw $e;
+            throw self::usedElsewhere($e, $external);
         }
 
         return ['payment' => $this->get($tenantId, $id), 'repeated' => false];
@@ -632,15 +638,15 @@ final class Payments
         }
         $typed = $data[$field] ?? null;
         if (!is_string($typed) && !is_int($typed)) {
-            throw AccountingRejectedException::field($field, $field . ' is what was paid, such as "125.500", or give amount_minor');
+            throw AccountingRejectedException::field($field, $field . ' is what was paid, such as "125.500", or give amount_minor')->because('amount_missing');
         }
         try {
             $minor = Currency::parse((string) $typed, $currency);
         } catch (MoneyException) {
-            throw AccountingRejectedException::field($field, $field . ' is an amount in ' . $currency . ' with its decimals, such as "125.500"');
+            throw AccountingRejectedException::field($field, $field . ' is an amount in ' . $currency . ' with its decimals, such as "125.500"')->because('amount_number', ['currency' => $currency]);
         }
         if ($minor <= 0) {
-            throw AccountingRejectedException::field($field, $field . ' must be more than 0');
+            throw AccountingRejectedException::field($field, $field . ' must be more than 0')->because('amount_zero');
         }
 
         return $minor;
@@ -656,7 +662,7 @@ final class Payments
             throw AccountingRejectedException::field('contact_id', 'contact_id is a ' . $who . ' here');
         }
         if (!DbBool::of($contact[$flag])) {
-            throw AccountingRejectedException::field('contact_id', $contact['name'] . ' is not marked as a ' . $who . '; mark them as one on their contact page first');
+            throw AccountingRejectedException::field('contact_id', $contact['name'] . ' is not marked as a ' . $who . '; mark them as one on their contact page first')->because($who === 'supplier' ? 'not_supplier' : 'not_customer', ['name' => (string) $contact['name']]);
         }
 
         return (int) $contact['id'];
@@ -673,7 +679,7 @@ final class Payments
             throw AccountingRejectedException::field($field, $field . ' is an account here that takes lines');
         }
         if ($row['type'] !== 'asset' || !in_array($row['subtype'], ['bank', 'cash', 'current_asset'], true)) {
-            throw AccountingRejectedException::field($field, $field . ' must be a bank, cash or money-in-transit account');
+            throw AccountingRejectedException::field($field, $field . ' must be a bank, cash or money-in-transit account')->because('account_not_money');
         }
 
         return (int) $row['id'];
@@ -684,12 +690,21 @@ final class Payments
         return (string) ($this->db->one('SELECT name FROM contacts WHERE tenant_id = :tenant_id AND id = :id', [':tenant_id' => $tenantId, ':id' => $contactId])['name'] ?? '');
     }
 
-    private function idByExternal(int $tenantId, string $external): ?int
+    /** The payment a reference already made in this direction (#3455). `$earlier` is how it was written before. */
+    private function idByExternal(int $tenantId, string $external, string $direction, ?string $earlier = null): ?int
     {
         return AccountingDb::int($this->db->one(
-            'SELECT id FROM acc_payments WHERE tenant_id = :tenant_id AND external_ref = :ref',
-            [':tenant_id' => $tenantId, ':ref' => $external]
+            'SELECT id FROM acc_payments WHERE tenant_id = :tenant_id AND external_ref IN (:ref, :earlier) AND direction = :direction ORDER BY id DESC LIMIT 1',
+            [':tenant_id' => $tenantId, ':ref' => $external, ':earlier' => $earlier ?? $external, ':direction' => $direction]
         )['id'] ?? null);
+    }
+
+    /** The answer when the reference belongs to a payment in another direction. */
+    private static function usedElsewhere(\PDOException $e, ?string $external): \Throwable
+    {
+        return $external !== null && AccountingDb::isUniqueViolation($e) && str_contains($e->getMessage(), 'external_ref')
+            ? new AccountingRejectedException('This reference was already used for another kind of payment', 409)
+            : $e;
     }
 
     private static function externalRef(mixed $ref): ?string
@@ -708,7 +723,7 @@ final class Payments
     {
         if ($value === null || (is_string($value) && trim($value) === '')) {
             if ($required) {
-                throw AccountingRejectedException::field($field, $field . ' is needed');
+                throw AccountingRejectedException::field($field, $field . ' is needed')->because($field === 'cheque_number' ? 'cheque_number_missing' : 'missing');
             }
 
             return null;
@@ -739,7 +754,7 @@ final class Payments
     private static function assertWaiting(array $payment): void
     {
         if ($payment['method'] !== 'cheque' || $payment['cheque_status'] !== 'waiting' || $payment['status'] !== 'posted') {
-            throw new AccountingRejectedException('Only a cheque that is waiting can be deposited or cleared', 409);
+            throw (new AccountingRejectedException('Only a cheque that is waiting can be deposited or cleared', 409))->because('cheque_not_waiting');
         }
     }
 
@@ -747,13 +762,13 @@ final class Payments
     private static function assertStands(array $payment): void
     {
         if ($payment['method'] !== 'cheque' || !in_array($payment['cheque_status'], ['waiting', 'cleared'], true) || $payment['status'] !== 'posted') {
-            throw new AccountingRejectedException('Only a cheque that stands can bounce', 409);
+            throw (new AccountingRejectedException('Only a cheque that stands can bounce', 409))->because('cheque_undone');
         }
     }
 
-    private function today(): string
+    private function today(int $tenantId): string
     {
-        return ($this->clock !== null ? ($this->clock)() : new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d');
+        return ($this->clock !== null ? ($this->clock)($tenantId) : new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format('Y-m-d');
     }
 
     /** @param array<string, mixed> $extra */

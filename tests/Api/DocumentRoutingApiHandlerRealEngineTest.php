@@ -221,6 +221,7 @@ final class DocumentRoutingApiHandlerRealEngineTest extends TestCase
 
         self::assertSame(422, $response->getStatusCode());
         self::assertStringContainsString('acme:committee', $this->json($response)['error']);
+        self::assertSame(['code' => 'rule_missing', 'step' => 1], $this->json($response)['details'] ?? null);
     }
 
     public function testAConfigTheRuleRefusesIsA422CarryingTheRulesOwnMessage(): void
@@ -235,6 +236,7 @@ final class DocumentRoutingApiHandlerRealEngineTest extends TestCase
         $error = $this->json($response)['error'];
         self::assertStringContainsString('Step 1', $error, 'the failing step is named');
         self::assertStringContainsString('role_id', $error);
+        self::assertSame(['code' => 'choose_who', 'step' => 1], $this->json($response)['details'] ?? null);
     }
 
     public function testStepsMustBeAJsonArrayRatherThanAnObject(): void
@@ -715,6 +717,7 @@ final class DocumentRoutingApiHandlerRealEngineTest extends TestCase
 
         self::assertSame(422, $response->getStatusCode());
         self::assertStringContainsString('no stages yet', (string) $this->json($response)['error']);
+        self::assertSame('template_empty', $this->json($response)['details']['code'] ?? null);
         self::assertSame([], $this->reachedProfiles(), 'a refused apply must write nothing');
     }
 

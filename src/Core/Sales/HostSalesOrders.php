@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Whity\Core\Sales;
 
+use Whity\Core\Audit\AuditContext;
 use Whity\Core\Crm\DealViewer;
 use Whity\Core\Db\DbBool;
+use Whity\Core\Inventory\BranchedPlaces;
+use Whity\Core\Inventory\Host\HostInventoryGuard;
+use Whity\Core\Inventory\InventoryRejectedException;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Sales\SalesOrder;
@@ -18,6 +22,9 @@ use Whity\Sdk\Sales\SalesOrders as SdkSalesOrders;
  * runs in. Every order goes through {@see SalesOrders}, the same checks,
  * reservations and events as the order screen; the plugin's reference makes
  * a retry answer the order it made.
+ *
+ * The one in the container serves every plugin, so it can't tell their
+ * references apart; {@see forPlugin()} makes the one `$ctx->sales()` gives (#3468).
  */
 final class HostSalesOrders implements SdkSalesOrders
 {
@@ -34,8 +41,16 @@ final class HostSalesOrders implements SdkSalesOrders
         private readonly \Closure $hasPermission,
         ?\Closure $workspace = null,
         private readonly ?\Closure $viewer = null,
+        private readonly ?HostInventoryGuard $guard = null,
+        private readonly ?string $plugin = null,
     ) {
         $this->workspace = $workspace ?? static fn (): ?int => TenantContext::getTenantId();
+    }
+
+    /** The same orders, taken as this plugin. */
+    public function forPlugin(string $slug): self
+    {
+        return new self($this->orders, $this->hasPermission, $this->workspace, $this->viewer, $this->guard, $slug);
     }
 
     public function list(array $filter = [], int $limit = 50, int $offset = 0): array
@@ -49,7 +64,7 @@ final class HostSalesOrders implements SdkSalesOrders
                 'contact_id' => $filter['contactId'] ?? null,
                 'deal_id' => $filter['dealId'] ?? null,
                 'quote_id' => $filter['quoteId'] ?? null,
-            ], $limit, $offset)
+            ], $limit, $offset, $this->guard?->reads($tenantId, CorePermissions::SALES_ORDERS_READ)->orderSql('o.location_id', 'o.created_by_profile_id', AuditContext::getActor()->profileId) ?? '')
         ));
     }
 
@@ -57,7 +72,12 @@ final class HostSalesOrders implements SdkSalesOrders
     {
         $tenantId = $this->tenant();
         try {
+            if ($this->guard !== null) {
+                $this->guard->branched()?->salesOrder($tenantId, $this->guard->reads($tenantId, CorePermissions::SALES_ORDERS_READ), $orderId, AuditContext::getActor()->profileId);
+            }
             $o = $this->orders->get($tenantId, $orderId);
+        } catch (InventoryRejectedException) {
+            return null;
         } catch (SalesRejectedException $e) {
             return $e->status === 404 ? null : throw self::refused($e);
         }
@@ -103,11 +123,28 @@ final class HostSalesOrders implements SdkSalesOrders
             return $out;
         }, $lines) : $lines;
         return $this->call(function () use ($tenantId, $actingProfileId, $head, $externalRef): SalesOrder {
-            $made = $this->orders->create($tenantId, $actingProfileId, $head, ['idempotency_key' => 'plugin:' . $externalRef], $this->viewer === null ? null : ($this->viewer)($tenantId, $actingProfileId));
+            $head = $this->guard === null ? $head : BranchedPlaces::shipping($this->guard->writes($tenantId, $actingProfileId, CorePermissions::SALES_ORDERS_WRITE), $head, true);
+            $made = $this->orders->create($tenantId, $actingProfileId, $head, $this->taken($externalRef), $this->viewer === null ? null : ($this->viewer)($tenantId, $actingProfileId));
             $o = $this->orders->get($tenantId, (int) $made['order']['id']);
 
             return self::order($o, self::lines($o), (bool) $made['repeated']);
         });
+    }
+
+    /**
+     * Whose order it is. A plugin's name and its reference together can be
+     * longer than the column, so they are kept as a hash.
+     *
+     * @return array{idempotency_key: string, source_plugin?: string}
+     */
+    private function taken(string $externalRef): array
+    {
+        if ($this->plugin === null) {
+            // As every order since SDK 1.218, so their retries still find them.
+            return ['idempotency_key' => 'plugin:' . $externalRef];
+        }
+
+        return ['idempotency_key' => 'plugin-order:' . hash('sha256', $this->plugin . "\n" . $externalRef), 'source_plugin' => mb_substr($this->plugin, 0, 60)];
     }
 
     // ── inside ───────────────────────────────────────────────────────────
@@ -178,6 +215,8 @@ final class HostSalesOrders implements SdkSalesOrders
             return $do();
         } catch (SalesRejectedException $e) {
             throw self::refused($e);
+        } catch (InventoryRejectedException $e) {
+            throw new SalesOrderRefused($e->clientMessage, SalesOrderRefused::NOT_ALLOWED, 'locationId');
         } catch (\Whity\Sdk\Hooks\HookVetoException $e) {
             throw new SalesOrderRefused($e->getMessage(), SalesOrderRefused::VETOED);
         }

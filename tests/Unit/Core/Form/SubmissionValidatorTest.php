@@ -251,6 +251,21 @@ final class SubmissionValidatorTest extends TestCase
         SubmissionValidator::validate($fields, ['areas' => ['lighting', 'plumbing', 'heating']]);
     }
 
+    public function testAMultiselectKeepsNumericChoicesAsStrings(): void
+    {
+        $fields = [self::field('year', FieldType::MULTISELECT, [
+            'options' => [
+                ['value' => '2025', 'label' => ['en' => '2025']],
+                ['value' => '2026', 'label' => ['en' => '2026']],
+                ['value' => 'later', 'label' => ['en' => 'Later']],
+            ],
+        ])];
+
+        $result = SubmissionValidator::validate($fields, ['year' => ['2025', 'later', '2026', '2025']]);
+
+        self::assertSame(['2025', 'later', '2026'], $result['values']['year']);
+    }
+
     public function testAnAuthorSuppliedPatternIsAppliedWithDelimitersItCannotInfluence(): void
     {
         $fields = [self::field('asset_tag', FieldType::TEXT, [
@@ -283,6 +298,15 @@ final class SubmissionValidatorTest extends TestCase
         $tightened = [self::field('summary', FieldType::TEXT, ['validation' => ['maxLength' => 5]])];
         $this->expectException(FormRejectedException::class);
         SubmissionValidator::validate($tightened, ['summary' => 'far too long']);
+    }
+
+    public function testATextLimitCountsLettersNotBytes(): void
+    {
+        $fields = [self::field('summary', FieldType::TEXT, ['validation' => ['maxLength' => 5]])];
+
+        self::assertSame('مرحبا', SubmissionValidator::validate($fields, ['summary' => 'مرحبا'])['values']['summary']);
+        $this->expectException(FormRejectedException::class);
+        SubmissionValidator::validate($fields, ['summary' => 'مرحبا!']);
     }
 
     public function testAFieldCannotRaiseTheTextCeilingAboveThePlatformMaximum(): void

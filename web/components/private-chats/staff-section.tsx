@@ -163,7 +163,7 @@ function StartDialog({ api, chats, onStarted, onClose }: { api: PrivateChatApi; 
               {found.map((p) => (
                 <li key={p.profile_id}>
                   <button type="button" disabled={busy} className={row} onClick={() => void start(() => api.openDirect(p.profile_id))}>
-                    <Avatar name={p.name} size={32} />
+                    <Avatar name={p.name} personId={p.profile_id} size={32} />
                     <bdi className="truncate">{p.name}</bdi>
                   </button>
                 </li>

@@ -228,6 +228,24 @@ final class PurchaseOrdersRealEngineTest extends TestCase
         self::assertTrue($closed['lines'][0]['is_closed']);
     }
 
+    /** #3463 */
+    public function testOnlyALineOfThisApprovedOrderIsClosed(): void
+    {
+        $order = $this->orders->submit(1, $this->draft('10')['id'], self::AMRO);
+        foreach ([[999999, 404], [$order['lines'][0]['id'], 409]] as [$line, $status]) {
+            if ($status === 409) {
+                $this->orders->cancel(1, $order['id'], self::AMRO);
+            }
+            try {
+                $this->orders->closeLine(1, $order['id'], $line, self::AMRO);
+                self::fail('it was closed');
+            } catch (InventoryRejectedException $e) {
+                self::assertSame($status, $e->status);
+            }
+        }
+        self::assertSame('cancelled', $this->orders->get(1, $order['id'])['status']);
+    }
+
     public function testTheRouteApprovesOrSendsBackAndTheSubmittingHookCanRefuse(): void
     {
         $subject = new OrderRouteSubject(new InventoryDb($this->pdo), $this->orders);

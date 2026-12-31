@@ -7,11 +7,13 @@ namespace Tests\Api;
 use PDO;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\SchemaFromMigrations;
+use Whity\Core\Branch\BranchAccess;
 use Whity\Core\Form\FormRepository;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Search\CoreSearchSources;
 use Whity\Core\Search\DocumentsSearchSource;
 use Whity\Core\Search\SearchContext;
+use Whity\Core\Search\SearchIndex;
 use Whity\Core\Search\SearchService;
 use Whity\Core\Text\SearchText;
 
@@ -55,6 +57,89 @@ final class SearchRealEngineTest extends TestCase
         self::assertSame('احمد', SearchText::fold('أَحْمَد'));
     }
 
+    // ---- with and without the index ----
+
+    /** PostgreSQL without pg_trgm finds the same, only slower. */
+    public function testTheIndexChangesNothingThatIsFound(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Only PostgreSQL has the index.');
+        }
+        foreach (array_keys(SearchIndex::COLUMNS) as $table) {
+            self::assertTrue(SearchIndex::isBuilt($this->pdo, $table), $table);
+        }
+        $all = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL];
+        $typed = ['example', 'recipt bakery', 'مدرسه احمد', 'المدرسة', 'مدرصة', 'bakery nowhere', 'private memo', 'ab', 'withdrawn', 'today'];
+        $with = array_map(fn (string $q): array => $this->search($q, $all), $typed);
+
+        foreach (array_keys(SearchIndex::COLUMNS) as $table) {
+            $this->pdo->exec('DROP INDEX ' . SearchIndex::name($table));
+        }
+        (new \ReflectionProperty(SearchIndex::class, 'built'))->setValue(null, null);
+        self::assertFalse(SearchIndex::isBuilt($this->pdo, 'documents'));
+
+        self::assertSame($with, array_map(fn (string $q): array => $this->search($q, $all), $typed));
+    }
+
+    /** The database uses the index only for the very expression it holds. */
+    public function testTheDatabaseCanUseTheIndex(): void
+    {
+        if ($this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            self::markTestSkipped('Only PostgreSQL has the index.');
+        }
+        $this->pdo->exec('SET enable_seqscan = off');
+        foreach (array_keys(SearchIndex::COLUMNS) as $table) {
+            $plan = $this->pdo->query("EXPLAIN SELECT x.id FROM {$table} x WHERE " . SearchIndex::words($table, 'x') . " ~ 'bakery'");
+            self::assertNotFalse($plan);
+            self::assertStringContainsString(SearchIndex::name($table), implode("\n", $plan->fetchAll(PDO::FETCH_COLUMN)));
+        }
+    }
+
+    // ---- money and bookings ----
+
+    public function testMoneyIsFoundOnlyWithItsOwnPermissionAndInTheReadersBranches(): void
+    {
+        $this->pdo->exec("INSERT INTO organizational_units (id, tenant_id, parent_id, name, slug, created_at) VALUES
+            (71, 1, NULL, 'North', 'north', CURRENT_TIMESTAMP), (72, 1, NULL, 'South', 'south', CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name) VALUES (81, 1, 'Orbit Repairs'), (82, 2, 'Orbit Elsewhere')");
+        $this->pdo->exec("INSERT INTO acc_invoices (id, tenant_id, kind, number, contact_id, issue_date, due_date, status, currency, total_minor) VALUES
+            (91, 1, 'sale', 'INV-91', 81, '2026-12-04', '2027-01-04', 'issued', 'USD', 52250), (92, 1, 'sale', 'INV-92', 81, '2026-12-05', '2027-01-04', 'issued', 'JOD', 522500),
+            (93, 1, 'purchase', 'BILL-93', 81, '2026-12-05', '2027-01-04', 'issued', 'USD', 100), (94, 2, 'sale', 'INV-94', 82, '2026-12-05', '2027-01-04', 'issued', 'USD', 52200)");
+        $this->pdo->exec("INSERT INTO acc_accounts (id, tenant_id, code, name, type) VALUES (1, 1, '4000', 'Sales', 'income')");
+        $this->pdo->exec("INSERT INTO acc_tax_codes (id, tenant_id, code, name, direction) VALUES (1, 1, 'none', 'None', 'sale')");
+        $this->pdo->exec('INSERT INTO acc_invoice_lines (tenant_id, invoice_id, line_no, quantity, unit_price_minor, tax_code_id, total_minor, account_id, ou_id) VALUES (1, 91, 1, 1, 1, 1, 1, 1, 71), (1, 92, 1, 1, 1, 1, 1, 1, 72)');
+        $this->pdo->exec("INSERT INTO sales_quotes (id, tenant_id, number, status, contact_id, issue_date, valid_until, currency, total_minor, replaces_id) VALUES
+            (95, 1, 'QT-95', 'sent', 81, '2026-12-05', '2027-01-05', 'USD', 100, NULL), (96, 1, 'QT-96', 'replaced', 81, '2026-12-05', '2027-01-05', 'USD', 100, NULL), (97, 1, 'QT-97', 'draft', 81, '2026-12-05', '2027-01-05', 'USD', 100, 95)");
+        $everything = [CorePermissions::INVOICES_READ, CorePermissions::BILLS_READ, CorePermissions::QUOTES_READ, CorePermissions::CONTACTS_READ];
+
+        self::assertSame(['bill' => ['93'], 'contact' => ['81'], 'invoice' => ['92', '91'], 'quote' => ['95']], $this->ids('orbit', $everything));
+        // The customer's name on an invoice is no way around the permission for either.
+        self::assertSame(['invoice' => ['92', '91']], $this->ids('orbit', [CorePermissions::INVOICES_READ]));
+        self::assertSame(['contact' => ['81']], $this->ids('orbit', [CorePermissions::CONTACTS_READ]));
+        self::assertSame(['invoice' => ['92', '91']], $this->ids('522', [CorePermissions::INVOICES_READ]));
+
+        foreach (['orbit', 'orbti', '522', 'unpaid', 'december 2026', 'invoice orbit'] as $typed) {
+            self::assertSame(['invoice' => ['91']], $this->ids($typed, [CorePermissions::INVOICES_READ], [71]), $typed);
+        }
+        self::assertSame([], $this->ids('INV-92', [CorePermissions::INVOICES_READ], [71]));
+        self::assertSame([], $this->ids('orbit', [CorePermissions::INVOICES_READ], []));
+        self::assertSame([], $this->ids('orbit', [CorePermissions::BILLS_READ], [71]));
+    }
+
+    public function testABookingOpensOnTheWorkspacesOwnDay(): void
+    {
+        $this->pdo->exec("INSERT INTO calendar_services (id, tenant_id, name, duration_minutes) VALUES (61, 1, '{\"en\":\"Cake tasting\"}', 60)");
+        foreach ([62 => 'confirmed', 63 => 'expired'] as $id => $status) {
+            $this->pdo->exec("INSERT INTO calendar_bookings (id, tenant_id, service_id, profile_id, customer_name, starts_at, ends_at, blocks_from, blocks_until, status, source)
+                VALUES ({$id}, 1, 61, " . self::ME . ", 'Maya', '2027-01-07 22:30:00', '2027-01-07 23:30:00', '2027-01-07 22:30:00', '2027-01-07 23:30:00', '{$status}', 'staff')");
+        }
+
+        $results = $this->search('tasting maya', [CorePermissions::CALENDAR_READ]);
+
+        self::assertSame(['/calendar?date=2027-01-08&booking=62'], array_column($results[0]['results'], 'url'));
+        self::assertSame([], $this->search('tasting maya', [CorePermissions::INVOICES_READ]));
+    }
+
     // ---- what each caller sees ----
 
     public function testArabicVariantsFindEachOther(): void
@@ -69,7 +154,7 @@ final class SearchRealEngineTest extends TestCase
     {
         $everything = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL, CorePermissions::FORMS_READ, CorePermissions::USERS_READ, CorePermissions::OUS_READ];
 
-        self::assertSame(['document', 'form', 'person', 'ou'], array_column($this->search('example', $everything), 'type'));
+        self::assertEqualsCanonicalizing(['document', 'form', 'person', 'ou'], array_column($this->search('example', $everything), 'type'));
         self::assertSame(['form'], array_column($this->search('example', [CorePermissions::FORMS_READ]), 'type'));
         self::assertSame([], $this->search('example', []));
     }
@@ -82,11 +167,34 @@ final class SearchRealEngineTest extends TestCase
         self::assertEqualsCanonicalizing(['Example Bakery invoice', 'Example Bakery receipt'], $titles);
     }
 
+    /** Not by a slip, a synonym, the kind, a date or the whole list: what I may not open stays unsaid. */
+    public function testNoSearchGivesAwayADocumentTheCallerMayNotOpen(): void
+    {
+        foreach (['private memo', 'privte', 'memo', 'document', 'today', 'example', 'example bakery private memo', 'مستند'] as $typed) {
+            $found = $this->search($typed, [CorePermissions::DOCUMENTS_READ]);
+            self::assertStringNotContainsStringIgnoringCase('memo', (string) json_encode(array_column($found, 'results')), $typed);
+        }
+        self::assertSame([], $this->search('private memo', [CorePermissions::DOCUMENTS_READ]));
+        self::assertNotSame([], $this->search('private memo', [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL]));
+    }
+
+    public function testTheBestMatchComesFirstAndSaysWhy(): void
+    {
+        $everything = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL];
+        $results = $this->search('recipt bakery', $everything)[0]['results'];
+
+        self::assertSame(['Example Bakery receipt', 1], [$results[0]['title'], $results[0]['rank']]);
+        self::assertSame([['reason' => 'close', 'word' => 'receipt']], $results[0]['why']);
+        self::assertSame(['receipt', 'bakery'], $results[0]['words']);
+    }
+
     public function testNothingFromAnotherTenantIsFound(): void
     {
         $everything = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL, CorePermissions::FORMS_READ, CorePermissions::USERS_READ, CorePermissions::OUS_READ];
 
-        self::assertSame([], $this->search('elsewhere', $everything));
+        foreach (['elsewhere', 'elsewere', 'office', 'elsewhere person'] as $typed) {
+            self::assertStringNotContainsStringIgnoringCase('elsewhere', (string) json_encode($this->search($typed, $everything)), $typed);
+        }
     }
 
     public function testFormsMatchEitherLanguageAndPeopleMatchNameOrEmail(): void
@@ -110,7 +218,7 @@ final class SearchRealEngineTest extends TestCase
     public function testTheTypesFilterAndLimitApply(): void
     {
         $everything = [CorePermissions::DOCUMENTS_READ, CorePermissions::DOCUMENTS_READ_ALL, CorePermissions::FORMS_READ];
-        $service    = new SearchService(fn (): array => CoreSearchSources::all($this->pdo));
+        $service    = new SearchService(fn (): array => CoreSearchSources::all($this->pdo, new BranchAccess($this->pdo, static fn (): array => [null]), static fn (): \DateTimeZone => new \DateTimeZone('Asia/Amman')));
         $context    = $this->context($everything);
 
         $only = $service->search($context, 'example', ['form']);
@@ -135,12 +243,29 @@ final class SearchRealEngineTest extends TestCase
     }
 
     /**
-     * @param list<string> $permissions
+     * @param list<string>   $permissions
+     * @param list<int|null> $units where they are held, null for the whole workspace
+     * @return array<string, list<string>>
+     */
+    private function ids(string $q, array $permissions, array $units = [null]): array
+    {
+        $ids = [];
+        foreach ($this->search($q, $permissions, $units) as $group) {
+            $ids[$group['type']] = array_column($group['results'], 'id');
+        }
+        ksort($ids);
+
+        return $ids;
+    }
+
+    /**
+     * @param list<string>   $permissions
+     * @param list<int|null> $units
      * @return list<array<string, mixed>>
      */
-    private function search(string $q, array $permissions): array
+    private function search(string $q, array $permissions, array $units = [null]): array
     {
-        return (new SearchService(fn (): array => CoreSearchSources::all($this->pdo)))
+        return (new SearchService(fn (): array => CoreSearchSources::all($this->pdo, new BranchAccess($this->pdo, static fn (): array => $units), static fn (): \DateTimeZone => new \DateTimeZone('Asia/Amman'))))
             ->search($this->context($permissions), $q);
     }
 

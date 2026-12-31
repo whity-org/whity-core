@@ -70,6 +70,14 @@ final readonly class Branding
         public string $productName = 'Whity',
         /** @var array<string, mixed>|null WHIT-1722: the skin in use (SkinResolver), or null for none. */
         public ?array $skin = null,
+        /**
+         * What the theme says about printed documents (its `documents` block:
+         * accentUse, titleFace, largePrint). Only the document themes read it
+         * ({@see \Whity\Core\Document\Theme\DocumentThemeResolver}).
+         *
+         * @var array<string, mixed>
+         */
+        public array $documents = [],
     ) {
     }
 
@@ -85,6 +93,23 @@ final readonly class Branding
         $names = $this->skin['brand']['name'] ?? null;
 
         return $names !== null && ($names['en'] ?? null) === $this->siteName ? $names : null;
+    }
+
+    /**
+     * The colour the brand is known by where there is room for one: an email's
+     * tile, a notification's icon, a shared link's card, an installed app. The
+     * main colour when one is set, else the chosen theme's or skin's own, else
+     * null for Whity Blue. `mainColor` stays what somebody set by hand.
+     */
+    public function brandColour(): ?string
+    {
+        if ($this->mainColor !== null) {
+            return $this->mainColor;
+        }
+        $light = is_array($this->theme['light'] ?? null) ? $this->theme['light'] : [];
+        $colour = $light['brand'] ?? $light['primary'] ?? null;
+
+        return is_string($colour) && preg_match('/^#[0-9a-fA-F]{6}$/', $colour) === 1 ? strtolower($colour) : null;
     }
 
     /**

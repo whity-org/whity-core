@@ -797,7 +797,7 @@ export function ThemePicker({ scope, canWrite }: ThemePickerProps) {
 
   return (
     <>
-    {data?.skins && data.skins.items.length > 0 && (
+    {data?.skins && (data.skins.items.length > 0 || (data.skins.problems ?? []).length > 0) && (
       <SkinPicker
         skins={data.skins}
         scope={scope}

@@ -298,7 +298,7 @@ function OpinionRow({ opinion, onChanged }: { opinion: RouteOpinion; onChanged: 
   return (
     <li className="space-y-2 rounded-control border border-border p-3" data-slot="route-opinion" data-status={opinion.status}>
       <div className="flex flex-wrap items-center gap-2">
-        <ActorChip name={name} labels={{ person: t('opinions.person', 'person') }} />
+        <ActorChip name={name} personId={opinion.reviewer?.profile_id} labels={{ person: t('opinions.person', 'person') }} />
         <StatusBadge opinion={opinion} t={t} />
         {opinion.used && <Badge variant="secondary">{t('opinions.status.used', 'From an earlier round')}</Badge>}
       </div>

@@ -21,7 +21,8 @@ import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { PURCHASES_READ, PURCHASES_WRITE, inventoryApi, nameIn } from '@/lib/inventory/api';
+import { PURCHASES_READ, PURCHASES_WRITE, inventoryApi, nameIn, yours } from '@/lib/inventory/api';
+import { CoversNote } from '@/components/money/covers-note';
 
 export function SupplierActivity({ contactId }: { contactId: number }) {
   const t = useTranslation('admin');
@@ -79,13 +80,14 @@ export function SupplierActivity({ contactId }: { contactId: number }) {
             <Icon name="receipt" size={16} />
             {t('contacts.purchaseOrders', 'Purchase orders')}
           </h2>
-          {canOrder && data.places.length > 0 && (
+          {canOrder && yours(data.places).length > 0 && (
             <Button variant="outline" size="sm" onClick={() => setOrdering(true)} data-testid="contact-new-po">
               <Icon name="plus" />
               {t('inventory.po.new', 'New purchase order')}
             </Button>
           )}
         </div>
+        <CoversNote covers={data.orders.covers} />
         {data.orders.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('contacts.purchaseOrders.none', 'No purchase orders yet.')}</p>
         ) : (
@@ -112,7 +114,7 @@ export function SupplierActivity({ contactId }: { contactId: number }) {
         <PurchaseOrderDialog
           open={ordering}
           onOpenChange={setOrdering}
-          places={data.places}
+          places={yours(data.places)}
           currency={currency}
           supplierId={contactId}
           onSaved={(order) => router.push(`/inventory/purchase-orders/${order.id}`)}

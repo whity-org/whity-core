@@ -74,6 +74,51 @@ final class FormReferences
     }
 
     /**
+     * The reference approving this submission now would give it, without taking
+     * a number: for a preview. Another approval in between takes it first, so
+     * it is a forecast, never a promise. Null when approval gives none.
+     *
+     * @param array<string, string> $stepValues Values entered at flow steps, by key.
+     */
+    public function expectedOnApproval(int $tenantId, int $submissionId, array $stepValues = []): ?string
+    {
+        $stmt = $this->db->prepare(
+            'SELECT s.reference, f.reference_format, f.reference_assign
+               FROM form_submissions s
+               JOIN forms f ON f.id = s.form_id AND f.tenant_id = s.tenant_id
+              WHERE s.id = :id AND s.tenant_id = :tenant_id'
+        );
+        $stmt->execute([':id' => $submissionId, ':tenant_id' => $tenantId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        $stmt->closeCursor();
+        $format = is_array($row) ? (string) ($row['reference_format'] ?? '') : '';
+        if (!is_array($row)
+            || $row['reference'] !== null
+            || ($row['reference_assign'] ?? FormReferenceAssign::SUBMIT) !== FormReferenceAssign::APPROVAL
+            || $format === ''
+            || ($stepValues === [] && FormReferenceFormat::usesStepValues($format))) {
+            return null;
+        }
+
+        $submissions = new FormSubmissionRepository($this->db);
+        $submission = $submissions->find($tenantId, $submissionId);
+        $answers = is_array($submission['data'] ?? null) ? $submission['data'] : [];
+        $at = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $last = (new SequenceCounters($this->db))->peek($tenantId, FormReferenceFormat::counterName($format, $at, $answers));
+        for ($ahead = 1; $ahead <= self::ATTEMPTS; $ahead++) {
+            $reference = FormReferenceFormat::render($format, $last + $ahead, $at, $answers, $stepValues);
+            if (mb_strlen($reference) > FormReferenceFormat::REFERENCE_MAX) {
+                return null;
+            }
+            if (!$submissions->referenceExists($tenantId, $reference)) {
+                return $reference;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Give a submission its reference now that its route finished approved,
      * when its form gives references on approval and it has none yet. The
      * answers are the approved version's; the step values are the route's.

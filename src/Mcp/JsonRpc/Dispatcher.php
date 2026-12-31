@@ -6,7 +6,10 @@ namespace Whity\Mcp\JsonRpc;
 
 use Whity\Auth\TokenValidator;
 use Whity\Mcp\Tools\ToolSurfaceRequest;
+use Whity\Mcp\Tools\WorkspaceTools;
+use Whity\Core\Platform\InWorkspace;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Core\Tenant\WorkspaceClosedException;
 use Whity\Mcp\Auth\McpPrincipal;
 use Whity\Mcp\Auth\McpScope;
 use Whity\Mcp\Auth\OAuth\OAuthAccessTokenVerifier;
@@ -15,6 +18,7 @@ use Whity\Mcp\McpFeatureDisabledException;
 use Whity\Mcp\Notifications\ListChangedNotifier;
 use Whity\Mcp\Protocol\McpProtocol;
 use Whity\Mcp\RateLimit\McpRateLimiter;
+use Whity\Mcp\RateLimit\McpRateLimitException;
 use Whity\Mcp\Transport\McpHttpStatusSource;
 use Whity\Mcp\Transport\McpNotificationSource;
 use Whity\Mcp\Transport\McpRequestHandlerInterface;
@@ -116,6 +120,8 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
      *                                                            split; false refuses the call, because
      *                                                            somebody removed the app's access (WHIT-1670),
      *                                                            and a string does so in those words.
+     * @param WorkspaceTools|null             $workspaces        When provided, a call may name the workspace it
+     *                                                            is for (WHIT-2304).
      */
     public function __construct(
         private readonly array $handlers,
@@ -126,6 +132,7 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
         private readonly ?\Closure $recordTokenUse          = null,
         private readonly ?\Closure $recordSignIn            = null,
         private readonly ?\Closure $connectedApp            = null,
+        private readonly ?WorkspaceTools $workspaces        = null,
     ) {}
 
     /** The split this request came in on, as the transport read it; null on `/mcp`. */
@@ -367,6 +374,19 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
             return $isNotification ? null : $this->makeError($id, ErrorCode::FORBIDDEN, 'Forbidden');
         }
 
+        // WHIT-2304: a call for another workspace than the remembered one passes the checks of the one it is for.
+        if ($this->workspaces !== null && $principal !== null && $method === 'tools/call') {
+            $named = $this->workspaces->namedIn($principal, $params);
+            if ($named !== null) {
+                if ($named['workspace'] === null) {
+                    return $isNotification ? null : $this->makeSuccess($id, McpProtocol::adaptResult($method, WorkspaceTools::notYours(), $version));
+                }
+                $request['params'] = $named['params'];
+
+                return $this->dispatchIn($named['workspace'], $request, $bearerToken, $principal);
+            }
+        }
+
         if ($this->recordSignIn !== null && $principal?->principalKind === 'oauth') {
             $this->noteSignIn($principal, $method, $modern, $params ?? []);
         }
@@ -412,6 +432,48 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
         }
 
         return $isNotification ? null : $this->makeSuccess($id, McpProtocol::adaptResult($method, $result, $version));
+    }
+
+    /**
+     * One request in the workspace it named, through the same checks as if it were the
+     * chosen one. What the app remembers stays as it is, and so does the rest of a batch.
+     *
+     * @param array<string, mixed> $request without the name it gave
+     * @return array<string, mixed>|null
+     */
+    private function dispatchIn(int $workspace, array $request, ?string $bearerToken, McpPrincipal $principal): ?array
+    {
+        if (!$principal->allWorkspaces || $this->tokenValidator === null || $bearerToken === null) {
+            return $this->dispatch($request, $bearerToken, $principal);
+        }
+        $refused = fn (int $code, string $why): ?array => array_key_exists('id', $request) ? $this->makeError($request['id'], $code, $why) : null;
+        try {
+            // The request's way in, so a closing workspace refuses it like any other.
+            TenantContext::assertOpen($workspace);
+
+            return $this->tokenValidator->workingIn($workspace, fn (): ?array => InWorkspace::run($workspace, function () use ($workspace, $request, $bearerToken, $principal, $refused): ?array {
+                $there = $this->tokenValidator->validateBearerForMcp($bearerToken);
+                if ($there === null) {
+                    return $refused(ErrorCode::UNAUTHENTICATED, 'Unauthenticated');
+                }
+                if ($this->tenantMcpEnabled !== null && !($this->tenantMcpEnabled)($workspace)) {
+                    return $refused(ErrorCode::FORBIDDEN, 'AI apps are turned off in that workspace.');
+                }
+                // The request was counted once, where the connection is held.
+                if ($workspace !== $principal->tenantId) {
+                    $this->rateLimiter?->checkAndRecord($workspace, $there->userId);
+                }
+
+                return $this->dispatch($request, $bearerToken, $there);
+            }));
+        } catch (OAuthTokenRefusedException $e) {
+            return $refused(ErrorCode::FORBIDDEN, $e->getMessage());
+        } catch (WorkspaceClosedException) {
+            return $refused(ErrorCode::FORBIDDEN, 'That workspace is closed.');
+        } catch (McpRateLimitException $e) {
+            // Answered here, so the rest of a batch keeps its answers.
+            return $refused(ErrorCode::RATE_LIMITED, $e->getMessage() . '. Try again in ' . $e->getRetryAfterSeconds() . ' seconds.');
+        }
     }
 
     /**

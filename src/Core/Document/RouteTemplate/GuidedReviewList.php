@@ -28,8 +28,9 @@ use Whity\Core\Privacy\PrivatePeople;
  * The applications that wait for one person on easy review pages, and what is
  * next with each (WHIT-1858): the first page those people see.
  *
- * Only what they hold themselves, or for somebody away who named them. Ordered
- * by what is next, then the one sent first.
+ * Only what they hold themselves, or for somebody away who named them. What
+ * came back to them is before what is new, and the longest waiting comes first
+ * in each (WHIT-2253).
  *
  * {@see all()} is the other page (WHIT-2156): every application that reached
  * them at a review stage, finished or not, how far it is and who has it now.
@@ -51,7 +52,7 @@ final class GuidedReviewList
     /** People were asked for an opinion, and nobody has answered. */
     public const ASKED = 'asked';
 
-    private const ORDER = [self::GIVE_OPINION, self::RETURNED, self::OPINIONS, self::CHANGED, self::CERTIFICATE, self::DECIDE, self::FRESH, self::ASKED];
+    private const ORDER = [self::GIVE_OPINION, self::RETURNED, self::CHANGED, self::OPINIONS, self::CERTIFICATE, self::DECIDE, self::FRESH, self::ASKED];
 
     /** Nobody reads through more than this; the ordinary inbox has them all. */
     private const MOST = 200;
@@ -145,7 +146,7 @@ final class GuidedReviewList
             ];
         }
         $rank = array_flip(self::ORDER);
-        usort($list, static fn (array $a, array $b): int => [$rank[$a['state']], $a['sent_at'], $a['route_id']] <=> [$rank[$b['state']], $b['sent_at'], $b['route_id']]);
+        usort($list, static fn (array $a, array $b): int => [$rank[$a['state']], $a['since'], $a['route_id']] <=> [$rank[$b['state']], $b['since'], $b['route_id']]);
 
         return $list;
     }

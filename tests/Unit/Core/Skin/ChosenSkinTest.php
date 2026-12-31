@@ -15,6 +15,7 @@ use Whity\Core\Entitlement\EntitlementRegistry;
 use Whity\Core\Entitlement\EntitlementService;
 use Whity\Core\Entitlement\TenantEntitlementRepository;
 use Whity\Core\Mail\EmailBranding;
+use Whity\Core\Notification\Push\PushBranding;
 use Whity\Core\Request;
 use Whity\Core\Settings\GlobalSettingsRepository;
 use Whity\Core\Settings\ProductFile;
@@ -23,6 +24,7 @@ use Whity\Core\Settings\TenantSettingsRepository;
 use Whity\Core\Skin\HostWorkspaceSkin;
 use Whity\Core\Skin\SkinLibrary;
 use Whity\Core\Tenant\TenantContext;
+use Whity\Core\Theme\ThemeCompiler;
 use Whity\Core\Theme\ThemeRepository;
 use Whity\Sdk\Skin\Skin;
 
@@ -343,6 +345,95 @@ final class ChosenSkinTest extends TestCase
         self::assertNotSame([], $this->branding()->effective(0)->themeHigh['light']);
     }
 
+    /** WHIT-2201: the reason was only a line in the log. */
+    public function test_a_skin_that_is_left_out_says_why(): void
+    {
+        $folder = $this->temp . '/orbit';
+        mkdir($folder);
+        file_put_contents($folder . '/skin.json', '{"id":"orbit.one"}');
+        $dropped = ['plugin' => 'Northwind', 'skin' => 'skin', 'problem' => 'It is not a path.'];
+        $library = new SkinLibrary(static fn (): array => [$folder], static fn (): array => [$dropped]);
+
+        $problems = $library->problems();
+        self::assertSame($dropped, $problems[0]);
+        self::assertSame('orbit', $problems[1]['skin']);
+        self::assertNotSame('', $problems[1]['problem']);
+
+        Skin::make('orbit.one', 'Orbit')->colour('#1b5e8c')->save($folder);
+        self::assertSame([$dropped], $library->problems(), 'gone once it is repaired');
+    }
+
+    /** WHIT-2201: `border` threw in dark mode, and a role no skin set threw in both. */
+    public function test_a_plugin_gets_every_role_in_both_modes(): void
+    {
+        $skin = new HostWorkspaceSkin($this->branding());
+        foreach (['', 'sample.fernlight'] as $chosen) {
+            $this->settings->setGlobal('branding_skin', $chosen);
+            foreach ([...ThemeCompiler::overridableRoles(), 'border', 'divider', 'sidebar-border', 'overlay'] as $role) {
+                foreach (['light', 'dark'] as $mode) {
+                    self::assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $skin->colour($role, $mode), "{$role} {$mode}");
+                }
+            }
+        }
+        $this->settings->setGlobal('branding_skin', '');
+        self::assertSame('#232323', $skin->colour('border', 'dark'), 'a tenth of white on the page');
+        self::assertSame($skin->colour('primary'), $skin->colour('link'));
+    }
+
+    /** WHIT-2201: the product's name stood beside Whity's blue. */
+    public function test_the_instances_emails_take_the_skins_colour_until_one_is_set(): void
+    {
+        $this->settings->setGlobal('branding_skin', 'sample.fernlight');
+        $main = $this->branding()->effective(0)->mainColor;
+        self::assertNotNull($main);
+        self::assertSame($main, EmailBranding::forTenant($this->settings, $this->branding(), 0)->brandColor);
+
+        $this->settings->setGlobal('mail.brand_color', '#112233');
+        self::assertSame('#112233', EmailBranding::forTenant($this->settings, $this->branding(), 0)->brandColor);
+    }
+
+    /** @phpstan-impure */
+    private static function colour(BrandingService $branding, int $workspace): ?string
+    {
+        return $branding->effective($workspace)->brandColour();
+    }
+
+    /** WHIT-2264: where there is room for one colour, a workspace on a theme isn't Whity's blue. */
+    public function test_a_theme_or_skin_gives_its_colour_to_emails_notifications_and_links(): void
+    {
+        $branding = $this->branding();
+        self::assertNull(self::colour($branding, 2));
+        self::assertSame(EmailBranding::DEFAULT_COLOR, EmailBranding::forTenant($this->settings, $branding, 2)->brandColor);
+
+        $this->settings->setTenant(2, 'branding_theme', 'whity.harbour');
+        $colour = (string) self::colour($branding, 2);
+        self::assertMatchesRegularExpression('/^#[0-9a-f]{6}$/', $colour);
+        self::assertNull($branding->effective(2)->mainColor, 'Settings still says that no colour was set by hand');
+        self::assertSame($colour, self::publicPage($branding, 2)['main_color']);
+        self::assertSame($colour, EmailBranding::forTenant($this->settings, $branding, 2)->brandColor);
+        self::assertStringContainsString('c=' . substr($colour, 1), PushBranding::fromPdo($this->pdo)->forWorkspace(2)['icon']);
+
+        $this->settings->setTenant(2, 'branding_main_color', '#b74c05');
+        self::assertSame('#b74c05', EmailBranding::forTenant($this->settings, $branding, 2)->brandColor, 'a colour set by hand wins');
+    }
+
+    /** WHIT-2264: what the queue sends looks like what the web sends. */
+    public function test_the_background_knows_the_same_themes_and_skins(): void
+    {
+        $theme = ['schemaVersion' => 1, 'id' => 'orbit.night', 'version' => '1.0.0', 'name' => ['en' => 'Night'], 'colour' => ['seeds' => ['primary' => '#7a1fa2']]];
+        $this->settings->setTenant(1, 'branding_theme', 'orbit.night');
+        $this->settings->setTenant(2, 'branding_skin', 'sample.fernlight');
+        $background = BrandingService::forBackground(
+            $this->pdo,
+            static fn (): array => [['plugin' => 'Orbit', 'theme' => $theme]],
+            new SkinLibrary(static fn (?int $workspace): array => [self::FERNLIGHT]),
+        );
+
+        self::assertSame('orbit.night', $background->effective(1)->theme['id'] ?? null);
+        self::assertSame('sample.fernlight', $background->effective(2)->skin['id'] ?? null);
+        self::assertSame($this->branding()->effective(2)->brandColour(), EmailBranding::forTenant($this->settings, $background, 2)->brandColor);
+    }
+
     public function test_a_skin_that_is_gone_or_broken_leaves_todays_look_and_one_line_in_the_log(): void
     {
         $plain = (new BrandingService($this->settings))->effective(1)->toArray();
@@ -436,7 +527,7 @@ final class ChosenSkinTest extends TestCase
 
     public function test_settings_offers_nothing_where_no_plugin_ships_a_skin(): void
     {
-        self::assertSame(['current' => '', 'installation' => '', 'items' => []], $this->offered(1, new SkinLibrary()));
+        self::assertSame(['current' => '', 'installation' => '', 'items' => [], 'problems' => []], $this->offered(1, new SkinLibrary()));
     }
 
     public function test_a_brand_in_two_alphabets_reaches_plugins_and_emails(): void

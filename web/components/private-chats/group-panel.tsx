@@ -171,7 +171,7 @@ export function GroupPanel({
                 <h3 className="font-semibold">{t('private.stopped.title', 'Stopped from writing')}</h3>
                 <ul>
                   {chat.stopped!.map((p) => (
-                    <Person key={p.profile_id} name={p.name} line={p.until ? t('private.stopped.until', 'Until {time}', { time: dateTime(p.until) ?? '' }) : t('private.stopped.undone', 'Until you let them')}>
+                    <Person key={p.profile_id} personId={p.profile_id} name={p.name} line={p.until ? t('private.stopped.until', 'Until {time}', { time: dateTime(p.until) ?? '' }) : t('private.stopped.undone', 'Until you let them')}>
                       <Button variant="outline" size="sm" disabled={saving} onClick={() => void run(() => api.unstop(chat.id, p.profile_id).then(() => undefined))}>
                         {t('private.stopped.undo', 'Let them write')}
                       </Button>
@@ -190,7 +190,7 @@ export function GroupPanel({
           )}
           <ul aria-busy={people === null}>
             {(people ?? chat.managers.map((m) => ({ ...m, role: 'manager' as const }))).map((p, i) => (
-              <Person key={p.profile_id ?? `p${i}`} name={p.name}>
+              <Person key={p.profile_id ?? `p${i}`} personId={p.profile_id} name={p.name}>
                 {role(p) && <Badge variant="outline">{role(p)}</Badge>}
               </Person>
             ))}
@@ -231,10 +231,10 @@ function Choice({ label, hint, on, locked, busy, onChange }: { label: string; hi
   );
 }
 
-function Person({ name, line, children }: { name: string; line?: string; children?: ReactNode }) {
+function Person({ name, personId, line, children }: { name: string; personId: number | null | undefined; line?: string; children?: ReactNode }) {
   return (
     <li className="flex min-h-12 items-center gap-3 py-1.5">
-      <Avatar name={name} size={32} />
+      <Avatar name={name} personId={personId} size={32} />
       <span className="min-w-0 flex-1">
         <span className="block truncate"><bdi>{name}</bdi></span>
         {line && <span className="block text-muted-foreground">{line}</span>}

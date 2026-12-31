@@ -1867,6 +1867,34 @@ final class DocumentCreateApiRealEngineTest extends TestCase
         self::assertSame('CRT-0001', self::decode($next)['data']['number']);
     }
 
+    /** WHIT-2193: the record's empty value used to win over the one typed at issue. */
+    public function testARevisionKeepsWhatWasTypedWhereTheRecordIsEmpty(): void
+    {
+        [, $about, $template] = $this->issuedFromARecord('CRT-{SEQ:4}');
+        $issued = $this->create(self::RAISER, [
+            'document_source_id' => $template, 'record' => 'document:' . $about, 'render' => false,
+            'values' => ['company.tax_number' => '0123456'],
+        ]);
+        self::assertSame(201, $issued->getStatusCode(), $issued->getBody());
+
+        $kept = self::decode($this->revise(self::RAISER, (int) self::decode($issued)['data']['id'], ['reason' => 'Reworked']));
+        self::assertSame('0123456', $this->storedValues((int) $kept['data']['id'])['company.tax_number']);
+        self::assertSame(['company.tax_number'], $kept['kept']);
+        self::assertSame(['added' => [], 'removed' => [], 'changed' => []], $kept['diff']);
+
+        $retyped = self::decode($this->revise(self::RAISER, (int) $kept['data']['id'], ['reason' => 'Typed wrong', 'values' => ['company.tax_number' => '7654321']]));
+        self::assertSame(['from' => '0123456', 'to' => '7654321'], $retyped['diff']['changed']['company.tax_number']);
+        self::assertSame([], $retyped['kept']);
+
+        // Once the record has a value, it wins, and nobody can type over it.
+        $this->settings->setTenant(self::TENANT, SettingsRegistry::COMPANY_TAX_ID, '5555555');
+        $refused = $this->revise(self::RAISER, (int) $retyped['data']['id'], ['reason' => 'x', 'values' => ['company.tax_number' => '1']]);
+        self::assertSame('field_conflict', self::decode($refused)['details']['code'] ?? null);
+        $read = self::decode($this->revise(self::RAISER, (int) $retyped['data']['id'], ['reason' => 'Registered']));
+        self::assertSame('5555555', $this->storedValues((int) $read['data']['id'])['company.tax_number']);
+        self::assertSame([], $read['kept']);
+    }
+
     public function testARevisionUsesTheVersionItPrintedUnlessAskedForTheLatest(): void
     {
         [$original, , $template] = $this->issuedFromARecord('CRT-{SEQ:4}');

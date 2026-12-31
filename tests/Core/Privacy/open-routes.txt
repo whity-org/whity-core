@@ -27,6 +27,7 @@ GET /api/auth/app/sign-in
 POST /api/auth/app/sign-in
 GET /api/auth/app/start
 POST /api/auth/email-code
+POST /api/auth/email-code/returned
 POST /api/auth/email-code/verify
 POST /api/auth/logout
 POST /api/auth/operator-link
@@ -205,6 +206,8 @@ POST /api/me/look
 POST /api/me/look/answer
 POST /api/me/look/events
 PUT /api/me/name
+GET /api/me/picture
+PUT /api/me/picture
 GET /api/me/splash
 POST /api/me/splash/{id:\d+}
 GET /api/me/agent-actions
@@ -217,6 +220,9 @@ POST /api/me/agent-proposals/{id:\d+}/decline/undo
 POST /api/me/agent-proposals/{id:\d+}/identity-check
 POST /api/me/agent-proposals/{id:\d+}/preview
 POST /api/me/agent-proposals/{id:\d+}/take-back
+GET /api/me/agent-questions/{id:\d+}
+POST /api/me/agent-questions/{id:\d+}/answer
+POST /api/me/agent-questions/{id:\d+}/later
 GET /api/me/agent-toolsets
 DELETE /api/me/agents/{id:\d+}/assignment
 GET /api/me/assistant/tasks
@@ -611,6 +617,8 @@ PATCH /api/me/agents/{id:\d+}/assignment/grant
 POST /api/me/agents/{id:\d+}/credentials
 GET /api/me/away
 PUT /api/me/away
+GET /api/people/pictures
+GET /api/people/{id:\d+}/picture
 GET /api/workspace/owners
 
 [plain]

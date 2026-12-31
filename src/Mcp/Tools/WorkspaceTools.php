@@ -12,6 +12,8 @@ use Whity\Mcp\JsonRpc\ErrorCode;
 use Whity\Mcp\JsonRpc\McpException;
 use Whity\Mcp\JsonRpc\MethodHandler;
 use Whity\Mcp\Protocol\McpProtocol;
+use Whity\Mcp\Tools\Discovery\DiscoveryTools;
+use Whity\Mcp\Tools\Discovery\QuestionTools;
 
 /**
  * One connection, all workspaces (WHIT-1532, owner decision 6 Dec 2026).
@@ -23,6 +25,9 @@ use Whity\Mcp\Protocol\McpProtocol;
  *   choose_workspace  the one to work in from now on, remembered for this
  *                     person and app
  *
+ * When the person picked only some of their workspaces for the app
+ * ({@see McpPrincipal::$onlyWorkspaces}), only those are listed and chosen.
+ *
  * Until the person chooses, every other tool answers with the list and asks
  * for a choice, and resources are not read: nothing is done in a workspace
  * nobody picked. Once chosen, every tool result says which workspace it acted
@@ -33,6 +38,9 @@ use Whity\Mcp\Protocol\McpProtocol;
  * workspace can tell whether its connection is really for that one. And an app
  * may say in a request's own `_meta` which workspace the call is for: one that
  * would act in another is refused before anything runs.
+ *
+ * Everyone who shares a sign-in shares that choice. So a question to the person can
+ * name its own workspace (WHIT-2304, {@see self::namedIn()}): it works there and moves nobody.
  *
  * Wraps the tools/list, tools/call and resources/read handlers of every tool
  * surface (full, default, discover), so a surface cannot miss it.
@@ -47,6 +55,9 @@ final class WorkspaceTools
 {
     public const LIST   = 'list_workspaces';
     public const CHOOSE = 'choose_workspace';
+
+    /** The tools that may name the workspace they are for. */
+    private const NAMING = [QuestionTools::ASK, QuestionTools::READ];
 
     /**
      * Where a tool result names the workspace it acted in, and where a request
@@ -74,7 +85,7 @@ final class WorkspaceTools
             [
                 'name'        => self::CHOOSE,
                 'title'       => 'Choose workspace',
-                'description' => 'Choose the Whity workspace to work in. Every other tool then works there, and this app remembers the choice next time. Ask the person which one when it is not clear.',
+                'description' => 'Choose the Whity workspace to work in. Every other tool then works there, and this app remembers the choice next time. It moves every session that shares this sign-in, so change it only when the person asks. Ask the person which one when it is not clear.',
                 'inputSchema' => [
                     'type'       => 'object',
                     'properties' => [
@@ -196,6 +207,55 @@ final class WorkspaceTools
     }
 
     /**
+     * The workspace a call names for itself in its `workspace` argument, or null when it names
+     * none. Only for the tools in {@see self::NAMING}, by their own name or through call_operation.
+     * `workspace` is null when this connection may not work there, whether or not it exists.
+     *
+     * @param array<string, mixed>|null $params
+     * @return array{workspace: ?int, params: array<string, mixed>}|null `params` is the call without the name
+     */
+    public function namedIn(McpPrincipal $principal, ?array $params): ?array
+    {
+        $params  ??= [];
+        $arguments = $params['arguments'] ?? null;
+        $through   = ($params['name'] ?? null) === DiscoveryTools::CALL && is_array($arguments);
+        $tool      = $through ? ($arguments['operationId'] ?? null) : ($params['name'] ?? null);
+        $given     = $through ? ($arguments['arguments'] ?? null) : $arguments;
+        if (!in_array($tool, self::NAMING, true) || !is_array($given) || !array_key_exists('workspace', $given)) {
+            return null;
+        }
+        $wanted = $given['workspace'];
+        unset($given['workspace']);
+        if ($through) {
+            $params['arguments']['arguments'] = $given;
+        } else {
+            $params['arguments'] = $given;
+        }
+
+        $available = $principal->allWorkspaces
+            ? $this->choices->available($principal->profileId, $principal->onlyWorkspaces)
+            : array_filter([$this->choices->named($principal->tenantId)]);
+        $workspace = self::match($available, $wanted)['id'] ?? null;
+        if ($workspace === null) {
+            $this->auditLogger?->record('mcp.workspace.refused', [
+                'tenant_id'     => $principal->tenantId,
+                'actor_user_id' => $principal->userId,
+                'target_type'   => 'workspace',
+                'target_id'     => $principal->tenantId,
+                'metadata'      => ['principal_kind' => $principal->principalKind, 'meant_for' => is_int($wanted) ? $wanted : null, 'tool' => $tool],
+            ]);
+        }
+
+        return ['workspace' => $workspace, 'params' => $params];
+    }
+
+    /** @return array<string, mixed> what a call gets that names a workspace this connection may not work in */
+    public static function notYours(): array
+    {
+        return self::error('That is not one of the workspaces this connection can work in. Nothing was read or changed. If it covers several, list_workspaces shows them.', []);
+    }
+
+    /**
      * A single-workspace connection's result, naming its workspace in `_meta`.
      *
      * @internal for the wrapped handler
@@ -233,7 +293,7 @@ final class WorkspaceTools
     {
         $name      = $params['name'] ?? null;
         $arguments = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
-        $available = $this->choices->available($principal->profileId);
+        $available = $this->choices->available($principal->profileId, $principal->onlyWorkspaces);
         $current   = $principal->workspaceChosen ? $principal->tenantId : null;
 
         if ($name === self::LIST) {

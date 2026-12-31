@@ -115,15 +115,15 @@ final class Taxes
             $row = $this->db->one('SELECT ' . self::COLUMNS . ' FROM acc_tax_codes WHERE tenant_id = :tenant_id AND code = :code', [':tenant_id' => $tenantId, ':code' => $ref]);
         }
         if ($row === null || $row['archived_at'] !== null) {
-            throw AccountingRejectedException::field($field, $field . ' is not a tax code here');
+            throw AccountingRejectedException::field($field, $field . ' is not a tax code here')->because('tax_code_unusable');
         }
         if ($row['direction'] !== $direction) {
-            throw AccountingRejectedException::field($field, $field . ' is a tax code for ' . ($direction === 'output' ? 'purchases' : 'sales') . ', not for this document');
+            throw AccountingRejectedException::field($field, $field . ' is a tax code for ' . ($direction === 'output' ? 'purchases' : 'sales') . ', not for this document')->because($direction === 'output' ? 'tax_code_for_buying' : 'tax_code_for_selling');
         }
         $from = is_string($row['valid_from']) ? substr($row['valid_from'], 0, 10) : null;
         $to = is_string($row['valid_to']) ? substr($row['valid_to'], 0, 10) : null;
         if (($from !== null && $from > $date) || ($to !== null && $to < $date)) {
-            throw AccountingRejectedException::field($field, $field . ' (' . $row['code'] . ') is not valid on ' . $date);
+            throw AccountingRejectedException::field($field, $field . ' (' . $row['code'] . ') is not valid on ' . $date)->because('tax_code_dates', ['name' => (string) $row['code'], 'date' => $date]);
         }
 
         return self::present($row);
@@ -146,7 +146,7 @@ final class Taxes
         $this->workspace->ensure($tenantId);
         $code = is_string($body['code'] ?? null) ? strtoupper(trim($body['code'])) : '';
         if (preg_match('/^[A-Z0-9][A-Z0-9_.-]{0,29}$/', $code) !== 1) {
-            throw AccountingRejectedException::field('code', 'code is up to 30 letters, digits, dots, dashes or underscores, such as JO-GST-8');
+            throw AccountingRejectedException::field('code', 'code is up to 30 letters, digits, dots, dashes or underscores, such as JO-GST-8')->because('tax_code_letters', ['limit' => 30]);
         }
         [$name, $names] = self::name($body['name'] ?? null);
         $direction = $body['direction'] ?? null;
@@ -155,7 +155,7 @@ final class Taxes
         }
         $rate = $body['rate_bp'] ?? null;
         if (!is_int($rate) || $rate < 0 || $rate > 10000) {
-            throw AccountingRejectedException::field('rate_bp', 'rate_bp is basis points, 0 to 10000 (1600 is 16%)');
+            throw AccountingRejectedException::field('rate_bp', 'rate_bp is basis points, 0 to 10000 (1600 is 16%)')->because('rate_range');
         }
         $treatment = $body['treatment'] ?? ($rate > 0 ? 'standard' : 'zero');
         if (!in_array($treatment, self::TREATMENTS, true)) {
@@ -168,7 +168,7 @@ final class Taxes
         $from = isset($body['valid_from']) ? Periods::date($body['valid_from'], 'valid_from') : null;
         $to = isset($body['valid_to']) ? Periods::date($body['valid_to'], 'valid_to') : null;
         if ($from !== null && $to !== null && $to < $from) {
-            throw AccountingRejectedException::field('valid_to', 'valid_to cannot be before valid_from');
+            throw AccountingRejectedException::field('valid_to', 'valid_to cannot be before valid_from')->because('end_before_start');
         }
         $accountId = $this->taxAccount($tenantId, $body['account_id'] ?? null, (string) $direction);
         try {
@@ -184,7 +184,7 @@ final class Taxes
             );
         } catch (\PDOException $e) {
             if (AccountingDb::isUniqueViolation($e)) {
-                throw AccountingRejectedException::coded('conflict', 'There is already a tax code ' . $code, 409, 'code');
+                throw AccountingRejectedException::coded('conflict', 'There is already a tax code ' . $code, 409, 'code')->because('tax_code_taken', ['name' => $code]);
             }
             throw $e;
         }
@@ -210,7 +210,7 @@ final class Taxes
                     $frozen === 'rate_bp'
                         ? 'A rate never changes: add a new code from the date the new rate starts, and end this one with valid_to'
                         : $frozen . ' cannot change; add a new code instead'
-                );
+                )->because($frozen === 'rate_bp' ? 'rate_never_changes' : 'tax_code_fixed');
             }
         }
         $sets = [];
@@ -234,7 +234,7 @@ final class Taxes
         if (array_key_exists('valid_to', $body)) {
             $to = $body['valid_to'] === null ? null : Periods::date($body['valid_to'], 'valid_to');
             if ($to !== null && $current['valid_from'] !== null && $to < $current['valid_from']) {
-                throw AccountingRejectedException::field('valid_to', 'valid_to cannot be before valid_from');
+                throw AccountingRejectedException::field('valid_to', 'valid_to cannot be before valid_from')->because('end_before_start');
             }
             $params[':valid_to'] = $to;
             $sets[] = 'valid_to = :valid_to';

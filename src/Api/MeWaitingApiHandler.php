@@ -8,12 +8,16 @@ use Throwable;
 use Whity\Core\Agent\AgentAssignmentRepository;
 use Whity\Core\Agent\AgentProposalRepository;
 use Whity\Core\Agent\AgentProposalsInboxSource;
+use Whity\Core\Agent\AgentQuestionRepository;
+use Whity\Core\Agent\AgentQuestionsInboxSource;
+use Whity\Core\Agent\AskerName;
 use Whity\Core\Agent\ProposalSubjects;
 use Whity\Core\Dashboard\ListOrders;
 use Whity\Core\Inbox\InboxAggregate;
 use Whity\Core\Inbox\InboxSourceRegistry;
 use Whity\Core\Inbox\OldestFirst;
 use Whity\Core\Inbox\VisibleInboxSources;
+use Whity\Core\Log\ScrubbedErrorLog;
 use Whity\Core\Request;
 use Whity\Core\Response;
 use Whity\Core\Tenant\TenantContext;
@@ -22,7 +26,7 @@ use Whity\Sdk\Inbox\InboxItem;
 
 /**
  * What is waiting for the caller, in one list (WHIT-872, design 2.9 H.2): every
- * inbox source and their agent proposals.
+ * inbox source, their agent proposals and what assistants ask them (WHIT-2274).
  *
  *   GET /api/me/waiting?limit=6         the oldest rows
  *   GET /api/me/waiting?order=chosen    what the app shows: every row, a page at a time
@@ -55,7 +59,7 @@ use Whity\Sdk\Inbox\InboxItem;
  * Session-gated and self-scoped like the rest of `/api/me`: every read takes the
  * caller's own tenant and profile, so it can answer for nobody else. It stays off
  * the MCP surface because it carries proposals, which an agent must not read back
- * or decide ({@see AgentProposalsApiHandler}).
+ * or decide ({@see AgentProposalsApiHandler}), and questions, which it must not answer.
  */
 final class MeWaitingApiHandler
 {
@@ -83,6 +87,8 @@ final class MeWaitingApiHandler
         private readonly ?ListOrders $orders = null,
         /** WHIT-2154: each proposal's kind and amount, and whether it can wait before it goes. */
         private readonly ?\Whity\Core\Agent\ProposalChecks $checks = null,
+        /** WHIT-2274: what assistants ask the person. */
+        private readonly ?AgentQuestionRepository $questions = null,
     ) {
         $this->visible = new VisibleInboxSources($sources, $hiddenPages);
     }
@@ -136,13 +142,24 @@ final class MeWaitingApiHandler
             $unavailable[] = self::PROPOSALS_KEY;
         }
 
+        $questionTotal = 0;
+        try {
+            // All of them: a connection has sixty at most.
+            $asked = $this->questions?->waitingFor($tenantId, $profile) ?? [];
+            $questionTotal = count($asked);
+            $rows = [...$rows, ...$this->questionRows($tenantId, $asked)];
+        } catch (Throwable $e) {
+            ScrubbedErrorLog::failure('[MeWaitingApiHandler] questions failed', $e);
+            $unavailable[] = AgentQuestionsInboxSource::KEY;
+        }
+
         usort($rows, static function (array $a, array $b): int {
             return [(int) strtotime($a['at']), $a['key']] <=> [(int) strtotime($b['at']), $b['key']];
         });
 
         return Response::json([
             'data'        => array_slice($rows, 0, $limit),
-            'counts'      => ['inbox' => $inboxTotal, 'proposals' => $proposalTotal, 'total' => $inboxTotal + $proposalTotal],
+            'counts'      => ['inbox' => $inboxTotal, 'proposals' => $proposalTotal, 'questions' => $questionTotal, 'total' => $inboxTotal + $proposalTotal + $questionTotal],
             'unavailable' => $unavailable,
         ], 200);
     }
@@ -177,7 +194,8 @@ final class MeWaitingApiHandler
             }
         }
 
-        $all = $this->visible->for($tenantId, $profile) + [self::PROPOSALS_KEY => new AgentProposalsInboxSource($this->proposals)];
+        $all = $this->visible->for($tenantId, $profile) + [self::PROPOSALS_KEY => new AgentProposalsInboxSource($this->proposals)]
+            + ($this->questions !== null ? [AgentQuestionsInboxSource::KEY => new AgentQuestionsInboxSource($this->questions)] : []);
         $only = $query['source'] ?? '';
         // A kind this person doesn't have, or a typo: said, never shown as an empty list.
         if ($only !== '' && (!is_string($only) || !isset($all[$only]))) {
@@ -207,23 +225,29 @@ final class MeWaitingApiHandler
             : $aggregate->page($tenantId, $profile, !$done, $cursor, $limit, $done);
 
         $proposals = [];
+        $questions = [];
         foreach ($page['items'] as $row) {
             if ($row['source'] === self::PROPOSALS_KEY) {
                 $proposals[] = $row['item']->meta['proposal'];
+            } elseif ($row['source'] === AgentQuestionsInboxSource::KEY) {
+                $questions[] = $row['item']->meta['question'];
             }
         }
-        $presented = array_column($this->proposalRows($tenantId, $proposals), null, 'key');
+        $presented = array_column([...$this->proposalRows($tenantId, $proposals), ...$this->questionRows($tenantId, $questions)], null, 'key');
         $total = array_sum($open);
         $asked = $open[self::PROPOSALS_KEY] ?? 0;
+        $questioned = $open[AgentQuestionsInboxSource::KEY] ?? 0;
 
         return Response::json([
             'data'        => array_map(
-                static fn (array $row): array => $row['source'] === self::PROPOSALS_KEY
-                    ? $presented['proposal:' . $row['item']->id]
-                    : self::inboxRow($row['source'], $row['item']),
+                static fn (array $row): array => match ($row['source']) {
+                    self::PROPOSALS_KEY => $presented['proposal:' . $row['item']->id],
+                    AgentQuestionsInboxSource::KEY => $presented['question:' . $row['item']->id],
+                    default => self::inboxRow($row['source'], $row['item']),
+                },
                 $page['items']
             ),
-            'counts'      => ['inbox' => $total - $asked, 'proposals' => $asked, 'total' => $total],
+            'counts'      => ['inbox' => $total - $asked - $questioned, 'proposals' => $asked, 'questions' => $questioned, 'total' => $total],
             'types'       => $types,
             'order'       => $order,
             'next_cursor' => $page['next'],
@@ -262,6 +286,40 @@ final class MeWaitingApiHandler
                 $subjects[(int) $proposal['id']] ?? null,
             ) + ['toolInfo' => $tools[$proposal['tool']] ?? null] + ($this->checks?->of($proposal) ?? []),
         ], $proposals);
+    }
+
+    /**
+     * Questions as rows. Each has an `item` too, so an app that doesn't know
+     * questions yet shows one as anything else that waits.
+     *
+     * @param list<array<string, mixed>> $questions
+     * @return list<array{key: string, kind: string, at: string, source: string, question: array<string, mixed>, item: array<string, mixed>}>
+     */
+    private function questionRows(int $tenantId, array $questions): array
+    {
+        $names = $this->proposals->agentNames($tenantId, array_column($questions, 'agent_principal_id'));
+
+        return array_map(static function (array $question) use ($names): array {
+            $shown = AgentQuestionsApiHandler::present($question, $names);
+
+            return [
+                'key'      => 'question:' . $question['id'],
+                'kind'     => 'question',
+                'at'       => $question['created_at'],
+                'source'   => AgentQuestionsInboxSource::KEY,
+                'question' => $shown,
+                'item'     => (new InboxItem(
+                    id: (string) $question['id'],
+                    title: $question['question'],
+                    subtitle: $shown['agent']['name'] === null ? null : AskerName::beside($shown['agent']['name'], $question['asked_as']),
+                    timestamp: $question['created_at'],
+                    status: $question['status'],
+                    resourceType: AgentQuestionsInboxSource::RESOURCE,
+                    resourceId: (string) $question['id'],
+                    urgent: $question['urgent'],
+                ))->toArray(),
+            ];
+        }, $questions);
     }
 
     /** @return array{key: string, kind: string, at: string, source: string, item: array<string, mixed>} */

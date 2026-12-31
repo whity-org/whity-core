@@ -56,7 +56,7 @@ final class ContactLinks
     public static function everyBranch(callable $hasPermission, BranchAccess $branches, int $tenantId, int $profileId): \Closure
     {
         return static fn (string $permission): bool => $hasPermission($permission)
-            && (!in_array($permission, [CorePermissions::INVOICES_READ, CorePermissions::PAYMENTS_READ], true)
+            && (!in_array($permission, [CorePermissions::INVOICES_READ, CorePermissions::PAYMENTS_READ, CorePermissions::SALES_ORDERS_READ], true)
                 || $branches->seesAll($tenantId, $profileId, $permission));
     }
 

@@ -16173,6 +16173,87 @@
                 }
             }
         },
+        "/api/v1/auth/email-code/returned": {
+            "post": {
+                "operationId": "post_api_v1_auth_email_code_returned",
+                "summary": "Whether the email with a code came back, for the page that asked for it",
+                "tags": [
+                    "auth"
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/EmailCodeReturnedRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Why it came back, or null when nothing says it did",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/EmailCodeReturnedResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Turned off on this server",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "Asked too often",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/auth/email-code/verify": {
             "post": {
                 "operationId": "post_api_v1_auth_email_code_verify",
@@ -73111,7 +73192,7 @@
                 "tags": [
                     "documents"
                 ],
-                "description": "A new document with the same number and the next revision letter, linked by `supersedes_id`. The fields are read again from the record; a template's own fields carry over. The original's state becomes `superseded` and its verification codes stop verifying. `diff` says what changed. Refused for a document with no record (`no_record`), a withdrawn one (`withdrawn`), one already replaced (`already_revised`) and one still in review (`in_review`).",
+                "description": "A new document with the same number and the next revision letter, linked by `supersedes_id`. The fields are read again from the record; a template's own fields carry over, and so does what was typed where the record is empty (`kept` names those fields; `values` changes them). The original's state becomes `superseded` and its verification codes stop verifying. `diff` says what changed. Refused for a document with no record (`no_record`), a withdrawn one (`withdrawn`), one already replaced (`already_revised`) and one still in review (`in_review`).",
                 "parameters": [
                     {
                         "name": "id",
@@ -73204,7 +73285,7 @@
                         }
                     },
                     "422": {
-                        "description": "`no_record`, `no_source`, a missing or too long reason, or required fields with no value",
+                        "description": "`no_record`, `no_source`, `field_conflict`, a missing or too long reason, or required fields with no value",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -83610,6 +83691,109 @@
                 ]
             }
         },
+        "/api/v1/inventory/branches": {
+            "get": {
+                "operationId": "get_api_v1_inventory_branches",
+                "summary": "The branches a place can belong to",
+                "tags": [
+                    "inventory"
+                ],
+                "description": "The workspace's branches (organisational units) by name. For someone who changes stock in some branches these are theirs, and `limited` is true.",
+                "responses": {
+                    "200": {
+                        "description": "The branches",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
+                                        },
+                                        "limited": {
+                                            "type": "boolean"
+                                        }
+                                    },
+                                    "required": [
+                                        "data"
+                                    ]
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
         "/api/v1/inventory/categories": {
             "get": {
                 "operationId": "get_api_v1_inventory_categories",
@@ -85329,6 +85513,25 @@
                                         },
                                         "pagination": {
                                             "$ref": "#/components/schemas/Pagination"
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -86149,6 +86352,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryLocation"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -86614,6 +86836,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryLot"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -86712,6 +86953,25 @@
                                             "type": "array",
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryLot"
+                                            }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
                                             }
                                         }
                                     },
@@ -87072,6 +87332,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryOperation"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -87400,6 +87679,25 @@
                                             "type": "array",
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryPurchaseOrder"
+                                            }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
                                             }
                                         }
                                     },
@@ -89014,6 +89312,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryReorderRule"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -89570,6 +89887,25 @@
                                             "items": {
                                                 "$ref": "#/components/schemas/InventoryLevel"
                                             }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -89975,6 +90311,25 @@
                                         "next_before_id": {
                                             "type": "integer",
                                             "nullable": true
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
+                                            }
                                         }
                                     },
                                     "required": [
@@ -99390,6 +99745,358 @@
                 }
             }
         },
+        "/api/v1/me/agent-questions/{id}": {
+            "get": {
+                "operationId": "get_api_v1_me_agent_questions_id",
+                "summary": "One question an assistant asked the caller, whatever became of it",
+                "tags": [
+                    "me"
+                ],
+                "description": "What waits is in GET /api/me/waiting. For the signed-in person only, never an AI app, an agent or an API key.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "ID of the question.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The question",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentQuestionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such question asked of you",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/agent-questions/{id}/answer": {
+            "post": {
+                "operationId": "post_api_v1_me_agent_questions_id_answer",
+                "summary": "Answer what an assistant asked, or change the answer while it has not read it",
+                "tags": [
+                    "me"
+                ],
+                "description": "Runs and approves nothing: the assistant reads the answer the next time it looks.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "ID of the question.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AgentQuestionAnswerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The question as it is now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentQuestionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such question asked of you",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The assistant read the answer (code already_read), took the question back (code taken_back), or lost its access (code assistant_gone)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No such option, or a note that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/agent-questions/{id}/later": {
+            "post": {
+                "operationId": "post_api_v1_me_agent_questions_id_later",
+                "summary": "Put a question off: out of the list until then",
+                "tags": [
+                    "me"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "ID of the question.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AgentQuestionLaterRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The question as it is now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentQuestionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such question asked of you",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It no longer waits (code not_waiting)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a time to come within a month",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/agent-toolsets": {
             "get": {
                 "operationId": "get_api_v1_me_agent_toolsets",
@@ -103464,7 +104171,7 @@
                 "tags": [
                     "forms"
                 ],
-                "description": "Idempotent, and works on a form that has since closed.",
+                "description": "Idempotent, works on a form that has since closed, and refuses if another open page has saved since this one last read.",
                 "parameters": [
                     {
                         "name": "id",
@@ -103472,6 +104179,24 @@
                         "required": true,
                         "schema": {
                             "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "description": "Random id for this open page. Without it the draft goes whichever page saved it.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "seen",
+                        "in": "query",
+                        "required": false,
+                        "description": "Version read from the draft; omitted before a first save.",
+                        "schema": {
+                            "type": "string"
                         }
                     }
                 ],
@@ -103511,6 +104236,26 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The draft changed on another open page",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A malformed page or version",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -103617,7 +104362,7 @@
                 "tags": [
                     "forms"
                 ],
-                "description": "Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). Sending the form deletes the draft.",
+                "description": "Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). A save names the version this page read; a save from a page that is behind is refused with 409. Sending the form deletes the draft.",
                 "parameters": [
                     {
                         "name": "id",
@@ -103691,6 +104436,16 @@
                     },
                     "405": {
                         "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The draft changed on another open page",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -107010,6 +107765,178 @@
                     },
                     "422": {
                         "description": "Not a phone number with its country code",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/picture": {
+            "get": {
+                "operationId": "get_api_v1_me_picture",
+                "summary": "The picture you chose for yourself (WHIT-2301)",
+                "tags": [
+                    "me"
+                ],
+                "description": "Both are null when you chose nothing: the picture is then the pattern of your id.",
+                "responses": {
+                    "200": {
+                        "description": "Your picture",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MyPictureResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "put_api_v1_me_picture",
+                "summary": "Choose a pattern or a photo as your picture, in every workspace (WHIT-2301)",
+                "tags": [
+                    "me"
+                ],
+                "description": "Send `seed` for a pattern, which takes a photo's place, or `photo` for a photo. A null `photo` removes it for good and brings back the pattern before it.",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MyPictureRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Your picture",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/MyPictureResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "This session belongs to one workspace's own sign-in provider",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a usable pattern or photo",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -113189,7 +114116,7 @@
         "/api/v1/me/waiting": {
             "get": {
                 "operationId": "get_api_v1_me_waiting",
-                "summary": "What is waiting for the caller: every inbox source and their agent proposals, oldest first",
+                "summary": "What is waiting for the caller: every inbox source, their agent proposals and what assistants ask them, oldest first",
                 "tags": [
                     "inbox"
                 ],
@@ -120466,7 +121393,7 @@
                 "tags": [
                     "auth"
                 ],
-                "description": "Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. 404 while OAuth is off.",
+                "description": "Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.",
                 "responses": {
                     "200": {
                         "description": "Whether the subject is linked, and its active workspaces",
@@ -124229,6 +125156,181 @@
                     },
                     "422": {
                         "description": "Authentic but unintelligible",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/pictures": {
+            "get": {
+                "operationId": "get_api_v1_people_pictures",
+                "summary": "Who of these people chose their own picture (WHIT-2301)",
+                "tags": [
+                    "me"
+                ],
+                "description": "Only people of your workspace, and yourself. Somebody left out has the pattern of their id.",
+                "parameters": [
+                    {
+                        "name": "ids",
+                        "in": "query",
+                        "required": true,
+                        "description": "Up to 100 people, by id, with commas",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Their pictures",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PeoplePicturesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Not found",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No ids, or too many",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/people/{id}/picture": {
+            "get": {
+                "operationId": "get_api_v1_people_id_picture",
+                "summary": "The photo somebody of your workspace chose (WHIT-2301)",
+                "tags": [
+                    "me"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The photo",
+                        "content": {
+                            "image/jpeg": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No photo, or not somebody of your workspace",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -155648,7 +156750,7 @@
                 "tags": [
                     "documents"
                 ],
-                "description": "For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.",
+                "description": "For whoever decides on it, before they do: pictures of its pages to show on a screen, never a PDF. Nothing is issued, numbered or stored.",
                 "parameters": [
                     {
                         "name": "routeId",
@@ -155671,12 +156773,11 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "The PDF",
+                        "description": "Its pages, as pictures",
                         "content": {
-                            "application/pdf": {
+                            "application/json": {
                                 "schema": {
-                                    "type": "string",
-                                    "format": "binary"
+                                    "$ref": "#/components/schemas/CertificatePreviewResponse"
                                 }
                             }
                         }
@@ -158548,6 +159649,25 @@
                                             "type": "array",
                                             "items": {
                                                 "$ref": "#/components/schemas/SalesOrderSummary"
+                                            }
+                                        },
+                                        "covers": {
+                                            "type": "array",
+                                            "description": "Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them.",
+                                            "items": {
+                                                "type": "object",
+                                                "properties": {
+                                                    "id": {
+                                                        "type": "integer"
+                                                    },
+                                                    "name": {
+                                                        "type": "string"
+                                                    }
+                                                },
+                                                "required": [
+                                                    "id",
+                                                    "name"
+                                                ]
                                             }
                                         }
                                     },
@@ -162368,11 +163488,11 @@
         "/api/v1/search": {
             "get": {
                 "operationId": "get_api_v1_search",
-                "summary": "Search records: documents, forms, people, units and plugin records you can see",
+                "summary": "Search records: documents, contacts, invoices, quotes, bookings, deals, items, people, forms and plugin records you can see",
                 "tags": [
                     "search"
                 ],
-                "description": "One search across every record type the caller may list, filtered exactly as each list is. Arabic spellings are matched loosely (\u0623/\u0625/\u0622/\u0627, \u0629/\u0647, \u0649/\u064a, diacritics and tatweel ignored, Arabic-Indic digits read as Western). Results are grouped by type, newest first, at most `limit` per type.",
+                "description": "One search across every record type the caller may list, filtered exactly as each list is. Type what is remembered: words in any order, with typing mistakes, in English or Arabic, a state (\"unpaid\") or a time (\"last month\"). Results are grouped by type, best first, at most `limit` per type; `rank` orders them all and `why` says what matched.",
                 "parameters": [
                     {
                         "name": "q",
@@ -165681,7 +166801,7 @@
         "/api/v1/storage-config": {
             "delete": {
                 "operationId": "delete_api_v1_storage_config",
-                "summary": "Remove this tenant's storage backend (revert to platform default)",
+                "summary": "Stop using this tenant's storage backend: new files go to the platform default, and files already in it still open",
                 "tags": [
                     "storage"
                 ],
@@ -165919,6 +167039,115 @@
                     },
                     "422": {
                         "description": "Validation failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/storage-config/earlier/{id}": {
+            "delete": {
+                "operationId": "delete_api_v1_storage_config_earlier_id",
+                "summary": "Remove a storage backend this tenant used earlier; with files in it, only after a 409 says how many could not be opened any more",
+                "tags": [
+                    "storage"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "files",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "description": "The number of files the 409 named, to go ahead"
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The earlier storage was removed; its files stay in it"
+                    },
+                    "400": {
+                        "description": "Tenant context is required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This is not a storage you used earlier",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Files in it could not be opened any more; `details.files` says how many",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -167709,7 +168938,7 @@
                         }
                     },
                     "404": {
-                        "description": "No such board",
+                        "description": "No such board, or no such section on it",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -168989,7 +170218,7 @@
                 "tags": [
                     "tasks"
                 ],
-                "description": "Moving to Done runs Taskaat's gates: a task with a check and no passing evidence is refused, or closes as Done, unverified.",
+                "description": "Moving to Done runs Taskaat's gates: a task with a check and no passing evidence is refused, or closes as Done, unverified. A link is refused, and nothing is saved, when the other task isn't there (code `taskaat_link_not_found`), is the task itself (`taskaat_link_self`), or waits for this one, directly or through others (`taskaat_link_circle`).",
                 "parameters": [
                     {
                         "name": "task",
@@ -190560,6 +191789,26 @@
                         "type": "boolean",
                         "description": "What it would change could not be shown. It can be declined, or tried again at `/preview`; approving is refused"
                     },
+                    "doubts": {
+                        "type": "object",
+                        "properties": {
+                            "notChecked": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "What it says it did not check"
+                            },
+                            "against": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Its best reason not to do this"
+                            }
+                        },
+                        "required": [
+                            "notChecked",
+                            "against"
+                        ],
+                        "description": "What the assistant says about its own request: its own words, not checked by the server. Plain text, at most 300 characters each; show it as text, never as a link or markup. Null when it said nothing"
+                    },
                     "permissions": {
                         "type": "array",
                         "items": {
@@ -190760,6 +192009,75 @@
                         "nullable": true,
                         "description": "What core checked about the amount of a waiting proposal. Null: nothing was checked, so do not say it was"
                     },
+                    "listFacts": {
+                        "type": "object",
+                        "properties": {
+                            "place": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "Where all of it goes, by its own name, such as the project of new tasks; null when core can't say or it differs"
+                            },
+                            "items": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "item": {
+                                            "type": "integer"
+                                        },
+                                        "money": {
+                                            "type": "string",
+                                            "enum": [
+                                                "yes",
+                                                "no",
+                                                "unknown"
+                                            ],
+                                            "description": "Whether it costs money. `unknown`: say that it is not known, never that it does not"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "enum": [
+                                                "yes",
+                                                "no",
+                                                "unknown"
+                                            ],
+                                            "description": "Whether it sends a message to anyone"
+                                        },
+                                        "deletes": {
+                                            "type": "string",
+                                            "enum": [
+                                                "yes",
+                                                "no",
+                                                "unknown"
+                                            ]
+                                        },
+                                        "highPriority": {
+                                            "type": "boolean"
+                                        },
+                                        "fingerprint": {
+                                            "type": "string",
+                                            "nullable": true,
+                                            "description": "One value for what this item shows and the record it acts on. Another one now means the item changed. Null when it can't be read"
+                                        }
+                                    },
+                                    "required": [
+                                        "item",
+                                        "money",
+                                        "message",
+                                        "deletes",
+                                        "highPriority",
+                                        "fingerprint"
+                                    ]
+                                }
+                            }
+                        },
+                        "required": [
+                            "place",
+                            "items"
+                        ],
+                        "nullable": true,
+                        "description": "For a waiting list: what each item does, from the server's own record of the operation, never from the assistant's words. Null for one call, and once it is decided"
+                    },
                     "agentPaused": {
                         "type": "boolean",
                         "description": "The agent is paused, so this can be declined but not approved until it is resumed"
@@ -190922,6 +192240,181 @@
                     "data"
                 ]
             },
+            "AgentQuestion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "agent": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "nameAr"
+                        ]
+                    },
+                    "askedAs": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "A label the assistant gave itself, not an identity: show it only after the name in `agent`"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "answered",
+                            "taken_back",
+                            "closed"
+                        ],
+                        "description": "`closed`: it was open when the assistant lost its access, so nobody would read an answer"
+                    },
+                    "question": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Two to four answers to choose from"
+                    },
+                    "suggested": {
+                        "type": "integer",
+                        "description": "The option the assistant suggests, counted from 0"
+                    },
+                    "suggestedWhy": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "notChecked": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What the assistant says it did not check"
+                    },
+                    "against": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Its best reason against its own suggestion"
+                    },
+                    "link": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "An https page to look at first"
+                    },
+                    "dueAt": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "urgent": {
+                        "type": "boolean"
+                    },
+                    "answer": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The option the person chose, counted from 0"
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "answeredAt": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "readAt": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When the assistant read the answer. It can not be changed after"
+                    },
+                    "laterUntil": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Put off until then"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "agent",
+                    "askedAs",
+                    "status",
+                    "question",
+                    "reason",
+                    "options",
+                    "suggested",
+                    "suggestedWhy",
+                    "notChecked",
+                    "against",
+                    "link",
+                    "dueAt",
+                    "urgent",
+                    "answer",
+                    "note",
+                    "answeredAt",
+                    "readAt",
+                    "laterUntil",
+                    "createdAt"
+                ]
+            },
+            "AgentQuestionAnswerRequest": {
+                "type": "object",
+                "properties": {
+                    "option": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 3,
+                        "description": "Which option, counted from 0"
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 1000
+                    }
+                },
+                "required": [
+                    "option"
+                ]
+            },
+            "AgentQuestionLaterRequest": {
+                "type": "object",
+                "properties": {
+                    "until": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Within a month, with its time zone"
+                    }
+                },
+                "required": [
+                    "until"
+                ]
+            },
+            "AgentQuestionResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/AgentQuestion"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "AgentResponse": {
                 "type": "object",
                 "properties": {
@@ -190979,6 +192472,33 @@
                     "undoWindowSeconds": {
                         "type": "integer",
                         "nullable": true
+                    },
+                    "named": {
+                        "type": "boolean",
+                        "description": "Whether the name was written for people. When not, `plainName` only says which app it is a change in"
+                    },
+                    "counted": {
+                        "type": "object",
+                        "properties": {
+                            "en": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "string"
+                                }
+                            },
+                            "ar": {
+                                "type": "object",
+                                "additionalProperties": {
+                                    "type": "string"
+                                }
+                            }
+                        },
+                        "required": [
+                            "en",
+                            "ar"
+                        ],
+                        "nullable": true,
+                        "description": "The name for several at once, such as \"Add {n} tasks\", by plural form (`one`, `two`, `few`, `other`); null when it has none"
                     }
                 },
                 "required": [
@@ -199158,6 +200678,30 @@
                     }
                 }
             },
+            "CertificatePreviewResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "pages": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "format": "byte"
+                                },
+                                "description": "Each page as a PNG."
+                            }
+                        },
+                        "required": [
+                            "pages"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "Chat": {
                 "type": "object",
                 "properties": {
@@ -200517,6 +202061,11 @@
                     "contact": {
                         "type": "object",
                         "properties": {
+                            "id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The saved contact, when the address is in Contacts."
+                            },
                             "name": {
                                 "type": "string",
                                 "nullable": true
@@ -211547,6 +213096,13 @@
                     "record": {
                         "type": "string",
                         "description": "If sent, it must be the record the document was issued from, as `type:id`"
+                    },
+                    "values": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        },
+                        "description": "Field path => text, for the template's own fields and those the record leaves empty, as on POST /api/documents. Without one, what this document says there is kept."
                     }
                 },
                 "required": [
@@ -211605,12 +213161,20 @@
                             "removed",
                             "changed"
                         ]
+                    },
+                    "kept": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Field paths the record leaves empty, where the revision says what the replaced document said"
                     }
                 },
                 "required": [
                     "data",
                     "render",
-                    "diff"
+                    "diff",
+                    "kept"
                 ]
             },
             "DocumentRoute": {
@@ -215248,6 +216812,28 @@
                     "reason"
                 ]
             },
+            "EarlierStorage": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/StorageConfig"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "retired_at": {
+                                "type": "string"
+                            },
+                            "known_files": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "retired_at",
+                            "known_files"
+                        ]
+                    }
+                ]
+            },
             "EasyModeAction": {
                 "type": "object",
                 "properties": {
@@ -215350,6 +216936,42 @@
                     "email"
                 ]
             },
+            "EmailCodeReturnedRequest": {
+                "type": "object",
+                "properties": {
+                    "challenge": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "challenge"
+                ]
+            },
+            "EmailCodeReturnedResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "returned": {
+                                "type": "string",
+                                "nullable": true,
+                                "enum": [
+                                    "no_address",
+                                    "not_delivered",
+                                    null
+                                ]
+                            }
+                        },
+                        "required": [
+                            "returned"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "EmailCodeSentResponse": {
                 "type": "object",
                 "properties": {
@@ -215369,6 +216991,10 @@
                             "outside_domains": {
                                 "type": "boolean",
                                 "description": "From the sign-in page: the address's domain is not one the site's workspace takes sign-ups from. Says nothing about whether it has an account."
+                            },
+                            "watch": {
+                                "type": "boolean",
+                                "description": "Whether /auth/email-code/returned can hear that the email came back. False: don't ask."
                             }
                         },
                         "required": [
@@ -216158,6 +217784,11 @@
                         "type": "integer",
                         "nullable": true
                     },
+                    "version": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The version the last save made; null for an older draft not yet changed."
+                    },
                     "updated_at": {
                         "type": "string"
                     },
@@ -216185,6 +217816,7 @@
                 "required": [
                     "form_id",
                     "data",
+                    "version",
                     "updated_at"
                 ]
             },
@@ -216268,6 +217900,15 @@
                             ]
                         },
                         "description": "By field key, what became of a suggested answer: `filled` in and untouched, `kept` by the person's own choice, `changed` by them, or their `own` from the start."
+                    },
+                    "page": {
+                        "type": "string",
+                        "description": "Random id for this open page. Without it the save is not checked against other pages."
+                    },
+                    "seen": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Version read from the draft; null before a first save."
                     }
                 },
                 "required": [
@@ -218558,7 +220199,7 @@
                         "type": "string",
                         "maxLength": 160,
                         "nullable": true,
-                        "description": "The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none."
+                        "description": "The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review, or {STEP:key:n} to write one that is only digits with at least n of them (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none."
                     },
                     "reference_assign": {
                         "type": "string",
@@ -223488,6 +225129,10 @@
                     },
                     "is_active": {
                         "type": "boolean"
+                    },
+                    "is_yours": {
+                        "type": "boolean",
+                        "description": "Only for somebody who works with some branches: whether the place is in one of them. Another branch's place has its name and nothing else."
                     },
                     "created_at": {
                         "type": "string"
@@ -231328,6 +232973,11 @@
                     "contact": {
                         "type": "object",
                         "properties": {
+                            "id": {
+                                "type": "integer",
+                                "nullable": true,
+                                "description": "The saved contact, when the address is in Contacts."
+                            },
                             "name": {
                                 "type": "string",
                                 "nullable": true
@@ -232470,6 +234120,48 @@
                     "data"
                 ]
             },
+            "MyPictureRequest": {
+                "type": "object",
+                "properties": {
+                    "seed": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "A pattern: own- and 6 to 24 small letters and digits. Null for the pattern of your id."
+                    },
+                    "photo": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "A square JPEG in base64, up to 400 pixels and 200 KB, without a camera's notes. Null removes it."
+                    }
+                }
+            },
+            "MyPictureResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "object",
+                        "properties": {
+                            "seed": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "The pattern you picked, or null."
+                            },
+                            "photo": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "The version of your photo, or null."
+                            }
+                        },
+                        "required": [
+                            "seed",
+                            "photo"
+                        ]
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "MyPlatform": {
                 "type": "object",
                 "properties": {
@@ -233347,11 +235039,15 @@
                         "items": {
                             "$ref": "#/components/schemas/OAuthWorkspace"
                         }
+                    },
+                    "several": {
+                        "type": "boolean"
                     }
                 },
                 "required": [
                     "linked",
-                    "workspaces"
+                    "workspaces",
+                    "several"
                 ]
             },
             "OfferedProduct": {
@@ -235652,6 +237348,39 @@
                     "pagination"
                 ]
             },
+            "PeoplePicturesResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "seed": {
+                                    "type": "string",
+                                    "nullable": true
+                                },
+                                "photo": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "The version of their photo: add it to the address of the photo, so a new one is seen at once."
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "seed",
+                                "photo"
+                            ]
+                        }
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "Permission": {
                 "type": "object",
                 "properties": {
@@ -236001,8 +237730,47 @@
                     "is_addon": {
                         "type": "boolean"
                     },
+                    "is_private": {
+                        "type": "boolean"
+                    },
                     "created_at": {
                         "type": "string"
+                    },
+                    "offered_to": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
+                    },
+                    "on_it_now": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "id": {
+                                    "type": "integer"
+                                },
+                                "name": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "id",
+                                "name"
+                            ]
+                        }
                     },
                     "updated_at": {
                         "type": "string"
@@ -236346,6 +238114,9 @@
                     "is_addon": {
                         "type": "boolean"
                     },
+                    "is_private": {
+                        "type": "boolean"
+                    },
                     "created_at": {
                         "type": "string"
                     },
@@ -236378,6 +238149,17 @@
                     },
                     "sort_order": {
                         "type": "integer"
+                    },
+                    "is_private": {
+                        "type": "boolean",
+                        "description": "Whether only the workspaces in offered_to, and those already on it, can see and buy it."
+                    },
+                    "offered_to": {
+                        "type": "array",
+                        "items": {
+                            "type": "integer"
+                        },
+                        "description": "The workspaces a private plan is offered to: the whole list, replaced."
                     }
                 }
             },
@@ -250480,7 +252262,7 @@
                     "main_color": {
                         "type": "string",
                         "nullable": true,
-                        "description": "The workspace main colour as #rrggbb, or null for Whity Blue."
+                        "description": "The colour of the workspace as #rrggbb: its main colour, else the one of its theme or skin, or null for Whity Blue."
                     },
                     "theme": {
                         "type": "object",
@@ -252147,7 +253929,7 @@
                         "additionalProperties": {
                             "type": "string"
                         },
-                        "description": "Where each token came from, by its path (`accent`, `letterhead.lines`\u2026): a theme ref, `document` for an override, or `branding.main_color`"
+                        "description": "Where each token came from, by its path (`accent`, `letterhead.lines`\u2026): a theme ref, `document` for an override, `branding.theme` for the theme or skin of the app, or `branding.main_color`"
                     },
                     "adjustments": {
                         "type": "array",
@@ -257542,6 +259324,48 @@
                     "url": {
                         "type": "string",
                         "nullable": true
+                    },
+                    "rank": {
+                        "type": "integer",
+                        "description": "Its place among all results of every type, from 1 for the best"
+                    },
+                    "at": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "The record's own date, when it has one"
+                    },
+                    "why": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "reason": {
+                                    "type": "string",
+                                    "enum": [
+                                        "close",
+                                        "means",
+                                        "inside",
+                                        "fits"
+                                    ],
+                                    "description": "close: a slip in the typing; means: another word for it, or the other language; inside: in the text, not on its line; fits: its state or time"
+                                },
+                                "word": {
+                                    "type": "string"
+                                }
+                            },
+                            "required": [
+                                "reason",
+                                "word"
+                            ]
+                        },
+                        "description": "Why it was found, when that isn't plain to see. `word` is the record's own word, for `fits` the one typed"
+                    },
+                    "words": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Its words that matched, in lower case, to mark them"
                     }
                 },
                 "required": [
@@ -257549,7 +259373,11 @@
                     "id",
                     "title",
                     "subtitle",
-                    "url"
+                    "url",
+                    "rank",
+                    "at",
+                    "why",
+                    "words"
                 ]
             },
             "SearchLabel": {
@@ -260484,12 +262312,19 @@
                                 "items": {
                                     "type": "string"
                                 }
+                            },
+                            "earlier": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/EarlierStorage"
+                                }
                             }
                         },
                         "required": [
                             "config",
                             "entitled",
-                            "drivers"
+                            "drivers",
+                            "earlier"
                         ]
                     }
                 },
@@ -261651,6 +263486,11 @@
                         "type": "string",
                         "description": "The board: a Taskaat project prefix, slug or id."
                     },
+                    "section": {
+                        "type": "string",
+                        "format": "uuid",
+                        "description": "The section to put the task in: the id of one of the board's sections (`sections[].id`). One that is not on the board answers 404 and no task is made. Without it Taskaat chooses."
+                    },
                     "title": {
                         "type": "string"
                     },
@@ -261696,6 +263536,10 @@
                         "properties": {
                             "created": {
                                 "type": "boolean"
+                            },
+                            "task": {
+                                "type": "string",
+                                "description": "The new task's short id, like OPS-12. Absent when Taskaat did not name it."
                             }
                         },
                         "required": [
@@ -261908,6 +263752,68 @@
                                         "verdict"
                                     ]
                                 }
+                            },
+                            "blocked_by": {
+                                "type": "array",
+                                "items": {
+                                    "type": "object",
+                                    "properties": {
+                                        "hidden": {
+                                            "type": "boolean",
+                                            "description": "true: a task this workspace's Taskaat connection can't open. Nothing else is said about it; count it as not done."
+                                        },
+                                        "id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "short_id": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "title": {
+                                            "type": "string",
+                                            "nullable": true
+                                        },
+                                        "status": {
+                                            "type": "string",
+                                            "nullable": true,
+                                            "enum": [
+                                                "pending",
+                                                "in_progress",
+                                                "done",
+                                                null
+                                            ]
+                                        },
+                                        "enforced": {
+                                            "type": "boolean",
+                                            "description": "true: the task can't be closed while this one is open. false: for information only."
+                                        }
+                                    },
+                                    "required": [
+                                        "hidden",
+                                        "id",
+                                        "short_id",
+                                        "title",
+                                        "status",
+                                        "enforced"
+                                    ]
+                                },
+                                "description": "The tasks this one waits for; empty when there are none. Left out when Taskaat is too old to say: `needs_update` then has `links`."
+                            },
+                            "agent_ready": {
+                                "type": "boolean",
+                                "description": "Whether a person said a runner may start this task by itself. Left out when Taskaat is too old to say: `needs_update` then has `ready`."
+                            },
+                            "needs_update": {
+                                "type": "array",
+                                "items": {
+                                    "type": "string",
+                                    "enum": [
+                                        "links",
+                                        "ready"
+                                    ]
+                                },
+                                "description": "What this Taskaat is too old to give. Say \"Taskaat needs an update\" there, never that there is none."
                             }
                         },
                         "required": [
@@ -262227,6 +264133,22 @@
                         },
                         "maxItems": 20,
                         "description": "Label ids from the board (`labels[].id`). Replaces the task's labels; an empty list clears them. A Taskaat that cannot set labels yet answers 501."
+                    },
+                    "blocked_by": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "maxItems": 50,
+                        "description": "The tasks this one waits for, by short id or id. Replaces the list; an empty one removes them all. Links to tasks that are `hidden` stay. Send `enforce_blocked_by` with it."
+                    },
+                    "agent_ready": {
+                        "type": "boolean",
+                        "description": "true: a runner may start this task by itself. Only a person signed in to Whity can send true; an API key or an AI app gets 403."
+                    },
+                    "enforce_blocked_by": {
+                        "type": "boolean",
+                        "description": "true: the task can't be closed until those it waits for are done. false: for information only. For all its links."
                     },
                     "column": {
                         "type": "string",
@@ -263312,12 +265234,36 @@
                                                 "preview"
                                             ]
                                         }
+                                    },
+                                    "problems": {
+                                        "type": "array",
+                                        "items": {
+                                            "type": "object",
+                                            "properties": {
+                                                "plugin": {
+                                                    "type": "string"
+                                                },
+                                                "skin": {
+                                                    "type": "string"
+                                                },
+                                                "problem": {
+                                                    "type": "string"
+                                                }
+                                            },
+                                            "required": [
+                                                "plugin",
+                                                "skin",
+                                                "problem"
+                                            ]
+                                        },
+                                        "description": "The skins that are left out, with the first thing wrong with each. Only for the installation."
                                     }
                                 },
                                 "required": [
                                     "current",
                                     "installation",
-                                    "items"
+                                    "items",
+                                    "problems"
                                 ],
                                 "description": "The skins plugins ship, to choose with the branding_skin setting."
                             },
@@ -266846,6 +268792,9 @@
                             "proposals": {
                                 "type": "integer"
                             },
+                            "questions": {
+                                "type": "integer"
+                            },
                             "total": {
                                 "type": "integer"
                             }
@@ -266853,6 +268802,7 @@
                         "required": [
                             "inbox",
                             "proposals",
+                            "questions",
                             "total"
                         ]
                     },
@@ -266919,7 +268869,8 @@
                         "type": "string",
                         "enum": [
                             "inbox",
-                            "proposal"
+                            "proposal",
+                            "question"
                         ]
                     },
                     "at": {
@@ -266933,6 +268884,9 @@
                     },
                     "proposal": {
                         "$ref": "#/components/schemas/AgentProposal"
+                    },
+                    "question": {
+                        "$ref": "#/components/schemas/AgentQuestion"
                     }
                 },
                 "required": [
@@ -268407,15 +270361,19 @@
                     },
                     "owners": {
                         "type": "array",
-                        "description": "The owners who can pay, by name",
+                        "description": "The owners who can pay, by name; the id is for their picture",
                         "items": {
                             "type": "object",
                             "properties": {
+                                "profile_id": {
+                                    "type": "integer"
+                                },
                                 "name": {
                                     "type": "string"
                                 }
                             },
                             "required": [
+                                "profile_id",
                                 "name"
                             ]
                         }

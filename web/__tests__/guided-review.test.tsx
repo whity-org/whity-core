@@ -720,19 +720,69 @@ describe('the lists', () => {
   };
 
   it('puts the next one first and folds the rest', async () => {
-    serve([review(1, { state: 'returned', from: 'Lina Head' }), ...[2, 3, 4, 5, 6, 7].map((id) => review(id, id === 7 ? { headline: null } : {}))]);
+    serve([review(1), ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((id) => review(id, id === 11 ? { headline: null } : {}))]);
     const user = userEvent.setup();
     render(<ReviewsList />);
-    expect(await screen.findByRole('heading', { level: 1, name: '7 applications wait for you' })).toBeInTheDocument();
-    expect(screen.getByText('Returned to you by Lina Head with a question')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'See the question' })).toHaveAttribute('href', '/admin/routes/form_submission/1');
+    expect(await screen.findByRole('heading', { level: 1, name: '11 applications wait for you' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Read it' })).toHaveAttribute('href', '/admin/routes/form_submission/1');
+    // One kind of thing waits, so there is nothing to choose between.
+    expect(screen.queryByRole('group', { name: 'Show' })).not.toBeInTheDocument();
     const others = () => within(screen.getByRole('list', { name: 'Or choose another' })).getAllByRole('listitem');
-    expect(others()).toHaveLength(4);
+    expect(others()).toHaveLength(8);
     await user.click(screen.getByRole('button', { name: 'Show the other 2' }));
-    expect(others()).toHaveLength(6);
+    expect(others()).toHaveLength(10);
     // A form that asks for no title is named by the form.
-    expect(others()[5]).toHaveTextContent('Research request');
+    expect(others()[9]).toHaveTextContent('Research request');
     expect(screen.getByRole('link', { name: 'See everything else in the Inbox' })).toHaveAttribute('href', '/admin/inbox?tab=todo');
+  });
+
+  it('shows what came back before what is new, and only one of them when asked', async () => {
+    serve([
+      review(1, { state: 'returned', from: 'Lina Head' }),
+      review(2, { state: 'returned', from: 'Lina Head' }),
+      review(3, { state: 'changed' }),
+      review(4),
+      review(5),
+    ]);
+    const user = userEvent.setup();
+    render(<ReviewsList />);
+    expect(await screen.findByRole('link', { name: 'See the question' })).toHaveAttribute('href', '/admin/routes/form_submission/1');
+    expect(screen.getAllByRole('heading', { level: 3 }).map((one) => one.textContent)).toEqual(['Returned to you', 'Changed by the applicant', 'New']);
+    expect(within(screen.getByRole('list', { name: 'Returned to you' })).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(screen.getByRole('group', { name: 'Show' })).getAllByRole('button').map((one) => one.textContent)).toEqual(['All 5', 'Returned to you 2', 'Changed by the applicant 1', 'New 2']);
+
+    await user.click(screen.getByRole('button', { name: 'Returned to you 2' }));
+    expect(screen.getByRole('button', { name: 'Returned to you 2' })).toHaveAttribute('aria-pressed', 'true');
+    // Both, the next one too.
+    expect(screen.getAllByRole('listitem').map((one) => one.textContent)).toEqual([expect.stringContaining('Study 1'), expect.stringContaining('Study 2')]);
+    await user.click(screen.getByRole('button', { name: 'All 5' }));
+    expect(screen.getByRole('link', { name: 'See the question' })).toBeInTheDocument();
+  });
+
+  it('finds an application by its title, its number or a name, in both lists', async () => {
+    serve(
+      [review(1), review(2, { headline: 'أثر النوم', applicant: 'أحمد سلامة' }), review(3, { reference: 'GR-77', state: 'changed' })],
+      [application(1, { reference: null }), application(2, { reference: null, headline: 'أثر النوم', applicant: 'أحمد سلامة' }), application(9, { reference: null, with: 'reviewers', people: ['Omar Sami'] })],
+    );
+    const user = userEvent.setup();
+    render(<ReviewsList />);
+    const box = await screen.findByRole('searchbox', { name: 'Search the applications' });
+    const rows = () => screen.getAllByRole('listitem').map((one) => one.textContent);
+    await user.type(box, 'gr-77');
+    expect(rows()).toEqual([expect.stringContaining('Study 3')]);
+    expect(screen.getByRole('tab', { name: 'Waiting for you 1' })).toBeInTheDocument();
+    // Without the hamza and the right last letter, as people type it.
+    await user.clear(box);
+    await user.type(box, 'سلامه احمد');
+    expect(rows()).toEqual([expect.stringContaining('أثر النوم')]);
+    await user.clear(box);
+    await user.type(box, 'omar');
+    expect(screen.getByRole('status')).toHaveTextContent('No application here matches “omar”.');
+    // It is with a reviewer of that name, in the other list.
+    await user.click(screen.getByRole('tab', { name: 'All applications 1' }));
+    expect(rows()).toEqual([expect.stringContaining('Study 9')]);
+    await user.click(screen.getByRole('button', { name: 'Clear the search' }));
+    expect(rows()).toHaveLength(3);
   });
 
   it('offers a reviewer first, and says what one answered', async () => {
@@ -759,8 +809,8 @@ describe('the lists', () => {
       application(4, { with: 'finished', outcome: 'approved', progress: parts('done', 'done', 'done', 'done', 'done') }),
     ]);
     render(<ReviewsList />);
-    expect(await screen.findByRole('tab', { name: 'Waiting for you (1)' })).toHaveAttribute('aria-selected', 'true');
-    await user.click(screen.getByRole('tab', { name: 'All applications (4)' }));
+    expect(await screen.findByRole('tab', { name: 'Waiting for you 1' })).toHaveAttribute('aria-selected', 'true');
+    await user.click(screen.getByRole('tab', { name: 'All applications 4' }));
     const rows = () => within(screen.getByRole('tabpanel')).getAllByRole('listitem');
     expect(rows()).toHaveLength(4);
     expect(within(rows()[1]).getByRole('img', { name: 'Part 3 of 5' })).toBeInTheDocument();

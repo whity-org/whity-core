@@ -241,7 +241,7 @@ export default function ErrorsPage() {
           >
             {t(entry.labelKey, entry.label)}
             {counts[entry.key] !== undefined ? (
-              <span className="ml-2 text-xs opacity-70">{counts[entry.key]}</span>
+              <span className="ms-2 text-xs opacity-70">{counts[entry.key]}</span>
             ) : null}
           </Button>
         ))}
@@ -298,7 +298,7 @@ export default function ErrorsPage() {
               <div className="flex items-start justify-between gap-4">
                 <button
                   type="button"
-                  className="min-w-0 flex-1 text-left"
+                  className="min-w-0 flex-1 text-start"
                   onClick={() => setExpanded(expanded === g.id ? null : g.id)}
                   aria-expanded={expanded === g.id}
                 >

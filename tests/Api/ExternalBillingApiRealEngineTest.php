@@ -800,6 +800,89 @@ final class ExternalBillingApiRealEngineTest extends TestCase
         self::assertSame(503, $response->getStatusCode());
     }
 
+    // ── private plans (WHIT-2186) ───────────────────────────────────────────
+
+    /** To anyone it isn't for, a private plan answers word for word like a key nobody ever used. */
+    public function testAPrivatePlanAnswersLikeOneThatDoesNotExist(): void
+    {
+        $this->privatePlans();
+        self::assertSame(['pro', 'devices'], $this->listedPlans());
+
+        foreach ([false, true] as $hasAccess) {
+            $this->portal->access = new AccessSnapshot('tenant-1', $hasAccess, $hasAccess ? 'pro' : null, $hasAccess ? 'active' : 'none', null, false, $hasAccess ? 'sub_01' : null);
+            foreach (['checkout', 'changePlan'] as $door) {
+                $nothing = $this->ask($door, 'nonexistent');
+                self::assertGreaterThanOrEqual(400, $nothing[0]);
+                self::assertSame($nothing, $this->ask($door, 'special'), $door);
+                self::assertSame($nothing, $this->ask($door, 'special-pack'), $door);
+                self::assertSame($nothing, $this->ask($door, 'plugin.special.monthly'), $door);
+            }
+        }
+        self::assertNull($this->portal->lastPrice);
+    }
+
+    public function testAPrivatePlanIsSoldToTheWorkspaceItWasOfferedTo(): void
+    {
+        $this->privatePlans();
+        $this->pdo->exec('INSERT INTO plan_offers (tenant_id, plan_id) VALUES (1, 50)');
+
+        self::assertSame(['pro', 'special', 'devices'], $this->listedPlans());
+        self::assertSame(200, $this->ask('checkout', 'special')[0]);
+        self::assertSame('price_SPECIAL', $this->portal->lastPrice);
+    }
+
+    public function testAnOfferToAnotherWorkspaceShowsNothingHere(): void
+    {
+        $this->privatePlans();
+        $this->pdo->exec("INSERT INTO tenants (id, name, slug) VALUES (2, 'Northwind', 'northwind')");
+        $this->pdo->exec('INSERT INTO plan_offers (tenant_id, plan_id) VALUES (2, 50)');
+        $this->pdo->exec('INSERT INTO tenant_plan (tenant_id, plan_id) VALUES (2, 50)');
+        $this->pdo->exec('INSERT INTO tenant_plan_addons (tenant_id, plan_id) VALUES (2, 51)');
+
+        self::assertSame(['pro', 'devices'], $this->listedPlans());
+    }
+
+    public function testAWorkspaceAlreadyOnAPrivatePlanKeepsSeeingIt(): void
+    {
+        $this->privatePlans();
+        $this->pdo->exec('INSERT INTO tenant_plan (tenant_id, plan_id) VALUES (1, 50)');
+        $this->pdo->exec('INSERT INTO tenant_plan_addons (tenant_id, plan_id) VALUES (1, 51)');
+
+        self::assertSame(['pro', 'special', 'devices', 'special-pack'], $this->listedPlans());
+        // Its subscription ran out: it can take the same plan again, though nobody offered it.
+        self::assertSame(200, $this->ask('checkout', 'special')[0]);
+        self::assertSame('price_SPECIAL', $this->portal->lastPrice);
+    }
+
+    /** A tier, a pack and a plugin's plan, all with a price, none offered to anybody. */
+    private function privatePlans(): void
+    {
+        $this->pdo->exec("INSERT INTO plans (id, plan_key, name, is_active, is_addon, is_private, created_at, updated_at) VALUES
+            (50, 'special', 'Special', true, false, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+            (51, 'special-pack', 'Special pack', true, true, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+            (52, 'plugin.special.monthly', 'Special plugin', true, true, true, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+        $this->pdo->exec("INSERT INTO plan_prices (plan_id, currency, unit_amount, billing_period, is_per_seat, is_active, external_ref, created_at, updated_at) VALUES
+            (50, 'JOD', 16000, 'month', false, true, 'price_SPECIAL', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+            (51, 'JOD', 21000, 'month', false, true, 'price_PACK', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+            (52, 'JOD', 22000, 'month', false, true, 'price_PLUGIN', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+    }
+
+    /** @return list<string> */
+    private function listedPlans(): array
+    {
+        $response = $this->handler->plans($this->asTenant('GET', '/api/v1/billing/plans'));
+
+        return array_column(json_decode((string) $response->getBody(), true)['data'], 'plan_key');
+    }
+
+    /** @return array{int, string} the status and the whole body */
+    private function ask(string $door, string $planKey): array
+    {
+        $response = $this->handler->{$door}($this->asTenant('POST', '/api/v1/billing/x', ['plan_key' => $planKey, 'idempotency_key' => 'abcdefgh']));
+
+        return [$response->getStatusCode(), (string) $response->getBody()];
+    }
+
     // ── helpers ─────────────────────────────────────────────────────────────
 
     private function deliver(string $eventId, string $status, bool $hasAccess, string $planCode = 'pro'): void

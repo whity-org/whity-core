@@ -260,6 +260,14 @@ final class DocumentSourcesApiHandlerRealEngineTest extends TestCase
         self::assertNull($row['published_version']);
     }
 
+    /** WHIT-2198: the theme sent on create was checked, then dropped. */
+    public function testCreateKeepsTheTheme(): void
+    {
+        $theme = ['ref' => 'whity.standard'];
+        $id = $this->idOf($this->create(self::OWNER, ['kind' => 'template', 'title' => 'Tax invoice', 'theme' => $theme]));
+        self::assertSame($theme, $this->data($this->show(self::OWNER, $id))['theme']);
+    }
+
     public function testTemplatesOpenInThePageView(): void
     {
         $row = $this->data($this->create(self::OWNER, ['kind' => 'template', 'title' => 'Tax invoice']));

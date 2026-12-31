@@ -30,6 +30,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { LoadProblem } from '@/components/load-problem';
+import { CoversNote } from '@/components/money/covers-note';
 import { NoAccess } from '@/components/no-access';
 import { UserText } from '@/components/ui/user-text';
 import { ItemFormDialog, kindLabel } from '@/components/inventory/item-form-dialog';
@@ -53,8 +54,9 @@ import { Money } from '@whity/ui/money/money';
 import { EmptyFiltered } from '@whity/ui/page-states';
 import { SearchField } from '@whity/ui/search-field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
-import { Tabs, TabsList, TabsTrigger } from '@whity/ui/tabs';
+import { TabsCard, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import {
   INVENTORY_READ,
   INVENTORY_WRITE,
@@ -64,10 +66,11 @@ import {
   STOCK_COUNT,
   STOCK_TRANSFER,
   inventoryApi,
-  inventoryErrorText,
   nameIn,
+  yours,
   quantityText,
   type InventoryItem,
+  type Covered,
   type InventoryLocation,
   type InventoryOperation,
   type InventoryReorderRule,
@@ -77,9 +80,11 @@ import {
 type Tab = 'stock' | 'batches' | 'items' | 'places' | 'counts' | 'transfers' | 'purchases';
 const TABS: Tab[] = ['stock', 'batches', 'items', 'places', 'counts', 'transfers', 'purchases'];
 const PER_PAGE = 50;
+const NO_PLACES: Covered<InventoryLocation> = [];
 
 export default function InventoryPage() {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const router = useRouter();
   const { has, loading: accessLoading } = useCapabilities();
@@ -153,7 +158,9 @@ export default function InventoryPage() {
     [query, kind, page]
   );
 
-  const places = meta.data?.places ?? [];
+  // Every place's name; what this person counts, orders or fills is at their own (WHIT-1897).
+  const allPlaces = meta.data?.places ?? NO_PLACES;
+  const places = useMemo(() => yours(allPlaces), [allPlaces]);
   const onHand = useMemo(() => {
     const map = new Map<string, number>();
     for (const level of meta.data?.levels ?? []) {
@@ -209,7 +216,7 @@ export default function InventoryPage() {
       </bdi>
     );
   const placeName = (id: number) => {
-    const place = places.find((p) => p.id === id);
+    const place = allPlaces.find((p) => p.id === id);
     return place ? nameIn(place.names, place.name, language) : '';
   };
   const itemRules = (item: InventoryItem) => places.map((p) => rules.get(`${item.id}:${p.id}`)).filter((r) => r !== undefined);
@@ -358,13 +365,13 @@ export default function InventoryPage() {
       )}
       {canWrite && (
         <Button variant="outline" asChild data-testid="inventory-import">
-          <Link href={tab === 'stock' ? '/inventory/import?kind=inventory.opening_stock' : '/inventory/import?kind=inventory.items'}>
+          <Link href={tab === 'stock' && !allPlaces.covers ? '/inventory/import?kind=inventory.opening_stock' : '/inventory/import?kind=inventory.items'}>
             <Icon name="upload" />
             {t('inventory.import', 'Import')}
           </Link>
         </Button>
       )}
-      {canTransfer && places.length > 1 && (
+      {canTransfer && places.length > 0 && allPlaces.length > 1 && (
         <Button variant="outline" onClick={() => setTransferring(true)} data-testid="inventory-transfer">
           <Icon name="transfer" />
           {t('inventory.transfer.button', 'Transfer')}
@@ -378,7 +385,7 @@ export default function InventoryPage() {
     try {
       setReceiving(await inventoryApi.operation(row.id));
     } catch (error) {
-      toast.addToast(inventoryErrorText(error), 'error');
+      toast.addToast(refused(error), 'error');
     }
   };
 
@@ -394,9 +401,21 @@ export default function InventoryPage() {
         action={actions}
       />
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
-          <TabsList>
+      <TabsCard value={tab} onValueChange={(v) => setTab(v as Tab)}>
+          <TabsCardList
+            aria-label={t('inventory.title', 'Inventory')}
+            end={
+              <Link
+                href="/inventory/adjustments"
+                aria-label={t('inventory.waste.link', 'Waste and adjustments')}
+                className="inline-flex min-h-11 items-center justify-center text-sm font-medium text-link hover:underline max-sm:px-3"
+                data-testid="inventory-waste-link"
+              >
+                <span className="sm:hidden">{t('inventory.waste.short', 'Waste')}</span>
+                <span className="max-sm:hidden">{t('inventory.waste.link', 'Waste and adjustments')}</span>
+              </Link>
+            }
+          >
             <TabsTrigger value="stock">{t('inventory.tab.stock', 'Stock')}</TabsTrigger>
             <TabsTrigger value="batches" data-testid="inventory-tab-batches">
               {t('inventory.tab.batches', 'Batches')}
@@ -413,167 +432,168 @@ export default function InventoryPage() {
             <TabsTrigger value="counts">{t('inventory.tab.counts', 'Counts')}</TabsTrigger>
             <TabsTrigger value="transfers">{t('inventory.tab.transfers', 'Transfers')}</TabsTrigger>
             {canSeePurchases && <TabsTrigger value="purchases">{t('inventory.tab.purchases', 'Purchases')}</TabsTrigger>}
-          </TabsList>
-        </Tabs>
-        <Link href="/inventory/adjustments" className="text-sm font-medium text-link hover:underline" data-testid="inventory-waste-link">
-          {t('inventory.waste.link', 'Waste and adjustments')}
-        </Link>
-      </div>
+          </TabsCardList>
+        <TabsContent value={tab}>
+          {meta.data && tab === 'stock' && (
+            <KpiStrip
+              className="border-b border-border"
+              items={[
+                { label: t('inventory.kpi.items', 'Items'), value: String(meta.data.itemTotal) },
+                {
+                  label: t('inventory.kpi.belowReorder', 'Below reorder'),
+                  value: String(belowItems.length),
+                  note:
+                    belowItems.length > 0
+                      ? belowItems
+                          .slice(0, 3)
+                          .map((r) => nameIn(r.item_names, r.item_name ?? '', language))
+                          .join(language === 'ar' ? '، ' : ', ') + (belowItems.length > 3 ? '…' : '')
+                      : meta.data.rules.length === 0
+                        ? t('inventory.kpi.noReorder', 'Set reorder levels on an item’s page')
+                        : t('inventory.kpi.allAbove', 'Everything is above its level'),
+                  tone: belowItems.length > 0 ? 'bad' : undefined,
+                },
+                ...(meta.data.expiring.length > 0
+                  ? [
+                      {
+                        label: t('inventory.kpi.expiring', 'Expiring soon'),
+                        value: String(meta.data.expiring.length),
+                        note: t('inventory.kpi.expiringNote', 'Batches to sell or use first'),
+                        tone: 'bad' as const,
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          )}
 
-      {meta.data && tab === 'stock' && (
-        <KpiStrip
-          className="pb-4"
-          items={[
-            { label: t('inventory.kpi.items', 'Items'), value: String(meta.data.itemTotal) },
-            {
-              label: t('inventory.kpi.belowReorder', 'Below reorder'),
-              value: String(belowItems.length),
-              note:
-                belowItems.length > 0
-                  ? belowItems
-                      .slice(0, 3)
-                      .map((r) => nameIn(r.item_names, r.item_name ?? '', language))
-                      .join(language === 'ar' ? '، ' : ', ') + (belowItems.length > 3 ? '…' : '')
-                  : meta.data.rules.length === 0
-                    ? t('inventory.kpi.noReorder', 'Set reorder levels on an item’s page')
-                    : t('inventory.kpi.allAbove', 'Everything is above its level'),
-              tone: belowItems.length > 0 ? 'bad' : undefined,
-            },
-            ...(meta.data.expiring.length > 0
-              ? [
-                  {
-                    label: t('inventory.kpi.expiring', 'Expiring soon'),
-                    value: String(meta.data.expiring.length),
-                    note: t('inventory.kpi.expiringNote', 'Batches to sell or use first'),
-                    tone: 'bad' as const,
-                  },
-                ]
-              : []),
-          ]}
-        />
-      )}
-
-      {meta.error ? (
-        <LoadProblem
-          forbidden={meta.forbidden}
-          message={t('inventory.error.load', 'The inventory could not be loaded.')}
-          onRetry={meta.refetch}
-          area={t('inventory.area', 'inventory')}
-        />
-      ) : tab === 'stock' ? (
-        <DataTable
-          columns={stockColumns}
-          data={(meta.data?.stockItems ?? []).filter((item) => item.kind !== 'service')}
-          isLoading={meta.loading && meta.data === null}
-          getRowId={(row) => String(row.id)}
-          onRowClick={(row) => router.push(`/inventory/items/${row.id}`)}
-          emptyState={{
-            title: t('inventory.empty.title', 'No items yet'),
-            description: canWrite
-              ? places.length === 0
-                ? t('inventory.empty.noPlaces', 'Add the places you keep stock, then your items.')
-                : t('inventory.empty.write', 'Add what you buy, sell, make or use, with the stock you have now.')
-              : t('inventory.empty.read', 'Someone who keeps the inventory adds items here.'),
-          }}
-        />
-      ) : tab === 'items' ? (
-        <>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="w-full max-w-sm">
-              <SearchField
-                value={search}
-                onValueChange={setSearch}
-                placeholder={t('inventory.search', 'Search by name, SKU or barcode')}
-                label={t('inventory.search.label', 'Search items')}
-                clearLabel={t('inventory.search.clear', 'Clear search')}
-              />
-            </div>
-            <div className="w-56">
-              <Select
-                value={kind ?? 'any'}
-                onValueChange={(v) => {
-                  setKind(v === 'any' ? null : (v as ItemKind));
-                  setPage(1);
-                }}
-              >
-                <SelectTrigger aria-label={t('inventory.filter.kind', 'Kind')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="any">{t('inventory.filter.kindAny', 'Every kind')}</SelectItem>
-                  {ITEM_KINDS.map((k) => (
-                    <SelectItem key={k} value={k}>
-                      {kindLabel(t, k)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <div className="px-4 py-3 empty:hidden">
+            <CoversNote covers={tab === 'purchases' ? purchases.data?.covers : allPlaces.covers} />
           </div>
-          {list.error ? (
+
+          {meta.error ? (
             <LoadProblem
-              forbidden={list.forbidden}
-              message={t('inventory.error.items', 'The items could not be loaded.')}
-              onRetry={list.refetch}
+              forbidden={meta.forbidden}
+              message={t('inventory.error.load', 'The inventory could not be loaded.')}
+              onRetry={meta.refetch}
               area={t('inventory.area', 'inventory')}
             />
-          ) : filtered && list.data && list.data.data.length === 0 ? (
-            <EmptyFiltered
-              title={t('inventory.filtered', 'No item matches these filters')}
-              clearLabel={t('inventory.filtered.clear', 'Clear filters')}
-              onClear={() => {
-                setSearch('');
-                setKind(null);
-              }}
-            />
-          ) : (
+          ) : tab === 'stock' ? (
             <DataTable
-              columns={itemColumns}
-              data={list.data?.data ?? []}
-              isLoading={list.loading && list.data === null}
+              columns={stockColumns}
+              data={(meta.data?.stockItems ?? []).filter((item) => item.kind !== 'service')}
+              isLoading={meta.loading && meta.data === null}
               getRowId={(row) => String(row.id)}
               onRowClick={(row) => router.push(`/inventory/items/${row.id}`)}
-              pagination={
-                pagination
-                  ? {
-                      pageIndex: pagination.page - 1,
-                      pageSize: pagination.perPage,
-                      pageCount: Math.max(1, pagination.totalPages),
-                      total: pagination.total,
-                      onPaginationChange: (index) => setPage(index + 1),
-                    }
-                  : undefined
-              }
               emptyState={{
                 title: t('inventory.empty.title', 'No items yet'),
                 description: canWrite
-                  ? t('inventory.empty.write', 'Add what you buy, sell, make or use, with the stock you have now.')
+                  ? places.length === 0
+                    ? t('inventory.empty.noPlaces', 'Add the places you keep stock, then your items.')
+                    : t('inventory.empty.write', 'Add what you buy, sell, make or use, with the stock you have now.')
                   : t('inventory.empty.read', 'Someone who keeps the inventory adds items here.'),
               }}
             />
+          ) : tab === 'items' ? (
+            <>
+              <div className="flex flex-wrap items-end gap-3 p-4">
+                <div className="w-full max-w-sm">
+                  <SearchField
+                    value={search}
+                    onValueChange={setSearch}
+                    placeholder={t('inventory.search', 'Search by name, SKU or barcode')}
+                    label={t('inventory.search.label', 'Search items')}
+                    clearLabel={t('inventory.search.clear', 'Clear search')}
+                  />
+                </div>
+                <div className="w-56">
+                  <Select
+                    value={kind ?? 'any'}
+                    onValueChange={(v) => {
+                      setKind(v === 'any' ? null : (v as ItemKind));
+                      setPage(1);
+                    }}
+                  >
+                    <SelectTrigger aria-label={t('inventory.filter.kind', 'Kind')}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="any">{t('inventory.filter.kindAny', 'Every kind')}</SelectItem>
+                      {ITEM_KINDS.map((k) => (
+                        <SelectItem key={k} value={k}>
+                          {kindLabel(t, k)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              {list.error ? (
+                <LoadProblem
+                  forbidden={list.forbidden}
+                  message={t('inventory.error.items', 'The items could not be loaded.')}
+                  onRetry={list.refetch}
+                  area={t('inventory.area', 'inventory')}
+                />
+              ) : filtered && list.data && list.data.data.length === 0 ? (
+                <EmptyFiltered
+                  title={t('inventory.filtered', 'No item matches these filters')}
+                  clearLabel={t('inventory.filtered.clear', 'Clear filters')}
+                  onClear={() => {
+                    setSearch('');
+                    setKind(null);
+                  }}
+                />
+              ) : (
+                <DataTable
+                  columns={itemColumns}
+                  data={list.data?.data ?? []}
+                  isLoading={list.loading && list.data === null}
+                  getRowId={(row) => String(row.id)}
+                  onRowClick={(row) => router.push(`/inventory/items/${row.id}`)}
+                  pagination={
+                    pagination
+                      ? {
+                          pageIndex: pagination.page - 1,
+                          pageSize: pagination.perPage,
+                          pageCount: Math.max(1, pagination.totalPages),
+                          total: pagination.total,
+                          onPaginationChange: (index) => setPage(index + 1),
+                        }
+                      : undefined
+                  }
+                  emptyState={{
+                    title: t('inventory.empty.title', 'No items yet'),
+                    description: canWrite
+                      ? t('inventory.empty.write', 'Add what you buy, sell, make or use, with the stock you have now.')
+                      : t('inventory.empty.read', 'Someone who keeps the inventory adds items here.'),
+                  }}
+                />
+              )}
+            </>
+          ) : tab === 'batches' ? (
+            <ExpiringBatches places={allPlaces} windowDays={meta.data?.settings?.expiry_warning_days ?? 7} />
+          ) : tab === 'counts' ? (
+            <CountsTab counts={counts} places={allPlaces} />
+          ) : tab === 'transfers' ? (
+            <TransfersTab transfers={transfers} places={allPlaces} onOpen={(row) => void openTransfer(row)} />
+          ) : tab === 'purchases' ? (
+            <PurchaseOrdersTab orders={purchases} places={allPlaces} />
+          ) : (
+            <DataTable
+              columns={placeColumns}
+              data={places}
+              isLoading={meta.loading && meta.data === null}
+              getRowId={(row) => String(row.id)}
+              onRowClick={canWrite ? (row) => setEditingPlace(row) : undefined}
+              emptyState={{
+                title: t('inventory.places.empty', 'No places yet'),
+                description: t('inventory.places.emptyHint', 'Add each warehouse, shop or van where you keep stock.'),
+              }}
+            />
           )}
-        </>
-      ) : tab === 'batches' ? (
-        <ExpiringBatches places={places} windowDays={meta.data?.settings?.expiry_warning_days ?? 7} />
-      ) : tab === 'counts' ? (
-        <CountsTab counts={counts} places={places} />
-      ) : tab === 'transfers' ? (
-        <TransfersTab transfers={transfers} places={places} onOpen={(row) => void openTransfer(row)} />
-      ) : tab === 'purchases' ? (
-        <PurchaseOrdersTab orders={purchases} places={places} />
-      ) : (
-        <DataTable
-          columns={placeColumns}
-          data={places}
-          isLoading={meta.loading && meta.data === null}
-          getRowId={(row) => String(row.id)}
-          onRowClick={canWrite ? (row) => setEditingPlace(row) : undefined}
-          emptyState={{
-            title: t('inventory.places.empty', 'No places yet'),
-            description: t('inventory.places.emptyHint', 'Add each warehouse, shop or van where you keep stock.'),
-          }}
-        />
-      )}
+        </TabsContent>
+      </TabsCard>
 
       {addingItem && meta.data && (
         <ItemFormDialog
@@ -607,7 +627,7 @@ export default function InventoryPage() {
         <TransferDialog
           open={transferring}
           onOpenChange={setTransferring}
-          places={places}
+          places={allPlaces}
           oneStepByDefault={meta.data.settings?.transfers_one_step === true}
           onDone={(transfer) => {
             setTransferring(false);

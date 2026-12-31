@@ -65,6 +65,7 @@ final class InventoryApiSchemas
                 'responses' => [200 => self::json('Items', self::object([
                     'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('InventoryItem')],
                     'pagination' => SchemaBuilder::ref('Pagination'),
+                    'covers' => AccountingApiSchemas::covers(),
                 ], ['data', 'pagination']))] + self::auth(),
             ]),
             self::route('POST', '/api/inventory/items', 'inventory:write', [
@@ -127,7 +128,16 @@ final class InventoryApiSchemas
                     self::param('virtual', 'string', '`true` to include virtual places (supplier, customer, loss, found, production, consumed, opening, transit).'),
                     self::param('inactive', 'string', '`true` to include places no longer in use.'),
                 ],
-                'responses' => [200 => self::json('Places', self::list('InventoryLocation'))] + self::auth(),
+                'responses' => [200 => self::json('Places', self::branched('InventoryLocation'))] + self::auth(),
+            ]),
+            self::route('GET', '/api/inventory/branches', 'inventory:read', [
+                'summary' => 'The branches a place can belong to',
+                'description' => 'The workspace\'s branches (organisational units) by name. For someone who changes stock in some branches these are theirs, and `limited` is true.',
+                'tags' => $tags,
+                'responses' => [200 => self::json('The branches', self::object(['data' => ['type' => 'array', 'items' => self::object([
+                    'id' => self::int(),
+                    'name' => self::str(),
+                ], ['id', 'name'])], 'limited' => self::bool()], ['data']))] + self::auth(),
             ]),
             self::route('POST', '/api/inventory/locations', 'inventory:write', [
                 'summary' => 'Add a place (a warehouse, shop or van, or an area inside one)',
@@ -155,7 +165,7 @@ final class InventoryApiSchemas
                     self::param('location_id', 'integer', 'Only this place.'),
                     self::param('nonzero', 'string', '`true` to leave out levels at zero.'),
                 ],
-                'responses' => [200 => self::json('Levels', self::list('InventoryLevel'))] + self::auth(),
+                'responses' => [200 => self::json('Levels', self::branched('InventoryLevel'))] + self::auth(),
             ]),
             self::route('GET', '/api/inventory/lots', 'inventory:read', [
                 'summary' => 'An item\'s batches or serial numbers, with what each holds where',
@@ -166,14 +176,14 @@ final class InventoryApiSchemas
                     self::param('variant_id', 'integer', 'Only this variant.'),
                     self::param('with_empty', 'string', '`true` to list batches with no stock left too.'),
                 ],
-                'responses' => [200 => self::json('Batches', self::list('InventoryLot'))] + self::auth(),
+                'responses' => [200 => self::json('Batches', self::branched('InventoryLot'))] + self::auth(),
             ]),
             self::route('GET', '/api/inventory/lots/expiring', 'inventory:read', [
                 'summary' => 'Batches with stock that are expiring soon or have expired',
                 'description' => 'Within the workspace\'s warning window (7 days unless changed) or `days`, soonest first.',
                 'tags' => $tags,
                 'parameters' => [self::param('days', 'integer', 'How many days ahead, 0 to 3650.')],
-                'responses' => [200 => self::json('Batches', self::list('InventoryLot'))] + self::auth(),
+                'responses' => [200 => self::json('Batches', self::branched('InventoryLot'))] + self::auth(),
             ]),
             self::route('GET', '/api/inventory/lots/{id:\d+}', 'inventory:read', [
                 'summary' => 'One batch or serial number',
@@ -203,6 +213,7 @@ final class InventoryApiSchemas
                 'responses' => [200 => self::json('Moves', self::object([
                     'data' => ['type' => 'array', 'items' => SchemaBuilder::ref('InventoryMove')],
                     'next_before_id' => self::int(true),
+                    'covers' => AccountingApiSchemas::covers(),
                 ], ['data']))] + self::auth(),
             ]),
             self::route('POST', '/api/inventory/stock/adjustments', 'stock:adjust', [
@@ -235,7 +246,7 @@ final class InventoryApiSchemas
                     self::param('lines', 'string', '`true` to include each one\'s lines.'),
                     self::param('order_id', 'integer', 'Only the receipts of this purchase order.'),
                 ],
-                'responses' => [200 => self::json('Operations, with their lines when asked', self::list('InventoryOperation'))] + self::auth(),
+                'responses' => [200 => self::json('Operations, with their lines when asked', self::branched('InventoryOperation'))] + self::auth(),
             ]),
             self::route('GET', '/api/inventory/operations/{id:\d+}', 'inventory:read', [
                 'summary' => 'An adjustment, count or transfer with its lines',
@@ -343,7 +354,7 @@ final class InventoryApiSchemas
                     self::param('location_id', 'integer', 'Only this place.'),
                     self::param('below', 'string', '`true` for only those under their level now, with how much to order.'),
                 ],
-                'responses' => [200 => self::json('Reorder levels', self::list('InventoryReorderRule'))] + self::auth(),
+                'responses' => [200 => self::json('Reorder levels', self::branched('InventoryReorderRule'))] + self::auth(),
             ]),
             self::route('PUT', '/api/inventory/reorder-rules', 'inventory:write', [
                 'summary' => 'Set the reorder level for an item at a place',
@@ -378,7 +389,7 @@ final class InventoryApiSchemas
                     self::param('limit', 'integer', 'At most 200. Default 50.'),
                     self::param('offset', 'integer', 'How many to skip.'),
                 ],
-                'responses' => [200 => self::json('Purchase orders, without their lines', self::list('InventoryPurchaseOrder'))] + self::auth(),
+                'responses' => [200 => self::json('Purchase orders, without their lines', self::branched('InventoryPurchaseOrder'))] + self::auth(),
             ]),
             self::route('POST', '/api/inventory/purchase-orders', 'purchases:write', [
                 'summary' => 'Draft a purchase order',
@@ -604,6 +615,7 @@ final class InventoryApiSchemas
                 'ou_id' => self::int(true) + ['description' => 'The organisational unit (branch) it belongs to.'],
                 'address' => self::str(),
                 'is_active' => self::bool(),
+                'is_yours' => self::bool() + ['description' => 'Only for somebody who works with some branches: whether the place is in one of them. Another branch\'s place has its name and nothing else.'],
                 'created_at' => self::str(),
                 'updated_at' => self::str(),
             ], ['id', 'parent_id', 'kind', 'virtual_role', 'name', 'names', 'code', 'ou_id', 'address', 'is_active', 'created_at', 'updated_at']),
@@ -1056,6 +1068,16 @@ final class InventoryApiSchemas
                 'idempotency_key' => self::str() + ['maxLength' => 128] + ['description' => 'Any unique text; sending the same key again changes nothing and answers the first result.'],
             ], ['lines']),
         ];
+    }
+
+    /**
+     * A list that says which branches it covers, for somebody who sees part of the company.
+     *
+     * @return array<string, mixed>
+     */
+    private static function branched(string $ref): array
+    {
+        return self::object(['data' => ['type' => 'array', 'items' => SchemaBuilder::ref($ref)], 'covers' => AccountingApiSchemas::covers()], ['data']);
     }
 
     /** @return array<string, mixed> */

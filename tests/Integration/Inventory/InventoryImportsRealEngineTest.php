@@ -116,7 +116,8 @@ final class InventoryImportsRealEngineTest extends TestCase
         $this->imports->check(1, 'items', $import['id'], $prices);
 
         $shown = $this->imports->show(1, 'items', $import['id'], false);
-        self::assertStringNotContainsString('0.90', (string) json_encode($shown));
+        // Its times have fractions of a second, which can hold "0.90" too.
+        self::assertStringNotContainsString('0.90', (string) json_encode(array_diff_key($shown, ['created_at' => 1, 'imported_at' => 1, 'undone_at' => 1, 'undo_until' => 1])));
         self::assertNull($shown['columns'][1]['suggestion']);
         self::assertSame('Purchase price', $shown['columns'][1]['header']);
         self::assertNotContains('purchase_price', array_column($shown['targets'], 'key'));

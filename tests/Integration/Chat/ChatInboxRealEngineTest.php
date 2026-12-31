@@ -89,6 +89,16 @@ final class ChatInboxRealEngineTest extends TestCase
         self::assertSame(2, $item['unread'], 'two messages from the customer, nobody answered yet');
         self::assertNotNull($item['waiting_since']);
         self::assertSame('customer', $item['last_message']['from']);
+        self::assertNull($item['contact']['id'], 'a visitor who is not in Contacts');
+    }
+
+    public function testACustomerInContactsIsNamedByTheirContactSoTheirPictureIsTheSame(): void
+    {
+        $customer = $this->customerConversation('Ahmad Khalil', '-5 minutes');
+        $this->pdo->exec("INSERT INTO contacts (id, tenant_id, name, kind, is_customer, is_supplier) VALUES (41, 1, 'Ahmad Khalil', 'person', true, false)");
+        $this->pdo->exec("INSERT INTO conversation_contacts (tenant_id, channel, address_key, conversation_id, contact_id) VALUES (1, 'webchat', 'visitor:41', {$customer}, 41)");
+
+        self::assertSame(41, $this->body($this->handler->inbox($this->person(self::AMRO)))['data'][0]['contact']['id']);
     }
 
     public function testSomeoneWhoMayNotReadCustomerConversationsSeesOnlyTheirTeamChats(): void

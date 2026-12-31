@@ -77,6 +77,10 @@ final class PublicWebsiteRealEngineTest extends TestCase
         $team = $this->plan('team', 'Team', 2);
         $this->plan('hidden', 'Hidden', 3, 'Not on the website');
         $this->plan('bare', 'Bare', 4, null);
+        $private = $this->plan('private', 'Private', 0, 'For one customer');
+        $this->limit($private, 'members.max', '5');
+        $this->limit($private, 'customers.per_month', '50');
+        $this->pdo->exec("UPDATE plans SET is_private = true WHERE plan_key = 'private'");
         $this->plan('pack', 'Storage pack', 4, null, true);
         $this->plan('old', 'Old', 5, null, false, false);
         $this->price($team, 29000, 'month');
@@ -95,6 +99,7 @@ final class PublicWebsiteRealEngineTest extends TestCase
                 ],
                 'free' => ['visible' => true, 'limits' => ['staff' => 3, 'customersPerMonth' => 100]],
                 'hidden' => ['visible' => false],
+                'private' => ['visible' => true],
                 'bare' => ['visible' => true],
             ],
             'dedicatedHosting' => ['fromMonthly' => '150'],
@@ -108,7 +113,7 @@ final class PublicWebsiteRealEngineTest extends TestCase
         self::assertSame(1, $body['version']);
         self::assertSame('JOD', $body['currency']);
         self::assertSame(3, $body['decimals']);
-        self::assertSame(['free', 'team'], array_column($body['plans'], 'id'), 'listed active tiers only, in order; unlisted, add-ons, retired, hidden and incomplete ones left out');
+        self::assertSame(['free', 'team'], array_column($body['plans'], 'id'), 'listed active tiers only, in order; unlisted, add-ons, retired, hidden, private and incomplete ones left out');
         [$freeOut, $teamOut] = $body['plans'];
 
         self::assertNull($freeOut['price']['monthly'], 'no price is null, never 0');

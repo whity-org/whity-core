@@ -56,8 +56,8 @@ export function SalesPipelineCard() {
           </div>
           <div>
             <dt className="text-muted-foreground">{t('reports.goingQuiet', 'Deals going quiet')}</dt>
-            <dd className="text-xl font-semibold tabular-nums" dir="ltr">
-              {data.going_quiet}
+            <dd className="text-xl font-semibold tabular-nums">
+              <bdi dir="ltr">{data.going_quiet}</bdi>
             </dd>
             <dd className="text-muted-foreground">{t('reports.card.noNext', '{n} with no next step', { n: data.no_next_step })}</dd>
           </div>

@@ -128,7 +128,7 @@ export interface BoardCardProps extends Omit<React.ComponentProps<"article">, "t
   checks?: { met: number; total: number; label?: string }
   /** Already formatted ("12 Nov"). */
   due?: string
-  assignee?: { name: string; kind?: ActorKind; src?: string; pattern?: string; hue?: number }
+  assignee?: { name: string; kind?: ActorKind; src?: string; personId?: number | string | null; pattern?: string; hue?: number }
   /** Being dragged: on the plane, tilted. */
   lifted?: boolean
   /** More lines under the title, such as a deal's company, value and next step. */
@@ -190,7 +190,7 @@ function BoardCard({
           {due && (
             <>
               <Icon name="calendar" size={12} />
-              <span dir="ltr">{due}</span>
+              <bdi>{due}</bdi>
             </>
           )}
           {assignee && (
@@ -199,6 +199,7 @@ function BoardCard({
               name={assignee.name}
               kind={assignee.kind}
               src={assignee.src}
+              personId={assignee.personId}
               pattern={assignee.pattern}
               hue={assignee.hue}
               size={24}

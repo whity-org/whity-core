@@ -66,7 +66,7 @@ export function StaffRow({ staff, busy, onOpen }: { staff: PrivateStaff; busy: b
   const line = staff.takes_messages ? staff.note || usual : staff.note;
   return (
     <button type="button" disabled={!staff.takes_messages || busy} onClick={onOpen} data-testid="private-staff-row" className={cn(ROW, 'disabled:cursor-default disabled:hover:bg-transparent')}>
-      <Avatar name={staff.name} size={40} />
+      <Avatar name={staff.name} personId={staff.profile_id} size={40} />
       <span className="col-span-2 min-w-0">
         <span className="block truncate font-medium max-sm:text-lg"><bdi>{staff.name}</bdi></span>
         {!staff.takes_messages && <span className="block text-sm text-muted-foreground">{t('private.staff.off', 'Doesn’t take private messages now')}</span>}

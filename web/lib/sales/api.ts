@@ -34,7 +34,8 @@ export class SalesRequestError extends Error {
     message: string,
     public readonly status: number,
     public readonly serverMessage: string | null,
-    public readonly code: string | null = null
+    public readonly code: string | null = null,
+    public readonly details: Record<string, unknown> = {}
   ) {
     super(message);
     this.name = 'SalesRequestError';
@@ -57,8 +58,13 @@ function serverCode(error: unknown): string | null {
   return typeof details?.code === 'string' ? details.code : null;
 }
 
+function serverDetails(error: unknown): Record<string, unknown> {
+  const details = (error as { details?: unknown } | null | undefined)?.details;
+  return typeof details === 'object' && details !== null ? (details as Record<string, unknown>) : {};
+}
+
 function refused(result: Result, fallback: string): SalesRequestError {
-  return new SalesRequestError(fallback, result.response.status, serverText(result.error), serverCode(result.error));
+  return new SalesRequestError(fallback, result.response.status, serverText(result.error), serverCode(result.error), serverDetails(result.error));
 }
 
 function read<T>(result: Result, fallback: string): T {
@@ -211,11 +217,18 @@ export function onceKey(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** A list, with the branches it covers for someone who works with some of them (WHIT-1897). */
+function readCovered<T>(result: Result, fallback: string): T[] & { covers?: { id: number; name: string }[] } {
+  const rows = read<T[]>(result, fallback);
+  const covers = (result.data as { covers?: { id: number; name: string }[] }).covers;
+  return covers ? Object.assign(rows, { covers }) : rows;
+}
+
 export const salesOrdersApi = {
   list: async (
     p: { status?: OrderStatus | null; contactId?: number; dealId?: number; quoteId?: number; limit?: number; offset?: number } = {}
   ) =>
-    read<SalesOrderSummary[]>(
+    readCovered<SalesOrderSummary>(
       await api.GET('/api/v1/sales/orders', {
         params: {
           query: {

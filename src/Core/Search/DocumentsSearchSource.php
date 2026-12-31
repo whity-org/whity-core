@@ -4,21 +4,15 @@ declare(strict_types=1);
 
 namespace Whity\Core\Search;
 
-use PDO;
 use Whity\Core\RBAC\CorePermissions;
-use Whity\Core\Text\SearchText;
 
 /**
  * Issued documents. `documents:read` to search at all; without
  * `documents:read:all` only what the caller created, was routed or was granted,
  * exactly as `GET /api/documents` lists them.
  */
-final class DocumentsSearchSource implements SearchSource
+final class DocumentsSearchSource extends RecordSource
 {
-    public function __construct(private readonly PDO $db)
-    {
-    }
-
     public function type(): string
     {
         return 'document';
@@ -34,34 +28,33 @@ final class DocumentsSearchSource implements SearchSource
         return CorePermissions::DOCUMENTS_READ;
     }
 
-    public function search(SearchContext $context, string $pattern, int $limit): array
+    protected function records(SearchContext $context): SearchableRecords
     {
-        $sql = 'SELECT id, title, template_name FROM documents
-                 WHERE tenant_id = :tenant_id
-                   AND ' . SearchText::sqlFold('title') . " LIKE :pattern ESCAPE '\\'";
-        $params = [':tenant_id' => $context->tenantId, ':pattern' => $pattern];
-
+        $where = 'documents.tenant_id = :tenant_id';
+        $params = [':tenant_id' => $context->tenantId];
         if (!$context->can(CorePermissions::DOCUMENTS_READ_ALL)) {
-            // Mirrors DocumentRepository::VISIBLE_TO_CALLER.
-            $sql .= ' AND (created_by = :profile_id
-                OR EXISTS (
-                    SELECT 1 FROM document_route_recipients r
-                     WHERE r.tenant_id = :tenant_id
-                       AND r.document_id = documents.id
-                       AND r.profile_id = :profile_id
-                )
-                OR EXISTS (
-                    SELECT 1 FROM resource_role_assignments rra
-                     WHERE rra.tenant_id = :tenant_id
-                       AND rra.resource_type = \'document\'
-                       AND rra.resource_id = documents.id
-                       AND rra.profile_id = :profile_id
-                ))';
+            // The same documents as DocumentRepository::VISIBLE_TO_CALLER, from the caller's side: theirs are few.
+            $where .= ' AND documents.id IN (
+                SELECT mine.id FROM documents mine WHERE mine.tenant_id = :tenant_id AND mine.created_by = :profile_id
+                UNION
+                SELECT r.document_id FROM document_route_recipients r WHERE r.tenant_id = :tenant_id AND r.profile_id = :profile_id
+                UNION
+                SELECT rra.resource_id FROM resource_role_assignments rra
+                 WHERE rra.tenant_id = :tenant_id AND rra.resource_type = \'document\' AND rra.profile_id = :profile_id)';
             $params[':profile_id'] = $context->profileId;
         }
-        $sql .= ' ORDER BY id DESC LIMIT :limit';
 
-        return array_map(
+        return new SearchableRecords(
+            'document',
+            'documents',
+            'documents.id',
+            [
+                'title'         => ['documents.title', SearchableRecords::TITLE],
+                'template_name' => ['documents.template_name', SearchableRecords::SUBTITLE],
+                'number'        => ['documents.number', SearchableRecords::DETAIL],
+            ],
+            $where,
+            $params,
             static fn (array $row): SearchHit => new SearchHit(
                 'document',
                 (string) $row['id'],
@@ -69,7 +62,9 @@ final class DocumentsSearchSource implements SearchSource
                 (string) $row['template_name'],
                 '/admin/document-library/' . (int) $row['id'],
             ),
-            CoreSearchSources::fetch($this->db, $sql, $params, $limit),
+            at: 'documents.created_at',
+            states: ['withdrawn' => 'documents.withdrawn_at IS NOT NULL'],
+            table: ['documents', 'documents'],
         );
     }
 }

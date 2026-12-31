@@ -2366,6 +2366,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/email-code/returned": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether the email with a code came back, for the page that asked for it */
+        post: operations["post_api_v1_auth_email_code_returned"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/email-code/verify": {
         parameters: {
             query?: never;
@@ -10219,7 +10236,7 @@ export interface paths {
         put?: never;
         /**
          * Issue a revision that replaces this document, from its record as it is now
-         * @description A new document with the same number and the next revision letter, linked by `supersedes_id`. The fields are read again from the record; a template's own fields carry over. The original's state becomes `superseded` and its verification codes stop verifying. `diff` says what changed. Refused for a document with no record (`no_record`), a withdrawn one (`withdrawn`), one already replaced (`already_revised`) and one still in review (`in_review`).
+         * @description A new document with the same number and the next revision letter, linked by `supersedes_id`. The fields are read again from the record; a template's own fields carry over, and so does what was typed where the record is empty (`kept` names those fields; `values` changes them). The original's state becomes `superseded` and its verification codes stop verifying. `diff` says what changed. Refused for a document with no record (`no_record`), a withdrawn one (`withdrawn`), one already replaced (`already_revised`) and one still in review (`in_review`).
          */
         post: operations["post_api_v1_documents_id_revisions"];
         delete?: never;
@@ -11698,6 +11715,26 @@ export interface paths {
          * @description For an adjustment turned down and back in draft: posts, or goes for approval again.
          */
         post: operations["post_api_v1_inventory_adjustments_id_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inventory/branches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The branches a place can belong to
+         * @description The workspace's branches (organisational units) by name. For someone who changes stock in some branches these are theirs, and `limited` is true.
+         */
+        get: operations["get_api_v1_inventory_branches"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -13824,6 +13861,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/agent-questions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One question an assistant asked the caller, whatever became of it
+         * @description What waits is in GET /api/me/waiting. For the signed-in person only, never an AI app, an agent or an API key.
+         */
+        get: operations["get_api_v1_me_agent_questions_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/agent-questions/{id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer what an assistant asked, or change the answer while it has not read it
+         * @description Runs and approves nothing: the assistant reads the answer the next time it looks.
+         */
+        post: operations["post_api_v1_me_agent_questions_id_answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/agent-questions/{id}/later": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Put a question off: out of the list until then */
+        post: operations["post_api_v1_me_agent_questions_id_later"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/agent-toolsets": {
         parameters: {
             query?: never;
@@ -14489,13 +14583,13 @@ export interface paths {
         get: operations["get_api_v1_me_forms_id_draft"];
         /**
          * Save the caller's unsent answers
-         * @description Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). Sending the form deletes the draft.
+         * @description Not validated, because half-finished answers are what a draft is. Staff questions and unknown keys are dropped. A file answer is kept only if each reference is the caller's own unsent upload on this form (WHIT-1684). A save names the version this page read; a save from a page that is behind is refused with 409. Sending the form deletes the draft.
          */
         put: operations["put_api_v1_me_forms_id_draft"];
         post?: never;
         /**
          * Throw away the caller's draft
-         * @description Idempotent, and works on a form that has since closed.
+         * @description Idempotent, works on a form that has since closed, and refuses if another open page has saved since this one last read.
          */
         delete: operations["delete_api_v1_me_forms_id_draft"];
         options?: never;
@@ -15066,6 +15160,30 @@ export interface paths {
          * @description Stored as E.164 on your profile, across every workspace. A number you set here is never replaced by one from a sign-in.
          */
         put: operations["put_api_v1_me_phone"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The picture you chose for yourself (WHIT-2301)
+         * @description Both are null when you chose nothing: the picture is then the pattern of your id.
+         */
+        get: operations["get_api_v1_me_picture"];
+        /**
+         * Choose a pattern or a photo as your picture, in every workspace (WHIT-2301)
+         * @description Send `seed` for a pattern, which takes a photo's place, or `photo` for a photo. A null `photo` removes it for good and brings back the pattern before it.
+         */
+        put: operations["put_api_v1_me_picture"];
         post?: never;
         delete?: never;
         options?: never;
@@ -15949,7 +16067,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * What is waiting for the caller: every inbox source and their agent proposals, oldest first
+         * What is waiting for the caller: every inbox source, their agent proposals and what assistants ask them, oldest first
          * @description At most `limit` rows, with the real totals in `counts`. A source that fails is named in `unavailable` and the rest is still served. With `order`, the Inbox's list: urgent first, then the newest or the longest waiting, paged by `next_cursor`, with `types` naming each kind in the list and how many it has. Longest waiting counts a form from the day it was first sent.
          */
         get: operations["get_api_v1_me_waiting"];
@@ -16993,7 +17111,7 @@ export interface paths {
         };
         /**
          * List the workspaces of a person, for the consent screen of the OAuth authorization server
-         * @description Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. 404 while OAuth is off.
+         * @description Called by the authorization server configured as MCP_OAUTH_ISSUER, with `Authorization: Bearer <assertion>`: a JWT signed with a key from the JWKS of the issuer (asymmetric only), header `typ` `whity-workspaces+jwt`, `iss` the issuer, `aud` exactly APP_URL + /api/v1/oauth/workspaces, `exp` at most 120 seconds after `iat`, and `sub` the person at the issuer. The person is found through their global single sign-on link. Only active memberships are listed, never the system workspace, in workspace id order. An unlinked subject is `linked: false` with no workspaces. `several` is true: this instance keeps a token to the workspaces its `whity_workspaces` claim lists. 404 while OAuth is off.
          */
         get: operations["get_api_v1_oauth_workspaces"];
         put?: never;
@@ -17474,6 +17592,43 @@ export interface paths {
          * @description UNAUTHENTICATED BY NECESSITY — a bank cannot hold a session. What makes it safe is that verification happens inside the adapter BEFORE anything is parsed, and there is no way to obtain events from a payload without it: the interface has no separate verify step to forget. IT IS ALSO OUTSIDE THE PAYMENT WALL, deliberately. The wall answers 402 for a tenant that has not paid, so guarding this route would mean the payment that lifts the wall can never be recorded — a locked tenant would stay locked forever having paid. A REDELIVERY ANSWERS 200: providers retry until they get a success, and a duplicate is the system working, not an error. So does a verified callback carrying nothing we act on.
          */
         post: operations["post_api_v1_payments_webhook_provider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/pictures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who of these people chose their own picture (WHIT-2301)
+         * @description Only people of your workspace, and yourself. Somebody left out has the pattern of their id.
+         */
+        get: operations["get_api_v1_people_pictures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The photo somebody of your workspace chose (WHIT-2301) */
+        get: operations["get_api_v1_people_id_picture"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -22017,7 +22172,7 @@ export interface paths {
         put?: never;
         /**
          * The certificate as approving now would make it
-         * @description For whoever decides on it, before they do. Marked as a preview: nothing is issued, numbered or stored.
+         * @description For whoever decides on it, before they do: pictures of its pages to show on a screen, never a PDF. Nothing is issued, numbered or stored.
          */
         post: operations["post_api_v1_routes_routeid_certificate_preview"];
         delete?: never;
@@ -22980,8 +23135,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search records: documents, forms, people, units and plugin records you can see
-         * @description One search across every record type the caller may list, filtered exactly as each list is. Arabic spellings are matched loosely (أ/إ/آ/ا, ة/ه, ى/ي, diacritics and tatweel ignored, Arabic-Indic digits read as Western). Results are grouped by type, newest first, at most `limit` per type.
+         * Search records: documents, contacts, invoices, quotes, bookings, deals, items, people, forms and plugin records you can see
+         * @description One search across every record type the caller may list, filtered exactly as each list is. Type what is remembered: words in any order, with typing mistakes, in English or Arabic, a state ("unpaid") or a time ("last month"). Results are grouped by type, best first, at most `limit` per type; `rank` orders them all and `why` says what matched.
          */
         get: operations["get_api_v1_search"];
         put?: never;
@@ -23417,8 +23572,25 @@ export interface paths {
         /** Set or replace this tenant's storage backend */
         put: operations["put_api_v1_storage_config"];
         post?: never;
-        /** Remove this tenant's storage backend (revert to platform default) */
+        /** Stop using this tenant's storage backend: new files go to the platform default, and files already in it still open */
         delete: operations["delete_api_v1_storage_config"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/storage-config/earlier/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a storage backend this tenant used earlier; with files in it, only after a 409 says how many could not be opened any more */
+        delete: operations["delete_api_v1_storage_config_earlier_id"];
         options?: never;
         head?: never;
         patch?: never;
@@ -23718,7 +23890,7 @@ export interface paths {
         head?: never;
         /**
          * Change a task, or move it between To do, Doing and Done
-         * @description Moving to Done runs Taskaat's gates: a task with a check and no passing evidence is refused, or closes as Done, unverified.
+         * @description Moving to Done runs Taskaat's gates: a task with a check and no passing evidence is refused, or closes as Done, unverified. A link is refused, and nothing is saved, when the other task isn't there (code `taskaat_link_not_found`), is the task itself (`taskaat_link_self`), or waits for this one, directly or through others (`taskaat_link_circle`).
          */
         patch: operations["patch_api_v1_tasks_task"];
         trace?: never;
@@ -27676,6 +27848,13 @@ export interface components {
             diff: unknown;
             /** @description What it would change could not be shown. It can be declined, or tried again at `/preview`; approving is refused */
             previewFailed?: boolean;
+            /** @description What the assistant says about its own request: its own words, not checked by the server. Plain text, at most 300 characters each; show it as text, never as a link or markup. Null when it said nothing */
+            doubts?: {
+                /** @description What it says it did not check */
+                notChecked: string | null;
+                /** @description Its best reason not to do this */
+                against: string | null;
+            };
             permissions: string[];
             undoWindowSeconds: number | null;
             /** @description What the operation answered when it ran */
@@ -27739,6 +27918,29 @@ export interface components {
                     lines: string;
                 } | null;
             } | null;
+            /** @description For a waiting list: what each item does, from the server's own record of the operation, never from the assistant's words. Null for one call, and once it is decided */
+            listFacts?: {
+                /** @description Where all of it goes, by its own name, such as the project of new tasks; null when core can't say or it differs */
+                place: string | null;
+                items: {
+                    item: number;
+                    /**
+                     * @description Whether it costs money. `unknown`: say that it is not known, never that it does not
+                     * @enum {string}
+                     */
+                    money: "yes" | "no" | "unknown";
+                    /**
+                     * @description Whether it sends a message to anyone
+                     * @enum {string}
+                     */
+                    message: "yes" | "no" | "unknown";
+                    /** @enum {string} */
+                    deletes: "yes" | "no" | "unknown";
+                    highPriority: boolean;
+                    /** @description One value for what this item shows and the record it acts on. Another one now means the item changed. Null when it can't be read */
+                    fingerprint: string | null;
+                }[];
+            } | null;
             /** @description The agent is paused, so this can be declined but not approved until it is resumed */
             agentPaused?: boolean;
             /** @description What it would run, in plain words */
@@ -27779,6 +27981,59 @@ export interface components {
         AgentProposalResponse: {
             data: components["schemas"]["AgentProposal"];
         };
+        AgentQuestion: {
+            id: number;
+            agent: {
+                name: string | null;
+                nameAr: string | null;
+            };
+            /** @description A label the assistant gave itself, not an identity: show it only after the name in `agent` */
+            askedAs: string | null;
+            /**
+             * @description `closed`: it was open when the assistant lost its access, so nobody would read an answer
+             * @enum {string}
+             */
+            status: "open" | "answered" | "taken_back" | "closed";
+            question: string;
+            reason: string | null;
+            /** @description Two to four answers to choose from */
+            options: string[];
+            /** @description The option the assistant suggests, counted from 0 */
+            suggested: number;
+            suggestedWhy: string | null;
+            /** @description What the assistant says it did not check */
+            notChecked: string | null;
+            /** @description Its best reason against its own suggestion */
+            against: string | null;
+            /** @description An https page to look at first */
+            link: string | null;
+            dueAt: string | null;
+            urgent: boolean;
+            /** @description The option the person chose, counted from 0 */
+            answer: number | null;
+            note: string | null;
+            answeredAt: string | null;
+            /** @description When the assistant read the answer. It can not be changed after */
+            readAt: string | null;
+            /** @description Put off until then */
+            laterUntil: string | null;
+            createdAt: string;
+        };
+        AgentQuestionAnswerRequest: {
+            /** @description Which option, counted from 0 */
+            option: number;
+            note?: string | null;
+        };
+        AgentQuestionLaterRequest: {
+            /**
+             * Format: date-time
+             * @description Within a month, with its time zone
+             */
+            until: string;
+        };
+        AgentQuestionResponse: {
+            data: components["schemas"]["AgentQuestion"];
+        };
         AgentResponse: {
             data: components["schemas"]["Agent"];
         };
@@ -27797,6 +28052,17 @@ export interface components {
             agentAccess: "can" | "proposes" | "suggests" | "never";
             readOnly: boolean;
             undoWindowSeconds: number | null;
+            /** @description Whether the name was written for people. When not, `plainName` only says which app it is a change in */
+            named?: boolean;
+            /** @description The name for several at once, such as "Add {n} tasks", by plural form (`one`, `two`, `few`, `other`); null when it has none */
+            counted?: {
+                en: {
+                    [key: string]: string;
+                };
+                ar: {
+                    [key: string]: string;
+                };
+            } | null;
         };
         AgentToolset: {
             id: string;
@@ -30349,6 +30615,12 @@ export interface components {
                 [key: string]: string;
             };
         };
+        CertificatePreviewResponse: {
+            data: {
+                /** @description Each page as a PNG. */
+                pages: string[];
+            };
+        };
         Chat: {
             id: number;
             /** @enum {string} */
@@ -30731,6 +31003,8 @@ export interface components {
             status?: "open" | "pending" | "closed";
             subject?: string | null;
             contact?: {
+                /** @description The saved contact, when the address is in Contacts. */
+                id?: number | null;
                 name?: string | null;
                 address: string;
             };
@@ -33959,6 +34233,10 @@ export interface components {
             template?: "pinned" | "latest";
             /** @description If sent, it must be the record the document was issued from, as `type:id` */
             record?: string;
+            /** @description Field path => text, for the template's own fields and those the record leaves empty, as on POST /api/documents. Without one, what this document says there is kept. */
+            values?: {
+                [key: string]: string;
+            };
         };
         DocumentRevisionResponse: {
             data: components["schemas"]["Document"];
@@ -33981,6 +34259,8 @@ export interface components {
                     };
                 };
             };
+            /** @description Field paths the record leaves empty, where the revision says what the replaced document said */
+            kept: string[];
         };
         DocumentRoute: {
             id: number;
@@ -35241,6 +35521,10 @@ export interface components {
             featureId: string | null;
             reason: string;
         };
+        EarlierStorage: components["schemas"]["StorageConfig"] & {
+            retired_at: string;
+            known_files: number;
+        };
         EasyModeAction: {
             key: string;
             plugin: string;
@@ -35267,6 +35551,15 @@ export interface components {
             language?: "en" | "ar";
             bot_token?: string;
         };
+        EmailCodeReturnedRequest: {
+            challenge: string;
+        };
+        EmailCodeReturnedResponse: {
+            data: {
+                /** @enum {string|null} */
+                returned: "no_address" | "not_delivered" | null;
+            };
+        };
         EmailCodeSentResponse: {
             data: {
                 /** @description Send it back with the code. */
@@ -35275,6 +35568,8 @@ export interface components {
                 message: string;
                 /** @description From the sign-in page: the address's domain is not one the site's workspace takes sign-ups from. Says nothing about whether it has an account. */
                 outside_domains?: boolean;
+                /** @description Whether /auth/email-code/returned can hear that the email came back. False: don't ask. */
+                watch?: boolean;
             };
         };
         EmailCodeVerifyRequest: {
@@ -35488,6 +35783,8 @@ export interface components {
                 [key: string]: "filled" | "kept" | "changed" | "own";
             };
             step?: number | null;
+            /** @description The version the last save made; null for an older draft not yet changed. */
+            version: string | null;
             updated_at: string;
             /** @description Each attached file still held, by its upload reference (WHIT-1684). */
             files?: {
@@ -35522,6 +35819,10 @@ export interface components {
             suggested?: {
                 [key: string]: "filled" | "kept" | "changed" | "own";
             };
+            /** @description Random id for this open page. Without it the save is not checked against other pages. */
+            page?: string;
+            /** @description Version read from the draft; null before a first save. */
+            seen?: string | null;
         };
         FormField: {
             id: number;
@@ -36231,7 +36532,7 @@ export interface components {
             banner?: components["schemas"]["FormBannerInput"];
             /** @description The title and description of each section, by `section_key`. */
             sections?: components["schemas"]["FormSectionText"][];
-            /** @description The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none. */
+            /** @description The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review, or {STEP:key:n} to write one that is only digits with at least n of them (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none. */
             reference_format?: string | null;
             /**
              * @description When the reference is given: `submit` (default) when the form is sent, or `approval` when its route finishes approved, before the final document is made.
@@ -37672,6 +37973,8 @@ export interface components {
             ou_id: number | null;
             address: string;
             is_active: boolean;
+            /** @description Only for somebody who works with some branches: whether the place is in one of them. Another branch's place has its name and nothing else. */
+            is_yours?: boolean;
             created_at: string;
             updated_at: string;
         };
@@ -39988,6 +40291,8 @@ export interface components {
             /** @enum {string} */
             status: "open" | "pending" | "closed";
             contact: {
+                /** @description The saved contact, when the address is in Contacts. */
+                id?: number | null;
                 name?: string | null;
                 address: string;
             };
@@ -40300,6 +40605,20 @@ export interface components {
                 phone: string | null;
             };
         };
+        MyPictureRequest: {
+            /** @description A pattern: own- and 6 to 24 small letters and digits. Null for the pattern of your id. */
+            seed?: string | null;
+            /** @description A square JPEG in base64, up to 400 pixels and 200 KB, without a camera's notes. Null removes it. */
+            photo?: string | null;
+        };
+        MyPictureResponse: {
+            data: {
+                /** @description The pattern you picked, or null. */
+                seed: string | null;
+                /** @description The version of your photo, or null. */
+                photo: string | null;
+            };
+        };
         MyPlatform: {
             id: number;
             name: string;
@@ -40536,6 +40855,7 @@ export interface components {
         OAuthWorkspacesResponse: {
             linked: boolean;
             workspaces: components["schemas"]["OAuthWorkspace"][];
+            several: boolean;
         };
         OfferedProduct: {
             key: string;
@@ -41204,6 +41524,14 @@ export interface components {
             data: components["schemas"]["PendingTwoFactorRecoveryItem"][];
             pagination: components["schemas"]["Pagination"];
         };
+        PeoplePicturesResponse: {
+            data: {
+                id: number;
+                seed: string | null;
+                /** @description The version of their photo: add it to the address of the photo, so a new one is seen at once. */
+                photo: string | null;
+            }[];
+        };
         Permission: {
             id: number;
             name: string;
@@ -41289,7 +41617,16 @@ export interface components {
             provider?: string | null;
             sort_order: number;
             is_addon?: boolean;
+            is_private?: boolean;
             created_at: string;
+            offered_to?: {
+                id: number;
+                name: string;
+            }[];
+            on_it_now?: {
+                id: number;
+                name: string;
+            }[];
             updated_at: string;
             entitlements: {
                 [key: string]: boolean | number;
@@ -41379,6 +41716,7 @@ export interface components {
             provider?: string | null;
             sort_order: number;
             is_addon?: boolean;
+            is_private?: boolean;
             created_at: string;
             updated_at: string;
         };
@@ -41387,6 +41725,10 @@ export interface components {
             description?: string | null;
             is_active?: boolean;
             sort_order?: number;
+            /** @description Whether only the workspaces in offered_to, and those already on it, can see and buy it. */
+            is_private?: boolean;
+            /** @description The workspaces a private plan is offered to: the whole list, replaced. */
+            offered_to?: number[];
         };
         PlanUsage: {
             subscribers: number;
@@ -45529,7 +45871,7 @@ export interface components {
             name: string;
             logo_wide_url: string | null;
             logo_square_url: string | null;
-            /** @description The workspace main colour as #rrggbb, or null for Whity Blue. */
+            /** @description The colour of the workspace as #rrggbb: its main colour, else the one of its theme or skin, or null for Whity Blue. */
             main_color: string | null;
             /** @description Token values derived from the main colour (decision 2.8), keyed by token name without the leading dashes; null when no main colour is set. */
             theme: {
@@ -46062,7 +46404,7 @@ export interface components {
                     } | null;
                 };
             };
-            /** @description Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, or `branding.main_color` */
+            /** @description Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, `branding.theme` for the theme or skin of the app, or `branding.main_color` */
             sources: {
                 [key: string]: string;
             };
@@ -47662,6 +48004,21 @@ export interface components {
             title: string;
             subtitle: string | null;
             url: string | null;
+            /** @description Its place among all results of every type, from 1 for the best */
+            rank: number;
+            /** @description The record's own date, when it has one */
+            at: string | null;
+            /** @description Why it was found, when that isn't plain to see. `word` is the record's own word, for `fits` the one typed */
+            why: {
+                /**
+                 * @description close: a slip in the typing; means: another word for it, or the other language; inside: in the text, not on its line; fits: its state or time
+                 * @enum {string}
+                 */
+                reason: "close" | "means" | "inside" | "fits";
+                word: string;
+            }[];
+            /** @description Its words that matched, in lower case, to mark them */
+            words: string[];
         };
         SearchLabel: {
             en: string;
@@ -48524,6 +48881,7 @@ export interface components {
                 config: components["schemas"]["StorageConfig"] | null;
                 entitled: boolean;
                 drivers: string[];
+                earlier: components["schemas"]["EarlierStorage"][];
             };
         };
         StoreAllowedHostsResponse: {
@@ -48847,6 +49205,11 @@ export interface components {
         TaskCreateRequest: {
             /** @description The board: a Taskaat project prefix, slug or id. */
             board: string;
+            /**
+             * Format: uuid
+             * @description The section to put the task in: the id of one of the board's sections (`sections[].id`). One that is not on the board answers 404 and no task is made. Without it Taskaat chooses.
+             */
+            section?: string;
             title: string;
             detail?: string;
             /** @description YYYY-MM-DD. */
@@ -48860,6 +49223,8 @@ export interface components {
         TaskCreatedResponse: {
             data: {
                 created: boolean;
+                /** @description The new task's short id, like OPS-12. Absent when Taskaat did not name it. */
+                task?: string;
             };
         };
         TaskDeletedResponse: {
@@ -48914,6 +49279,22 @@ export interface components {
                     note?: string | null;
                     at?: string | null;
                 }[];
+                /** @description The tasks this one waits for; empty when there are none. Left out when Taskaat is too old to say: `needs_update` then has `links`. */
+                blocked_by?: {
+                    /** @description true: a task this workspace's Taskaat connection can't open. Nothing else is said about it; count it as not done. */
+                    hidden: boolean;
+                    id: string | null;
+                    short_id: string | null;
+                    title: string | null;
+                    /** @enum {string|null} */
+                    status: "pending" | "in_progress" | "done" | null;
+                    /** @description true: the task can't be closed while this one is open. false: for information only. */
+                    enforced: boolean;
+                }[];
+                /** @description Whether a person said a runner may start this task by itself. Left out when Taskaat is too old to say: `needs_update` then has `ready`. */
+                agent_ready?: boolean;
+                /** @description What this Taskaat is too old to give. Say "Taskaat needs an update" there, never that there is none. */
+                needs_update?: ("links" | "ready")[];
             };
         };
         TaskListResponse: {
@@ -48998,6 +49379,12 @@ export interface components {
             assignee?: components["schemas"]["TaskAssigneeRequest"];
             /** @description Label ids from the board (`labels[].id`). Replaces the task's labels; an empty list clears them. A Taskaat that cannot set labels yet answers 501. */
             labels?: string[];
+            /** @description The tasks this one waits for, by short id or id. Replaces the list; an empty one removes them all. Links to tasks that are `hidden` stay. Send `enforce_blocked_by` with it. */
+            blocked_by?: string[];
+            /** @description true: a runner may start this task by itself. Only a person signed in to Whity can send true; an API key or an AI app gets 403. */
+            agent_ready?: boolean;
+            /** @description true: the task can't be closed until those it waits for are done. false: for information only. For all its links. */
+            enforce_blocked_by?: boolean;
             /**
              * @description Awaiting review is reached by submitting evidence, never by moving the card.
              * @enum {string}
@@ -49328,6 +49715,12 @@ export interface components {
                         preview: {
                             [key: string]: unknown;
                         };
+                    }[];
+                    /** @description The skins that are left out, with the first thing wrong with each. Only for the installation. */
+                    problems: {
+                        plugin: string;
+                        skin: string;
+                        problem: string;
                     }[];
                 };
                 tweaks?: {
@@ -50329,6 +50722,7 @@ export interface components {
             counts: {
                 inbox: number;
                 proposals: number;
+                questions: number;
                 total: number;
             };
             unavailable: string[];
@@ -50348,11 +50742,12 @@ export interface components {
         WaitingRow: {
             key: string;
             /** @enum {string} */
-            kind: "inbox" | "proposal";
+            kind: "inbox" | "proposal" | "question";
             at: string;
             source?: string;
             item?: components["schemas"]["InboxItem"];
             proposal?: components["schemas"]["AgentProposal"];
+            question?: components["schemas"]["AgentQuestion"];
         };
         Webhook: {
             id: number;
@@ -50806,8 +51201,9 @@ export interface components {
             status: string;
             /** @description The wall refuses reads too, not only changes */
             reads_refused: boolean;
-            /** @description The owners who can pay, by name */
+            /** @description The owners who can pay, by name; the id is for their picture */
             owners: {
+                profile_id: number;
                 name: string;
             }[];
         };
@@ -62947,6 +63343,75 @@ export interface operations {
             };
             /** @description The code could not be sent */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_auth_email_code_returned: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeReturnedRequest"];
+            };
+        };
+        responses: {
+            /** @description Why it came back, or null when nothing says it did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailCodeReturnedResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Turned off on this server */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Asked too often */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -105191,7 +105656,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description `no_record`, `no_source`, a missing or too long reason, or required fields with no value */
+            /** @description `no_record`, `no_source`, `field_conflict`, a missing or too long reason, or required fields with no value */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -113157,6 +113622,77 @@ export interface operations {
             };
         };
     };
+    get_api_v1_inventory_branches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The branches */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            id: number;
+                            name: string;
+                        }[];
+                        limited?: boolean;
+                    };
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_inventory_categories: {
         parameters: {
             query?: never;
@@ -114336,6 +114872,11 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["InventoryItem"][];
                         pagination: components["schemas"]["Pagination"];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -114918,6 +115459,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryLocation"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -115259,6 +115805,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryLot"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -115329,6 +115880,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryLot"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -115562,6 +116118,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryOperation"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -115781,6 +116342,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryPurchaseOrder"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -116967,6 +117533,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryReorderRule"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -117377,6 +117948,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["InventoryLevel"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -117647,6 +118223,11 @@ export interface operations {
                     "application/json": {
                         data: components["schemas"]["InventoryMove"][];
                         next_before_id?: number | null;
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -124775,6 +125356,272 @@ export interface operations {
             };
         };
     };
+    get_api_v1_me_agent_questions_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the question. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The question */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentQuestionResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such question asked of you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_agent_questions_id_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the question. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentQuestionAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description The question as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentQuestionResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such question asked of you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The assistant read the answer (code already_read), took the question back (code taken_back), or lost its access (code assistant_gone) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such option, or a note that is too long */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post_api_v1_me_agent_questions_id_later: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the question. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentQuestionLaterRequest"];
+            };
+        };
+        responses: {
+            /** @description The question as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentQuestionResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No such question asked of you */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description It no longer waits (code not_waiting) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a time to come within a month */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_me_agent_toolsets: {
         parameters: {
             query?: never;
@@ -128242,6 +129089,15 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description The draft changed on another open page */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Malformed, larger than 256 KB, or a file that is not the caller's unsent upload on this form */
             422: {
                 headers: {
@@ -128264,7 +129120,12 @@ export interface operations {
     };
     delete_api_v1_me_forms_id_draft: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Random id for this open page. Without it the draft goes whichever page saved it. */
+                page?: string;
+                /** @description Version read from the draft; omitted before a first save. */
+                seen?: string;
+            };
             header?: never;
             path: {
                 id: number;
@@ -128309,6 +129170,24 @@ export interface operations {
             };
             /** @description Method not allowed */
             405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The draft changed on another open page */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A malformed page or version */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -131026,6 +131905,158 @@ export interface operations {
                 };
             };
             /** @description Not a phone number with its country code */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_me_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Your picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPictureResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put_api_v1_me_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MyPictureRequest"];
+            };
+        };
+        responses: {
+            /** @description Your picture */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyPictureResponse"];
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This session belongs to one workspace's own sign-in provider */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not a usable pattern or photo */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -144708,6 +145739,150 @@ export interface operations {
             };
             /** @description Authentic but unintelligible */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_people_pictures: {
+        parameters: {
+            query: {
+                /** @description Up to 100 people, by id, with commas */
+                ids: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their pictures */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PeoplePicturesResponse"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No ids, or too many */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_people_id_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description No photo, or not somebody of your workspace */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -168198,13 +169373,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The PDF */
+            /** @description Its pages, as pictures */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/pdf": string;
+                    "application/json": components["schemas"]["CertificatePreviewResponse"];
                 };
             };
             /** @description Invalid request body */
@@ -170441,6 +171616,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         data: components["schemas"]["SalesOrderSummary"][];
+                        /** @description Only for someone who reads some branches: the ones these figures cover. Records without a branch are not in them. */
+                        covers?: {
+                            id: number;
+                            name: string;
+                        }[];
                     };
                 };
             };
@@ -176099,6 +177279,92 @@ export interface operations {
             };
         };
     };
+    delete_api_v1_storage_config_earlier_id: {
+        parameters: {
+            query?: {
+                /** @description The number of files the 409 named, to go ahead */
+                files?: number;
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The earlier storage was removed; its files stay in it */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Tenant context is required */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description This is not a storage you used earlier */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Files in it could not be opened any more; `details.files` says how many */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get_api_v1_subscription: {
         parameters: {
             query?: never;
@@ -177478,7 +178744,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description No such board */
+            /** @description No such board, or no such section on it */
             404: {
                 headers: {
                     [name: string]: unknown;

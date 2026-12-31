@@ -548,6 +548,12 @@ final class RateLimits
         return RateLimitRule::keyed('email_code.workspace', 500, self::HOUR);
     }
 
+    /** Asking whether a code's email came back: a waiting page asks about ten times. */
+    public static function emailCodeReturnedPerAddress(): RateLimitRule
+    {
+        return RateLimitRule::keyed('email_code.returned_address', 1500, self::HOUR);
+    }
+
     /** Trying emailed sign-in codes, per network address. */
     public static function emailCodeVerifyPerAddress(): RateLimitRule
     {

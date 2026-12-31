@@ -1,0 +1,362 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Whity\Core\Search;
+
+use PDO;
+use Whity\Core\Text\SearchText;
+
+/**
+ * Finds the records of one source that fit what was typed (WHIT-2300).
+ *
+ * The database picks the likeliest among those the caller may see, and
+ * {@see SearchScore} judges them. {@see find()} wants every word; {@see nearly()}
+ * forgives a slip in the words found nowhere, and then a word left out. A {@see SearchIndex} makes it quick, but nothing depends on one.
+ */
+final class RecordSearch
+{
+    /** How many likely records are looked at closely. */
+    private const LIKELY = 100;
+
+    /** @var \WeakMap<SearchQuery, array<string, list<int>>>|null linked records found for a query, by what was looked for */
+    private static ?\WeakMap $linked = null;
+
+    /** @return list<SearchMatch> the records with every word, best first */
+    public static function find(PDO $db, SearchableRecords $records, SearchQuery $query, int $limit): array
+    {
+        if ($query->terms === []) {
+            return [];
+        }
+        $params = $records->params;
+        $needs = [];
+        foreach (self::telling($records, $query) as $i => $term) {
+            $needs[$i] = self::met($db, $records, $query, $i, $term, false, $params);
+            if ($needs[$i] === 'FALSE') {
+                return [];
+            }
+        }
+        // Source-written SQL; its $where holds the tenant and the caller's own view.
+        $newest = CoreSearchSources::fetch(
+            $db,
+            'SELECT ' . self::idAndTime($records) . " FROM {$records->from} WHERE " . implode(' AND ', ["({$records->where})", ...$needs]) . '
+              ORDER BY CASE WHEN LOWER(' . (array_values($records->fields)[0][0] ?? "''") . ') = :typed_ THEN 0 ELSE 1 END, at DESC, id DESC LIMIT :limit',
+            $params + [':typed_' => $query->folded],
+            self::LIKELY
+        );
+
+        return array_slice(self::judge($db, $records, $query, array_column($newest, 'id')), 0, $limit);
+    }
+
+    /** @return array<int, SearchTerm> without those that name the kind of record: every record of it meets them */
+    private static function telling(SearchableRecords $records, SearchQuery $query): array
+    {
+        return array_filter($query->terms, static fn (SearchTerm $term): bool => !in_array($records->type, $term->types, true));
+    }
+
+    /**
+     * No record has every word. Each is looked up alone, with a slip if it is nowhere, and the records with the most of them are judged.
+     *
+     * @return list<SearchMatch> best first
+     */
+    public static function nearly(PDO $db, SearchableRecords $records, SearchQuery $query, int $limit): array
+    {
+        $terms = self::telling($records, $query);
+        // With descriptions alone, all of them count.
+        if (array_filter($terms, static fn (SearchTerm $term): bool => !$term->describes()) === []) {
+            return [];
+        }
+        $params = $records->params;
+        $times = $counts = [];
+        foreach ($terms as $i => $term) {
+            $rows = count($terms) === 1 ? [] : self::having($db, $records, self::met($db, $records, $query, $i, $term, false, $params), $params);
+            if ($rows === [] && $term->forgives()) {
+                $rows = self::having($db, $records, self::met($db, $records, $query, $i, $term, true, $params), $params);
+            }
+            foreach ($rows as $row) {
+                $times[$row['id']] = (string) $row['at'];
+                $counts[$row['id']] = ($counts[$row['id']] ?? 0) + 1;
+            }
+        }
+        $kinds = count($query->terms) - count($terms);
+        for ($some = count($terms); $some >= max(1, $query->enough() - $kinds); $some--) {
+            $ids = array_keys($counts, $some, true);
+            if ($ids === []) {
+                continue;
+            }
+            usort($ids, static fn (int|string $a, int|string $b): int => [$times[$b], $b] <=> [$times[$a], $a]);
+            $found = self::judge($db, $records, $query, array_slice($ids, 0, self::LIKELY));
+            if ($found !== []) {
+                return array_slice($found, 0, $limit);
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Every record the caller may see that meets one condition.
+     *
+     * @param array<string, int|string> $params
+     * @return list<array<string, mixed>>
+     */
+    private static function having(PDO $db, SearchableRecords $records, string $need, array $params): array
+    {
+        // PostgreSQL refuses a value that the statement doesn't name.
+        preg_match_all('/:[a-z]\w*/', "{$records->where} {$need}", $names);
+
+        return CoreSearchSources::fetch($db, 'SELECT ' . self::idAndTime($records) . " FROM {$records->from} WHERE ({$records->where}) AND {$need} LIMIT :limit", array_intersect_key($params, array_flip($names[0])), PHP_INT_MAX);
+    }
+
+    private static function idAndTime(SearchableRecords $records): string
+    {
+        return "{$records->id} AS id, " . ($records->at ?? 'NULL') . ' AS at';
+    }
+
+    /**
+     * @param list<mixed> $ids
+     * @return list<SearchMatch> best first
+     */
+    private static function judge(PDO $db, SearchableRecords $records, SearchQuery $query, array $ids): array
+    {
+        $matches = [];
+        foreach (self::read($db, $records, $ids) as $row) {
+            $fields = [];
+            foreach ($records->fields as $name => $field) {
+                $fields[$name] = [($field[2] ?? false) ? self::texts($row[$name]) : (string) ($row[$name] ?? ''), $field[1]];
+            }
+            $states = array_values(array_filter(array_keys($records->states), static fn (string $state): bool => (int) $row["is_{$state}"] === 1));
+            $match = SearchScore::of($query, ($records->hit)($row), $fields, $states, isset($row['at']) ? substr((string) $row['at'], 0, 19) : null);
+            if ($match !== null) {
+                $matches[] = $match;
+            }
+        }
+
+        return SearchScore::best($matches);
+    }
+
+    /**
+     * SQL that is true for a record that has the term: in its words, in a linked record's, or by its state or time.
+     *
+     * @param array<string, int|string> $params
+     */
+    private static function met(PDO $db, SearchableRecords $records, SearchQuery $query, int $i, SearchTerm $term, bool $slips, array &$params): string
+    {
+        $any = [];
+        if (!$slips) {
+            foreach (array_intersect_key($records->states, array_flip($term->states)) as $state) {
+                $any[] = "({$state})";
+            }
+            if ($term->time !== null && $records->at !== null) {
+                $any[] = "({$records->at} >= :t{$i}_from AND {$records->at} < :t{$i}_to)";
+                $params[":t{$i}_from"] = $term->time[0];
+                $params[":t{$i}_to"] = $term->time[1];
+            }
+        }
+        $own = array_diff_key($records->fields, $records->links, $records->amounts);
+        // The index can't help with a state or a time, and folding every record without it is slow.
+        $table = $any === [] && $records->table !== null && SearchIndex::isBuilt($db, $records->table[0]) ? $records->table : null;
+        if ($own !== []) {
+            $text = implode(" || ' ' || ", array_map(static fn (array $field): string => "COALESCE({$field[0]}, '')", array_values($own)));
+            $any[] = self::holds($db, $text, $table === null ? null : SearchIndex::words(...$table), $term, $slips, ":w{$i}" . ($slips ? 'b' : 'a'), $params);
+        }
+        foreach ($records->links as $link) {
+            $ids = self::linked($db, $link, (int) $records->params[':tenant_id'], $query, $i, $term, $slips);
+            if ($ids !== []) {
+                foreach ($link->from as $column) {
+                    $any[] = "{$column} IN (" . implode(', ', $ids) . ')';
+                }
+            }
+        }
+
+        // Compared as a number: 522 in any currency, with or without its cents.
+        if (!$slips && preg_match('/^[1-9]\d{0,11}$/', $term->word) === 1) {
+            foreach ($records->amounts as $minor) {
+                $any[] = "{$minor} BETWEEN {$term->word}00 AND {$term->word}99";
+                $any[] = "{$minor} BETWEEN {$term->word}000 AND {$term->word}999";
+                $any[] = "{$minor} = {$term->word}";
+            }
+        }
+
+        return $any === [] ? 'FALSE' : '(' . implode(' OR ', $any) . ')';
+    }
+
+    /** @return list<int> the linked records that have the term */
+    private static function linked(PDO $db, SearchLink $link, int $tenantId, SearchQuery $query, int $i, SearchTerm $term, bool $slips): array
+    {
+        self::$linked ??= new \WeakMap();
+        $key = implode(' ', [$link->table, $link->column, $link->key, $tenantId, $i, (int) $slips]);
+        if (!isset(self::$linked[$query][$key])) {
+            $params = [':tenant_id' => $tenantId];
+            $where = '';
+            if (SearchIndex::isBuilt($db, $link->table)) {
+                // The index covers more than this column, so the column itself is looked at too.
+                $where = self::holds($db, "COALESCE({$link->column}, '')", SearchIndex::words($link->table), $term, $slips, ':i', $params) . ' AND ';
+            }
+            $where .= self::holds($db, "COALESCE({$link->column}, '')", null, $term, $slips, ':w', $params);
+            $stmt = $db->prepare("SELECT DISTINCT {$link->key} FROM {$link->table} WHERE tenant_id = :tenant_id AND {$where}");
+            $stmt->execute($params);
+            $known = self::$linked[$query] ?? [];
+            $known[$key] = array_values(array_map(intval(...), $stmt->fetchAll(PDO::FETCH_COLUMN)));
+            self::$linked[$query] = $known;
+        }
+
+        return self::$linked[$query][$key];
+    }
+
+    /**
+     * SQL that is true when the text holds the term.
+     *
+     * @param string|null               $indexed the folded words of an index over the same text, when there is one
+     * @param array<string, int|string> $params
+     */
+    private static function holds(PDO $db, string $text, ?string $indexed, SearchTerm $term, bool $slips, string $name, array &$params): string
+    {
+        $written = $slips ? self::slips($term->word) : self::written($term);
+        if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'pgsql') {
+            $folded = SearchText::sqlFold($text);
+            $any = [];
+            foreach ($written as $n => $parts) {
+                $any[] = "{$folded} LIKE {$name}_{$n}";
+                $params["{$name}_{$n}"] = '%' . implode('%', $parts) . '%';
+            }
+
+            return '(' . implode(' OR ', $any) . ')';
+        }
+
+        // One slip leaves half of the word whole, which is much quicker to look for.
+        $first = $slips ? self::halves($term->word) : $written;
+        $byIndex = $indexed !== null && self::hasLetterGroups($first);
+        $sql = [];
+        foreach ($slips ? [$first, $written] : [$written] as $n => $these) {
+            // Only what the index looks for needs the folded words; the few it leaves are quicker to read as they are.
+            $folded = $byIndex && $n === 0;
+            $sql[] = ($folded ? $indexed . ' ~ ' : "({$text}) ~* ") . "{$name}_{$n}";
+            $params["{$name}_{$n}"] = implode('|', array_map(static fn (array $parts): string => implode('[^[:alnum:]]*0*', array_map(
+                static fn (string $part): string => $folded ? $part : SearchText::unfold($part),
+                $parts
+            )), $these));
+        }
+
+        return '(' . implode(' AND ', $sql) . ')';
+    }
+
+    /**
+     * The index knows groups of three letters; with less to go by it would hand back every record.
+     *
+     * @param list<list<string>> $written
+     */
+    private static function hasLetterGroups(array $written): bool
+    {
+        foreach ($written as $parts) {
+            if (array_filter($parts, static fn (string $part): bool => mb_strlen($part) >= 3) === []) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * What stands on the picked records. The same `where` again: this query too reads only what the caller may see.
+     *
+     * @param list<mixed> $ids
+     * @return list<array<string, mixed>>
+     */
+    private static function read(PDO $db, SearchableRecords $records, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+        $columns = ["{$records->id} AS id", ($records->at ?? 'NULL') . ' AS at'];
+        foreach ($records->states as $state => $sql) {
+            $columns[] = "CASE WHEN {$sql} THEN 1 ELSE 0 END AS is_{$state}";
+        }
+        foreach ([...array_map(static fn (array $field): string => $field[0], $records->fields), ...$records->also] as $name => $sql) {
+            $columns[] = "{$sql} AS {$name}";
+        }
+        $params = $records->params;
+        $in = [];
+        foreach ($ids as $n => $id) {
+            $in[] = ":id_{$n}";
+            $params[":id_{$n}"] = is_int($id) || ctype_digit((string) $id) ? (int) $id : (string) $id;
+        }
+
+        return CoreSearchSources::fetch($db, 'SELECT ' . implode(', ', $columns) . " FROM {$records->from}
+            WHERE ({$records->where}) AND {$records->id} IN (" . implode(', ', $in) . ') LIMIT :limit', $params, count($ids));
+    }
+
+    /** The texts in a JSON object, without its keys. */
+    private static function texts(mixed $json): string
+    {
+        $texts = [];
+        $decoded = is_string($json) ? json_decode($json, true) : null;
+        if (is_array($decoded)) {
+            array_walk_recursive($decoded, static function (mixed $text) use (&$texts): void {
+                $texts[] = is_scalar($text) ? (string) $text : '';
+            });
+        }
+
+        return implode(' ', $texts);
+    }
+
+    /**
+     * How the term may stand in a text: each a list of parts, with nothing but signs and spaces between them.
+     *
+     * @return list<list<string>>
+     */
+    private static function written(SearchTerm $term): array
+    {
+        $written = [];
+        foreach (array_unique([$term->word, SearchText::stem($term->word), ...$term->same]) as $word) {
+            $written[] = match (true) {
+                $term->number                                => mb_str_split(str_replace(' ', '', $word)),
+                ctype_digit($word) && strlen($word) >= 6     => str_split($word),
+                default                                      => preg_split('/ |(?<=\p{L})(?=\d)|(?<=\d)(?=\p{L})/u', $word) ?: [$word],
+            };
+        }
+
+        return $written;
+    }
+
+    /**
+     * The word with one slip: a letter too many, one missing, another one, or two swapped. `_` is any letter.
+     *
+     * @return list<list<string>>
+     */
+    private static function slips(string $typed): array
+    {
+        $letters = mb_str_split(SearchText::stem($typed));
+        $count = count($letters);
+        $slips = [];
+        for ($i = 0; $i < $count; $i++) {
+            $before = implode('', array_slice($letters, 0, $i));
+            $after = implode('', array_slice($letters, $i + 1));
+            if ($count > 4) {
+                $slips[] = $before . $after;
+            }
+            if ($i > 0) {
+                $slips[] = "{$before}_{$letters[$i]}{$after}";
+            }
+            $slips[] = "{$before}_{$after}";
+            if ($i + 1 < $count) {
+                $slips[] = $before . $letters[$i + 1] . $letters[$i] . implode('', array_slice($letters, $i + 2));
+            }
+        }
+
+        return array_map(static fn (string $slip): array => [$slip], array_values(array_unique($slips)));
+    }
+
+    /**
+     * What a word with one slip still holds: one of its halves, or the first with the two letters in the middle swapped.
+     *
+     * @return list<list<string>>
+     */
+    private static function halves(string $typed): array
+    {
+        $letters = mb_str_split(SearchText::stem($typed));
+        $middle = intdiv(count($letters), 2);
+
+        return [[implode('', array_slice($letters, 0, $middle))], [implode('', array_slice($letters, $middle))], [implode('', array_slice($letters, 0, $middle - 1)) . $letters[$middle] . $letters[$middle - 1]]];
+    }
+}

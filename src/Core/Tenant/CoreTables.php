@@ -121,6 +121,7 @@ final class CoreTables
         'desktop_plugin_releases' => '097_create_desktop_plugin_releases.php',
         'devices' => '044_create_devices.php',
         'document_artifacts' => '108_create_documents.php',
+        'document_print_data' => '530_create_document_print_data.php',
         'document_collection_items' => '114_create_document_collections.php',
         'document_collections' => '114_create_document_collections.php',
         'document_qr_scans' => '122_create_document_qr_tracking.php',
@@ -163,6 +164,7 @@ final class CoreTables
         'plugin_versions_seen' => '339_create_plugin_versions_seen.php',
         'plugin_agent_context_grants' => '227_create_plugin_agent_context_grants.php',
         'agent_proposals' => '176_create_agent_proposals.php',
+        'agent_questions' => '528_create_agent_questions.php',
         // MCP idempotency keys (WHIT-931).
         'mcp_call_keys' => '308_create_mcp_call_keys.php',
         // Accounting (WHIT-1318, design section 32).
@@ -324,6 +326,7 @@ final class CoreTables
         'email_verifications' => '046_create_email_verifications.php',
         'entity_tags' => '063_create_taxonomy_tables.php',
         'error_groups' => '087_create_error_groups.php',
+        'event_listener_runs' => '529_create_event_listener_runs.php',
         'event_outbox' => '066_create_domain_events.php',
         'external_identities' => '047_create_external_identities.php',
         'identity_account_events' => '454_create_identity_account_events.php',
@@ -369,6 +372,7 @@ final class CoreTables
         'permissions' => '002_create_permissions.php',
         'persons' => '018_create_persons.php',
         'plan_entitlements' => '055_create_plans.php',
+        'plan_offers' => '524_create_plan_offers.php',
         'plan_prices' => '140_create_plan_prices.php',
         'platform_applications' => '406_create_platforms.php',
         'platform_categories' => '406_create_platforms.php',
@@ -379,6 +383,7 @@ final class CoreTables
         'platform_vendors' => '406_create_platforms.php',
         'platforms' => '406_create_platforms.php',
         'plans' => '055_create_plans.php',
+        'person_pictures' => '533_create_person_pictures.php',
         'profile_emails' => '029_create_profile_emails.php',
         'promo_redemptions' => '410_create_shop_promotions.php',
         'promo_rules' => '410_create_shop_promotions.php',
@@ -480,6 +485,7 @@ final class CoreTables
         // Files, photos and voice sent in Chat (UC.10).
         'chat_attachments' => '279_create_chat_attachments.php',
         'stored_files' => '298_create_stored_files.php',
+        'stored_file_places' => '531_keep_where_files_are.php',
         // The usage ledger and stored bytes (section 33 §5, WHIT-1325).
         'usage_ledger' => '332_create_usage_ledger.php',
         'tenant_storage_usage' => '333_create_tenant_storage_usage.php',

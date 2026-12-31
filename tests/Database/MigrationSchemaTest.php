@@ -252,6 +252,8 @@ final class MigrationSchemaTest extends TestCase
         $heldByOpenPullRequest = [
             // Confirmed by the orchestrator, 2026-12-27.
             510 => 'held by the open pull request #3345 (WHIT-2100)',
+            // Confirmed by the orchestrator, 2026-12-29.
+            514 => 'held by the open pull request #3361',
         ];
 
         $deleted = array_values(array_filter(

@@ -29,7 +29,7 @@ function LoadingRows({
   className?: string
 }) {
   return (
-    <div role="status" aria-busy="true" aria-label={label} className={cn("overflow-hidden rounded-card border border-border bg-card", className)}>
+    <div role="status" aria-busy="true" aria-label={label} className={cn("overflow-hidden rounded-card border border-border bg-card in-data-[slot=tabs-card]:rounded-none in-data-[slot=tabs-card]:border-0", className)}>
       <div className="flex h-10 items-center justify-between gap-3 bg-table-header px-3 text-xs font-medium text-muted-foreground">
         {headers.map((header) => (
           <span key={header} className="flex-1 last:flex-none">
@@ -81,7 +81,7 @@ function EmptyBox({
   return (
     <div
       className={cn(
-        "flex flex-col items-center gap-2 rounded-card border border-dashed border-border px-6 py-8 text-center",
+        "flex flex-col items-center gap-2 rounded-card border border-dashed border-border px-6 py-8 text-center in-data-[slot=tabs-card]:border-0",
         className
       )}
     >

@@ -13,9 +13,9 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useInventoryRefusal } from '@/components/inventory/use-inventory-refusal';
 import {
   inventoryApi,
-  inventoryErrorText,
   nameIn,
   quantityText,
   type InventoryItem,
@@ -41,6 +41,7 @@ function Row({
   onSaved: () => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useInventoryRefusal();
   const language = useLanguageCode();
   const unit = item.base_unit.code;
   const [min, setMin] = useState(rule ? quantityText(rule.min_quantity) : '');
@@ -66,7 +67,7 @@ function Row({
       }
       onSaved();
     } catch (error) {
-      setProblem(inventoryErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }

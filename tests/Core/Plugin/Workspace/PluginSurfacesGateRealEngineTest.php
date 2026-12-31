@@ -158,7 +158,7 @@ PHP);
         };
         $enqueue = static fn (string $batch): ?int => $repo->enqueue(self::BAKERY, JobRegistry::canonicalName('WsBakes', 'bake'), ['batch' => $batch]);
         $work = static function (QueueWorkCommand $worker): void {
-            $worker->execute(['--once', '--sleep=0']);
+            $worker->execute(['--once', '--sleep=0', '--memory=0']);
             TenantContext::reset();
         };
         $waiting = function (): int {
@@ -224,7 +224,7 @@ PHP);
         $repo = new JobRepository($this->pdo);
         $enqueue = static fn (string $batch): ?int => $repo->enqueue(self::BAKERY, JobRegistry::canonicalName('WsBakes', 'bake'), ['batch' => $batch, 'writes' => str_repeat($batch, 3)]);
         $work = static function (QueueWorkCommand $worker): void {
-            $worker->execute(['--once', '--sleep=0']);
+            $worker->execute(['--once', '--sleep=0', '--memory=0']);
             TenantContext::reset();
         };
 

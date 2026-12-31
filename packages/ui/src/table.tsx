@@ -75,7 +75,7 @@ function TableHead({ className, scope = "col", ...props }: React.ComponentProps<
       data-slot="table-head"
       scope={scope}
       className={cn(
-        "h-10 whitespace-nowrap bg-table-header px-3 text-start align-middle text-xs font-medium text-muted-foreground [&:has([role=checkbox])]:pe-0",
+        "h-[var(--control-h,2.5rem)] whitespace-nowrap bg-table-header px-3 text-start align-middle text-xs font-medium text-muted-foreground [&:has([role=checkbox])]:pe-0",
         className
       )}
       {...props}

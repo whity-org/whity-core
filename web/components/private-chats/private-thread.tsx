@@ -515,8 +515,8 @@ export function PrivateThread({
 }
 
 /** A group's tile, or the other person's picture. */
-export function PrivateAvatar({ row, title, size }: { row: Pick<PrivateRow, 'type'>; title: string; size: number }) {
-  if (row.type === 'direct') return <Avatar name={title} size={size} />;
+export function PrivateAvatar({ row, title, size }: { row: PrivateRow; title: string; size: number }) {
+  if (row.type === 'direct') return <Avatar name={title} personId={row.with?.profile_id} size={size} />;
   return (
     <span aria-hidden="true" className="grid shrink-0 place-items-center rounded-control bg-muted text-muted-foreground" style={{ width: size, height: size }}>
       <Icon name="users" size={20} />

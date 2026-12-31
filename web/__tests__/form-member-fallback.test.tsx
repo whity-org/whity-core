@@ -260,7 +260,8 @@ describe('unsent answers', () => {
 
     expect(await screen.findByText(/Draft saved at/, undefined, { timeout: 3000 })).toBeTruthy();
     const body = JSON.parse(String((draftCalls('PUT').at(-1)?.[1] as { body: string }).body));
-    expect(body).toEqual({ data: { supplier: 'Example Mill' }, step: 0 });
+    expect(body).toMatchObject({ data: { supplier: 'Example Mill' }, step: 0, page: expect.any(String) });
+    expect(body).not.toHaveProperty('seen');
     expect(window.localStorage.getItem('whity:form-draft:7')).toBeNull();
   });
 
@@ -280,6 +281,28 @@ describe('unsent answers', () => {
 
     await waitFor(() => expect(draftCalls('DELETE').length).toBe(1));
     expect(((await screen.findByLabelText(/Supplier/)) as HTMLInputElement).value).toBe('');
+  });
+
+  it('saves nothing over a draft it could not read, and opens it on trying again', async () => {
+    serve(200, { form_id: 7, data: { supplier: 'Example Mill' }, step: 0, updated_at: '2026-12-20 08:00:00' });
+    const working = client.getMockImplementation();
+    client.mockImplementation(async (url: string, init?: { method?: string }) =>
+      url.endsWith('/draft') ? json(503, {}) : working?.(url, init)
+    );
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <FillFormPage params={Promise.resolve({ id: '7' })} />
+        </Suspense>
+      );
+    });
+    expect(await screen.findByText('Your saved answers could not be opened')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+
+    client.mockImplementation(working as never);
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByDisplayValue('Example Mill')).toBeTruthy();
+    expect(draftCalls('PUT')).toEqual([]);
   });
 
   it('can still send the form when a draft will not save', async () => {

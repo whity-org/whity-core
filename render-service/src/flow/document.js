@@ -536,6 +536,37 @@ function validateRunningFit(payload) {
 }
 
 /** The form blocks' own shape checks; null when the block is fine. */
+/** Runs beside a list of texts: one entry per text, `null` where it is plain (WHIT-2198). */
+function validateRunsList(runs, texts, at) {
+  if (runs === undefined) return null;
+  if (!Array.isArray(runs) || !Array.isArray(texts) || runs.length !== texts.length) {
+    return `"${at}" must hold one entry for each text`;
+  }
+  for (let i = 0; i < runs.length; i += 1) {
+    if (runs[i] !== null) {
+      const error = validateRuns({ text: texts[i], runs: runs[i] }, `${at}[${i}]`);
+      if (error !== null) return error;
+    }
+  }
+  return null;
+}
+
+/** A list's items, and what goes beside them: `levels` 0-2, the `numbers` an ordered one prints, `itemRuns`. */
+function validateListItems(block, at) {
+  if (!Array.isArray(block.items) || block.items.length === 0 || block.items.length > MAX_LIST_ITEMS || !block.items.every(isString)) {
+    return `"${at}.items" must be 1-${MAX_LIST_ITEMS} strings`;
+  }
+  const whole = (values, from, to) => Array.isArray(values) && values.length === block.items.length
+    && values.every((n) => Number.isInteger(n) && n >= from && n <= to);
+  if (block.levels !== undefined && !whole(block.levels, 0, 2)) {
+    return `"${at}.levels" must hold a level 0-2 for each item`;
+  }
+  if (block.numbers !== undefined && !whole(block.numbers, 1, 1000000)) {
+    return `"${at}.numbers" must hold a whole number from 1 for each item`;
+  }
+  return validateRunsList(block.itemRuns, block.items, `${at}.itemRuns`);
+}
+
 function validateFormBlock(block, i) {
   const at = `content[${i}]`;
   if (block.type === 'facts') {
@@ -569,15 +600,14 @@ function validateFormBlock(block, i) {
     }
   }
   if (block.type === 'list') {
+    const listError = validateListItems(block, at);
+    if (listError !== null) return listError;
     if (!optionalString(block.title)) return `"${at}.title" must be a string`;
     if (block.tone !== undefined && !LIST_TONES.has(block.tone)) {
       return `"${at}.tone" must be one of: ${[...LIST_TONES].join(', ')}`;
     }
     if (block.ordered !== undefined && typeof block.ordered !== 'boolean') {
       return `"${at}.ordered" must be true or false`;
-    }
-    if (!Array.isArray(block.items) || block.items.length === 0 || block.items.length > MAX_LIST_ITEMS || !block.items.every(isString)) {
-      return `"${at}.items" must be 1-${MAX_LIST_ITEMS} strings`;
     }
   }
   if (block.type === 'question') {
@@ -655,7 +685,7 @@ function validateFormBlock(block, i) {
     const layoutErr = validateLetterheadLayout(block, at, validateImage);
     if (layoutErr) return layoutErr;
   }
-  return validateFormPrintBlock(block, i);
+  return validateFormPrintBlock(block, i, validateImage);
 }
 
 /** Each block's own checks; `at` names the array in messages ("content"). */
@@ -693,6 +723,9 @@ function validateBlocks(content, at) {
         return `"${at}[${i}].text" must be a string`;
       }
     }
+    if (block.code !== undefined && typeof block.code !== 'boolean') {
+      return `"${at}[${i}].code" must be true or false`;
+    }
     if (block.type === 'paragraph' && typeof block.text !== 'string') {
       return `"${at}[${i}].text" must be a string`;
     }
@@ -716,6 +749,21 @@ function validateBlocks(content, at) {
       }
       if (block.columns !== undefined && !Array.isArray(block.columns)) {
         return `"${at}[${i}].columns" must be an array`;
+      }
+      const columnError = validateRunsList(block.columnRuns, block.columns, `${at}[${i}].columnRuns`);
+      if (columnError !== null) {
+        return columnError;
+      }
+      if (block.cellRuns !== undefined) {
+        if (!Array.isArray(block.cellRuns) || block.cellRuns.length !== block.rows.length) {
+          return `"${at}[${i}].cellRuns" must hold one entry for each row`;
+        }
+        for (let r = 0; r < block.rows.length; r += 1) {
+          const cellError = validateRunsList(block.cellRuns[r], block.rows[r], `${at}[${i}].cellRuns[${r}]`);
+          if (cellError !== null) {
+            return cellError;
+          }
+        }
       }
       if (block.align !== undefined && (!Array.isArray(block.align) || !block.align.every((a) => a === 'start' || a === 'end'))) {
         return `"${at}[${i}].align" must be an array of "start" or "end"`;
@@ -934,6 +982,10 @@ function validateFlowPayload(payload) {
     }
   }
 
+  if (payload.signedNumbers !== undefined && typeof payload.signedNumbers !== 'boolean') {
+    return '"signedNumbers" must be true or false';
+  }
+
   // One small word at the foot of every page, cover included (WHIT-2156).
   if (payload.credit !== undefined
     && (typeof payload.credit !== 'string' || payload.credit.trim() === '' || payload.credit.length > MAX_CREDIT)) {
@@ -1101,6 +1153,7 @@ function normaliseFlowDocument(payload) {
     theme: isPlainObject(payload.theme) ? normaliseTheme(payload.theme) : null,
     title: typeof payload.title === 'string' ? payload.title : '',
     credit: typeof payload.credit === 'string' ? payload.credit.trim() : '',
+    signedNumbers: payload.signedNumbers === true,
     frontMatter,
     coverPages: Number.isInteger(payload.coverPages) ? Math.min(MAX_COVER_PAGES, Math.max(0, payload.coverPages)) : 0,
     coverHeader: payload.coverPages > 0 && isPlainObject(payload.coverHeader) ? normaliseRunning(payload.coverHeader) : null,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Whity\Core\Inventory\Host;
 
+use Whity\Core\Inventory\BranchedPlaces;
 use Whity\Core\Inventory\PurchaseOrders;
 use Whity\Core\Plugin\PluginIdentity;
 use Whity\Core\RBAC\CorePermissions;
@@ -48,7 +49,7 @@ final class HostOrders implements Orders
             'status' => $filter['status'] ?? null,
             'contact_id' => $filter['contact_id'] ?? null,
             'location_id' => $filter['location_id'] ?? null,
-        ], $limit, $offset));
+        ], $limit, $offset, $this->guard->reads($tenantId, CorePermissions::PURCHASES_READ)));
 
         return array_map(static fn (array $row): Order => Order::fromArray($row), $rows);
     }
@@ -57,13 +58,18 @@ final class HostOrders implements Orders
     {
         $tenantId = $this->guard->workspace();
 
-        return Order::fromArray(HostInventoryGuard::run(fn (): array => $this->orders->get($tenantId, $orderId)));
+        return Order::fromArray(HostInventoryGuard::run(function () use ($tenantId, $orderId): array {
+            $this->guard->branched()?->order($tenantId, $this->guard->reads($tenantId, CorePermissions::PURCHASES_READ), $orderId);
+
+            return $this->orders->get($tenantId, $orderId);
+        }));
     }
 
     public function createPurchase(int $supplierContactId, int $locationId, array $lines, int $actingProfileId, array $options = []): Order
     {
         [$tenantId, $plugin] = $this->writer($actingProfileId);
         $key = $options['idempotency_key'] ?? null;
+        HostInventoryGuard::run(fn () => BranchedPlaces::places($this->guard->writes($tenantId, $actingProfileId, CorePermissions::PURCHASES_WRITE), $locationId));
         $result = HostInventoryGuard::run(fn (): array => $this->orders->create($tenantId, $actingProfileId, [
             'contact_id' => $supplierContactId,
             'location_id' => $locationId,
@@ -82,14 +88,14 @@ final class HostOrders implements Orders
 
     public function submit(int $orderId, int $actingProfileId): Order
     {
-        [$tenantId] = $this->writer($actingProfileId);
+        [$tenantId] = $this->writer($actingProfileId, $orderId);
 
         return Order::fromArray(HostInventoryGuard::run(fn (): array => $this->orders->submit($tenantId, $orderId, $actingProfileId)));
     }
 
     public function receive(int $orderId, array $lines, int $actingProfileId, bool $allowOver = false, array $options = []): Operation
     {
-        [$tenantId, $plugin] = $this->writer($actingProfileId);
+        [$tenantId, $plugin] = $this->writer($actingProfileId, $orderId);
         $key = $options['idempotency_key'] ?? null;
         $result = HostInventoryGuard::run(fn (): array => $this->orders->receive(
             $tenantId,
@@ -107,7 +113,7 @@ final class HostOrders implements Orders
 
     public function cancel(int $orderId, int $actingProfileId): Order
     {
-        [$tenantId] = $this->writer($actingProfileId);
+        [$tenantId] = $this->writer($actingProfileId, $orderId);
 
         return Order::fromArray(HostInventoryGuard::run(fn (): array => $this->orders->cancel($tenantId, $orderId, $actingProfileId)));
     }
@@ -116,7 +122,7 @@ final class HostOrders implements Orders
      * @return array{0: int, 1: string}
      * @throws InventoryRejected
      */
-    private function writer(int $actingProfileId): array
+    private function writer(int $actingProfileId, ?int $orderId = null): array
     {
         if ($this->plugin === null) {
             throw new InventoryRejected(
@@ -128,6 +134,9 @@ final class HostOrders implements Orders
         }
         $tenantId = $this->guard->workspace();
         $this->guard->writer($tenantId, $actingProfileId, CorePermissions::PURCHASES_WRITE);
+        if ($orderId !== null) {
+            HostInventoryGuard::run(fn () => $this->guard->branched()?->order($tenantId, $this->guard->writes($tenantId, $actingProfileId, CorePermissions::PURCHASES_WRITE), $orderId));
+        }
 
         return [$tenantId, $this->plugin];
     }

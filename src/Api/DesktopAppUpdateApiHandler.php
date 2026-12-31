@@ -126,7 +126,8 @@ final class DesktopAppUpdateApiHandler
         return Response::json([
             'version' => (string) $row['version'],
             'notes' => is_string($row['notes'] ?? null) ? $row['notes'] : '',
-            'pub_date' => (string) $row['pub_date'],
+            // RFC 3339, the only form Tauri's updater reads; the database keeps UTC.
+            'pub_date' => (new \DateTimeImmutable((string) $row['pub_date'], new \DateTimeZone('UTC')))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
             'url' => (string) $row['url'],
             'signature' => (string) $row['signature'],
         ], 200);

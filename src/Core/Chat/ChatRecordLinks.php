@@ -7,6 +7,7 @@ namespace Whity\Core\Chat;
 use PDO;
 use Whity\Core\Accounting\BranchedInvoices;
 use Whity\Core\Crm\DealViewer;
+use Whity\Core\Inventory\BranchedPlaces;
 use Whity\Core\RBAC\CorePermissions;
 use Whity\Core\Settings\SettingsRegistry;
 
@@ -49,7 +50,7 @@ final class ChatRecordLinks
     ];
 
     /** @param string $base this Whity's own address; empty when nobody has set it, and then no link is one of its records */
-    public function __construct(private readonly PDO $db, private readonly ChatRecordAccess $access, private readonly string $base, private readonly ?BranchedInvoices $invoices = null)
+    public function __construct(private readonly PDO $db, private readonly ChatRecordAccess $access, private readonly string $base, private readonly ?BranchedInvoices $invoices = null, private readonly ?BranchedPlaces $places = null)
     {
     }
 
@@ -158,7 +159,8 @@ final class ChatRecordLinks
             'item' => 'SELECT i.name AS title FROM inv_items i WHERE i.tenant_id = :tid AND i.id = :id',
             'purchase_order' => "SELECT c.name AS title, o.number, o.status, o.total_minor AS amount, o.currency, o.expected_on AS at
                   FROM inv_orders o LEFT JOIN contacts c ON c.tenant_id = o.tenant_id AND c.id = o.contact_id
-                 WHERE o.tenant_id = :tid AND o.id = :id AND o.kind = 'purchase'",
+                 WHERE o.tenant_id = :tid AND o.id = :id AND o.kind = 'purchase'"
+                 . ($this->places?->scope($tenantId, $profileId, CorePermissions::PURCHASES_READ)->sql('o.location_id') ?? ''),
             default => null,
         };
         if ($sql === null) {

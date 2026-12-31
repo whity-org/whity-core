@@ -290,7 +290,7 @@ export default function TwoFactorRecoveryApprovalsPage() {
                     item.id === selectedId && 'border-primary/40 bg-info-tint',
                   )}
                 >
-                  <Avatar name={item.display_name || item.email} size={32} />
+                  <Avatar name={item.display_name || item.email} personId={item.profile_id} size={32} />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{item.display_name || item.email}</span>
                     <span className="block truncate text-sm text-muted-foreground" data-testid={`twoFactorRecovery-reason-${item.id}`}>
@@ -392,15 +392,17 @@ export default function TwoFactorRecoveryApprovalsPage() {
                     <ApproverSlot
                       done
                       name={selected.first_approval.display_name}
+                      personId={selected.first_approval.profile_id}
                       line={t('twoStep.slot.approved', 'Approved {when} with {how}', {
                         when: time(selected.first_approval.at),
                         how: selected.first_approval.method === 'totp' ? t('twoStep.how.totp', 'their authenticator') : t('twoStep.how.email', 'an emailed code'),
                       })}
                     />
                   ) : (
-                    <ApproverSlot name={t('twoStep.slot.first', 'First admin')} line={t('twoStep.slot.waiting', 'Waiting')} />
+                    <ApproverSlot personId={null} name={t('twoStep.slot.first', 'First admin')} line={t('twoStep.slot.waiting', 'Waiting')} />
                   )}
                   <ApproverSlot
+                    personId={gaveFirst ? null : (user?.id ?? null)}
                     avatar={gaveFirst ? undefined : (user?.display_name ?? user?.email)}
                     name={gaveFirst ? t('twoStep.slot.another', 'Another admin') : t('twoStep.slot.you', 'You')}
                     line={
@@ -456,7 +458,8 @@ export default function TwoFactorRecoveryApprovalsPage() {
   );
 }
 
-function ApproverSlot({ name, line, done = false, avatar }: { name: string; line: string; done?: boolean; avatar?: string }) {
+/** `personId` is null for a place nobody has taken yet. */
+function ApproverSlot({ name, personId, line, done = false, avatar }: { name: string; personId: number | null; line: string; done?: boolean; avatar?: string }) {
   return (
     <div
       className={cn(
@@ -465,7 +468,7 @@ function ApproverSlot({ name, line, done = false, avatar }: { name: string; line
       )}
     >
       <div className="flex items-center gap-2">
-        <Avatar name={avatar ?? name} size={28} />
+        <Avatar name={avatar ?? name} personId={personId} size={28} />
         <span>{name}</span>
       </div>
       <div className="mt-2 text-sm">{line}</div>

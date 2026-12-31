@@ -69,6 +69,19 @@ final class SignInConnectionsRealEngineTest extends TestCase
         self::assertSame([3 => 0, 7 => 0], $this->counts($person), 'not counted for the workspace it happens to be in');
     }
 
+    public function testAnAppConnectedToSomeWorkspacesCountsInEachOfThem(): void
+    {
+        $person = $this->person();
+        $this->member($person, 3, 'Example Bakery');
+        $this->member($person, 7, 'Olive Grove');
+        $this->member($person, 9, 'Corner Cafe');
+
+        $this->initialize(new McpPrincipal($person, $person, 3, 'oauth', ['tools:call'], 'oauth:1', allWorkspaces: true, workspaceChosen: false, onlyWorkspaces: [3, 7]), 'Gemini');
+
+        self::assertSame(0, $this->signIns->allOf($person, 'gemini'));
+        self::assertSame([3 => 1, 7 => 1, 9 => 0], $this->counts($person));
+    }
+
     public function testOnlyAHandshakeOfASignedInAppCounts(): void
     {
         $person = $this->person();

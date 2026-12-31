@@ -337,6 +337,7 @@ final class DocumentsApiHandler
                 $body['reason'] ?? null,
                 $body['template'] ?? null,
                 $body['record'] ?? null,
+                $body['values'] ?? null,
             );
         } catch (DocumentIssueRefused $e) {
             return Response::error($e->clientMessage, $e->status, $e->details);
@@ -350,6 +351,7 @@ final class DocumentsApiHandler
             'data' => DocumentPresenter::document($issued['document'], $issued['artifacts']),
             'render' => $issued['render'],
             'diff' => $issued['diff'],
+            'kept' => $issued['kept'],
         ], 201);
     }
 
@@ -491,7 +493,7 @@ final class DocumentsApiHandler
         $collectionId = self::intParam($query, 'collection_id');
         if ($collectionId !== null
             && $this->collections->findOwned($collectionId, $tenantId, $callerId) === null) {
-            return Response::error('Collection not found', 404);
+            return Response::error('Collection not found', 404, ['code' => 'collection_gone']);
         }
 
         $viewContext = $this->viewContext($request, $tenantId, $callerId, $collectionId);

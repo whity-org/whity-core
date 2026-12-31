@@ -94,6 +94,44 @@ final class SyncControllerTest extends TestCase
         $this->assertSame(400, $resp->getStatusCode());
     }
 
+    /**
+     * The number of a change and its row are saved together. Otherwise a second person's
+     * later number can be read first, and this row is never asked for again.
+     */
+    public function testEachWriteTakesItsNumberInsideItsOwnTransaction(): void
+    {
+        $numbers = new class ($this->pdo) extends FakeSequenceAllocator {
+            /** @var list<bool> */
+            public array $open = [];
+
+            public function __construct(private readonly PDO $db)
+            {
+            }
+
+            public function nextPlatformWide(string $name, int $step = 1): int
+            {
+                $this->open[] = $this->db->inTransaction();
+
+                return parent::nextPlatformWide($name, $step);
+            }
+        };
+        $sync = new SyncController($this->pdo, $numbers, new TestNoteResource());
+
+        $id = $this->data($sync->create($this->body(['title' => 'A']), 1))['id'];
+        $sync->update($this->body(['title' => 'B']), 1, $id);
+        self::assertSame(404, $sync->update($this->body(['title' => 'B']), 1, 999)->getStatusCode());
+        $sync->delete($this->body([]), 1, $id);
+
+        self::assertSame([true, true, true, true], $numbers->open);
+        self::assertFalse($this->pdo->inTransaction());
+
+        // A caller with a transaction of its own keeps it.
+        $this->pdo->beginTransaction();
+        $sync->create($this->body(['title' => 'C']), 1);
+        self::assertTrue($this->pdo->inTransaction());
+        $this->pdo->rollBack();
+    }
+
     // ---- update ----
 
     public function testUpdateBumpsVersion(): void
@@ -289,7 +327,7 @@ final class UnsafeResource extends TestNoteResource
 }
 
 /** In-memory monotonic allocator; only nextPlatformWide() is exercised. */
-final class FakeSequenceAllocator implements SequenceAllocator
+class FakeSequenceAllocator implements SequenceAllocator
 {
     /** @var array<string, int> */
     private array $counters = [];

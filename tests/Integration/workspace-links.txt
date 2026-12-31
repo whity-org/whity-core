@@ -144,6 +144,7 @@ document_comment_threads.source_id -> document_sources CASCADE
 document_comments.thread_id -> document_comment_threads CASCADE
 document_issue_batch_items.batch_id -> document_issue_batches CASCADE
 document_issue_batch_items.document_id -> documents SET NULL
+document_print_data.document_id -> documents CASCADE
 document_qr_scans.document_id -> documents CASCADE
 document_qr_scans.qr_token_id -> document_qr_tokens CASCADE
 document_qr_tokens.document_id -> documents CASCADE
@@ -183,6 +184,7 @@ document_suggestions.source_id -> document_sources CASCADE
 documents.origin_ou_id -> organizational_units SET NULL
 documents.supersedes_id -> documents SET NULL
 entity_tags.tag_id -> tags CASCADE
+event_listener_runs.event_id -> event_outbox CASCADE
 event_outbox.event_id -> domain_events CASCADE
 external_links.connection_id -> connections CASCADE
 feed_usage_daily.feed_key_id -> feed_keys CASCADE
@@ -373,6 +375,7 @@ sales_quotes.route_id -> document_routes SET NULL
 saved_block_uses.saved_block_id -> saved_blocks CASCADE
 saved_block_uses.source_id -> document_sources CASCADE
 saved_block_versions.saved_block_id -> saved_blocks CASCADE
+stored_file_places.connection_id -> tenant_storage_config CASCADE
 tags.group_id -> tag_groups CASCADE
 splash_answers.splash_id -> splashes CASCADE
 splash_roles.role_id -> roles CASCADE

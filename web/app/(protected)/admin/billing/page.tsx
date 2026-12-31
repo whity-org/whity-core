@@ -2,6 +2,7 @@
 
 import { Affiliates } from './affiliates';
 import { CashPayments } from './cash-payments';
+import { PlanAudienceDialog } from './plan-audience';
 import { TierFeatures } from './tier-features';
 import { TierLifecycle } from './tier-lifecycle';
 import { useState } from 'react';
@@ -64,6 +65,7 @@ interface Plan {
   name: string;
   description: string | null;
   is_active: boolean;
+  is_private?: boolean;
 }
 
 interface PlanPrice {
@@ -132,6 +134,7 @@ export default function BillingPage() {
   }, []);
 
   const [pricing, setPricing] = useState<Plan | null>(null);
+  const [audience, setAudience] = useState<Plan | null>(null);
   const [creatingPlan, setCreatingPlan] = useState(false);
 
   return (
@@ -189,12 +192,15 @@ export default function BillingPage() {
         {(data ?? []).map(({ plan, prices }) => (
           <section key={plan.id} className="rounded-lg border border-border p-4" data-testid={`plan-${plan.id}`}>
             <div className="flex items-start justify-between gap-4">
-              <div>
-                <h2 className="flex items-center gap-2 font-medium">
+              <div className="min-w-0">
+                <h2 className="flex flex-wrap items-center gap-2 font-medium">
                   {plan.name}
                   <code className="text-xs text-muted-foreground">{plan.plan_key}</code>
                   {!plan.is_active && (
                     <Badge variant="secondary">{t('billing.plan.inactive', 'Inactive')}</Badge>
+                  )}
+                  {plan.is_private && (
+                    <Badge variant="secondary">{t('billing.plan.private', 'Private')}</Badge>
                   )}
                 </h2>
                 {plan.description && (
@@ -202,16 +208,26 @@ export default function BillingPage() {
                 )}
               </div>
               {canManage && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="gap-1"
-                  data-testid={`add-price-${plan.id}`}
-                  onClick={() => setPricing(plan)}
-                >
-                  <IconPlus size={14} />
-                  {t('billing.price.add', 'Add a price')}
-                </Button>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    data-testid={`audience-${plan.id}`}
+                    onClick={() => setAudience(plan)}
+                  >
+                    {t('billing.audience.open', 'Who sees it')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1"
+                    data-testid={`add-price-${plan.id}`}
+                    onClick={() => setPricing(plan)}
+                  >
+                    <IconPlus size={14} />
+                    {t('billing.price.add', 'Add a price')}
+                  </Button>
+                </div>
               )}
             </div>
 
@@ -345,6 +361,17 @@ export default function BillingPage() {
           onClose={() => setCreatingPlan(false)}
           onSaved={() => {
             setCreatingPlan(false);
+            refetch();
+          }}
+        />
+      )}
+
+      {audience && (
+        <PlanAudienceDialog
+          plan={audience}
+          onClose={() => setAudience(null)}
+          onSaved={() => {
+            setAudience(null);
             refetch();
           }}
         />

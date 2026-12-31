@@ -33,7 +33,7 @@ final class HostItems implements Items
             'kind' => $filter['kind'] ?? null,
             'category_id' => $filter['category_id'] ?? null,
             'archived' => (bool) ($filter['archived'] ?? false),
-        ], max(1, min(self::MAX_LIMIT, $limit)), max(0, $offset)));
+        ], max(1, min(self::MAX_LIMIT, $limit)), max(0, $offset), $this->guard->reads($tenantId)));
 
         return array_map(static fn (array $row): Item => Item::fromArray($row), $result['data']);
     }
@@ -45,7 +45,7 @@ final class HostItems implements Items
             return null;
         }
         try {
-            return Item::fromArray($this->items->show($tenantId, $itemId));
+            return Item::fromArray($this->items->show($tenantId, $itemId, $this->guard->reads($tenantId)));
         } catch (InventoryRejectedException $e) {
             if ($e->status === 404) {
                 return null;
@@ -68,7 +68,7 @@ final class HostItems implements Items
 
     public function findByBarcode(string $code): ?array
     {
-        $hit = $this->items->lookup($this->guard->workspace(), $code);
+        $hit = $this->items->lookup($this->guard->workspace(), $code, $this->guard->reads($this->guard->workspace()));
 
         return $hit === null ? null : ['item' => Item::fromArray($hit['item']), 'variant_id' => $hit['variant_id'], 'unit' => $hit['unit']];
     }

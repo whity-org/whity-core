@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { PasswordStrengthIndicator } from '@/components/PasswordStrengthIndicator';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
+import { useAccountRefusal } from '@/components/use-account-refusal';
 import { PASSWORD_MIN_LENGTH } from '@/lib/password-policy';
 
 /**
@@ -125,6 +126,7 @@ export function ProfileForm() {
   const { user, refreshAuth } = useAuth();
   const { addToast } = useToast();
   const t = useTranslation('auth');
+  const refused = useAccountRefusal();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const profileSchema = useMemo(() => makeProfileSchema(t), [t]);
@@ -180,13 +182,7 @@ export function ProfileForm() {
       });
 
       if (!response.ok) {
-        const errorData = ((updateError ?? {}) as unknown) as {
-          error?: string;
-          message?: string;
-        };
-        throw new Error(
-          errorData.error || errorData.message || t('profile.error.update', 'Failed to update profile')
-        );
+        throw new Error(refused(updateError, t('profile.error.update', 'Failed to update profile')));
       }
 
       // Confirm the change actually persisted before claiming success: the

@@ -145,7 +145,7 @@ final class StockOperations
     {
         $op = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Stock operation');
         if (!in_array($op['kind'], ['adjustment', 'count'], true) || ($op['status'] !== 'draft' && !self::nobodyToApprove($op))) {
-            throw new InventoryRejectedException('Only a draft adjustment or count can be sent on', 409);
+            throw new InventoryRejectedException('Only a draft adjustment or count can be sent on', 409, ['code' => 'not_draft']);
         }
         if (self::nobodyToApprove($op)) {
             // Waiting with nobody to approve it: try the route again, now
@@ -231,7 +231,9 @@ final class StockOperations
             $roles[(int) $l['id']] = (string) $l['virtual_role'];
         }
         $steps = [];
-        foreach ($this->batchMoves($tenantId, $batchKey) as $m) {
+        // The newest first: what arrived goes back on its way, and then to where it came from.
+        $batches = $this->batchesToUndo($tenantId, $batchKey);
+        foreach (array_merge(...array_map(fn (string $key): array => $this->batchMoves($tenantId, $key), $batches)) as $m) {
             if ($m['reverses_move_id'] !== null) {
                 // The ledger says why an undo is not undone.
                 break;
@@ -260,7 +262,38 @@ final class StockOperations
             }
         }
 
-        return $this->ledger->reverse($tenantId, $batchKey, $actor, $note);
+        return $this->db->transaction(function () use ($tenantId, $batches, $batchKey, $actor, $note): array {
+            $done = [];
+            foreach ($batches as $key) {
+                $done[$key] = $this->ledger->reverse($tenantId, $key, $actor, $note);
+            }
+
+            return $done[$batchKey];
+        });
+    }
+
+    /**
+     * A transfer in two steps has two batches, and undoing one alone makes
+     * stock or loses it (#3459): on its way it is cancelled instead, and once
+     * it arrived both are undone together.
+     *
+     * @return non-empty-list<string>
+     */
+    private function batchesToUndo(int $tenantId, string $batchKey): array
+    {
+        $transfer = $this->db->one(
+            "SELECT status, number, batch_key, sent_batch_key FROM inv_operations
+              WHERE tenant_id = :tenant_id AND kind = 'transfer' AND sent_batch_key IS NOT NULL AND (sent_batch_key = :key OR batch_key = :key2)",
+            [':tenant_id' => $tenantId, ':key' => $batchKey, ':key2' => $batchKey]
+        );
+        if ($transfer === null || $transfer['status'] === 'cancelled') {
+            return [$batchKey];
+        }
+        if ($transfer['status'] !== 'done' || !is_string($transfer['batch_key'])) {
+            throw new InventoryRejectedException('Transfer ' . $transfer['number'] . ' is on its way; cancel the transfer instead', 409, ['code' => 'cancel_transfer', 'number' => (string) $transfer['number']]);
+        }
+
+        return [$transfer['batch_key'], (string) $transfer['sent_batch_key']];
     }
 
     /** @return list<array<string, mixed>> */
@@ -295,7 +328,7 @@ final class StockOperations
             'SELECT id FROM inv_categories WHERE tenant_id = :tenant_id AND id = :id',
             [':tenant_id' => $tenantId, ':id' => $category]
         ) === null)) {
-            throw InventoryRejectedException::field('category_id', 'category_id is not a category here');
+            throw InventoryRejectedException::field('category_id', 'category_id is not a category here', 422, 'category_gone');
         }
         $chosen = $data['variant_ids'] ?? null;
         if ($chosen !== null && (!is_array($chosen) || !array_is_list($chosen) || array_filter($chosen, static fn ($v): bool => !is_int($v)) !== [])) {
@@ -308,7 +341,7 @@ final class StockOperations
 
         $variantIds = $this->countScope($tenantId, $place, is_int($category) ? $category : null, $chosen);
         if (count($variantIds) > self::MAX_LINES) {
-            throw InventoryRejectedException::field('location_id', 'That is more than ' . self::MAX_LINES . ' items; count a category at a time');
+            throw InventoryRejectedException::field('location_id', 'That is more than ' . self::MAX_LINES . ' items; count a category at a time', 422, 'count_too_big', ['limit' => self::MAX_LINES]);
         }
         $lines = array_map(static fn (int $v): array => ['variant_id' => $v, 'quantity' => null], $variantIds);
 
@@ -330,12 +363,12 @@ final class StockOperations
     public function recordCount(int $tenantId, int $id, ?int $actor, array $rawLines): array
     {
         if ($rawLines === [] || count($rawLines) > StockLedger::MAX_LINES) {
-            throw InventoryRejectedException::field('lines', 'Send 1 to ' . StockLedger::MAX_LINES . ' lines');
+            throw InventoryRejectedException::field('lines', 'Send 1 to ' . StockLedger::MAX_LINES . ' lines', 422, 'lines_count', ['limit' => StockLedger::MAX_LINES]);
         }
         $this->db->transaction(function () use ($tenantId, $id, $actor, $rawLines): void {
             $op = $this->lockedCount($tenantId, $id);
             if ($op['kind'] !== 'count' || $op['status'] !== 'draft') {
-                throw new InventoryRejectedException('Only a count still being counted takes quantities', 409);
+                throw new InventoryRejectedException('Only a count still being counted takes quantities', 409, ['code' => 'count_closed']);
             }
             $place = (int) $op['from_location_id'];
             foreach ($rawLines as $i => $raw) {
@@ -346,14 +379,14 @@ final class StockOperations
                 $variantId = $raw['variant_id'] ?? null;
                 $found = is_int($variantId) ? $this->items->variantForStock($tenantId, $variantId) : null;
                 if ($found === null) {
-                    throw InventoryRejectedException::field($field, $field . '.variant_id is not an item here');
+                    throw InventoryRejectedException::field($field, $field . '.variant_id is not an item here', 422, 'item_gone');
                 }
                 if ($found['item']['kind'] === 'service') {
-                    throw InventoryRejectedException::field($field, $field . ': ' . $found['item']['name'] . ' is a service and has no stock');
+                    throw InventoryRejectedException::field($field, $field . ': ' . $found['item']['name'] . ' is a service and has no stock', 422, 'item_service', ['name' => (string) $found['item']['name']]);
                 }
                 $counted = is_string($raw['counted'] ?? null) || is_int($raw['counted'] ?? null) ? trim((string) $raw['counted']) : '';
                 if ($counted === '' || str_starts_with($counted, '-')) {
-                    throw InventoryRejectedException::field($field, $field . '.counted is 0 or more');
+                    throw InventoryRejectedException::field($field, $field . '.counted is 0 or more', 422, 'quantity_negative', ['name' => (string) $found['item']['name']]);
                 }
                 $unit = is_string($raw['unit'] ?? null) && $raw['unit'] !== '' ? $raw['unit'] : null;
                 $steps = $this->units->toBaseSteps($tenantId, (int) $found['item']['id'], $found['unit'], $counted, $unit, $field . '.counted');
@@ -436,14 +469,14 @@ final class StockOperations
             return $this->route($tenantId, $id, $actor);
         }
         if ($op['kind'] !== 'count' || $op['status'] !== 'draft') {
-            throw new InventoryRejectedException('Only a count still being counted can be finished', 409);
+            throw new InventoryRejectedException('Only a count still being counted can be finished', 409, ['code' => 'count_closed']);
         }
         $counted = (int) ($this->db->one(
             'SELECT COUNT(*) AS n FROM inv_operation_lines WHERE tenant_id = :tenant_id AND operation_id = :op AND counted_at IS NOT NULL',
             [':tenant_id' => $tenantId, ':op' => $id]
         )['n'] ?? 0);
         if ($counted === 0) {
-            throw new InventoryRejectedException('Count at least one item before finishing', 422, ['field' => 'lines']);
+            throw new InventoryRejectedException('Count at least one item before finishing', 422, ['field' => 'lines', 'code' => 'count_empty']);
         }
         $this->priceLines($tenantId, $id, true);
         $differences = $this->countDifferences($tenantId, $id);
@@ -466,7 +499,7 @@ final class StockOperations
             $this->async(Events::INVENTORY_COUNT_DIFFERENCES_ASYNC, $payload);
             // Neither did a listener change it.
             if ($this->countDifferences($tenantId, $id) !== $differences) {
-                throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409);
+                throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409, ['code' => 'changed_meanwhile']);
             }
         }
         if ($waiting) {
@@ -496,7 +529,7 @@ final class StockOperations
         $from = $this->realPlace($tenantId, $data['from_location_id'] ?? null, 'from_location_id');
         $to = $this->realPlace($tenantId, $data['to_location_id'] ?? null, 'to_location_id');
         if ($from === $to) {
-            throw InventoryRejectedException::field('to_location_id', 'A transfer goes to another place');
+            throw InventoryRejectedException::field('to_location_id', 'A transfer goes to another place', 422, 'same_place');
         }
         $raw = $this->rawLines($data['lines'] ?? null, 'lines is a list of {variant_id, quantity}');
         $lines = [];
@@ -534,7 +567,7 @@ final class StockOperations
     {
         $op = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Transfer');
         if ($op['kind'] !== 'transfer' || $op['status'] !== 'draft') {
-            throw new InventoryRejectedException('Only a draft transfer can be sent', 409);
+            throw new InventoryRejectedException('Only a draft transfer can be sent', 409, ['code' => 'not_draft']);
         }
         $oneStep ??= ($this->setting($tenantId, SettingsRegistry::INVENTORY_TRANSFERS_ONE_STEP) === 'true');
         if ($oneStep) {
@@ -557,7 +590,7 @@ final class StockOperations
                 [':tenant_id' => $tenantId, ':id' => $id]
             );
             if ($updated->rowCount() !== 1) {
-                throw new InventoryRejectedException('Only a draft transfer can be sent', 409);
+                throw new InventoryRejectedException('Only a draft transfer can be sent', 409, ['code' => 'not_draft']);
             }
             $posted = $this->ledger->postSteps($tenantId, $actor, $lines, $this->postMeta($op, 'transfer'));
             $this->db->run(
@@ -582,7 +615,7 @@ final class StockOperations
     {
         $op = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Transfer');
         if (!self::receivable($op)) {
-            throw new InventoryRejectedException('Only a transfer on the way can be received', 409);
+            throw new InventoryRejectedException('Only a transfer on the way can be received', 409, ['code' => 'not_on_the_way']);
         }
         $lines = $this->lineRows($tenantId, $id);
         $received = [];
@@ -591,16 +624,16 @@ final class StockOperations
             $lineId = is_array($raw) ? ($raw['line_id'] ?? null) : null;
             $match = array_values(array_filter($lines, static fn (array $l): bool => $l['id'] === $lineId));
             if ($match === []) {
-                throw InventoryRejectedException::field($field, $field . '.line_id is not a line of this transfer');
+                throw InventoryRejectedException::field($field, $field . '.line_id is not a line of this transfer', 422, 'line_gone');
             }
             $text = is_string($raw['received'] ?? null) || is_int($raw['received'] ?? null) ? trim((string) $raw['received']) : '';
             try {
                 $steps = Quantity::parse($text, $match[0]['decimals'])->steps;
             } catch (\InvalidArgumentException $e) {
-                throw InventoryRejectedException::field($field, $field . '.received: ' . $e->getMessage());
+                throw InventoryRejectedException::field($field, $field . '.received: ' . $e->getMessage(), 422, 'quantity_decimals', ['name' => (string) $match[0]['item_name'], 'limit' => (int) $match[0]['decimals']]);
             }
             if ($steps < 0 || $steps > $match[0]['quantity']) {
-                throw InventoryRejectedException::field($field, $field . '.received is between 0 and what was sent');
+                throw InventoryRejectedException::field($field, $field . '.received is between 0 and what was sent', 422, 'over_sent', ['name' => (string) $match[0]['item_name']]);
             }
             $received[(int) $lineId] = $steps;
         }
@@ -611,7 +644,7 @@ final class StockOperations
             }
             $fresh = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Transfer');
             if (!self::receivable($fresh)) {
-                throw new InventoryRejectedException('Only a transfer on the way can be received', 409);
+                throw new InventoryRejectedException('Only a transfer on the way can be received', 409, ['code' => 'not_on_the_way']);
             }
             $short = false;
             foreach ($lines as $l) {
@@ -706,7 +739,7 @@ final class StockOperations
     {
         $this->workspace->ensure($tenantId);
         if ($lines === []) {
-            throw InventoryRejectedException::field('lines', 'Receive at least one line');
+            throw InventoryRejectedException::field('lines', 'Receive at least one line', 422, 'nothing_received');
         }
         $supplier = $this->workspace->virtualId($tenantId, 'supplier');
         foreach ($lines as $i => $l) {
@@ -753,7 +786,7 @@ final class StockOperations
     {
         $op = $this->row($tenantId, $id) ?? throw InventoryRejectedException::notFound('Stock operation');
         if ($op['status'] !== 'waiting_approval') {
-            throw new InventoryRejectedException('This stock change has already been decided', 409);
+            throw new InventoryRejectedException('This stock change has already been decided', 409, ['code' => 'decided']);
         }
         if ($op['kind'] === 'transfer') {
             $this->arrive($tenantId, $op, $decidedBy);
@@ -780,7 +813,8 @@ final class StockOperations
         if (in_array($op['status'], ['done', 'cancelled'], true)) {
             throw new InventoryRejectedException(
                 $op['status'] === 'done' ? 'This is done; undo it from the stock history instead' : 'This is already cancelled',
-                409
+                409,
+                ['code' => $op['status'] === 'done' ? 'done' : 'cancelled']
             );
         }
         $this->db->transaction(function () use ($tenantId, $id, $actor, $note): void {
@@ -791,7 +825,8 @@ final class StockOperations
             if (in_array($fresh['status'], ['done', 'cancelled'], true)) {
                 throw new InventoryRejectedException(
                     $fresh['status'] === 'done' ? 'This is done; undo it from the stock history instead' : 'This is already cancelled',
-                    409
+                    409,
+                    ['code' => $fresh['status'] === 'done' ? 'done' : 'cancelled']
                 );
             }
             $updated = $this->db->run(
@@ -800,7 +835,7 @@ final class StockOperations
                 [':tenant_id' => $tenantId, ':id' => $id, ':status' => $fresh['status']]
             );
             if ($updated->rowCount() !== 1) {
-                throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409);
+                throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409, ['code' => 'changed_meanwhile']);
             }
             if (in_array($fresh['status'], ['in_transit', 'waiting_approval'], true) && is_string($fresh['sent_batch_key'])) {
                 $this->ledger->reverse($tenantId, $fresh['sent_batch_key'], $actor, $note !== '' ? $note : 'Transfer ' . $fresh['number'] . ' cancelled', 'transfer');
@@ -859,11 +894,11 @@ final class StockOperations
             [':batch' => $batchKey, ':actor' => $actor, ':tenant_id' => $tenantId, ':id' => $id, ':from' => $from]
         );
         if ($updated->rowCount() !== 1) {
-            throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409);
+            throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409, ['code' => 'changed_meanwhile']);
         }
         $op = $this->row($tenantId, $id);
         if ($op === null || $op['status'] !== 'done') {
-            throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409);
+            throw new InventoryRejectedException('This stock change was changed by someone else meanwhile; open it again', 409, ['code' => 'changed_meanwhile']);
         }
         $payload = [
             'tenant_id' => $tenantId, 'operation_id' => $id, 'kind' => (string) $op['kind'], 'number' => (string) $op['number'],
@@ -934,7 +969,7 @@ final class StockOperations
      * @param bool $withLines true adds each operation's lines (for the waste and adjustments list)
      * @return list<array<string, mixed>> newest first
      */
-    public function list(int $tenantId, array $filter = [], int $limit = 50, int $offset = 0, bool $withLines = false): array
+    public function list(int $tenantId, array $filter = [], int $limit = 50, int $offset = 0, bool $withLines = false, ?PlaceScope $places = null): array
     {
         $where = [];
         $params = [':tenant_id' => $tenantId];
@@ -958,7 +993,7 @@ final class StockOperations
         }
         $rows = $this->db->all(
             'SELECT ' . self::COLUMNS . ' FROM inv_operations WHERE tenant_id = :tenant_id'
-                . ($where === [] ? '' : ' AND ' . implode(' AND ', $where)) . ' ORDER BY id DESC LIMIT :limit OFFSET :offset',
+                . ($where === [] ? '' : ' AND ' . implode(' AND ', $where)) . ($places?->either('from_location_id', 'to_location_id') ?? '') . ' ORDER BY id DESC LIMIT :limit OFFSET :offset',
             $params + [':limit' => max(1, min(200, $limit)), ':offset' => max(0, $offset)]
         );
         $counts = [];
@@ -1048,7 +1083,7 @@ final class StockOperations
     private function insert(int $tenantId, ?int $actor, string $kind, array $head, array $lines, array $meta): int
     {
         if (count($lines) > self::MAX_LINES) {
-            throw InventoryRejectedException::field('lines', 'Up to ' . self::MAX_LINES . ' lines');
+            throw InventoryRejectedException::field('lines', 'Up to ' . self::MAX_LINES . ' lines', 422, 'lines_count', ['limit' => self::MAX_LINES]);
         }
         $key = $meta['idempotency_key'] ?? null;
         if ($key !== null && (!is_string($key) || $key === '' || strlen($key) > 128)) {
@@ -1058,7 +1093,7 @@ final class StockOperations
 
         for ($attempt = 0; ; $attempt++) {
             try {
-                return $this->db->transaction(function () use ($tenantId, $actor, $kind, $head, $lines, $meta, $key, $note): int {
+                return $this->db->attempt(function () use ($tenantId, $actor, $kind, $head, $lines, $meta, $key, $note): int {
                     $id = $this->db->insert(
                         'INSERT INTO inv_operations (tenant_id, kind, number, status, order_id, from_location_id, to_location_id, category_id, reason_code, note,
                                 is_blind, idempotency_key, source_plugin, created_by_profile_id, agent_id, on_behalf_of_profile_id, occurred_at)
@@ -1136,10 +1171,10 @@ final class StockOperations
             [':tenant_id' => $tenantId, ':id' => $id]
         ) : null;
         if ($row === null || $row['kind'] === 'virtual') {
-            throw InventoryRejectedException::field($field, $field . ' is not a place here');
+            throw InventoryRejectedException::field($field, $field . ' is not a place here', 422, 'place_gone');
         }
         if (!DbBool::of($row['is_active'])) {
-            throw InventoryRejectedException::field($field, $field . ' is a place that is no longer in use');
+            throw InventoryRejectedException::field($field, $field . ' is a place that is no longer in use', 422, 'place_closed');
         }
 
         return (int) $row['id'];
@@ -1149,10 +1184,10 @@ final class StockOperations
     private function rawLines(mixed $lines, string $message): array
     {
         if (!is_array($lines) || !array_is_list($lines) || $lines === []) {
-            throw InventoryRejectedException::field('lines', $message);
+            throw InventoryRejectedException::field('lines', $message, 422, 'lines_count', ['limit' => StockLedger::MAX_LINES]);
         }
         if (count($lines) > StockLedger::MAX_LINES) {
-            throw InventoryRejectedException::field('lines', 'Send up to ' . StockLedger::MAX_LINES . ' lines');
+            throw InventoryRejectedException::field('lines', 'Send up to ' . StockLedger::MAX_LINES . ' lines', 422, 'lines_count', ['limit' => StockLedger::MAX_LINES]);
         }
         foreach ($lines as $i => $line) {
             if (!is_array($line)) {
@@ -1184,7 +1219,7 @@ final class StockOperations
                 [':tenant_id' => $tenantId]
             );
             if (count($rows) !== count(array_unique($chosen))) {
-                throw InventoryRejectedException::field('variant_ids', 'variant_ids has an item that is not here, archived, or a service');
+                throw InventoryRejectedException::field('variant_ids', 'variant_ids has an item that is not here, archived, or a service', 422, 'item_gone');
             }
         } elseif ($category !== null) {
             $rows = $this->db->all(
@@ -1428,7 +1463,7 @@ final class StockOperations
             $at = null;
         }
         if ($at === null) {
-            throw InventoryRejectedException::field('occurred_at', 'occurred_at is a date and time such as 2026-11-19T08:20:00Z');
+            throw InventoryRejectedException::field('occurred_at', 'occurred_at is a date and time such as 2026-11-19T08:20:00Z', 422, 'date_invalid');
         }
 
         return $at->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s');
