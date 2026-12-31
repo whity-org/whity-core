@@ -43,8 +43,7 @@ const ROOT = 9_102;
 const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
 
 async function serve(page: Page, words: typeof EN) {
-  const me = ((await (await page.request.get('/api/v1/me')).json()) as { data?: { profile_id?: number }; profile_id?: number });
-  const my = me.data?.profile_id ?? me.profile_id ?? 1;
+  const my = ((await (await page.request.get('/api/v1/me')).json()) as { user: { id: number } }).user.id;
   const people = { amro: my, awss: 9_002, ibrahim: 9_003, emad: 9_005 };
   const by = (who: keyof typeof people) => ({ type: 'person', profile_id: people[who], name: words.names[who] });
   const line = (id: number, who: keyof typeof people, body: string, ago: number, over: Record<string, unknown> = {}) => ({
@@ -167,10 +166,13 @@ test.describe('Chat on a phone', () => {
     await serve(page, EN);
     await page.goto(`/chat?c=${TEAM}`);
     const box = page.locator('[data-chat-screen="still"] textarea');
-    await box.click();
+    // Two lines, and the keyboard at the same moment: both take room from the messages.
+    await box.fill(EN.draft);
     await page.setViewportSize(OVER_KEYBOARD);
     await expect.poll(async () => { const b = (await box.boundingBox())!; return OVER_KEYBOARD.height - b.y - b.height; }).toBeLessThan(80);
-    await expect(page.getByText(EN.lines[5]).last()).toBeInViewport();
+    await page.waitForTimeout(500);
+    await expect(page.locator('[data-chat-screen="still"]').getByText(EN.lines[5])).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Jump to latest' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: EN.back })).toBeInViewport();
   });
 });

@@ -1545,7 +1545,7 @@ function OpenChat({
           <IconButton
             tooltip="bottom-end"
             className="max-sm:[&_button]:size-12"
-            icon="users"
+            icon={screens ? 'info' : 'users'}
             label={side?.kind === 'details' ? t('details.hide', 'Hide details') : t('details.show', 'Show details')}
             pressed={side?.kind === 'details'}
             onClick={() => toggleSide('details')}
@@ -1903,6 +1903,8 @@ function Thread({
   const scroller = useRef<HTMLDivElement>(null);
   // Stays at the newest line while the reader is there; reading further up, nothing jumps.
   const atBottom = useRef(true);
+  // How tall the lines were when last looked at: a keyboard opening isn't the reader leaving the newest line.
+  const seenHeight = useRef(0);
   // The newest line when the reader left the bottom: what came after it is new to them.
   const [leftAt, setLeftAt] = useState<number | null>(null);
   const isMine = (m: ChatMessage) => m.author?.type === 'person' && m.author.profile_id === myId;
@@ -1959,6 +1961,7 @@ function Thread({
     const el = scroller.current;
     if (!el) return undefined;
     const stick = () => {
+      seenHeight.current = el.clientHeight;
       if (atBottom.current) el.scrollTop = el.scrollHeight;
     };
     stick();
@@ -1997,6 +2000,12 @@ function Thread({
         aria-live="polite"
         onScroll={(e) => {
           const el = e.currentTarget;
+          const resized = el.clientHeight !== seenHeight.current;
+          seenHeight.current = el.clientHeight;
+          if (resized && atBottom.current) {
+            el.scrollTop = el.scrollHeight;
+            return;
+          }
           fromBottom.current = el.scrollHeight - el.scrollTop;
           atBottom.current = fromBottom.current - el.clientHeight < 80;
           setLeftAt((was) => (atBottom.current ? null : (was ?? newestId)));
@@ -3436,12 +3445,12 @@ function SidePanel({
       <PhotosAndFiles t={t} api={api} chatId={chat.id} />
       <div className="grid gap-2">
         {inIt && info?.archived !== true && (
-          <Button variant="outline" size="sm" icon="plus" onClick={() => onAdd(info !== null ? 'person' : 'agent')}>
+          <Button variant="outline" size="sm" icon="plus" className="max-sm:min-h-12" onClick={() => onAdd(info !== null ? 'person' : 'agent')}>
             {t('side.add', 'Add a person or an agent')}
           </Button>
         )}
         {inIt && (chat.type === 'group' ? people.length > 1 : info !== null && !info.general) && (
-          <Button variant="ghost" size="sm" onClick={onLeave}>
+          <Button variant="ghost" size="sm" className="max-sm:min-h-12" onClick={onLeave}>
             {info !== null ? t('channel.leave', 'Leave this channel') : t('side.leave', 'Leave this chat')}
           </Button>
         )}
