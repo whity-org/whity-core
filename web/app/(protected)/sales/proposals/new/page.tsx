@@ -27,7 +27,7 @@ import { Input } from '@/components/ui/input';
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { useFetch } from '@/hooks/useFetch';
 import { contactsApi } from '@/lib/contacts/api';
-import { PROPOSALS_CATALOG, proposalsApi, proposalsErrorText } from '@/lib/proposals/api';
+import { PROPOSALS_CATALOG, proposalsApi } from '@/lib/proposals/api';
 import { PROPOSALS_WRITE, proposalDocumentsApi, type ProposalLanguage } from '@/lib/proposals/documents';
 import { useToast } from '@/lib/toast-context';
 import { Alert, AlertDescription } from '@whity/ui/alert';
@@ -35,6 +35,7 @@ import { Button } from '@whity/ui/button';
 import { RadioGroup, RadioGroupItem } from '@whity/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from '@/components/proposals/use-proposals-refusal';
 
 type Start = 'template' | 'earlier' | 'blank';
 /** Who answers a template's questions. */
@@ -107,6 +108,7 @@ function StartForm({
   fromId?: number;
 }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const name = useLocalName();
   const router = useRouter();
   const toast = useToast();

@@ -11,7 +11,6 @@ import { useLocalName } from '@/components/crm/deal-bits';
 import { QuoteLinkDialog } from '@/components/sales/quote-dialogs';
 import { UserText } from '@/components/ui/user-text';
 import { useFetch } from '@/hooks/useFetch';
-import { proposalsErrorText } from '@/lib/proposals/api';
 import { proposalDocumentsApi, type Proposal, type ProposalSetup } from '@/lib/proposals/documents';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
@@ -19,12 +18,14 @@ import { Button } from '@whity/ui/button';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from './use-proposals-refusal';
 
 type Open = { kind: 'link'; link: string; emailed: boolean | null } | { kind: 'withdraw'; setup: ProposalSetup } | null;
 
 /** Shows nothing while there are none. */
 export function SentQuestions({ canWrite }: { canWrite: boolean }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const name = useLocalName();
   const dates = useDateDisplay();
   const setups = useFetch(() => proposalDocumentsApi.setups(), []);

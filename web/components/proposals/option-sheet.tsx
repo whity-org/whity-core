@@ -27,7 +27,6 @@ import {
   oneLanguageOnly,
   parseHours,
   proposalsApi,
-  proposalsErrorText,
   shownVersion,
   westernDigits,
   type Bilingual,
@@ -48,6 +47,7 @@ import { parseMoney, toDecimalString } from '@whity/ui/money/currency';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from './use-proposals-refusal';
 
 const TEXTS = ['name', 'summary', 'includes', 'excludes', 'limits'] as const;
 type TextField = (typeof TEXTS)[number];
@@ -134,6 +134,7 @@ export function OptionSheet(props: OptionSheetProps) {
 
 function OptionForm({ catalog, option, groupId, prices, canWrite, onClose, onChanged }: OptionSheetProps) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const toast = useToast();
   const localName = useLocalName();
   const dates = useDateDisplay();

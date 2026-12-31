@@ -70,11 +70,11 @@ final class Rates
         $currency = $this->currency($tenantId, $catalogId);
         $rate = $data['rate_minor'] ?? null;
         if (!is_int($rate) || $rate < 1 || $rate > 1000000000) {
-            throw ProposalsRejectedException::field('rate_minor', 'Type the rate for an hour, more than 0');
+            throw ProposalsRejectedException::field('rate_minor', 'Type the rate for an hour, more than 0', code: 'rate_empty');
         }
         $note = $data['note'] ?? '';
         if (!is_string($note) || mb_strlen(trim($note)) > 500) {
-            throw ProposalsRejectedException::field('note', 'The note is at most 500 characters');
+            throw ProposalsRejectedException::field('note', 'The note is at most 500 characters', code: 'text_long', more: ['max' => 500]);
         }
         $id = $this->db->transaction(function () use ($tenantId, $catalogId, $currency, $rate, $note, $actor, $work): int {
             $this->replaceCurrent($tenantId, $catalogId);

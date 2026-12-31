@@ -20,7 +20,7 @@ import { OptionScope, ProposalTotalsList, RunningCosts, useProposalProblems } fr
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { UserText } from '@/components/ui/user-text';
-import { ProposalsRequestError, hoursText, parseHours, percentText, proposalsErrorText, type ProposalCatalog, type ProposalOption } from '@/lib/proposals/api';
+import { ProposalsRequestError, hoursText, parseHours, percentText, type ProposalCatalog, type ProposalOption } from '@/lib/proposals/api';
 import { listPriceMinor, proposalDocumentsApi, publishedOptions, type Picked, type Proposal, type ProposalItem } from '@/lib/proposals/documents';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Badge } from '@whity/ui/badge';
@@ -30,6 +30,7 @@ import { ConfirmAction } from '@whity/ui/confirm-action';
 import { Icon } from '@whity/ui/icon';
 import { Money } from '@whity/ui/money/money';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from './use-proposals-refusal';
 
 interface BuilderProps {
   proposal: Proposal;
@@ -42,6 +43,7 @@ interface BuilderProps {
 
 export function ProposalBuilder({ proposal, catalog, canWrite, onChange, onFillPrice }: BuilderProps) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const name = useLocalName();
   const problems = useProposalProblems()(proposal);
   const [busy, setBusy] = useState<number | null>(null);
@@ -453,6 +455,7 @@ function Line({ label, children }: { label: string; children: React.ReactNode })
 
 function HoursDialog({ item, label, onClose, onSave }: { item: ProposalItem; label: string; onClose: () => void; onSave: (minutes: number, reason: string) => Promise<void> }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const [hours, setHours] = useState(hoursText(item.minutes));
   const [reason, setReason] = useState(item.adjust_reason);
   const [busy, setBusy] = useState(false);
@@ -517,6 +520,7 @@ function HoursDialog({ item, label, onClose, onSave }: { item: ProposalItem; lab
 
 function CreditDialog({ number, onClose, onSave }: { number: string; onClose: () => void; onSave: (reason: string) => Promise<void> }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

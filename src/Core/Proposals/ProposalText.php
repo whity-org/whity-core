@@ -26,7 +26,7 @@ final class ProposalText
         try {
             $text = LocalizedText::label($raw, $field);
         } catch (LocalizedTextRejected $e) {
-            throw ProposalsRejectedException::field($field, $e->getMessage());
+            throw ProposalsRejectedException::field($field, $e->getMessage(), code: $e->details['code'] ?? null, more: isset($e->details['max']) ? ['max' => $e->details['max']] : []);
         }
 
         return self::bounded($text, $field, $max);
@@ -90,7 +90,7 @@ final class ProposalText
     {
         foreach ($text as $value) {
             if (mb_strlen($value) > $max) {
-                throw ProposalsRejectedException::field($field, $field . ' is at most ' . number_format($max) . ' characters');
+                throw ProposalsRejectedException::field($field, $field . ' is at most ' . number_format($max) . ' characters', code: 'text_long', more: ['max' => $max]);
             }
         }
 

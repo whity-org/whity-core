@@ -79,14 +79,14 @@ final class RateWorking
     {
         $setup = $this->setup($tenantId, $catalogId);
         if (array_key_exists('margin_bp', $data)) {
-            $setup['margin_bp'] = self::whole($data['margin_bp'], 'margin_bp', 0, 9500, 'The margin is between 0% and 95%');
+            $setup['margin_bp'] = self::whole($data['margin_bp'], 'margin_bp', 0, 9500, 'The margin is between 0% and 95%', 'margin_range');
         }
         if (array_key_exists('step_minor', $data)) {
-            $setup['step_minor'] = self::whole($data['step_minor'], 'step_minor', 1, 100000000, 'The step to round up to is more than 0');
+            $setup['step_minor'] = self::whole($data['step_minor'], 'step_minor', 1, 100000000, 'The step to round up to is more than 0', 'amount_wrong');
         }
         if (array_key_exists('accounts', $data)) {
             if (!is_array($data['accounts'])) {
-                throw ProposalsRejectedException::field('accounts', 'accounts is an object of account ids, each true or false');
+                throw ProposalsRejectedException::field('accounts', 'accounts is an object of account ids, each true or false', code: 'cost_accounts');
             }
             $known = array_map(static fn (array $r): int => (int) $r['id'], $this->db->all(
                 "SELECT id FROM acc_accounts WHERE tenant_id = :tenant_id AND type = 'expense'",
@@ -94,7 +94,7 @@ final class RateWorking
             ));
             foreach ($data['accounts'] as $id => $on) {
                 if (!in_array((int) $id, $known, true) || !is_bool($on)) {
-                    throw ProposalsRejectedException::field('accounts', 'Only the cost accounts of this workspace can be ticked or unticked');
+                    throw ProposalsRejectedException::field('accounts', 'Only the cost accounts of this workspace can be ticked or unticked', code: 'cost_accounts');
                 }
                 $setup['accounts'][(int) $id] = $on;
             }
@@ -210,13 +210,13 @@ final class RateWorking
         $end = $to === null || $to === '' ? $thisMonth->modify('-1 month') : self::month($to, 'to');
         $start = $from === null || $from === '' ? $end->modify('-' . (self::DEFAULT_MONTHS - 1) . ' months') : self::month($from, 'from');
         if ($end >= $thisMonth) {
-            throw ProposalsRejectedException::field('to', 'Choose months that have ended, so their costs and hours are all in');
+            throw ProposalsRejectedException::field('to', 'Choose months that have ended, so their costs and hours are all in', code: 'months_ended');
         }
         if ($start > $end) {
-            throw ProposalsRejectedException::field('from', 'The first month is not after the last one');
+            throw ProposalsRejectedException::field('from', 'The first month is not after the last one', code: 'months_order');
         }
         if ($start < $end->modify('-' . (self::MAX_MONTHS - 1) . ' months')) {
-            throw ProposalsRejectedException::field('from', 'Choose at most ' . self::MAX_MONTHS . ' months');
+            throw ProposalsRejectedException::field('from', 'Choose at most ' . self::MAX_MONTHS . ' months', code: 'months_many', more: ['max' => self::MAX_MONTHS]);
         }
 
         return [$start->format('Y-m-d'), $end->modify('last day of this month')->format('Y-m-d')];
@@ -225,7 +225,7 @@ final class RateWorking
     private static function month(mixed $value, string $field): \DateTimeImmutable
     {
         if (!is_string($value) || preg_match('/^20[0-9]{2}-(0[1-9]|1[0-2])$/', $value) !== 1) {
-            throw ProposalsRejectedException::field($field, $field . ' is a month, such as 2026-11');
+            throw ProposalsRejectedException::field($field, $field . ' is a month, such as 2026-11', code: 'choose_month');
         }
 
         return new \DateTimeImmutable($value . '-01', new \DateTimeZone('UTC'));
@@ -238,20 +238,20 @@ final class RateWorking
             return null;
         }
         if (!is_array($raw)) {
-            throw ProposalsRejectedException::field('estimate', 'The estimate needs the people, hours a week, weeks and billable share');
+            throw ProposalsRejectedException::field('estimate', 'The estimate needs the people, hours a week, weeks and billable share', code: 'estimate_missing');
         }
         $people = self::whole($raw['people'] ?? null, 'people', 1, 10000, 'Type how many people work for customers');
         $hours = self::whole($raw['hours_a_week'] ?? null, 'hours_a_week', 1, 100, 'Type the hours each works in a week, 1 to 100');
         $weeks = self::whole($raw['weeks'] ?? null, 'weeks', 1, 110, 'Type the weeks worked in the period, 1 to 110');
-        $share = self::whole($raw['billable_share_bp'] ?? null, 'billable_share_bp', 1, 10000, 'Type the share of the time customers pay for, up to 100%');
+        $share = self::whole($raw['billable_share_bp'] ?? null, 'billable_share_bp', 1, 10000, 'Type the share of the time customers pay for, up to 100%', 'share_range');
 
         return ['people' => $people, 'hours_a_week' => $hours, 'weeks' => $weeks, 'billable_share_bp' => $share, 'minutes' => intdiv($people * $hours * $weeks * 60 * $share, 10000)];
     }
 
-    private static function whole(mixed $value, string $field, int $min, int $max, string $message): int
+    private static function whole(mixed $value, string $field, int $min, int $max, string $message, string $code = 'number_range'): int
     {
         if (!is_int($value) || $value < $min || $value > $max) {
-            throw ProposalsRejectedException::field($field, $message);
+            throw ProposalsRejectedException::field($field, $message, code: $code, more: ['min' => $min, 'max' => $max]);
         }
 
         return $value;

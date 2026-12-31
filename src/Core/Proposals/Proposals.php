@@ -179,22 +179,22 @@ final class Proposals
         $change = false;
         if (($data['template_id'] ?? null) !== null) {
             if (!is_int($data['template_id'])) {
-                throw ProposalsRejectedException::field('template_id', 'Choose a template');
+                throw ProposalsRejectedException::field('template_id', 'Choose a template', code: 'choose_template');
             }
             $template = $this->catalog->template($tenantId, $data['template_id']);
             if ($template['archived_at'] !== null) {
-                throw ProposalsRejectedException::field('template_id', 'This template is archived');
+                throw ProposalsRejectedException::field('template_id', 'This template is archived', code: 'template_archived');
             }
             $catalogId = (int) $template['catalog_id'];
         } elseif (($data['from_proposal_id'] ?? null) !== null) {
             if (!is_int($data['from_proposal_id'])) {
-                throw ProposalsRejectedException::field('from_proposal_id', 'Choose a proposal to start from');
+                throw ProposalsRejectedException::field('from_proposal_id', 'Choose a proposal to start from', code: 'choose_proposal');
             }
             $from = $this->row($tenantId, $data['from_proposal_id']);
             $catalogId = (int) $from['catalog_id'];
             $change = self::yes($data['change_request'] ?? false, 'change_request') === 'true';
             if ($change && !in_array($from['status'], ['accepted', 'partly_accepted'], true)) {
-                throw ProposalsRejectedException::field('from_proposal_id', 'A change request is to a proposal the customer accepted');
+                throw ProposalsRejectedException::field('from_proposal_id', 'A change request is to a proposal the customer accepted', code: 'change_accepted');
             }
             if ($change) {
                 // The same customer and deal, whatever was asked.
@@ -203,7 +203,7 @@ final class Proposals
         } elseif (is_int($data['catalog_id'] ?? null)) {
             $catalogId = $data['catalog_id'];
         } else {
-            throw ProposalsRejectedException::field('catalog_id', 'Choose a template, an earlier proposal or a catalog to start from');
+            throw ProposalsRejectedException::field('catalog_id', 'Choose a template, an earlier proposal or a catalog to start from', code: 'choose_source');
         }
         $answered = null;
         if (($data['answers'] ?? null) !== null) {
@@ -215,7 +215,7 @@ final class Proposals
         }
         $catalog = $this->catalog->catalog($tenantId, $catalogId, true);
         if ($catalog['archived_at'] !== null) {
-            throw ProposalsRejectedException::field('catalog_id', 'This catalog is archived');
+            throw ProposalsRejectedException::field('catalog_id', 'This catalog is archived', code: 'catalog_archived');
         }
         $who = $this->customer($tenantId, $data + ($from === null ? [] : ['contact_id' => (int) $from['contact_id']]), $viewer);
         $title = $data['title'] ?? null;
@@ -326,14 +326,14 @@ final class Proposals
         if (array_key_exists('notes', $changes)) {
             $notes = $changes['notes'] ?? '';
             if (!is_string($notes) || mb_strlen($notes) > 2000) {
-                throw ProposalsRejectedException::field('notes', 'The notes are at most 2,000 characters');
+                throw ProposalsRejectedException::field('notes', 'The notes are at most 2,000 characters', code: 'text_long', more: ['max' => 2000]);
             }
             $set['notes'] = trim($notes);
         }
         if (array_key_exists('tax_category', $changes)) {
             $category = $changes['tax_category'];
             if (!is_string($category) || preg_match('/^[a-z0-9_-]{1,40}$/', $category) !== 1) {
-                throw ProposalsRejectedException::field('tax_category', 'Choose a tax category');
+                throw ProposalsRejectedException::field('tax_category', 'Choose a tax category', code: 'choose_tax');
             }
             $set['tax_category'] = $category;
         }
@@ -372,7 +372,7 @@ final class Proposals
         $options = $this->pickable($this->catalog->catalog($tenantId, (int) $row['catalog_id']));
         $option = is_int($data['option_id'] ?? null) ? ($options[$data['option_id']] ?? null) : null;
         if ($option === null) {
-            throw ProposalsRejectedException::field('option_id', 'Choose a published option of this catalog');
+            throw ProposalsRejectedException::field('option_id', 'Choose a published option of this catalog', code: 'choose_option');
         }
         $changed = $this->db->transaction(function () use ($tenantId, $id, $option, $options, $data): array {
             $this->draft($tenantId, $id, true);
@@ -1121,7 +1121,7 @@ final class Proposals
     private function pick(int $tenantId, int $id, array $option, ?string $rule): void
     {
         if (count($this->pickedIds($tenantId, $id)) >= self::MAX_ITEMS) {
-            throw ProposalsRejectedException::field('option_id', 'A proposal has at most ' . self::MAX_ITEMS . ' options');
+            throw ProposalsRejectedException::field('option_id', 'A proposal has at most ' . self::MAX_ITEMS . ' options', code: 'options_many', more: ['max' => self::MAX_ITEMS]);
         }
         $version = $option['current'];
         $this->db->run(
@@ -1151,24 +1151,24 @@ final class Proposals
         $minutes = $changes['minutes'] ?? (int) $item['minutes'];
         if (array_key_exists('minutes', $changes)) {
             if ($item['pricing'] !== 'hours') {
-                throw ProposalsRejectedException::field('minutes', 'This option has a fixed price, not hours');
+                throw ProposalsRejectedException::field('minutes', 'This option has a fixed price, not hours', code: 'fixed_price');
             }
             if (!is_int($minutes) || $minutes < 1 || $minutes > 600000) {
-                throw ProposalsRejectedException::field('minutes', 'Type the time this takes, more than 0');
+                throw ProposalsRejectedException::field('minutes', 'Type the time this takes, more than 0', code: 'needs_time');
             }
         }
         $reason = self::reason($changes['adjust_reason'] ?? $item['adjust_reason'], 'adjust_reason');
         if ($minutes === (int) $item['default_minutes']) {
             $reason = '';
         } elseif ($reason === '') {
-            throw ProposalsRejectedException::field('adjust_reason', 'Say why the hours differ for this customer');
+            throw ProposalsRejectedException::field('adjust_reason', 'Say why the hours differ for this customer', code: 'why_hours');
         }
         $set = 'minutes = :minutes, adjust_reason = :reason';
         $params = [':minutes' => $minutes, ':reason' => $reason, ':tenant_id' => $tenantId, ':id' => (int) $item['id']];
         if (array_key_exists('credit_removed_reason', $changes)) {
             $removed = $changes['credit_removed_reason'] === null ? null : self::reason($changes['credit_removed_reason'], 'credit_removed_reason');
             if ($removed === '') {
-                throw ProposalsRejectedException::field('credit_removed_reason', 'Say why the credit is left out');
+                throw ProposalsRejectedException::field('credit_removed_reason', 'Say why the credit is left out', code: 'why_credit');
             }
             $set .= ', credit_removed_reason = :removed';
             $params[':removed'] = $removed;
@@ -1670,7 +1670,7 @@ final class Proposals
                 $deal = null;
             }
             if ($deal === null) {
-                throw ProposalsRejectedException::field('deal_id', 'Choose a deal of this workspace');
+                throw ProposalsRejectedException::field('deal_id', 'Choose a deal of this workspace', code: 'choose_deal');
             }
         }
         $contactId = $data['contact_id'] ?? $deal['contact_id'] ?? $deal['company_id'] ?? null;
@@ -1679,12 +1679,12 @@ final class Proposals
             [':tenant_id' => $tenantId, ':id' => $contactId]
         ) : null;
         if ($contact === null || $contact['archived_at'] !== null) {
-            throw ProposalsRejectedException::field('contact_id', 'Choose who the proposal is for');
+            throw ProposalsRejectedException::field('contact_id', 'Choose who the proposal is for', code: 'choose_contact');
         }
         $companyId = $contact['kind'] === 'company' ? (int) $contact['id'] : InventoryDb::int($contact['company_id']);
         $theirs = array_filter([$deal['contact_id'] ?? null, $deal['company_id'] ?? null], static fn (mixed $v): bool => $v !== null);
         if ($theirs !== [] && array_intersect([(int) $contact['id'], $companyId], $theirs) === []) {
-            throw ProposalsRejectedException::field('contact_id', 'The deal is with another customer');
+            throw ProposalsRejectedException::field('contact_id', 'The deal is with another customer', code: 'other_customer');
         }
 
         return ['contact_id' => (int) $contact['id'], 'company_id' => $companyId, 'deal_id' => $deal['id'] ?? null, 'deal_title' => $deal['title'] ?? null];
@@ -1693,7 +1693,7 @@ final class Proposals
     private static function title(mixed $title): string
     {
         if (!is_string($title) || trim($title) === '' || mb_strlen(trim($title)) > 200) {
-            throw ProposalsRejectedException::field('title', 'Give the proposal a title, up to 200 characters');
+            throw ProposalsRejectedException::field('title', 'Give the proposal a title, up to 200 characters', code: 'proposal_title');
         }
 
         return trim($title);
@@ -1712,10 +1712,10 @@ final class Proposals
     {
         $parsed = is_string($date) ? \DateTimeImmutable::createFromFormat('!Y-m-d', $date) : false;
         if ($parsed === false || $parsed->format('Y-m-d') !== $date) {
-            throw ProposalsRejectedException::field('valid_until', 'valid_until is a date such as 2026-12-21');
+            throw ProposalsRejectedException::field('valid_until', 'valid_until is a date such as 2026-12-21', code: 'choose_day');
         }
         if ($date < $today->format('Y-m-d') || $date > $today->modify('+1 year')->format('Y-m-d')) {
-            throw ProposalsRejectedException::field('valid_until', 'Choose a day from today to a year from now');
+            throw ProposalsRejectedException::field('valid_until', 'Choose a day from today to a year from now', code: 'valid_range');
         }
 
         return $date;
@@ -1724,7 +1724,7 @@ final class Proposals
     private static function reason(mixed $reason, string $field): string
     {
         if (!is_string($reason) || mb_strlen(trim($reason)) > 300) {
-            throw ProposalsRejectedException::field($field, 'The reason is at most 300 characters');
+            throw ProposalsRejectedException::field($field, 'The reason is at most 300 characters', code: 'text_long', more: ['max' => 300]);
         }
 
         return trim($reason);
@@ -1740,7 +1740,7 @@ final class Proposals
     private static function deposit(mixed $value): int
     {
         if (!is_int($value) || $value < 0 || $value > 10000) {
-            throw ProposalsRejectedException::field('deposit_bp', 'What is paid on accepting is 0 to 100%');
+            throw ProposalsRejectedException::field('deposit_bp', 'What is paid on accepting is 0 to 100%', code: 'percentage');
         }
 
         return $value;

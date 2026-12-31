@@ -134,7 +134,7 @@ it('says so when the figures moved, and works them out again', async () => {
   const before = worked().length;
   POST.mockResolvedValueOnce(refused('The costs or the hours changed since you looked. Look at the rate again.', 'changed'));
   await click(screen.getByTestId('rate-approve'));
-  expect(screen.getByText('The costs or the hours changed since you looked. Look at the rate again.')).toBeInTheDocument();
+  expect(screen.getByText('The numbers changed since you looked. Load the page again and look at them.')).toBeInTheDocument();
   expect(worked()).toHaveLength(before + 1);
 });
 

@@ -152,7 +152,7 @@ final class PriceBook
             ?? throw ProposalsRejectedException::notFound('Price book entry');
         if (array_key_exists('currency', $changes) && $changes['currency'] !== $row['currency']
             && $this->db->one('SELECT id FROM prop_option_costs WHERE tenant_id = :tenant_id AND price_entry_id = :id LIMIT 1', [':tenant_id' => $tenantId, ':id' => $id]) !== null) {
-            throw ProposalsRejectedException::field('currency', 'Options use this price; add a new entry for another currency');
+            throw ProposalsRejectedException::field('currency', 'Options use this price; add a new entry for another currency', code: 'currency_used');
         }
         $fields = $this->fields($changes, $row);
         $checked = $fields[':price'] !== InventoryDb::int($row['price_minor'])
@@ -256,7 +256,7 @@ final class PriceBook
 
         $provider = $pick('provider');
         if (!is_string($provider) || trim($provider) === '' || mb_strlen($provider) > 120) {
-            throw ProposalsRejectedException::field('provider', 'provider is the company\'s name, up to 120 characters');
+            throw ProposalsRejectedException::field('provider', 'provider is the company\'s name, up to 120 characters', code: 'provider_name', more: ['max' => 120]);
         }
         $item = array_key_exists('item', $data) || $new ? ProposalText::required($data['item'] ?? null, 'item', 200) : ProposalText::decode($row['items']);
         if ($item === [] && !$new) {
@@ -278,7 +278,7 @@ final class PriceBook
                 $value = (int) $value;
             }
             if (!is_int($value) || $value < 0) {
-                throw ProposalsRejectedException::field($field, $field . ' is an amount in the currency\'s smallest unit, or null when not known yet');
+                throw ProposalsRejectedException::field($field, $field . ' is an amount in the currency\'s smallest unit, or null when not known yet', code: 'amount_wrong');
             }
 
             return $value;
@@ -291,7 +291,7 @@ final class PriceBook
                 $value = (int) $value;
             }
             if (!is_int($value) || $value < 0) {
-                throw ProposalsRejectedException::field($field, $field . ' is a whole number, or null');
+                throw ProposalsRejectedException::field($field, $field . ' is a whole number, or null', code: 'whole_number');
             }
 
             return $value;
@@ -299,31 +299,31 @@ final class PriceBook
         $text = static function (mixed $value, string $field, int $max): string {
             $value ??= '';
             if (!is_string($value) || mb_strlen($value) > $max) {
-                throw ProposalsRejectedException::field($field, $field . ' is text of up to ' . $max . ' characters');
+                throw ProposalsRejectedException::field($field, $field . ' is text of up to ' . $max . ' characters', code: 'text_long', more: ['max' => $max]);
             }
 
             return trim($value);
         };
         $source = $text($pick('source_url'), 'source_url', 1000);
         if ($source !== '' && preg_match('#^https?://[^\s]+$#i', $source) !== 1) {
-            throw ProposalsRejectedException::field('source_url', 'source_url is the web address the price was read from');
+            throw ProposalsRejectedException::field('source_url', 'source_url is the web address the price was read from', code: 'web_address');
         }
         $checked = $pick('checked_on');
         if (is_string($checked)) {
             $checked = substr($checked, 0, 10);
             $day = \DateTimeImmutable::createFromFormat('!Y-m-d', $checked, new \DateTimeZone('UTC'));
             if ($day === false || $day->format('Y-m-d') !== $checked) {
-                throw ProposalsRejectedException::field('checked_on', 'checked_on is a day, YYYY-MM-DD');
+                throw ProposalsRejectedException::field('checked_on', 'checked_on is a day, YYYY-MM-DD', code: 'choose_day');
             }
             if ($day > ($this->now)()->setTime(0, 0)->modify('+1 day')) {
-                throw ProposalsRejectedException::field('checked_on', 'A price can\'t have been checked on a day that hasn\'t come yet');
+                throw ProposalsRejectedException::field('checked_on', 'A price can\'t have been checked on a day that hasn\'t come yet', code: 'day_ahead');
             }
         } elseif ($checked !== null) {
-            throw ProposalsRejectedException::field('checked_on', 'checked_on is a day, YYYY-MM-DD');
+            throw ProposalsRejectedException::field('checked_on', 'checked_on is a day, YYYY-MM-DD', code: 'choose_day');
         }
         $tier = $pick('tier_group');
         if ($tier !== null && (!is_string($tier) || preg_match('/^[a-z0-9][a-z0-9_.-]{0,59}$/', $tier) !== 1)) {
-            throw ProposalsRejectedException::field('tier_group', 'tier_group is a short key shared by the sizes of one product');
+            throw ProposalsRejectedException::field('tier_group', 'tier_group is a short key shared by the sizes of one product', code: 'key_wrong');
         }
 
         return [

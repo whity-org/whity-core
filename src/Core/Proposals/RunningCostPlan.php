@@ -50,7 +50,7 @@ final class RunningCostPlan
         }
         $growth = $raw['growth_bp'] ?? 0;
         if (!is_int($growth) || $growth < 0 || $growth > self::MAX_GROWTH_BP) {
-            throw ProposalsRejectedException::field('cost_inputs', 'Growth is 0 to 30% a month');
+            throw ProposalsRejectedException::field('cost_inputs', 'Growth is 0 to 30% a month', code: 'growth_range');
         }
         $sizes = $raw['sizes'] ?? [];
         if (!is_array($sizes) || !array_is_list($sizes) || count($sizes) > self::MAX_SIZES) {
@@ -61,7 +61,7 @@ final class RunningCostPlan
             $unit = is_array($size) && is_string($size['unit'] ?? null) ? trim($size['unit']) : '';
             $amount = is_array($size) ? ($size['amount'] ?? null) : null;
             if ($unit === '' || mb_strlen($unit) > 40 || !is_int($amount) || $amount < 1 || $amount > 1000000000) {
-                throw ProposalsRejectedException::field('cost_inputs', 'Each size is a whole number from 1 of what the price book counts, such as 500 users');
+                throw ProposalsRejectedException::field('cost_inputs', 'Each size is a whole number from 1 of what the price book counts, such as 500 users', code: 'size_wrong');
             }
             $out[$unit] = ['unit' => $unit, 'amount' => $amount];
         }

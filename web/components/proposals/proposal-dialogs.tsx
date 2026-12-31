@@ -20,7 +20,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { UserText } from '@/components/ui/user-text';
 import { useFetch } from '@/hooks/useFetch';
-import { ProposalsRequestError, filled, parsePercent, percentText, proposalsErrorText, type Bilingual } from '@/lib/proposals/api';
+import { ProposalsRequestError, filled, parsePercent, percentText, type Bilingual } from '@/lib/proposals/api';
 import { proposalDocumentsApi, type Proposal, type ProposalContract, type ProposalLanguage, type Sent } from '@/lib/proposals/documents';
 import { Alert, AlertDescription } from '@whity/ui/alert';
 import { Button } from '@whity/ui/button';
@@ -30,6 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@whity/ui/textarea';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
+import { useProposalsErrorText } from './use-proposals-refusal';
 
 function dayOf(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -45,6 +46,7 @@ function Problem({ text }: { text: string | null }) {
 
 export function ProposalDetailsDialog({ proposal, onClose, onSaved }: { proposal: Proposal; onClose: () => void; onSaved: (proposal: Proposal) => void }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const [title, setTitle] = useState(proposal.title);
   const [language, setLanguage] = useState<ProposalLanguage>(proposal.language);
   const [validUntil, setValidUntil] = useState<string>(proposal.valid_until.slice(0, 10));
@@ -159,6 +161,7 @@ export function ProposalDetailsDialog({ proposal, onClose, onSaved }: { proposal
 /** A change to a proposal the customer accepted: a new draft with their deal and no options yet (PQ.23). */
 export function ChangeRequestDialog({ proposal, onClose, onMade }: { proposal: Proposal; onClose: () => void; onMade: (draft: Proposal) => void }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const [title, setTitle] = useState('');
   const [key] = useState(() => `web-${crypto.randomUUID()}`);
   const [busy, setBusy] = useState(false);
@@ -209,6 +212,7 @@ export function ChangeRequestDialog({ proposal, onClose, onMade }: { proposal: P
 
 export function SendProposalDialog({ proposal, onClose, onSent }: { proposal: Proposal; onClose: () => void; onSent: (sent: Sent, asked: boolean) => void }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const hasEmail = proposal.contact_email !== '';
   const [email, setEmail] = useState(hasEmail);
   const [stale, setStale] = useState(false);
@@ -287,6 +291,7 @@ export function PhaseAnswerDialog({
   onSaved: (proposal: Proposal, accepted: boolean) => void;
 }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const [answer, setAnswer] = useState<Answer>('accepted');
   const [name, setName] = useState('');
   const [reason, setReason] = useState('');
@@ -393,6 +398,7 @@ export function PhaseAnswerDialog({
 
 export function EvidenceDialog({ proposalId, contract, phaseName, onClose }: { proposalId: number; contract: ProposalContract; phaseName: string; onClose: () => void }) {
   const t = useTranslation('admin');
+  const proposalsErrorText = useProposalsErrorText();
   const dates = useDateDisplay();
   const [problem, setProblem] = useState<string | null>(null);
   const kept = useFetch(() => proposalDocumentsApi.evidence(proposalId, contract.phase_id ?? 0), [proposalId, contract.phase_id]);
