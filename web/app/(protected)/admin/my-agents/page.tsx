@@ -16,11 +16,12 @@ import { useFormattingLocale, useTranslation } from '@whity/features/i18n';
 import { AdminHeader } from '@/components/admin/admin-header';
 import { AgentsTabs } from '@/components/agents/agents-tabs';
 import { OnItsOwn } from '@/components/agents/agent-status';
-import { refusalText, type MyAgent } from '@/components/agents/workspace-agents';
+import type { MyAgent } from '@/components/agents/workspace-agents';
 import { useFetch } from '@/hooks/useFetch';
 import { api, apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { localizedText } from '@whity/ui/localized-text';
+import { useAgentRefusal } from '@/components/agents/use-agent-refusal';
 
 /**
  * My agents (A20, TplAgents): the workspace's agents and which ones this
@@ -33,6 +34,7 @@ import { localizedText } from '@whity/ui/localized-text';
  */
 export default function MyAgentsPage() {
   const t = useTranslation('admin');
+  const refusal = useAgentRefusal();
   const arabic = useFormattingLocale() === 'ar';
   const dates = useDateDisplay();
   const { addToast } = useToast();
@@ -54,7 +56,7 @@ export default function MyAgentsPage() {
         ? await api.POST('/api/v1/me/agents/{id}/assignment', params)
         : await api.DELETE('/api/v1/me/agents/{id}/assignment', params);
       if (!response.ok) {
-        addToast(refusalText(error, t('myAgents.error.save', 'That could not be done. Try again.')), 'error');
+        addToast(refusal(error, t('myAgents.error.save', 'That could not be done. Try again.')), 'error');
         return;
       }
       setStopping(null);
@@ -183,6 +185,7 @@ export default function MyAgentsPage() {
  */
 function ConnectDialog({ agent, onClose }: { agent: MyAgent; onClose: () => void }) {
   const t = useTranslation('admin');
+  const refusal = useAgentRefusal();
   const { addToast } = useToast();
   const [token, setToken] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -202,7 +205,7 @@ function ConnectDialog({ agent, onClose }: { agent: MyAgent; onClose: () => void
         body: {},
       });
       if (!response.ok) {
-        addToast(refusalText(error, t('myAgents.error.save', 'That could not be done. Try again.')), 'error');
+        addToast(refusal(error, t('myAgents.error.save', 'That could not be done. Try again.')), 'error');
         return;
       }
       setToken((data as unknown as { data: { token: string } }).data.token);

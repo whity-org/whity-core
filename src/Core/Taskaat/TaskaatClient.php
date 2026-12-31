@@ -53,7 +53,7 @@ final class TaskaatClient
         if ($token === null) {
             throw new TaskaatException($this->connection->isConnected($tenantId)
                 ? 'The Taskaat connection has lapsed. A workspace admin needs to connect Taskaat again.'
-                : 'This workspace is not connected to Taskaat. A workspace admin can connect it on the Tasks page.', 409);
+                : 'This workspace is not connected to Taskaat. A workspace admin can connect it on the Tasks page.', 409, $this->connection->isConnected($tenantId) ? TaskaatException::LAPSED : TaskaatException::NOT_CONNECTED);
         }
 
         $response = $this->post($token, $tool, $arguments);
@@ -61,13 +61,13 @@ final class TaskaatClient
             // Revoked or expired early in Taskaat: refresh once and try again.
             $token = $this->connection->accessToken($tenantId, true);
             if ($token === null) {
-                throw new TaskaatException('The Taskaat connection has lapsed. A workspace admin needs to connect Taskaat again.', 409);
+                throw new TaskaatException('The Taskaat connection has lapsed. A workspace admin needs to connect Taskaat again.', 409, TaskaatException::LAPSED);
             }
             $response = $this->post($token, $tool, $arguments);
         }
 
         if (!is_array($response)) {
-            throw new TaskaatException('Taskaat is not answering. Try again in a minute.', 502);
+            throw new TaskaatException('Taskaat is not answering. Try again in a minute.', 502, TaskaatException::NOT_ANSWERING);
         }
         if (isset($response['error'])) {
             $message = is_array($response['error']) && is_string($response['error']['message'] ?? null)
@@ -104,7 +104,7 @@ final class TaskaatClient
 
         // A record tool that answered only in text: a refusal Taskaat wrote for a person (a
         // gate, a missing task). Pass it on as it came.
-        throw new TaskaatException($answer['text'] !== '' ? self::plain($answer['text']) : 'Taskaat refused the request.', 422);
+        throw new TaskaatException($answer['text'] !== '' ? self::plain($answer['text']) : 'Taskaat refused the request.', 422, $answer['text'] !== '' ? null : TaskaatException::REFUSED);
     }
 
     /**
@@ -123,19 +123,19 @@ final class TaskaatClient
         if ($token === null) {
             throw new TaskaatException($this->connection->isConnected($tenantId)
                 ? 'The Taskaat connection has lapsed. Someone who manages tasks needs to connect Taskaat again.'
-                : 'This workspace is not connected to Taskaat yet.', 409);
+                : 'This workspace is not connected to Taskaat yet.', 409, $this->connection->isConnected($tenantId) ? TaskaatException::LAPSED : TaskaatException::NOT_CONNECTED);
         }
 
         $response = $this->post($token, $tool, $arguments);
         if (self::isUnauthenticated($response)) {
             $token = $this->connection->accessToken($tenantId, true);
             if ($token === null) {
-                throw new TaskaatException('The Taskaat connection has lapsed. Someone who manages tasks needs to connect Taskaat again.', 409);
+                throw new TaskaatException('The Taskaat connection has lapsed. Someone who manages tasks needs to connect Taskaat again.', 409, TaskaatException::LAPSED);
             }
             $response = $this->post($token, $tool, $arguments);
         }
         if (!is_array($response)) {
-            throw new TaskaatException('Taskaat is not answering. Try again in a minute.', 502);
+            throw new TaskaatException('Taskaat is not answering. Try again in a minute.', 502, TaskaatException::NOT_ANSWERING);
         }
 
         $result = is_array($response['result'] ?? null) ? $response['result'] : null;
@@ -162,7 +162,7 @@ final class TaskaatClient
         }
         if ($rpcError !== null || $result === null || ($result['isError'] ?? false) === true) {
             // A refusal Taskaat wrote for a person (a gate, a missing task): pass it on as it came.
-            throw new TaskaatException($text !== '' ? self::plain($text) : 'Taskaat refused the request.', 422);
+            throw new TaskaatException($text !== '' ? self::plain($text) : 'Taskaat refused the request.', 422, $text !== '' ? null : TaskaatException::REFUSED);
         }
 
         return ['structured' => null, 'text' => $text];

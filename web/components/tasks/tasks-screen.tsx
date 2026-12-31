@@ -30,7 +30,8 @@ import { TaskaatConnection } from './taskaat-connection';
 import { TaskaatUpdateNote } from './taskaat-update-note';
 import { TaskPanel } from './task-panel';
 import { GateBadge } from './task-status';
-import { taskPersonId, tasksResult, type TaskRecord } from './task-types';
+import { taskPersonId, type TaskRecord } from './task-types';
+import { useTasksResult } from './use-tasks-refusal';
 import { useTaskaat } from './use-taskaat';
 
 type View = 'mine' | 'by_me' | 'agents' | 'all';
@@ -71,13 +72,14 @@ export function TasksScreen() {
     setCreating(true);
   });
 
+  const tasksResult = useTasksResult();
   const loaded = useTaskaat<TaskRecord[]>(async () => {
     const result = tasksResult(
       await api.GET('/api/v1/tasks', { params: { query: { view, status: 'all' } } }),
       t('error.tasks', 'Could not load the tasks. Try again.'),
     );
     return result.tasks;
-  }, [view, t]);
+  }, [view, t, tasksResult]);
 
   const groups = useMemo(() => {
     const { today, week } = days();

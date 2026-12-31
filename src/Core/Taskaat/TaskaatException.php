@@ -35,6 +35,36 @@ final class TaskaatException extends \RuntimeException
     /** Taskaat made the task but could not save its labels or who has it (502). */
     public const CREATED_INCOMPLETE = 'task_created_incomplete';
 
+    /** The workspace was never connected (409). */
+    public const NOT_CONNECTED = 'taskaat_not_connected';
+
+    /** The connection stopped working and somebody has to connect again (409). */
+    public const LAPSED = 'taskaat_lapsed';
+
+    /** Taskaat could not be reached, or answered with an error of its own (502). */
+    public const NOT_ANSWERING = 'taskaat_not_answering';
+
+    /** Taskaat answered, in a way Whity can't read (502). */
+    public const UNREADABLE = 'taskaat_unreadable';
+
+    /** Taskaat said no and gave no reason (422). A reason it does give is passed on without a code. */
+    public const REFUSED = 'taskaat_refused';
+
+    /** Connecting did not finish: Taskaat or its sign-in said no. */
+    public const CONNECT_FAILED = 'taskaat_connect_failed';
+
+    /** The sign-in to connect has expired, or was not started here (422). */
+    public const SIGN_IN_ENDED = 'taskaat_sign_in_ended';
+
+    /** Somebody else started connecting (403). */
+    public const OTHER_PERSON = 'taskaat_other_person';
+
+    /** This installation does not know its own web address (503). */
+    public const NO_ADDRESS = 'taskaat_no_address';
+
+    /** The task is not there, or the person can't open it (404). */
+    public const TASK_GONE = 'task_gone';
+
     public function __construct(
         public readonly string $clientMessage,
         public readonly int $status = 502,

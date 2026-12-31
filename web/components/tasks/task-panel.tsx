@@ -18,7 +18,8 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { useActionPermission } from '@/hooks/useActionPermission';
 import { api } from '@/lib/api/client';
-import { taskPersonId, tasksResult, type TaskColumn, type TaskDetail } from './task-types';
+import { taskPersonId, type TaskColumn, type TaskDetail } from './task-types';
+import { useTasksResult } from './use-tasks-refusal';
 import { useTaskaat } from './use-taskaat';
 import { GateBadge } from './task-status';
 import { TaskTime } from '@/components/time/task-time';
@@ -33,13 +34,14 @@ export function TaskPanel({ taskId, onClose, onChanged }: { taskId: string | nul
   const [note, setNote] = useState('');
   const [changed, setChanged] = useState<TaskDetail | null>(null);
 
+  const tasksResult = useTasksResult();
   const loaded = useTaskaat<TaskDetail | null>(async () => {
     if (!taskId) return null;
     return tasksResult(
       await api.GET('/api/v1/tasks/{task}', { params: { path: { task: taskId } } }),
       t('error.task', 'Could not open this task. Try again.'),
     );
-  }, [taskId, t]);
+  }, [taskId, t, tasksResult]);
   const task = changed?.id && changed.id === loaded.data?.value?.id ? changed : (loaded.data?.value ?? null);
 
   const act = async (key: string, run: () => Promise<{ data?: { data: TaskDetail }; error?: { error?: string }; response: Response }>) => {

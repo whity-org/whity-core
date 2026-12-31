@@ -18,12 +18,13 @@ import { AdminHeader } from '@/components/admin/admin-header';
 import { AgentPresetGallery } from '@/components/agents/agent-preset-gallery';
 import { AgentStatusBadge, OnItsOwn, WorksFor } from '@/components/agents/agent-status';
 import { AgentsTabs } from '@/components/agents/agents-tabs';
-import { refusal, type WorkspaceAgent } from '@/components/agents/workspace-agents';
+import type { WorkspaceAgent } from '@/components/agents/workspace-agents';
 import { DataTable, type DataTableColumn } from '@/components/ui/data-table';
 import { useFetch } from '@/hooks/useFetch';
 import { api } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { localizedText } from '@whity/ui/localized-text';
+import { useAgentRefusal } from '@/components/agents/use-agent-refusal';
 
 type Filter = 'all' | 'working' | 'paused' | 'archived';
 
@@ -37,6 +38,7 @@ const ANYONE = 'anyone';
  */
 export default function AgentsPage() {
   const t = useTranslation('admin');
+  const refusal = useAgentRefusal();
   const arabic = useFormattingLocale() === 'ar';
   const router = useRouter();
   const { addToast } = useToast();
@@ -58,7 +60,7 @@ export default function AgentsPage() {
       ? await api.POST('/api/v1/agents/{id}/archive', params)
       : await api.POST('/api/v1/agents/{id}/restore', params);
     if (!response.ok) {
-      addToast(await refusal(new Response(JSON.stringify(error ?? null)), t('agents.error.save', 'This agent could not be saved. Try again.')), 'error');
+      addToast(refusal(error, t('agents.error.save', 'This agent could not be saved. Try again.')), 'error');
       return;
     }
     const name = localizedText({ en: agent.name, ar: agent.nameAr }, arabic ? 'ar' : 'en');
@@ -79,7 +81,7 @@ export default function AgentsPage() {
       ? await api.POST('/api/v1/agents/{id}/pause', params)
       : await api.POST('/api/v1/agents/{id}/resume', params);
     if (!response.ok) {
-      addToast(await refusal(new Response(JSON.stringify(error ?? null)), t('agents.error.save', 'This agent could not be saved. Try again.')), 'error');
+      addToast(refusal(error, t('agents.error.save', 'This agent could not be saved. Try again.')), 'error');
       return;
     }
     const name = localizedText({ en: agent.name, ar: agent.nameAr }, arabic ? 'ar' : 'en');
