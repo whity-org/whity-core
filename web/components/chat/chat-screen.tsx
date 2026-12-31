@@ -1177,7 +1177,7 @@ function OpenChat({
   screens: boolean;
   moves: boolean;
   onOpenScreen: (address: string) => void;
-  onBackScreen: () => void;
+  onBackScreen: (steps?: number) => void;
   /** Words to start the message box with (⌘K `/ask`). */
   initialDraft?: string;
   /** Open at this message, or with this thread beside the chat (WHIT-1498). */
@@ -1499,8 +1499,11 @@ function OpenChat({
       await api.remove(chat.id, memberId);
       onChanged();
       // Only a public channel can still be read after leaving it.
-      if (memberId === chat.my_member_id && info?.visibility !== 'public') onBack();
-      else await refreshMembers();
+      if (memberId === chat.my_member_id && info?.visibility !== 'public') {
+        // From the details, past the conversation that has gone.
+        if (screens && side !== null) onBackScreen(2);
+        else onBack();
+      } else await refreshMembers();
     } catch (e) {
       setNotice(chatErrorText(e, ''));
     }

@@ -83,8 +83,8 @@ function isApple(): boolean {
 export interface ChatHistory {
   /** Opens a screen on top of this one. */
   open: (address: string) => void;
-  /** To the screen under this one. */
-  back: () => void;
+  /** To the screen under this one, or further. */
+  back: (steps?: number) => void;
   /** The phone has already moved the page, so it must not move a second time. */
   still: boolean;
 }
@@ -120,15 +120,15 @@ export function useChatHistory(on: boolean): ChatHistory {
     window.history.pushState({ [MARK]: (screensUnder() ?? 0) + 1 }, '', address);
   }, []);
 
-  const back = useCallback(() => {
-    if ((screensUnder() ?? 0) > 0) {
+  const back = useCallback((steps = 1) => {
+    if ((screensUnder() ?? 0) >= steps) {
       arrow.current = true;
-      window.history.back();
+      window.history.go(-steps);
       return;
     }
     const below = screensBelow(new URLSearchParams(window.location.search));
     setStill(false);
-    window.history.replaceState({ [MARK]: Math.max(0, below.length - 1) }, '', below[below.length - 1] ?? '/chat');
+    window.history.replaceState({ [MARK]: Math.max(0, below.length - steps) }, '', below[below.length - steps] ?? '/chat');
   }, []);
 
   return { open, back, still };

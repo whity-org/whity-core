@@ -201,6 +201,17 @@ test('an iPhone moves the page for the swipe, so Chat does not move it again; th
   await waitFor(() => expect(leaving()).not.toBeNull());
 });
 
+test('leaving a chat from its details goes to the list, not to the chat that has gone', async () => {
+  const user = userEvent.setup();
+  arrive('/chat');
+  render(<ChatScreen />);
+  await user.click(await screen.findByRole('button', { name: /Ovens/ }));
+  await conversation();
+  await user.click(screen.getByRole('button', { name: 'Show details' }));
+  await user.click(await screen.findByRole('button', { name: 'Leave this chat' }));
+  await waitFor(() => expect(at()).toBe('/chat'));
+});
+
 test('the search stands under the chats, and Threads, Later and the status are behind one button', async () => {
   const user = userEvent.setup();
   arrive('/chat');
