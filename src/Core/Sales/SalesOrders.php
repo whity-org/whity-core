@@ -490,12 +490,18 @@ final class SalesOrders
                 $invoiceLines = [];
                 foreach ($wanted as $lineId => $steps) {
                     $l = $byId[$lineId];
+                    try {
+                        // The rate the customer accepted, never one guessed from the category (#3460).
+                        $taxCode = $invoices->acceptedTaxCode($tenantId, $l['tax_category'], $l['tax_bp'], (string) $l['description']);
+                    } catch (AccountingRejectedException $e) {
+                        throw new SalesRejectedException($e->clientMessage, $e->status, $e->extra);
+                    }
                     $invoiceLine = [
                         'description' => $l['description'],
                         'quantity' => (new Quantity($steps, $l['quantity_decimals']))->toDecimal(),
                         'unit_price_minor' => $l['price_minor'],
                         'discount_bp' => $l['discount_bp'],
-                        'tax_category' => $l['tax_category'] !== '' ? $l['tax_category'] : ($l['tax_bp'] > 0 ? 'standard' : 'zero'),
+                        'tax_code' => $taxCode,
                     ];
                     if ($l['variant_id'] !== null) {
                         $invoiceLine['variant_id'] = $l['variant_id'];

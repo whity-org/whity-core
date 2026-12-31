@@ -7823,6 +7823,7 @@
         "sales.refused.routeMissing": "The approval route for quotes no longer exists. Ask your administrator to choose another one in the sales settings.",
         "sales.refused.routeNeeded": "Quotes are approved before they go out here. Send it for approval first.",
         "sales.refused.started": "Part of this order has been delivered or invoiced, so it can’t be changed or cancelled.",
+        "sales.refused.taxRateUnknown": "{name} was accepted at {rate} tax, and this workspace has no sales tax code for that rate. Add one in the tax settings, then make the invoice again.",
         "sales.refused.tooManyTries": "Too many tries. Wait a few minutes, then try again.",
         "sales.refused.validUntilPast": "The valid-until date has passed. Choose a later one before sending.",
         "sales.refused.waitingApproval": "This quote is still waiting for approval.",
