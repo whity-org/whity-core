@@ -451,7 +451,7 @@ final class Dispatcher implements McpRequestHandlerInterface, McpNotificationSou
         try {
             return $this->tokenValidator->workingIn($workspace, function () use ($workspace, $request, $bearerToken, $principal, $refused): ?array {
                 TenantContext::setTenantId($workspace);
-                $there = $this->tokenValidator?->validateBearerForMcp($bearerToken);
+                $there = $this->tokenValidator->validateBearerForMcp($bearerToken);
                 if ($there === null) {
                     return $refused(ErrorCode::UNAUTHENTICATED, 'Unauthenticated');
                 }

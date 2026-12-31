@@ -614,7 +614,7 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
     {
         $rows = $this->pdo->query('SELECT tenant_id, question FROM agent_questions ORDER BY id');
         self::assertNotFalse($rows);
-        return $rows->fetchAll(PDO::FETCH_NUM);
+        return array_values($rows->fetchAll(PDO::FETCH_NUM));
     }
 
     private function chosen(int $profileId): ?int
