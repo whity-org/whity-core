@@ -549,7 +549,7 @@ final class ContactImportService
                     }
                     $checked = $extraTargets[$target]->check($tenantId, $target, $raw);
                     if (isset($checked['error'])) {
-                        $error ??= ['action' => 'skip', 'reason' => $checked['error']];
+                        $error ??= ['action' => 'skip', 'reason' => $checked['error']] + (isset($checked['why']) ? ['why' => $checked['why']] : []);
                     } else {
                         $extra[$target] = $checked['value'];
                     }

@@ -25,13 +25,13 @@ import { Switch } from '@whity/ui/switch';
 import { Textarea } from '@whity/ui/textarea';
 import { useTranslation } from '@whity/features/i18n';
 import {
-  contactErrorText,
   contactsApi,
   type Contact,
   type ContactRequest,
   type CustomField,
 } from '@/lib/contacts/api';
 import { FieldInput, isEditableHere } from './field-input';
+import { useContactRefusal } from '@/components/contacts/use-contact-refusal';
 
 const NONE = '__none';
 
@@ -95,6 +95,7 @@ export function ContactFormDialog({
   onSaved: (contact: Contact) => void;
 }) {
   const t = useTranslation('admin');
+  const refused = useContactRefusal();
   const [draft, setDraft] = useState<Draft>(() => draftOf(contact, startsAs));
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -151,7 +152,7 @@ export function ContactFormDialog({
     try {
       onSaved(contact === null ? await contactsApi.create(body) : await contactsApi.update(contact.id, body));
     } catch (error) {
-      setProblem(contactErrorText(error));
+      setProblem(refused(error));
     } finally {
       setSaving(false);
     }

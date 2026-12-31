@@ -41,12 +41,12 @@ import {
   CONTACTS_WRITE,
   FIELDS_MANAGE,
   ContactRequestError,
-  contactErrorText,
   contactsApi,
   customFieldsApi,
   fieldText,
   type Contact,
 } from '@/lib/contacts/api';
+import { useContactRefusal } from '@/components/contacts/use-contact-refusal';
 
 function digits(phone: string): string {
   return phone.replace(/[^\d]/g, '');
@@ -56,6 +56,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
   const { id } = use(params);
   const contactId = Number(id);
   const t = useTranslation('admin');
+  const refused = useContactRefusal();
   const language = useLanguageCode();
   const toast = useToast();
   const { has, loading: accessLoading } = useCapabilities();
@@ -119,7 +120,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
         'success'
       );
     } catch (e) {
-      setProblem(contactErrorText(e));
+      setProblem(refused(e));
     } finally {
       setBusy(false);
     }
@@ -133,7 +134,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
       setContact(await contactsApi.update(contact.id, { link_confirmed: true }));
       toast.addToast(t('contacts.linkWaits.done', 'The address is confirmed.'), 'success');
     } catch (e) {
-      setProblem(contactErrorText(e));
+      setProblem(refused(e));
     } finally {
       setBusy(false);
     }
@@ -172,7 +173,7 @@ export default function ContactPage({ params }: { params: Promise<{ id: string }
           setProblem(t('contacts.invite.archived', 'This contact is archived. Restore it to invite them.'));
           break;
         default:
-          setProblem(e instanceof ContactRequestError && e.status === 409 && e.serverMessage !== null ? e.serverMessage : contactErrorText(e));
+          setProblem(e instanceof ContactRequestError && e.status === 409 && e.serverMessage !== null ? e.serverMessage : refused(e));
       }
     } finally {
       setBusy(false);

@@ -28,12 +28,20 @@ final class SkippedRowWordsTest extends TestCase
         self::assertStringContainsString('{product}', $words->reason('test.items', ImportWhy::skip('place_unknown', ['place' => '{product}'])));
     }
 
+    public function testAFieldOfTheWorkspacesOwnGoesByItsNameInTheReadersLanguage(): void
+    {
+        $said = $this->words('ar')->reason('test.items', ImportWhy::skip('own_not_number', ['name' => 'Shirt size', 'name_ar' => 'مقاس القميص']));
+        self::assertStringContainsString('مقاس القميص', $said);
+        self::assertStringNotContainsString('Shirt', $said);
+    }
+
     public function testEveryReasonIsTheScreensOwnAndLeavesNoPlaceEmpty(): void
     {
-        $screen = (string) file_get_contents(dirname(__DIR__, 4) . '/web/components/import/use-import-words.ts');
+        $screen = (string) file_get_contents(dirname(__DIR__, 4) . '/web/components/import/use-import-words.ts')
+            . file_get_contents(dirname(__DIR__, 4) . '/web/components/contacts/use-own-field-words.ts');
         $words = $this->words('ar');
         foreach (ImportWhy::ROWS as $code => $english) {
-            self::assertStringContainsString("          {$code}: t('" . SkippedRowWords::keyFor($code) . "'", $screen, $code);
+            self::assertStringContainsString("        {$code}: t('" . SkippedRowWords::keyFor($code) . "'", $screen, $code);
 
             preg_match_all('/\{([a-z]+)\}/', $english, $places);
             $values = array_fill_keys(array_diff($places[1], ['label']), 'X');

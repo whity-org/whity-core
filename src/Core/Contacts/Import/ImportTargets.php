@@ -22,9 +22,10 @@ interface ImportTargets
 
     /**
      * Checks and tidies one value. Returns the stored value, or a reason it
-     * can't be used (shown on the skipped row).
+     * can't be used (shown on the skipped row), with its {@see \Whity\Core\Import\ImportWhy}
+     * code and values when it has one.
      *
-     * @return array{value: mixed}|array{error: string}
+     * @return array{value: mixed}|array{error: string, why?: array<string, int|string>}
      */
     public function check(int $tenantId, string $target, string $raw): array;
 

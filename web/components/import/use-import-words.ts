@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
 import { importProblem, ImportRequestError, type ImportSummaryRow } from '@/lib/import/api';
+import { useOwnFieldWords } from '@/components/contacts/use-own-field-words';
 
 type Values = Record<string, unknown>;
 
@@ -14,6 +15,7 @@ type Values = Record<string, unknown>;
 export function useImportWords(fieldName: (key: string) => string) {
   const t = useTranslation('admin');
   const language = useLanguageCode();
+  const ownFieldWords = useOwnFieldWords();
 
   return useMemo(() => {
     const own = (words: Readonly<Record<string, string>>, code: unknown): string | null =>
@@ -38,6 +40,7 @@ export function useImportWords(fieldName: (key: string) => string) {
           csv_utf8: t('import.refused.csvUtf8', 'Save the CSV file as UTF-8 and try again.'),
           excel_unreadable: t('import.refused.excelUnreadable', 'This Excel file can’t be opened. Save it again in Excel and try again.'),
           excel_large: t('import.refused.excelLarge', 'The Excel file is too large to read. Import it in parts.'),
+          row_failed: t('import.refused.rowFailed', 'Row {row} couldn’t be brought in, so nothing was. Check that row, or take it out of the file, then try again.', { row: text('row') }),
           already_run: t('import.refused.alreadyRun', 'This import has already run.'),
           check_first: t('import.refused.checkFirst', 'Check the import before running it.'),
           not_run: t('import.refused.notRun', 'Only an import that ran can be undone.'),
@@ -70,6 +73,7 @@ export function useImportWords(fieldName: (key: string) => string) {
       why: (row: ImportSummaryRow): string => {
         const { text, field } = read(row.why ?? {});
         const words = {
+          ...ownFieldWords(row.why ?? {}),
           no_name: t('import.why.noName', 'No name'),
           up_to_date: t('import.why.upToDate', 'Already up to date'),
           too_long: t('import.why.tooLong', '{field} is longer than {max} characters', { field: field('field'), max: text('max') }),
@@ -165,5 +169,5 @@ export function useImportWords(fieldName: (key: string) => string) {
         return own(words, row.why?.code) ?? row.reason ?? '';
       },
     };
-  }, [fieldName, language, t]);
+  }, [fieldName, language, ownFieldWords, t]);
 }

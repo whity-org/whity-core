@@ -131,7 +131,7 @@ final class SourceImports
                     if ($message === null) {
                         throw $e;
                     }
-                    throw new SourceImportRejectedException('Row ' . $row['row'] . ': ' . $message . '. Nothing was brought in.', 409, ['row' => $row['row']]);
+                    throw new SourceImportRejectedException('Row ' . $row['row'] . ': ' . $message . '. Nothing was brought in.', 409, ['row' => $row['row'], 'code' => 'row_failed']);
                 }
                 $action = $row['action'] === 'create' ? 'created' : (($row['bring_back'] ?? false) ? ImportJobRepository::RESTORED : 'linked');
                 $this->links->put($tenantId, $file->source, $file->file, $row['external_id'], $writer->entityType(), $done['entity_id'], $id);
