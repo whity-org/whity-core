@@ -12,7 +12,7 @@ import { Icon } from '@whity/ui/icon';
 import { cn } from '@whity/ui/utils';
 import { useTranslation } from '@whity/features/i18n';
 import { messageWords } from '@/components/chat/channel-news';
-import { chatApi, chatErrorText } from '@/components/chat/chat-api';
+import { chatApi, chatRefused } from '@/components/chat/chat-api';
 import { channelName, useListTime } from '@/components/chat/customer-chat';
 import {
   EasyBack,
@@ -40,6 +40,7 @@ import { useEasyMessages } from '@/lib/easy-messages';
 import { firstWords } from '@/lib/easy-words';
 import { useLivePoll } from '@/lib/live-updates';
 import type { ConversationDetail } from '@/lib/messages-wire';
+import { useChatErrorText } from '@/components/chat/use-chat-refusal';
 
 const CHAT_PATH = '/chat';
 /** As many as fit a page somebody reads from top to bottom. */
@@ -100,6 +101,7 @@ interface Opened {
 
 function Conversation({ id, customer }: { id: number; customer: boolean }) {
   const t = useTranslation('common');
+  const chatErrorText = useChatErrorText();
   const tChat = useTranslation('chat');
   const time = useListTime(true);
   const { user } = useAuth();
@@ -230,7 +232,7 @@ function Conversation({ id, customer }: { id: number; customer: boolean }) {
       let messageId: number | null = null;
       if (customer) {
         const { response, error } = await api.POST('/api/v1/messages/conversations/{id}/replies', { params: { path: { id } }, body: { body: text, ...(channel ? { channel } : {}) } });
-        if (!response.ok) throw new Error((error as { error?: string } | undefined)?.error ?? '');
+        if (!response.ok) throw chatRefused(response.status, error);
       } else {
         // Only the people still named in the words are told.
         const mentions = draft.mentions.filter((mention) => text.includes(mention.name)).map(({ type, id: who }) => ({ type, id: who }));

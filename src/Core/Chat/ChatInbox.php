@@ -88,7 +88,7 @@ final class ChatInbox
     public function setLevel(int $tenantId, ChatViewer $viewer, int $conversationId, string $level, bool $customers): void
     {
         if (!in_array($level, self::LEVELS, true)) {
-            throw new ChatException('Choose all messages, mentions or nothing.');
+            throw new ChatException('Choose all messages, mentions or nothing.', reason: 'choose_one');
         }
         $this->assertVisible($tenantId, $viewer, $conversationId, $customers);
         $stmt = $this->db->prepare('INSERT INTO chat_person_state (tenant_id, conversation_id, profile_id, muted, silent, updated_at)

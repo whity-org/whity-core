@@ -125,7 +125,7 @@ final class ChatGuests
             throw new ChatException("The workspace's own people are members, not guests.");
         }
         if ($chat['closed_at'] !== null) {
-            throw new ChatException('This conversation is closed.', 409);
+            throw new ChatException('This conversation is closed.', 409, reason: 'conversation_closed');
         }
         if ($profileId <= 0 || !$this->profileExists($profileId)) {
             throw new ChatException('That person does not exist.');
@@ -262,15 +262,15 @@ final class ChatGuests
     {
         $access = $this->accessOrFail($profileId, $chatId);
         if ($access['closed_at'] !== null) {
-            throw new ChatException('This conversation is closed.', 403);
+            throw new ChatException('This conversation is closed.', 403, reason: 'conversation_closed');
         }
         $tenantId = (int) $access['tenant_id'];
         $body = trim($body);
         if ($body === '') {
-            throw new ChatException('The message is empty.');
+            throw new ChatException('The message is empty.', reason: 'message_empty');
         }
         if (mb_strlen($body) > ChatService::MAX_BODY) {
-            throw new ChatException('The message is too long (' . ChatService::MAX_BODY . ' characters at most).');
+            throw new ChatException('The message is too long (' . ChatService::MAX_BODY . ' characters at most).', reason: 'message_too_long', values: ['max' => ChatService::MAX_BODY]);
         }
         $clientId = $clientId !== null && preg_match('/^[A-Za-z0-9_-]{8,64}$/', $clientId) === 1 ? $clientId : null;
         $before = $clientId !== null ? $this->repo->sentBefore($tenantId, $chatId, $profileId, $clientId) : null;

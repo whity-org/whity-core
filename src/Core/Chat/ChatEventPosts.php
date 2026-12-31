@@ -72,12 +72,12 @@ final class ChatEventPosts
     {
         $chat = $this->chat->lookedAfter($tenantId, $viewer, $chatId);
         if ($chat['archived_at'] !== null) {
-            throw new ChatException('This channel is archived. Bring it back to change it.', 409);
+            throw new ChatException('This channel is archived. Bring it back to change it.', 409, reason: 'channel_archived');
         }
         $wanted = [];
         foreach ($names as $name) {
             if (!is_string($name) || !isset(PublicEvents::ALL[$name])) {
-                throw new ChatException('Choose from the list.');
+                throw new ChatException('Choose from the list.', reason: 'choose_one');
             }
             $wanted[$name] = $name;
         }
@@ -86,7 +86,7 @@ final class ChatEventPosts
         $removed = array_values(array_diff($before, $wanted));
         foreach ($added as $name) {
             if (!$this->access->can($tenantId, $viewer->profileId, PublicEvents::ALL[$name]['permission'])) {
-                throw new ChatException('You can only choose news about things you can see yourself.', 403);
+                throw new ChatException('You can only choose news about things you can see yourself.', 403, reason: 'news_not_yours');
             }
         }
         foreach ($added as $name) {

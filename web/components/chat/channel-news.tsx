@@ -15,8 +15,9 @@ import { Skeleton } from '@whity/ui/skeleton';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { channelLabel } from '@/lib/chat-format';
 import type { ChatChannelEvent } from '@/lib/chat-wire';
-import { chatErrorText, type ChatApi } from './chat-api';
+import { type ChatApi } from './chat-api';
 import { eventGroups, eventWords } from './event-words';
+import { useChatErrorText } from './use-chat-refusal';
 
 /** What a message says: a Whity event in the reader's language, anything else as it was written. */
 export function messageWords(m: { body: string; posted?: string | null }, t: TranslateFn): string {
@@ -25,6 +26,7 @@ export function messageWords(m: { body: string; posted?: string | null }, t: Tra
 
 export function ChannelNewsDialog({ chat, api, onClose }: { chat: { id: number; title: string }; api: ChatApi; onClose: () => void }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const [list, setList] = useState<ChatChannelEvent[] | null>(null);
   const [on, setOn] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);

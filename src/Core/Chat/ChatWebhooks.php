@@ -61,11 +61,11 @@ final class ChatWebhooks
     {
         $chat = $this->chat->lookedAfter($tenantId, $viewer, $chatId);
         if ($chat['archived_at'] !== null) {
-            throw new ChatException('This channel is archived. Bring it back to change it.', 409);
+            throw new ChatException('This channel is archived. Bring it back to change it.', 409, reason: 'channel_archived');
         }
         $name = self::name($name);
         if (count($this->list($tenantId, $viewer, $chatId)) >= self::MAX_PER_CHANNEL) {
-            throw new ChatException('A channel has ' . self::MAX_PER_CHANNEL . ' of these at most. Delete one you no longer use.');
+            throw new ChatException('A channel has ' . self::MAX_PER_CHANNEL . ' of these at most. Delete one you no longer use.', reason: 'programs_full', values: ['max' => self::MAX_PER_CHANNEL]);
         }
         $secret = KeySecret::make(self::PREFIX);
         $stmt = $this->db->prepare(
@@ -96,7 +96,7 @@ final class ChatWebhooks
         $stmt->execute([':tid' => $tenantId, ':cid' => $chatId, ':id' => $id]);
         $name = $stmt->fetchColumn();
         if ($name === false) {
-            throw new ChatException('It was already deleted.', 404);
+            throw new ChatException('It was already deleted.', 404, reason: 'already_deleted');
         }
         $this->record('chat.webhook.deleted', $tenantId, $viewer, $id, (string) $name, $chat);
     }
@@ -156,10 +156,10 @@ final class ChatWebhooks
     {
         $name = trim((string) preg_replace('/[\s\p{C}]+/u', ' ', $name));
         if ($name === '') {
-            throw new ChatException('Give it a name, such as the program that will post.');
+            throw new ChatException('Give it a name, such as the program that will post.', reason: 'program_name');
         }
         if (mb_strlen($name) > self::MAX_NAME) {
-            throw new ChatException('The name is too long (' . self::MAX_NAME . ' characters at most).');
+            throw new ChatException('The name is too long (' . self::MAX_NAME . ' characters at most).', reason: 'name_too_long', values: ['max' => self::MAX_NAME]);
         }
 
         return $name;

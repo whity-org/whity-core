@@ -22,7 +22,8 @@ import { apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import type { ChatLink } from '@/lib/chat-wire';
 import { cn } from '@/lib/utils';
-import { chatApi, ChatError } from './chat-api';
+import { chatApi } from './chat-api';
+import { useChatErrorText } from './use-chat-refusal';
 
 /** A record's link: `kind:id` for a record, the plain id for a meeting. */
 export function recordLink(kind: 'booking' | 'document' | 'form_submission' | 'meeting', id: string | number, label: string): ChatLink {
@@ -62,6 +63,7 @@ export function DiscussInChat({
   className?: string;
 }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const router = useRouter();
   const { addToast } = useToast();
   const [busy, setBusy] = useState(false);
@@ -73,8 +75,7 @@ export function DiscussInChat({
       const { data } = await api.discuss(link);
       router.push(`/chat?c=${data.id}`);
     } catch (error) {
-      const plain = error instanceof ChatError && error.message !== '' ? error.message : '';
-      addToast(plain || t('discuss.error', 'The chat could not be opened. Try again.'), 'error');
+      addToast(chatErrorText(error, t('discuss.error', 'The chat could not be opened. Try again.')), 'error');
       setBusy(false);
     }
   };

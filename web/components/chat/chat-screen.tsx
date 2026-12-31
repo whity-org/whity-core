@@ -48,7 +48,7 @@ import { ComposerBanner, DayLine, MessageBody, MessageItem, NewLine, PinnedBar, 
 import { useCapabilities } from '@/hooks/useCapabilities';
 import { WAITING_CHANGED_EVENT } from '@/lib/waiting-changed';
 import { ChatSidePane, CustomerAvatar, CustomerChat, channelName, useListTime } from './customer-chat';
-import { ChatError, chatApi, chatErrorText, uploadToChat, type ChatApi, type SearchAsked } from './chat-api';
+import { ChatError, chatApi, uploadToChat, type ChatApi, type SearchAsked } from './chat-api';
 import { ChannelNewsDialog, messageWords } from './channel-news';
 import { ChannelProgramsDialog } from './channel-programs';
 import { ProposalCard } from './proposal-card';
@@ -70,6 +70,7 @@ import { PrivateThread } from '@/components/private-chats/private-thread';
 import { PrivateStaffSection } from '@/components/private-chats/staff-section';
 import { usePrivateChats } from '@/components/private-chats/use-private-chats';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@whity/ui/dialog';
+import { useChatErrorText } from './use-chat-refusal';
 
 /** How far back opening a message looks for it. */
 const GO_BACK = 3000;
@@ -175,6 +176,7 @@ function saveDetailsPref(open: boolean) {
 
 export function ChatScreen() {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const { user } = useAuth();
   const { has } = useCapabilities();
   const router = useRouter();
@@ -264,7 +266,7 @@ export function ChatScreen() {
     } catch (e) {
       setListError(chatErrorText(e, ''));
     }
-  }, [api, applyInbox]);
+  }, [api, applyInbox, chatErrorText]);
 
   // Drafts reach the server, and so this person's other devices, while Chat is open.
   useEffect(() => {
@@ -286,7 +288,7 @@ export function ChatScreen() {
     return () => {
       live = false;
     };
-  }, [api, applyInbox]);
+  }, [api, applyInbox, chatErrorText]);
   useLivePoll(() => void loadList(), { every: LIST_MS, everyLive: LIVE_MS, gap: 2000, wants: (n) => n.kind !== 'typing' });
   // What was on its way when the page was closed or reloaded carries on.
   useEffect(() => {
@@ -386,7 +388,7 @@ export function ChatScreen() {
     return () => {
       live = false;
     };
-  }, [api, withPerson, loadList, open]);
+  }, [api, withPerson, loadList, open, chatErrorText]);
 
   const saveSections = useCallback(
     (next: ChatSections) => {
@@ -407,7 +409,7 @@ export function ChatScreen() {
       }
       void loadList();
     },
-    [api, loadList]
+    [api, loadList, chatErrorText]
   );
 
   // UC.8, WHIT-1499: what you hear from a chat. Muting a customer chat is 'mentions'.
@@ -421,7 +423,7 @@ export function ChatScreen() {
         void loadList();
       }
     },
-    [api, loadList]
+    [api, loadList, chatErrorText]
   );
 
   const readCustomer = useCallback(
@@ -1186,6 +1188,7 @@ function OpenChat({
   onBack: () => void;
   onChanged: () => void;
 }) {
+  const chatErrorText = useChatErrorText();
   const [chat, setChat] = useState<ChatDetail | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -1260,7 +1263,7 @@ function OpenChat({
     } catch (e) {
       setError(chatErrorText(e, ''));
     }
-  }, [api, chatId, apply]);
+  }, [api, chatId, apply, chatErrorText]);
 
   useEffect(() => {
     let live = true;
@@ -1271,7 +1274,7 @@ function OpenChat({
     return () => {
       live = false;
     };
-  }, [api, chatId, apply]);
+  }, [api, chatId, apply, chatErrorText]);
 
   if (newFrom === null && chat !== null) {
     const fromOthers = messages.filter((m) => m.kind === 'message' && !(m.author?.type === 'person' && m.author.profile_id === myId));
@@ -1287,7 +1290,7 @@ function OpenChat({
     } catch (e) {
       setNotice(chatErrorText(e, ''));
     }
-  }, [api, chatId, merge]);
+  }, [api, chatId, merge, chatErrorText]);
 
   const known = useRef(new Set<number>());
   useEffect(() => {
@@ -1313,10 +1316,10 @@ function OpenChat({
       }
     } catch (e) {
       // No longer in this chat: what is on screen isn't theirs to read on.
-      if (e instanceof ChatError && e.status === 404) setError(e.message);
+      if (e instanceof ChatError && e.status === 404) setError(chatErrorText(e, ''));
       // Any other missed poll is retried by the next one.
     }
-  }, [api, chatId, merge, refreshMembers]);
+  }, [api, chatId, merge, refreshMembers, chatErrorText]);
   useEffect(() => {
     if (chat !== null) void poll();
   }, [chat, poll]);
@@ -1363,7 +1366,7 @@ function OpenChat({
     } finally {
       setLoadingEarlier(false);
     }
-  }, [api, chatId, merge, oldest]);
+  }, [api, chatId, merge, oldest, chatErrorText]);
 
   // Scroll to a message in place (a quote, a pin, a search result), loading earlier pages when it is further back.
   const goTo = useCallback(
@@ -1466,7 +1469,7 @@ function OpenChat({
       },
       onRemind: (m) => setReminding(m),
     }),
-    [api, t, addToast, replace, goTo, setSide, canTask, canPost, canReply, joined, onChanged, saved]
+    [api, t, addToast, replace, goTo, setSide, canTask, canPost, canReply, joined, onChanged, saved, chatErrorText]
   );
 
   if (error !== null) {
@@ -2204,6 +2207,7 @@ function MessageRow({
   onMessage: (m: ChatMessage) => void;
   onNotice: (s: string | null) => void;
 }) {
+  const chatErrorText = useChatErrorText();
   const [busy, setBusy] = useState(false);
   const author = message.author;
   const isAgent = author?.type === 'agent';
@@ -2354,6 +2358,7 @@ function Composer({
   /** A message waits to go out later. */
   onScheduled?: () => void;
 }) {
+  const chatErrorText = useChatErrorText();
   const { addToast } = useToast();
   const { dateTime } = useDateDisplay();
   const phone = usePhone();
@@ -3054,6 +3059,7 @@ function ThreadPane({
   onPosted: (m: ChatMessage) => void;
   onClose: () => void;
 }) {
+  const chatErrorText = useChatErrorText();
   const [root, setRoot] = useState<ChatMessage | null>(null);
   const [replies, setReplies] = useState<ChatMessage[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -3070,7 +3076,7 @@ function ThreadPane({
     } catch (e) {
       setNotice(chatErrorText(e, ''));
     }
-  }, [api, rootId]);
+  }, [api, rootId, chatErrorText]);
   useEffect(() => {
     let live = true;
     api.thread(rootId).then(
@@ -3088,7 +3094,7 @@ function ThreadPane({
     return () => {
       live = false;
     };
-  }, [api, rootId, myId]);
+  }, [api, rootId, myId, chatErrorText]);
   useLivePoll(() => void load(), { every: THREAD_MS, everyLive: replies.some(awaitsPreview) ? THREAD_MS : LIVE_MS, gap: 500, wants: (n) => n.chat === chat.id && n.kind === 'message', on: root !== null });
   useEffect(
     () =>

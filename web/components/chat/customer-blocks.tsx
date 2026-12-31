@@ -23,7 +23,8 @@ import { useDateDisplay, zonedInstant } from '@whity/features/datetime';
 import { apiFetch } from '@/lib/api/client';
 import { cn } from '@/lib/utils';
 import type { CustomerBlock, CustomerBlockOptions } from '@/lib/chat-wire';
-import { chatApi, chatErrorText } from './chat-api';
+import { chatApi } from './chat-api';
+import { useChatErrorText } from './use-chat-refusal';
 
 /** The words here are Chat's: the `t` passed in is `useTranslation('chat')`, as this hook gives. */
 export function useCustomerBlocksText(): TranslateFn {
@@ -147,6 +148,7 @@ export function CustomerBlockDialog({
   onClose: () => void;
   onSent: () => void;
 }) {
+  const chatErrorText = useChatErrorText();
   const api = useMemo(() => chatApi(apiFetch), []);
   const [words, setWords] = useState('');
   const [serviceId, setServiceId] = useState<number>(options.services[0]?.id ?? 0);

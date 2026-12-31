@@ -15,6 +15,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 const mockApiFetch = jest.fn();
 jest.mock('@/lib/api/client', () => ({ apiFetch: (...a: unknown[]) => mockApiFetch(...a) }));
 jest.mock('@whity/features/i18n', () => ({
+  useLanguageCode: () => 'en',
   useTranslation:
     () =>
     (_k: string, f: string, v?: Record<string, string>) =>

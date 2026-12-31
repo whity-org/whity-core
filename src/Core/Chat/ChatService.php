@@ -226,7 +226,7 @@ final class ChatService
         $this->personOnly($viewer);
         $message = $this->messageInChat($tenantId, $viewer, $messageId, self::AS_MEMBER);
         if ($message['thread_root_id'] !== null && !DbBool::of($message['in_chat'])) {
-            throw new ChatException('A reply in a thread can\'t be marked unread.');
+            throw new ChatException('A reply in a thread can\'t be marked unread.', reason: 'thread_unread');
         }
         [, , $me] = $this->open($tenantId, $viewer, (int) $message['conversation_id']);
         $this->repo->markUnread($tenantId, (int) $me['id'], (int) $message['id']);
@@ -305,7 +305,7 @@ final class ChatService
         $this->personOnly($viewer);
         $link = self::link($link);
         if ($link === null) {
-            throw new ChatException('A chat can be linked to a board, a meeting or a record, with its id and name.');
+            throw new ChatException('A chat can be linked to a board, a meeting or a record, with its id and name.', reason: 'record_gone');
         }
         $maySee = $this->records?->canSeeLink($tenantId, $viewer->profileId, $link['type'], $link['id']);
         if ($maySee === false) {
@@ -335,7 +335,7 @@ final class ChatService
     {
         $this->personOnly($viewer);
         if ($profileId === $viewer->profileId) {
-            throw new ChatException('Choose someone other than yourself.');
+            throw new ChatException('Choose someone other than yourself.', reason: 'someone_else');
         }
         $this->staffOrFail($tenantId, $profileId);
         $pair = [$viewer->profileId, $profileId];
@@ -361,7 +361,7 @@ final class ChatService
         $this->personOnly($viewer);
         $agent = $this->agentOrFail($tenantId, $agentId);
         if (!$this->repo->worksFor($tenantId, $agentId, $viewer->profileId)) {
-            throw new ChatException("{$agent['name']} doesn't work for you yet. Set it up in Agents first.");
+            throw new ChatException("{$agent['name']} doesn't work for you yet. Set it up in Agents first.", reason: 'agent_not_yours', values: ['agent' => (string) $agent['name']]);
         }
         $key = 'a:' . $agentId . '|p:' . $viewer->profileId;
         $existing = $this->repo->findDirect($tenantId, $key);
@@ -387,7 +387,7 @@ final class ChatService
         $by = $this->who($viewer->profileId);
         if ($title !== null) {
             if ((string) $chat['type'] !== 'group') {
-                throw new ChatException('Only a group chat has a name.');
+                throw new ChatException('Only a group chat has a name.', reason: 'group_name_only');
             }
             $title = self::title($title);
             $this->repo->rename($tenantId, $chatId, $title);
@@ -415,7 +415,7 @@ final class ChatService
         $this->staffOrFail($tenantId, $profileId);
         foreach ($members as $m) {
             if ($m['profile_id'] !== null && (int) $m['profile_id'] === $profileId) {
-                throw new ChatException('They are already in this chat.');
+                throw new ChatException('They are already in this chat.', reason: 'already_here');
             }
         }
         // A 1:1 chat's history belongs to its two people: whoever turns it into
@@ -451,29 +451,29 @@ final class ChatService
         // #2252: an agent is its person's delegate, so only that person decides
         // where it goes, what it reads and whether its posts wait for them.
         if ($worksFor !== $viewer->profileId) {
-            throw new ChatException('Only the person an agent works for can add it to a chat.', 403);
+            throw new ChatException('Only the person an agent works for can add it to a chat.', 403, reason: 'agent_adder');
         }
         $agent = $this->agentOrFail($tenantId, $agentId);
         if (!in_array($reads, self::READS, true)) {
-            throw new ChatException('Choose what it can read: from now on, the last 7 days or everything.');
+            throw new ChatException('Choose what it can read: from now on, the last 7 days or everything.', reason: 'agent_reads');
         }
         $actions = self::actions($actions);
 
         $forIsMember = false;
         foreach ($members as $m) {
             if ($m['agent_id'] !== null && (int) $m['agent_id'] === $agentId) {
-                throw new ChatException("{$agent['name']} is already in this chat.");
+                throw new ChatException("{$agent['name']} is already in this chat.", reason: 'agent_already_here', values: ['agent' => (string) $agent['name']]);
             }
             if ($m['profile_id'] !== null && (int) $m['profile_id'] === $worksFor) {
                 $forIsMember = true;
             }
         }
         if (!$forIsMember) {
-            throw new ChatException('An agent works for someone in the chat. Add them first.');
+            throw new ChatException('An agent works for someone in the chat. Add them first.', reason: 'agent_person_first');
         }
         if (!$this->repo->worksFor($tenantId, $agentId, $worksFor)) {
             $name = $this->who($worksFor)['name'];
-            throw new ChatException("{$agent['name']} doesn't work for {$name} yet. {$name} can set it up in Agents.");
+            throw new ChatException("{$agent['name']} doesn't work for {$name} yet. {$name} can set it up in Agents.", reason: 'agent_not_theirs', values: ['agent' => (string) $agent['name'], 'name' => $name]);
         }
 
         $floor = match ($reads) {
@@ -514,12 +514,12 @@ final class ChatService
             }
         }
         if ($target === null) {
-            throw new ChatException('They are not in this chat.', 404);
+            throw new ChatException('They are not in this chat.', 404, reason: 'not_in_chat');
         }
         $by = $this->who($viewer->profileId);
         $channel = (string) $chat['type'] === 'channel';
         if ($channel && $target['agent_id'] === null && DbBool::of($chat['is_general'])) {
-            throw new ChatException('Everyone who works here is in this channel. You can mute it instead.');
+            throw new ChatException('Everyone who works here is in this channel. You can mute it instead.', reason: 'mute_instead');
         }
         if ($target['agent_id'] !== null) {
             $this->repo->removeMember($tenantId, $memberId);
@@ -544,10 +544,10 @@ final class ChatService
             return;
         }
         if ($channel && !$this->managesChannel($tenantId, $viewer, $chat)) {
-            throw new ChatException('Only the person who made this channel and the admins can remove people.', 403);
+            throw new ChatException('Only the person who made this channel and the admins can remove people.', 403, reason: 'maker_or_admins');
         }
         if (!$channel && ((string) $chat['type'] !== 'group' || (int) ($chat['created_by_profile_id'] ?? 0) !== $viewer->profileId)) {
-            throw new ChatException('Only the person who started this chat can remove people.', 403);
+            throw new ChatException('Only the person who started this chat can remove people.', 403, reason: 'starter_only');
         }
         $this->repo->removeMember($tenantId, $memberId, $viewer->profileId);
         // The last they hear of it: the chat leaves their list.
@@ -596,7 +596,7 @@ final class ChatService
         $attachmentIds = array_values(array_unique(array_filter(array_map('intval', $attachmentIds), static fn (int $id): bool => $id > 0)));
         if ($attachmentIds !== []) {
             if ($viewer->isAgent() || $this->attachments === null) {
-                throw new ChatException('Only people send files in a chat.', 403);
+                throw new ChatException('Only people send files in a chat.', 403, reason: 'people_only');
             }
             $this->attachments->assertSendable($tenantId, $chatId, $viewer->profileId, $attachmentIds);
         }
@@ -606,22 +606,22 @@ final class ChatService
             $root = $this->target($tenantId, $viewer, $chatId, (int) $root['thread_root_id'], 'reply in a thread to');
         }
         if ($root !== null && $root['deleted_at'] !== null) {
-            throw new ChatException('This message was deleted.');
+            throw new ChatException('This message was deleted.', reason: 'message_deleted');
         }
         $quoted = $replyTo !== null ? $this->target($tenantId, $viewer, $chatId, $replyTo, 'reply to') : null;
         $body = trim($body);
         $stored = null;
         if ($block !== null) {
             if ($viewer->isAgent() || $this->blocks === null) {
-                throw new ChatException('Only people add polls and records to a chat.', 403);
+                throw new ChatException('Only people add polls and records to a chat.', 403, reason: 'people_only');
             }
             $stored = $this->blocks->normalise($tenantId, $block, $viewer->profileId);
         }
         if ($body === '' && $attachmentIds === [] && $stored === null) {
-            throw new ChatException('The message is empty.');
+            throw new ChatException('The message is empty.', reason: 'message_empty');
         }
         if (mb_strlen($body) > self::MAX_BODY) {
-            throw new ChatException('The message is too long (' . self::MAX_BODY . ' characters at most).');
+            throw new ChatException('The message is too long (' . self::MAX_BODY . ' characters at most).', reason: 'message_too_long', values: ['max' => self::MAX_BODY]);
         }
 
         $meta = $stored !== null ? ['block' => $stored] : [];
@@ -705,7 +705,7 @@ final class ChatService
             throw ChatException::notFound();
         }
         if ($chat['archived_at'] !== null) {
-            throw new ChatException('This channel is archived.', 410);
+            throw new ChatException('This channel is archived.', 410, reason: 'channel_archived');
         }
         if (mb_strlen($body) > self::MAX_BODY) {
             $body = mb_substr($body, 0, self::MAX_BODY - 1) . '…';
@@ -738,7 +738,7 @@ final class ChatService
         if ($proposal === null
             || (string) $proposal['agent_principal_id'] !== $agentPrincipalId
             || (int) $proposal['on_behalf_of_profile_id'] !== $viewer->profileId) {
-            throw new ChatException('Proposal not found', 404);
+            throw new ChatException('Proposal not found', 404, reason: 'proposal_gone');
         }
         $body = trim($body) !== '' ? trim($body) : (string) $proposal['summary'];
         $id = (int) $this->repo->insertMessage($tenantId, $chatId, $viewer->profileId, true, 'chat.proposal', mb_substr($body, 0, self::MAX_BODY), [
@@ -761,16 +761,16 @@ final class ChatService
         $this->personOnly($viewer);
         $message = $this->repo->message($tenantId, $messageId);
         if ($message === null) {
-            throw new ChatException('Message not found', 404);
+            throw new ChatException('Message not found', 404, reason: 'message_gone');
         }
         $this->open($tenantId, $viewer, (int) $message['conversation_id'], self::TO_WRITE);
         $meta = $message['chat_meta'];
         $held = $meta['held'] ?? null;
         if (!is_array($held) || (string) $message['status'] !== 'noted') {
-            throw new ChatException('This message is not waiting for anyone.', 409);
+            throw new ChatException('This message is not waiting for anyone.', 409, reason: 'not_waiting');
         }
         if ((int) ($held['by']['id'] ?? 0) !== $viewer->profileId) {
-            throw new ChatException('Only ' . (string) ($held['by']['name'] ?? 'the person it works for') . ' can decide this.', 403);
+            throw new ChatException('Only ' . (string) ($held['by']['name'] ?? 'the person it works for') . ' can decide this.', 403, reason: 'agent_owner_decides');
         }
         $decider = $this->who($viewer->profileId);
         $updatedMeta = $this->repo->decideHeldMessage(
@@ -784,7 +784,7 @@ final class ChatService
             }
         );
         if ($updatedMeta === null) {
-            throw new ChatException('This message is not waiting for anyone.', 409);
+            throw new ChatException('This message is not waiting for anyone.', 409, reason: 'not_waiting');
         }
         if ($approve) {
             $this->links?->noticed($tenantId, $messageId, (string) $message['body_text']);
@@ -1121,7 +1121,7 @@ final class ChatService
     {
         $row = $this->repo->message($tenantId, $messageId);
         if ($row === null) {
-            throw new ChatException('Message not found', 404);
+            throw new ChatException('Message not found', 404, reason: 'message_gone');
         }
 
         return $this->presentMessages($tenantId, [$row], $viewer, $this->readsAfter($tenantId, (int) $row['conversation_id'], $viewer))[0];
@@ -1167,7 +1167,7 @@ final class ChatService
                 : $m['profile_id'] !== null && (int) $m['profile_id'] === $viewer->profileId;
             if ($mine) {
                 if ($for === self::TO_WRITE && $chat['archived_at'] !== null) {
-                    throw new ChatException('This channel is archived. Bring it back to write in it.', 409);
+                    throw new ChatException('This channel is archived. Bring it back to write in it.', 409, reason: 'channel_archived');
                 }
 
                 return [$chat, $members, $m];
@@ -1178,7 +1178,7 @@ final class ChatService
                 return [$chat, $members, ['id' => null, 'reads_after_message_id' => 0, 'last_read_message_id' => $this->repo->maxMessageId($tenantId, $chatId)]];
             }
 
-            throw new ChatException('Join this channel first.', 403);
+            throw new ChatException('Join this channel first.', 403, reason: 'join_first');
         }
 
         throw ChatException::notFound();
@@ -1227,7 +1227,7 @@ final class ChatService
     {
         [$chat] = $this->channel($tenantId, $viewer, $chatId);
         if (!$this->managesChannel($tenantId, $viewer, $chat)) {
-            throw new ChatException('Only the person who made this channel and the admins can do that.', 403);
+            throw new ChatException('Only the person who made this channel and the admins can do that.', 403, reason: 'maker_or_admins');
         }
 
         return $chat;
@@ -1250,11 +1250,11 @@ final class ChatService
     {
         if ((string) $chat['type'] === 'channel' && (string) $chat['posting'] === 'managers'
             && !$this->managesAs($chat, $viewer, $this->isAdmin($tenantId, $viewer))) {
-            throw new ChatException('Only the people who look after this channel write here. You can reply in a thread.', 403);
+            throw new ChatException('Only the people who look after this channel write here. You can reply in a thread.', 403, reason: 'keepers_write');
         }
         $partner = (string) $chat['type'] === 'direct' ? self::partner($chat, $viewer) : 0;
         if ($partner > 0 && !$this->repo->mayBeIn($tenantId, $partner, (int) $chat['id'], $viewer->profileId)) {
-            throw new ChatException('They are not in team chat, so they would not see this.', 403);
+            throw new ChatException('They are not in team chat, so they would not see this.', 403, reason: 'not_in_team_chat');
         }
     }
 
@@ -1324,7 +1324,7 @@ final class ChatService
     private function visibleLink(int $tenantId, ChatViewer $viewer, ?array $link): ?array
     {
         if ($link !== null && $this->records?->canSeeLink($tenantId, $viewer->profileId, $link['type'], $link['id']) === false) {
-            throw new ChatException('That record is not in this workspace.', 404);
+            throw new ChatException('That record is not in this workspace.', 404, reason: 'record_gone');
         }
 
         return $link;
@@ -1430,7 +1430,7 @@ final class ChatService
     public function staffOrFail(int $tenantId, int $profileId): void
     {
         if ($profileId <= 0 || !$this->repo->isStaff($tenantId, $profileId)) {
-            throw new ChatException('That person is not in this workspace.');
+            throw new ChatException('That person is not in this workspace.', reason: 'person_gone');
         }
     }
 
@@ -1439,7 +1439,7 @@ final class ChatService
     {
         $agent = $agentId > 0 ? $this->repo->agent($tenantId, $agentId) : null;
         if ($agent === null) {
-            throw new ChatException('That agent is not available in this workspace.');
+            throw new ChatException('That agent is not available in this workspace.', reason: 'agent_gone');
         }
 
         return $agent;
@@ -1458,10 +1458,10 @@ final class ChatService
     {
         $title = trim($title);
         if ($title === '') {
-            throw new ChatException('Give the group a name.');
+            throw new ChatException('Give the group a name.', reason: 'group_name');
         }
         if (mb_strlen($title) > self::MAX_TITLE) {
-            throw new ChatException('The name is too long (' . self::MAX_TITLE . ' characters at most).');
+            throw new ChatException('The name is too long (' . self::MAX_TITLE . ' characters at most).', reason: 'name_too_long', values: ['max' => self::MAX_TITLE]);
         }
 
         return $title;
@@ -1480,7 +1480,7 @@ final class ChatService
         $id = trim((string) ($link['id'] ?? ''));
         $label = trim((string) ($link['label'] ?? ''));
         if (!in_array($type, self::LINK_TYPES, true) || $id === '' || strlen($id) > 64 || $label === '' || mb_strlen($label) > 255) {
-            throw new ChatException('A chat can be linked to a board, a meeting or a record, with its id and name.');
+            throw new ChatException('A chat can be linked to a board, a meeting or a record, with its id and name.', reason: 'record_gone');
         }
 
         return ['type' => $type, 'id' => $id, 'label' => $label];
@@ -1493,12 +1493,12 @@ final class ChatService
     private static function actions(array $actions): array
     {
         if (count($actions) > 20) {
-            throw new ChatException('Too many actions.');
+            throw new ChatException('Too many actions.', reason: 'choose_one');
         }
         $out = [];
         foreach ($actions as $action => $mode) {
             if (!is_string($action) || preg_match('/^[a-z][a-z0-9_.:-]{0,63}$/', $action) !== 1 || !is_string($mode) || !in_array($mode, self::MODES, true)) {
-                throw new ChatException('Each action is off, ask or allowed.');
+                throw new ChatException('Each action is off, ask or allowed.', reason: 'choose_one');
             }
             $out[$action] = $mode;
         }
@@ -1557,14 +1557,14 @@ final class ChatService
         $this->personOnly($viewer);
         [$message] = $this->ownMessage($tenantId, $viewer, $messageId);
         if ((string) $message['body_text'] === '' || is_array($message['chat_meta']['block'] ?? null)) {
-            throw new ChatException('A poll, a record or files without words have nothing to edit.');
+            throw new ChatException('A poll, a record or files without words have nothing to edit.', reason: 'nothing_to_edit');
         }
         $body = trim($body);
         if ($body === '') {
-            throw new ChatException('The message is empty. To take it back, remove the message instead.');
+            throw new ChatException('The message is empty. To take it back, remove the message instead.', reason: 'message_emptied');
         }
         if (mb_strlen($body) > self::MAX_BODY) {
-            throw new ChatException('The message is too long (' . self::MAX_BODY . ' characters at most).');
+            throw new ChatException('The message is too long (' . self::MAX_BODY . ' characters at most).', reason: 'message_too_long', values: ['max' => self::MAX_BODY]);
         }
         $meta = $message['chat_meta'];
         if (is_array($meta['mentions'] ?? null)) {
@@ -1600,7 +1600,7 @@ final class ChatService
         $message = $this->tidied($tenantId, $viewer, $messageId);
         $sent = strtotime((string) $message['created_at'] . ' UTC');
         if ($sent !== false && time() - $sent > self::DELETE_WINDOW_SECONDS) {
-            throw new ChatException('A message can be deleted for everyone up to 2 days after it was sent.', 422);
+            throw new ChatException('A message can be deleted for everyone up to 2 days after it was sent.', 422, reason: 'delete_too_late');
         }
         $this->repo->deleteMessage($tenantId, $messageId);
         $this->attachments?->deleteForMessage($tenantId, $messageId);
@@ -1629,7 +1629,7 @@ final class ChatService
     {
         $this->personOnly($viewer);
 
-        return $this->links?->picture($tenantId, $hash) ?? throw new ChatException('Picture not found', 404);
+        return $this->links?->picture($tenantId, $hash) ?? throw new ChatException('Picture not found', 404, reason: 'file_gone');
     }
 
     /**
@@ -1646,10 +1646,10 @@ final class ChatService
             return $this->ownMessage($tenantId, $viewer, $messageId)[0];
         }
         if (!$this->tidies($tenantId, $viewer, (int) $message['conversation_id'])) {
-            throw new ChatException('Only the people who look after this channel can do that.', 403);
+            throw new ChatException('Only the people who look after this channel can do that.', 403, reason: 'keepers_only');
         }
         if ($message['deleted_at'] !== null) {
-            throw new ChatException('This message was deleted.');
+            throw new ChatException('This message was deleted.', reason: 'message_deleted');
         }
 
         return $message;
@@ -1665,11 +1665,11 @@ final class ChatService
         $this->personOnly($viewer);
         $emoji = trim($emoji);
         if (!self::isEmoji($emoji)) {
-            throw new ChatException('Pick an emoji to react with.');
+            throw new ChatException('Pick an emoji to react with.', reason: 'pick_emoji');
         }
         $message = $this->messageInChat($tenantId, $viewer, $messageId, self::TO_WRITE);
         if ($message['deleted_at'] !== null) {
-            throw new ChatException('This message was deleted.');
+            throw new ChatException('This message was deleted.', reason: 'message_deleted');
         }
         $this->repo->toggleReaction($tenantId, $messageId, $viewer->profileId, $emoji);
         $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
@@ -1693,7 +1693,7 @@ final class ChatService
         $this->personOnly($viewer);
         $message = $this->messageInChat($tenantId, $viewer, $messageId, self::TO_WRITE);
         if ($pinned && $message['deleted_at'] !== null) {
-            throw new ChatException('This message was deleted.');
+            throw new ChatException('This message was deleted.', reason: 'message_deleted');
         }
         $this->repo->setPinned($tenantId, $messageId, $pinned ? $viewer->profileId : null);
         $this->nudge($tenantId, (int) $message['conversation_id'], null, 'message');
@@ -1875,7 +1875,7 @@ final class ChatService
         $this->personOnly($viewer);
         $message = $this->messageInChat($tenantId, $viewer, $messageId);
         if ($message['deleted_at'] !== null || !in_array((string) $message['source'], ['chat.person', 'chat.agent', 'chat.webhook'], true)) {
-            throw new ChatException('This message can\'t be forwarded.');
+            throw new ChatException('This message can\'t be forwarded.', reason: 'no_forward');
         }
         [$to] = $this->open($tenantId, $viewer, $toChatId, self::TO_WRITE);
         $this->assertMayPost($tenantId, $viewer, $to);
@@ -1919,7 +1919,7 @@ final class ChatService
         $this->personOnly($viewer);
         $message = $this->messageInChat($tenantId, $viewer, $messageId, self::TO_WRITE);
         if ($message['deleted_at'] !== null || $this->blocks === null) {
-            throw new ChatException('This message was deleted.');
+            throw new ChatException('This message was deleted.', reason: 'message_deleted');
         }
         $this->blocks->vote($tenantId, $messageId, $viewer->profileId, is_array($message['chat_meta']['block'] ?? null) ? $message['chat_meta']['block'] : [], $choices);
         $this->repo->touch($tenantId, $messageId);
@@ -1976,7 +1976,7 @@ final class ChatService
         $this->personOnly($viewer);
         $row = $this->files()->row($tenantId, $attachmentId);
         if ($row === null || (int) ($row['uploaded_by_profile_id'] ?? 0) !== $viewer->profileId || $row['message_id'] !== null || $row['kind'] !== 'voice') {
-            throw new ChatException('File not found', 404);
+            throw new ChatException('File not found', 404, reason: 'file_gone');
         }
         $this->files()->setTranscript($tenantId, $attachmentId, $text);
 
@@ -1992,11 +1992,11 @@ final class ChatService
     {
         $row = $this->files()->row($tenantId, $attachmentId);
         if ($row === null) {
-            throw new ChatException('File not found', 404);
+            throw new ChatException('File not found', 404, reason: 'file_gone');
         }
         if ($row['message_id'] === null) {
             if ($viewer->isAgent() || (int) ($row['uploaded_by_profile_id'] ?? 0) !== $viewer->profileId) {
-                throw new ChatException('File not found', 404);
+                throw new ChatException('File not found', 404, reason: 'file_gone');
             }
             $this->open($tenantId, $viewer, (int) $row['conversation_id']);
         } else {
@@ -2007,7 +2007,7 @@ final class ChatService
             $bytes = $this->files()->bytes((string) $row['storage_key']);
         } catch (\Whity\Storage\StorageException) {
             // The row outlived its bytes (storage moved or emptied): say so, not "something went wrong".
-            throw new ChatException('This file is no longer here.', 404);
+            throw new ChatException('This file is no longer here.', 404, reason: 'file_gone');
         }
 
         return [
@@ -2033,7 +2033,7 @@ final class ChatService
     private function files(): ChatAttachments
     {
         if ($this->attachments === null) {
-            throw new ChatException('Files are not available in this chat.', 404);
+            throw new ChatException('Files are not available in this chat.', 404, reason: 'no_files_here');
         }
 
         return $this->attachments;
@@ -2066,7 +2066,7 @@ final class ChatService
     public function setLayout(int $profileId, string $layout): string
     {
         if (!in_array($layout, ['auto', 'bubbles', 'rows'], true)) {
-            throw new ChatException('Choose bubbles, rows or auto.');
+            throw new ChatException('Choose bubbles, rows or auto.', reason: 'choose_one');
         }
         $this->repo->setPrefs($profileId, ['layout' => $layout] + $this->repo->prefs($profileId));
 
@@ -2176,11 +2176,11 @@ final class ChatService
     {
         $message = $this->repo->message($tenantId, $messageId);
         if ($message === null) {
-            throw new ChatException('Message not found', 404);
+            throw new ChatException('Message not found', 404, reason: 'message_gone');
         }
         [, , $me] = $this->open($tenantId, $viewer, (int) $message['conversation_id'], $for);
         if ((int) $message['id'] <= (int) $me['reads_after_message_id']) {
-            throw new ChatException('Message not found', 404);
+            throw new ChatException('Message not found', 404, reason: 'message_gone');
         }
 
         return $message;
@@ -2208,16 +2208,16 @@ final class ChatService
             $this->assertMayPost($tenantId, $viewer, $chat);
         }
         if ($threadRoot !== null && $this->target($tenantId, $viewer, $chatId, $threadRoot, 'reply in a thread to')['deleted_at'] !== null) {
-            throw new ChatException('This message was deleted.');
+            throw new ChatException('This message was deleted.', reason: 'message_deleted');
         }
         if ($attachmentIds !== []) {
             $this->files()->assertSendable($tenantId, $chatId, $viewer->profileId, $attachmentIds);
         }
         if ($body === '' && $attachmentIds === []) {
-            throw new ChatException('The message is empty.');
+            throw new ChatException('The message is empty.', reason: 'message_empty');
         }
         if (mb_strlen($body) > self::MAX_BODY) {
-            throw new ChatException('The message is too long (' . self::MAX_BODY . ' characters at most).');
+            throw new ChatException('The message is too long (' . self::MAX_BODY . ' characters at most).', reason: 'message_too_long', values: ['max' => self::MAX_BODY]);
         }
     }
 
@@ -2232,10 +2232,10 @@ final class ChatService
         $mine = $message['author_profile_id'] !== null && (int) $message['author_profile_id'] === $viewer->profileId
             && !$message['by_agent'] && (string) $message['source'] === 'chat.person';
         if (!$mine) {
-            throw new ChatException('You can only change your own messages.', 403);
+            throw new ChatException('You can only change your own messages.', 403, reason: 'not_your_message');
         }
         if ($message['deleted_at'] !== null) {
-            throw new ChatException('This message was deleted.');
+            throw new ChatException('This message was deleted.', reason: 'message_deleted');
         }
 
         return [$message];
@@ -2253,7 +2253,7 @@ final class ChatService
         $message = $this->repo->message($tenantId, $messageId);
         [, , $me] = $this->open($tenantId, $viewer, $chatId);
         if ($message === null || (int) $message['conversation_id'] !== $chatId || (int) $message['id'] <= (int) $me['reads_after_message_id']) {
-            throw new ChatException("The message to {$what} is not in this chat.", 422);
+            throw new ChatException("The message to {$what} is not in this chat.", 422, reason: 'reply_gone');
         }
 
         return $message;

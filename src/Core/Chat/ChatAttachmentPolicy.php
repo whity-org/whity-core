@@ -61,14 +61,14 @@ final class ChatAttachmentPolicy
     {
         $size = strlen($bytes);
         if ($size === 0) {
-            throw new ChatException('That file is empty.');
+            throw new ChatException('That file is empty.', reason: 'file_empty');
         }
         if ($size > self::MAX_BYTES) {
-            throw new ChatException('That file is too large. Files can be up to 25 MB.');
+            throw new ChatException('That file is too large. Files can be up to 25 MB.', reason: 'file_too_large', values: ['max' => 25]);
         }
         $type = self::sniff($bytes, strtolower(trim((string) $declared)), strtolower(pathinfo((string) $filename, PATHINFO_EXTENSION)));
         if ($type === null || !isset(self::ACCEPTED[$type])) {
-            throw new ChatException('Chat takes photos, videos, voice messages, PDF, Word, Excel, PowerPoint, text, CSV and zip files.');
+            throw new ChatException('Chat takes photos, videos, voice messages, PDF, Word, Excel, PowerPoint, text, CSV and zip files.', reason: 'chat_file_kind');
         }
 
         return ['content_type' => $type] + self::ACCEPTED[$type];

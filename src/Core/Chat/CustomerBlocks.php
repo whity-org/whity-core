@@ -93,13 +93,13 @@ final class CustomerBlocks
         $calendar = CalendarSettings::fromSettings(($this->settings)($tenantId));
         $url = $this->bookingUrl($tenantId);
         if (!$calendar->bookingPageEnabled || $url === null) {
-            throw new ChatException('Turn on the booking page in Calendar settings to send booking times.');
+            throw new ChatException('Turn on the booking page in Calendar settings to send booking times.', reason: 'booking_off');
         }
         $stmt = $this->db->prepare('SELECT id, name, duration_minutes FROM calendar_services WHERE tenant_id = :tid AND id = :id AND active = TRUE');
         $stmt->execute([':tid' => $tenantId, ':id' => (int) ($input['service_id'] ?? 0)]);
         $service = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!is_array($service)) {
-            throw new ChatException('Choose a service the booking page offers.');
+            throw new ChatException('Choose a service the booking page offers.', reason: 'choose_service');
         }
         $times = [];
         foreach (is_array($input['times'] ?? null) ? $input['times'] : [] as $t) {
@@ -111,7 +111,7 @@ final class CustomerBlocks
         ksort($times);
         $times = array_values(array_slice($times, 0, self::MAX_TIMES, true));
         if ($times === []) {
-            throw new ChatException('Add at least one time from now on.');
+            throw new ChatException('Add at least one time from now on.', reason: 'choose_times');
         }
         $name = self::name($service['name']);
         $local = array_map(
@@ -140,7 +140,7 @@ final class CustomerBlocks
         $form = $stmt->fetch(PDO::FETCH_ASSOC);
         $url = is_array($form) ? $this->forms->publicUrl(is_string($form['public_slug']) ? $form['public_slug'] : null) : null;
         if (!is_array($form) || $url === null) {
-            throw new ChatException('Choose a form that has a public link.');
+            throw new ChatException('Choose a form that has a public link.', reason: 'choose_form');
         }
         $title = self::name($form['title'] ?? null) !== '' ? self::name($form['title']) : (string) $form['name'];
 
@@ -162,10 +162,10 @@ final class CustomerBlocks
         $amount = is_string($input['amount'] ?? null) ? trim($input['amount']) : '';
         $description = trim(mb_substr((string) (is_scalar($input['description'] ?? null) ? $input['description'] : ''), 0, 200));
         if (preg_match('#^https://[^\s]+$#', $url) !== 1 || filter_var($url, FILTER_VALIDATE_URL) === false) {
-            throw new ChatException('The payment link must be an https address from Whity Pay.');
+            throw new ChatException('The payment link must be an https address from Whity Pay.', reason: 'payment_link');
         }
         if (preg_match('/^[A-Z]{3}$/', $currency) !== 1 || preg_match('/^\d+(\.\d{1,3})?$/', $amount) !== 1 || $description === '') {
-            throw new ChatException('Say what the payment is for, and its amount and currency.');
+            throw new ChatException('Say what the payment is for, and its amount and currency.', reason: 'payment_words');
         }
         $line = $description . ': ' . $currency . ' ' . $amount;
 

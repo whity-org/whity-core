@@ -26,9 +26,10 @@ import { cn } from '@/lib/utils';
 import type { ChatDraftKept, ChatLater, ChatReminder, ChatSaved, ChatScheduled } from '@/lib/chat-wire';
 import { attachmentsLine } from './attachments';
 import { messageWords } from './channel-news';
-import { chatErrorText, type ChatApi } from './chat-api';
+import { type ChatApi } from './chat-api';
 import { ViewHeader, Where, chip, chipOff, chipOn, type ChatPlace } from './keeping-up';
 import { chatTitle } from './channels';
+import { useChatErrorText } from './use-chat-refusal';
 
 const iso = (at: Date) => at.toISOString().replace(/\.\d+Z$/, 'Z');
 const two = (n: number) => String(n).padStart(2, '0');
@@ -71,6 +72,7 @@ export function WhenDialog({
   onClose: () => void;
 }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const { dateTime } = useDateDisplay();
   const [times] = useState(() => laterTimes(new Date()));
   const [day, setDay] = useState(() => `${times.tomorrow.getFullYear()}-${two(times.tomorrow.getMonth() + 1)}-${two(times.tomorrow.getDate())}`);
@@ -180,6 +182,7 @@ export function LaterView({
   onChanged: () => void;
 }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const [part, setPart] = useState(first);
   const [later, setLater] = useState<ChatLater | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -191,7 +194,7 @@ export function LaterView({
     } catch (e) {
       setError(chatErrorText(e, ''));
     }
-  }, [api]);
+  }, [api, chatErrorText]);
   useEffect(() => {
     let live = true;
     api.later().then(
@@ -201,7 +204,7 @@ export function LaterView({
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, chatErrorText]);
 
   /** Does it, then shows what is left. Throws, so a dialog can say why not. */
   const change = async (what: () => Promise<unknown>) => {
@@ -503,6 +506,7 @@ function ScheduledItem({ t, api, message: s, onOpen, change, tryTo }: { t: Trans
 }
 
 function WordsDialog({ t, message, onSave, onClose }: { t: TranslateFn; message: ChatScheduled; onSave: (body: string) => Promise<void>; onClose: () => void }) {
+  const chatErrorText = useChatErrorText();
   const [words, setWords] = useState(message.body);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

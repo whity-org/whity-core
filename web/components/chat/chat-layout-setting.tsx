@@ -14,8 +14,9 @@ import { apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { cn } from '@/lib/utils';
 import type { ChatLayoutChoice, ChatMessage } from '@/lib/chat-wire';
-import { chatApi, chatErrorText } from './chat-api';
+import { chatApi } from './chat-api';
 import { MessageItem, type MessageActions } from './message-parts';
+import { useChatErrorText } from './use-chat-refusal';
 
 const noop = () => undefined;
 const actions: MessageActions = {
@@ -60,6 +61,7 @@ function sample(id: number, author: { profile_id: number; name: string }, body: 
 
 export function ChatLayoutSetting() {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const { addToast } = useToast();
   const api = useMemo(() => chatApi(apiFetch), []);
   const [layout, setLayout] = useState<ChatLayoutChoice | null>(null);

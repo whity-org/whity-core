@@ -23,13 +23,15 @@ import { apiFetch } from '@/lib/api/client';
 import { useToast } from '@/lib/toast-context';
 import { cn } from '@/lib/utils';
 import type { ChatBlockedSender, ChatBot, ChatDirectory } from '@/lib/chat-wire';
-import { chatApi, chatErrorText } from './chat-api';
+import { chatApi } from './chat-api';
+import { useChatErrorText } from './use-chat-refusal';
 
 const DAYS = [1, 2, 3, 4, 5, 6, 7];
 
 /** For the whole workspace: who makes channels (WC.3), and link previews (WHIT-1502). Only admins see it, as only they can change it. */
 export function ChatChannelsCard() {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const { addToast } = useToast();
   const api = useMemo(() => chatApi(apiFetch), []);
   const [chosen, setChosen] = useState<{ admins_only: boolean; link_previews: boolean } | null>(null);
@@ -87,6 +89,7 @@ export function ChatChannelsCard() {
 
 export function ChatBotsCard() {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const { addToast } = useToast();
   const api = useMemo(() => chatApi(apiFetch), []);
   const [bots, setBots] = useState<ChatBot[] | null>(null);
@@ -244,6 +247,7 @@ function BotRule({ bot, people, onSave }: { bot: ChatBot; people: ChatDirectory[
 
 export function BlockedSendersCard() {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const { date } = useDateDisplay();
   const { addToast } = useToast();
   const api = useMemo(() => chatApi(apiFetch), []);

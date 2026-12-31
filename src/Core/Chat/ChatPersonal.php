@@ -83,16 +83,16 @@ final class ChatPersonal
         $emoji = trim($emoji);
         $text = mb_substr(trim((string) preg_replace('/\s+/u', ' ', $text)), 0, self::MAX_TEXT);
         if ($emoji !== '' && !ChatService::isEmoji($emoji)) {
-            throw new ChatException('Pick an emoji for your status.');
+            throw new ChatException('Pick an emoji for your status.', reason: 'status_emoji');
         }
         if ($emoji === '' && $text === '') {
-            throw new ChatException('Pick an emoji or write a few words.');
+            throw new ChatException('Pick an emoji or write a few words.', reason: 'status_empty');
         }
         $end = null;
         if ($until !== null) {
             $at = preg_match('/^\d{4}-\d\d-\d\dT\d\d:\d\d/', $until) === 1 ? strtotime($until) : false;
             if ($at === false || $at <= $this->now() || $at > $this->now() + 366 * 86400) {
-                throw new ChatException('Choose a later time for your status to end, within a year.');
+                throw new ChatException('Choose a later time for your status to end, within a year.', reason: 'later_time');
             }
             $end = gmdate('Y-m-d H:i:s', $at);
         }
@@ -148,12 +148,12 @@ final class ChatPersonal
                 continue;
             }
             if (mb_strlen($word) > self::MAX_KEYWORD) {
-                throw new ChatException('Keep each word or phrase under ' . self::MAX_KEYWORD . ' letters.');
+                throw new ChatException('Keep each word or phrase under ' . self::MAX_KEYWORD . ' letters.', reason: 'keyword_long', values: ['max' => self::MAX_KEYWORD]);
             }
             $kept[$folded] = $word;
         }
         if (count($kept) > self::MAX_KEYWORDS) {
-            throw new ChatException('You can have up to ' . self::MAX_KEYWORDS . ' words or phrases.');
+            throw new ChatException('You can have up to ' . self::MAX_KEYWORDS . ' words or phrases.', reason: 'keywords_full', values: ['max' => self::MAX_KEYWORDS]);
         }
         $kept = array_values($kept);
         $this->db->prepare(
