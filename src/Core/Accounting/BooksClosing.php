@@ -147,7 +147,7 @@ final class BooksClosing
             $check = $this->yearChecklist($tenantId, $yearId, $today);
             $year = $this->year($tenantId, $yearId);
             if ($year['status'] === 'closed') {
-                throw new AccountingRejectedException('This year is already closed', 409);
+                throw (new AccountingRejectedException('This year is already closed', 409))->because('year_closed');
             }
             if (!$check['can_close']) {
                 $first = array_values(array_filter($check['items'], static fn (array $i): bool => $i['blocking'] && !$i['ok']))[0];
@@ -167,7 +167,7 @@ final class BooksClosing
                 $retained = $this->db->one(
                     "SELECT id FROM acc_accounts WHERE tenant_id = :tenant_id AND role = 'retained_earnings'",
                     [':tenant_id' => $tenantId]
-                ) ?? throw new AccountingRejectedException('The books have no Profit kept from past years account', 409);
+                ) ?? throw (new AccountingRejectedException('The books have no Profit kept from past years account', 409))->because('no_profit_account');
                 // Each income and cost account back to nothing, the difference to retained earnings.
                 $closing = [];
                 foreach ($lines as $l) {
@@ -202,7 +202,7 @@ final class BooksClosing
                 [':tenant_id' => $tenantId, ':id' => $yearId, ':entry' => $entryId]
             );
             if ($updated->rowCount() !== 1) {
-                throw new AccountingRejectedException('This year is already closed', 409);
+                throw (new AccountingRejectedException('This year is already closed', 409))->because('year_closed');
             }
 
             return [$year, $entryId, $profit];
@@ -241,7 +241,7 @@ final class BooksClosing
     {
         $reason = trim($reason);
         if ($reason === '' || mb_strlen($reason) > 500) {
-            throw AccountingRejectedException::field('reason', 'Say why the year is reopened, in up to 500 characters');
+            throw AccountingRejectedException::field('reason', 'Say why the year is reopened, in up to 500 characters')->because('reason_missing', ['limit' => 500]);
         }
 
         [$year, $closingId, $reversalId] = $this->db->transaction(function () use ($tenantId, $yearId, $actor, $reason): array {
@@ -254,18 +254,18 @@ final class BooksClosing
 
             $year = $this->year($tenantId, $yearId);
             if ($year['status'] !== 'closed') {
-                throw new AccountingRejectedException('This year is not closed', 409);
+                throw (new AccountingRejectedException('This year is not closed', 409))->because('year_not_closed');
             }
             $later = $this->db->one(
                 "SELECT COUNT(*) AS n FROM acc_fiscal_years WHERE tenant_id = :tenant_id AND starts_on > :ends AND status = 'closed'",
                 [':tenant_id' => $tenantId, ':ends' => $year['ends_on']]
             );
             if ((int) ($later['n'] ?? 0) > 0) {
-                throw AccountingRejectedException::coded('later_year_closed', 'A later year is closed. Reopen the later years first, newest first.', 409);
+                throw AccountingRejectedException::coded('later_year_closed', 'A later year is closed. Reopen the later years first, newest first.', 409)->because('later_year_closed');
             }
             $lock = $this->workspace->books($tenantId)['lock_date'];
             if ($lock !== null && $lock >= $year['starts_on']) {
-                throw AccountingRejectedException::coded('lock_date', 'The books are locked up to ' . $lock . '; move the lock date before reopening this year.', 409);
+                throw AccountingRejectedException::coded('lock_date', 'The books are locked up to ' . $lock . '; move the lock date before reopening this year.', 409)->because('before_lock_date', ['date' => $lock]);
             }
 
             $closingId = $year['closing_entry_id'];
@@ -291,7 +291,7 @@ final class BooksClosing
                 [':tenant_id' => $tenantId, ':id' => $yearId]
             );
             if ($updated->rowCount() !== 1) {
-                throw new AccountingRejectedException('This year is not closed', 409);
+                throw (new AccountingRejectedException('This year is not closed', 409))->because('year_not_closed');
             }
 
             return [$year, $closingId, $reversal];

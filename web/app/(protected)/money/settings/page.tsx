@@ -42,7 +42,8 @@ import { percentToBp } from '@/lib/sales/api';
 import { taxCodeText } from '@/components/money/invoice-form';
 import { WaysToPay } from '@/components/money/ways-to-pay';
 import { PAYMENTS_SETTINGS } from '@/lib/payments/api';
-import { ACCOUNTING_READ, ACCOUNTING_SETTINGS, INVOICES_READ, PAYMENTS_READ, accountingApi, accountingErrorText, type InvoiceSettings, type TaxCode } from '@/lib/accounting/api';
+import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { ACCOUNTING_READ, ACCOUNTING_SETTINGS, INVOICES_READ, PAYMENTS_READ, accountingApi, type InvoiceSettings, type TaxCode } from '@/lib/accounting/api';
 
 export default function MoneySettingsPage() {
   const t = useTranslation('admin');
@@ -96,6 +97,7 @@ function Section({ title, hint, action, children, testId }: { title: string; hin
 }
 
 function TaxCodes({ canChange }: { canChange: boolean }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const toast = useToast();
   const language = useLanguageCode();
@@ -173,6 +175,7 @@ function TaxCodes({ canChange }: { canChange: boolean }) {
 }
 
 function AddTaxCode({ onOpenChange, onDone }: { onOpenChange: (open: boolean) => void; onDone: () => void }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const [code, setCode] = useState('');
   const [nameEn, setNameEn] = useState('');
@@ -269,6 +272,7 @@ type CustomerPrices = NonNullable<InvoiceSettings['customer_prices']>;
  * invoice works out its tax stay as they are.
  */
 function CustomerPricesForm({ initial, canChange, onSaved }: { initial: InvoiceSettings; canChange: boolean; onSaved: () => void }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const toast = useToast();
   const [mode, setMode] = useState<CustomerPrices>(initial.customer_prices ?? 'plus_tax');
@@ -351,6 +355,7 @@ function CustomerPricesForm({ initial, canChange, onSaved }: { initial: InvoiceS
 }
 
 function InvoiceTermsForm({ initial, canChange, onSaved }: { initial: InvoiceSettings; canChange: boolean; onSaved: () => void }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const toast = useToast();
   const [days, setDays] = useState(String(initial.invoice_payment_terms_days ?? 30));
@@ -411,6 +416,7 @@ function InvoiceTermsForm({ initial, canChange, onSaved }: { initial: InvoiceSet
 }
 
 function StockInBooks({ canChange }: { canChange: boolean }) {
+  const accountingErrorText = useAccountingErrorText();
   const t = useTranslation('admin');
   const toast = useToast();
   const status = useFetch(() => accountingApi.stock(), []);

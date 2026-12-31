@@ -1,0 +1,1 @@
+- **Money says why something was refused, in Arabic and in plain English.** Invoices, bills, payments, entries, accounts, tax codes, months and years used to answer with English sentences that named fields and minor units.
