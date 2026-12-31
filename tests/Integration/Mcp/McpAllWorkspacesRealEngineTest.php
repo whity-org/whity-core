@@ -723,7 +723,9 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
         }
         self::assertCount(1, array_unique($answers), 'the answer does not say which of them exist');
         self::assertSame([], $this->ran);
-        self::assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM agent_proposals')->fetchColumn());
+        $rows = $this->pdo->query('SELECT id FROM agent_proposals');
+        self::assertNotFalse($rows);
+        self::assertSame([], $rows->fetchAll());
     }
 
     public function testAProposalBelongsToItsWorkspaceAndIsApprovedOnlyThere(): void
@@ -945,10 +947,11 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
             ['method' => 'POST', 'path' => '/api/notes', 'requiredPermission' => 'notes:manage', 'schema' => $takes('Add a note', ['text' => ['type' => 'string']])],
             ['method' => 'POST', 'path' => '/api/payments', 'requiredPermission' => 'notes:manage', 'schema' => $takes('Record a payment', ['workspace' => ['type' => 'integer']])],
         ], [], $router, static fn (string $m): null => null);
+        $this->lists = new ToolsListHandler($deriver, $roles, $validator);
         $this->calls = new ToolsCallHandler($deriver, $router, $roles, $validator, proposals: $this->proposals(), callKeys: new McpCallKeys($this->pdo), askFirst: $this->asksFirst ? new AskFirst($this->pdo) : null);
 
         return new DiscoveryTools(
-            $this->lists = new ToolsListHandler($deriver, $roles, $validator),
+            $this->lists,
             $this->calls,
             $validator,
             proposals: new AgentProposalRepository($this->pdo),
@@ -1043,8 +1046,9 @@ final class McpAllWorkspacesRealEngineTest extends TestCase
 
         if ($whity !== null) {
             $call = $whity->callHandler();
+            self::assertNotNull($this->lists);
             $list = new class ($this->lists) implements MethodHandler {
-                public function __construct(private readonly ?ToolsListHandler $all) {}
+                public function __construct(private readonly ToolsListHandler $all) {}
 
                 public function __invoke(?array $params, ?string $bearerToken): mixed
                 {
