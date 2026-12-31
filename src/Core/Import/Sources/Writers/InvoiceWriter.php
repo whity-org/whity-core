@@ -8,9 +8,11 @@ use Whity\Core\Accounting\AccountingDb;
 use Whity\Core\Accounting\Invoices;
 use Whity\Core\Db\DbBool;
 use Whity\Core\Import\ImportUndo;
+use Whity\Core\Import\ImportWhy;
 use Whity\Core\Import\Sources\SourceFile;
 use Whity\Core\Import\Sources\SourceImportRejectedException;
 use Whity\Core\Import\Sources\SourceValues;
+use Whity\Core\Import\Sources\UnreadableValue;
 use Whity\Core\Import\Sources\SourceWriter;
 use Whity\Core\Money\Currency;
 
@@ -46,23 +48,23 @@ final class InvoiceWriter implements SourceWriter
         $who = $cells['contact'] ?? '';
         $name = trim($number . ' ' . $who);
         if ($number === '') {
-            return ['action' => 'skip', 'name' => $name, 'reason' => 'No invoice number'];
+            return ImportWhy::skip('invoice_no_number') + ['name' => $name];
         }
         $type = mb_strtolower($cells['move_type'] ?? '');
         if ($type !== '' && (str_contains($type, 'credit') || str_contains($type, 'refund') || str_contains($type, 'payment') || str_contains($type, 'journal'))) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => 'Not an invoice (' . $cells['move_type'] . ')'];
+            return ImportWhy::skip('not_an_invoice', ['type' => (string) $cells['move_type']]) + ['name' => $name];
         }
         $kind = $type !== '' && (str_contains($type, 'bill') || str_contains($type, 'vendor') || str_contains($type, 'purchase')) ? 'purchase' : 'sale';
         // A bill needs what entering one by hand needs (`bills:write`).
         if ($kind === 'purchase' && ($options['bills'] ?? false) !== true) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => 'You can’t enter supplier bills'];
+            return ImportWhy::skip('bills_not_yours') + ['name' => $name];
         }
         $status = mb_strtolower($cells['status'] ?? '');
         if ($status !== '' && (str_contains($status, 'cancel') || str_contains($status, 'draft') || $status === 'paid' || str_contains($status, 'reversed'))) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => 'It is ' . $status . ' there; only open invoices come in'];
+            return ImportWhy::skip('invoice_not_open', ['status' => $status]) + ['name' => $name];
         }
         if ($who === '') {
-            return ['action' => 'skip', 'name' => $name, 'reason' => 'No customer or supplier'];
+            return ImportWhy::skip('invoice_no_contact') + ['name' => $name];
         }
 
         $memory['currency'] ??= $this->invoices->baseCurrency($tenantId);
@@ -73,14 +75,14 @@ final class InvoiceWriter implements SourceWriter
             $dates = (string) ($options['dates'] ?? 'mdy');
             $issue = SourceValues::date($cells['issue_date'] ?? '', $dates);
             $due = SourceValues::date($cells['due_date'] ?? '', $dates);
-        } catch (\InvalidArgumentException $e) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => $e->getMessage()];
+        } catch (UnreadableValue $e) {
+            return $e->skip + ['name' => $name];
         }
         if ($owed === null) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => 'No amount'];
+            return ImportWhy::skip('no_amount') + ['name' => $name];
         }
         if ($owed <= 0) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => 'Nothing is owed on it'];
+            return ImportWhy::skip('nothing_owed') + ['name' => $name];
         }
         if ($issue !== null && $due !== null && $due < $issue) {
             $due = $issue;
@@ -93,10 +95,10 @@ final class InvoiceWriter implements SourceWriter
             [':tenant_id' => $tenantId, ':name' => $who, ':yes' => true]
         );
         if ($contact === null) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => 'No contact named ' . $who . ' in Whity; bring in your ' . ($kind === 'sale' ? 'customers' : 'suppliers') . ' first'];
+            return ImportWhy::skip($kind === 'sale' ? 'customer_first' : 'supplier_first', ['name' => $who]) + ['name' => $name];
         }
         if (!DbBool::of($contact[$flag])) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => $contact['name'] . ' isn’t marked as a ' . ($kind === 'sale' ? 'customer' : 'supplier')];
+            return ImportWhy::skip($kind === 'sale' ? 'not_a_customer' : 'not_a_supplier', ['name' => (string) $contact['name']]) + ['name' => $name];
         }
 
         $category = ($options['tax'] ?? 'standard') === 'zero' ? 'zero' : 'standard';
@@ -108,7 +110,7 @@ final class InvoiceWriter implements SourceWriter
             ) !== null;
         }
         if ($memory['tax:' . $direction] !== true) {
-            return ['action' => 'skip', 'name' => $name, 'reason' => 'The books have no ' . $category . ' tax code for ' . ($kind === 'sale' ? 'sales' : 'purchases') . '; add one, or choose the other way the amounts are written'];
+            return ImportWhy::skip(($kind === 'sale' ? 'sales' : 'purchases') . ($category === 'zero' ? '_no_zero_tax' : '_no_tax')) + ['name' => $name];
         }
 
         $tool = self::TOOLS[$file->source];

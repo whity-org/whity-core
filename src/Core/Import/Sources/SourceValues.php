@@ -11,7 +11,7 @@ use Whity\Core\Money\MoneyException;
  * Reading the cells other tools write (WHIT-1585): dates in their many
  * forms, amounts with currency signs and thousands separators, and yes or
  * no. Each answers null for an empty cell and throws
- * {@see \InvalidArgumentException} with a sentence for the skipped-row reason
+ * {@see UnreadableValue} with a sentence for the skipped-row reason
  * when a cell can't be read.
  */
 final class SourceValues
@@ -32,13 +32,13 @@ final class SourceValues
         } else {
             $at = \DateTimeImmutable::createFromFormat('!d M Y', $raw) ?: \DateTimeImmutable::createFromFormat('!M d, Y', $raw);
             if ($at === false) {
-                throw new \InvalidArgumentException('The date ' . $raw . ' isn’t one Whity can read');
+                throw UnreadableValue::because('date_unreadable', ['date' => $raw]);
             }
 
             return $at->format('Y-m-d');
         }
         if (!checkdate($mo, $d, $y)) {
-            throw new \InvalidArgumentException('The date ' . $raw . ' isn’t a real date; check how dates are written');
+            throw UnreadableValue::because('date_not_real', ['date' => $raw]);
         }
 
         return sprintf('%04d-%02d-%02d', $y, $mo, $d);
@@ -66,7 +66,7 @@ final class SourceValues
             $text = substr($text, 1);
         }
         if ($text === '' || preg_match('/^\d+(\.\d+)?$/', $text) !== 1) {
-            throw new \InvalidArgumentException('The amount ' . trim($raw) . ' isn’t a number Whity can read');
+            throw UnreadableValue::because('amount_unreadable', ['amount' => trim($raw)]);
         }
         // Trailing zeros past the currency's decimals say nothing ("12.500" in USD).
         if (str_contains($text, '.')) {
@@ -75,7 +75,7 @@ final class SourceValues
         try {
             $minor = Currency::parse($text === '' ? '0' : $text, $currency);
         } catch (MoneyException) {
-            throw new \InvalidArgumentException('The amount ' . trim($raw) . ' has more decimals than ' . $currency . ' has');
+            throw UnreadableValue::because('amount_decimals', ['amount' => trim($raw), 'currency' => $currency]);
         }
 
         return $negative ? -$minor : $minor;
