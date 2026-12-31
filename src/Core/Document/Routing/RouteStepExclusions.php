@@ -44,7 +44,7 @@ final class RouteStepExclusions
             throw new InvalidArgumentException("'exclude_named_in' must be a list of question keys.");
         }
         if (count($raw) > self::MAX) {
-            throw new InvalidArgumentException('A step can leave out the people named in at most ' . self::MAX . ' questions.');
+            throw RouteStepRefused::because('A step can leave out the people named in at most ' . self::MAX . ' questions.', 'too_many_left_out', ['limit' => self::MAX]);
         }
         $out = [];
         foreach ($raw as $key) {

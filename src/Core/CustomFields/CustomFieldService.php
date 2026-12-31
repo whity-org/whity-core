@@ -410,6 +410,37 @@ final class CustomFieldService
     }
 
     /**
+     * One field's value as it is stored and searched for, or a refusal when the
+     * field isn't there, has several values, or can't take this one.
+     *
+     * @throws ContactRejectedException
+     */
+    public function oneValue(int $tenantId, string $recordType, string $key, mixed $raw): string
+    {
+        $this->sync($tenantId, $recordType);
+        foreach ($this->fields->definitions($tenantId, $recordType) as $def) {
+            if ((string) $def['field_key'] !== $key) {
+                continue;
+            }
+            if ($def['kind'] === FieldType::MULTISELECT || $def['kind'] === FieldType::CHECKBOX) {
+                throw new ContactRejectedException(self::labelText($def) . ' can\'t tell one record from another', 422, ['field' => $key]);
+            }
+            $checked = $raw === null ? ['text' => ''] : $this->check($tenantId, $def, $raw);
+            if (isset($checked['error'])) {
+                throw new ContactRejectedException($checked['error'], 422, ['field' => $key]);
+            }
+            $text = $checked['text'];
+            if ($text === '') {
+                throw new ContactRejectedException(self::labelText($def) . ' needs a value', 422, ['field' => $key]);
+            }
+
+            return $text;
+        }
+
+        throw new ContactRejectedException('There is no field "' . $key . '"', 422, ['field' => $key]);
+    }
+
+    /**
      * Checks one value for a field. Text comes as typed from a spreadsheet
      * too, so numbers, dates and yes-or-no read the usual ways of writing them.
      *

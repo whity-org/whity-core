@@ -8,6 +8,15 @@ use PDO;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Tests\Support\SchemaFromMigrations;
+use Tests\Support\MemoryStorage;
+use Whity\Core\Entitlement\EntitlementRegistry;
+use Whity\Core\Entitlement\EntitlementService;
+use Whity\Core\Entitlement\TenantEntitlementRepository;
+use Whity\Core\Security\EncryptedSecretStore;
+use Whity\Core\Storage\StoredFiles;
+use Whity\Storage\TenantRoutingStorageDriver;
+use Whity\Storage\TenantStorageConfigRepository;
+use Whity\Storage\TenantStorageResolver;
 use Whity\Api\WorkspaceExportsApiHandler;
 use Whity\Api\WorkspaceFromPath;
 use Whity\Auth\RoleChecker;
@@ -46,7 +55,10 @@ final class WorkspaceExportsRealEngineTest extends TestCase
 
     private PDO $pdo;
     private string $root;
-    private LocalStorageDriver $storage;
+    private TenantRoutingStorageDriver $storage;
+    private MemoryStorage $bucket;
+    private TenantStorageConfigRepository $configs;
+    private EncryptedSecretStore $secrets;
     private WorkspaceExports $exports;
     private WorkspaceExportNotifier $notifier;
     private WorkspaceExportsApiHandler $api;
@@ -65,7 +77,18 @@ final class WorkspaceExportsRealEngineTest extends TestCase
         $this->pdo = SchemaFromMigrations::make(true);
         $this->root = sys_get_temp_dir() . '/exports-' . bin2hex(random_bytes(6));
         mkdir($this->root, 0700);
-        $this->storage = new LocalStorageDriver($this->root . '/storage');
+        // As in the app: through the places a workspace's files can be in.
+        $installation = new LocalStorageDriver($this->root . '/storage');
+        $this->bucket = new MemoryStorage();
+        $this->configs = new TenantStorageConfigRepository($this->pdo);
+        $this->secrets = new EncryptedSecretStore(['v1' => 'storage_test_key_0123456789abcdef0123456789'], 'v1');
+        $this->storage = new TenantRoutingStorageDriver($installation, new TenantStorageResolver(
+            $installation,
+            $this->configs,
+            new EntitlementService(new TenantEntitlementRepository($this->pdo)),
+            $this->secrets,
+            connect: fn (): MemoryStorage => $this->bucket,
+        ));
         $this->northwind = $this->tenant('Northwind');
         $this->orbit = $this->tenant('Orbit');
         $this->sara = $this->profile('Sara Haddad', 'sara@northwind.example');
@@ -172,6 +195,30 @@ final class WorkspaceExportsRealEngineTest extends TestCase
         self::assertCount(2, $this->told($this->sara));
         self::assertSame(1, $this->audited(WorkspaceExportsApiHandler::AUDIT_REQUESTED));
         self::assertSame(2, $this->audited(WorkspaceExportsApiHandler::AUDIT_DOWNLOADED));
+    }
+
+    /** Issue 3473: the workspace's plan included its own storage for a while. */
+    public function testACopyHoldsTheFilesOfEveryStorageTheWorkspaceUsed(): void
+    {
+        $file = fn (string $bytes): int => StoredFiles::remember($this->pdo, $this->northwind, StoredFiles::VISIT_FILE, StoredFiles::store($this->storage, $this->northwind, 'visits', '1', $bytes, 'text/plain', 'txt'), $bytes . '.txt', $this->sara);
+        $file('kept-in-the-installation');
+        $entitlements = new EntitlementService(new TenantEntitlementRepository($this->pdo));
+        $entitlements->set($this->northwind, EntitlementRegistry::STORAGE_CUSTOM_BACKEND, 'true', null);
+        $this->configs->upsert($this->northwind, [
+            'endpoint' => 'https://s3.example.com', 'region' => 'us-east-1', 'bucket' => 'northwind',
+            'access_key' => 'AKIAEXAMPLE', 'secret_encrypted' => $this->secrets->encrypt('super-secret'),
+        ]);
+        $file('kept-in-their-own');
+        self::assertCount(1, $this->bucket->files);
+
+        $id = $this->ready();
+        $this->configs->retire($this->northwind);
+        $all = $this->unpack($this->download($this->sara, $id)[1]);
+
+        self::assertStringContainsString('kept-in-the-installation', $all);
+        self::assertStringContainsString('kept-in-their-own', $all);
+        self::assertStringNotContainsString('AKIAEXAMPLE', $all);
+        self::assertStringNotContainsString('stored_file_places', $all);
     }
 
     public function testADownloadThatStoppedGoesOnWhereItStopped(): void
@@ -282,7 +329,7 @@ final class WorkspaceExportsRealEngineTest extends TestCase
         $id = $this->exports->request($this->northwind, $this->sara);
         $job = new WorkspaceExportJob(
             $this->pdo,
-            fn (): LocalStorageDriver => $this->storage,
+            fn (): TenantRoutingStorageDriver => $this->storage,
             static fn (int $tenantId): array => throw new \RuntimeException('no plugins today'),
             static fn (int $tenantId): string => 'en',
             $this->notifier,
@@ -299,7 +346,7 @@ final class WorkspaceExportsRealEngineTest extends TestCase
     public function testTheFileGoesAfterAWeekAndTheRecordStays(): void
     {
         $id = $this->ready();
-        $sweep = new WorkspaceExportsSweepJob($this->exports, fn (): LocalStorageDriver => $this->storage, $this->notifier);
+        $sweep = new WorkspaceExportsSweepJob($this->exports, fn (): TenantRoutingStorageDriver => $this->storage, $this->notifier);
         self::assertSame(['removed' => 0, 'given_up' => 0], $sweep->handle([]));
         self::assertCount(1, $this->storedCopies());
 
@@ -316,7 +363,7 @@ final class WorkspaceExportsRealEngineTest extends TestCase
     {
         $id = $this->exports->request($this->northwind, $this->sara);
         self::assertTrue($this->exports->start($this->northwind, $id));
-        $sweep = new WorkspaceExportsSweepJob($this->exports, fn (): LocalStorageDriver => $this->storage, $this->notifier);
+        $sweep = new WorkspaceExportsSweepJob($this->exports, fn (): TenantRoutingStorageDriver => $this->storage, $this->notifier);
         $this->now += 3600;
         self::assertSame(['removed' => 0, 'given_up' => 0], $sweep->handle([]));
 
@@ -336,7 +383,7 @@ final class WorkspaceExportsRealEngineTest extends TestCase
         self::assertCount(1, $this->storedCopies());
 
         $this->now += 4 * 3600;
-        $sweep = new WorkspaceExportsSweepJob($this->exports, fn (): LocalStorageDriver => $this->storage, $this->notifier);
+        $sweep = new WorkspaceExportsSweepJob($this->exports, fn (): TenantRoutingStorageDriver => $this->storage, $this->notifier);
         self::assertSame(['removed' => 0, 'given_up' => 1], $sweep->handle([]));
         self::assertSame([], $this->storedCopies());
         self::assertSame([], $this->exports->leftBehind(), 'and it is not looked for again');
@@ -369,7 +416,7 @@ final class WorkspaceExportsRealEngineTest extends TestCase
     {
         return (new WorkspaceExportJob(
             $this->pdo,
-            fn (): LocalStorageDriver => $this->storage,
+            fn (): TenantRoutingStorageDriver => $this->storage,
             fn (int $tenantId): array => (new ExportPlugins($this->pdo))->of($tenantId, []),
             static fn (int $tenantId): string => 'en',
             $this->notifier,

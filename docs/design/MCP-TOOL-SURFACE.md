@@ -203,7 +203,7 @@ No `enable_toolset` tool (§7).
 | `inputSchema` | ≤ 8 KB encoded | Warning at load; CI for core. |
 | Core always-on tools | 4, about 3 KB | CI (`McpToolBudgetTest`). |
 | Plugin always-on tools | 1 per plugin, read-only, admin-enabled | Loader demotes extras; the admin page enforces read-only. |
-| Bare `/mcp` list | ≤ 12 tools and ≤ 10 KB encoded (about 2.5k tokens) | At runtime, per tenant: past the cap, admin-enabled plugin tools are dropped from the list (still searchable) in plugin-key order, with a warning. Config: `MCP_LIST_MAX_TOOLS`, `MCP_LIST_MAX_BYTES`. |
+| Bare `/mcp` list | ≤ 14 tools and ≤ 10 KB encoded (about 2.5k tokens) | At runtime, per tenant: past the cap, admin-enabled plugin tools are dropped from the list (still searchable) in plugin-key order, with a warning. Config: `MCP_LIST_MAX_TOOLS`, `MCP_LIST_MAX_BYTES`. |
 | Search and call tool definitions | ≤ 2 KB together | CI. |
 | Toolset description | ≤ 160 characters | Refused at declaration. |
 | `?tools=full` | no cap | Opt-in. The admin page shows the estimated size per role. |

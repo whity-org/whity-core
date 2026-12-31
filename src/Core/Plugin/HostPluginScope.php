@@ -44,6 +44,8 @@ use Whity\Sdk\Notification\Notifier;
 use Whity\Sdk\Notification\PluginNotifier;
 use Whity\Sdk\PluginInterface;
 use Whity\Sdk\Printing\Printing;
+use Whity\Core\Sales\HostSalesOrders;
+use Whity\Sdk\Sales\SalesOrders;
 use Whity\Sdk\Secrets\PluginSecrets;
 use Whity\Sdk\Secrets\WorkspaceSecrets;
 use Whity\Sdk\Settings\PluginSettings;
@@ -287,6 +289,20 @@ final class HostPluginScope implements PluginScope
         $this->allow(Service::PRINTING);
         // The loader's name for the plugin, never the one its code answers: an admin allowed that one.
         return $this->pinned(Printing::class, fn (): Printing => new HostPrinting($this->factory(PluginPrints::class), PluginIdentity::slugOf($this->plugin), $this->workspaceId(...)));
+    }
+
+    /** The workspace's sales orders, with this plugin's own references (SDK 1.293). */
+    public function sales(): SalesOrders
+    {
+        $this->allow(Service::SALES);
+        // The loader's name for the plugin, never the one its code answers: it keeps the references apart.
+        return $this->pinned(SalesOrders::class, function (): SalesOrders {
+            $orders = $this->factory(SalesOrders::class);
+
+            return $orders instanceof HostSalesOrders
+                ? $orders->forPlugin(PluginIdentity::slugOf($this->plugin))
+                : throw ServiceUnavailable::named(SalesOrders::class);
+        });
     }
 
     /** Tell open screens this plugin's data changed (SDK 1.223, #2862). */

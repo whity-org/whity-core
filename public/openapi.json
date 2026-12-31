@@ -99745,6 +99745,358 @@
                 }
             }
         },
+        "/api/v1/me/agent-questions/{id}": {
+            "get": {
+                "operationId": "get_api_v1_me_agent_questions_id",
+                "summary": "One question an assistant asked the caller, whatever became of it",
+                "tags": [
+                    "me"
+                ],
+                "description": "What waits is in GET /api/me/waiting. For the signed-in person only, never an AI app, an agent or an API key.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "ID of the question.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The question",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentQuestionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such question asked of you",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/agent-questions/{id}/answer": {
+            "post": {
+                "operationId": "post_api_v1_me_agent_questions_id_answer",
+                "summary": "Answer what an assistant asked, or change the answer while it has not read it",
+                "tags": [
+                    "me"
+                ],
+                "description": "Runs and approves nothing: the assistant reads the answer the next time it looks.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "ID of the question.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AgentQuestionAnswerRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The question as it is now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentQuestionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such question asked of you",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The assistant read the answer (code already_read), took the question back (code taken_back), or lost its access (code assistant_gone)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "No such option, or a note that is too long",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/me/agent-questions/{id}/later": {
+            "post": {
+                "operationId": "post_api_v1_me_agent_questions_id_later",
+                "summary": "Put a question off: out of the list until then",
+                "tags": [
+                    "me"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "ID of the question.",
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AgentQuestionLaterRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The question as it is now",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AgentQuestionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid request body",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such question asked of you",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "It no longer waits (code not_waiting)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Not a time to come within a month",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/agent-toolsets": {
             "get": {
                 "operationId": "get_api_v1_me_agent_toolsets",
@@ -113592,7 +113944,7 @@
         "/api/v1/me/waiting": {
             "get": {
                 "operationId": "get_api_v1_me_waiting",
-                "summary": "What is waiting for the caller: every inbox source and their agent proposals, oldest first",
+                "summary": "What is waiting for the caller: every inbox source, their agent proposals and what assistants ask them, oldest first",
                 "tags": [
                     "inbox"
                 ],
@@ -166102,7 +166454,7 @@
         "/api/v1/storage-config": {
             "delete": {
                 "operationId": "delete_api_v1_storage_config",
-                "summary": "Remove this tenant's storage backend (revert to platform default)",
+                "summary": "Stop using this tenant's storage backend: new files go to the platform default, and files already in it still open",
                 "tags": [
                     "storage"
                 ],
@@ -166340,6 +166692,115 @@
                     },
                     "422": {
                         "description": "Validation failed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/storage-config/earlier/{id}": {
+            "delete": {
+                "operationId": "delete_api_v1_storage_config_earlier_id",
+                "summary": "Remove a storage backend this tenant used earlier; with files in it, only after a 409 says how many could not be opened any more",
+                "tags": [
+                    "storage"
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "files",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 0
+                        },
+                        "description": "The number of files the 409 named, to go ahead"
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The earlier storage was removed; its files stay in it"
+                    },
+                    "400": {
+                        "description": "Tenant context is required",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid authentication",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Insufficient permissions",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "This is not a storage you used earlier",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "405": {
+                        "description": "Method not allowed",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Error"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Files in it could not be opened any more; `details.files` says how many",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -191363,6 +191824,175 @@
                     "data"
                 ]
             },
+            "AgentQuestion": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer"
+                    },
+                    "agent": {
+                        "type": "object",
+                        "properties": {
+                            "name": {
+                                "type": "string",
+                                "nullable": true
+                            },
+                            "nameAr": {
+                                "type": "string",
+                                "nullable": true
+                            }
+                        },
+                        "required": [
+                            "name",
+                            "nameAr"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "answered",
+                            "taken_back",
+                            "closed"
+                        ],
+                        "description": "`closed`: it was open when the assistant lost its access, so nobody would read an answer"
+                    },
+                    "question": {
+                        "type": "string"
+                    },
+                    "reason": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "options": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Two to four answers to choose from"
+                    },
+                    "suggested": {
+                        "type": "integer",
+                        "description": "The option the assistant suggests, counted from 0"
+                    },
+                    "suggestedWhy": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "notChecked": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What the assistant says it did not check"
+                    },
+                    "against": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Its best reason against its own suggestion"
+                    },
+                    "link": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "An https page to look at first"
+                    },
+                    "dueAt": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "urgent": {
+                        "type": "boolean"
+                    },
+                    "answer": {
+                        "type": "integer",
+                        "nullable": true,
+                        "description": "The option the person chose, counted from 0"
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "answeredAt": {
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "readAt": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "When the assistant read the answer. It can not be changed after"
+                    },
+                    "laterUntil": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "Put off until then"
+                    },
+                    "createdAt": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "id",
+                    "agent",
+                    "status",
+                    "question",
+                    "reason",
+                    "options",
+                    "suggested",
+                    "suggestedWhy",
+                    "notChecked",
+                    "against",
+                    "link",
+                    "dueAt",
+                    "urgent",
+                    "answer",
+                    "note",
+                    "answeredAt",
+                    "readAt",
+                    "laterUntil",
+                    "createdAt"
+                ]
+            },
+            "AgentQuestionAnswerRequest": {
+                "type": "object",
+                "properties": {
+                    "option": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 3,
+                        "description": "Which option, counted from 0"
+                    },
+                    "note": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 1000
+                    }
+                },
+                "required": [
+                    "option"
+                ]
+            },
+            "AgentQuestionLaterRequest": {
+                "type": "object",
+                "properties": {
+                    "until": {
+                        "type": "string",
+                        "format": "date-time",
+                        "description": "Within a month, with its time zone"
+                    }
+                },
+                "required": [
+                    "until"
+                ]
+            },
+            "AgentQuestionResponse": {
+                "type": "object",
+                "properties": {
+                    "data": {
+                        "$ref": "#/components/schemas/AgentQuestion"
+                    }
+                },
+                "required": [
+                    "data"
+                ]
+            },
             "AgentResponse": {
                 "type": "object",
                 "properties": {
@@ -215728,6 +216358,28 @@
                     "reason"
                 ]
             },
+            "EarlierStorage": {
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/StorageConfig"
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "retired_at": {
+                                "type": "string"
+                            },
+                            "known_files": {
+                                "type": "integer"
+                            }
+                        },
+                        "required": [
+                            "retired_at",
+                            "known_files"
+                        ]
+                    }
+                ]
+            },
             "EasyModeAction": {
                 "type": "object",
                 "properties": {
@@ -219093,7 +219745,7 @@
                         "type": "string",
                         "maxLength": 160,
                         "nullable": true,
-                        "description": "The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none."
+                        "description": "The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review, or {STEP:key:n} to write one that is only digits with at least n of them (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none."
                     },
                     "reference_assign": {
                         "type": "string",
@@ -252743,7 +253395,7 @@
                         "additionalProperties": {
                             "type": "string"
                         },
-                        "description": "Where each token came from, by its path (`accent`, `letterhead.lines`\u2026): a theme ref, `document` for an override, or `branding.main_color`"
+                        "description": "Where each token came from, by its path (`accent`, `letterhead.lines`\u2026): a theme ref, `document` for an override, `branding.theme` for the theme or skin of the app, or `branding.main_color`"
                     },
                     "adjustments": {
                         "type": "array",
@@ -261080,12 +261732,19 @@
                                 "items": {
                                     "type": "string"
                                 }
+                            },
+                            "earlier": {
+                                "type": "array",
+                                "items": {
+                                    "$ref": "#/components/schemas/EarlierStorage"
+                                }
                             }
                         },
                         "required": [
                             "config",
                             "entitled",
-                            "drivers"
+                            "drivers",
+                            "earlier"
                         ]
                     }
                 },
@@ -267475,6 +268134,9 @@
                             "proposals": {
                                 "type": "integer"
                             },
+                            "questions": {
+                                "type": "integer"
+                            },
                             "total": {
                                 "type": "integer"
                             }
@@ -267482,6 +268144,7 @@
                         "required": [
                             "inbox",
                             "proposals",
+                            "questions",
                             "total"
                         ]
                     },
@@ -267548,7 +268211,8 @@
                         "type": "string",
                         "enum": [
                             "inbox",
-                            "proposal"
+                            "proposal",
+                            "question"
                         ]
                     },
                     "at": {
@@ -267562,6 +268226,9 @@
                     },
                     "proposal": {
                         "$ref": "#/components/schemas/AgentProposal"
+                    },
+                    "question": {
+                        "$ref": "#/components/schemas/AgentQuestion"
                     }
                 },
                 "required": [

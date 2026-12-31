@@ -170,10 +170,14 @@ final class AgentProposalsRealEngineTest extends TestCase
         $agents->setPaused(7, self::TENANT, true, self::RANA);
 
         $approve = $inbox->approve($this->as(self::RANA), ['id' => (string) $first]);
-        self::assertSame(409, $approve->getStatusCode());
+        self::assertSame([409, 'agent_paused'], self::refusal($approve));
         self::assertStringContainsString('paused', $approve->getBody());
         self::assertSame([], $this->created, 'nothing ran');
         self::assertSame('waiting', $this->stored($first, self::TENANT)['status'], 'and it keeps waiting');
+
+        $this->pdo->exec('DELETE FROM agent_assignments WHERE id = 31');
+        self::assertSame([409, 'agent_not_granted'], self::refusal($inbox->approve($this->as(self::RANA), ['id' => (string) $first])));
+        $this->pdo->prepare('INSERT INTO agent_assignments (id, tenant_id, agent_id, profile_id) VALUES (31, 1, 7, ?)')->execute([self::RANA]);
         self::assertTrue(json_decode($inbox->list($this->as(self::RANA))->getBody(), true)['data'][0]['agentPaused']);
 
         self::assertSame(200, $inbox->decline($this->as(self::RANA), ['id' => (string) $second])->getStatusCode(), 'a person can still say no');
@@ -223,7 +227,7 @@ final class AgentProposalsRealEngineTest extends TestCase
         $second = $this->inbox->approve($this->as(self::RANA), ['id' => (string) $id]);
 
         self::assertSame(200, $first->getStatusCode());
-        self::assertSame(409, $second->getStatusCode(), 'a second approval runs nothing');
+        self::assertSame([409, 'no_longer_waiting'], self::refusal($second), 'a second approval runs nothing');
         self::assertSame([['name' => 'Leave request']], $this->created);
         self::assertSame('approved', $this->stored($id, self::TENANT)['status']);
         self::assertNotNull($this->stored($id, self::TENANT)['result']);
@@ -244,12 +248,16 @@ final class AgentProposalsRealEngineTest extends TestCase
         self::assertSame(200, $inbox->approve($this->as(self::RANA), ['id' => (string) $runs])->getStatusCode());
 
         $id = $this->ask(['name' => 'Asked before the key was revoked']);
+        $scope = $this->pdo->prepare('UPDATE mcp_tokens SET scope = ? WHERE jti = ?');
+        $scope->execute([json_encode(['resources:read']), 'jti-billing-assistant']);
+        self::assertSame([409, 'connection_not_allowed'], self::refusal($inbox->approve($this->as(self::RANA), ['id' => (string) $id])));
+        $scope->execute([json_encode(['tools:call']), 'jti-billing-assistant']);
         $this->pdo->prepare('INSERT INTO revoked_tokens (jti, expires_at) VALUES (?, ?)')
             ->execute(['jti-billing-assistant', gmdate('Y-m-d H:i:s', time() + 86400)]);
 
         $response = $inbox->approve($this->as(self::RANA), ['id' => (string) $id]);
 
-        self::assertSame(409, $response->getStatusCode(), $response->getBody());
+        self::assertSame([409, 'connection_ended'], self::refusal($response), $response->getBody());
         self::assertSame([['name' => 'Runs while the key is live']], $this->created);
         self::assertSame('waiting', $this->stored($id, self::TENANT)['status'], 'it can still be declined');
     }
@@ -363,7 +371,7 @@ final class AgentProposalsRealEngineTest extends TestCase
         $id = $this->ask(['name' => 'Leave request']);
 
         self::assertSame(200, $this->inbox->decline($this->as(self::RANA), ['id' => (string) $id])->getStatusCode());
-        self::assertSame(409, $this->inbox->approve($this->as(self::RANA), ['id' => (string) $id])->getStatusCode());
+        self::assertSame([409, 'no_longer_waiting'], self::refusal($this->inbox->approve($this->as(self::RANA), ['id' => (string) $id])));
         self::assertSame([], $this->created);
     }
 
@@ -372,7 +380,7 @@ final class AgentProposalsRealEngineTest extends TestCase
         $id     = $this->ask(['name' => 'Leave request']);
         $params = ['id' => (string) $id];
 
-        self::assertSame(409, $this->inbox->takeBack($this->as(self::RANA), $params)->getStatusCode(), 'nothing was declined yet');
+        self::assertSame([409, 'decline_is_final'], self::refusal($this->inbox->takeBack($this->as(self::RANA), $params)), 'nothing was declined yet');
         $this->inbox->decline($this->as(self::RANA, '{"reason":"Not now"}'), $params);
         self::assertSame(404, $this->inbox->takeBack($this->as(self::OMAR), $params)->getStatusCode(), 'someone else\'s');
 
@@ -382,7 +390,7 @@ final class AgentProposalsRealEngineTest extends TestCase
         self::assertSame(['waiting', null, null], [$shown['status'], $shown['decidedAt'], $shown['declineReason']]);
         self::assertSame([], $this->created, 'nothing ran');
         self::assertSame(200, $this->inbox->approve($this->as(self::RANA), $params)->getStatusCode(), 'it can be decided again');
-        self::assertSame(409, $this->inbox->takeBack($this->as(self::RANA), $params)->getStatusCode(), 'an approval is not a decline');
+        self::assertSame([409, 'decline_is_final'], self::refusal($this->inbox->takeBack($this->as(self::RANA), $params)), 'an approval is not a decline');
     }
 
     public function testAnOldDeclineStaysDeclined(): void
@@ -391,7 +399,7 @@ final class AgentProposalsRealEngineTest extends TestCase
         $this->inbox->decline($this->as(self::RANA), ['id' => (string) $id]);
         $this->pdo->exec("UPDATE agent_proposals SET decided_at = '2000-01-01 00:00:00' WHERE id = {$id}");
 
-        self::assertSame(409, $this->inbox->takeBack($this->as(self::RANA), ['id' => (string) $id])->getStatusCode());
+        self::assertSame([409, 'decline_is_final'], self::refusal($this->inbox->takeBack($this->as(self::RANA), ['id' => (string) $id])));
         self::assertSame('declined', $this->stored($id, self::TENANT)['status']);
     }
 
@@ -410,7 +418,7 @@ final class AgentProposalsRealEngineTest extends TestCase
         $id = $this->ask(['name' => 'Leave request']);
         $this->pdo->exec("UPDATE agent_proposals SET expires_at = '2000-01-01 00:00:00' WHERE id = {$id}");
 
-        self::assertSame(409, $this->inbox->approve($this->as(self::RANA), ['id' => (string) $id])->getStatusCode());
+        self::assertSame([409, 'no_longer_waiting'], self::refusal($this->inbox->approve($this->as(self::RANA), ['id' => (string) $id])));
         self::assertSame('expired', json_decode($this->inbox->list($this->as(self::RANA))->getBody(), true)['data'][0]['status']);
         self::assertSame([], $this->created);
     }
@@ -885,5 +893,15 @@ final class AgentProposalsRealEngineTest extends TestCase
         $request       = new Request('POST', '/api/me/agent-proposals', ['Content-Type' => 'application/json'], $body);
         $request->user = (object) ['profile_id' => $profileId];
         return $request;
+    }
+
+    /**
+     * Its status and the fixed code a screen words in the reader's language.
+     *
+     * @return array{int, ?string}
+     */
+    private static function refusal(\Whity\Core\Response $answer): array
+    {
+        return [$answer->getStatusCode(), json_decode($answer->getBody(), true)['details']['code'] ?? null];
     }
 }

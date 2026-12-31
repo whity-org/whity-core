@@ -188,6 +188,7 @@ final class BrandingService
             logoWideSize: in_array($wideSize, SettingsRegistry::LOGO_WIDE_SIZES, true) ? $wideSize : 'standard',
             productName: $this->productName(),
             skin: $skin['payload'] ?? null,
+            documents: $resolved['documents'],
         );
     }
 

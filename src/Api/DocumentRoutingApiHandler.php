@@ -185,7 +185,7 @@ final class DocumentRoutingApiHandler
             ? trim($title)
             : (string) $document['title'];
         if (mb_strlen($title) > 255) {
-            return Response::error("'title' must be 255 characters or fewer", 422);
+            return Response::error("'title' must be 255 characters or fewer", 422, ['code' => 'title_too_long']);
         }
 
         /** @var list<array<string, mixed>> $declared */
@@ -208,7 +208,7 @@ final class DocumentRoutingApiHandler
             // ->clientMessage, never ->getMessage(): the exception wraps text a
             // PLUGIN wrote, so the two strings have to stay distinguishable. See
             // the exception's docblock.
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         }
 
         return Response::json([
@@ -289,7 +289,7 @@ final class DocumentRoutingApiHandler
             // Absent, never forbidden: a template id is an enumerable integer and
             // a 403 would confirm which ids exist. Same posture as the templates
             // surface itself.
-            return Response::error('Route template not found', 404);
+            return Response::error('Route template not found', 404, ['code' => 'route_gone']);
         }
 
         $title = $body['title'] ?? null;
@@ -303,7 +303,7 @@ final class DocumentRoutingApiHandler
             ? trim($title)
             : (string) $template['name'];
         if (mb_strlen($title) > 255) {
-            return Response::error("'title' must be 255 characters or fewer", 422);
+            return Response::error("'title' must be 255 characters or fewer", 422, ['code' => 'title_too_long']);
         }
 
         try {
@@ -315,7 +315,7 @@ final class DocumentRoutingApiHandler
             // ->clientMessage, never ->getMessage(): the same rule the routing
             // exception below follows, and ExceptionLeakageTest enforces it
             // statically over this directory.
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         }
 
         try {
@@ -329,7 +329,7 @@ final class DocumentRoutingApiHandler
                 (string) $template['name'],
             );
         } catch (RoutingRejectedException $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         }
 
         return Response::json([

@@ -6696,7 +6696,13 @@ final class CoreApiSchemas
                 'config' => ['nullable' => true, 'allOf' => [SchemaBuilder::ref('StorageConfig')]],
                 'entitled' => self::bool(),
                 'drivers' => ['type' => 'array', 'items' => self::str()],
-            ], ['config', 'entitled', 'drivers'])),
+                // Used before, and kept while files are in them (issue 3473).
+                'earlier' => ['type' => 'array', 'items' => SchemaBuilder::ref('EarlierStorage')],
+            ], ['config', 'entitled', 'drivers', 'earlier'])),
+            'EarlierStorage' => ['allOf' => [
+                SchemaBuilder::ref('StorageConfig'),
+                self::object(['retired_at' => self::str(), 'known_files' => self::int()], ['retired_at', 'known_files']),
+            ]],
             'StorageConfigDataResponse' => self::dataEnvelope(SchemaBuilder::ref('StorageConfig')),
             // endpoint/public_base_url must be https; secret is write-only and may
             // be omitted on update to keep the stored one.
@@ -9592,14 +9598,15 @@ final class CoreApiSchemas
                 'files' => self::bool(),
                 'paused_until' => self::str(true),
             ], []),
-            // One row of GET /api/me/waiting: an inbox item or an agent proposal.
+            // One row of GET /api/me/waiting: an inbox item, an agent proposal or a question.
             'WaitingRow' => self::object([
                 'key' => self::str(),
-                'kind' => ['type' => 'string', 'enum' => ['inbox', 'proposal']],
+                'kind' => ['type' => 'string', 'enum' => ['inbox', 'proposal', 'question']],
                 'at' => self::str(),
                 'source' => self::str(),
                 'item' => SchemaBuilder::ref('InboxItem'),
                 'proposal' => SchemaBuilder::ref('AgentProposal'),
+                'question' => SchemaBuilder::ref('AgentQuestion'),
             ], ['key', 'kind', 'at']),
             // A card an app adds to the home. `source` is where its data is; a workspace
             // plugin's card has none and carries its number in `value` instead.
@@ -9736,8 +9743,9 @@ final class CoreApiSchemas
                 'counts' => self::object([
                     'inbox' => self::int(),
                     'proposals' => self::int(),
+                    'questions' => self::int(),
                     'total' => self::int(),
-                ], ['inbox', 'proposals', 'total']),
+                ], ['inbox', 'proposals', 'questions', 'total']),
                 'unavailable' => ['type' => 'array', 'items' => self::str()],
                 // Only with `order` (WHIT-1816).
                 'order' => ['type' => 'string', 'enum' => ['newest', 'oldest'], 'description' => 'The order these rows are in (WHIT-2151).'],
@@ -9782,6 +9790,36 @@ final class CoreApiSchemas
             'SearchTypeListResponse' => self::listEnvelope('SearchType'),
             // ── Agent proposals (WHIT-784) ────────────────────────────────────
             // WHIT-1766: one call of a list.
+            // WHIT-2274: what an assistant asks the person it acts for.
+            'AgentQuestion' => self::object([
+                'id' => self::int(),
+                'agent' => self::object(['name' => self::str(true), 'nameAr' => self::str(true)], ['name', 'nameAr']),
+                'status' => ['type' => 'string', 'enum' => ['open', 'answered', 'taken_back', 'closed'], 'description' => '`closed`: it was open when the assistant lost its access, so nobody would read an answer'],
+                'question' => self::str(),
+                'reason' => self::str(true),
+                'options' => ['type' => 'array', 'items' => self::str(), 'description' => 'Two to four answers to choose from'],
+                'suggested' => ['type' => 'integer', 'description' => 'The option the assistant suggests, counted from 0'],
+                'suggestedWhy' => self::str(true),
+                'notChecked' => ['type' => 'string', 'nullable' => true, 'description' => 'What the assistant says it did not check'],
+                'against' => ['type' => 'string', 'nullable' => true, 'description' => 'Its best reason against its own suggestion'],
+                'link' => ['type' => 'string', 'nullable' => true, 'description' => 'An https page to look at first'],
+                'dueAt' => self::str(true),
+                'urgent' => self::bool(),
+                'answer' => ['type' => 'integer', 'nullable' => true, 'description' => 'The option the person chose, counted from 0'],
+                'note' => self::str(true),
+                'answeredAt' => self::str(true),
+                'readAt' => ['type' => 'string', 'nullable' => true, 'description' => 'When the assistant read the answer. It can not be changed after'],
+                'laterUntil' => ['type' => 'string', 'nullable' => true, 'description' => 'Put off until then'],
+                'createdAt' => self::str(),
+            ], ['id', 'agent', 'status', 'question', 'reason', 'options', 'suggested', 'suggestedWhy', 'notChecked', 'against', 'link', 'dueAt', 'urgent', 'answer', 'note', 'answeredAt', 'readAt', 'laterUntil', 'createdAt']),
+            'AgentQuestionResponse' => self::dataEnvelope(SchemaBuilder::ref('AgentQuestion')),
+            'AgentQuestionAnswerRequest' => self::object([
+                'option' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 3, 'description' => 'Which option, counted from 0'],
+                'note' => ['type' => 'string', 'nullable' => true, 'maxLength' => 1000],
+            ], ['option']),
+            'AgentQuestionLaterRequest' => self::object([
+                'until' => ['type' => 'string', 'format' => 'date-time', 'description' => 'Within a month, with its time zone'],
+            ], ['until']),
             'AgentProposalItem' => self::object([
                 'item' => self::int(),
                 'name' => self::str(true) + ['description' => 'What it acts on, or null: show its number and arguments then'],
@@ -10949,7 +10987,7 @@ final class CoreApiSchemas
                 'version' => self::int() + ['description' => 'That theme\'s version; 0 for Whity\'s standard theme'],
                 'hash' => self::str() + ['description' => 'A hash of the ref, version and tokens; unchanged while the theme is'],
                 'tokens' => self::documentThemeTokens(false, true) + ['description' => 'Every token, resolved'],
-                'sources' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, or `branding.main_color`'],
+                'sources' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Where each token came from, by its path (`accent`, `letterhead.lines`…): a theme ref, `document` for an override, `branding.theme` for the theme or skin of the app, or `branding.main_color`'],
                 'adjustments' => ['type' => 'array', 'items' => SchemaBuilder::ref('DocumentThemeAdjustment'), 'description' => 'What was changed on the way, such as a print colour darkened to reach 4.5:1 on white'],
             ], ['ref', 'version', 'hash', 'tokens', 'sources', 'adjustments']),
             'DocumentTheme' => self::object([
@@ -12038,7 +12076,7 @@ final class CoreApiSchemas
                 'title' => self::localizedText() + ['nullable' => true, 'description' => 'The heading the person filling it in reads; null shows the name.'],
                 'banner' => SchemaBuilder::ref('FormBannerInput') + ['nullable' => true, 'description' => 'A drawn pattern, `{"kind": "image"}` to keep the uploaded picture, or null for none. Upload a picture with POST /api/v1/forms/{id}/banner.'],
                 'sections' => ['type' => 'array', 'maxItems' => 100, 'items' => SchemaBuilder::ref('FormSectionText'), 'description' => 'The title and description of each section, by `section_key`.'],
-                'reference_format' => ['type' => 'string', 'maxLength' => 160, 'nullable' => true, 'description' => 'The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none.'],
+                'reference_format' => ['type' => 'string', 'maxLength' => 160, 'nullable' => true, 'description' => 'The reference each submission is given, e.g. `BAKE-{YYYY}-{SEQ:4}` or `{ANSWER:subject|human=IRB-LRN|animal=AUB-LRN} {SEQ}/{STEP:meeting_no}/{AY:9}`. Tokens: {YYYY}, {YY}, {MM}, {SEQ}, {SEQ:n}; {AY:m}, the academic year starting in month m, as 2026-2027; {ANSWER:question}, an answer, optionally looked up in a list (`|answer=text`, `|*=text` for any other); {STEP:key}, a value entered during review, or {STEP:key:n} to write one that is only digits with at least n of them (only with `reference_assign` `approval`). {SEQ} is required, and each different prefix, year or answer counts on its own. Dates are UTC. Null gives none.'],
                 'reference_assign' => ['type' => 'string', 'enum' => ['submit', 'approval'], 'description' => 'When the reference is given: `submit` (default) when the form is sent, or `approval` when its route finishes approved, before the final document is made.'],
                 'public_requires_sign_in' => self::bool() + ['description' => 'The public link asks visitors to sign in: only the workspace\'s members and customers can send it, under their own name, so it can be sent back to them for changes.'],
                 'final_template_id' => self::int(true) + ['description' => 'The document template a route\'s final document stage uses when it names none; null for none. It must be one you can open, unless it is already chosen.'],
@@ -17813,12 +17851,25 @@ final class CoreApiSchemas
                 ] + self::authErrors(),
             ]),
             self::permissionRoute('DELETE', '/api/storage-config', 'storage:manage', [
-                'summary' => 'Remove this tenant\'s storage backend (revert to platform default)',
+                'summary' => 'Stop using this tenant\'s storage backend: new files go to the platform default, and files already in it still open',
                 'tags' => ['storage'],
                 'responses' => [
                     204 => ['description' => 'Storage configuration removed'],
                     400 => self::errorResponse('Tenant context is required'),
                     404 => self::errorResponse('No storage configuration to remove'),
+                ] + self::authErrors(),
+            ]),
+            self::permissionRoute('DELETE', '/api/storage-config/earlier/{id:\d+}', 'storage:manage', [
+                'summary' => 'Remove a storage backend this tenant used earlier; with files in it, only after a 409 says how many could not be opened any more',
+                'tags' => ['storage'],
+                'parameters' => [
+                    ['name' => 'files', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'integer', 'minimum' => 0], 'description' => 'The number of files the 409 named, to go ahead'],
+                ],
+                'responses' => [
+                    204 => ['description' => 'The earlier storage was removed; its files stay in it'],
+                    400 => self::errorResponse('Tenant context is required'),
+                    404 => self::errorResponse('This is not a storage you used earlier'),
+                    409 => self::errorResponse('Files in it could not be opened any more; `details.files` says how many'),
                 ] + self::authErrors(),
             ]),
         ];
@@ -22047,7 +22098,7 @@ final class CoreApiSchemas
                 'requiredRole' => null,
                 'requiredPermission' => null,
                 'schema' => [
-                    'summary' => "What is waiting for the caller: every inbox source and their agent proposals, oldest first",
+                    'summary' => "What is waiting for the caller: every inbox source, their agent proposals and what assistants ask them, oldest first",
                     'description' => 'At most `limit` rows, with the real totals in `counts`. A source that fails is named in '
                         . '`unavailable` and the rest is still served. With `order`, the Inbox\'s list: urgent first, then the newest '
                         . 'or the longest waiting, paged by `next_cursor`, with `types` naming each kind in the list and how many it has. '
@@ -22063,6 +22114,59 @@ final class CoreApiSchemas
                     'responses' => [
                         200 => self::jsonResponse('The oldest rows and the totals', 'WaitingListResponse'),
                         422 => self::errorResponse("'cursor' or 'source' is not one this endpoint knows"),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'GET',
+                'path' => '/api/me/agent-questions/{id:\d+}',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'One question an assistant asked the caller, whatever became of it',
+                    'description' => 'What waits is in GET /api/me/waiting. For the signed-in person only, never an AI app, an agent or an API key.',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the question.', 'schema' => ['type' => 'integer']]],
+                    'responses' => [
+                        200 => self::jsonResponse('The question', 'AgentQuestionResponse'),
+                        404 => self::errorResponse('No such question asked of you'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/agent-questions/{id:\d+}/answer',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Answer what an assistant asked, or change the answer while it has not read it',
+                    'description' => 'Runs and approves nothing: the assistant reads the answer the next time it looks.',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the question.', 'schema' => ['type' => 'integer']]],
+                    'request' => 'AgentQuestionAnswerRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The question as it is now', 'AgentQuestionResponse'),
+                        404 => self::errorResponse('No such question asked of you'),
+                        409 => self::errorResponse('The assistant read the answer (code already_read), took the question back (code taken_back), or lost its access (code assistant_gone)'),
+                        422 => self::errorResponse('No such option, or a note that is too long'),
+                    ] + self::authErrors(),
+                ],
+            ],
+            [
+                'method' => 'POST',
+                'path' => '/api/me/agent-questions/{id:\d+}/later',
+                'requiredRole' => null,
+                'requiredPermission' => null,
+                'schema' => [
+                    'summary' => 'Put a question off: out of the list until then',
+                    'tags' => ['me'],
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'description' => 'ID of the question.', 'schema' => ['type' => 'integer']]],
+                    'request' => 'AgentQuestionLaterRequest',
+                    'responses' => [
+                        200 => self::jsonResponse('The question as it is now', 'AgentQuestionResponse'),
+                        404 => self::errorResponse('No such question asked of you'),
+                        409 => self::errorResponse('It no longer waits (code not_waiting)'),
+                        422 => self::errorResponse('Not a time to come within a month'),
                     ] + self::authErrors(),
                 ],
             ],

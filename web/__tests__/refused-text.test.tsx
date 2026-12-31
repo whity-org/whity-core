@@ -10,6 +10,9 @@ jest.mock('@/lib/api/client', () => jest.requireActual('./helpers/client-via-moc
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 jest.mock('next/navigation', () => ({ ...jest.requireActual('next/navigation'), useSearchParams: () => new URLSearchParams() }));
 
+import { useLibraryRefusal } from '@/app/(protected)/admin/document-library/use-library-refusal';
+import { useRouteRefusal } from '@/app/(protected)/admin/document-route-templates/use-route-refusal';
+import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 import ApprovalsPage from '@/app/(protected)/admin/approvals/page';
 
 const words = { already_gone: 'فات أوان التراجع عن هذا.' };
@@ -43,4 +46,60 @@ it('says that Approvals could not load in Arabic, though the texts arrive after 
   await waitFor(() => expect(screen.getByText('Your approvals could not be loaded.')).toBeInTheDocument());
   rerender(page(true));
   expect(screen.getByText('تعذّر تحميل الموافقات.')).toBeInTheDocument();
+});
+
+it('tells an Arabic reader that a collection name is taken', () => {
+  const taken = { error: 'You already have a collection with that name', details: { code: 'collection_name_taken' } };
+  const Shown = () => <p>{useLibraryRefusal()(taken, 'x')}</p>;
+  const context = {
+    currentLanguage: 'ar',
+    ensureDomain: () => undefined,
+    getTranslation: (_domain: string, key: string, fallback?: string) =>
+      key === 'organizer.refused.nameTaken' ? 'لديك مجموعة بهذا الاسم من قبل.' : (fallback ?? key),
+  } as unknown as React.ContextType<typeof LanguageContext>;
+  render(
+    <LanguageContext.Provider value={context}>
+      <Shown />
+    </LanguageContext.Provider>
+  );
+  expect(screen.getByText('لديك مجموعة بهذا الاسم من قبل.')).toBeInTheDocument();
+});
+
+it('keeps the numbers when it says in Arabic that a step reaches too many people', () => {
+  const crowd = { error: 'Step 2 resolved to 900', details: { code: 'too_many_people', step: 2, count: 900, limit: 500 } };
+  const Shown = () => <p>{useRoutingRefusal()(crowd, 'x')}</p>;
+  const context = {
+    currentLanguage: 'ar',
+    ensureDomain: () => undefined,
+    getTranslation: (_domain: string, key: string, fallback?: string) =>
+      key === 'routing.refused.tooManyPeople' ? 'الخطوة {step}: {count} من {limit}' : (fallback ?? key),
+  } as unknown as React.ContextType<typeof LanguageContext>;
+  render(
+    <LanguageContext.Provider value={context}>
+      <Shown />
+    </LanguageContext.Provider>
+  );
+  expect(screen.getByText('الخطوة 2: 900 من 500')).toBeInTheDocument();
+});
+
+it('says what is wrong with a drawn route in plain words, in English too', () => {
+  const nobody = { error: "Step 2: the 'role' rule needs a 'role_id' naming the role its recipients hold", details: { code: 'choose_who', step: 2 } };
+  const plugin = { error: 'Step 1: choose a committee', details: null };
+  const Shown = () => {
+    const refused = useRouteRefusal();
+    return <p>{[nobody, plugin].map((answer) => refused(answer, 'x')).join(' | ')}</p>;
+  };
+  const context = {
+    currentLanguage: 'en',
+    ensureDomain: () => undefined,
+    getTranslation: (_domain: string, key: string, fallback?: string) => fallback ?? key,
+  } as unknown as React.ContextType<typeof LanguageContext>;
+  render(
+    <LanguageContext.Provider value={context}>
+      <Shown />
+    </LanguageContext.Provider>
+  );
+  expect(
+    screen.getByText('Choose again who stage 2 goes to. Nobody is chosen, or the choice can’t be used. | Step 1: choose a committee')
+  ).toBeInTheDocument();
 });

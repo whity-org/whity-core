@@ -5,10 +5,20 @@ declare(strict_types=1);
 namespace Tests\Unit\Core\Document\RouteTemplate;
 
 use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Whity\Core\Audience\ExplicitRuleResolver;
 use Whity\Core\Document\RouteTemplate\RouteTemplateGraph;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRejectedException;
+use Whity\Core\Document\Routing\RoleBelowActorRuleResolver;
+use Whity\Core\Document\Routing\RoleRuleResolver;
+use Whity\Core\Document\Routing\RouteStepExclusions;
+use Whity\Core\Document\Routing\RouteStepInputs;
+use Whity\Core\Document\Routing\RouteStepOpinions;
 use Whity\Core\Document\Routing\RoutingRuleRegistry;
+use Whity\Core\Group\GroupResolver;
+use Whity\Core\Group\GroupRuleResolver;
+use Whity\Core\Group\UserGroupRepository;
 use Whity\Sdk\Routing\RoutingRuleContext;
 use Whity\Sdk\Routing\RoutingRuleResolverInterface;
 
@@ -234,6 +244,76 @@ final class RouteTemplateGraphTest extends TestCase
         $this->expectExceptionMessage("needs a 'committee_id'");
 
         $this->graph->validate([$this->stage(1, ['rule_config' => []])], [], 20);
+    }
+
+    /** @return iterable<string, array{array<string, string|int>, list<array<string, mixed>>, 2?: list<array<string, mixed>>, 3?: bool}> */
+    public static function mistakes(): iterable
+    {
+        $decide = ['decision' => true];
+        $final  = ['kind' => 'finalise', 'rule_kind' => 'finalise', 'rule_config' => []];
+        $value  = ['key' => 'meeting', 'label' => 'Meeting'];
+        $edge   = static fn (string $verdict, int $from, int $to): array => ['from' => $from, 'to' => $to, 'verdict' => $verdict];
+
+        yield 'nobody chosen' => [['code' => 'choose_who', 'step' => 2], [[], ['rule_kind' => 'role', 'rule_config' => []]]];
+        yield 'an add-on that is gone' => [['code' => 'rule_missing', 'step' => 1], [['rule_kind' => 'acme:ghost']]];
+        yield 'more stages than allowed' => [['code' => 'too_many_steps', 'count' => 5, 'limit' => 4], [[], [], [], [], []]];
+        yield 'a long name' => [['code' => 'step_name_too_long', 'step' => 1, 'limit' => 160], [['label' => str_repeat('a', 161)]]];
+        yield 'a decision that only tells' => [['code' => 'decides_and_tells', 'step' => 1], [['decision' => true, 'satisfied_by' => 'delivery']]];
+        yield 'too many values' => [['code' => 'too_many_values', 'limit' => 5, 'step' => 1], [['inputs' => array_fill(0, 6, $value)]]];
+        yield 'a value with no name' => [['code' => 'value_name_missing', 'value' => 2, 'step' => 1], [['inputs' => [$value, ['key' => 'room', 'label' => ' ']]]]];
+        yield 'a value with a long name' => [['code' => 'value_name_too_long', 'limit' => 80, 'step' => 1], [['inputs' => [['key' => 'room', 'label' => str_repeat('a', 81)]]]]];
+        yield 'one choice only' => [['code' => 'value_options_count', 'value' => 1, 'limit' => RouteStepInputs::MAX_OPTIONS, 'step' => 1], [['inputs' => [$value + ['type' => 'choice', 'options' => [['value' => 'a', 'label' => 'A']]]]]]];
+        yield 'a choice with no name' => [['code' => 'value_option_incomplete', 'value' => 1, 'step' => 1], [['inputs' => [$value + ['type' => 'choice', 'options' => [['value' => 'a', 'label' => 'A'], ['value' => 'b', 'label' => '']]]]]]];
+        yield 'values where nobody acts' => [['code' => 'values_not_here', 'step' => 1], [['satisfied_by' => 'delivery', 'inputs' => [$value]]]];
+        yield 'too many questions to leave out by' => [['code' => 'too_many_left_out', 'limit' => RouteStepExclusions::MAX, 'step' => 1], [['exclude_named_in' => array_map(static fn (int $n): string => 'q' . $n, range(0, RouteStepExclusions::MAX))]]];
+        yield 'opinions at a decision' => [['code' => 'opinions_not_here', 'step' => 1], [$decide + ['opinion_role_id' => 4]]];
+        yield 'too many days' => [['code' => 'days_out_of_range', 'limit' => RouteStepOpinions::MAX_DAYS, 'step' => 1], [['opinion_days' => 9999]]];
+        yield 'two final documents' => [['code' => 'one_final_only'], [[], $final, $final]];
+        yield 'the final document is not last' => [['code' => 'final_not_last'], [$final, []]];
+        yield 'no PDFs here' => [['code' => 'final_unavailable'], [[], $final], [], false];
+        yield 'a stage leads to itself' => [['code' => 'step_to_itself', 'step' => 1], [$decide, []], [$edge('approved', 1, 1)]];
+        yield 'a path from a stage that asks nothing' => [['code' => 'not_a_decision', 'step' => 1], [[], []], [$edge('approved', 1, 2)]];
+        yield 'a rejection to the final document' => [['code' => 'rejection_to_final', 'step' => 1], [$decide, $final], [$edge('rejected', 1, 2)]];
+        yield 'two paths for one answer' => [['code' => 'two_ways', 'step' => 1], [$decide, [], []], [$edge('approved', 1, 2), $edge('approved', 1, 3)]];
+    }
+
+    /**
+     * What a screen needs to say it in the reader's language (#3480).
+     *
+     * @param array<string, string|int>  $details
+     * @param list<array<string, mixed>> $stages
+     * @param list<array<string, mixed>> $edges
+     */
+    #[DataProvider('mistakes')]
+    public function testAMistakeInTheDrawingHasAFixedCode(array $details, array $stages, array $edges = [], bool $pdfs = true): void
+    {
+        $pdo   = $this->createStub(\PDO::class);
+        $rules = new RoutingRuleRegistry();
+        $rules->register('acme', ['committee' => new FakeCommitteeResolver()]);
+        $rules->registerCoreRoutingRules(
+            new RoleRuleResolver($pdo),
+            new RoleBelowActorRuleResolver($pdo),
+            new ExplicitRuleResolver(),
+            new GroupRuleResolver(new GroupResolver($pdo, new UserGroupRepository($pdo), static fn (): RoutingRuleRegistry => $rules)),
+        );
+        $steps = array_map(fn (array $stage, int $at): array => $this->stage($at + 1, $stage), $stages, array_keys($stages));
+
+        try {
+            (new RouteTemplateGraph($rules, static fn (): bool => $pdfs))->validate($steps, $edges, 4);
+            self::fail('This drawing must be refused.');
+        } catch (RouteTemplateRejectedException $e) {
+            self::assertSame($details, $e->details, $e->clientMessage);
+        }
+    }
+
+    public function testAPluginsOwnRuleKeepsItsOwnSentence(): void
+    {
+        try {
+            $this->graph->validate([$this->stage(1, ['rule_config' => []])], [], 20);
+            self::fail('This drawing must be refused.');
+        } catch (RouteTemplateRejectedException $e) {
+            self::assertSame([], $e->details);
+        }
     }
 
     public function testRefusesDuplicatePositions(): void

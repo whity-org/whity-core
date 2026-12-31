@@ -156,10 +156,10 @@ Core alone derives over 300 operations, about 150 KB of definitions every agent 
 
 | URL | `tools/list` returns |
 |---|---|
-| `/mcp` | the always-on tools and `get_proposal`, then `search_operations`, `call_operation` and `call_operation_for_list` |
+| `/mcp` | the always-on tools, `get_proposal`, `ask_person` and `read_answers`, then `search_operations`, `call_operation` and `call_operation_for_list` |
 | `/mcp?tools=full` | every operation the caller may call (the list before WHIT-750) |
 | `/mcp?tools=discover` | only `search_operations` and `call_operation` |
-| `/mcp?tools=guided` | `init_session`, `search_operations`, `get_proposal`, `call_operation_for_list`, then every operation the caller may call as its own tool; no `call_operation` (each operation keeps its own read/destructive annotations, as connector directories require) |
+| `/mcp?tools=guided` | `init_session`, `search_operations`, `get_proposal`, `ask_person`, `read_answers`, `call_operation_for_list`, then every operation the caller may call as its own tool; no `call_operation` (each operation keeps its own read/destructive annotations, as connector directories require) |
 | `?toolsets=core.forms,acme.*` | limits the list and search to those toolsets, in any mode (calls are not limited; the token's own `toolset:` scope is what restricts) |
 
 The bare URL's mode is one constant, `ToolSurfaceRequest::BARE_MODE`. Calling an operation by its own name with `tools/call` works in every mode. The WHIT-707 tools `search_tools`, `describe_tool` and `call_tool` still answer, unlisted, for one minor release.
@@ -192,7 +192,7 @@ Plugins declare these on a tool descriptor (`toolset`, `visibility`, `agentPolic
 | Description | 500 characters | Authored tools are refused; derived core by CI; derived plugin tools warn at load |
 | `inputSchema` | 8 KB encoded | A warning at load; CI for core |
 | Plugin always-on tools | 1 per plugin, read-only, turned on by an administrator | Extras are demoted with a warning at load |
-| The list at `/mcp` | 12 tools and 10 KB encoded | At runtime, per workspace. Past the cap, plugin tools drop out of the list and stay searchable. |
+| The list at `/mcp` | 14 tools and 10 KB encoded | At runtime, per workspace. Past the cap, plugin tools drop out of the list and stay searchable. |
 | `?tools=full` | None | Opt-in |
 
 ### Splits
@@ -243,6 +243,19 @@ For each permission a grant says Off, Ask first or Allowed. New grants start wit
 - It belongs to the person, the workspace and the app that asked, and expires after 7 days.
 
 The approval and undo routes are never on the MCP surface: an agent can't approve its own proposal or undo what it did. See `docs/design/MCP-TOOL-SURFACE.md` §5.11.
+
+### Asking the person a question (WHIT-2274)
+
+When an assistant needs a choice rather than a permission, it asks with `ask_person` and goes on with other work. The question waits in the person's Inbox under To do, with one notification on their devices.
+
+- `ask_person` takes `question`, two to four `options` and `suggested` (from 1), and may take `why`, `reason`, `notChecked`, `against`, an https `link`, `due` (a time with its time zone) and `urgent`. It goes to the person the connection acts for, in that workspace. There is nobody else to choose.
+- **Asking needs no approval**, because it changes nothing. For the same reason **an answer is never an approval**: a change still waits in Approvals. No answer is never a yes. Never ask for passwords, codes or keys.
+- **Three open questions for each connection.** The database holds the limit, so two calls at the same moment can't pass it. The same question sent again while it waits is not asked twice.
+- `read_answers` gives new answers and what still waits. Reading marks an answer as read, and the person can't change it after. `{id}` reads one again; `{takeBack}` takes back an open one.
+- **Only a signed-in person answers**, at `/api/me/agent-questions/{id}`. AI apps, agents and API keys are refused there, and there is no tool for it. Questions from a connection that lost its access stop waiting.
+- The first question notifies at once. What is asked in the next 30 minutes comes together in one notification. It opens the question and never answers it, follows the person's quiet hours, and has its own switch.
+
+Whity can't wake an assistant: it sees the answer the next time it looks.
 
 ### A person's own app asks first (WHIT-1892)
 
@@ -555,6 +568,12 @@ The server now emits the spec's list-change notifications:
 | `notifications/tools/list_changed` | the derived tool catalogue differs from the one this client was last told about |
 | `notifications/resources/list_changed` | likewise for the resource catalogue |
 | `notifications/prompts/list_changed` | likewise for the prompt catalogue |
+
+**Where.** On `/mcp`, `?tools=full` and `?tools=guided`. `?tools=discover` lists two fixed tools and announces nothing.
+
+**An app that doesn't listen.** Whity's own tools (`DiscoveryTools::ownTools()`) are also found by
+`search_operations` and run by `call_operation`, exactly as by their own name, so an app with an
+older list can use them. `call_operation_for_list` refuses them.
 
 **How it is decided.** The signal is content-derived, not event-driven: each worker
 hashes the catalogue it would actually serve (`src/Mcp/Notifications/CatalogSignature.php`)

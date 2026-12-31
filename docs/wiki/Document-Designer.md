@@ -43,6 +43,12 @@ converted template (`details.document_source_id`); issue a new document from
 it instead. Documents issued from editor templates record the template and
 published version, and a correction re-renders exactly that version.
 
+A correction reads Record and Chart blocks again, for the person who makes it
+(register E.16), and keeps the reference and the language. A PDF Whity makes
+again by itself (the number of a final approval, a route's final document from
+the same version) prints those blocks as the last PDF had them, from
+`document_print_data`. Documents printed before migration 530 have no such row.
+
 ## The verification QR
 
 It is automatic (register 6.7): Whity Render prints it at the end of each

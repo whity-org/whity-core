@@ -3548,6 +3548,7 @@ $tenantStorageConfigHandler = new \Whity\Api\TenantStorageConfigApiHandler(
 $router->register('GET',    '/api/storage-config', [$tenantStorageConfigHandler, 'get'],    null, null, CorePermissions::STORAGE_MANAGE);
 $router->register('PUT',    '/api/storage-config', [$tenantStorageConfigHandler, 'put'],    null, null, CorePermissions::STORAGE_MANAGE);
 $router->register('DELETE', '/api/storage-config', [$tenantStorageConfigHandler, 'delete'], null, null, CorePermissions::STORAGE_MANAGE);
+$router->register('DELETE', '/api/storage-config/earlier/{id:\d+}', [$tenantStorageConfigHandler, 'forgetEarlier'], null, null, CorePermissions::STORAGE_MANAGE);
 
 // 13a-quinquies. Admin-enforced 2FA policy CRUD + status (WC-525 PR-3).
 // Tenant-scoped via TenantContext and gated on security:manage. Reuses the
@@ -4122,7 +4123,14 @@ $ouReachResolver = new \Whity\Core\Ou\OuReachResolver($db->getPdo(), $resourceRo
 // The workspace's document themes (editor M4d, E.44, migration 170) and the
 // resolver the editor and printing share, so the page view and the PDF agree.
 $documentThemeRepository = new \Whity\Core\Document\Theme\DocumentThemeRepository($db->getPdo());
-$documentThemeResolver = new \Whity\Core\Document\Theme\DocumentThemeResolver($settingsService, $documentThemeRepository);
+$documentThemeResolver = new \Whity\Core\Document\Theme\DocumentThemeResolver(
+    $settingsService,
+    $documentThemeRepository,
+    // TH.11: a document starts from the app's theme. Built further down.
+    static function () use (&$brandingService): \Whity\Core\Branding\BrandingService {
+        return $brandingService;
+    },
+);
 // Comments and suggestions on those documents (editor M5, migrations 183-185):
 // served with GET /{id}, counted by the publish check (E.37), and routed below
 // beside the notifications they send.
@@ -4467,7 +4475,7 @@ $sourceDocumentPrinter = new \Whity\Core\Document\Print\SourceDocumentPrinter(
     new \Whity\Core\Document\DocumentSourceFileStore($storageDriver, $db->getPdo()),
     new \Whity\Core\Document\Print\PrintLabels($serverLabels),
     $letterheadLogo,
-    $documentThemeRepository,
+    $documentThemeResolver,
     // WHIT-1536: issued papers (proposals, quotes, invoices) print the
     // workspace's own name when it set no company or site name, never "Whity".
     new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()),
@@ -4508,7 +4516,7 @@ $documentPublishingHandler = new \Whity\Api\DocumentPublishingApiHandler(
     $letterheadLogo,
     $documentQrService,
     $documentIssuing,
-    $documentThemeRepository,
+    $documentThemeResolver,
     $documentCollab,
     new \Whity\Core\Document\Print\WorkspaceName($db->getPdo()),
     // Editor M7 (E.38): drafts print synced blocks as the library has them; publishing freezes them.
@@ -6913,7 +6921,7 @@ $inventoryItems = new \Whity\Core\Inventory\ItemService(
 // service, and a service saved in the calendar writes its item.
 $calendarServiceItems = new \Whity\Core\Calendar\ServiceItems($db->getPdo(), $calendarServiceRepository, $inventoryItems);
 $calendarHandler->setServiceItems($calendarServiceItems);
-$walkinsHandler->setPriceList(new \Whity\Core\Calendar\PriceList($calendarServiceRepository, $inventoryItems, $settingsService));
+$walkinsHandler->setPriceList(new \Whity\Core\Calendar\PriceList($calendarServiceRepository, $inventoryItems, $settingsService, $brandingService));
 foreach ([\Whity\Sdk\Hooks\Events::INVENTORY_ITEM_UPDATED, \Whity\Sdk\Hooks\Events::INVENTORY_ITEM_ARCHIVED] as $itemEvent) {
     $hookManager->listen($itemEvent, function ($data) use ($calendarServiceItems) {
         if (is_array($data) && is_int($data['tenant_id'] ?? null) && is_int($data['item_id'] ?? null)) {
@@ -9948,7 +9956,10 @@ $tenantMcpEnabled = static function (int $tenantId) use ($featureService): bool 
 // FrankenPHP workers answers for itself and none announces a change it cannot
 // then serve; the shared store is what keeps eight workers from each announcing
 // the same change to the same client.
-$mcpCatalogSignature = new CatalogSignature($toolDeriver, $resourceDeriver, $promptRegistry);
+$mcpCatalogSignature = new CatalogSignature($toolDeriver, $resourceDeriver, $promptRegistry, static function () use (&$mcpDiscovery): array {
+    /** @var \Whity\Mcp\Tools\Discovery\DiscoveryTools $mcpDiscovery built further down, before the first request */
+    return $mcpDiscovery->ownTools();
+});
 $mcpListChangedNotifier = new ListChangedNotifier(
     $mcpCatalogSignature,
     new DatabaseSharedStore($db->getPdo()),
@@ -10100,6 +10111,18 @@ $agentProposals = new \Whity\Core\Agent\AgentProposalRepository(
     $logger,
     static fn (string $tool): ?string => $mcpToolCatalogue()[$tool]['plainNameAr'] ?? null,
 ))->subscribe($hookManager);
+// WHIT-2274: what an assistant asks the person it acts for, and the one
+// notification that tells them.
+$agentQuestions = new \Whity\Core\Agent\AgentQuestionRepository($db->getPdo());
+$agentQuestionNotifier = new \Whity\Core\Notification\AgentQuestionNotifier(
+    $notificationDispatcher,
+    $agentQuestions,
+    $agentProposals,
+    $pushTransport,
+    new DatabaseSharedStore($db->getPdo()),
+    $queueService,
+);
+\Whity\register_service(\Whity\Core\Notification\AgentQuestionNotifier::class, $agentQuestionNotifier); // @phpstan-ignore-line
 // WHIT-833: previews of what a proposed call would change. Register one with
 // $proposalDiffs->register('<tool name>', fn (array $arguments, int $tenantId): ?array => ...).
 $proposalDiffs = new \Whity\Mcp\Tools\ProposalDiffRegistry();
@@ -10171,6 +10194,12 @@ $router->register('POST', '/api/me/agent-proposals/{id:\d+}/decline/undo', [$age
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/take-back', [$agentProposalsHandler, 'takeBackHeld'], null);
 $router->register('POST', '/api/me/agent-proposals/{id:\d+}/preview', [$agentProposalsHandler, 'previewAgain'], null);
 $router->register('POST', '/api/me/agent-proposals/bulk-approve',        [$agentProposalsHandler, 'bulkApprove'], null);
+// WHIT-2274: the person reads and answers what an assistant asked. Never on the
+// MCP surface, and refused to anything but a signed-in person.
+$agentQuestionsHandler = new \Whity\Api\AgentQuestionsApiHandler($agentQuestions, $agentProposals, $auditLogger);
+$router->register('GET',  '/api/me/agent-questions/{id:\d+}',        [$agentQuestionsHandler, 'show'],   null);
+$router->register('POST', '/api/me/agent-questions/{id:\d+}/answer', [$agentQuestionsHandler, 'answer'], null);
+$router->register('POST', '/api/me/agent-questions/{id:\d+}/later',  [$agentQuestionsHandler, 'later'],  null);
 // WHIT-872 (H.2), WHIT-1816: every inbox source and the caller's proposals in one list,
 // in the order the person chose (WHIT-2151). Session-gated and self-scoped like the two surfaces it reads.
 $meWaitingHandler = new \Whity\Api\MeWaitingApiHandler(
@@ -10182,6 +10211,7 @@ $meWaitingHandler = new \Whity\Api\MeWaitingApiHandler(
     $mcpToolCatalogue,
     new \Whity\Core\Dashboard\ListOrders($db->getPdo(), $settingsService),
     $agentProposalChecks,
+    $agentQuestions,
 );
 $router->register('GET', '/api/me/waiting', [$meWaitingHandler, 'list'], null);
 // WHIT-872 (H.4): the cards apps add to the caller's home. The handler lists only
@@ -10569,6 +10599,7 @@ $mcpDiscovery = new DiscoveryTools(
             }
             return $readable;
         },
+        questions: true,
     ),
     // WHIT-754: a plugin's always-on tool is listed only once this workspace's
     // admin turned it on (the mcp.always_on_plugin_tools setting).
@@ -10577,6 +10608,8 @@ $mcpDiscovery = new DiscoveryTools(
     $agentProposals,
     // WHIT-2034: the titles and everyday words plugins declared for their areas.
     pluginToolsets: $authoredMcpTools->toolsets(...),
+    // WHIT-2274: ask_person and read_answers.
+    questions: new \Whity\Mcp\Tools\Discovery\QuestionTools($agentQuestions, $agentQuestionNotifier->asked(...), $auditLogger),
 );
 // WHIT-765: /mcp/<split>, one slice of the server at its own URL. Plugins load
 // later, so their toolsets are read when asked for.
@@ -10670,11 +10703,11 @@ $mcpTransportHandler = new McpTransportHandler(
     protectedResource: $mcpProtectedResource,
     splits: $mcpSplits,
     // WHIT-748: /mcp?tools=default lists the always-on tools, then the same
-    // discovery tools, which reach everything else. Its list changes only when
-    // the always-on set does, so it announces no list_changed either.
+    // discovery tools, which reach everything else. It says when tools changed
+    // (WHIT-2274): an update can add one of Whity's own to this list too.
     defaultDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
-            'initialize' => new InitializeHandler(listChanged: false, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
+            'initialize' => new InitializeHandler(listChanged: true, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
             'server/discover' => new DiscoverHandler(
                 \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions() . ' A few everyday tools are listed directly. Add ?tools=full to the URL for every operation as its own tool.',
             ),
@@ -10684,6 +10717,7 @@ $mcpTransportHandler = new McpTransportHandler(
         $tokenValidator,
         $mcpRateLimiter,
         $tenantMcpEnabled,
+        $mcpListChangedNotifier,
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
         connectedApp: $mcpConnectedApp,
@@ -10693,7 +10727,7 @@ $mcpTransportHandler = new McpTransportHandler(
     // annotations, and no call_operation. What connector directories require.
     guidedDispatcher: new Dispatcher(
         $mcpWithWorkspaceTools(array_merge($mcpHandlers, [
-            'initialize' => new InitializeHandler(listChanged: false, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
+            'initialize' => new InitializeHandler(listChanged: true, instructions: \Whity\Mcp\Tools\Discovery\SessionBriefing::instructions(), splitTitle: $mcpSplitTitle),
             'server/discover' => new DiscoverHandler(
                 'Call init_session first. Find operations with search_operations; each operation is its own tool, named by its operationId.',
             ),
@@ -10710,6 +10744,7 @@ $mcpTransportHandler = new McpTransportHandler(
         $tokenValidator,
         $mcpRateLimiter,
         $tenantMcpEnabled,
+        $mcpListChangedNotifier,
         recordTokenUse: $mcpRecordTokenUse,
         recordSignIn: $mcpRecordSignIn,
         connectedApp: $mcpConnectedApp,

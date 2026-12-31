@@ -187,7 +187,7 @@ final class TenantConfinedSessionTest extends TestCase
     public function testEveryPersonalOrOwnershipChangeIsRefusedOrKnownToStayInTheWorkspace(): void
     {
         $insideTheWorkspace = [
-            'after-sign-in', 'agent-actions', 'agent-proposals', 'agents', 'assistant', 'away', 'consents',
+            'after-sign-in', 'agent-actions', 'agent-proposals', 'agent-questions', 'agents', 'assistant', 'away', 'consents',
             'conversations', 'dashboard', 'display-preferences', 'form-submissions', 'forms', 'home-cards', 'look',
             'messages', 'notification-preferences', 'notifications', 'permitted-actions', 'private-chats',
             'push-subscriptions', 'quiet-hours', 'reviews', 'splash',

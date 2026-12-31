@@ -14,16 +14,44 @@ interface Entry {
   urgent?: boolean;
   item?: Row;
   proposal?: Row & { id: number };
+  question?: Row & { id: number };
 }
 
 const at = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString().slice(0, 19).replace('T', ' ');
-const key = (row: Entry) => (row.proposal ? `proposal:${row.proposal.id}` : `${row.source}:${String(row.item?.id)}`);
+const key = (row: Entry) => (row.question ? `question:${row.question.id}` : row.proposal ? `proposal:${row.proposal.id}` : `${row.source}:${String(row.item?.id)}`);
 
 export function sampleProposal(id: number, ago: number, more: Row): Row & { id: number } {
   return {
     id, agent: { name: 'Sales agent', nameAr: 'مساعد المبيعات' }, status: 'waiting', tool: 'post_api_contacts', tier: 1, summary: '', subject: null, arguments: {},
     diff: null, permissions: [], undoWindowSeconds: 1800, result: null, decidedAt: null, expiresAt: at(-900), createdAt: at(ago), action: null, items: null, agentPaused: false, ...more,
   };
+}
+
+/** What assistants ask (WHIT-2274), as `/me/agent-questions/{id}` answers. */
+export function sampleQuestions(ar: boolean): (Row & { id: number })[] {
+  const L = (en: string, arabic: string) => (ar ? arabic : en);
+  const ask = (id: number, ago: number, more: Row) => ({
+    id, status: 'open', link: null, dueAt: null, urgent: false, suggested: 0, answer: null, note: null, answeredAt: null, readAt: null, laterUntil: null,
+    createdAt: `${at(ago).replace(' ', 'T')}Z`, ...more,
+  });
+  return [
+    ask(71, 2, {
+      agent: { name: 'Website assistant', nameAr: 'مساعد الموقع' }, urgent: true,
+      question: L('Which photo goes on the new menu page?', 'أي صورة نضع في صفحة القائمة الجديدة؟'),
+      reason: L('The page is finished except for the big picture at the top.', 'الصفحة جاهزة، ولا ينقصها إلا الصورة الكبيرة في أعلاها.'),
+      options: [L('The bread shelf', 'رف الخبز'), L('The oven', 'الفرن')],
+      suggestedWhy: L('It stays clear on a small phone.', 'تبقى الصورة واضحة على شاشة الهاتف.'),
+      notChecked: L('How it looks when printed.', 'شكلها عند الطباعة.'),
+      against: L('The oven picture feels warmer.', 'صورة الفرن أكثر دفئًا.'),
+    }),
+    ask(72, 20, {
+      agent: { name: 'Stock assistant', nameAr: 'مساعد المخزون' },
+      question: L('Count the stock on Friday or on Saturday?', 'هل نجرد المخزون يوم الجمعة أم السبت؟'),
+      reason: L('The count takes about two hours and the shop stays open.', 'يستغرق الجرد نحو ساعتين، ويبقى المحل مفتوحًا.'),
+      options: [L('Friday morning', 'صباح الجمعة'), L('Saturday', 'السبت'), L('Another day', 'يوم آخر')],
+      suggestedWhy: L('It was the quietest time in December.', 'كان أهدأ وقت في ديسمبر.'), notChecked: L('Who is on holiday that day.', 'من هو في إجازة ذلك اليوم.'), against: null,
+    }),
+  ];
 }
 
 function waiting(ar: boolean, many: boolean): Entry[] {
@@ -53,10 +81,14 @@ function waiting(ar: boolean, many: boolean): Entry[] {
   ];
 }
 
-export async function showSampleInbox(page: Page, { arabic = false, many = false } = {}): Promise<void> {
+export async function showSampleInbox(page: Page, { arabic = false, many = false, questions = false } = {}): Promise<void> {
   const L = (en: string, ar: string) => (arabic ? ar : en);
   const gone = new Set<string>();
-  const all = waiting(arabic, many);
+  const asked = questions ? sampleQuestions(arabic) : [];
+  const all: Entry[] = [
+    ...asked.map((question, i): Entry => ({ source: 'agent_questions', ago: i === 0 ? 2 : 20, urgent: question.urgent === true, question })),
+    ...waiting(arabic, many),
+  ];
   const open = () => all.filter((row) => !gone.has(key(row)));
 
   await page.route((url) => url.pathname === '/api/v1/me/waiting', (route) => {
@@ -67,19 +99,30 @@ export async function showSampleInbox(page: Page, { arabic = false, many = false
     const start = Number(q.get('cursor') ?? 0);
     const end = start + Number(q.get('limit') ?? 25);
     const proposals = open().filter((row) => row.proposal).length;
+    const asking = open().filter((row) => row.question).length;
     return route.fulfill({
       json: {
         data: listed.slice(start, end).map((row) => ({
-          key: key(row), kind: row.proposal ? 'proposal' : 'inbox', at: at(row.ago), source: row.source,
-          ...(row.proposal ? { proposal: row.proposal } : { item: { ...row.item, timestamp: at(row.ago) } }),
+          key: key(row), kind: row.question ? 'question' : row.proposal ? 'proposal' : 'inbox', at: at(row.ago), source: row.source,
+          ...(row.question ? { question: row.question } : row.proposal ? { proposal: row.proposal } : { item: { ...row.item, timestamp: at(row.ago) } }),
         })),
-        counts: { inbox: open().length - proposals, proposals, total: open().length },
+        counts: { inbox: open().length - proposals - asking, proposals, questions: asking, total: open().length },
         types: [...new Set(rows.map((row) => row.source))].map((name) => ({ key: name, label: name, count: rows.filter((row) => row.source === name).length })),
         next_cursor: end < listed.length ? String(end) : null,
         unavailable: [],
         truncated: [],
       },
     });
+  });
+  await page.route((url) => /^\/api\/v1\/me\/agent-questions\/\d+(\/(answer|later))?$/.test(url.pathname), (route) => {
+    const path = new URL(route.request().url()).pathname;
+    const question = asked.find((one) => one.id === Number(path.split('/')[5]));
+    if (!question) return route.fulfill({ status: 404, json: { error: 'Not found' } });
+    const sent = route.request().postDataJSON() as { option?: number; note?: string | null; until?: string } | null;
+    if (path.endsWith('/answer')) Object.assign(question, { status: 'answered', answer: sent?.option, note: sent?.note ?? null, answeredAt: `${at(0).replace(' ', 'T')}Z`, laterUntil: null });
+    if (path.endsWith('/later')) question.laterUntil = sent?.until;
+    if (route.request().method() === 'POST') gone.add(`question:${question.id}`);
+    return route.fulfill({ json: { data: question } });
   });
   await page.route((url) => /^\/api\/v1\/me\/agent-proposals\/\d+\/decline(\/undo)?$/.test(url.pathname), (route) => {
     const path = new URL(route.request().url()).pathname;

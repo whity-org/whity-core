@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.292.0",
+    "sdk_version": "1.293.0",
     "core_version": "0.2.43",
     "updated": "2026-12-26",
     "ratings": {
@@ -101,6 +101,10 @@
                 {
                     "what": "$ctx->contacts() (Contacts\\WorkspaceContacts): the same reads and writes in the workspace the call runs in, with no workspace argument; also $ctx->timeOff(), away() and bookings(). Every contribution point also has its 2.0 name under Contribute\\",
                     "since": "1.161"
+                },
+                {
+                    "what": "$ctx->contacts()->createUnlessExists(): add a contact unless a live one has the same value in a field, as one step that holds under two requests at once",
+                    "since": "1.293"
                 },
                 {
                     "what": "Events contacts.contact.created and contacts.contact.updated, when a contact is added or changed by a person, an import, a plugin or a converted lead",
@@ -433,6 +437,10 @@
                 {
                     "what": "Sales\\SalesOrders host service: list and read the workspace's sales orders with what is delivered and invoiced, and take a new one once per caller's externalRef as a person with sales_orders:write; core reserves the goods at the ship-from place; Testing\\FakeSalesOrders",
                     "since": "1.218"
+                },
+                {
+                    "what": "$ctx->sales(): the same orders with the plugin's own references, so two plugins with one reference each get their own order, and the order names the plugin that took it",
+                    "since": "1.293"
                 },
                 {
                     "what": "Events sales.order.created, sales.order.delivered, sales.order.invoiced and sales.order.cancelled, each with its .async twin",

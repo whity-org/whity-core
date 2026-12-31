@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Core\Plugin;
 
 use PHPUnit\Framework\TestCase;
+use Whity\Core\Contacts\CreatesUnlessExists;
 use Whity\Core\Plugin\HostPluginContext;
 use Whity\Core\Tenant\TenantContext;
 use Whity\Sdk\Calendar\Bookings;
@@ -50,6 +51,7 @@ final class PinnedWorkspaceServicesTest extends TestCase
         $scope->contacts()->get(3);
         $scope->contacts()->findByField('northwind.code', 'DK-1');
         $scope->contacts()->list(['is_supplier' => true]);
+        $scope->contacts()->createUnlessExists(['name' => 'Example Components'], 'northwind.code', 4);
         $scope->timeOff()->forPerson(4, '2026-11-24T00:00:00Z', '2026-11-25T00:00:00Z');
         $scope->timeOff()->byExternalRef('northwind.leave:1');
         $scope->away()->at(4, '2026-11-24T09:00:00Z');
@@ -60,7 +62,7 @@ final class PinnedWorkspaceServicesTest extends TestCase
         $scope->bookings()->confirmPaid(9, 'pay_1');
 
         self::assertSame([
-            ['contacts.get', 7], ['contacts.findByField', 7], ['contacts.list', 7],
+            ['contacts.get', 7], ['contacts.findByField', 7], ['contacts.list', 7], ['contacts.createUnlessExists', 7],
             ['timeOff.forPerson', 7], ['timeOff.byExternalRef', 7], ['away.at', 7], ['bookings.release', 7],
             ['timeOff.create', 8], ['timeOff.cancel', 8], ['bookings.confirmPaid', 8],
         ], $this->calls);
@@ -136,7 +138,7 @@ final class PinnedWorkspaceServicesTest extends TestCase
         };
         $contact = new Contact(3, 'Example Bakery', true, false);
 
-        \Whity\register_service(Contacts::class, new class ($record, $contact) implements Contacts {
+        \Whity\register_service(Contacts::class, new class ($record, $contact) implements Contacts, CreatesUnlessExists {
             public function __construct(private readonly \Closure $record, private readonly Contact $contact)
             {
             }
@@ -162,6 +164,12 @@ final class PinnedWorkspaceServicesTest extends TestCase
             public function create(int $tenantId, array $data, int $actingProfileId): Contact
             {
                 ($this->record)('contacts.create', $tenantId);
+                return $this->contact;
+            }
+
+            public function createUnlessExists(int $tenantId, array $data, string $fieldKey, int $actingProfileId): Contact
+            {
+                ($this->record)('contacts.createUnlessExists', $tenantId);
                 return $this->contact;
             }
 

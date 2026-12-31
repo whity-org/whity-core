@@ -91,6 +91,16 @@ The endpoint `https://your-whity-host/mcp` gives the app `init_session`, a few e
 
 If you connect as an agent rather than as yourself, a write may not run straight away. `tools/call` then returns a normal result whose JSON has a top-level `proposal`, with an `id` and `status: "waiting"`. Nothing has happened yet: tell the person it's waiting for them. `get_proposal {id}` says whether it was approved, declined or expired. Once approved, `result` says whether it is done, which operation it was and a `reference`: the proposal's number, and the record's when there is one. What the operation answered is for the person, in Approvals.
 
+### When you need the person's choice
+
+Ask with `ask_person` and go on with other work; it waits in the person's Whity Inbox and their phone tells them. Read the answer later with `read_answers`. No answer is never a yes, and an answer is never an approval. See [MCP server](MCP-Server.md).
+
+### When a new tool is missing
+
+An app keeps the list of tools it got when it connected, so after an update it may not show a new one yet. The assistant can use it all the same: `search_operations` finds Whity's own tools too, and `call_operation` runs them by name (`ask_person`, for example). On `?tools=guided`, call the tool by its own name.
+
+To see it in the list, start a new session in the app. Reconnect only if that doesn't help. On `/mcp`, `?tools=guided` and `?tools=full`, Whity tells the app when the list has changed, but not every app listens.
+
 ### Per-app setup, and what is not yet confirmed
 
 The setups come from `@whity/features/mcp`, so the desktop shell or your own frontend can offer the same ones. They were checked against each vendor's documentation on 2026-10-28.

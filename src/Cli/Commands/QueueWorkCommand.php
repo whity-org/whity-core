@@ -201,6 +201,7 @@ final class QueueWorkCommand implements CliCommand
                 getenv('STORAGE_ROOT') ?: (dirname(__DIR__, 3) . '/storage'),
                 $this->logger,
                 $jobPlugin,
+                $workerBranding,
             );
             // Messages (ADR 0016): the worker hands queued messages to their
             // channels. Core's email and web chat are built here; a plugin's
@@ -346,6 +347,19 @@ final class QueueWorkCommand implements CliCommand
 
                     return $approvals->runHeld($tenantId, $proposalId, $until);
                 }, new \Whity\Core\Queue\QueueService($repo)),
+                false
+            );
+            // WHIT-2274: the questions assistants asked within half an hour, told together.
+            $registry->register(
+                \Whity\Core\Notification\AgentQuestionsTogetherJob::NAME,
+                new \Whity\Core\Notification\AgentQuestionsTogetherJob(static function (int $tenantId, int $profileId): bool {
+                    $notifier = \Whity\app(\Whity\Core\Notification\AgentQuestionNotifier::class);
+                    if (!$notifier instanceof \Whity\Core\Notification\AgentQuestionNotifier) {
+                        throw new \RuntimeException('The question notifications are not registered in this worker.');
+                    }
+
+                    return $notifier->together($tenantId, $profileId);
+                }),
                 false
             );
             $registry->register(

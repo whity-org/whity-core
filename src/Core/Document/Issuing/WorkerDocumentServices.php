@@ -67,9 +67,10 @@ final class WorkerDocumentServices
      * @param (\Closure(string): (array{plugin: string, permissions: list<string>}|null))|null $jobPlugin
      *        the plugin a running job belongs to and the permissions it
      *        declares, so its jobs can issue in the background where allowed
+     * @param \Whity\Core\Branding\BrandingService|null $branding the look papers print in
      * @return array{slots: TemplateSlotRegistry, fields: DocumentFieldRegistry}
      */
-    public static function register(PDO $pdo, HookManager $hooks, array $env, string $storageRoot, ?LoggerInterface $logger = null, ?\Closure $jobPlugin = null): array
+    public static function register(PDO $pdo, HookManager $hooks, array $env, string $storageRoot, ?LoggerInterface $logger = null, ?\Closure $jobPlugin = null, ?\Whity\Core\Branding\BrandingService $branding = null): array
     {
         $settings = new SettingsService(new GlobalSettingsRepository($pdo), new TenantSettingsRepository($pdo));
         $permissions = new PermissionRegistry();
@@ -124,7 +125,7 @@ final class WorkerDocumentServices
 
         // One document stack for the worker (#1151): issuing and the SDK's
         // DocumentRenderer share its storage driver, issuer and renderer.
-        $parts = new WorkerDocumentParts($pdo, $settings, $hooks, $fields, $embeds, $env, $storageRoot);
+        $parts = new WorkerDocumentParts($pdo, $settings, $hooks, $fields, $embeds, $env, $storageRoot, $branding);
         $issuing = WorkerDocumentIssuing::build($pdo, $settings, $hooks, $roleChecker, $resourceTypes, $fields, $embeds, $slots, $env, $storageRoot, $parts);
 
         \Whity\register_service(DocumentFieldRegistry::class, $fields);

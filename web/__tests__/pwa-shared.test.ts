@@ -39,6 +39,11 @@ describe('the web app manifest (#1733)', () => {
     expect(icons.every((i) => i.src.endsWith('?v=abc123'))).toBe(true);
   });
 
+  it("opens on the look's own page colour, and on white without one (WHIT-2271)", () => {
+    expect(buildManifest(install, 'en').background_color).toBe('#ffffff');
+    expect(buildManifest({ ...install, background: '#faf6ef' }, 'en').background_color).toBe('#faf6ef');
+  });
+
   it('installs under the Arabic name, right to left, in Arabic', () => {
     expect(buildManifest(install, 'ar')).toMatchObject({ name: 'وايتي', short_name: 'وايتي', lang: 'ar', dir: 'rtl' });
   });
@@ -135,6 +140,28 @@ describe('the service worker (#1733)', () => {
     await w.fetchEvent('https://app.whity.dev/_next/static/chunks/app.js');
     expect([...w.stored.keys()]).toEqual(['https://app.whity.dev/_next/static/chunks/app.js']);
     expect(await w.fetchEvent('https://app.whity.dev/favicon.ico')).toBeUndefined();
+  });
+
+  it('wears a theme chosen without a skin, and stays plain without either (WHIT-2271)', async () => {
+    expect(offlineSkin(null, parseTokens(null))).toBeNull();
+    const theme = offlineSkin(null, parseTokens({ light: { primary: '#c8f03c', 'primary-foreground': '#0c1f1c', background: '#f4f7ee' }, dark: {}, vars: { 'wy-radius-control': '0px' } }));
+    expect(theme).toMatchObject({ logo: null, art: null, files: [] });
+    const w = loadWorker(serviceWorkerSource({ version: 'v1', cacheStatic: false, name: { en: 'Northwind', ar: 'نورثويند' }, themeColor: '#c8f03c', skin: theme }), async () => {
+      throw new TypeError('offline');
+    });
+    const html = (await (await w.fetchEvent('https://app.whity.dev/', 'navigate'))?.text()) ?? '';
+    expect(html).toContain('--bg:#f4f7ee;');
+    expect(html).toContain('--brand:#c8f03c;--on:#0c1f1c;');
+    expect(html).toContain('--control:0px');
+    expect(html).toContain('<span data-l="en">Northwind</span>');
+    expect(html).not.toContain('undefined');
+  });
+
+  it('writes a dark label on a light main colour (WHIT-2271)', async () => {
+    const w = loadWorker(serviceWorkerSource({ version: 'v1', cacheStatic: false, name: { en: 'Northwind', ar: 'نورثويند' }, themeColor: '#c8f03c', labelColor: '#171717' }), async () => {
+      throw new TypeError('offline');
+    });
+    expect(await (await w.fetchEvent('https://app.whity.dev/', 'navigate'))?.text()).toContain('background:#c8f03c;color:#171717;');
   });
 
   it('escapes the workspace name on the offline page', async () => {
