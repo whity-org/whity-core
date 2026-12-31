@@ -20,7 +20,7 @@ final class SearchableRecords
     public const TITLE    = 1.5;
     public const SUBTITLE = 1.1;
     public const DETAIL   = 1.0;
-    /** Text a person sees only after opening the record. */
+    /** Longer text, seen only after opening the record. Its words must be there as typed: in a long text a slip fits something everywhere. */
     public const INSIDE   = 0.9;
 
     /**
@@ -31,7 +31,8 @@ final class SearchableRecords
      * @param string|null                                         $at     the record's own date, for "last month" and for equal matches
      * @param array<string, string>                               $states by a name of {@see SearchWords}: the SQL that is true for a record in it
      * @param array<string, SearchLink>                           $links  the $fields that stand on another table's record, by the same name
-     * @param array{0: string, 1: string}|null                    $table  a table of {@see SearchIndex} and its name in $from, when the other fields are exactly its columns
+     * @param array{0: string, 1: string}|null                    $table  a table of {@see SearchIndex} and its name in $from, when the other fields are exactly its columns. The fields that count as {@see self::INSIDE} are its {@see SearchIndex::TEXTS}
+     * @param array<string, SearchNotes>                          $notes  the $fields that are notes in a table of their own, by the same name
      * @param array<string, string>                               $amounts the $fields that are an amount, by the same name: the column with its minor units
      */
     public function __construct(
@@ -48,6 +49,7 @@ final class SearchableRecords
         public readonly array $links = [],
         public readonly ?array $table = null,
         public readonly array $amounts = [],
+        public readonly array $notes = [],
     ) {
     }
 }

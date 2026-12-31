@@ -15,7 +15,7 @@ final class SearchScore
     /** A record that fits this much less than the best one is noise. */
     private const NOISE = 0.35;
 
-    /** @var \WeakMap<SearchTerm, array<string, array{float, bool}>>|null */
+    /** @var \WeakMap<SearchTerm, \ArrayObject<string, array{float, bool}>>|null */
     private static ?\WeakMap $judged = null;
 
     /**
@@ -123,7 +123,7 @@ final class SearchScore
         foreach ($texts as [$text, $words, $weight]) {
             $inside = $weight <= SearchableRecords::INSIDE ? SearchMatch::INSIDE : null;
             foreach ($words as $word) {
-                [$score, $close] = self::word($term, $word);
+                [$score, $close] = self::word($term, $word, $inside === null);
                 if ($score > 0) {
                     $keep($score * $weight, $word, $close ? SearchMatch::CLOSE : $inside);
                 }
@@ -147,21 +147,21 @@ final class SearchScore
     }
 
     /** @return array{float, bool} how well, and whether it is only close */
-    private static function word(SearchTerm $term, string $word): array
+    private static function word(SearchTerm $term, string $word, bool $slips): array
     {
         // The same words stand on many records.
         self::$judged ??= new \WeakMap();
-        $known = self::$judged[$term] ?? [];
-        if (!isset($known[$word])) {
-            $known[$word] = self::compare($term, $word);
-            self::$judged[$term] = $known;
+        $known = self::$judged[$term] ??= new \ArrayObject();
+        $key = ($slips ? '~' : '=') . $word;
+        if (!isset($known[$key])) {
+            $known[$key] = self::compare($term, $word, $slips);
         }
 
-        return $known[$word];
+        return $known[$key];
     }
 
     /** @return array{float, bool} */
-    private static function compare(SearchTerm $term, string $word): array
+    private static function compare(SearchTerm $term, string $word, bool $slips): array
     {
         $typed = $term->word;
         if ($typed === $word) {
@@ -186,7 +186,7 @@ final class SearchScore
         if (mb_strlen($b) >= 4 && str_starts_with($a, $b)) {
             return [0.8, false];
         }
-        if ($term->forgives() && self::isClose($a, $b)) {
+        if ($slips && $term->forgives() && self::isClose($a, $b)) {
             return [0.65, true];
         }
 

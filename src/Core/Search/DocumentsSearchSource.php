@@ -52,6 +52,8 @@ final class DocumentsSearchSource extends RecordSource
                 'title'         => ['documents.title', SearchableRecords::TITLE],
                 'template_name' => ['documents.template_name', SearchableRecords::SUBTITLE],
                 'number'        => ['documents.number', SearchableRecords::DETAIL],
+                // What was filled in. A sheet of thousands of labels is not read through.
+                'filled_in'     => ['CASE WHEN LENGTH(CAST(documents.variable_data AS TEXT)) <= 200000 THEN CAST(documents.variable_data AS TEXT) END', SearchableRecords::INSIDE, true],
             ],
             $where,
             $params,

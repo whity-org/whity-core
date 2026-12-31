@@ -53,6 +53,7 @@ final class InvoicesSearchSource extends RecordSource
                 'supplier_number' => ['i.supplier_number', SearchableRecords::TITLE],
                 'who'             => ['c.name', SearchableRecords::TITLE],
                 'total'           => [$this->amount('i.total_minor', 'i.currency'), SearchableRecords::SUBTITLE],
+                'notes'           => ['i.notes', SearchableRecords::INSIDE],
             ],
             "i.tenant_id = :tenant_id AND i.kind IN ({$kinds})" . $this->branches->readable($context->tenantId, $context->profileId, 'i', $this->bills),
             [':tenant_id' => $context->tenantId],
