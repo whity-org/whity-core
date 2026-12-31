@@ -19,7 +19,8 @@ import { cn } from '@/lib/utils';
 import type { ChatStatus } from '@/lib/chat-wire';
 import { setStatuses, useStatusOf } from '@/lib/live-updates';
 import { FieldSelect } from '@/components/field-select';
-import { chatErrorText, type ChatApi } from './chat-api';
+import { type ChatApi } from './chat-api';
+import { useChatErrorText } from './use-chat-refusal';
 
 const STATUS_MAX = 100;
 const EMOJI = ['📅', '📞', '🎧', '🏠', '🚗', '🍽️', '☕', '🤒', '🌴', '🎉', '🕌', '📚', '🏃', '👶', '💬', '✅'];
@@ -158,6 +159,7 @@ export function StatusDialog({
   onClose: () => void;
 }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const line = useStatusLine();
   const own = status !== null && (status.emoji !== null || status.text !== null) ? status : null;
   const [emoji, setEmoji] = useState(initial?.emoji ?? own?.emoji ?? '');

@@ -134,7 +134,7 @@ final class ChatWebhooksApiHandler
         try {
             return $fn($tenantId, ChatViewer::person($profileId));
         } catch (ChatException $e) {
-            return Response::error($e->plain(), $e->status());
+            return Response::error($e->plain(), $e->status(), $e->details());
         } catch (\Throwable $e) {
             \Whity\Core\Log\ScrubbedErrorLog::failure('[ChatWebhooksApiHandler] request failed', $e);
 

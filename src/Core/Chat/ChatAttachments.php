@@ -51,7 +51,7 @@ final class ChatAttachments
         $kind = $checked['kind'];
         $duration = isset($about['duration_ms']) ? max(0, (int) $about['duration_ms']) : null;
         if ($kind === 'voice' && $duration !== null && $duration > ChatAttachmentPolicy::MAX_VOICE_MS + 2000) {
-            throw new ChatException('Voice messages can be up to 5 minutes long.');
+            throw new ChatException('Voice messages can be up to 5 minutes long.', reason: 'voice_long');
         }
         $transcript = isset($about['transcript']) ? trim(mb_substr((string) $about['transcript'], 0, 4000)) : null;
 

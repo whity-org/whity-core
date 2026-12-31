@@ -24,6 +24,7 @@ jest.mock('@/lib/api/client', () => ({
 }));
 jest.mock('@/lib/toast-context', () => ({ useToast: () => ({ addToast: jest.fn() }) }));
 jest.mock('@whity/features/i18n', () => ({
+  useLanguageCode: () => 'en',
   useTranslation: () => (_k: string, fallback: string, p?: Record<string, string>) => fallback.replace(/\{(\w+)\}/g, (_m, n: string) => p?.[n] ?? ''),
 }));
 jest.mock('@whity/features/datetime', () => ({

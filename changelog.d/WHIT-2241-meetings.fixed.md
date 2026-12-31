@@ -1,0 +1,1 @@
+- **Meetings say in plain words why something can't be done.** When a meeting, its agenda, attendance or a decision can't be saved, people now see a short reason and what to do, in English or Arabic, in place of a technical sentence.

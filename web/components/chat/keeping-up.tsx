@@ -25,9 +25,10 @@ import { cn } from '@/lib/utils';
 import type { ChatFollowedThread, ChatFound, ChatInboxItem, ChatMessage } from '@/lib/chat-wire';
 import { attachmentsLine } from './attachments';
 import { messageWords } from './channel-news';
-import { chatErrorText, type ChatApi, type SearchAsked } from './chat-api';
+import { type ChatApi, type SearchAsked } from './chat-api';
 import { chatTitle } from './channels';
 import { Marked } from './message-parts';
+import { useChatErrorText } from './use-chat-refusal';
 
 const LIST_MS = 15000;
 const LIVE_MS = 30000;
@@ -214,6 +215,7 @@ export function SearchEverywhere({
   onBack: () => void;
 }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const { dateTime } = useDateDisplay();
   const [typed, setTyped] = useState(asked.q);
   const [found, setFound] = useState<{ for: SearchAsked; data: ChatFound[]; words: string[]; more: boolean } | null>(null);
@@ -248,7 +250,7 @@ export function SearchEverywhere({
     return () => {
       live = false;
     };
-  }, [api, asked]);
+  }, [api, asked, chatErrorText]);
 
   const more = async () => {
     const last = found?.data[found.data.length - 1];
@@ -399,6 +401,7 @@ function ThreadLine({ m, t }: { m: ChatMessage; t: TranslateFn }) {
 /** The threads a person follows, latest reply first. */
 export function ThreadsView({ api, onOpen, onBack }: { api: ChatApi; onOpen: (place: ChatPlace) => void; onBack: () => void }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const { dateTime } = useDateDisplay();
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [threads, setThreads] = useState<{ unread: boolean; data: ChatFollowedThread[]; more: boolean } | null>(null);
@@ -418,7 +421,7 @@ export function ThreadsView({ api, onOpen, onBack }: { api: ChatApi; onOpen: (pl
     } catch (e) {
       setError(chatErrorText(e, ''));
     }
-  }, [api, unreadOnly]);
+  }, [api, unreadOnly, chatErrorText]);
   useEffect(() => {
     let live = true;
     api.threads(unreadOnly).then(
@@ -428,7 +431,7 @@ export function ThreadsView({ api, onOpen, onBack }: { api: ChatApi; onOpen: (pl
     return () => {
       live = false;
     };
-  }, [api, unreadOnly]);
+  }, [api, unreadOnly, chatErrorText]);
   useLivePoll(() => void load(), { every: LIST_MS, everyLive: LIVE_MS, gap: 2000, wants: (n) => n.kind === 'message' });
 
   const shown = threads?.unread === unreadOnly ? threads : null;

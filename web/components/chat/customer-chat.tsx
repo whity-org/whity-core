@@ -36,7 +36,7 @@ import { Checkbox } from '@whity/ui/checkbox';
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { apiFetch } from '@/lib/api/client';
 import type { ChatBlockedSender } from '@/lib/chat-wire';
-import { chatApi, chatErrorText } from './chat-api';
+import { chatApi, chatRefused } from './chat-api';
 import { OpeningHeader, PhonePane, useScreenLayers } from './phone-screens';
 import { CustomerBlockCard, CustomerBlockDialog, useCustomerBlockOptions, wordsAbove } from './customer-blocks';
 import { useWorkspaceCurrency } from '@/lib/branding-context';
@@ -50,17 +50,12 @@ import { cn } from '@/lib/utils';
 import {
   contactLabel,
   displayAddress,
-  errorText,
   isPending,
   type ConversationDetail,
   type ConversationStatus,
   type Message,
 } from '@/lib/messages-wire';
-
-/** `errorText` reads a body; the typed client has already parsed it into `error`. */
-function rebuilt(response: Response, error: unknown): Response {
-  return new Response(JSON.stringify(error ?? null), { status: response.status });
-}
+import { useChatErrorText } from './use-chat-refusal';
 
 const POLL_MS = 5000;
 /** While live updates say what changed. Shorter than a team chat's: email comes in through a worker, which can't say so. */
@@ -157,6 +152,7 @@ export function CustomerChat({
   toMessage?: number | null;
 }) {
   const t = useTranslation('admin');
+  const chatErrorText = useChatErrorText();
   const tc = useTranslation('chat');
   const { user } = useAuth();
   const { addToast } = useToast();
@@ -245,7 +241,7 @@ export function CustomerChat({
       body,
     });
     if (!response.ok) {
-      addToast(await errorText(rebuilt(response, error), t('messages.error.update', 'That change was not saved.')), 'error');
+      addToast(chatErrorText(chatRefused(response.status, error), t('messages.error.update', 'That change was not saved.')), 'error');
       return;
     }
     addToast(done, 'success');
@@ -265,7 +261,7 @@ export function CustomerChat({
           : await api.POST('/api/v1/messages/conversations/{id}/notes', options);
       if (!response.ok) {
         // Nothing is lost: the words stay in the box to try again.
-        addToast(await errorText(rebuilt(response, error), t('messages.error.send', 'Your message was not sent. Please try again.')), 'error');
+        addToast(chatErrorText(chatRefused(response.status, error), t('messages.error.send', 'Your message was not sent. Please try again.')), 'error');
         return;
       }
       setDraft('');
@@ -301,7 +297,7 @@ export function CustomerChat({
       // Somebody else pressed it first: one message, and this page shows it now.
       addToast(t('messages.alreadyAgain', 'It was already sent again.'), 'info');
     } else if (!response.ok) {
-      addToast(await errorText(rebuilt(response, error), t('messages.error.send', 'Your message was not sent. Please try again.')), 'error');
+      addToast(chatErrorText(chatRefused(response.status, error), t('messages.error.send', 'Your message was not sent. Please try again.')), 'error');
       return;
     }
     detail.refetch();

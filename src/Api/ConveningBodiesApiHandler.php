@@ -111,7 +111,7 @@ final class ConveningBodiesApiHandler
             $body = JsonBody::parsed($request);
             $key = trim((string) ($body['body_key'] ?? ''));
             if ($key === '') {
-                return Response::error('body_key is required', 422);
+                return Response::error('body_key is required', 422, ['code' => 'key_needed']);
             }
 
             $name = LocalizedText::normalize(
@@ -138,7 +138,7 @@ final class ConveningBodiesApiHandler
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
             // ->clientMessage, never ->getMessage(): only text somebody wrote FOR
             // a caller reaches a caller (WC-186). Every catch site below follows.
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[ConveningBodiesApiHandler] create failed: ' . $e->getMessage());
 
@@ -202,7 +202,7 @@ final class ConveningBodiesApiHandler
 
             return Response::json(['data' => $this->bodies->find($tenantId, $id)]);
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[ConveningBodiesApiHandler] update failed: ' . $e->getMessage());
 
@@ -234,7 +234,7 @@ final class ConveningBodiesApiHandler
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
             // 409, not 422: the request is well-formed and the refusal is about
             // the STATE of the resource, which is what a conflict means.
-            return Response::error($e->clientMessage, 409);
+            return Response::error($e->clientMessage, 409, $e->details);
         } catch (\Exception $e) {
             error_log('[ConveningBodiesApiHandler] delete failed: ' . $e->getMessage());
 
@@ -306,7 +306,7 @@ final class ConveningBodiesApiHandler
 
             return Response::json(['data' => $this->bodies->currentMembers($tenantId, $id)], 201);
         } catch (ConveningRejectedException | LocalizedTextRejected $e) {
-            return Response::error($e->clientMessage, 422);
+            return Response::error($e->clientMessage, 422, $e->details);
         } catch (\Exception $e) {
             error_log('[ConveningBodiesApiHandler] addMember failed: ' . $e->getMessage());
 

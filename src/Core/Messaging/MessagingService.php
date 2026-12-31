@@ -148,7 +148,7 @@ final class MessagingService implements HostWiredService
             $address = (string) $to->address;
         }
         if ($options->channel === 'email' && filter_var($address, FILTER_VALIDATE_EMAIL) === false) {
-            throw new MessagingException('The email address is not valid.');
+            throw new MessagingException('The email address is not valid.', reason: 'email_wrong');
         }
 
         // C5: the customer's conversation on any channel, then this address's.
@@ -179,7 +179,7 @@ final class MessagingService implements HostWiredService
         }
         $conversation = $this->conversations->find($tenantId, $conversationId);
         if ($conversation === null) {
-            throw new MessagingException('Conversation not found.');
+            throw new MessagingException('Conversation not found.', reason: 'chat_gone');
         }
         // C5 (UC.3): by the channel the customer last wrote on, unless "Send by"
         // chose another they have; the conversation's own channel when they
@@ -188,10 +188,10 @@ final class MessagingService implements HostWiredService
         $key = $sendBy ?? (array_key_first($addresses) ?? (string) $conversation['channel']);
         $address = $addresses[$key] ?? ($key === (string) $conversation['channel'] ? (string) $conversation['contact_address'] : null);
         if ($address === null) {
-            throw new MessagingException('This customer has not written on that channel, so there is no address to send to.');
+            throw new MessagingException('This customer has not written on that channel, so there is no address to send to.', reason: 'no_address_there');
         }
         if (WebsiteRequests::is($address)) {
-            throw new MessagingException('This person wrote from the website form, so an answer here can\'t reach them. Write to the address they gave, shown with the request.');
+            throw new MessagingException('This person wrote from the website form, so an answer here can\'t reach them. Write to the address they gave, shown with the request.', reason: 'from_website');
         }
         $channel = $this->channel($tenantId, $key);
 
@@ -200,7 +200,7 @@ final class MessagingService implements HostWiredService
         $lastInbound = $lastOnChannel !== null ? strtotime((string) $lastOnChannel . ' UTC') : false;
         $since = $lastInbound === false ? null : max(0, time() - $lastInbound);
         if (!$channel->capabilities()->allowsFreeform($since)) {
-            throw new MessagingException('This channel only allows an approved template now, because the customer has not written recently.');
+            throw new MessagingException('This channel only allows an approved template now, because the customer has not written recently.', reason: 'template_only');
         }
 
         return $this->queueOutbound(
@@ -225,7 +225,7 @@ final class MessagingService implements HostWiredService
     public function note(int $tenantId, int $conversationId, int $authorProfileId, string $body, bool $byAgent = false): array
     {
         if ($this->conversations->find($tenantId, $conversationId) === null) {
-            throw new MessagingException('Conversation not found.');
+            throw new MessagingException('Conversation not found.', reason: 'chat_gone');
         }
         $body = self::cleanBody($body, 20000);
         $id = $this->messages->insert($tenantId, $conversationId, [
@@ -254,7 +254,7 @@ final class MessagingService implements HostWiredService
     public function ingest(int $tenantId, string $channelKey, InboundMessage $in, ?int $conversationId = null, ?int $customerProfileId = null, array $meta = []): ?array
     {
         if (!$this->channels->has($channelKey)) {
-            throw new MessagingException('Unknown channel.');
+            throw new MessagingException('Unknown channel.', reason: 'channel_off');
         }
         // A blocked sender's message goes nowhere (UC.12); the sender is not told.
         if ($this->blocked !== null && ($this->blocked)($tenantId, $channelKey, $in->from)) {
@@ -613,7 +613,7 @@ final class MessagingService implements HostWiredService
     {
         $channel = $this->channels->get($key);
         if ($channel === null) {
-            throw new MessagingException('This channel is not available.');
+            throw new MessagingException('This channel is not available.', reason: 'channel_off');
         }
         try {
             $enabled = $channel->isEnabled($tenantId);
@@ -622,7 +622,7 @@ final class MessagingService implements HostWiredService
             $enabled = false;
         }
         if (!$enabled) {
-            throw new MessagingException('This channel is turned off for the workspace.');
+            throw new MessagingException('This channel is turned off for the workspace.', reason: 'channel_off');
         }
 
         return $channel;
@@ -674,13 +674,13 @@ final class MessagingService implements HostWiredService
         $stmt->execute([':tid' => $tenantId, ':pid' => $profileId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if ($row === false) {
-            throw new MessagingException('That person is not in this workspace.');
+            throw new MessagingException('That person is not in this workspace.', reason: 'person_gone');
         }
         $name = $row['display_name'] !== null && $row['display_name'] !== '' ? (string) $row['display_name'] : null;
 
         if ($channel === 'email') {
             if (!is_string($row['email']) || $row['email'] === '') {
-                throw new MessagingException('That person has no email address.');
+                throw new MessagingException('That person has no email address.', reason: 'no_email');
             }
 
             return [(string) $row['email'], $name];
@@ -705,11 +705,11 @@ final class MessagingService implements HostWiredService
         $body = (string) preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', mb_scrub($body, 'UTF-8'));
         $body = trim(str_replace("\r\n", "\n", $body));
         if ($body === '') {
-            throw new MessagingException('The message is empty.');
+            throw new MessagingException('The message is empty.', reason: 'message_empty');
         }
         if (mb_strlen($body) > $max) {
             if (!$truncate) {
-                throw new MessagingException("The message is longer than this channel allows ({$max} characters).");
+                throw new MessagingException("The message is longer than this channel allows ({$max} characters).", reason: 'message_too_long', values: ['max' => $max]);
             }
             $body = mb_substr($body, 0, $max);
         }

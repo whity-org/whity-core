@@ -144,7 +144,8 @@ final class AgendaRepository
         if ($status === MeetingStatus::CANCELLED) {
             throw ConveningRejectedException::because(
                 'This meeting was cancelled, so nothing can be added to its agenda. There is no '
-                . 'reading of "the body considered this at the sitting that did not happen".'
+                . 'reading of "the body considered this at the sitting that did not happen".',
+                ['code' => 'agenda_cancelled']
             );
         }
 
@@ -153,7 +154,8 @@ final class AgendaRepository
                 'This meeting has already been held. Adding an item to it records that the body '
                 . 'considered that item at a sitting that is over — which is right for a paper tabled '
                 . 'on the day and minuted afterwards, and wrong if you meant the next meeting. Send '
-                . '"allow_held": true to confirm you mean this meeting.'
+                . '"allow_held": true to confirm you mean this meeting.',
+                ['code' => 'agenda_held']
             );
         }
 
@@ -164,7 +166,7 @@ final class AgendaRepository
             $document = $this->db->prepare('SELECT 1 FROM documents WHERE id = :id AND tenant_id = :tenant_id');
             $document->execute([':id' => $documentId, ':tenant_id' => $tenantId]);
             if ($document->fetchColumn() === false) {
-                throw ConveningRejectedException::because('That document was not found in this workspace.');
+                throw ConveningRejectedException::because('That document was not found in this workspace.', ['code' => 'document_gone']);
             }
         }
 
@@ -212,7 +214,8 @@ final class AgendaRepository
             throw ConveningRejectedException::because(
                 'This item has a recorded decision against it and cannot be removed. A decision may '
                 . 'already have approved or rejected a document; deleting what it was about would '
-                . 'leave the decision quoting an item nobody can read.'
+                . 'leave the decision quoting an item nobody can read.',
+                ['code' => 'item_decided']
             );
         }
 
@@ -277,7 +280,8 @@ final class AgendaRepository
             throw ConveningRejectedException::because(
                 'The order must list every item on this agenda exactly once. It currently holds '
                 . count($currentIds) . ' item(s); anything else would leave items in a position '
-                . 'nobody chose.'
+                . 'nobody chose.',
+                ['code' => 'order_changed']
             );
         }
 

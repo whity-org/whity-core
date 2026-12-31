@@ -28,7 +28,7 @@ jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ has: () 
 jest.mock('@/lib/commands/new-intent', () => ({ useNewIntent: () => undefined }));
 const mockT = (_key: string, fallback: string, values?: Record<string, string | number>) =>
   Object.entries(values ?? {}).reduce((s, [k, v]) => s.replace(`{${k}}`, String(v)), fallback);
-jest.mock('@whity/features/i18n', () => ({ useTranslation: () => mockT, useLanguageDirection: () => 'ltr' }));
+jest.mock('@whity/features/i18n', () => ({ useTranslation: () => mockT, useLanguageCode: () => 'en', useLanguageDirection: () => 'ltr' }));
 jest.mock('@whity/features/datetime', () => ({ deviceTimeZone: () => 'Asia/Amman',
   useDateDisplay: () => ({ dateTime: (v: string | null) => v, time: (v: string | null) => v, date: (v: string | null) => v }),
 }));

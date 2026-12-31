@@ -20,7 +20,8 @@ import { ToggleGroup } from '@whity/ui/toggle-group';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import { channelLabel } from '@/lib/chat-format';
 import type { ChatChannelInfo, ChatChannelList, ChatDetail } from '@/lib/chat-wire';
-import { chatErrorText, type ChatApi, type ChannelChanges } from './chat-api';
+import { type ChatApi, type ChannelChanges } from './chat-api';
+import { useChatErrorText } from './use-chat-refusal';
 
 export const CHANNEL_NAME_MAX = 80;
 export const CHANNEL_TOPIC_MAX = 250;
@@ -67,6 +68,7 @@ export function ChannelBrowser({
   onClose: () => void;
 }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const [query, setQuery] = useState('');
   const [archived, setArchived] = useState(false);
   const [list, setList] = useState<ChatChannelList | null>(null);
@@ -91,7 +93,7 @@ export function ChannelBrowser({
       live = false;
       window.clearTimeout(timer);
     };
-  }, [api, query, archived]);
+  }, [api, query, archived, chatErrorText]);
 
   const join = async (id: number) => {
     setJoining(id);
@@ -205,6 +207,7 @@ export function ChannelBrowser({
 /** Below a channel this person can't write in: why, and what they can do about it. */
 export function ChannelNotice({ chat, info, api, onChanged }: { chat: ChatDetail; info: ChatChannelInfo; api: ChatApi; onChanged: (detail: ChatDetail) => void }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async (fn: () => Promise<ChatDetail>) => {
@@ -304,6 +307,7 @@ export function ChannelSettingsDialog({
   onClose: () => void;
 }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const [name, setName] = useState(chat.title);
   const [topic, setTopic] = useState(info.topic);
   const [limited, setLimited] = useState(info.posting === 'managers');

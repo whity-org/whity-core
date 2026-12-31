@@ -25,7 +25,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/lib/toast-context';
 import { ExtensionRecordLinks } from '@/lib/plugin-web-extensions';
-import { meetingErrorText, meetingsApi } from '@/lib/meetings/api';
+import { meetingsApi } from '@/lib/meetings/api';
 import { Avatar } from '@whity/ui/avatar';
 import { Badge } from '@whity/ui/badge';
 import { Button } from '@whity/ui/button';
@@ -35,6 +35,7 @@ import { EmptyFirstTime } from '@whity/ui/page-states';
 import { Skeleton } from '@whity/ui/skeleton';
 import { useTranslation } from '@whity/features/i18n';
 import { MeetingsNav, membersIn, useBodiesWithMembers, useMeetingAccess, usePeopleNames } from './meetings-shared';
+import { useMeetingErrorText } from './use-meeting-refusal';
 
 export function BodiesScreen() {
   const t = useTranslation('meetings');
@@ -153,6 +154,7 @@ function NewBodyDialog({
   onSaved: () => void;
 }) {
   const t = useTranslation('meetings');
+  const meetingErrorText = useMeetingErrorText();
   const { addToast } = useToast();
   const [name, setName] = useState('');
   const [key, setKey] = useState('');

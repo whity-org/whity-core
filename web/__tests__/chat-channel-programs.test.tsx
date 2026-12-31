@@ -12,7 +12,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 jest.mock('@whity/features/i18n', () => {
   const t = (_key: string, fallback: string, values?: Record<string, string | number>) =>
     Object.entries(values ?? {}).reduce((s, [k, v]) => s.replace(`{${k}}`, String(v)), fallback);
-  return { useTranslation: () => t, useLanguageDirection: () => 'ltr' };
+  return { useTranslation: () => t, useLanguageCode: () => 'en', useLanguageDirection: () => 'ltr' };
 });
 jest.mock('@whity/features/datetime', () => ({ useDateDisplay: () => ({ dateTime: (v: string | null) => v }) }));
 

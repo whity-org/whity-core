@@ -134,7 +134,8 @@ final class ConveningBodyRepository
             throw ConveningRejectedException::because(
                 "This tenant already has a convening body with the key '{$bodyKey}'. Keys are how "
                 . 'decision numbers are built and how integrations name a body, so two bodies cannot '
-                . 'share one.'
+                . 'share one.',
+                ['code' => 'key_taken', 'key' => $bodyKey]
             );
         }
 
@@ -168,7 +169,7 @@ final class ConveningBodyRepository
         $stmt = $this->db->prepare('SELECT 1 FROM organizational_units WHERE tenant_id = :tenant_id AND id = :id');
         $stmt->execute([':tenant_id' => $tenantId, ':id' => $ouId]);
         if ($stmt->fetchColumn() === false) {
-            throw ConveningRejectedException::because('ou_id is not a unit here');
+            throw ConveningRejectedException::because('ou_id is not a unit here', ['code' => 'unit_gone']);
         }
     }
 
@@ -264,7 +265,8 @@ final class ConveningBodyRepository
                 "This body has {$meetings} meeting(s) on record and cannot be deleted — deleting it "
                 . 'would destroy their agendas and decisions, some of which may have approved '
                 . 'documents. Deactivate it instead: it stays readable and stops appearing where a '
-                . 'body is chosen.'
+                . 'body is chosen.',
+                ['code' => 'body_has_meetings']
             );
         }
 
@@ -381,7 +383,8 @@ final class ConveningBodyRepository
         $member->execute([':tenant_id' => $tenantId, ':profile_id' => $profileId]);
         if ($member->fetchColumn() === false) {
             throw ConveningRejectedException::because(
-                'Only an active member of this workspace can hold a seat on one of its bodies.'
+                'Only an active member of this workspace can hold a seat on one of its bodies.',
+                ['code' => 'member_not_here']
             );
         }
 
@@ -463,7 +466,8 @@ final class ConveningBodyRepository
             throw ConveningRejectedException::because(
                 "'{$bodyKey}' is not a usable body key. Use lower-case letters, digits, '-' and '_' "
                 . '(up to 64 characters, starting with a letter or digit) — the key is quoted inside '
-                . 'every decision number this body mints.'
+                . 'every decision number this body mints.',
+                ['code' => 'key_wrong']
             );
         }
     }

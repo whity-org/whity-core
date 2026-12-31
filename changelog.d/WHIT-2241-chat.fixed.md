@@ -1,0 +1,1 @@
+- **Chat says why in the reader's language.** When a message, a file, a channel, a reminder or a reply to a customer can't go through, Arabic readers now see the reason and what to do in Arabic.

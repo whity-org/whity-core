@@ -18,12 +18,14 @@ import { useDateDisplay } from '@whity/features/datetime';
 import { useTranslation } from '@whity/features/i18n';
 import { channelLabel } from '@/lib/chat-format';
 import type { ChatWebhook, ChatWebhookMade } from '@/lib/chat-wire';
-import { chatErrorText, type ChatApi } from './chat-api';
+import { type ChatApi } from './chat-api';
+import { useChatErrorText } from './use-chat-refusal';
 
 const NAME_MAX = 60;
 
 export function ChannelProgramsDialog({ chat, api, onClose }: { chat: { id: number; title: string }; api: ChatApi; onClose: () => void }) {
   const t = useTranslation('chat');
+  const chatErrorText = useChatErrorText();
   const { dateTime } = useDateDisplay();
   const [list, setList] = useState<ChatWebhook[] | null>(null);
   const [name, setName] = useState('');
@@ -46,7 +48,7 @@ export function ChannelProgramsDialog({ chat, api, onClose }: { chat: { id: numb
     return () => {
       current = false;
     };
-  }, [api, chat.id, t]);
+  }, [api, chat.id, t, chatErrorText]);
 
   const run = async (what: () => Promise<void>) => {
     setBusy(true);

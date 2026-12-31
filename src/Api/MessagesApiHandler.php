@@ -95,7 +95,7 @@ final class MessagesApiHandler
         return $this->guard($request, function (int $tenantId) use ($params): Response {
             $conversation = $this->messaging->conversations()->find($tenantId, (int) ($params['id'] ?? 0));
             if ($conversation === null) {
-                return Response::error('Conversation not found', 404);
+                return Response::error('Conversation not found', 404, ['code' => 'chat_gone']);
             }
             $messages = $this->messaging->messages()->forConversation($tenantId, (int) $conversation['id'], null, MessagingService::pageSize());
 
@@ -180,7 +180,7 @@ final class MessagesApiHandler
             $id = (int) ($params['id'] ?? 0);
             $repo = $this->messaging->conversations();
             if ($repo->find($tenantId, $id) === null) {
-                return Response::error('Conversation not found', 404);
+                return Response::error('Conversation not found', 404, ['code' => 'chat_gone']);
             }
             $body = JsonBody::parsed($request);
 
@@ -194,7 +194,7 @@ final class MessagesApiHandler
             if (array_key_exists('assigned_profile_id', $body)) {
                 $assignee = $body['assigned_profile_id'];
                 if ($assignee !== null && (!is_int($assignee) || !$repo->isStaff($tenantId, $assignee))) {
-                    return Response::error('Conversations can only be assigned to staff of this workspace', 422);
+                    return Response::error('Conversations can only be assigned to staff of this workspace', 422, ['code' => 'person_gone']);
                 }
                 $repo->assign($tenantId, $id, $assignee);
             }
@@ -210,7 +210,7 @@ final class MessagesApiHandler
         return $this->guard($request, function (int $tenantId) use ($params): Response {
             $id = (int) ($params['id'] ?? 0);
             if (!$this->messaging->cancel($tenantId, $id)) {
-                return Response::error('This message has already been sent or does not exist', 409);
+                return Response::error('This message has already been sent or does not exist', 409, ['code' => 'already_sent']);
             }
 
             return Response::json(['data' => MessagesPresenter::message((array) $this->messaging->messages()->find($tenantId, $id))]);
@@ -223,11 +223,11 @@ final class MessagesApiHandler
     {
         return $this->guard($request, function (int $tenantId, int $profileId) use ($request, $params): Response {
             if ($request->isAgent()) {
-                return Response::error('Only a person can send a message again, because it may have arrived', 403);
+                return Response::error('Only a person can send a message again, because it may have arrived', 403, ['code' => 'people_only']);
             }
             $message = $this->messaging->sendAgain($tenantId, (int) ($params['id'] ?? 0), $profileId);
             if ($message === null) {
-                return Response::error('This message was already sent again, or it did not fail', 409);
+                return Response::error('This message was already sent again, or it did not fail', 409, ['code' => 'already_sent']);
             }
 
             return Response::json(['data' => MessagesPresenter::message($message)], 201);
@@ -261,14 +261,14 @@ final class MessagesApiHandler
             }
             $greeting = array_key_exists('webchat_greeting', $body) ? $body['webchat_greeting'] : $current['webchat_greeting'];
             if ($greeting !== null && (!is_string($greeting) || mb_strlen($greeting) > MessagingSettings::MAX_GREETING)) {
-                return Response::error('The greeting must be text of at most 500 characters', 422);
+                return Response::error('The greeting must be text of at most 500 characters', 422, ['code' => 'message_too_long', 'max' => 500]);
             }
             $address = array_key_exists('inbound_email_address', $body) ? $body['inbound_email_address'] : $current['inbound_email_address'];
             if ($address === '') {
                 $address = null;
             }
             if ($address !== null && (!is_string($address) || filter_var($address, FILTER_VALIDATE_EMAIL) === false)) {
-                return Response::error('The inbound address must be an email address', 422);
+                return Response::error('The inbound address must be an email address', 422, ['code' => 'email_wrong']);
             }
 
             $this->settings->save($tenantId, $enabled, $greeting !== null ? trim($greeting) : null, $address);
@@ -311,7 +311,7 @@ final class MessagesApiHandler
         try {
             return $fn($tenantId, $profileId);
         } catch (MessagingException $e) {
-            return Response::error($e->plain(), 422);
+            return Response::error($e->plain(), 422, $e->details());
         } catch (\Throwable $e) {
             error_log('[MessagesApiHandler] request failed: ' . $e->getMessage());
 
