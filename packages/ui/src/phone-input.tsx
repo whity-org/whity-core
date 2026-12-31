@@ -180,8 +180,9 @@ function PhoneInput({
       <div
         dir="ltr"
         data-slot="phone-input"
+        data-invalid={error ? "" : undefined}
         className={cn(
-          "flex h-10 overflow-hidden rounded-control border bg-card focus-within:ring-2 focus-within:ring-ring",
+          "flex h-[var(--control-h,2.5rem)] overflow-hidden rounded-control border bg-card focus-within:ring-2 focus-within:ring-ring",
           error ? "border-destructive" : "border-input",
           disabled && "opacity-50"
         )}

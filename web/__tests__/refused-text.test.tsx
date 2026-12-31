@@ -3,7 +3,7 @@ import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import { LanguageContext } from '@whity/features/i18n';
 import { SalesRequestError } from '@/lib/sales/api';
-import { refusedText } from '@/lib/refused-text';
+import { RefusedAnswer, refusedText } from '@/lib/refused-text';
 
 const mockApiClient = jest.fn();
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ apiClient: mockApiClient, user: { id: 7 } }) }));
@@ -14,6 +14,7 @@ jest.mock('next/navigation', () => ({ ...jest.requireActual('next/navigation'), 
 import { useLibraryRefusal } from '@/app/(protected)/admin/document-library/use-library-refusal';
 import { useRouteRefusal } from '@/app/(protected)/admin/document-route-templates/use-route-refusal';
 import { useSalesRefusal } from '@/components/sales/use-sales-refusal';
+import { useAdapterInWords } from '@/components/use-people-refusal';
 import { useAccountRefusal } from '@/components/use-account-refusal';
 import { useRoutingRefusal } from '@/components/documents/use-routing-refusal';
 import ApprovalsPage from '@/app/(protected)/admin/approvals/page';
@@ -129,6 +130,46 @@ it('says why an email address or password was refused, with the limit filled in'
   expect(
     screen.getByText('Choose a longer password, with at least 12 characters. | Too many tries. Wait a few minutes, then try again.')
   ).toBeInTheDocument();
+});
+
+it('words the refusals of a shared screen’s adapter, and leaves the rest of it alone', async () => {
+  const broken = new Error('offline');
+  const own = {
+    save: async (): Promise<string> => {
+      throw new RefusedAnswer('Role already exists', { error: 'Role already exists', details: { code: 'role_name_taken' } });
+    },
+    load: async (id: number): Promise<number> => id,
+    fail: async (): Promise<void> => {
+      throw broken;
+    },
+  };
+  const seen: (typeof own)[] = [];
+  const Shown = () => {
+    seen.push(useAdapterInWords(own));
+    return null;
+  };
+  const reader = (currentLanguage: string) =>
+    ({
+      currentLanguage,
+      ensureDomain: () => undefined,
+      getTranslation: (_domain: string, key: string, fallback?: string) => fallback ?? key,
+    }) as unknown as React.ContextType<typeof LanguageContext>;
+  const shown = render(
+    <LanguageContext.Provider value={reader('ar')}>
+      <Shown />
+    </LanguageContext.Provider>
+  );
+  await expect(seen[0].save()).rejects.toThrow('There is already a role with this name. Choose another name.');
+  await expect(seen[0].load(7)).resolves.toBe(7);
+  await expect(seen[0].fail()).rejects.toBe(broken);
+
+  shown.rerender(
+    <LanguageContext.Provider value={reader('en')}>
+      <Shown />
+    </LanguageContext.Provider>
+  );
+  expect(seen.at(-1)).toBe(seen[0]);
+  await expect(seen[0].save()).rejects.toThrow('Role already exists');
 });
 
 it('says which line of an order was refused, and never shows our own English to other readers', () => {

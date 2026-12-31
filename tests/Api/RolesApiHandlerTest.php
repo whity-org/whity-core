@@ -223,6 +223,7 @@ class RolesApiHandlerTest extends TestCase
         $response = $handler->create($this->authedRequest('POST', '/api/roles', ['name' => 'admin']));
 
         $this->assertSame(409, $response->getStatusCode());
+        $this->assertSame('role_name_taken', json_decode($response->getBody(), true)['details']['code'] ?? null);
     }
 
     public function testCreateWithoutTenantContextReturns400(): void

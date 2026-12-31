@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@whity/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@whity/ui/select';
+import { usePeopleRefusal } from '@/components/use-people-refusal';
 import { useTranslation } from '@whity/features/i18n';
 import { useRoleOptions } from './use-role-options';
 import type { User } from './page';
@@ -33,6 +34,7 @@ interface MakeStaffModalProps {
 export function MakeStaffModal({ isOpen, onOpenChange, user, onSuccess }: MakeStaffModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = usePeopleRefusal();
   const { roleOptions, isLoadingRoles } = useRoleOptions(isOpen);
   const [role, setRole] = useState('');
   const [saving, setSaving] = useState(false);
@@ -50,7 +52,7 @@ export function MakeStaffModal({ isOpen, onOpenChange, user, onSuccess }: MakeSt
         throw new Error(
           code === 'seat_limit'
             ? t('users.makeStaff.seatLimit', 'All the staff places on your plan are taken. Move to a larger plan on Billing to add more.')
-            : (error?.error ?? t('users.makeStaff.error', 'Could not make this person staff')),
+            : refused(error, t('users.makeStaff.error', 'Could not make this person staff')),
         );
       }
       addToast(t('users.makeStaff.success', '{name} is now staff', { name: user.name || user.email }), 'success');

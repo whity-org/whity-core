@@ -33,6 +33,7 @@ import { Alert, AlertDescription } from '@whity/ui/alert';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { usePeopleRefusal } from '@/components/use-people-refusal';
 import { useTranslation, type TranslateFn } from '@whity/features/i18n';
 import type { User } from './page';
 import { useRoleOptions } from './use-role-options';
@@ -71,6 +72,7 @@ export function EditUserModal({
 }: EditUserModalProps) {
   const { addToast } = useToast();
   const t = useTranslation('admin');
+  const refused = usePeopleRefusal();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSendingReset, setIsSendingReset] = useState(false);
   // Drives the "this demotion can strand the tenant" warning below (WC-797 §4a).
@@ -123,7 +125,7 @@ export function EditUserModal({
         throw new Error(
           isLastReportHandler(error)
             ? t('users.lastReportHandler', 'This would leave nobody to handle reported messages, and private chats are on. First let somebody else handle them.')
-            : (error?.error ?? t('users.edit.error', 'Failed to update user'))
+            : refused(error, t('users.edit.error', 'Failed to update user'))
         );
       }
 
@@ -163,8 +165,7 @@ export function EditUserModal({
 
       if (error !== undefined || !response.ok) {
         throw new Error(
-          error?.error ??
-            t('users.edit.passwordReset.error', 'Failed to send the password-reset link')
+          refused(error, t('users.edit.passwordReset.error', 'Failed to send the password-reset link'))
         );
       }
 

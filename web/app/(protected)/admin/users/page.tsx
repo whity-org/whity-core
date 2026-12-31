@@ -36,6 +36,7 @@ import { TabsCard, TabsCardList, TabsContent, TabsTrigger } from '@whity/ui/tabs
 import { ConfirmAction } from '@whity/ui/confirm-action';
 import { ToggleGroup } from '@whity/ui/toggle-group';
 import { IconMenu2, IconPlus } from '@tabler/icons-react';
+import { usePeopleRefusal } from '@/components/use-people-refusal';
 import { useTranslation } from '@whity/features/i18n';
 import { useLocalizedUnits, type UnitNames } from '@/hooks/useLocalizedUnits';
 import { useDateDisplay } from '@whity/features/datetime';
@@ -68,6 +69,7 @@ export default function UsersPage() {
   const router = useRouter();
   const { hasPermission } = useCapabilities();
   const t = useTranslation('admin');
+  const refused = usePeopleRefusal();
   const roleLabel = useRoleLabel();
   const dates = useDateDisplay();
   const canCreate = hasPermission(USERS_WRITE);
@@ -304,7 +306,7 @@ export default function UsersPage() {
 
       if (error !== undefined || !response.ok) {
         throw new Error(
-          error?.error ?? t('users.status.error', 'Failed to update user status')
+          refused(error, t('users.status.error', 'Failed to update user status'))
         );
       }
 

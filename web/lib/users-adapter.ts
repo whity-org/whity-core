@@ -13,6 +13,7 @@
  */
 
 import { apiFetch } from '@/lib/api/client';
+import { RefusedAnswer } from '@/lib/refused-text';
 import type {
   OuOption,
   OuOptionsResult,
@@ -148,7 +149,7 @@ export function createUsersAdapter(transport: Transport): UsersAdapter {
     async getUser(id: number): Promise<UserRecord> {
       const { status, body } = await transport.request('GET', `/api/v1/users/${id}`);
       if (!isOk(status)) {
-        throw new Error(serverMessage(body) || `Failed to fetch user ${id} (${status})`);
+        throw new RefusedAnswer(serverMessage(body) || `Failed to fetch user ${id} (${status})`, body);
       }
       const row = unwrapData<WireUser>(body);
       if (!row) throw new Error(`Malformed user response for ${id}`);
@@ -158,7 +159,7 @@ export function createUsersAdapter(transport: Transport): UsersAdapter {
     async listUserMemberships(id: number): Promise<UserMembership[]> {
       const { status, body } = await transport.request('GET', `/api/v1/users/${id}/memberships`);
       if (!isOk(status)) {
-        throw new Error(serverMessage(body) || `Failed to fetch memberships (${status})`);
+        throw new RefusedAnswer(serverMessage(body) || `Failed to fetch memberships (${status})`, body);
       }
       return (unwrapData<WireMembership[]>(body) ?? []).map(toMembership);
     },
@@ -178,7 +179,7 @@ export function createUsersAdapter(transport: Transport): UsersAdapter {
       // operator deliberately did not grant.
       if (status === 403) return 'forbidden';
       if (!isOk(status)) {
-        throw new Error(serverMessage(body) || `Failed to fetch user activity (${status})`);
+        throw new RefusedAnswer(serverMessage(body) || `Failed to fetch user activity (${status})`, body);
       }
       return unwrapData<UserActivityEntry[]>(body) ?? [];
     },
@@ -189,7 +190,7 @@ export function createUsersAdapter(transport: Transport): UsersAdapter {
         `/api/v1/roles?per_page=${MAX_PER_PAGE}`
       );
       if (!isOk(status)) {
-        throw new Error(serverMessage(body) || `Failed to fetch roles (${status})`);
+        throw new RefusedAnswer(serverMessage(body) || `Failed to fetch roles (${status})`, body);
       }
       // The role NAME, which is what `PATCH /users/{id}` resolves against a
       // tenant-visible role — the same contract the users modals follow, and the
@@ -238,7 +239,7 @@ export function createUsersAdapter(transport: Transport): UsersAdapter {
       // page says so in its own words rather than surfacing a bare failure.
       if (status === 404) return 'not-found';
       if (!isOk(status)) {
-        throw new Error(serverMessage(body));
+        throw new RefusedAnswer(serverMessage(body), body);
       }
       return 'ok';
     },
@@ -249,7 +250,7 @@ export function createUsersAdapter(transport: Transport): UsersAdapter {
         `/api/v1/users/${id}/password-reset`
       );
       if (!isOk(status)) {
-        throw new Error(serverMessage(body));
+        throw new RefusedAnswer(serverMessage(body), body);
       }
     },
 
@@ -260,7 +261,7 @@ export function createUsersAdapter(transport: Transport): UsersAdapter {
         { tenant_id: tenantId }
       );
       if (!isOk(status)) {
-        throw new Error(serverMessage(body));
+        throw new RefusedAnswer(serverMessage(body), body);
       }
     },
 
@@ -269,14 +270,14 @@ export function createUsersAdapter(transport: Transport): UsersAdapter {
         accountStatus: status,
       });
       if (!isOk(code)) {
-        throw new Error(serverMessage(body));
+        throw new RefusedAnswer(serverMessage(body), body);
       }
     },
 
     async deleteUser(id: number): Promise<void> {
       const { status, body } = await transport.request('DELETE', `/api/v1/users/${id}`);
       if (!isOk(status)) {
-        throw new Error(serverMessage(body));
+        throw new RefusedAnswer(serverMessage(body), body);
       }
     },
 

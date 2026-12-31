@@ -227,22 +227,29 @@ table{width:100%;border-collapse:collapse}[data-slot=table-head]{background:var(
 
 /* ── Fields ──────────────────────────────────────────────────────────── */
 
-[data-skin-field="filled"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+/* Every kind of field: a phone number, an amount, a date, a code and a search are boxes of their own (WHIT-2272). */
+[data-skin-field="filled"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="date-picker-trigger"], [data-slot="time-picker-trigger"], [data-slot="phone-input"], [data-slot="money-input"], [data-slot="otp-digit"], [data-slot="search-field"] > input) {
   background: var(--primary-tint);
   border-color: transparent;
   border-bottom-color: var(--input);
 }
-[data-skin-field="underlined"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) {
+[data-skin-field="underlined"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="date-picker-trigger"], [data-slot="time-picker-trigger"], [data-slot="phone-input"], [data-slot="money-input"], [data-slot="otp-digit"], [data-slot="search-field"] > input) {
   background: transparent;
   border-color: transparent;
   border-bottom-color: var(--foreground);
   border-radius: 0;
-  padding-inline-start: 0.25rem;
 }
-:is([data-skin-field="filled"], [data-skin-field="underlined"]) :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]):is(:focus-visible, [aria-invalid="true"]) {
+/* The others keep the room for their icon. */
+[data-skin-field="underlined"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"]) { padding-inline-start: 0.25rem; }
+/* The country and the currency sit on the field, not in a box of their own. */
+:is([data-skin-field="filled"], [data-skin-field="underlined"]) :is([data-slot="phone-input"], [data-slot="money-input"]) > :first-child {
+  background: transparent;
+  border-color: transparent;
+}
+:is([data-skin-field="filled"], [data-skin-field="underlined"]) :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="date-picker-trigger"], [data-slot="time-picker-trigger"], [data-slot="phone-input"], [data-slot="money-input"], [data-slot="otp-digit"], [data-slot="search-field"] > input):is(:focus-visible, :focus-within, [aria-invalid="true"]) {
   border-color: var(--ring);
 }
-:is([data-skin-field="filled"], [data-skin-field="underlined"]) :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"])[aria-invalid="true"] {
+:is([data-skin-field="filled"], [data-skin-field="underlined"]) :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="date-picker-trigger"], [data-slot="time-picker-trigger"], [data-slot="phone-input"], [data-slot="money-input"], [data-slot="otp-digit"], [data-slot="search-field"] > input):is([aria-invalid="true"], [data-invalid]) {
   border-color: var(--destructive);
 }
 
@@ -656,7 +663,7 @@ table{width:100%;border-collapse:collapse}[data-slot=table-head]{background:var(
   box-shadow: none;
 }
 
-[data-skin-field="soft"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="top-bar-search"]) { background: var(--primary-tint); }
+[data-skin-field="soft"] :is([data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"], [data-slot="date-picker-trigger"], [data-slot="time-picker-trigger"], [data-slot="phone-input"], [data-slot="money-input"], [data-slot="otp-digit"], [data-slot="search-field"] > input, [data-slot="top-bar-search"]) { background: var(--primary-tint); }
 
 /* Headline numbers. */
 [data-skin-stat="circle"] [data-slot="kpi"]:not([data-skin-calm] *) {
