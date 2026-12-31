@@ -219,6 +219,58 @@ final class DiscoveryTools
         return $this->questions === null ? [] : QuestionTools::definitions();
     }
 
+    /**
+     * Every tool of Whity's own that this server answers by name, by that name.
+     *
+     * Apps keep the tool list they got when they connected, so one that connected
+     * before a tool existed can't call it directly. Every tool in here is therefore
+     * also found by search_operations and run by call_operation (WHIT-2274). A new
+     * tool of this class belongs here and in {@see call()}, and nowhere else.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function ownTools(): array
+    {
+        $own = [];
+        foreach ([
+            self::initDefinition(),
+            ...($this->proposals !== null ? [self::proposalDefinition()] : []),
+            ...self::definitions(),
+            ...$this->listTools(),
+            ...$this->questionTools(),
+        ] as $tool) {
+            // Core wrote these hints itself, so here they are its decision too.
+            if ($tool['annotations']['readOnlyHint'] === true) {
+                $tool['_meta'] = [ToolSurface::META_READS_ONLY => true];
+            }
+            $own[$tool['name']] = $tool;
+        }
+        return $own;
+    }
+
+    /**
+     * The own tools a search is about: every word is in the name or the title, and
+     * not only an action word ("list" is no search for call_operation_for_list).
+     * Searching and calling themselves are left out: whoever searches has them.
+     *
+     * @param list<string> $terms
+     * @return list<array<string, mixed>>
+     */
+    private function ownToolsFor(array $terms): array
+    {
+        if (array_diff($terms, array_keys(self::VERBS)) === []) {
+            return [];
+        }
+        $found = [];
+        foreach ($this->ownTools() as $name => $tool) {
+            $words = [...self::nameWords($tool), ...self::terms($tool['annotations']['title'])];
+            if ($name !== self::SEARCH && $name !== self::CALL && array_diff($terms, $words) === []) {
+                $found[] = $tool;
+            }
+        }
+        return $found;
+    }
+
     /** @return array<string, mixed> */
     public static function listDefinition(): array
     {
@@ -524,7 +576,7 @@ final class DiscoveryTools
 
         $operationId = self::str($arguments, 'operationId');
         if ($operationId !== '') {
-            return $this->describe($operationId, $tools);
+            return $this->describe($operationId, [...$tools, ...array_values($this->ownTools())]);
         }
 
         $toolset = self::str($arguments, 'toolset');
@@ -544,7 +596,7 @@ final class DiscoveryTools
         // WHIT-2034: areas whose everyday words are in the query. Their
         // operations are the answer only when no operation matches by itself.
         $areas  = $this->areasFor($tools, $terms);
-        $scored = $this->ranked($tools, $terms, $mine);
+        $scored = $this->ranked($toolset === '' ? [...$tools, ...$this->ownToolsFor($terms)] : $tools, $terms, $mine);
         $byArea = $scored === [] && $areas !== [];
         // WHIT-2168: people write more words than an operation has ("my tasks due
         // today"). With no match for all of them, the closest are offered, and the
@@ -701,10 +753,22 @@ final class DiscoveryTools
         if ($operationId === '') {
             return self::error('call_operation needs the operationId to call; find one with search_operations.');
         }
-        if (in_array($operationId, [self::INIT, self::SEARCH, self::CALL, self::CALL_LIST, self::GET_PROPOSAL, self::LEGACY_SEARCH, self::LEGACY_DESCRIBE, self::LEGACY_CALL], true)) {
+        if (in_array($operationId, [self::CALL, self::LEGACY_SEARCH, self::LEGACY_DESCRIBE, self::LEGACY_CALL], true)) {
             return self::error("{$operationId} is one of the search tools; call it directly.");
         }
         $toolArguments = is_array($arguments['arguments'] ?? null) ? $arguments['arguments'] : [];
+        // WHIT-2274: for an app whose tool list is older than the tool. The very same
+        // call as by its own name, so the same person, workspace and limits.
+        if (isset($this->ownTools()[$operationId])) {
+            if ($operationId === self::CALL_LIST) {
+                $toolArguments += ['doubts' => $arguments['doubts'] ?? null];
+            }
+            return $this->call([
+                'name'      => $operationId,
+                'arguments' => $toolArguments,
+                '_meta'     => [ToolSurfaceRequest::META_KEY => $surface->toArray()],
+            ], $bearerToken);
+        }
 
         // The surface goes with it: on a split, the operation must be inside it.
         return self::forTheModel($operationId, fn (): mixed => ($this->toolsCall)([
@@ -745,6 +809,9 @@ final class DiscoveryTools
         $operationId = self::str($arguments, 'operationId');
         if ($operationId === '') {
             return self::error('call_operation_for_list needs the operationId to call; find one with search_operations.');
+        }
+        if (isset($this->ownTools()[$operationId])) {
+            return self::error("{$operationId} can't be asked for as a list; call it by itself.");
         }
 
         return self::forTheModel($operationId, fn (): array => $this->toolsCall->askForList($principal, $operationId, is_array($arguments['items'] ?? null) ? $arguments['items'] : [], $surface, ProposalDoubts::from($arguments['doubts'] ?? null)));

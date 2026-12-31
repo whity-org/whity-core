@@ -127,8 +127,8 @@ final class SessionBriefing
 
         if ($this->questions) {
             $briefing['howToWork'][] = $ar
-                ? 'إن احتجت إلى رأي الشخص فاسأله بـ ask_person، وتابع عملًا آخر، ثم اقرأ جوابه بـ read_answers. عدم الرد لا يعني نعم، والجواب ليس موافقة.'
-                : 'When you need the person\'s choice, ask with ask_person, go on with other work, and read the answer with read_answers. No answer is never a yes, and an answer is never an approval.';
+                ? 'إن احتجت إلى رأي الشخص فاسأله بـ ask_person، وتابع عملًا آخر، ثم اقرأ جوابه بـ read_answers. إن لم تجدهما بين أدواتك فنفّذهما بـ call_operation. عدم الرد لا يعني نعم، والجواب ليس موافقة.'
+                : 'When you need the person\'s choice, ask with ask_person, go on with other work, and read the answer with read_answers. If they are not among your tools, run them with call_operation. No answer is never a yes, and an answer is never an approval.';
         }
         if ($asks) {
             $briefing['askFirst'] = $ar

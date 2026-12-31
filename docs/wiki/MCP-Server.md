@@ -569,6 +569,12 @@ The server now emits the spec's list-change notifications:
 | `notifications/resources/list_changed` | likewise for the resource catalogue |
 | `notifications/prompts/list_changed` | likewise for the prompt catalogue |
 
+**Where.** On `/mcp`, `?tools=full` and `?tools=guided`. `?tools=discover` lists two fixed tools and announces nothing.
+
+**An app that doesn't listen.** Whity's own tools (`DiscoveryTools::ownTools()`) are also found by
+`search_operations` and run by `call_operation`, exactly as by their own name, so an app with an
+older list can use them. `call_operation_for_list` refuses them.
+
 **How it is decided.** The signal is content-derived, not event-driven: each worker
 hashes the catalogue it would actually serve (`src/Mcp/Notifications/CatalogSignature.php`)
 and compares that against what the calling client has already been told. This is what

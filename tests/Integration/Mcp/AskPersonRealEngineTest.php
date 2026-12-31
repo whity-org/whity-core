@@ -71,6 +71,7 @@ final class AskPersonRealEngineTest extends TestCase
             new ToolsListHandler($deriver, $roles, $tokens),
             new ToolsCallHandler($deriver, $router, $roles, $tokens),
             $tokens,
+            proposals: $proposals,
             questions: new QuestionTools($this->questions, function (int $tenantId, int $profileId): void {
                 $this->told[] = [$tenantId, $profileId];
             }, null, $clock),
@@ -300,7 +301,82 @@ final class AskPersonRealEngineTest extends TestCase
         self::assertSame(422, $this->answer($this->ask(), 2)->getStatusCode());
     }
 
+    /** An app that connected before these tools existed has search and call_operation, and nothing else. */
+    public function testAnAppWithAnOlderToolListFindsAsksAndReads(): void
+    {
+        foreach (['ask_person', 'ask a question', 'ask person'] as $words) {
+            self::assertContains('ask_person', array_column($this->call(DiscoveryTools::SEARCH, ['query' => $words])['matches'], 'operationId'), $words);
+        }
+        self::assertContains('read_answers', array_column($this->call(DiscoveryTools::SEARCH, ['query' => 'read answers'])['matches'], 'operationId'));
+        $found = $this->call(DiscoveryTools::SEARCH, ['operationId' => 'ask_person']);
+        self::assertSame(QuestionTools::definitions()[0]['inputSchema'], $found['inputSchema']);
+        self::assertSame([false, false, false], [$found['readOnly'], $found['destructive'], $found['needsApproval']]);
+
+        $id = $this->through(QuestionTools::ASK, self::question())['id'];
+        self::assertSame([[self::BAKERY, self::AMRO]], $this->told);
+        $this->answer($id, 1);
+        self::assertSame('The bread shelf', $this->through(QuestionTools::READ)['questions'][0]['answer']);
+        self::assertSame(409, $this->answer($id, 0)->getStatusCode(), 'read is read, whichever way');
+    }
+
+    public function testThreeOpenQuestionsAcrossBothWays(): void
+    {
+        $this->ask('One?');
+        $this->through(QuestionTools::ASK, self::question(['question' => 'Two?']));
+        $this->ask('Three?');
+        self::assertStringContainsString('three open questions', $this->refused(['question' => 'Four?']));
+        self::assertStringContainsString('three open questions', $this->refused(['operationId' => QuestionTools::ASK, 'arguments' => self::question(['question' => 'Four?'])], DiscoveryTools::CALL));
+        self::assertSame(3, $this->waiting(self::AMRO)['counts']['questions']);
+    }
+
+    public function testCallOperationReadsNobodyElsesAnswerAndAnswersNothing(): void
+    {
+        $id = $this->ask();
+        $this->answer($id, 0);
+        foreach ([self::app(self::AWSS, self::BAKERY, 'website'), self::app(self::AMRO, self::PHARMACY, 'website'), self::app(self::AMRO, self::BAKERY, 'another')] as $other) {
+            $this->caller = $other;
+            self::assertSame([], $this->through(QuestionTools::READ)['questions']);
+        }
+        foreach (['answer_question', 'post_api_me_agent_questions_id_answer'] as $name) {
+            self::assertStringContainsString('No operation', $this->refused(['operationId' => $name, 'arguments' => ['id' => $id, 'option' => 0]], DiscoveryTools::CALL));
+        }
+        self::assertSame([], array_filter(array_keys($this->discovery->ownTools()), static fn (string $name): bool => str_starts_with($name, 'answer')));
+    }
+
+    public function testAListTakesNeither(): void
+    {
+        foreach ([QuestionTools::ASK, QuestionTools::READ] as $tool) {
+            self::assertStringContainsString("can't be asked for as a list", $this->refused(['operationId' => $tool, 'items' => [self::question()]], DiscoveryTools::CALL_LIST));
+        }
+        self::assertSame(0, $this->waiting(self::AMRO)['counts']['total']);
+    }
+
+    /** The rule for the next new tool: whatever the bare list adds of its own, an older list reaches. */
+    public function testEveryToolOfOurOwnIsReachedByAnOlderList(): void
+    {
+        $own = $this->discovery->ownTools();
+        $listed = ($this->discovery->defaultListHandler())([], 'bearer');
+        self::assertSame([], array_diff(array_column($listed['tools'], 'name'), array_keys($own)), 'add it to ownTools()');
+        foreach (array_diff(array_keys($own), [DiscoveryTools::CALL]) as $name) {
+            $this->call(DiscoveryTools::SEARCH, ['operationId' => $name]);
+            $said = $this->discovery->call(['name' => DiscoveryTools::CALL, 'arguments' => ['operationId' => $name]], 'bearer')['content'][0]['text'];
+            self::assertStringNotContainsString('No operation', $said, $name);
+            self::assertStringNotContainsString('call it directly', $said, $name);
+        }
+    }
+
     // ----- helpers -----
+
+    /**
+     * As an app does that has no such tool in its list.
+     *
+     * @param array<string, mixed> $arguments
+     * @return array<string, mixed>
+     */
+    private function through(string $tool, array $arguments = []): array
+    {
+        return $this->call(DiscoveryTools::CALL, ['operationId' => $tool, 'arguments' => $arguments]);
+    }
 
     /** @param array<string, mixed> $more */
     private function ask(string $question = 'Which photo goes on the new menu page?', array $more = []): int
