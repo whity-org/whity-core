@@ -401,7 +401,7 @@ final class RenderServiceClient implements RenderServiceClientInterface, PageIma
         // part, and leave every other print alone.
         $needed = RenderContract::neededBy($payload);
         if ($needed > RenderContract::ORDINARY && ($contract->current ?? 0) < $needed) {
-            error_log('[RenderServiceClient] this payload needs render contract ' . $needed . '; the render service serves '
+            ScrubbedErrorLog::write('[RenderServiceClient] this payload needs render contract ' . $needed . '; the render service serves '
                 . $contract->describe() . '; PDF refused');
             throw DocumentRenderRejectedException::because(
                 'The print service here is older than this app and cannot print labels with a dark band yet. Choose the '
