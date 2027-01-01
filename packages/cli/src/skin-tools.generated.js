@@ -382,7 +382,14 @@ table{width:100%;border-collapse:collapse}[data-slot=table-head]{background:var(
 }
 [data-slot="brand-bar-count"] { background: var(--shell-ink); color: var(--shell-ground); }
 [data-slot="brand-bar-link"][aria-current="page"] [data-slot="brand-bar-count"] { background: var(--shell-ground); color: var(--shell-ink); }
-[data-slot="brand-bar-link"] [data-slot="brand-bar-count"][data-urgent] { background: var(--error-tint); color: var(--error-text); }
+[data-slot="brand-bar-link"] [data-slot="brand-bar-count"][data-urgent] { background: var(--destructive); color: var(--destructive-foreground); box-shadow: 0 0 0 1.5px var(--shell-ink); }
+[data-slot="brand-bar-link"][aria-current="page"] [data-slot="brand-bar-count"][data-urgent] { box-shadow: none; }
+/* A count on a toned menu is the menu's two colours swapped: the main colour may be its ground. */
+:is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-slot="app-sidebar"] [data-slot="app-sidebar-count"]:not([data-urgent]) { background: var(--shell-ink); color: var(--shell-ground); }
+:is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-slot="app-sidebar"] [aria-current="page"] [data-slot="app-sidebar-count"]:not([data-urgent]) { background: var(--shell-ground); color: var(--shell-ink); }
+:is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-slot="app-sidebar"] [data-slot="app-sidebar-count-dot"]:not([data-urgent]) { background: var(--shell-ink); }
+:is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-slot="app-sidebar"] [aria-current="page"] [data-slot="app-sidebar-count-dot"]:not([data-urgent]) { background: var(--shell-ground); }
+:is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-slot="app-sidebar"] [data-slot="app-sidebar-link"]:not([aria-current="page"]) :is([data-slot="app-sidebar-count"], [data-slot="app-sidebar-count-dot"])[data-urgent] { box-shadow: 0 0 0 1.5px var(--shell-ink); }
 
 /* ── Sign-in layouts ─────────────────────────────────────────────────── */
 

@@ -362,7 +362,7 @@ export function AppSidebar({
             data-urgent={item.countUrgent || undefined}
             className={cn(
               "rounded-full px-1.5 py-px text-xs leading-4 font-semibold tabular-nums",
-              item.countUrgent ? "bg-error-tint text-error-text" : "bg-primary text-primary-foreground"
+              item.countUrgent ? "bg-destructive text-destructive-foreground" : "bg-primary text-primary-foreground"
             )}
           >
             <span aria-hidden="true">{count}</span>
@@ -372,6 +372,7 @@ export function AppSidebar({
         {count > 0 && collapsed && (
           <span
             data-slot="app-sidebar-count-dot"
+            data-urgent={item.countUrgent || undefined}
             aria-hidden="true"
             className={cn("absolute end-1.5 top-1.5 size-2 rounded-full ring-2 ring-sidebar", item.countUrgent ? "bg-destructive" : "bg-primary")}
           />
