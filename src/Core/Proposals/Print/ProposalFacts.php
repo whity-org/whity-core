@@ -81,9 +81,10 @@ final class ProposalFacts
      * The totals in their fixed order (§5.3), leaving out what is nothing.
      *
      * @param array<string, int> $totals
+     * @param bool $taxOver a draft whose tax can't be used any more, so its total is one without tax (WHIT-2334)
      * @return list<array{key: string, en: string, ar: string, minor: int}>
      */
-    public static function totals(array $totals, int $taxBp): array
+    public static function totals(array $totals, int $taxBp, bool $taxOver = false): array
     {
         $rows = [];
         // Without it, care would be added to a price nobody sees.
@@ -104,9 +105,34 @@ final class ProposalFacts
         if ($taxBp > 0) {
             $rows[] = ['key' => 'tax', 'en' => 'Sales tax ' . self::percent($taxBp), 'ar' => 'ضريبة المبيعات ' . self::percent($taxBp), 'minor' => $totals['tax_minor']];
         }
-        $rows[] = ['key' => 'total', 'en' => 'Total with tax', 'ar' => 'الإجمالي مع الضريبة', 'minor' => $totals['total_minor']];
+        $rows[] = ['key' => 'total', 'minor' => $totals['total_minor']] + ($taxOver ? ['en' => 'Total without tax', 'ar' => 'الإجمالي بدون ضريبة'] : ['en' => 'Total with tax', 'ar' => 'الإجمالي مع الضريبة']);
 
         return $rows;
+    }
+
+    /**
+     * What a draft's paper says where its tax is archived or not valid today.
+     *
+     * A workspace's own copy of the template may have "Total with tax" written
+     * above an amount, so the amount itself says it has none: `amount` follows
+     * it, and `tax` stands in place of it.
+     *
+     * @param string $language the proposal's: en, ar or both
+     * @return array{note: array{en: string, ar: string}, amount: string, tax: string}
+     */
+    public static function withoutTax(string $language): array
+    {
+        $say = static fn (string $en, string $ar): string => match ($language) {
+            'ar' => $ar,
+            'both' => $en . " · \u{2067}" . $ar . "\u{2069}",
+            default => $en,
+        };
+
+        return [
+            'note' => ['en' => 'No tax is counted here. The tax this proposal had can\'t be used any more.', 'ar' => 'لا ضريبة محسوبة هنا. لم يعد ممكنًا استخدام ضريبة هذا العرض.'],
+            'amount' => $say('without tax', 'بدون ضريبة'),
+            'tax' => $say('Not counted', 'غير محسوبة'),
+        ];
     }
 
     /**

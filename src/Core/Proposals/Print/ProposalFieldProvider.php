@@ -24,6 +24,9 @@ use Whity\Core\Settings\SettingsService;
  * Amounts inside the option table are without the currency, which is written
  * above it; every total carries it.
  *
+ * A draft whose tax can't be used any more says so beside each total, in the
+ * values: the words of a saved template are the workspace's and stay (WHIT-2334).
+ *
  * Only the hash of the scope link is kept, so it prints only in the copy
  * issued while it is known ({@see withLink()}).
  *
@@ -207,6 +210,9 @@ final class ProposalFieldProvider extends InventoryPrintFields
         $issued = $p['sent_at'] ?? $p['created_at'];
         $customer = $p['company_name'] ?? $p['contact_name'];
         $months = $this->arabicMonths($tenantId);
+        $none = $p['tax_over'] ? ProposalFacts::withoutTax((string) $p['language']) : null;
+        $withTax = static fn (int $minor): string => self::money($minor, $currency) . ($none === null ? '' : ' ' . $none['amount']);
+        $tax = static fn (int $minor): string => $none['tax'] ?? self::money($minor, $currency);
         $values = [
             'proposal.number' => $p['number'],
             'proposal.title' => self::text($p['title']),
@@ -218,8 +224,8 @@ final class ProposalFieldProvider extends InventoryPrintFields
             'proposal.valid_until_ar' => self::date($p['valid_until'], $months),
             'proposal.currency' => $currency,
             'proposal.net' => self::money((int) $p['totals']['net_minor'], $currency),
-            'proposal.tax' => self::money((int) $p['totals']['tax_minor'], $currency),
-            'proposal.total' => self::money($total, $currency),
+            'proposal.tax' => $tax((int) $p['totals']['tax_minor']),
+            'proposal.total' => $withTax($total),
             'proposal.total_words_en' => AmountInWords::write($total, $currency, 'en'),
             'proposal.total_words_ar' => AmountInWords::write($total, $currency, 'ar'),
             'proposal.prepared_by' => self::text($p['created_by_name']),
@@ -235,7 +241,7 @@ final class ProposalFieldProvider extends InventoryPrintFields
             $name = $name['en'] === '' ? ['en' => (string) $p['title'], 'ar' => (string) $p['title']] : $name;
             $phases[] = [
                 'name' => $name['en'], 'name_ar' => $name['ar'], 'net' => self::money((int) $contract['totals']['net_minor'], $currency),
-                'tax' => self::money((int) $contract['totals']['tax_minor'], $currency), 'total' => self::money((int) $contract['totals']['total_minor'], $currency),
+                'tax' => $tax((int) $contract['totals']['tax_minor']), 'total' => $withTax((int) $contract['totals']['total_minor']),
             ];
             if (count($p['contracts']) > 1) {
                 $options[] = ['option' => $name['en'], 'option_ar' => $name['ar']];
@@ -296,7 +302,10 @@ final class ProposalFieldProvider extends InventoryPrintFields
         if ($costs === []) {
             $costs[] = ['item' => 'No outside services are needed', 'item_ar' => 'لا حاجة إلى خدمات خارجية'];
         }
-        $totals = array_map(static fn (array $t): array => ['label' => $t['en'], 'label_ar' => $t['ar'], 'amount' => self::money($t['minor'], $currency)], ProposalFacts::totals($p['totals'], (int) $p['tax_bp']));
+        $totals = array_map(static fn (array $t): array => ['label' => $t['en'], 'label_ar' => $t['ar'], 'amount' => self::money($t['minor'], $currency)], ProposalFacts::totals($p['totals'], (int) $p['tax_bp'], $none !== null));
+        if ($none !== null) {
+            $totals[] = ['label' => $none['note']['en'], 'label_ar' => $none['note']['ar'], 'amount' => null];
+        }
         $terms = [];
         foreach (ProposalFacts::terms($p, $months) as $i => $term) {
             $terms[] = ['no' => (string) ($i + 1), 'text' => self::inline($term['en'], 'en'), 'text_ar' => self::inline($term['ar'], 'ar')];

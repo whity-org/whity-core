@@ -64,7 +64,9 @@ final class ProposalDocuments
     public function print(ActingAs $actor, int $proposalId): array
     {
         $p = $this->proposals->get($actor->tenantId, $proposalId);
-        $id = $p['document_id'] ?? $this->issue($actor, $proposalId, 'copy/' . substr(hash('sha256', (string) json_encode([$p['updated_at'], $p['totals'], $p['items']])), 0, 16));
+        // Its tax being over is a change too, though the amounts may be the same.
+        $drawn = [$p['updated_at'], $p['totals'], $p['items'], ...($p['tax_over'] ? ['tax_over'] : [])];
+        $id = $p['document_id'] ?? $this->issue($actor, $proposalId, 'copy/' . substr(hash('sha256', (string) json_encode($drawn)), 0, 16));
 
         return ['document_id' => $id, 'pdf' => $this->pdf($actor->tenantId, $id)];
     }
