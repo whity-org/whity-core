@@ -15,6 +15,7 @@
  *   { sheet: { preset: 'a4'|'letter' } | { widthMm, heightMm },
  *     grid: { columns, rows, widthMm, heightMm, gapXMm, gapYMm },
  *     labels: [ [block, ...], ... ],   // one array of blocks per label
+ *     layout?: 'plain' | 'band',       // how the blocks are arranged (./label-layout.js)
  *     direction?, lang?, title?, theme? }
  */
 
@@ -31,6 +32,7 @@ const {
 const bwipjs = require('bwip-js');
 const { useSignedNumbers } = require('./bidi');
 const { renderBlock, mm, FLOW_CSS, escapeHtml, DEFAULT_FONT_STACK } = require('./html');
+const { LABEL_LAYOUTS, LABEL_LAYOUT_CSS, arrangeLabel } = require('./label-layout');
 const { LABEL_FIT_CSS, LABEL_FIT_JS, MIN_QR_MODULE_MM } = require('./label-fit');
 
 /** Every label of one print; at 65 a sheet that is about 150 sheets. */
@@ -100,6 +102,9 @@ function validateLabelsPayload(payload) {
 
   if (payload.direction !== undefined && payload.direction !== 'rtl' && payload.direction !== 'ltr') {
     return '"direction" must be "rtl" or "ltr"';
+  }
+  if (payload.layout !== undefined && !LABEL_LAYOUTS.includes(payload.layout)) {
+    return `"layout" must be one of: ${LABEL_LAYOUTS.join(', ')}`;
   }
   if (payload.signedNumbers !== undefined && typeof payload.signedNumbers !== 'boolean') {
     return '"signedNumbers" must be true or false';
@@ -200,11 +205,12 @@ function buildLabelsHtml(payload) {
   for (let start = 0; start < payload.labels.length; start += perSheet) {
     const labels = payload.labels.slice(start, start + perSheet).map((blocks, i) => {
       const cell = cells[i];
-      const body = blocks.map((block) => renderBlock(labelBlock(block), direction)).join('\n');
+      const draw = (list) => list.map((block) => renderBlock(labelBlock(block), direction)).join('\n');
+      const body = payload.layout === 'band' ? arrangeLabel(blocks, draw) : draw(blocks);
       return (
         `<div class="flow-label" style="inset-inline-start:${mm(cell.x)};top:${mm(cell.y)};` +
         `width:${mm(grid.widthMm)};height:${mm(grid.heightMm)}">` +
-        `<div class="flow-label-body" style="--qr:${mm(QR_SIZE_MM)};--qr-min:${mm(qrMinMm(blocks))}">${body}</div></div>`
+        `<div class="flow-label-body${payload.layout === 'band' ? ' flow-label-banded' : ''}" style="--qr:${mm(QR_SIZE_MM)};--qr-min:${mm(qrMinMm(blocks))}">${body}</div></div>`
       );
     });
     sheets.push(`<div class="flow-page flow-sheet">\n${labels.join('\n')}\n</div>`);
@@ -229,7 +235,7 @@ ${themeCss}}
 .flow-label-body { height: 100%; overflow: hidden; }
 .flow-label-body > :first-child { margin-top: 0; }
 .flow-label-body > * { margin-bottom: 0.6mm; }
-${LABEL_FIT_CSS}</style>
+${LABEL_FIT_CSS}${payload.layout === 'band' ? LABEL_LAYOUT_CSS : ''}</style>
 </head>
 <body${theme ? ' class="flow-themed"' : ''}>
 <div id="flow-pages">

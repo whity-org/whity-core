@@ -44,6 +44,26 @@ describe('validateLabelsPayload', () => {
   });
 });
 
+describe('the band layout', () => {
+  const { partsOf } = require('../src/flow/label-layout');
+  const heading = (text) => ({ type: 'heading', level: 3, text });
+  const qr = { type: 'qr', value: 'NW-1047' };
+
+  test('finds the band, the facts, the codes and the foot', () => {
+    const [name, number, text, due] = [heading('Northwind'), heading('NW-1047'), { type: 'paragraph', text: 'Olive bread' }, { type: 'paragraph', text: 'Friday' }];
+    expect(partsOf([name, number, text, qr, { type: 'divider' }, due])).toEqual({ band: [name, number], facts: [text], codes: [qr], foot: [due] });
+  });
+
+  test('never puts a code in the foot, where it has no room', () => {
+    expect(partsOf([heading('Northwind'), { type: 'divider' }, qr])).toMatchObject({ codes: [qr], foot: [] });
+  });
+
+  test('is refused when unknown, and leaves a plain label as it was', () => {
+    expect(validateLabelsPayload(payload([label('a')], { layout: 'fancy' }))).toMatch(/"layout"/);
+    expect(buildLabelsHtml(payload([label('a')], { layout: 'plain' }))).toBe(buildLabelsHtml(payload([label('a')])));
+  });
+});
+
 describe('the grid', () => {
   test('is centred on the sheet, matching the stock to within a millimetre', () => {
     const cells = cellsOf({ widthMm: 210, heightMm: 297 }, normaliseGrid(L7160));

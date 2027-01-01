@@ -572,6 +572,10 @@ final class DocumentPublishingApiHandler
             'direction' => $row['lang'] === 'ar' ? 'rtl' : 'ltr',
             'title' => (string) $row['title'],
         ];
+        // Sent only when chosen: an older Whity Render prints the plain label.
+        if (($grid['layout'] ?? 'plain') !== 'plain') {
+            $payload['layout'] = (string) $grid['layout'];
+        }
         $accent = $theme['tokens']['accent'] ?? null;
         if (is_string($accent) && $accent !== '') {
             $payload['theme'] = ['accent' => $accent];
