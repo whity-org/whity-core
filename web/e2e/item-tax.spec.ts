@@ -116,3 +116,38 @@ for (const [device, use] of Object.entries(DEVICES)) for (const language of ['en
     });
   });
 }
+
+/** WHIT-2334: a rate added the way a person adds one, on Money's own screen, never through the API. */
+async function addRate(page: Page, rate: { code: string; en: string; ar: string; percent: string }, shot?: () => Promise<void>): Promise<void> {
+  await page.goto('/money/settings');
+  await page.getByTestId('tax-new').click();
+  const dialog = page.getByTestId('tax-dialog');
+  await dialog.locator('#tax-code').fill(rate.code);
+  await dialog.locator('#tax-rate').fill(rate.percent);
+  await dialog.locator('#tax-name-en').fill(rate.en);
+  await dialog.locator('#tax-name-ar').fill(rate.ar);
+  await shot?.();
+  await page.getByTestId('tax-save').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('tax-codes')).toContainText(rate.code);
+}
+
+for (const [device, use] of Object.entries(DEVICES)) for (const language of ['en', 'ar'] as Language[]) {
+  test.describe(`A rate added in Money settings, on a ${device}, ${language} @pictures`, () => {
+    test.use({ ...use, deviceScaleFactor: 2 });
+    test.beforeEach(({ page }) => speak(page, language));
+    test.afterEach(({ page }) => speak(page, 'en'));
+
+    test('is in the Tax list of an item', async ({ page }) => {
+      const stamp = `${Date.now()}`.slice(-7);
+      const rate = { code: `E2E-5-${stamp}`, en: `Bakery rate ${stamp}`, ar: `نسبة المخبوزات ${stamp}`, percent: '5' };
+      const { id } = await made(api, 'inventory/items', { name: { en: 'Birthday cake', ar: 'كعكة عيد ميلاد' }, kind: 'service', sku: `CAKE-${stamp}`, sale_price_minor: 10000 });
+      items.push(id);
+      await addRate(page, rate);
+
+      await page.goto(`/inventory/items/${id}`);
+      await page.getByTestId('item-edit').click();
+      await choose(page, `${rate[language]} · 5%`);
+    });
+  });
+}
