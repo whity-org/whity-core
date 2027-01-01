@@ -246,11 +246,15 @@ function refusable(say: SayRefused): Required<Pick<DocumentEditorAdapter, 'save'
         // Without a sentence the dialog has its own.
         throw new Error(say(error, '', response.status));
       }
-      download(data as Blob, filename);
-      return {
+      const result = {
         count: Number(response.headers.get('X-Labels-Count') ?? 0),
         clipped: Number(response.headers.get('X-Labels-Clipped') ?? 0),
       };
+      const deliver = () => download(data as Blob, filename);
+      // A label that lost something waits for the person's yes (WHIT-2317).
+      if (result.clipped > 0) return { ...result, deliver };
+      deliver();
+      return result;
     },
 
     async issue(id, request): Promise<IssueResult> {

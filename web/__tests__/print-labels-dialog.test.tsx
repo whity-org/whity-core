@@ -51,7 +51,7 @@ describe('guessField', () => {
 
 describe('PrintLabelsDialog', () => {
   it('prints a CSV with the columns it could match, and says what printed', async () => {
-    const onPrint = jest.fn(async () => ({ count: 2, clipped: 1 }));
+    const onPrint = jest.fn(async () => ({ count: 2, clipped: 0 }));
     const { container } = render(
       <PrintLabelsDialog open onOpenChange={() => {}} fields={FIELDS} findRecords={async () => []} canUseRecords={false} onPrint={onPrint} />
     );
@@ -74,8 +74,38 @@ describe('PrintLabelsDialog', () => {
       file,
       columns: { 'Ship to': 'template.ship_to', Address: 'template.address' },
     });
-    await screen.findByText('2 labels printed. 1 didn’t fit their label and were cut off.');
+    await screen.findByText('2 labels printed.');
     expect(container).toBeTruthy();
+  });
+
+  it('asks before handing over a print whose labels are too full', async () => {
+    const deliver = jest.fn();
+    render(
+      <PrintLabelsDialog
+        open
+        onOpenChange={() => {}}
+        fields={FIELDS}
+        findRecords={async () => [{ ref: 'document:3', label: 'Receipt R-17' }, { ref: 'document:4', label: 'Receipt R-18' }]}
+        canUseRecords
+        onPrint={async () => ({ count: 2, clipped: 1, deliver })}
+      />
+    );
+    fireEvent.click(await screen.findByText('Receipt R-17', {}, { timeout: 2000 }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Print' }));
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('1 label is too full');
+    expect(deliver).not.toHaveBeenCalled();
+
+    // Other records: the waiting print is dropped, and nothing was handed over.
+    fireEvent.click(screen.getByText('Receipt R-18'));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Print anyway' })).toBeNull());
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Print' }));
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Print anyway' }));
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('status')).toHaveTextContent('2 labels printed. 1 couldn’t hold everything.');
   });
 
   it('prints the records picked, and shows the server\'s reason when refused', async () => {
