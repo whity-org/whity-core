@@ -374,18 +374,7 @@ final class SubmissionIssuer
 
                 $upload = $this->uploads->claim($tenantId, $formId, $reference, $actorProfileId, $submissionId);
                 if ($upload === null) {
-                    /** @var array<string, string> $label */
-                    $label = is_array($field['label'] ?? null) ? $field['label'] : [];
-                    $name = LocalizedText::resolve($label);
-                    throw new FormRejectedException(
-                        'We could not find the file attached to '
-                            . ($name !== '' ? $name : $key)
-                            . ' — please attach it again.',
-                        'form upload claim failed on field ' . $key . ' in tenant ' . $tenantId,
-                        null,
-                        'file_not_found',
-                        $key,
-                    );
+                    throw self::fileNotFound($field, $tenantId);
                 }
                 // One file may answer two questions of the same submission. The claim above
                 // proved it is theirs; a second one would find it spent and refuse.
@@ -620,5 +609,26 @@ final class SubmissionIssuer
         $stmt->execute([':tenant_id' => $tenantId, ':id' => $ouId]);
 
         return $stmt->fetch(PDO::FETCH_ASSOC) !== false;
+    }
+
+    /**
+     * The one answer for a file that isn't this person's to use here, whatever the reason.
+     *
+     * @param array<string, mixed> $field
+     */
+    public static function fileNotFound(array $field, int $tenantId): FormRejectedException
+    {
+        $key = (string) ($field['field_key'] ?? '');
+        /** @var array<string, string> $label */
+        $label = is_array($field['label'] ?? null) ? $field['label'] : [];
+        $name = LocalizedText::resolve($label);
+
+        return new FormRejectedException(
+            'We could not find the file attached to ' . ($name !== '' ? $name : $key) . ' — please attach it again.',
+            'form upload claim failed on field ' . $key . ' in tenant ' . $tenantId,
+            null,
+            'file_not_found',
+            $key,
+        );
     }
 }

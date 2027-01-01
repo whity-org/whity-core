@@ -5731,7 +5731,8 @@ $formSubmissionChangesHandler = new \Whity\Api\FormSubmissionChangesApiHandler(
     $formFieldRepository,
     new \Whity\Core\Form\SubmissionChanges($db->getPdo()),
     $submissionIssuer,
-    new \Whity\Core\Form\UnsentFiles($formUploadRepository)
+    new \Whity\Core\Form\UnsentFiles($formUploadRepository),
+    $formUploadRepository
 );
 $router->register('GET', '/api/me/form-submissions/{id:\d+}/changes', [$formSubmissionChangesHandler, 'show'], null);
 $router->register('PUT', '/api/me/form-submissions/{id:\d+}/changes', [$formSubmissionChangesHandler, 'save'], null);

@@ -6,6 +6,7 @@ namespace Whity\Api;
 
 use Whity\Core\Dashboard\ListOrders;
 use Whity\Core\Form\FieldCondition;
+use Whity\Core\Form\EarlierFiles;
 use Whity\Core\Form\FieldType;
 use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormRejectedException;
@@ -356,9 +357,19 @@ final class FormSubmissionsApiHandler
                     $answers[$key] = $value;
                 }
             }
+            $uploads = null;
             foreach ($fields as $field) {
                 $key = (string) $field['field_key'];
                 $given = $answers[$key] ?? null;
+                if ($field['field_type'] === FieldType::FILE && EarlierFiles::isGiven($given)) {
+                    $uploads ??= $this->uploads->forSubmission($tenantId, (int) $submission['id']);
+                    $files = EarlierFiles::resolve($given, $before[$key] ?? null, $uploads);
+                    if ($files === false) {
+                        throw SubmissionIssuer::fileNotFound($field, $tenantId);
+                    }
+                    $answers[$key] = $files;
+                    continue;
+                }
                 if ($field['field_type'] === FieldType::FILE
                     && ($given === null || $given === '' || $given === [] || $given === true)
                     && isset($before[$key])) {

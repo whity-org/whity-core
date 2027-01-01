@@ -18,9 +18,11 @@ use Whity\Core\Document\Routing\RouteVerdict;
 use Whity\Core\Document\Routing\RoutingRejectedException;
 use Whity\Core\Document\Routing\RouteRecipientRepository;
 use Whity\Core\Document\Routing\RouteRepository;
+use Whity\Core\Document\Routing\RouteSubjectVersionRepository;
 use Whity\Core\Document\RouteTemplate\RouteTemplateRepository;
 use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormSubmissionRepository;
+use Whity\Core\Form\FormSubmissionRouteSubject;
 use Whity\Core\Form\FormUploadRepository;
 use Whity\Core\Form\SubmissionChanges;
 use Whity\Core\Form\SubmissionIssuer;
@@ -339,6 +341,150 @@ final class SubmissionChangesRealEngineTest extends TestCase
         self::assertTrue(self::data($this->show())['data']['plan'] ?? null);
     }
 
+    /** WHIT-2078: some earlier files stay, one goes, one joins them; nothing is lost from the earlier version. */
+    public function testEarlierFilesStayOrGoOneByOne(): void
+    {
+        [$first, $second] = $this->sentWithPapers();
+
+        $joined = $this->upload($this->uploads(), 'three.pdf', Flow::APPLICANT);
+        $sent = $this->sendAgain(['subject' => 'A', 'papers' => ['files' => [['keep' => $this->idOf($second)], $joined]]], self::LAPTOP, null);
+
+        self::assertSame(200, $sent->getStatusCode(), $sent->getBody());
+        self::assertSame([$second, $joined], $this->sent()['papers']);
+        $versions = (new RouteSubjectVersionRepository($this->flow->pdo))->listForSubject(Flow::TENANT, FormSubmissionRouteSubject::TYPE, $this->id);
+        self::assertSame([$first, $second], $versions[count($versions) - 2]['data']['values']['papers'] ?? null, 'the earlier version still names it');
+        $this->flow->pdo->exec("UPDATE form_uploads SET created_at = '2020-01-01 00:00:00'");
+        $this->uploads()->sweepUnclaimed(static fn (string $key): bool => self::fail('swept ' . $key), 3600);
+        self::assertContains($first, array_column($this->uploads()->forSubmission(Flow::TENANT, $this->id), 'storage_key'), 'and its bytes stay');
+    }
+
+    public function testOnlyAnExplicitListTakesAFileAway(): void
+    {
+        $papers = $this->sentWithPapers();
+        foreach ([[], ['papers' => null], ['papers' => ''], ['papers' => []], ['papers' => true]] as $silent) {
+            self::assertSame(200, $this->sendAgain(['subject' => 'A'] + $silent, self::LAPTOP, null)->getStatusCode());
+            self::assertSame($papers, $this->sent()['papers'], json_encode($silent) ?: '');
+            $this->sendBack();
+        }
+
+        // References alone replace them all, as before.
+        $new = $this->upload($this->uploads(), 'new.pdf', Flow::APPLICANT);
+        self::assertSame(200, $this->sendAgain(['subject' => 'A', 'papers' => [$new]], self::LAPTOP, null)->getStatusCode());
+        self::assertSame([$new], $this->sent()['papers']);
+
+        $this->sendBack();
+        self::assertSame(200, $this->sendAgain(['subject' => 'A', 'papers' => ['files' => []]], self::LAPTOP, null)->getStatusCode());
+        self::assertArrayNotHasKey('papers', $this->sent());
+    }
+
+    public function testKeepingReachesOnlyThisQuestionOfTheirOwnNewestAnswers(): void
+    {
+        [$first, $second] = $this->sentWithPapers();
+        $foreign = $this->upload($this->uploads(), 'foreign.pdf', Flow::COORDINATOR);
+        $mine = $this->id;
+        [$this->id, $this->route] = $this->flow->send();
+        $this->sendBack();
+        $elsewhere = $this->upload($this->uploads(), 'elsewhere.pdf', Flow::APPLICANT);
+        self::assertSame(200, $this->sendAgain(['subject' => 'B', 'plan' => $elsewhere], self::LAPTOP, null)->getStatusCode());
+        $this->id = $mine;
+
+        $unknown = ['files' => ['tenants/1/form-uploads/1/nothing.pdf']];
+        $expected = null;
+        foreach ([
+            'unknown' => ['papers' => $unknown],
+            'an unknown id' => ['papers' => ['files' => [['keep' => 999999]]]],
+            'another submission' => ['papers' => ['files' => [['keep' => $this->idOf($elsewhere)]]]],
+            'another person' => ['papers' => ['files' => [$foreign]]],
+            'an earlier file named as new' => ['papers' => ['files' => [$first]]],
+            'not an entry' => ['papers' => ['files' => [['keep' => (string) $this->idOf($first)]]]],
+        ] as $case => $answers) {
+            $refused = $this->sendAgain(['subject' => 'A'] + $answers, self::LAPTOP, null);
+            $expected ??= $refused->getBody();
+            self::assertSame([422, 'file_not_found'], self::refusal($refused), $case);
+            self::assertSame($expected, $refused->getBody(), $case);
+            self::assertSame([422, 'bad_file_reference'], self::refusal($this->save(self::LAPTOP, null, $answers)), $case);
+        }
+        // A file of this submission, under another question.
+        $other = ['plan' => ['files' => [['keep' => $this->idOf($second)]]]];
+        self::assertSame([422, 'file_not_found'], self::refusal($this->sendAgain(['subject' => 'A'] + $other, self::LAPTOP, null)));
+
+        // And one that an earlier version had, once it is taken out.
+        self::assertSame(200, $this->sendAgain(['subject' => 'A', 'papers' => ['files' => [['keep' => $this->idOf($second)]]]], self::LAPTOP, null)->getStatusCode());
+        $this->sendBack();
+        self::assertSame([422, 'file_not_found'], self::refusal($this->sendAgain(['subject' => 'A', 'papers' => ['files' => [['keep' => $this->idOf($first)]]]], self::LAPTOP, null)));
+    }
+
+    public function testKeptAndNewFilesCountTogetherAndARequiredQuestionKeepsOne(): void
+    {
+        [$first, $second] = $this->sentWithPapers(true);
+        $keep = [['keep' => $this->idOf($first)], ['keep' => $this->idOf($second)]];
+        $three = $this->upload($this->uploads(), 'three.pdf', Flow::APPLICANT);
+        $four = $this->upload($this->uploads(), 'four.pdf', Flow::APPLICANT);
+
+        self::assertSame([422, 'too_many_files'], self::refusal($this->sendAgain(['subject' => 'A', 'papers' => ['files' => [...$keep, $three, $four]]], self::LAPTOP, null)));
+        self::assertSame([422, 'required'], self::refusal($this->sendAgain(['subject' => 'A', 'papers' => ['files' => []]], self::LAPTOP, null)));
+        self::assertSame([$first, $second], $this->sent()['papers']);
+    }
+
+    /** The office's own question can't be reached this way either. */
+    public function testAQuestionTheyWereNotAskedStaysAsItIs(): void
+    {
+        $this->sentWithPapers();
+        $this->flow->fields->create(Flow::TENANT, $this->flow->formId, 'member', 'profile_ref', ['en' => 'Member'], null, false, [], [], null, null, null);
+
+        $sent = $this->sendAgain(['subject' => 'A', 'member' => ['files' => []], 'nobody_asked' => ['files' => []]], self::LAPTOP, null);
+
+        self::assertSame(200, $sent->getStatusCode(), $sent->getBody());
+        self::assertSame(['member', 'nobody_asked'], Flow::body($sent)['meta']['ignored_keys']);
+    }
+
+    public function testUnsentFileChangesTouchNothingUntilTheyAreSent(): void
+    {
+        $papers = $this->sentWithPapers();
+        $three = $this->upload($this->uploads(), 'three.pdf', Flow::APPLICANT);
+        $change = ['files' => [['keep' => $this->idOf($papers[1])], $three]];
+
+        $version = self::version($this->save(self::LAPTOP, null, ['papers' => $change]));
+        $shown = self::data($this->show());
+        self::assertSame($change, $shown['data']['papers'] ?? null);
+        self::assertSame(['filename' => 'three.pdf', 'byte_size' => 9], $shown['files'][$three] ?? null);
+        self::assertSame($papers, $this->sent()['papers'], 'the reviewers still have what was sent');
+
+        $version = self::version($this->save(self::LAPTOP, $version, ['papers' => ['files' => []]]));
+        self::assertSame(['files' => []], self::data($this->show())['data']['papers'] ?? null, 'taken out on purpose');
+
+        // An upload that is gone is not a removal.
+        $this->save(self::LAPTOP, $version, ['papers' => ['files' => [$three]]]);
+        $this->flow->pdo->exec("DELETE FROM form_uploads WHERE submission_id IS NULL");
+        self::assertTrue(self::data($this->show())['data']['papers'] ?? null);
+    }
+
+    /**
+     * Sent once more with two papers, and back with its sender.
+     *
+     * @return list<string>
+     */
+    private function sentWithPapers(bool $required = false): array
+    {
+        $this->flow->fields->create(Flow::TENANT, $this->flow->formId, 'papers', 'file', ['en' => 'Papers'], null, $required, [], ['maxFiles' => 3], null, null, null);
+        $papers = [$this->upload($this->uploads(), 'one.pdf', Flow::APPLICANT), $this->upload($this->uploads(), 'two.pdf', Flow::APPLICANT)];
+        $sent = $this->sendAgain(['subject' => 'A', 'papers' => $papers], self::LAPTOP, null);
+        self::assertSame(200, $sent->getStatusCode(), $sent->getBody());
+        $this->sendBack();
+
+        return $papers;
+    }
+
+    private function uploads(): FormUploadRepository
+    {
+        return new FormUploadRepository($this->flow->pdo);
+    }
+
+    private function idOf(string $reference): int
+    {
+        return $this->flow->count("SELECT u.id FROM form_uploads u JOIN stored_files f ON f.id = u.stored_file_id WHERE f.storage_key = '" . $reference . "'");
+    }
+
     public function testWhatIsNotAnAnswerIsRefused(): void
     {
         self::assertSame(422, $this->save('x', null, ['subject' => 'A'])->getStatusCode());
@@ -414,6 +560,7 @@ final class SubmissionChangesRealEngineTest extends TestCase
                 new RouteRecipientRepository($pdo),
             ),
             new UnsentFiles($uploads),
+            $uploads,
         );
     }
 

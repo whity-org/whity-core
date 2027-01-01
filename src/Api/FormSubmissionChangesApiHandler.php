@@ -8,6 +8,7 @@ use PDO;
 use Whity\Core\ApiKeys\ActiveApiKey;
 use Whity\Core\Form\FormFieldRepository;
 use Whity\Core\Form\FormSubmissionRepository;
+use Whity\Core\Form\FormUploadRepository;
 use Whity\Core\Form\PublicFormView;
 use Whity\Core\Form\SubmissionChanges;
 use Whity\Core\Form\SubmissionIssuer;
@@ -42,6 +43,7 @@ final class FormSubmissionChangesApiHandler
         private readonly SubmissionChanges $changes,
         private readonly SubmissionIssuer $issuer,
         private readonly UnsentFiles $files,
+        private readonly FormUploadRepository $uploads,
     ) {
     }
 
@@ -92,7 +94,17 @@ final class FormSubmissionChangesApiHandler
                 return Response::error('page must name the open page, and seen the version it read', 422);
             }
 
-            [$kept, $badFile] = $this->files->answers($tenantId, $formId, $profileId, $this->questions($tenantId, $formId), $data, true);
+            $sent = $this->submissions->find($tenantId, $id, $profileId)['data'] ?? null;
+            [$kept, $badFile] = $this->files->answers(
+                $tenantId,
+                $formId,
+                $profileId,
+                $this->questions($tenantId, $formId),
+                $data,
+                true,
+                is_array($sent) ? $sent : [],
+                $this->uploads->forSubmission($tenantId, $id),
+            );
             if ($badFile !== null) {
                 return Response::error('A file here is not one you attached to this form', 422, ['reason' => 'bad_file_reference', 'field_key' => $badFile]);
             }
