@@ -898,7 +898,7 @@ export function PluginTile({
   return (
     <Card interactive variant="elevated" className={cn("relative flex h-full flex-col", className)} {...props}>
       <CardHeader className="space-y-1.5">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <div className="shrink-0 text-primary [&_svg]:size-8">{icon ?? <IconPuzzle />}</div>
           <div className="min-w-0 flex-1">
             <CardTitle className="truncate text-sm font-semibold">

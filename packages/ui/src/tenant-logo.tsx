@@ -33,7 +33,8 @@ function TenantLogo({
   shape?: "square" | "wide"
   className?: string
 }) {
-  const radius = Math.round(size * 0.29)
+  // 29% of its size, and squarer or rounder with the theme's controls; never so round that it cuts a logo.
+  const radius = `min(calc(var(--shape-radius-control, 10px) * ${Math.round(size * 0.29) / 10}), ${Math.round(size * 0.4)}px)`
   const dark = src && darkSrc && darkSrc !== src ? darkSrc : null
   // The light logo hides in dark mode only when there is a dark one to show.
   const lightClass = dark ? "dark:hidden" : undefined

@@ -592,6 +592,8 @@ function generateThemeInlineBlock(base) {
   // wraps chips keeps them clear of its curve under any shape preset, and
   // a child's radius inside it is the outer radius less this padding.
   lines.push('  --spacing-inset-control: var(--shape-inset-control);');
+  // A bare `rounded` follows the shape too: a brand with square corners has them everywhere (WHIT-2321).
+  lines.push('  --radius: var(--shape-radius-sm);');
   lines.push('  --radius-control-inner: var(--shape-radius-control-inner);');
   // Shape morph (TH.18): the main button while pressed and a selected chip.
   // Without a theme that morphs, both stay the control's own radius.
