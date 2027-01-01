@@ -12,8 +12,8 @@ use Whity\Http\Validation\Field;
  *
  * The browser is never trusted on content. Only the fields below are read; any
  * other is dropped. Apart from the person's own words, nothing is free text:
- * the page is a route pattern or a key of Whity's own texts, a step's label is
- * such a key, and the rest are numbers, times and references in a known form.
+ * the page, and a step that opened one, is a route pattern or a key of Whity's
+ * own texts, what was pressed is such a key, and the rest are numbers, times and references in a known form.
  * What doesn't fit is left out, and the report is still taken: somebody with a
  * problem should not be told that their report has one.
  */
@@ -139,7 +139,8 @@ final class ReportFacts
             $steps[] = [
                 'at' => $at,
                 'kind' => $step['kind'],
-                'label' => $this->text($step['label'] ?? null),
+                // What was opened is a page; what was pressed is a button.
+                'label' => $step['kind'] === 'opened' ? $this->page($step['label'] ?? null) : $this->text($step['label'] ?? null),
                 'count' => is_int($count) ? max(1, min(self::MAX_COUNT, $count)) : 1,
                 'status' => $failed && is_int($status) && $status >= 100 && $status <= 599 ? $status : null,
                 'reference' => $failed && is_string($reference) && preg_match('/^[0-9a-f]{4}-[0-9a-f]{4}$/D', $reference) === 1 ? $reference : null,

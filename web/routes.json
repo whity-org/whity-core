@@ -422,6 +422,26 @@
       "since": "0.1.0"
     },
     {
+      "path": "/admin/passed-on-problem-reports",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "passed-on-problem-reports"
+      ],
+      "settings_ids": [],
+      "since": "0.2.43"
+    },
+    {
+      "path": "/admin/passed-on-problem-reports/:id",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "passed-on-problem-reports"
+      ],
+      "settings_ids": [],
+      "since": "0.2.43"
+    },
+    {
       "path": "/admin/plugins",
       "kind": "page",
       "area": "protected",
@@ -468,6 +488,26 @@
         "plugins"
       ],
       "since": "0.2.26"
+    },
+    {
+      "path": "/admin/problem-reports",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "problem-reports"
+      ],
+      "settings_ids": [],
+      "since": "0.2.43"
+    },
+    {
+      "path": "/admin/problem-reports/:number",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [
+        "problem-reports"
+      ],
+      "settings_ids": [],
+      "since": "0.2.43"
     },
     {
       "path": "/admin/promotions",
@@ -2101,6 +2141,14 @@
       ],
       "settings_ids": [],
       "since": "0.2.40"
+    },
+    {
+      "path": "/problem-reports/:number",
+      "kind": "page",
+      "area": "protected",
+      "nav_ids": [],
+      "settings_ids": [],
+      "since": "0.2.43"
     },
     {
       "path": "/proposal-questions/:token",

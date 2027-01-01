@@ -155,21 +155,22 @@ function prettifyGroupId(groupId: string): string {
 let lastWaitingRead: { key: string; at: number; counts: Promise<Record<string, number>> } | null = null;
 const WAITING_READ_SHARE_MS = 2000;
 
-function sharedWaitingCounts(key: string): Promise<Record<string, number>> {
+function sharedWaitingCounts(key: string, withReports: boolean): Promise<Record<string, number>> {
   const now = Date.now();
   if (lastWaitingRead !== null && lastWaitingRead.key === key && now - lastWaitingRead.at < WAITING_READ_SHARE_MS) {
     return lastWaitingRead.counts;
   }
-  const counts = readWaitingCounts();
+  const counts = readWaitingCounts(withReports);
   lastWaitingRead = { key, at: now, counts };
   return counts;
 }
 
-async function readWaitingCounts(): Promise<Record<string, number>> {
-  // Two reads at once; a failed one shows no count rather than a wrong one.
-  const [waiting, chats] = await Promise.all([
+async function readWaitingCounts(withReports: boolean): Promise<Record<string, number>> {
+  // Read at once; a failed one shows no count rather than a wrong one.
+  const [waiting, chats, reports] = await Promise.all([
     api.GET('/api/v1/me/waiting', { params: { query: { limit: 1 } } }).catch(() => null),
     api.GET('/api/v1/chat/inbox').catch(() => null),
+    withReports ? api.GET('/api/v1/problem-reports/count').catch(() => null) : null,
   ]);
   const list = (result: { data?: unknown } | null): Record<string, unknown>[] => {
     const body = result?.data as { data?: unknown } | undefined;
@@ -186,7 +187,8 @@ async function readWaitingCounts(): Promise<Record<string, number>> {
   // Chat (CH.3, UC.1): unread messages over every chat the person is in,
   // customer conversations included for people who may read them.
   const chat = sum(list(chats), 'unread');
-  return { inbox, approvals, chat };
+  // Problem reports nobody has looked at yet (WHIT-2180).
+  return { inbox, approvals, chat, 'problem-reports': reports?.data?.data.new ?? 0 };
 }
 
 /**
@@ -195,9 +197,10 @@ async function readWaitingCounts(): Promise<Record<string, number>> {
  * of `GET /api/me/waiting`, which the Inbox page shows too), and unread
  * chat messages (`GET /api/v1/chat/inbox`, the sidebar's and the phone tab bar's Chat count). Re-read on every page change, so acting
  * on an item and moving on updates the count. A failed read shows no count
- * rather than a wrong one.
+ * rather than a wrong one. `withReports`: the person has Problem reports in
+ * their menu, so its new ones are counted too.
  */
-export function useWaitingCounts(pathname: string | null): Record<string, number> {
+export function useWaitingCounts(pathname: string | null, withReports = false): Record<string, number> {
   const { user } = useAuth();
   // Read at fetch time, not a dependency: auth resolving is not a page change
   // and must not cost more reads.
@@ -220,13 +223,13 @@ export function useWaitingCounts(pathname: string | null): Record<string, number
     let cancelled = false;
     // Keyed by who is reading too, so a sign-out and back in as someone else
     // within the sharing window never shows the previous person's counts.
-    void sharedWaitingCounts(`${reader.current}${pathname ?? ''}#${nudge}`).then((next) => {
+    void sharedWaitingCounts(`${reader.current}${pathname ?? ''}#${nudge}${withReports ? '+reports' : ''}`, withReports).then((next) => {
       if (!cancelled) setCounts((prev) => ({ ...prev, ...next }));
     });
     return () => {
       cancelled = true;
     };
-  }, [pathname, nudge]);
+  }, [pathname, nudge, withReports]);
 
   return counts;
 }
@@ -302,7 +305,7 @@ export function useShellNav(): ShellNav {
   // catalogue by scanning the source for them, so a dynamic
   // `t('sidebar.group.' + id)` would never make it into the translations
   // table and every heading would render as a raw key.
-  const counts = useWaitingCounts(pathname);
+  const counts = useWaitingCounts(pathname, navItems.some((item) => item.id === 'problem-reports'));
   const isSystemTenant = user?.tenant_id === SYSTEM_TENANT_ID;
 
   // The top group (Dashboard, Inbox) has no heading, as on the app map. The

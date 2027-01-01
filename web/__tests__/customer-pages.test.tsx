@@ -38,8 +38,8 @@ describe('the frame around the pages a customer shares with staff (WHIT-1619)', 
     show();
     expect(screen.getByTestId('customer')).toHaveTextContent('page');
     expect(screen.queryByText('staff menu')).toBeNull();
-    for (const path of ['/forms/5', '/admin/x/my-form-submissions', '/settings', '/settings/profile']) expect(isCustomerPage(path)).toBe(true);
-    for (const path of ['/forms', '/admin/approvals', '/admin/settings', '/dashboard']) expect(isCustomerPage(path)).toBe(false);
+    for (const path of ['/forms/5', '/admin/x/my-form-submissions', '/settings', '/settings/profile', '/problem-reports/1042']) expect(isCustomerPage(path)).toBe(true);
+    for (const path of ['/forms', '/admin/approvals', '/admin/settings', '/admin/problem-reports/1042', '/dashboard']) expect(isCustomerPage(path)).toBe(false);
   });
 
   it('keeps the usual frame for staff, for other pages, and where the customer area is off', () => {

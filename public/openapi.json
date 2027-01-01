@@ -246384,7 +246384,7 @@
                                     "type": "string",
                                     "maxLength": 200,
                                     "nullable": true,
-                                    "description": "A key of Whity's own texts, as `domain:key`."
+                                    "description": "What was pressed, as `domain:key` of a text. What was opened may be a route such as /documents/[id]."
                                 },
                                 "count": {
                                     "type": "integer"
@@ -246469,7 +246469,7 @@
                         "type": "string",
                         "maxLength": 200,
                         "nullable": true,
-                        "description": "A key of Whity's own texts, as `domain:key`."
+                        "description": "What was pressed, as `domain:key` of a text. What was opened may be a route such as /documents/[id]."
                     },
                     "count": {
                         "type": "integer"
@@ -254113,7 +254113,7 @@
                                     "type": "string",
                                     "maxLength": 200,
                                     "nullable": true,
-                                    "description": "A key of Whity's own texts, as `domain:key`."
+                                    "description": "What was pressed, as `domain:key` of a text. What was opened may be a route such as /documents/[id]."
                                 },
                                 "count": {
                                     "type": "integer"

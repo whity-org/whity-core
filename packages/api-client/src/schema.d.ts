@@ -43729,7 +43729,7 @@ export interface components {
                 at: string;
                 /** @enum {string} */
                 kind: "opened" | "pressed" | "failed";
-                /** @description A key of Whity's own texts, as `domain:key`. */
+                /** @description What was pressed, as `domain:key` of a text. What was opened may be a route such as /documents/[id]. */
                 label?: string | null;
                 count?: number;
                 /** @description For a failure: the HTTP status. */
@@ -43754,7 +43754,7 @@ export interface components {
             at: string;
             /** @enum {string} */
             kind: "opened" | "pressed" | "failed";
-            /** @description A key of Whity's own texts, as `domain:key`. */
+            /** @description What was pressed, as `domain:key` of a text. What was opened may be a route such as /documents/[id]. */
             label: string | null;
             count: number;
             /** @description For a failure: the HTTP status. */
@@ -46077,7 +46077,7 @@ export interface components {
                 at: string;
                 /** @enum {string} */
                 kind: "opened" | "pressed" | "failed";
-                /** @description A key of Whity's own texts, as `domain:key`. */
+                /** @description What was pressed, as `domain:key` of a text. What was opened may be a route such as /documents/[id]. */
                 label?: string | null;
                 count?: number;
                 /** @description For a failure: the HTTP status. */
