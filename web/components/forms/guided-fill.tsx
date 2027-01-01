@@ -26,7 +26,7 @@ import {
   FormField, type Answer, type FileUploader, type KnownFiles, type ReferenceOption
 } from '@/components/forms/form-fields';
 import { FilesOnTheWay } from '@/components/files/add-files';
-import { useSendOnceIn, type PageFiles } from '@/components/files/use-file-queue';
+import { stillComing, useSendOnceIn, type PageFiles } from '@/components/files/use-file-queue';
 import { filesElsewhere } from '@/components/forms/use-file-again';
 import { cellId, focusQuestion, isUnanswered, useAnswerChecks } from '@/components/forms/form-checks';
 import { QuickAnswers, SuggestedNote } from '@/components/forms/suggested-answer';
@@ -237,7 +237,7 @@ export function GuidedFill({
   }
 
   const checkAll = useAnswerChecks(labelOf, language, suggestions);
-  const check: typeof checkAll = (toCheck, given) => checkAll(toCheck.filter((field) => files.queue.waiting(field.field_key) === 0), given);
+  const check: typeof checkAll = (toCheck, given) => checkAll(toCheck.filter((field) => !stillComing(files, field.field_key)), given);
   const sending = useSendOnceIn(
     files,
     (slot) => askedKeys.has(slot),

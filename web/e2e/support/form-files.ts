@@ -66,7 +66,7 @@ export async function lineTo(baseURL: string) {
     });
     onward.on('error', () => outgoing.destroy());
     incoming.on('error', () => onward.destroy());
-    if (incoming.method === 'POST' && incoming.url?.endsWith('/submissions')) {
+    if ((incoming.method === 'POST' && incoming.url?.endsWith('/submissions')) || (incoming.method === 'PUT' && /\/form-submissions\/\d+$/.test(incoming.url ?? ''))) {
       const parts: Buffer[] = [];
       incoming.on('data', (part: Buffer) => parts.push(part));
       incoming.on('end', () => answers.push(Buffer.concat(parts).toString()));
@@ -220,7 +220,7 @@ export async function storedOf(submission: number, questions: readonly string[])
   return {
     answers: row!.data,
     files: await filesIn(row!.data, questions),
-    versions: await Promise.all(versions.map(async (one) => ({ version: one.version, hash: one.hash, data: one.data, files: await filesIn(JSON.parse(one.data) as Record<string, unknown>, questions) }))),
+    versions: await Promise.all(versions.map(async (one) => ({ version: one.version, hash: one.hash, data: one.data, files: await filesIn((JSON.parse(one.data) as { values: Record<string, unknown> }).values, questions) }))),
     /** Arrived, but in no answer: a second copy, or one that was forgotten. */
     unused: given.filter((one) => !everywhere.includes(one.key)).map((one) => one.name),
   };

@@ -96,6 +96,8 @@ export const LOOK_AGAIN_MS = [2_000, 5_000, 10_000, 20_000, 30_000, 45_000, 60_0
 export const OFFLINE_LOOK_MS = 15_000;
 
 const WAITING: ReadonlyArray<PendingFile['state']> = ['checking', 'queued', 'sending', 'held'];
+export const waitingIn = (files: readonly PendingFile[], slot?: string): number =>
+  files.filter((file) => WAITING.includes(file.state) && (slot === undefined || file.slot === slot)).length;
 const EMPTY: QueueState = { files: [], known: {}, notes: {}, offline: false, limitedUntil: null, limitedFar: false };
 
 export class FileQueue {
@@ -150,7 +152,7 @@ export class FileQueue {
 
   /** Files that are on their way, in every question or in one. */
   waiting(slot?: string): number {
-    return this.state.files.filter((file) => WAITING.includes(file.state) && (slot === undefined || file.slot === slot)).length;
+    return waitingIn(this.state.files, slot);
   }
 
   async add(files: readonly File[], to: AddTo): Promise<void> {

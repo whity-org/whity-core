@@ -25,7 +25,7 @@ import {
   FormField, type Answer, type FileUploader, type FormFieldSpec, type KnownFiles, type LocalizedText, type ReferenceOption
 } from '@/components/forms/form-fields';
 import { FilesOnTheWay } from '@/components/files/add-files';
-import { PageFilesContext, placeOn, useFileQueue, useSendOnceIn, type PageFiles } from '@/components/files/use-file-queue';
+import { PageFilesContext, placeOn, stillComing, useFileQueue, useSendOnceIn, type PageFiles } from '@/components/files/use-file-queue';
 import { heldIn, withFile } from '@/lib/files/answer';
 import { acceptOf, SIGNED_IN_RULES, type FileRules } from '@/lib/files/check-file';
 import { filesElsewhere } from '@/components/forms/use-file-again';
@@ -406,7 +406,7 @@ export function FormFill({
 
   const checkAll = useAnswerChecks(labelOf, preferArabic ? 'ar' : 'en', suggestions);
   /** A file on its way answers its question as far as going on is concerned. Send waits for it. */
-  const check: typeof checkAll = (toCheck, given) => checkAll(toCheck.filter((field) => queue.waiting(field.field_key) === 0), given);
+  const check: typeof checkAll = (toCheck, given) => checkAll(toCheck.filter((field) => !stillComing(files, field.field_key)), given);
 
   function stepTitle(section: FormSectionSpec, index: number): string {
     return localizedText(section.title, preferArabic ? 'ar' : 'en') || t('step.untitled', 'Part {number}', { number: index + 1 });

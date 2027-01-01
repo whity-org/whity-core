@@ -1,7 +1,7 @@
 /** Files on a whole form (WHIT-2078): they go on over its steps, and Send waits for them. Invented answers for Example Bakery. */
 
 import React, { useState } from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { Answer, UploadedFileRef } from '@/components/forms/form-fields';
 import { FormFill, type FillableField } from '@/components/forms/form-fill';
@@ -112,6 +112,22 @@ it('the same in the guided way: it opens the question', async () => {
   await calls[0]!.done();
   expect(submit).not.toHaveBeenCalled();
 }, 15_000);
+
+it('a press just as the last file arrives, before the page shows it, sends with that file', async () => {
+  render(<Harness />);
+  await choose('licence', 'licence.pdf');
+  await choose('photos', 'room.pdf');
+  await waitFor(() => expect(calls).toHaveLength(2));
+  await act(async () => {
+    // Nothing is drawn before this block ends.
+    void calls[0]!.done();
+    void calls[1]!.done();
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve();
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  });
+  await waitFor(() => expect(submit).toHaveBeenCalledWith({ licence: 'ref/licence.pdf', photos: ['ref/room.pdf'] }));
+  expect(submit).toHaveBeenCalledTimes(1);
+});
 
 it('never sends without a file that was refused on the way: it leads to it', async () => {
   render(<Harness />);

@@ -4,7 +4,7 @@
 
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FileRules } from '@/lib/files/check-file';
-import { FileQueue, type AddTo, type QueueState, type SendOne } from '@/lib/files/file-queue';
+import { FileQueue, waitingIn, type AddTo, type QueueState, type SendOne } from '@/lib/files/file-queue';
 
 /** What the page knows of a file already attached: its name, its size and, when it was sent before, where to read it. */
 export interface KnownAttachment {
@@ -71,6 +71,13 @@ export function useFileQueue(send: SendOne | undefined, arrived: Arrived): { que
 }
 
 /**
+ * Whether a file is on its way, now or as this page was last drawn. A file can arrive
+ * between two draws, and then the answers drawn don't hold it yet: reading or sending
+ * them would leave it out.
+ */
+export const stillComing = ({ queue, state }: { queue: FileQueue; state: QueueState }, slot?: string): boolean => queue.waiting(slot) > 0 || waitingIn(state.files, slot) > 0;
+
+/**
  * Send, which waits for files on their way. A file that didn't arrive stops it: the
  * answers never go without a file the person thinks is there.
  */
@@ -92,7 +99,7 @@ export function useSendOnceIn(
 
   const goneWrong = (seen: ReadonlySet<number>) =>
     queue.snapshot().files.find((file) => now.current.asked(file.slot) && (file.state === 'failed' || (file.state === 'refused' && !seen.has(file.id))));
-  const onTheWay = () => queue.snapshot().files.some(({ slot }) => now.current.asked(slot) && queue.waiting(slot) > 0);
+  const onTheWay = () => [...queue.snapshot().files, ...state.files].some(({ slot }) => now.current.asked(slot) && stillComing({ queue, state }, slot));
 
   function press() {
     const seen = new Set(state.files.filter((file) => file.state === 'refused').map((file) => file.id));
