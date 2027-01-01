@@ -98,6 +98,7 @@ async function lineTo(baseURL: string) {
   const to = new URL(baseURL);
   const stored: string[] = [];
   let lose = false;
+  let down = false;
   const between = createServer((incoming: IncomingMessage, outgoing: ServerResponse) => {
     const upload = incoming.method === 'POST' && UPLOADS.test(incoming.url ?? '');
     const headers = { ...incoming.headers, host: to.host, ...(incoming.headers.origin !== undefined ? { origin: to.origin } : {}), ...(upload ? { 'accept-encoding': 'identity' } : {}) };
@@ -127,13 +128,20 @@ async function lineTo(baseURL: string) {
     incoming.on('error', () => onward.destroy());
     incoming.pipe(onward);
   });
+  between.on('connection', (socket) => {
+    if (down) socket.destroy();
+  });
   await new Promise<void>((ready) => between.listen(0, 'localhost', ready));
   return {
     address: `http://localhost:${(between.address() as AddressInfo).port}`,
     /** The references the server gave out, also in an answer that was lost. */
     stored,
     loseAnAnswer: () => void (lose = true),
-    cut: () => between.closeAllConnections(),
+    cut: () => {
+      down = true;
+      between.closeAllConnections();
+    },
+    mend: () => void (down = false),
     close: () => {
       between.closeAllConnections();
       between.close();
@@ -141,18 +149,24 @@ async function lineTo(baseURL: string) {
   };
 }
 
-/** How fast this page's line is, in bytes a second. Going offline only stops what starts after it, so the line is cut too. */
-async function speedOf(context: BrowserContext, page: Page, line: { cut: () => void }) {
+/**
+ * How fast this page's line is, in bytes a second. The browser's own "offline" only stops
+ * what starts after it, and lets go of the speed: so the line is cut first, and then it says so.
+ */
+async function speedOf(context: BrowserContext, page: Page, line: { cut: () => void; mend: () => void }) {
   const session = await context.newCDPSession(page);
   await session.send('Network.enable');
   const set = (offline: boolean, uploadThroughput: number) => session.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput });
   return {
     slow: (bytes: number) => set(false, bytes),
-    gone: async (bytes: number) => {
-      await set(true, bytes);
+    gone: () => {
       line.cut();
+      return set(true, -1);
     },
-    back: () => set(false, -1),
+    back: () => {
+      line.mend();
+      return set(false, -1);
+    },
   };
 }
 
@@ -186,7 +200,7 @@ test('a connection that drops in the middle keeps what has arrived, and the rest
   await expect(rows(page, 'papers', 'sending')).toHaveCount(2);
   await expect(rows(page, 'papers', 'queued')).toContainText('course three.pdf');
   await expect.poll(async () => Number(await page.getByRole('progressbar', { name: 'course one.pdf' }).getAttribute('aria-valuenow'))).toBeGreaterThan(3);
-  await speed.gone(200 * 1024);
+  await speed.gone();
   await expect(page.getByText(WORDS.en.offline)).toBeVisible();
   await expect(rows(page, 'papers', 'held')).toHaveCount(3);
   await expect(rows(page, 'papers', 'attached')).toHaveCount(2);
@@ -245,6 +259,8 @@ test('the server refuses what the page would, when somebody goes around the page
 test('it can be done by keyboard alone', async ({ browser, baseURL }) => {
   const slug = await link('keys');
   const { context, page } = await stranger(browser, baseURL!);
+  // Listened for from the start: a key is quicker than the browser learning that somebody waits for its window.
+  page.on('filechooser', () => undefined);
   await page.goto(`/f/${slug}`);
   const papers = page.getByTestId('field-papers-files');
   const choose = papers.getByRole('button', { name: WORDS.en.choose });
@@ -422,7 +438,7 @@ for (const [language, device, theme] of [
     await box(page, 'papers').setInputFiles([pdf('Training 2025.pdf', 2400), pdf('Training 2026.pdf', 1800), await photo(page, 'Diploma.jpg', 'rgb(154, 52, 18)')]);
     await expect.poll(async () => Number(await page.getByRole('progressbar', { name: 'Training 2025.pdf' }).getAttribute('aria-valuenow'))).toBeGreaterThan(15);
     await state('sending');
-    await speed.gone(350 * 1024);
+    await speed.gone();
     await expect(papers.getByText(words.offline)).toBeVisible();
     await expect(rows(page, 'papers', 'held')).toHaveCount(3);
     await state('offline');
