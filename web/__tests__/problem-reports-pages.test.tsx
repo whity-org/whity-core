@@ -60,7 +60,7 @@ const report = {
   passed_on: null,
   goes_at: '2027-12-30T08:00:00Z',
 };
-const preview = (picture: boolean) => ({ ...facts, number: 1041, words: report.words, picture, passed_on: { workspace: 'Example Bakery', by: 'Amro Saleh', at: '2026-12-30T09:00:00Z' } });
+const preview = (picture: boolean) => ({ ...facts, number: 1041, words: report.words, picture, passed_on: { workspace: 'Example Bakery', by: 'Dana Odeh', at: '2026-12-30T09:00:00Z' } });
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -113,9 +113,9 @@ describe('one report', () => {
     await screen.findByText('This person left no email, so nobody can answer them.');
     expect(screen.getByLabelText('Answer by email')).toHaveValue('Use the newest email.');
 
-    post.mockReturnValueOnce(ok({ ...report, answers: [{ id: 1, from_team: true, by: { profile_id: 7, name: 'Amro Saleh' }, body: 'Use the newest email.', at: '2026-12-30T09:00:00Z' }] }, { emailed: true }, 201));
+    post.mockReturnValueOnce(ok({ ...report, answers: [{ id: 1, from_team: true, by: { profile_id: 7, name: 'Dana Odeh' }, body: 'Use the newest email.', at: '2026-12-30T09:00:00Z' }] }, { emailed: true }, 201));
     fireEvent.click(screen.getByRole('button', { name: 'Send answer' }));
-    await screen.findByText('Amro Saleh');
+    await screen.findByText('Dana Odeh');
     expect(post).toHaveBeenLastCalledWith('/api/v1/problem-reports/{number}/answers', { params: { path: { number: 1041 } }, body: { body: 'Use the newest email.' } });
     expect(screen.getByLabelText('Answer by email')).toHaveValue('');
   });
@@ -134,10 +134,10 @@ describe('one report', () => {
     await waitFor(() => expect(within(dialog).queryByTestId('report-picture')).toBeNull());
     expect(get).toHaveBeenLastCalledWith('/api/v1/problem-reports/{number}/passing-on', { params: { path: { number: 1041 }, query: { picture: false } } });
 
-    post.mockReturnValue(ok({ ...report, passed_on: { by: { profile_id: 7, name: 'Amro Saleh' }, at: '2026-12-30T09:00:00Z', picture: false } }));
+    post.mockReturnValue(ok({ ...report, passed_on: { by: { profile_id: 7, name: 'Dana Odeh' }, at: '2026-12-30T09:00:00Z', picture: false } }));
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Send it' })).toBeEnabled());
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send it' }));
-    await waitFor(() => expect(screen.getByTestId('passed-on-by')).toHaveTextContent(/Amro Saleh · .+ · without a picture/));
+    await waitFor(() => expect(screen.getByTestId('passed-on-by')).toHaveTextContent(/Dana Odeh · .+ · without a picture/));
     expect(post).toHaveBeenCalledWith('/api/v1/problem-reports/{number}/passing-on', { params: { path: { number: 1041 } }, body: { picture: false } });
   });
 
