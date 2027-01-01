@@ -106,7 +106,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
     private FormUploadRepository $uploadRows;
     private LocalStorageDriver $storage;
     private GlobalSettingsRepository $globals;
-    /** Every question asked of the bot check's provider. */
+    /** @var \ArrayObject<int, string> Every question asked of the bot check's provider. */
     private \ArrayObject $botChecks;
     private string $storageRoot;
 
@@ -1417,7 +1417,11 @@ final class FormUploadsApiRealEngineTest extends TestCase
 
     private const ADDRESS = '203.0.113.7';
 
-    /** A public form with one question that takes this many files. */
+    /**
+     * A public form with one question that takes this many files.
+     *
+     * @param-out int $formId
+     */
     private function publicFormWithPapers(int $maxFiles, ?int &$formId = null): string
     {
         $formId = $this->forms->create(self::TENANT, 'papers-' . bin2hex(random_bytes(4)), ['en' => 'Papers'], null, null, self::APPLICANT);
@@ -1482,6 +1486,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
         $this->botChecks ??= new \ArrayObject();
 
         return new class ($this->botChecks) implements HttpClient {
+            /** @param \ArrayObject<int, string> $calls */
             public function __construct(private readonly \ArrayObject $calls)
             {
             }
@@ -1489,7 +1494,7 @@ final class FormUploadsApiRealEngineTest extends TestCase
             {
                 throw new \LogicException('The bot check only posts');
             }
-            public function postForm(string $url, #[\SensitiveParameter] array $params): ?array
+            public function postForm(string $url, #[\SensitiveParameter] array $params): array
             {
                 $this->calls->append($url);
 
@@ -1529,6 +1534,8 @@ final class FormUploadsApiRealEngineTest extends TestCase
     /**
      * Upload one file through the authenticated endpoint and return its
      * reference, asserting the call succeeded.
+     *
+     * @param array<string, string> $headers
      */
     private function upload(
         int $formId,
@@ -1599,6 +1606,8 @@ final class FormUploadsApiRealEngineTest extends TestCase
      * {@see \Whity\Sdk\Http\Request::getUploadedFiles()} takes when the body is
      * present — the same parser production uses when PHP has not already drained
      * the input.
+     *
+     * @param array<string, string> $headers
      */
     private static function multipart(
         string $bytes,
