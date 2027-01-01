@@ -186,6 +186,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@whity/ui/card';
+import { Table, TableBody, TableHead, TableHeader, TableRow } from '@whity/ui/table';
 import {
   Tabs,
   TabsContent,
@@ -610,24 +611,18 @@ function AlertRenderer({ block }: { block: AlertBlock }) {
   );
 }
 
-const BADGE_TONE_CLASS: Record<BadgeBlock['variant'], string> = {
-  neutral: '',
-  info: 'bg-info/10 text-info',
-  success: 'bg-success/10 text-success',
-  warning: 'bg-warning/10 text-warning',
-  danger: 'bg-destructive/10 text-destructive',
+/** The kit's own badges, so their words are readable in every theme and a skin's badge choice holds here too. */
+const BADGE_VARIANT: Record<BadgeBlock['variant'], React.ComponentProps<typeof Badge>['variant']> = {
+  neutral: 'outline',
+  info: 'info',
+  success: 'success',
+  warning: 'warning',
+  danger: 'destructive',
 };
 
 function BadgeRenderer({ block }: { block: BadgeBlock }) {
   const label = useBoundText(block.label, block.labelFrom);
-  return (
-    <Badge
-      variant={block.variant === 'neutral' ? 'secondary' : 'outline'}
-      className={BADGE_TONE_CLASS[block.variant]}
-    >
-      {label}
-    </Badge>
-  );
+  return <Badge variant={BADGE_VARIANT[block.variant]}>{label}</Badge>;
 }
 
 const TREND_ICON: Record<NonNullable<StatBlock['trend']>, Icon> = {
@@ -637,7 +632,7 @@ const TREND_ICON: Record<NonNullable<StatBlock['trend']>, Icon> = {
 };
 
 const TREND_TONE: Record<NonNullable<StatBlock['trend']>, string> = {
-  up: 'text-success',
+  up: 'text-success-text',
   down: 'text-destructive',
   flat: 'text-muted-foreground',
 };
@@ -647,16 +642,22 @@ function StatRenderer({ block }: { block: StatBlock }) {
   const value = useBoundText(block.value, block.valueFrom);
   const hint = useBoundText(block.hint ?? '', block.hintFrom);
   return (
-    <div className="rounded-lg bg-card p-4 ring-1 ring-foreground/10">
-      <div className="text-xs text-muted-foreground">{block.label}</div>
-      <div className="mt-1 flex items-center gap-1.5">
-        <span className="font-heading text-xl font-semibold"><bdi>{value}</bdi></span>
+    // KpiStrip's tile, slot for slot: a skin's choice of number tile is drawn on these names.
+    <div data-slot="kpi" className="grid gap-1 rounded-card border border-border bg-card px-4 py-3.5">
+      <div data-slot="kpi-label" className="text-xs text-muted-foreground">{block.label}</div>
+      <div
+        data-slot="kpi-value"
+        data-long={value.length > 3 || undefined}
+        // A value can be a word ("Paid") as well as a figure; only figures take the code face.
+        className={cn('flex items-center gap-1.5 text-[1.375rem] font-medium', /\d/.test(value) ? 'font-mono tabular-nums' : 'font-heading')}
+      >
+        <bdi>{value}</bdi>
         {TrendIcon !== null && block.trend && (
           <TrendIcon className={cn('size-4', TREND_TONE[block.trend])} aria-hidden />
         )}
       </div>
       {isNonEmptyString(hint) && (
-        <div className="mt-1 text-xs text-muted-foreground">{hint}</div>
+        <div data-slot="kpi-note" className="text-xs text-muted-foreground">{hint}</div>
       )}
     </div>
   );
@@ -744,32 +745,28 @@ function ListRenderer({ block }: { block: ListBlock }) {
 
 function TableRenderer({ block }: { block: TableBlock }) {
   return (
-    <div className="overflow-x-auto rounded-lg ring-1 ring-foreground/10">
-      <table className={`${phoneTable} w-full border-collapse text-xs/relaxed`}>
-        <thead className={phoneHead}>
-          <tr className="border-b border-border bg-muted/40">
+    // `data-table` and `data-stack` are DataTable's own marks: a skin's table choice is drawn on them.
+    <div data-slot="data-table" data-stack="" className="overflow-hidden rounded-card border border-border bg-card">
+      <Table className={phoneTable}>
+        <TableHeader className={phoneHead}>
+          <TableRow>
             {block.columns.map((column) => (
-              <th
-                key={column.key}
-                className="px-3 py-2 text-start font-medium text-muted-foreground"
-              >
-                {column.label}
-              </th>
+              <TableHead key={column.key}>{column.label}</TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody className={phoneBody}>
+          </TableRow>
+        </TableHeader>
+        <TableBody className={phoneBody}>
           {block.rows.map((row, rowIndex) => (
-            <tr key={rowIndex} className={`${phoneRow} border-b border-border last:border-0`}>
+            <TableRow key={rowIndex} className={phoneRow}>
               {block.columns.map((column) => (
-                <FigureCell key={column.key} label={column.label} empty={(row[column.key] ?? '') === ''} className="px-3 py-2 text-start text-foreground max-sm:py-0 max-sm:text-end">
+                <FigureCell key={column.key} data-slot="table-cell" label={column.label} empty={(row[column.key] ?? '') === ''} className="h-(--row-h) px-3 py-2 text-start text-sm text-foreground max-sm:h-auto max-sm:py-0 max-sm:text-end">
                   <bdi className="max-sm:[overflow-wrap:anywhere]">{row[column.key] ?? ''}</bdi>
                 </FigureCell>
               ))}
-            </tr>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   );
 }
