@@ -26,8 +26,8 @@
     "tokens:check": "node ../src/design/tokens/generate-tokens.js check"
   },
   "dependencies": {
-    "@hookform/resolvers": "^7.0.26",
-    "@tabler/icons-react": "^3.61.0",
+    "@hookform/resolvers": "^7.1.0",
+    "@tabler/icons-react": "^3.64.0",
     "@whity/api-client": "file:../packages/api-client",
     "@whity/features": "file:../packages/features",
     "@whity/plugin-sdk": "file:../packages/plugin-sdk",
@@ -37,10 +37,10 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "jsqr": "1.4.0",
-    "katex": "^0.19.1",
+    "katex": "^0.19.4",
     "next": "16.5.3",
     "openapi-fetch": "^0.17.0",
-    "radix-ui": "^1.9.1",
+    "radix-ui": "^1.10.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "^7.94.0",
@@ -52,8 +52,8 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
-    "@storybook/addon-docs": "^11.1.0",
-    "@storybook/nextjs-vite": "^11.1.0",
+    "@storybook/addon-docs": "^11.1.2",
+    "@storybook/nextjs-vite": "^11.1.2",
     "@tailwindcss/postcss": "^4.3.4",
     "@tailwindcss/vite": "^4.3.4",
     "@testing-library/jest-dom": "^8.0.0",
@@ -76,7 +76,7 @@
     "storybook": "^11.0.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vite": "^8.4.5"
+    "vite": "^8.4.6"
   },
   "msw": {
     "workerDirectory": [
