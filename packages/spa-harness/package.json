@@ -13,7 +13,7 @@
     "@whity/features": "file:../features",
     "@whity/tokens": "file:../tokens",
     "@whity/ui": "file:../ui",
-    "@tabler/icons-react": "^3.61.0",
+    "@tabler/icons-react": "^3.64.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
@@ -24,6 +24,6 @@
     "@vitejs/plugin-react": "^6.4.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "vite": "^8.4.5"
+    "vite": "^8.4.6"
   }
 }
