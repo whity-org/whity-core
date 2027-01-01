@@ -34,6 +34,9 @@ final class MigrationCycleTest extends TestCase
         'permission_delegations',
     ];
 
+    /** How many tables dropEverything() drops in one transaction. */
+    private const TABLES_PER_DROP = 20;
+
     private ?Database $db = null;
 
     protected function setUp(): void
@@ -278,9 +281,22 @@ final class MigrationCycleTest extends TestCase
 
     /**
      * Drop the full public schema so each test starts clean.
+     *
+     * The tables go first, a few at a time. One DROP SCHEMA locks every table,
+     * index, column default and constraint in a single transaction: 12,797 locks
+     * at 424 tables, and a default PostgreSQL gives out at about 12,800, so the
+     * check passed or failed by luck (WHIT-2327). Each statement below is a
+     * transaction of its own; the largest takes about 2,500.
      */
     private function dropEverything(Database $db): void
     {
+        $tables = $db->query(
+            "SELECT quote_ident(tablename) FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        foreach (array_chunk($tables, self::TABLES_PER_DROP) as $group) {
+            $db->exec('DROP TABLE public.' . implode(', public.', $group) . ' CASCADE');
+        }
+
         $db->exec('DROP SCHEMA public CASCADE');
         $db->exec('CREATE SCHEMA public');
     }
