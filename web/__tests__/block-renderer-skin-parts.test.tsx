@@ -42,3 +42,13 @@ it('a table has the slots a skin draws on', () => {
   expect(slot(screen.getByText('A-1'), 'data-table')).toHaveAttribute('data-stack');
   expect(screen.getByRole('columnheader', { name: 'Order' })).toHaveAttribute('data-slot', 'table-head');
 });
+
+it('a featured card or number tile is marked for the skin, and only when the page says so', () => {
+  const card = (title: string, featured?: boolean) => ({ type: 'card', title, featured, children: [] });
+  const stat = (label: string, featured?: boolean) => ({ type: 'stat', label, value: '3', featured });
+  render(<BlockRenderer blocks={[card('Design ready', true), card('Notes'), stat('Due today', true), stat('This year')] as Block[]} />);
+  expect(slot(screen.getByText('Design ready'), 'card')).toHaveAttribute('data-featured');
+  expect(slot(screen.getByText('Notes'), 'card')).not.toHaveAttribute('data-featured');
+  expect(slot(screen.getByText('Due today'), 'kpi')).toHaveAttribute('data-featured');
+  expect(slot(screen.getByText('This year'), 'kpi')).not.toHaveAttribute('data-featured');
+});

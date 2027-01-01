@@ -88,14 +88,16 @@ export const COMPONENT_VARIANTS = {
   stat: ['boxed', 'circle', 'large', 'strip'],
   /** The numbers of steps (SDK 1.257). `ring`: large, in a thick ring. `pill`: each step a pill. `line`: a figure over a line. */
   step: ['dots', 'ring', 'pill', 'line'],
-  /** SDK 1.257. `pill`: the open tab is filled. `boxed`: the open tab has a line around it. */
-  tab: ['line', 'pill', 'boxed'],
+  /** SDK 1.257. `pill`: the open tab is filled. `boxed`: the open tab has a line around it. `segmented`: all tabs on one soft ground, the open one raised on it (SDK 1.295). */
+  tab: ['line', 'pill', 'boxed', 'segmented'],
   /** SDK 1.257. `outlined`: a line around the word. `plain`: a line under it. */
   badge: ['tint', 'outlined', 'plain'],
   /** SDK 1.257. */
   avatar: ['round', 'square'],
   /** The foot of a page's title (SDK 1.257). `rule`: a thick line. `plain`: none. */
   header: ['line', 'rule', 'plain'],
+  /** A card or number tile a page marks as the one that matters most, with `featured` (SDK 1.295). `brand`: on the main colour. `ink`: on the brand's dark. `tint`: on the soft main colour. */
+  featured: ['brand', 'ink', 'tint'],
 } as const;
 export type ComponentFamily = keyof typeof COMPONENT_VARIANTS;
 export type SkinComponents = { [F in ComponentFamily]?: (typeof COMPONENT_VARIANTS)[F][number] };

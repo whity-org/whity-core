@@ -582,7 +582,8 @@
           "enum": [
             "line",
             "pill",
-            "boxed"
+            "boxed",
+            "segmented"
           ]
         },
         "badge": {
@@ -603,6 +604,13 @@
             "line",
             "rule",
             "plain"
+          ]
+        },
+        "featured": {
+          "enum": [
+            "brand",
+            "ink",
+            "tint"
           ]
         }
       },
@@ -994,6 +1002,7 @@
             "translations",
             "user-groups",
             "users",
+            "waiting-approvals",
             "website-settings"
           ]
         }
