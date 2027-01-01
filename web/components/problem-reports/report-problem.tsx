@@ -16,32 +16,41 @@ import { useAuth } from '@/lib/auth-context';
 import { useBranding } from '@/lib/branding-context';
 import type { Drawing } from '@/lib/problem-reports/picture';
 import type { ReportFacts, ReportTo } from '@/lib/problem-reports/report';
+import { usePageWorkspace } from '@/lib/problem-reports/page-workspace';
 import { publicPageOf } from '@/lib/problem-reports/where';
 import { cn } from '@/lib/utils';
 
 const ReportDialog = dynamic(() => import('./report-dialog').then((module) => module.ReportDialog), { ssr: false });
 
+/** Where a report goes, and the workspace whose people read it; `readers` is null when its name isn't known for sure. */
+interface Where {
+  to: ReportTo;
+  readers: string | null;
+}
+
 /** Who would read a report from a page that needs no sign-in, or null on one that belongs to no workspace. */
-function usePublicReportTo(): ReportTo | null {
+function usePublicReportTo(): Where | null {
   const pathname = usePathname() ?? '';
-  const { workspaceSite } = useBranding();
+  const { workspaceSite, workspaceSiteName } = useBranding();
+  const workspace = usePageWorkspace();
   const page = publicPageOf(pathname);
-  if (page !== null) return { kind: 'page', ...page };
-  return workspaceSite === true ? { kind: 'site' } : null;
+  if (page !== null) return { to: { kind: 'page', ...page }, readers: workspace };
+  return workspaceSite === true ? { to: { kind: 'site' }, readers: workspaceSiteName ?? null } : null;
 }
 
 /** The same where somebody may be signed in: their own workspace, unless the page is another's. */
-function useReportTo(): { to: ReportTo; readers: string } | null {
+function useReportTo(): Where | null {
   const outside = usePublicReportTo();
   const { user, memberships } = useAuth();
-  const { siteName } = useBranding();
   const language = useContext(LanguageContext)?.currentLanguage ?? 'en';
-  if (outside?.kind !== 'page' && user !== null) {
+  if (outside?.to.kind !== 'page' && user !== null) {
     const mine = memberships.find((each) => each.tenant_id === user.tenant_id);
-    return { to: { kind: 'own' }, readers: mine === undefined ? siteName : localizedText(mine.tenant_names, language, mine.tenant_name_language, mine.tenant_name) };
+    return { to: { kind: 'own' }, readers: mine === undefined ? null : localizedText(mine.tenant_names, language, mine.tenant_name_language, mine.tenant_name) || null };
   }
-  return outside === null ? null : { to: outside, readers: siteName };
+  return outside;
 }
+
+const isText = (value: unknown): value is string => typeof value === 'string';
 
 interface Opened {
   drawing: Drawing | null;
@@ -56,7 +65,7 @@ const FRAME = {
   editor: '',
 };
 
-function ReportButton({ to, readers, place, className }: { to: ReportTo; readers: string; place: keyof typeof FRAME; className?: string }) {
+function ReportButton({ to, readers, place, className }: Where & { place: keyof typeof FRAME; className?: string }) {
   const t = useTranslation('common');
   const branding = useBranding();
   const language = useContext(LanguageContext)?.currentLanguage ?? 'en';
@@ -71,7 +80,7 @@ function ReportButton({ to, readers, place, className }: { to: ReportTo; readers
     const logos = [branding.logoWideUrl, branding.logoSquareUrl, branding.logoWideDarkUrl, branding.logoSquareDarkUrl];
     return {
       facts: makeReport(pathname, language.startsWith('ar') ? 'ar' : 'en'),
-      drawing: drawPage({ names: [readers, branding.siteName], logos: logos.filter((src): src is string => typeof src === 'string') }),
+      drawing: drawPage({ names: [readers, branding.siteName].filter(isText), logos: logos.filter(isText) }),
     };
   };
 
@@ -133,15 +142,14 @@ export function ReportInEditor() {
  * to no workspace. `known`: the page found the workspace its address names.
  */
 export function ReportAtFoot({ known, className }: { known: boolean; className?: string }) {
-  const { siteName, workspaceSite } = useBranding();
+  const { workspaceSite, workspaceSiteName } = useBranding();
   if (known) return <AtFoot className={className} />;
-  return workspaceSite === true ? <ReportButton to={{ kind: 'site' }} readers={siteName} place="page" className={className} /> : null;
+  return workspaceSite === true ? <ReportButton to={{ kind: 'site' }} readers={workspaceSiteName ?? null} place="page" className={className} /> : null;
 }
 
 function AtFoot({ className }: { className?: string }) {
-  const to = usePublicReportTo();
-  const { siteName } = useBranding();
-  return to === null ? null : <ReportButton to={to} readers={siteName} place="page" className={className} />;
+  const where = usePublicReportTo();
+  return where === null ? null : <ReportButton {...where} place="page" className={className} />;
 }
 
 /** Beside a page that failed. */
@@ -174,7 +182,11 @@ function Offer({ className }: { className?: string }) {
 
   return (
     <div className={cn('grid justify-items-start gap-1.5 rounded-control bg-muted px-3.5 py-3 text-base', className)} data-testid="report-offer">
-      <p>{t('reportProblem.offer', 'Still not working? Tell the people who can help.')}</p>
+      <p>
+        {where.readers === null
+          ? t('reportProblem.offer.page', 'Still not working? Tell the people who run this page.')
+          : t('reportProblem.offer.to', 'Still not working? Tell the people who run {workspace}.', { workspace: where.readers })}
+      </p>
       <ReportButton {...where} place="page" />
     </div>
   );

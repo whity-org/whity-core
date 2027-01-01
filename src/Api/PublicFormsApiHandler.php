@@ -241,7 +241,28 @@ final class PublicFormsApiHandler
         private readonly ?\Whity\Core\Settings\SettingsService $globalSettings = null,
         // WHIT-1707: who was given which version while a form tests the guided way.
         private readonly ?\Whity\Core\Form\GuidedRuns $guidedRuns = null,
+        // WHIT-2180: whose form it is, by name. Null: the page names nobody.
+        private readonly ?\Whity\Core\Branding\TenantHostRepository $workspaces = null,
     ) {
+    }
+
+    /**
+     * What the form's workspace is called on its public pages (WHIT-2180), so
+     * the page can say who reads a problem reported on it. The page may stand on
+     * an address the whole installation shares, whose own name is not it. Null
+     * when it can't be read: the form still opens.
+     */
+    private function workspaceName(int $tenantId): ?string
+    {
+        try {
+            $name = trim((string) $this->workspaces?->findNameById($tenantId));
+
+            return $name === '' || $this->branding === null ? null : $this->branding->nameForPublicPage($tenantId, $name);
+        } catch (\Throwable $e) {
+            \Whity\Core\Log\ScrubbedErrorLog::failure('[PublicFormsApiHandler] the workspace name failed', $e);
+
+            return null;
+        }
     }
 
     /**
@@ -345,6 +366,8 @@ final class PublicFormsApiHandler
                 'built_on_whity' => $this->branding?->showsBuiltOnWhity((int) $form['tenant_id']) ?? true,
                 // WHIT-1837: كانون الأول or ديسمبر, by the workspace's country.
                 'arabic_months' => $this->branding?->arabicMonths((int) $form['tenant_id']) ?? ArabicMonths::GREGORIAN,
+                // WHIT-2180: who reads a problem reported on this page.
+                'workspace_name' => $this->workspaceName((int) $form['tenant_id']),
                 // WHIT-1688 (beta): the guided way is offered; WHIT-1707: or being tested.
                 ...($guided = GuidedMode::forPage($this->globalSettings, $form)),
                 // WHIT-1710: nobody is signed in, so nothing here is about the visitor.

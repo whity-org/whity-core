@@ -557,6 +557,10 @@ final class PublicFormsApiRealEngineTest extends TestCase
                 'built_on_whity',
                 // WHIT-1837: كانون الأول or ديسمبر, for the dates on the page.
                 'arabic_months',
+                // WHIT-2180: the workspace's public name, so a person who reports
+                // a problem here knows who reads it. Only behind a live link its
+                // workspace gave out, and the name its other public pages show.
+                'workspace_name',
                 // WHIT-1688: whether the workspace offers the guided way (beta).
                 // A yes or no about how the page draws, nothing about who runs it.
                 'guided_mode', 'guided_test', 'suggestions',
@@ -582,6 +586,38 @@ final class PublicFormsApiRealEngineTest extends TestCase
             ],
             array_keys(self::asList($data['fields'])[0])
         );
+    }
+
+    /** WHIT-2180: whoever reports a problem on the form is told the workspace that gets it, never the installation. */
+    public function testAFormNamesItsOwnWorkspace(): void
+    {
+        $settings = new SettingsService(new GlobalSettingsRepository($this->pdo), new TenantSettingsRepository($this->pdo));
+        $settings->setGlobal('site_name', 'Example Platform');
+        $this->pdo->exec("UPDATE tenants SET name = 'Example Bakery' WHERE id = " . self::TENANT);
+        $this->pdo->exec("UPDATE tenants SET name = 'Example Dairy' WHERE id = " . self::OTHER_TENANT);
+        $handler = new PublicFormsApiHandler(
+            $this->forms,
+            $this->fields,
+            (new \ReflectionProperty($this->public, 'issuer'))->getValue($this->public),
+            new DatabaseSharedStore($this->pdo),
+            (new \ReflectionProperty($this->public, 'uploads'))->getValue($this->public),
+            new \Whity\Core\Branding\BrandingService($settings),
+            workspaces: new \Whity\Core\Branding\TenantHostRepository($this->pdo),
+        );
+        $named = static function (string $slug) use ($handler): mixed {
+            TenantContext::reset();
+
+            return self::data($handler->render(new Request('GET', '/api/v1/public/forms/' . $slug, ['X-Whity-Client-Ip' => '198.51.100.4'], ''), ['slug' => $slug]))['workspace_name'];
+        };
+        $ours = $this->openLink($this->publishedForm());
+        $theirs = $this->openLink($this->publishedForm(tenantId: self::OTHER_TENANT), tenantId: self::OTHER_TENANT);
+
+        self::assertSame(['Example Bakery', 'Example Dairy', 'Example Bakery'], [$named($ours), $named($theirs), $named($ours)]);
+
+        $settings->setTenant(self::OTHER_TENANT, 'site_name', 'The Dairy');
+        self::assertSame(['Example Bakery', 'The Dairy'], [$named($ours), $named($theirs)]);
+
+        self::assertNull(self::data($this->render($ours))['workspace_name'], 'a name that can’t be known is left out');
     }
 
     /**
@@ -1149,7 +1185,7 @@ final class PublicFormsApiRealEngineTest extends TestCase
         return $request;
     }
 
-    private function openLink(int $formId, ?string $opensAt = null, ?string $closesAt = null): string
+    private function openLink(int $formId, ?string $opensAt = null, ?string $closesAt = null, int $tenantId = self::TENANT): string
     {
         $body = [];
         if ($opensAt !== null) {
@@ -1160,7 +1196,7 @@ final class PublicFormsApiRealEngineTest extends TestCase
         }
 
         TenantContext::reset();
-        TenantContext::setTenantId(self::TENANT);
+        TenantContext::setTenantId($tenantId);
         $request = new Request('POST', '/x', [], json_encode($body, JSON_THROW_ON_ERROR));
         $request->user = (object) ['profile_id' => self::AUTHOR];
 

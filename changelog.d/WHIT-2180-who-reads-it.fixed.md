@@ -1,0 +1,2 @@
+- **"Report a problem" names the right workspace.** On an address that several workspaces share, a public form said that a report goes to the people who run the installation. It goes to the people who run the form's own workspace, and the page now says so, by name. Where a page can't be sure of the name, it says "the people who run this page" (WHIT-2180).
+- **The error on the email-code sign-in is as large as the text around it** (WHIT-2180).

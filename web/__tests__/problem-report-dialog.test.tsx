@@ -8,12 +8,13 @@ const send = jest.fn();
 let pathname = '/admin/inbox';
 let user: { id: number; tenant_id: number; email: string; display_name: string } | null = null;
 let workspaceSite = false;
+let workspaceSiteName: string | null = null;
 jest.mock('@/lib/api/client', () => ({ apiFetch: (...given: unknown[]) => send(...given), api: {} }));
 jest.mock('next/navigation', () => ({ usePathname: () => pathname, useRouter: () => ({ push: jest.fn() }) }));
 // Loaded at once instead of when it is pressed.
 jest.mock('next/dynamic', () => () => jest.requireActual('@/components/problem-reports/report-dialog').ReportDialog);
 jest.mock('@/lib/auth-context', () => ({ useAuth: () => ({ user, memberships: user === null ? [] : [{ tenant_id: 1, tenant_name: 'Example Bakery', role: 'member' }], isLoading: false }) }));
-jest.mock('@/lib/branding-context', () => ({ useBranding: () => ({ siteName: 'Example Bakery', logoWideUrl: null, logoSquareUrl: null, workspaceSite }), useHomePath: () => '/dashboard' }));
+jest.mock('@/lib/branding-context', () => ({ useBranding: () => ({ siteName: 'Example Platform', logoWideUrl: null, logoSquareUrl: null, workspaceSite, workspaceSiteName }), useHomePath: () => '/dashboard' }));
 jest.mock('@/lib/theme-mode-context', () => ({ useThemeMode: () => ({ resolved: 'light' }) }));
 jest.mock('@/components/auth/turnstile-widget', () => ({ TurnstileWidget: ({ onToken }: { onToken: (token: string) => void }) => <button type="button" onClick={() => onToken('a-token')}>I am a person</button> }));
 
@@ -32,6 +33,7 @@ beforeEach(async () => {
   forgetSteps();
   pathname = '/admin/inbox';
   workspaceSite = false;
+  workspaceSiteName = null;
   user = { id: 7, tenant_id: 1, email: 'sami@example-bakery.com', display_name: 'Sami Mansour' };
   setOwnWords({ common: { 'problemReport.status.new': 'New' } }, 'Whity');
   await noteOpened('/f/SECRET');
@@ -143,5 +145,5 @@ it('is offered beside a message from the second refusal on', () => {
   expect(screen.queryByTestId('report-offer')).toBeNull();
   rerender(<ReportOffer message={null} />);
   rerender(<ReportOffer message="Wrong code." />);
-  expect(screen.getByTestId('report-offer')).toHaveTextContent('Still not working? Tell the people who can help.');
+  expect(screen.getByTestId('report-offer')).toHaveTextContent('Still not working? Tell the people who run Example Bakery.');
 });

@@ -197331,6 +197331,11 @@
                         "type": "boolean",
                         "description": "Whether this address is a workspace's own site (its custom host or its own name before the base domain), so that its sign-in page belongs to that workspace."
                     },
+                    "workspaceSiteName": {
+                        "type": "string",
+                        "nullable": true,
+                        "description": "What the workspace whose own site this address is calls itself there, whoever is signed in. Null on an address that belongs to no workspace."
+                    },
                     "currency": {
                         "type": "string",
                         "description": "The workspace currency as an ISO 4217 code (billing.default_currency; USD by default). Amounts with a currency of their own show in that one."
@@ -253698,6 +253703,11 @@
                                 "type": "integer",
                                 "nullable": true,
                                 "description": "Given only when sign-in is required: the form to fill in once signed in."
+                            },
+                            "workspace_name": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "What the workspace the form belongs to is called on its public pages. Null when it can't be read."
                             },
                             "built_on_whity": {
                                 "type": "boolean",

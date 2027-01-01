@@ -29085,6 +29085,8 @@ export interface components {
             builtOnWhity?: boolean;
             /** @description Whether this address is a workspace's own site (its custom host or its own name before the base domain), so that its sign-in page belongs to that workspace. */
             workspaceSite?: boolean;
+            /** @description What the workspace whose own site this address is calls itself there, whoever is signed in. Null on an address that belongs to no workspace. */
+            workspaceSiteName?: string | null;
             /** @description The workspace currency as an ISO 4217 code (billing.default_currency; USD by default). Amounts with a currency of their own show in that one. */
             currency?: string;
             /** @description Where people land after signing in and where home links go: a path on this site (navigation.home_path, else WHITY_HOME_PATH, else /dashboard). */
@@ -45918,6 +45920,8 @@ export interface components {
                 sign_in_required?: boolean;
                 /** @description Given only when sign-in is required: the form to fill in once signed in. */
                 form_id?: number | null;
+                /** @description What the workspace the form belongs to is called on its public pages. Null when it can't be read. */
+                workspace_name?: string | null;
                 /** @description Whether the page shows "Built on Whity". */
                 built_on_whity?: boolean;
                 /**
