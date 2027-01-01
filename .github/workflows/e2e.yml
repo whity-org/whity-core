@@ -131,7 +131,7 @@ jobs:
       # inside the now-much-shorter Automated Tests run rather than becoming the
       # new critical path.
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1]
 
     steps:
       - name: Checkout code
@@ -458,6 +458,22 @@ jobs:
       # The Playwright config starts the Next production server itself
       # (webServer on port 3010, `next start` because E2E_NEXT_START is set)
       # and proxies /api/* to the stack at localhost:8000.
+      # Only on this branch: the page as it was before the change, beside the new one.
+      - name: Build and start the page before the change
+        timeout-minutes: 15
+        run: |
+          git fetch --depth 1 origin 86f299d027fadc084a9c59da6a8ed0a67136d236
+          git worktree add --detach ../old-page 86f299d027fadc084a9c59da6a8ed0a67136d236
+          cp -a node_modules ../old-page/node_modules
+          for d in web packages/* templates/*; do
+            if [ -d "$d/node_modules" ] && [ -d "../old-page/$d" ]; then cp -a "$d/node_modules" "../old-page/$d/node_modules"; fi
+          done
+          cd ../old-page/web
+          npm run build
+          nohup npm run start -- -p 3011 > "$RUNNER_TEMP/old-page.log" 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://localhost:3011/login > /dev/null 2>&1 && exit 0; sleep 1; done
+          cat "$RUNNER_TEMP/old-page.log"; exit 1
+
       - name: Run the E2E suite (shard ${{ matrix.shard }}/4)
         working-directory: web
         env:
@@ -465,11 +481,7 @@ jobs:
           E2E_NEXT_START: '1'
           E2E_PICTURES: ${{ inputs.pictures || false }}
         run: |
-          node ../scripts/e2e-shard.mjs plan ${{ matrix.shard }} ${{ strategy.job-total }} > "$RUNNER_TEMP/specs.txt"
-          mapfile -t specs < "$RUNNER_TEMP/specs.txt"
-          only=()
-          if [ "$E2E_PICTURES" = true ]; then only=(--grep @pictures --pass-with-no-tests); fi
-          npx playwright test "${specs[@]}" "${only[@]}"
+          E2E_OLD_PAGE=http://localhost:3011 npx playwright test e2e/form-files-old-page.spec.ts e2e/form-files-stored.spec.ts
 
       # The saved browsers are for every shard: Chromium only.
       - name: Keep WebKit and Firefox out of the browser cache
