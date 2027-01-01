@@ -15965,6 +15965,8 @@ final class CoreApiSchemas
                 'installable' => ['type' => 'boolean', 'description' => 'Whether the web app offers a manifest and service worker so it can be installed as an app. An instance setting (app.installable, else the PWA_ENABLED environment variable, else on).'],
                 // WHIT-932: the brand.remove_badge entitlement, read the other way round.
                 'builtOnWhity' => ['type' => 'boolean', 'description' => 'Whether this workspace\'s public pages show "Built on Whity". False when its plan removes the credit.'],
+                // WHIT-2180: a problem reported on its sign-in page goes to that workspace.
+                'workspaceSite' => ['type' => 'boolean', 'description' => 'Whether this address is a workspace\'s own site (its custom host or its own name before the base domain), so that its sign-in page belongs to that workspace.'],
                 // CU.4: the workspace currency, so the app writes money in it.
                 'currency' => ['type' => 'string', 'description' => 'The workspace currency as an ISO 4217 code (billing.default_currency; USD by default). Amounts with a currency of their own show in that one.'],
                 // #2386: an instance's home and its way back to the product beside it.

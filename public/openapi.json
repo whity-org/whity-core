@@ -196968,6 +196968,10 @@
                         "type": "boolean",
                         "description": "Whether this workspace's public pages show \"Built on Whity\". False when its plan removes the credit."
                     },
+                    "workspaceSite": {
+                        "type": "boolean",
+                        "description": "Whether this address is a workspace's own site (its custom host or its own name before the base domain), so that its sign-in page belongs to that workspace."
+                    },
                     "currency": {
                         "type": "string",
                         "description": "The workspace currency as an ISO 4217 code (billing.default_currency; USD by default). Amounts with a currency of their own show in that one."

@@ -29010,6 +29010,8 @@ export interface components {
             installable: boolean;
             /** @description Whether this workspace's public pages show "Built on Whity". False when its plan removes the credit. */
             builtOnWhity?: boolean;
+            /** @description Whether this address is a workspace's own site (its custom host or its own name before the base domain), so that its sign-in page belongs to that workspace. */
+            workspaceSite?: boolean;
             /** @description The workspace currency as an ISO 4217 code (billing.default_currency; USD by default). Amounts with a currency of their own show in that one. */
             currency?: string;
             /** @description Where people land after signing in and where home links go: a path on this site (navigation.home_path, else WHITY_HOME_PATH, else /dashboard). */
