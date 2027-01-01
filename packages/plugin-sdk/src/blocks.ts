@@ -337,6 +337,25 @@ export interface DataListBlock extends LiveDataFacets {
   params?: SourceParam[];
 }
 
+/**
+ * Leaf: the stages work goes through, in order, as one row with arrows; one
+ * under the other where the row is narrow (SDK 1.297). A row of `source` is a
+ * stage, and the order is the payload's. `toneField` colours the word of
+ * `statusField` and never stands for it.
+ */
+export interface StagesBlock extends LiveDataFacets {
+  type: 'stages';
+  source: string;
+  labelField: string;
+  valueField: string;
+  hintField?: string;
+  statusField?: string;
+  /** `neutral`, `info`, `success`, `warning` or `danger`. */
+  toneField?: string;
+  emptyText?: string;
+  params?: SourceParam[];
+}
+
 // ---- workflow blocks (#868) ----
 
 /**
@@ -1092,6 +1111,7 @@ export type Block = BlockFacets &
   | ActionButtonBlock
   | ChartBlock
   | SelectorBlock
+  | StagesBlock
   | TimelineBlock
   | InboxBlock
   | FlowBlock

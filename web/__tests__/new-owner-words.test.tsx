@@ -6,6 +6,8 @@ import { useProvidedBy } from '@/hooks/use-provided-by';
 import { useTextsReady } from '@/hooks/use-texts-ready';
 
 let mayReadPlugins = true;
+let technical = true;
+jest.mock('@whity/ui/display-preferences', () => ({ ...jest.requireActual('@whity/ui/display-preferences'), useDisplayPreferences: () => ({ showTechnicalDetails: technical }) }));
 jest.mock('@/hooks/useCapabilities', () => ({ useCapabilities: () => ({ hasPermission: () => mayReadPlugins }) }));
 
 type Languages = NonNullable<React.ContextType<typeof LanguageContext>>;
@@ -25,6 +27,9 @@ test('someone who doesn’t look after plugins isn’t told which one a page com
   mayReadPlugins = false;
   expect(renderHook(() => useProvidedBy()).result.current('Bakery')).toBeUndefined();
   mayReadPlugins = true;
+  technical = false;
+  expect(renderHook(() => useProvidedBy()).result.current('Bakery')).toBeUndefined();
+  technical = true;
 });
 
 test('English needs no wait, and Arabic waits for its texts', () => {

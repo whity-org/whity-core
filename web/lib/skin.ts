@@ -102,7 +102,7 @@ export function parseSkin(raw: unknown): SkinPayload | null {
       menus: list(shell.menus).map(
         (menu): SkinMenu => ({
           roles: Array.isArray(menu.roles) ? menu.roles.map(String) : [],
-          items: list(menu.items).map((item) => ({ id: String(item.id), label: words(item.label) ?? undefined })),
+          items: list(menu.items).map((item) => ({ id: String(item.id), label: words(item.label) ?? undefined, ...(item.open === true ? { open: true } : {}) })),
           rest: menu.rest === 'more' ? 'more' : 'after',
         })
       ),

@@ -74,7 +74,7 @@ The keys that take one of a few names:
 | `components.table` | `lines`, `striped`, `cards`, `ledger` |
 | `components.field` | `boxed`, `filled`, `underlined`, `soft` |
 | `components.navigation` | `tint`, `pill`, `bar`, `underline`, `raised`, `icon` |
-| `components.stat` | `boxed`, `circle`, `large`, `strip` |
+| `components.stat` | `boxed`, `circle`, `large`, `strip`, `figure` |
 | `components.step` | `dots`, `ring`, `pill`, `line` |
 | `components.tab` | `line`, `pill`, `boxed`, `segmented` |
 | `components.badge` | `tint`, `outlined`, `plain` |
@@ -166,6 +166,10 @@ Good to know:
 - **Quiet places.** Tables, forms and long text get no thick lines or marks,
   whatever the skin. Put `data-skin-calm` on a part of your own screen that
   should be quiet too, such as one where people mark or read.
+- **Menu groups that start open** (SDK 1.297): in `shell.menus`, an entry with
+  `"open": true` keeps its group open from the start, beside the one the person
+  is in. They can still close it.
+- **A large number in its box** (`"stat": "figure"`, SDK 1.297) keeps the text's own colour; `large` takes the brand's.
 - **A number in a circle** (`"stat": "circle"`) holds up to three characters.
   A longer one, such as 1,250 or 84.8%, becomes a pill.
 - **A font needs a licence.** Put an open font's licence text in `assets/`. For

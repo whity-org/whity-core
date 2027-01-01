@@ -313,7 +313,7 @@ export function applySkinMenu(
   for (const group of groups) for (const item of group.items) all.set(item.id, { item, group });
   const first: AppSidebarNavGroup[] = [];
   const taken = new Set<string>();
-  for (const { id, label } of menu.items) {
+  for (const { id, label, open } of menu.items) {
     const found = all.get(id);
     if (!found || taken.has(id)) continue;
     taken.add(id);
@@ -322,6 +322,7 @@ export function applySkinMenu(
     const item = { ...found.item, label: inLanguage(label, language) ?? found.item.label };
     if (last && last.label === heading?.label) last.items.push(item);
     else first.push({ id: first.length === 0 ? 'skin' : `skin-${first.length}`, label: heading?.label, items: [item] });
+    if (open) first[first.length - 1].startsOpen = true;
   }
   const rest = groups
     .map((group) => ({ ...group, items: group.items.filter((item) => !taken.has(item.id)) }))

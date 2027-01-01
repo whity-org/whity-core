@@ -255,3 +255,18 @@ describe('AppSidebar — search', () => {
     expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
   });
 });
+
+it('a group that starts open stays open beside the others, until the person closes it', async () => {
+  const user = userEvent.setup();
+  const menu = (active: string) => groups(active).map((group) => (group.id === 'access' ? { ...group, startsOpen: true } : group));
+  const { rerender } = render(<AppSidebar groups={[]} collapsibleGroups />);
+  rerender(<AppSidebar groups={menu('dashboard')} collapsibleGroups />);
+  const open = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-expanded');
+  expect([open('Overview'), open('Access')]).toEqual(['true', 'true']);
+  await user.click(screen.getByRole('button', { name: 'Overview' }));
+  await user.click(screen.getByRole('button', { name: 'Overview' }));
+  expect([open('Overview'), open('Access')]).toEqual(['true', 'true']);
+  await user.click(screen.getByRole('button', { name: 'Access' }));
+  rerender(<AppSidebar groups={menu('inbox')} collapsibleGroups />);
+  expect([open('Overview'), open('Access')]).toEqual(['true', 'false']);
+});

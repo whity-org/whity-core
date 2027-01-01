@@ -85,7 +85,8 @@ export const COMPONENT_VARIANTS = {
   /** How the open page is marked in the menu. `raised`: on the card colour, bold, with the highlight at its start (SDK 1.253). `icon`: its icon and a strong label say it, with no fill (SDK 1.257). */
   navigation: ['tint', 'pill', 'bar', 'underline', 'raised', 'icon'],
   /** Headline numbers (SDK 1.257). `circle`: each in a ring, which grows to a pill from four characters on. `large`: a big figure in the main colour. `strip`: one row between lines. */
-  stat: ['boxed', 'circle', 'large', 'strip'],
+  /** `figure`: a large number in the text's own colour, in its box (SDK 1.297). */
+  stat: ['boxed', 'circle', 'large', 'strip', 'figure'],
   /** The numbers of steps (SDK 1.257). `ring`: large, in a thick ring. `pill`: each step a pill. `line`: a figure over a line. */
   step: ['dots', 'ring', 'pill', 'line'],
   /** SDK 1.257. `pill`: the open tab is filled. `boxed`: the open tab has a line around it. `segmented`: all tabs on one soft ground, the open one raised on it (SDK 1.295). */
@@ -187,7 +188,7 @@ export interface SkinMenu {
   /** Role names this menu is for, or `*` for everyone else. */
   roles: readonly string[];
   /** Menu entries by navigation id, in order, with the brand's own words. */
-  items: readonly { id: MenuId | (string & {}); label?: Bilingual }[];
+  items: readonly { id: MenuId | (string & {}); label?: Bilingual; /** Its group starts open, and other groups opening don't close it (SDK 1.297). */ open?: boolean }[];
   /** What happens to entries not listed. Hiding is tidiness, never security. */
   rest?: 'after' | 'more';
 }

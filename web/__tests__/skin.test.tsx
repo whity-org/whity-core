@@ -21,7 +21,7 @@ test('a menu puts its entries first, keeps everything else reachable and Setting
 
 test('a menu keeps the heading of a plugin group it keeps together', () => {
   const own = [...groups, { id: 'lab', label: 'Lab', items: [item('cases'), item('trays')] }];
-  const menu = { roles: ['*'], items: ['dashboard', 'contacts', 'cases', 'trays', 'inbox'].map((id) => ({ id })) };
+  const menu = { roles: ['*'], items: ['dashboard', 'contacts', 'cases', 'trays', 'inbox'].map((id) => ({ id, ...(id === 'trays' ? { open: true } : {}) })) };
   const out = applySkinMenu(own, menu, 'en', 'More');
   expect(out.map((group) => [group.label, group.items.map((entry) => entry.id)])).toEqual([
     [undefined, ['dashboard', 'contacts']],
@@ -31,6 +31,7 @@ test('a menu keeps the heading of a plugin group it keeps together', () => {
     [undefined, ['settings-area']],
   ]);
   expect(new Set(out.map((group) => group.id)).size).toBe(out.length);
+  expect(out.filter((group) => group.startsOpen).map((group) => group.label)).toEqual(['Lab']);
 });
 
 test('a page inside Settings that the menu names gets its own place, and lights up only there', () => {

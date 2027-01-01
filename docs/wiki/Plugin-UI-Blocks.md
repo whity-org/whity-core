@@ -125,6 +125,7 @@ Each declares a `source`: a relative API path the host has **already version-rew
 | `dataTable` | `source`, `columns: { key, label }[]`, `emptyText?` | `{ data: Row[] }` | a table; cell = `String(row[col.key])` |
 | `dataStat` | `source`, `label`, `valueField`, `hintField?`, `trendField?`, `emptyText?`, `featured?` (SDK 1.295) | `{ data: Object }` | a metric tile; value = `String(obj[valueField])` |
 | `dataList` | `source`, `itemField`, `ordered?`, `emptyText?`, and for rows (SDK 1.296) `codeField?`, `statusField?`, `toneField?`, `detailFields?`, `rowActions?` | `{ data: Row[] }` | a list; item = `String(row[itemField])`. With a code, a status, details or buttons each item is a compact row: code, title and badge on one line, details under it, buttons at the end. `toneField` holds `neutral`, `info`, `success`, `warning` or `danger`. The offline desktop host shows the titles only |
+| `stages` (SDK 1.297) | `source`, `labelField`, `valueField`, `hintField?`, `statusField?`, `toneField?`, `emptyText?` | `{ data: Row[] }` | the stages work goes through, in the payload's order: each numbered, with an arrow to the next. Side by side where there is room for up to eight, otherwise one under the other; the row runs from the right in Arabic. `toneField` (as in `dataList`) colours the word of `statusField`; without a word it does nothing. The offline desktop host doesn't draw it |
 
 A non-ok response, a body that is not the `{data}` envelope, or a thrown fetch → **error**;
 an empty collection / missing metric → **empty**.
@@ -182,7 +183,7 @@ steps never touch the URL.
 
 A screen left open all day (an exam board during the exam period, an intake desk) should not
 show numbers that went stale without saying so. Every data-bound **display** block (`dataTable`,
-`dataStat`, `dataList`, `chart`, `timeline`, `inbox`, `flow`) accepts two optional props
+`dataStat`, `dataList`, `stages`, `chart`, `timeline`, `inbox`, `flow`) accepts two optional props
 (`BlockContract::LIVE_DATA_PROPS`, derived: any later leaf with a required `source` and no
 `name` gets them too):
 
@@ -483,7 +484,7 @@ the screen's `selector`s hold, then each block on screen in order:
 | `alert` | an italic note |
 | `stat`, `dataStat`, `keyValue`, `recordFields` | key facts |
 | `table`, `dataTable` (every fetched row, not only the page shown), `timeline` | a table (up to 1,000 rows; a line says how many more) |
-| `list`, `dataList` | a list |
+| `list`, `dataList`, `stages` | a list |
 | `chart` | one grey bar chart per series, values on the bars, the largest bar (bar and pie) or the latest point (line and area) in ink; over 40 points, a table |
 | a data block that failed or is empty | one plain line saying so |
 

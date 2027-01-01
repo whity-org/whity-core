@@ -1,6 +1,6 @@
 {
     "$comment": "Plugin SDK coverage matrix: the single source of truth. Edit this file, then run `php scripts/sdk-coverage.php` to regenerate docs/wiki/Plugin-SDK-Coverage.md. CI fails when sdk_version is behind Sdk::VERSION, when an SDK minor in sdk/CHANGELOG.md is not named by any `since`, or when the generated page is stale. Security notes say only that a design is needed; vulnerabilities go through SECURITY.md, never here.",
-    "sdk_version": "1.296.0",
+    "sdk_version": "1.297.0",
     "core_version": "0.2.43",
     "updated": "2026-12-26",
     "ratings": {
@@ -1400,6 +1400,10 @@
                     "since": "1.257"
                 },
                 {
+                    "what": "The stages work goes through as one row with arrows (`stages`), and large numbers as a skin's choice (`components.stat: figure`)",
+                    "since": "1.297"
+                },
+                {
                     "what": "Lists as compact rows: a code, a status, lines of detail and small buttons on each row of `dataList`",
                     "since": "1.296"
                 },
@@ -1436,6 +1440,10 @@
                 {
                     "what": "Frontend features become sidebar items; navigation.register hook",
                     "since": "1.2"
+                },
+                {
+                    "what": "A skin's menu says which groups start open (`open` on an entry)",
+                    "since": "1.297"
                 },
                 {
                     "what": "A count beside the plugin's own entry, from one of its routes, red when something is urgent (`count`)",

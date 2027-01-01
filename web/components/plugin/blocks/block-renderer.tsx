@@ -81,6 +81,7 @@ import type {
   TextBlock,
   TextInputBlock,
   SecretFieldBlock,
+  StagesBlock,
   TimelineBlock,
   VisibleWhen,
   AccessGateBlock,
@@ -2511,6 +2512,118 @@ function DataListRenderer({ block }: { block: DataListBlock }) {
   );
 }
 
+
+/**
+ * How stages stand side by side once their place is wide enough for that many;
+ * narrower, or more than eight, each is a line under the one before. In a row
+ * they share four lines, so the numbers stay level when a name wraps.
+ */
+const STAGES_IN_A_ROW = [
+  {
+    most: 3,
+    row: '@lg:grid-flow-col @lg:auto-cols-fr @lg:grid-rows-[repeat(4,auto)]',
+    stage: '@lg:row-span-4 @lg:grid-cols-1 @lg:grid-rows-subgrid',
+    name: '@lg:flex-row-reverse @lg:justify-between',
+    value: '@lg:col-start-1 @lg:row-start-2 @lg:row-span-1 @lg:self-start',
+    arrow: '@lg:start-auto @lg:-end-5 @lg:inset-y-0 @lg:h-auto @lg:w-5',
+    turn: '@lg:-rotate-90 @lg:rtl:rotate-90',
+  },
+  {
+    most: 6,
+    row: '@3xl:grid-flow-col @3xl:auto-cols-fr @3xl:grid-rows-[repeat(4,auto)]',
+    stage: '@3xl:row-span-4 @3xl:grid-cols-1 @3xl:grid-rows-subgrid',
+    name: '@3xl:flex-row-reverse @3xl:justify-between',
+    value: '@3xl:col-start-1 @3xl:row-start-2 @3xl:row-span-1 @3xl:self-start',
+    arrow: '@3xl:start-auto @3xl:-end-5 @3xl:inset-y-0 @3xl:h-auto @3xl:w-5',
+    turn: '@3xl:-rotate-90 @3xl:rtl:rotate-90',
+  },
+  {
+    most: 8,
+    row: '@5xl:grid-flow-col @5xl:auto-cols-fr @5xl:grid-rows-[repeat(4,auto)]',
+    stage: '@5xl:row-span-4 @5xl:grid-cols-1 @5xl:grid-rows-subgrid',
+    name: '@5xl:flex-row-reverse @5xl:justify-between',
+    value: '@5xl:col-start-1 @5xl:row-start-2 @5xl:row-span-1 @5xl:self-start',
+    arrow: '@5xl:start-auto @5xl:-end-5 @5xl:inset-y-0 @5xl:h-auto @5xl:w-5',
+    turn: '@5xl:-rotate-90 @5xl:rtl:rotate-90',
+  },
+] as const;
+
+/** The stages work goes through (SDK 1.297): numbered and joined by arrows, so the order never rests on colour. */
+function StagesRenderer({ block }: { block: StagesBlock }) {
+  type Rows = Record<string, unknown>[];
+  const t = useTranslation('plugin');
+  const language = useFormattingLocale();
+  const source = useEffectiveSource(block.source, block.params);
+  const state = useLiveBlockData<Rows>(source, (body) => (Array.isArray(body) && body.length > 0 ? (body as Rows) : null), block);
+  const stagesOf = (rows: Rows) =>
+    rows.map((row) => {
+      const text = (field: string | undefined) => (field ? rowText(row[field], language) : '');
+      const tone = text(block.toneField);
+      return {
+        label: text(block.labelField),
+        value: text(block.valueField),
+        hint: text(block.hintField),
+        status: text(block.statusField),
+        tone: Object.hasOwn(BADGE_VARIANT, tone) ? (tone as BadgeBlock['variant']) : 'neutral',
+      };
+    });
+  usePrintData(
+    state,
+    (rows) => [{
+      type: 'list',
+      ordered: true,
+      items: stagesOf(rows).slice(0, 500).map(({ label, value, status, hint }) => [`${label}: ${value}`, status, hint].filter(Boolean).join(' · ')),
+    }],
+    block.emptyText
+  );
+  useRefetchOnSignal(
+    state.status === 'ready' || state.status === 'empty' ? state.refresh : state.status === 'error' ? state.retry : undefined
+  );
+
+  if (state.status === 'loading') return <Skeleton className="h-28 w-full rounded-card" data-slot="block-data-loading" />;
+  if (state.status !== 'ready') {
+    const failed = state.status === 'error';
+    return (
+      <div
+        className="flex items-center gap-3 rounded-lg border border-border bg-card p-3 text-xs text-muted-foreground"
+        data-slot={failed ? 'block-data-error' : 'block-data-empty'}
+      >
+        <span>{failed ? t('blocks.data.loadError', 'Failed to load data.') : (block.emptyText ?? t('blocks.data.empty', 'No data available.'))}</span>
+        <Button type="button" variant="outline" size="sm" onClick={failed ? state.retry : state.refresh}>
+          {failed ? t('blocks.retry', 'Retry') : t('blocks.data.refresh', 'Refresh')}
+        </Button>
+      </div>
+    );
+  }
+
+  const stages = stagesOf(state.data);
+  const across = STAGES_IN_A_ROW.find(({ most }) => stages.length <= most);
+  return (
+    <div className="@container space-y-1" data-slot="block-data-refresh">
+      <div className="flex justify-end"><DataAge fetchedAt={fetchedAtOf(state)} /></div>
+      <ol data-slot="stages" className={cn('grid gap-5', across?.row)}>
+        {stages.map((stage, index) => (
+          <li key={index} data-slot="stage" className={cn('relative grid min-w-0 grid-cols-[minmax(0,1fr)_auto] content-start gap-x-4 gap-y-0 rounded-card bg-muted px-4 py-3', across?.stage)}>
+            <div className={cn('flex items-baseline gap-2', across?.name)}>
+              <span aria-hidden className="shrink-0 font-mono text-xs text-muted-foreground" dir="ltr">{String(index + 1).padStart(2, '0')}</span>
+              <span data-slot="stage-label" className="min-w-0 text-sm font-medium break-words text-foreground"><bdi>{stage.label}</bdi></span>
+            </div>
+            <div data-slot="kpi-value" className={cn('col-start-2 row-span-3 row-start-1 self-center text-[1.375rem] font-medium text-foreground', /\d/.test(stage.value) ? 'font-mono tabular-nums' : 'font-heading', across?.value)}>
+              <bdi>{stage.value}</bdi>
+            </div>
+            <div>{stage.status !== '' && <Badge variant={BADGE_VARIANT[stage.tone]}>{stage.status}</Badge>}</div>
+            <div data-slot="stage-hint" className="text-xs text-muted-foreground"><bdi>{stage.hint}</bdi></div>
+            {index < stages.length - 1 && (
+              <span aria-hidden data-slot="stage-arrow" className={cn('absolute start-0 end-0 -bottom-5 flex h-5 items-center justify-center text-muted-foreground', across?.arrow)}>
+                <IconChevronDown className={cn('size-4', across?.turn)} />
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
 
 // ---- SP4 chart renderer (WC-240) ----
 
@@ -5293,6 +5406,12 @@ function BlockNode({ block }: { block: Block }): React.ReactElement | null {
         <InboxRenderer block={block} />
       ) : (
         <UnsupportedBlock type="inbox" />
+      );
+    case 'stages':
+      return isNonEmptyString(block.source) && isNonEmptyString(block.labelField) && isNonEmptyString(block.valueField) ? (
+        <StagesRenderer block={block} />
+      ) : (
+        <UnsupportedBlock type="stages" />
       );
     case 'flow':
       return isNonEmptyString(block.source) &&
