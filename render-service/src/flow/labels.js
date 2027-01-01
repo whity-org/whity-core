@@ -31,7 +31,7 @@ const {
 } = require('./document');
 const bwipjs = require('bwip-js');
 const { useSignedNumbers } = require('./bidi');
-const { renderBlock, mm, FLOW_CSS, escapeHtml, DEFAULT_FONT_STACK } = require('./html');
+const { renderBlock, mm, FLOW_CSS, escapeHtml, DEFAULT_FONT_STACK, QR_QUIET_SQUARES } = require('./html');
 const { LABEL_LAYOUTS, LABEL_LAYOUT_CSS, arrangeLabel } = require('./label-layout');
 const { LABEL_FIT_CSS, LABEL_FIT_JS, MIN_QR_MODULE_MM } = require('./label-fit');
 
@@ -173,10 +173,11 @@ const READY_JS = `
 function labelBlock(block) {
   const out = { anchorId: '', number: '', label: '', ...block };
   if (block.type === 'heading') out.level = Math.min(6, Math.max(1, Math.trunc(Number(block.level)) || 1));
+  if (block.type === 'qr') out.quiet = true;
   return out;
 }
 
-/** The smallest a label's QR codes may be drawn, from the one with the most squares. */
+/** The smallest a label's QR codes may be drawn, empty border included, from the one with the most squares. */
 function qrMinMm(blocks) {
   let squares = 0;
   for (const block of blocks) {
@@ -187,7 +188,7 @@ function qrMinMm(blocks) {
       // renderQr prints the reference alone when a value can't be encoded.
     }
   }
-  return round(Math.min(QR_SIZE_MM, squares * MIN_QR_MODULE_MM));
+  return round(Math.min(QR_SIZE_MM, (squares + 2 * QR_QUIET_SQUARES) * MIN_QR_MODULE_MM));
 }
 
 function buildLabelsHtml(payload) {

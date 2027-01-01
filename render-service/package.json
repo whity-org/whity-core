@@ -26,6 +26,7 @@
   },
   "devDependencies": {
     "jest": "^30.5.2",
+    "jsqr": "1.4.0",
     "supertest": "^7.3.2"
   },
   "overrides": {
