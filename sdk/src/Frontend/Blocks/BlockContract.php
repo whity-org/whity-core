@@ -484,6 +484,19 @@ final class BlockContract
                 'emptyText'  => ['type' => 'string',     'required' => false],
                 'params'     => ['type' => 'sourceParamList', 'required' => false],
             ]],
+            // SDK 1.297: the stages work goes through, in order, as one row
+            // with arrows: a stage's name, how many are in it, and a word when
+            // something is wrong there. A row of the collection IS a stage.
+            'stages' => ['container' => false, 'props' => [
+                'source'      => ['type' => 'apiPath', 'required' => true],
+                'labelField'  => ['type' => 'string',  'required' => true],
+                'valueField'  => ['type' => 'string',  'required' => true],
+                'hintField'   => ['type' => 'string',  'required' => false],
+                'statusField' => ['type' => 'string',  'required' => false],
+                'toneField'   => ['type' => 'string',  'required' => false],
+                'emptyText'   => ['type' => 'string',  'required' => false],
+                'params'      => ['type' => 'sourceParamList', 'required' => false],
+            ]],
             // ---- SP4 chart block (WC-240) ----
             'chart' => ['container' => false, 'props' => [
                 'source'    => ['type' => 'apiPath',         'required' => true],

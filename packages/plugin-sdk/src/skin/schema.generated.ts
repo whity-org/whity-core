@@ -568,7 +568,8 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
             "boxed",
             "circle",
             "large",
-            "strip"
+            "strip",
+            "figure"
           ]
         },
         "step": {
@@ -1042,6 +1043,10 @@ export const SKIN_SCHEMA: Record<string, unknown> = {
               },
               "label": {
                 "$ref": "#/$defs/bilingual"
+              },
+              "open": {
+                "type": "boolean",
+                "description": "Its group starts open (SDK 1.297)."
               }
             }
           }

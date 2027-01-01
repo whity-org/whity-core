@@ -77,3 +77,18 @@ it('a list with a code, a status or buttons shows each item as a row, and finds 
   expect(screen.queryByText('Omar Nasser')).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/admin/x/orders/2');
 });
+
+it('stages keep the payload order, with a number, a word for what is wrong and an arrow between them', async () => {
+  const rows = [
+    { name: { en: 'Intake', ar: 'الاستلام' }, open: 2, note: 'Check and route' },
+    { name: 'Baking', open: 0, state: 'Late', tone: 'danger' },
+    { name: 'Dispatch', open: 11, tone: 'danger' },
+  ];
+  (apiFetch as jest.Mock).mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: rows }) });
+  render(<BlockRenderer blocks={[{ type: 'stages', source: '/api/v1/x/stages', labelField: 'name', valueField: 'open', hintField: 'note', statusField: 'state', toneField: 'tone' } as Block]} />);
+  const stages = await screen.findAllByRole('listitem');
+  expect(stages.map((stage) => stage.textContent)).toEqual(['01Intake2Check and route', '02Baking0Late', '03Dispatch11']);
+  // A colour without a word says nothing, and the last stage leads nowhere.
+  expect(stages[2].querySelector('[data-slot="badge"]')).toBeNull();
+  expect(stages.map((stage) => stage.querySelector('[data-slot="stage-arrow"]') !== null)).toEqual([true, true, false]);
+});

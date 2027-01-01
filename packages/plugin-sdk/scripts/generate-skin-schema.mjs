@@ -142,7 +142,7 @@ const schema = {
     menu: object(
       {
         roles: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string', maxLength: 60 } },
-        items: { type: 'array', minItems: 1, maxItems: 30, items: object({ id: ref('menuId'), label: ref('bilingual') }, ['id']) },
+        items: { type: 'array', minItems: 1, maxItems: 30, items: object({ id: ref('menuId'), label: ref('bilingual'), open: { type: 'boolean', description: 'Its group starts open (SDK 1.297).' } }, ['id']) },
         rest: { enum: ['after', 'more'] },
       },
       ['roles', 'items']

@@ -6,6 +6,12 @@ Every SDK minor, newest first: what it added for plugins and why it doesn't brea
 - **Additive.** Every 1.x minor only adds. An entry says so on its last line, and names what it deprecates and the replacement.
 - **Read by CI.** `scripts/ci-sdk-version-collision.php` checks the top entry against `Sdk::VERSION` and the order of the entries; `scripts/sdk-coverage.php` checks that every minor here is named by a `since` in `docs/sdk-coverage/coverage.json`.
 
+## 1.297
+
+STAGES IN A ROW, LARGE NUMBERS, OPEN GROUPS (WHIT-2330): the `stages` block reads one of the plugin's collections and shows each row as a stage, in order, with an arrow to the next: `labelField`, `valueField`, and optionally `hintField`, `statusField` and `toneField`. It stands in a row where there is room and one under the other where there isn't. A skin's `components.stat` also takes `figure`: a large number in the text's own colour, in its box. In a skin's `shell.menus`, an entry with `open: true` keeps its group open from the start.
+
+Additive: one block, one more value of a skin choice and one optional key. An older host refuses a page with `stages` and a skin with either choice, so require `^1.297`.
+
 ## 1.296
 
 WHAT IS WAITING, AND LISTS THAT SAY MORE (WHIT-2323): a frontend feature takes `count: ['apiPath' => '/api/…']`, as a customer screen already does: one of the plugin's own GET routes, under the screen's own permission, answering `{"data": {"count": 3, "urgent": true}}` for the person asking. The menus show the number beside the entry, red when `urgent`. `dataList` takes `codeField`, `statusField`, `toneField`, `detailFields` and `rowActions`: any of them turns each item into a row with a code, a name, a status, a line of detail and small buttons.

@@ -625,6 +625,8 @@ final class BlockValidatorTest extends TestCase
             'variant', 'variantCase',
             // SDK 1.113 (WHIT-1172): setup inputs
             'timeInput', 'weeklyHours', 'checkboxGroup',
+            // SDK 1.297
+            'stages',
         ];
         sort($expected);
 

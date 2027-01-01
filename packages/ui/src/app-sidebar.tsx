@@ -65,6 +65,8 @@ export interface AppSidebarNavGroup {
    * that must stay reachable regardless of collapse state.
    */
   label?: string
+  /** Open from the start, and not folded when another group opens. The person can still close it. */
+  startsOpen?: boolean
   items: AppSidebarNavItem[]
 }
 
@@ -273,6 +275,9 @@ export function AppSidebar({
     return active?.id ?? groups[0]?.id ?? null
   }, [groups])
 
+  const startsOpen = groups.filter((group) => group.startsOpen).map((group) => group.id).join("\n")
+  const staysOpen = (id: string) => startsOpen.split("\n").includes(id)
+
   const [expandedState, setExpandedState] = React.useState<readonly string[]>([])
   const expanded = expandedGroupIds ?? expandedState
 
@@ -286,12 +291,19 @@ export function AppSidebar({
     if (openByDefaultGroupId === null) return
     // Only the current group stays open (section 21): moving to another group
     // folds the rest.
-    setExpandedState([openByDefaultGroupId])
-  }, [openByDefaultGroupId, expandedGroupIds])
+    setExpandedState((open) => [openByDefaultGroupId, ...open.filter((id) => id !== openByDefaultGroupId && startsOpen.split("\n").includes(id))])
+  }, [openByDefaultGroupId, expandedGroupIds, startsOpen])
+
+  // Groups that start open: once, when the menu arrives, so one the person
+  // closes stays closed as they move around.
+  React.useEffect(() => {
+    if (expandedGroupIds !== undefined || startsOpen === "") return
+    setExpandedState((open) => [...new Set([...open, ...startsOpen.split("\n")])])
+  }, [expandedGroupIds, startsOpen])
 
   const toggleGroup = (id: string) => {
     // Opening a group folds the others; only the current group stays open.
-    const next = expanded.includes(id) ? expanded.filter((groupId) => groupId !== id) : [id]
+    const next = expanded.includes(id) ? expanded.filter((groupId) => groupId !== id) : [id, ...expanded.filter(staysOpen)]
     if (expandedGroupIds === undefined) setExpandedState(next)
     onExpandedGroupsChange?.(next)
   }

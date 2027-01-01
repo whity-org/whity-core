@@ -19,7 +19,7 @@ final class BlockLiveFacetTest extends TestCase
     {
         $live = array_values(array_filter(BlockContract::types(), BlockContract::isLiveData(...)));
 
-        self::assertSame(['dataTable', 'dataStat', 'dataList', 'chart', 'timeline', 'inbox', 'flow'], $live);
+        self::assertSame(['dataTable', 'dataStat', 'dataList', 'stages', 'chart', 'timeline', 'inbox', 'flow'], $live);
         foreach (['selector', 'referenceSelect', 'fieldArray', 'dataRecord', 'form', 'card', 'textInput'] as $type) {
             self::assertFalse(BlockContract::isLiveData($type), $type);
             self::assertArrayNotHasKey('liveTopic', BlockContract::rulesFor($type)['props'] ?? [], $type);
