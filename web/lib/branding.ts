@@ -8,6 +8,7 @@ import { brandThemeCss } from '@/lib/brand-theme-css';
 import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath, type BackToProduct } from '@/lib/home-path';
 import { parseOperatorCredit, type OperatorCredit } from '@/lib/operator-credit';
 import { parseLogoWideSize, type LogoWideSize } from '@/lib/logo-size';
+import { parseMenuStyle, type MenuStyle } from '@/lib/menu-style';
 import { parseProductName } from '@/lib/product-name';
 import { parseSkin, parseTokens, skinStyleCss, type ThemeTokens } from '@/lib/skin';
 import type { SkinPayload } from '@whity/plugin-sdk/skin';
@@ -37,6 +38,8 @@ export type Branding = {
   logoWideSize?: LogoWideSize;
   /** PI.1: the installation's product name, what `{product}` reads. Absent means Whity. */
   productName?: string;
+  /** WHIT-2332: where the menu stands on a computer. */
+  menuStyle?: MenuStyle;
   /** WHIT-1722: the skin in use, or null for Whity's own look. */
   skin?: SkinPayload | null;
   /** WHIT-1819: the person's look while the operator compares two; absent otherwise. */
@@ -137,6 +140,7 @@ export const getBranding = cache(async (): Promise<Branding> => {
     logoSquareDarkUrl: typeof d.logoSquareDarkUrl === 'string' ? d.logoSquareDarkUrl : null,
     logoWideSize: parseLogoWideSize(d.logoWideSize),
     productName: parseProductName(d.productName),
+    menuStyle: parseMenuStyle(d.menuStyle),
     skin: parseSkin(d.skin),
     tokens: parseTokens(d.theme),
   };

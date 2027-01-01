@@ -83,13 +83,14 @@ export default function ProtectedLayout({
  * a few seconds at most, rather than showing the full app first.
  */
 function StaffShell({ children }: Readonly<{ children: React.ReactNode }>) {
-  // WHIT-1722: a skin may put the navigation across the top instead.
-  const skinLayout = useBranding().skin?.shell.layout ?? 'sidebar';
+  // WHIT-1722, WHIT-2332: a skin, the installation or the workspace may put the navigation across the top instead.
+  const { menuStyle, skin } = useBranding();
+  const chosen = menuStyle ?? skin?.shell.layout ?? 'sidebar';
   const easy = useEasyMode();
   const pathname = usePathname();
   const known = useDisplayPreferences().appModeKnown !== false;
   const t = useTranslation('common');
-  const layout = easy ? 'topbar' : skinLayout;
+  const layout = easy ? 'topbar' : chosen;
   const topbar = layout === 'topbar';
   if (!known) {
     return (

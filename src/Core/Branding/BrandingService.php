@@ -189,6 +189,7 @@ final class BrandingService
             productName: $this->productName(),
             skin: $skin['payload'] ?? null,
             documents: $resolved['documents'],
+            menuStyle: MenuStyle::inUse($this->settings, $tenantId, $skin['payload'] ?? null),
         );
     }
 

@@ -31,6 +31,7 @@ import { api } from '@/lib/api/client';
 import { DEFAULT_HOME_PATH, parseBackToProduct, safeHomePath } from '@/lib/home-path';
 import { parseOperatorCredit } from '@/lib/operator-credit';
 import { parseLogoWideSize } from '@/lib/logo-size';
+import { parseMenuStyle } from '@/lib/menu-style';
 import { parseLook, rememberLook } from '@/lib/look-cookie';
 import { parseProductName } from '@/lib/product-name';
 import { brandingIn, parseSkin, parseTokens, skinAttributes, skinStyleCss } from '@/lib/skin';
@@ -79,6 +80,7 @@ export function parseBrandingResponse(body: unknown): { branding: Branding; them
       logoSquareDarkUrl: url(r.logoSquareDarkUrl),
       logoWideSize: parseLogoWideSize(r.logoWideSize),
       productName: parseProductName(r.productName),
+      menuStyle: parseMenuStyle(r.menuStyle),
       skin,
       tokens: parseTokens(r.theme),
       look: parseLook(r.look),

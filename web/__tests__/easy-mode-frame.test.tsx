@@ -115,6 +115,28 @@ it('shows the full app to somebody who has not chosen, and to one whose server h
   }
 });
 
+// WHIT-2332: the menu chosen in Settings, over the skin's own.
+it('puts the menu where it was chosen, and keeps easy mode’s own bars', async () => {
+  for (const [brand, shown, gone] of [
+    [{ menuStyle: 'topbar' }, 'Brand bar', 'Sidebar'],
+    [{ menuStyle: 'sidebar', skin: { shell: { layout: 'topbar' } } }, 'Sidebar', 'Brand bar'],
+    [{ skin: { shell: { layout: 'topbar' } } }, 'Brand bar', 'Sidebar'],
+  ] as const) {
+    mockBrand = brand;
+    const { unmount } = render(app);
+    await act(async () => {});
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    expect(screen.queryByText(gone)).toBeNull();
+    expect(screen.getByText('Phone tabs')).toBeInTheDocument();
+    unmount();
+  }
+  mockBrand = { menuStyle: 'topbar' };
+  mockStored = { appMode: 'easy' };
+  render(app);
+  await waitFor(() => expect(leaveButtons()).toHaveLength(2));
+  expect(screen.queryByText('Brand bar')).toBeNull();
+});
+
 it('puts the easy bars in place of the menu, and keeps notices about the workspace', async () => {
   mockStored = { appMode: 'easy' };
   render(app);

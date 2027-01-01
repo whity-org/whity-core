@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Whity\Api;
 
 use Whity\Auth\RoleChecker;
+use Whity\Core\Branding\MenuStyle;
 use Whity\Core\Mail\MailerFactory;
 use Whity\Core\Navigation\HiddenNavIds;
 use Whity\Core\RBAC\CorePermissions;
@@ -402,6 +403,14 @@ final class SettingsApiHandler
                     || !$this->roleChecker->hasPermissionForProfile($userId, $required, $tenantId))) {
                 return Response::error('Insufficient permissions', 403, ['required' => $required, 'setting' => $key]);
             }
+        }
+
+        // SK.4 (WHIT-2332): refused, not stored where nobody would see it work.
+        $menu = is_array($settings) ? ($settings[SettingsRegistry::BRANDING_MENU_STYLE] ?? '') : '';
+        if ($menu !== '' && !MenuStyle::choice($this->settings, $tenantId)['allowed']) {
+            return Response::error('Validation failed', 422, SettingWhy::details([
+                SettingsRegistry::BRANDING_MENU_STYLE => 'Whoever runs this installation chooses the menu for every workspace.',
+            ]));
         }
 
         $before = $this->settings->effective($tenantId);

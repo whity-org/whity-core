@@ -78,6 +78,8 @@ final readonly class Branding
          * @var array<string, mixed>
          */
         public array $documents = [],
+        /** WHIT-2332: where the menu stands ({@see MenuStyle}). */
+        public string $menuStyle = MenuStyle::SIDE,
     ) {
     }
 
@@ -116,7 +118,7 @@ final readonly class Branding
      * The main colour (2.8) and the light and dark token sets derived from it
      * are null until the workspace sets one; clients then keep Whity Blue.
      *
-     * @return array{siteName: string, logoWideUrl: ?string, logoSquareUrl: ?string, faviconUrl: ?string, mainColor: ?string, theme: array<string, mixed>|null, installable: bool, builtOnWhity: bool, currency: string, themeHigh: array{light: array<string, string>, dark: array<string, string>}, homePath: string, backToProduct: array{url: string, label: string}|null, credit: array{label: string, url: string|null}|null, logoWideDarkUrl: ?string, logoSquareDarkUrl: ?string, logoWideSize: string, productName: string, skin?: array<string, mixed>}
+     * @return array{siteName: string, logoWideUrl: ?string, logoSquareUrl: ?string, faviconUrl: ?string, mainColor: ?string, theme: array<string, mixed>|null, installable: bool, builtOnWhity: bool, currency: string, themeHigh: array{light: array<string, string>, dark: array<string, string>}, homePath: string, backToProduct: array{url: string, label: string}|null, credit: array{label: string, url: string|null}|null, logoWideDarkUrl: ?string, logoSquareDarkUrl: ?string, logoWideSize: string, productName: string, menuStyle: string, skin?: array<string, mixed>}
      */
     public function toArray(): array
     {
@@ -138,6 +140,7 @@ final readonly class Branding
             'logoSquareDarkUrl' => $this->logoSquareDarkUrl,
             'logoWideSize' => $this->logoWideSize,
             'productName' => $this->productName,
+            'menuStyle' => $this->menuStyle,
         ] + ($this->skin === null ? [] : ['skin' => $this->skin]);
     }
 }

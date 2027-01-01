@@ -276,9 +276,15 @@
   --shell-ground: var(--ink, #171717);
   --shell-ink: #ffffff;
 }
-[data-skin-tone="page"] [data-slot="brand-bar"] {
-  --shell-ground: var(--card);
-  --shell-ink: var(--foreground);
+/* Read here, above the bar: the bar gives --card and --foreground new values from these two, and a colour can't be made from itself. */
+:root {
+  --shell-page-ground: var(--card);
+  --shell-page-ink: var(--foreground);
+}
+/* Without a skin too: the bar can be chosen on its own (WHIT-2332). */
+:is([data-skin-tone="page"], :root:not([data-skin-tone])) [data-slot="brand-bar"] {
+  --shell-ground: var(--shell-page-ground);
+  --shell-ink: var(--shell-page-ink);
   border-bottom: 1px solid var(--border);
 }
 :is([data-skin-tone="brand"], [data-skin-tone="ink"]) [data-slot="app-sidebar"],

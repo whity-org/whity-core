@@ -29052,6 +29052,11 @@ export interface components {
             logoWideSize?: "standard" | "large" | "larger";
             /** @description The installation's product name (the instance's site_name, else Whity): what {product} reads in every string. Never a workspace's own name. */
             productName?: string;
+            /**
+             * @description Where the menu stands on a computer. The installation's choice, or the workspace's own where the installation allows one.
+             * @enum {string}
+             */
+            menuStyle?: "sidebar" | "topbar";
             /** @description A skin's parts for the web app (WHIT-1722): its id, component variants, fonts, logos, shell, sign-in and words. Absent when no skin is chosen. */
             skin?: {
                 [key: string]: unknown;
@@ -50434,6 +50439,19 @@ export interface components {
                         skin: string;
                         problem: string;
                     }[];
+                };
+                /** @description Where the menu stands, and who decides it. */
+                menu: {
+                    /** @description Whether workspaces may choose their own menu style (branding.workspace_menu). */
+                    allowed: boolean;
+                    /** @description The style chosen here with branding.menu_style, empty for none. Kept while allowed is false, and not used then. */
+                    current: string;
+                    /** @description The installation's choice, empty for its skin's own. */
+                    installation: string;
+                    /** @description The style a workspace gets with no choice of its own: sidebar or topbar. */
+                    everywhere: string;
+                    /** @description The styles there are to choose from: sidebar and topbar. */
+                    styles: string[];
                 };
                 tweaks?: {
                     shape: string | null;
