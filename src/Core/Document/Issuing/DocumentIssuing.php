@@ -322,10 +322,15 @@ final class DocumentIssuing
         // correction) prints the same one.
         $this->stamp($tenantId, $callerId, (int) $document['id'], $this->settings->effective($tenantId));
 
+        // Kept from the start, so a document with no note of how it prints is
+        // known to be from before columns stood side by side.
+        $printed = new PrintedData($request->recordLabel, (string) $source['lang']);
+        $this->keepPrinted((int) $document['id'], $tenantId, $printed);
+
         if ($request->render === false) {
             return ['document' => $document, 'artifacts' => [], 'render' => ['attempted' => false, 'stored' => false, 'reason' => 'declined'], 'replayed' => false];
         }
-        [$outcome, $artifact] = $this->renderAndStore($actor, $source, $version, $values, new PrintedData($request->recordLabel, (string) $source['lang']), $document);
+        [$outcome, $artifact] = $this->renderAndStore($actor, $source, $version, $values, $printed, $document);
 
         return ['document' => $document, 'artifacts' => $artifact !== null ? [$artifact] : [], 'render' => $outcome, 'replayed' => false];
     }
@@ -607,7 +612,10 @@ final class DocumentIssuing
      */
     private function printedFrom(array $source, array $document): PrintedData
     {
-        return $this->printed?->find((int) $document['id'], (int) $document['tenant_id']) ?? new PrintedData(null, (string) $source['lang']);
+        [$id, $tenantId] = [(int) $document['id'], (int) $document['tenant_id']];
+
+        // One with no note of it is from before columns stood side by side.
+        return $this->printed?->find($id, $tenantId) ?? new PrintedData(null, (string) $source['lang'], [], false);
     }
 
     /**
@@ -713,7 +721,11 @@ final class DocumentIssuing
         ?\Closure $stored = null,
     ): array {
         // The template version people approved prints the blocks they saw; any other reads its own.
-        $printed = self::isOwnVersion($document, $source, $version) ? $this->printedFrom($source, $document) : new PrintedData(null, (string) $source['lang']);
+        // Either way its columns stay as they were when it went out for approval.
+        $printed = $this->printedFrom($source, $document);
+        if (!self::isOwnVersion($document, $source, $version)) {
+            $printed = new PrintedData(null, (string) $source['lang'], [], $printed->columnsBeside);
+        }
 
         return $this->renderAndStore($actor, $source, $version, $values, $printed, $document, $footnote, $evidence, $stored);
     }
@@ -798,6 +810,7 @@ final class DocumentIssuing
         }
         try {
             $rendered = $this->renderer->render($tenantId, $payload);
+            $printed->columnsBeside = $printed->columnsBeside && !$rendered->simplified;
         } catch (DocumentRenderRejectedException $e) {
             $this->refund($tenantId, $metered);
             error_log('[DocumentIssuing] the render was refused: ' . $e->clientMessage);
@@ -820,12 +833,8 @@ final class DocumentIssuing
         }
         // The PDF is there by now, so failing here must not say otherwise. A final
         // document made from another template says nothing about the document's own.
-        try {
-            if (self::isOwnVersion($document, $source, $version)) {
-                $this->printed?->save((int) $document['id'], $tenantId, $printed);
-            }
-        } catch (Throwable $e) {
-            error_log('[DocumentIssuing] keeping what document ' . (int) $document['id'] . ' was printed from failed: ' . $e->getMessage());
+        if (self::isOwnVersion($document, $source, $version)) {
+            $this->keepPrinted((int) $document['id'], $tenantId, $printed);
         }
 
         $this->announce(Events::DOCUMENT_RENDERED, [
@@ -838,6 +847,16 @@ final class DocumentIssuing
         ]);
 
         return [['attempted' => true, 'stored' => true, 'reason' => null], $artifact];
+    }
+
+    /** Failing here never fails the document, which exists by now. */
+    private function keepPrinted(int $documentId, int $tenantId, PrintedData $printed): void
+    {
+        try {
+            $this->printed?->save($documentId, $tenantId, $printed);
+        } catch (Throwable $e) {
+            error_log('[DocumentIssuing] keeping what document ' . $documentId . ' was printed from failed: ' . $e->getMessage());
+        }
     }
 
     /**

@@ -397,7 +397,9 @@
       var underHeadings = !isFirstOnPage && leadsPage(null);
       var mustSplit = tallerThanPage || isFirstOnPage || underHeadings;
       if (!hint(node, 'data-keep-together') || mustSplit) {
-        if (hint(node, 'data-flow-splits')) {
+        if (unitType === 'columns') {
+          tail = splitColumns(node, current.content, limit, isFirstOnPage || underHeadings);
+        } else if (hint(node, 'data-flow-splits')) {
           tail = splitRow(node, current.content, limit, isFirstOnPage);
         } else if (unitType === 'paragraph') {
           tail = splitParagraph(node, current.content, limit, mustSplit);
@@ -869,6 +871,94 @@
 
     container.removeChild(node);
     return null;
+  }
+
+  /**
+   * Split two columns where the page ends: each keeps the blocks and lines that
+   * fit, and its rest goes to the same column of a copy, returned. The inner
+   * blocks split by the rules they have on a page of their own.
+   *
+   * `alone`: no page holds more of it than this one, so every column keeps
+   * something. Otherwise, when one of them can keep nothing here, null: the
+   * columns start together on the next page.
+   */
+  function splitColumns(node, container, limit, alone) {
+    container.appendChild(node);
+    var snapshot = node.cloneNode(true);
+    var tail = node.cloneNode(false);
+    tail.setAttribute('data-flow-split', 'tail');
+    var moved = false;
+    var stuck = false;
+
+    Array.prototype.slice.call(node.children).forEach(function (column) {
+      var rest = column.cloneNode(false);
+      tail.appendChild(rest);
+      var units = Array.prototype.slice.call(column.children);
+      units.forEach(function (unit) {
+        column.removeChild(unit);
+      });
+      var over = false;
+      units.forEach(function (unit) {
+        if (over) {
+          rest.appendChild(unit);
+          return;
+        }
+        column.appendChild(unit);
+        var only = alone && column.firstElementChild === unit;
+        if (bottomOf(unit) > limit + FIT_EPSILON && only) {
+          scaleFigureToFit(unit, limit - unit.getBoundingClientRect().top);
+          if (!unit.querySelector('[data-flow-item], table')) {
+            scaleImagesToFit(unit, limit);
+          }
+        }
+        if (bottomOf(unit) <= limit + FIT_EPSILON) {
+          return;
+        }
+        column.removeChild(unit);
+        over = true;
+        var cut = splitInColumn(unit, column, limit, alone);
+        if (cut) {
+          rest.appendChild(cut);
+        } else if (only) {
+          // Nothing can shorten it: it stays, and the page reports it.
+          column.appendChild(unit);
+        } else {
+          rest.appendChild(unit);
+        }
+      });
+      // A heading stays with the text under it.
+      var last = column.lastElementChild;
+      while (rest.firstChild && last && !(alone && column.children.length === 1)
+        && (last.getAttribute('data-flow-unit') === 'heading' || last.getAttribute('data-keep-with-next') === '1')) {
+        rest.insertBefore(last, rest.firstChild);
+        last = column.lastElementChild;
+      }
+      if (rest.firstChild) {
+        moved = true;
+        stuck = stuck || !column.firstElementChild;
+      }
+    });
+
+    if (moved && (alone || !stuck)) {
+      node.setAttribute('data-flow-split', 'head');
+      return tail;
+    }
+    if (moved) {
+      restoreFrom(node, snapshot);
+    }
+    container.removeChild(node);
+    return null;
+  }
+
+  function splitInColumn(unit, column, limit, alone) {
+    var type = unit.getAttribute('data-flow-unit');
+    if (type === 'paragraph') {
+      return splitParagraph(unit, column, limit, false) || (alone ? splitParagraph(unit, column, limit, true) : null);
+    }
+    if (type === 'table') {
+      return splitTable(unit, column, limit, false) || (alone ? splitTable(unit, column, limit, true) : null);
+    }
+    return alone ? splitItems(unit, column, limit, true) : null;
   }
 
   /** How many lines of text an element shows. */

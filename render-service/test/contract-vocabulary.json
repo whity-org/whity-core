@@ -1,5 +1,5 @@
 {
-  "contract": 9,
+  "contract": 10,
   "vocabulary": {
     "blockTypes": [
       "heading",
@@ -15,6 +15,7 @@
       "question",
       "divider",
       "letterhead",
+      "columns",
       "barcode",
       "math",
       "formTitle",
@@ -33,6 +34,25 @@
       "paperRow",
       "paperTable",
       "formNote"
+    ],
+    "columnBlockTypes": [
+      "heading",
+      "paragraph",
+      "table",
+      "figure",
+      "qr",
+      "barcode",
+      "math",
+      "list",
+      "facts",
+      "fields",
+      "divider",
+      "spacer",
+      "barChart"
+    ],
+    "letterheadCode": [
+      "value",
+      "caption"
     ],
     "themeKeys": [
       "accent",

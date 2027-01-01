@@ -32,6 +32,8 @@ final class RenderedDocument
         public readonly int $frontMatterPages = 0,
         /** Label sheets (E.43): how many labels were cut at their edge. */
         public readonly int $labelsClipped = 0,
+        /** An older renderer printed it the older way ({@see RenderContract::forOlder()}). */
+        public readonly bool $simplified = false,
     ) {
     }
 }

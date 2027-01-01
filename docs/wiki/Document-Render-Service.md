@@ -787,6 +787,18 @@ fit fails the render rather than overflowing:
 | `signByHand` | `signature`, `date` (the words under the lines), `signers: [{role, name?}]` (1–2) | a place for one or two people to sign on paper, 15 mm clear above each line. On a one-page cover (`coverPages: 1`) the blocks above give way to it: smaller type, then the oldest `approvals` rows go |
 | `certificate` | `logo?`, `qr?: {value, caption?, reference?}` (contract 8), `lines` (up to 4), `title`, `rows: [{label, value, plain?}]` (up to 8), `subject: {title, text}`, `outcome: [{label, value}]` (up to 4), `statement?: {title, paragraphs}`, `conditions: {title, text}`, `signatures?: {title, name, signature, signers: [{role, name?}]}` (1–6) | a committee's formal certificate, a whole page in one block (contract 7, WHIT-2254), in Liberation Sans. Set smaller, all of it, until it fits its page |
 
+**Two columns, and a code in the letterhead** (contract 10, WHIT-2331).
+`{type: 'columns', columns: [blocks, blocks]}` prints two columns side by side, the
+first at the reading side. A column holds headings, paragraphs, tables, figures,
+lists, facts, fields, codes, formulas, dividers and charts; no page break, letterhead
+or columns. A column under 50 mm (60 mm in large print, or 18 mm for each column of
+a table in it) prints under the other instead, and long columns go on together on
+the next page. A `letterhead` takes `qr: {value, caption?}`: a 20 mm code after its
+end side. Core sends a service from before contract 10 the same document with the
+columns one under the other and the code under the letterhead. A document that was
+printed that way stays that way when it is corrected, numbered or finished later;
+only what is printed for the first time uses the new layout.
+
 **Formatting and numbers as written** (contract 6, WHIT-2198). A list's `levels`
 set its items in, and `numbers` say which number each item of an ordered list
 prints: 1 2 3 at level 0, a b c at level 1, i ii iii at level 2, wherever the list

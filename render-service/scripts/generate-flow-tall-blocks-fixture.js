@@ -48,7 +48,14 @@ const TEXTS = {
   c: 1500, // a table answer's tall cell
   d: 1500, // a document table's tall cell
   e: 600, // a notice
+  g: 1400, // the first of two columns, over several pages
+  h: 500, // the second, shorter one
 };
+
+/** `count` numbered rows of two cells. */
+function numbered(prefix, count) {
+  return Array.from({ length: count }, (_, i) => [`${prefix}${String(i + 1).padStart(4, '0')}`, 'A short note beside it']);
+}
 
 function build({ direction = 'ltr' } = {}) {
   const rtl = direction === 'rtl';
@@ -104,6 +111,10 @@ function build({ direction = 'ltr' } = {}) {
       { type: 'fields', title: 'For the office', fields },
       { type: 'approvals', title: 'Approvals', rows: approvals, notCounted: 'Not counted: n0001 Dr Example, named as Project supervisor' },
       { type: 'figure', src: TALL_SVG, alt: 'A tall image', caption: 'A tall image', keepTogether: true },
+      { type: 'columns', columns: [
+        [{ type: 'heading', level: 3, text: 'First column' }, { type: 'paragraph', text: words('g', TEXTS.g) }],
+        [{ type: 'paragraph', text: words('h', TEXTS.h) }, { type: 'table', columns: ['Item', 'Note'], rows: numbered('m', 60) }, { type: 'figure', src: TALL_SVG, alt: 'A tall image' }, { type: 'list', items: numbered('q', 30).map((row) => row.join(' ')) }],
+      ] },
       { type: 'paragraph', text: 'zEND The last line of the document.' },
     ],
   };

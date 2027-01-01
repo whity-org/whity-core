@@ -113,6 +113,7 @@ final class SourceDocumentPrinter
             },
             fn (string $fileId): ?string => $this->imageData($tenantId, $sourceId, $fileId),
             $labels,
+            $printed->columnsBeside,
         );
     }
 

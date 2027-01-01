@@ -1106,6 +1106,110 @@ final class DocumentsApiHandlerRealEngineTest extends TestCase
         self::assertStringNotContainsString('Order 131', $printed);
     }
 
+    /** @return array{0: array<string, mixed>, 1: array<string, mixed>} The template and its issued document. */
+    private function issueWithColumns(?bool $render = null): array
+    {
+        $columns = ['id' => 'cols', 'type' => 'columns', 'columns' => [[$this->editor->para('Left')], [$this->editor->para('Right')]]];
+        $template = $this->editor->published(self::TENANT, self::OWNER, 'Two columns', [$this->editor->para($this->editor->field('issued_document.number')), $columns]);
+        $source = $this->editor->sourceRepo->findById($template, self::TENANT);
+        $version = $this->editor->versions->find($template, self::TENANT, 1);
+        self::assertNotNull($source);
+        self::assertNotNull($version);
+        $corrector = new \Whity\Core\Document\Issuing\ActingAs(self::TENANT, self::OWNER, static fn (string $permission): bool => true);
+        $issued = $this->editor->issuing->issue(new \Whity\Core\Document\Issuing\IssueRequest($source, $version, [], 'Two columns', render: $render), $corrector);
+        self::assertSame($render === null, $issued['render']['stored']);
+        $document = $this->documentRepo->findById((int) $issued['document']['id'], self::TENANT);
+        self::assertNotNull($document);
+
+        return [$source, $document];
+    }
+
+    /** @return list<string> */
+    private function printedBlocks(): array
+    {
+        return array_column($this->lastFlowCall()['content'], 'type');
+    }
+
+    /**
+     * Correct it, number it after the approval, and finish its route: the three ways one is printed again.
+     *
+     * @param array<string, mixed> $source
+     * @param array<string, mixed> $document
+     * @return list<bool> Whether its columns stood side by side each time.
+     */
+    private function printAgainEachWay(array $source, array $document): array
+    {
+        $corrector = new \Whity\Core\Document\Issuing\ActingAs(self::TENANT, self::OWNER, static fn (string $permission): bool => true);
+        $engine = \Whity\Core\Document\Issuing\ActingAs::engine(self::TENANT);
+        $version = $this->editor->versions->find((int) $source['id'], self::TENANT, 1);
+        self::assertNotNull($version);
+        $seen = [];
+        $this->editor->issuing->rerender($corrector, $source, $document);
+        $seen[] = in_array('columns', $this->printedBlocks(), true);
+        $this->editor->issuing->reprintNumbered($engine, $source, $document);
+        $seen[] = in_array('columns', $this->printedBlocks(), true);
+        $this->editor->issuing->renderFinal($engine, $source, $version, [], $document, 'Made from version 1');
+        $seen[] = in_array('columns', $this->printedBlocks(), true);
+
+        return $seen;
+    }
+
+    public function testADocumentIssuedNowPrintsItsColumnsSideBySideEveryTime(): void
+    {
+        [$source, $document] = $this->issueWithColumns();
+        self::assertContains('columns', $this->printedBlocks());
+        self::assertSame([true, true, true], $this->printAgainEachWay($source, $document));
+    }
+
+    /** Issued before columns stood side by side: with a note of its print that says nothing of them, or with none. */
+    public function testADocumentIssuedBeforeKeepsItsColumnsOneUnderTheOther(): void
+    {
+        [$source, $document] = $this->issueWithColumns();
+        $this->pdo->exec("UPDATE document_print_data SET blocks = '{}'");
+        self::assertSame([false, false, false], $this->printAgainEachWay($source, $document));
+
+        [$source, $document] = $this->issueWithColumns();
+        $this->pdo->exec('DELETE FROM document_print_data');
+        self::assertSame([false, false, false], $this->printAgainEachWay($source, $document));
+    }
+
+    public function testOnePrintedByAnOlderServiceStaysThatWayWhenTheServiceIsUpdated(): void
+    {
+        $this->fakeRender->simplifies = true;
+        [$source, $document] = $this->issueWithColumns();
+        $this->fakeRender->simplifies = false;
+        self::assertSame([false, false, false], $this->printAgainEachWay($source, $document));
+    }
+
+    /** Out for signature with no PDF yet: one issued now prints the new way, one from before as people saw it. */
+    public function testOneIssuedWithoutAPdfPrintsAsItWasWhenItWasIssued(): void
+    {
+        [$source, $document] = $this->issueWithColumns(false);
+        self::assertSame([true, true, true], $this->printAgainEachWay($source, $document));
+
+        [$source, $document] = $this->issueWithColumns(false);
+        $this->pdo->exec('DELETE FROM document_print_data');
+        self::assertSame([false, false, false], $this->printAgainEachWay($source, $document));
+    }
+
+    /** A route's final document can come from another template: its columns are still the document's own. */
+    public function testAFinalDocumentFromAnotherTemplateKeepsTheColumnsOfTheOneSentForSignature(): void
+    {
+        [, $document] = $this->issueWithColumns();
+        $other = $this->editor->published(self::TENANT, self::OWNER, 'Final', [['id' => 'c2', 'type' => 'columns', 'columns' => [[$this->editor->para('A')], [$this->editor->para('B')]]]]);
+        $source = $this->editor->sourceRepo->findById($other, self::TENANT);
+        $version = $this->editor->versions->find($other, self::TENANT, 1);
+        self::assertNotNull($source);
+        self::assertNotNull($version);
+        $engine = \Whity\Core\Document\Issuing\ActingAs::engine(self::TENANT);
+        $this->editor->issuing->renderFinal($engine, $source, $version, [], $document, 'Made from version 1');
+        self::assertContains('columns', $this->printedBlocks());
+
+        $this->pdo->exec('DELETE FROM document_print_data');
+        $this->editor->issuing->renderFinal($engine, $source, $version, [], $document, 'Made from version 1');
+        self::assertNotContains('columns', $this->printedBlocks());
+    }
+
     public function testWhatADocumentWasPrintedFromStaysInItsWorkspaceAndGoesWithIt(): void
     {
         [, , $document] = $this->issueWithLiveBlocks();

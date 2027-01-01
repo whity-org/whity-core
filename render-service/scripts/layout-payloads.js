@@ -185,6 +185,33 @@ function longSharedText() {
   };
 }
 
+/** The same pair side by side (contract 10), and as a service from before it is sent them. */
+function columnsDocument(direction, { stacked = false } = {}) {
+  const t = (arabic, english) => (direction === 'rtl' ? arabic : english);
+  const first = [
+    { type: 'heading', level: 3, unnumbered: true, inContents: false, text: t('المخبوزات', 'The order') },
+    { type: 'table', columns: [t('الصنف', 'Item'), t('الكمية', 'Number')], rows: [[t('خبز الشعير', 'Sourdough'), '12'], [t('كعك', 'Bagel'), '40']] },
+    { type: 'figure', src: LOGO, heightMm: 25 },
+  ];
+  const second = [
+    { type: 'heading', level: 3, unnumbered: true, inContents: false, text: t('الخطوات', 'Steps') },
+    { type: 'list', tone: 'plain', items: t(['العجن', 'الخَبز', 'التغليف'], ['Mixing', 'Baking', 'Packing']) },
+    { type: 'paragraph', text: t('يُسلَّم الطلب صباح الجمعة قبل الساعة 9:00 إلى باب الاستلام الخلفي.', 'The order goes to the back door on Friday morning, before 9:00.') },
+  ];
+  const head = { type: 'letterhead', start: { name: 'Example Bakery', lines: [t('عمّان', 'Amman')] }, end: { title: t('أمر عمل', 'Job order'), lines: ['EXB-1047'] } };
+  const code = { value: 'https://example.com/EXB-1047', caption: t('امسح لمعرفة الحالة', 'Scan for status') };
+  return {
+    title: 'Job order',
+    direction,
+    page: A4,
+    content: [
+      ...(stacked ? [head, { type: 'qr', value: code.value, reference: code.caption }, ...first, ...second]
+        : [{ ...head, qr: code }, { type: 'columns', columns: [first, second] }]),
+      { type: 'paragraph', text: t('شكرًا لكم.', 'Thank you.') },
+    ],
+  };
+}
+
 const LOGO = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="20" r="18" fill="none" stroke="#000" stroke-width="3"/></svg>').toString('base64')}`;
 
 /** An example of a caller's own heading font: heavy Noto Sans files kept for tests, never shipped in the image. */
@@ -294,6 +321,11 @@ module.exports = {
     'labels-band-ar': { route: '/render/labels', payload: bandLabels('rtl') },
     'document-en': flow(document('ltr')),
     'document-ar': flow(document('rtl')),
+    // `<name>-older` is what an older print service prints for `<name>` (check-across-contracts.js).
+    'columns-en': flow(columnsDocument('ltr')),
+    'columns-en-older': flow(columnsDocument('ltr', { stacked: true })),
+    'columns-ar': flow(columnsDocument('rtl')),
+    'columns-ar-older': flow(columnsDocument('rtl', { stacked: true })),
     'form-response': flow(formResponse()),
     'question-paper-en': flow(questionPaper('ltr')),
     'question-paper-ar': flow(questionPaper('rtl')),
