@@ -554,6 +554,7 @@
 [data-skin-heading-weight="300"] { --skin-heading: 300; }
 [data-skin-heading-weight="400"] { --skin-heading: 400; }
 [data-skin-heading-weight="500"] { --skin-heading: 500; }
+[data-skin-heading-weight="600"] { --skin-heading: 600; }
 [data-skin-heading-weight="800"] { --skin-heading: 800; }
 [data-skin-heading-weight="900"] { --skin-heading: 900; }
 [data-skin-heading-weight]:not([data-skin-heading-weight="standard"], [data-skin-heading-weight="bold"]) :is(h1, h2, h3, [data-slot="card-title"], [data-slot="skin-sign-in-headline"], [data-slot="kpi-value"]) { font-weight: var(--skin-heading); }
