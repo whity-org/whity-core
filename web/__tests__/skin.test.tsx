@@ -19,6 +19,29 @@ test('a menu puts its entries first, keeps everything else reachable and Setting
   expect(out[0].items[0].label).toBe('اللاعبون');
 });
 
+test('a menu keeps the heading of a plugin group it keeps together', () => {
+  const own = [...groups, { id: 'lab', label: 'Lab', items: [item('cases'), item('trays')] }];
+  const menu = { roles: ['*'], items: ['dashboard', 'contacts', 'cases', 'trays', 'inbox'].map((id) => ({ id })) };
+  const out = applySkinMenu(own, menu, 'en', 'More');
+  expect(out.map((group) => [group.label, group.items.map((entry) => entry.id)])).toEqual([
+    [undefined, ['dashboard', 'contacts']],
+    ['Lab', ['cases', 'trays']],
+    [undefined, ['inbox']],
+    ['Operations', ['stock']],
+    [undefined, ['settings-area']],
+  ]);
+  expect(new Set(out.map((group) => group.id)).size).toBe(out.length);
+});
+
+test('a page inside Settings that the menu names gets its own place, and lights up only there', () => {
+  const open = groups.map((group) => (group.id === 'settings' ? { ...group, items: [{ ...item('settings-area'), active: true }] } : group));
+  const pages = [{ ...item('notifications'), active: true }, item('plugins')];
+  const out = applySkinMenu(open, { roles: ['*'], items: [{ id: 'notifications' }] }, 'en', 'More', pages);
+  expect(out[0].items).toEqual([expect.objectContaining({ id: 'notifications', active: true })]);
+  expect(out.at(-1)!.items).toEqual([expect.objectContaining({ id: 'settings-area', active: false })]);
+  expect(out.flatMap((group) => group.items).map((entry) => entry.id)).not.toContain('plugins');
+});
+
 test('without a menu the groups are untouched', () => {
   expect(applySkinMenu(groups, null, 'en', 'More')).toBe(groups);
 });
