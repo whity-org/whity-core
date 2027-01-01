@@ -1,6 +1,6 @@
 # 58 · Home workspaces
 
-**Status: proposed, 1 January 2027. Nothing is built.** The owner decided the direction (section 1). Everything marked Proposed in section 9 waits for the owner's answer and moves to `00-decision-register.md` only then.
+**Status: decided, 1 January 2027. Nothing is built.** The owner accepted every choice in section 9; they are also in `00-decision-register.md`. Building starts after the file upload work (WHIT-2336).
 
 The ask (owner, 1 January 2027): make this "a whity native feature since people should be able to use whity" for their home, "specific to a type of workspaces call it personal or home... so that people get workspaces for their companies as members or owners and a home workspace free of charge to track personal home needs from finance maintenance etc".
 
@@ -128,16 +128,16 @@ HM-1 to HM-3 are the first useful version. All of it stays behind an installatio
 
 | # | Decision | Choice | Status |
 | --- | --- | --- | --- |
-| HM.1 | A kind of workspace | Company or Home | Decided |
-| HM.2 | Price | Home is free of charge | Decided |
-| HM.3 | Name | Home (المنزل), not Personal: several people can share it | Proposed |
+| HM.1 | A kind of workspace | Company or Home | Decided, 1 January 2027 |
+| HM.2 | Price | Home is free of charge | Decided, 1 January 2027 |
+| HM.3 | Name | Home (المنزل), not Personal: several people can share it | Decided, 1 January 2027 |
 | HM.4 | How many | One owned Home per person, outside the company limit. Joining others' Homes isn't limited | Decided, 1 January 2027 |
-| HM.5 | People in a Home | Up to 6, free | Proposed |
-| HM.6 | Existing workspaces | An owner can turn one into a Home; nothing is deleted | Proposed |
-| HM.7 | Money | Its own simple payments, not the accounting ledger | Proposed |
-| HM.8 | Roles | Owner, Adult, Helper | Proposed |
-| HM.9 | Operators | Never see a Home's contents | Proposed |
-| HM.10 | Agents | Off until an owner turns them on | Proposed |
+| HM.5 | People in a Home | Up to 6, free | Decided, 1 January 2027 |
+| HM.6 | Existing workspaces | An owner can turn one into a Home; nothing is deleted | Decided, 1 January 2027 |
+| HM.7 | Money | Its own simple payments, not the accounting ledger | Decided, 1 January 2027 |
+| HM.8 | Roles | Owner, Adult, Helper | Decided, 1 January 2027 |
+| HM.9 | Operators | Never see a Home's contents | Decided, 1 January 2027 |
+| HM.10 | Agents | Off until an owner turns them on | Decided, 1 January 2027 |
 
 ## 10. Not in this version
 
