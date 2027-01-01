@@ -1,11 +1,12 @@
 /** Choosing the files for several questions together (WHIT-1875). Invented answers for Example Bakery. */
 
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { Answer, FileUploader } from '@/components/forms/form-fields';
 import { FormFill, type FillableField } from '@/components/forms/form-fill';
 import { suggestQuestions } from '@/components/forms/files-at-once';
+import { UploadProblem, type SendOptions } from '@/lib/files/upload';
 
 jest.mock('@/lib/direction-context', () => ({ useDirection: () => ({ dir: 'ltr' }) }));
 
@@ -14,7 +15,7 @@ function question(key: string, label: string, position: number, over: Partial<Fi
 }
 
 const FIELDS = [question('licence', 'Trade licence', 1), question('hygiene', 'Hygiene certificate', 2), question('photos', 'Photos of the kitchen', 3, { validation: { maxFiles: 3 } })];
-const file = (name: string) => new File(['x'], name, { type: 'application/pdf' });
+const file = (name: string) => new File(['%PDF-1.7'], name, { type: 'application/pdf' });
 const stored = (name: string) => ({ reference: `ref/${name}`, filename: name, content_type: 'application/pdf', byte_size: 1, checksum_sha256: 'a' });
 
 let latest: Record<string, Answer> = {};
@@ -81,8 +82,8 @@ describe('Attach several files together', () => {
     expect(latest).toEqual({});
 
     await userEvent.click(screen.getByRole('button', { name: 'Attach to these questions (3)' }));
-    await screen.findByText('Files attached: 3. You can see each one under its question.');
-    expect(latest).toEqual({ licence: 'ref/trade licence.pdf', photos: ['ref/kitchen photos 1.pdf', 'ref/kitchen photos 2.pdf'] });
+    await screen.findByText('Files added: 3. You can see each one under its question.');
+    await waitFor(() => expect(latest).toEqual({ licence: 'ref/trade licence.pdf', photos: ['ref/kitchen photos 1.pdf', 'ref/kitchen photos 2.pdf'] }));
     expect(placeOf('scan.pdf')).toBeInTheDocument();
     expect(upload).toHaveBeenCalledTimes(3);
   });
@@ -98,20 +99,25 @@ describe('Attach several files together', () => {
 
     expect(await screen.findByText('That file is too large.')).toBeInTheDocument();
     await waitFor(() => expect(latest).toEqual({ hygiene: 'ref/hygiene certificate.pdf' }));
-    expect(placeOf('trade licence.pdf')).toBeInTheDocument();
+    expect(screen.getByTestId('field-licence-refused')).toHaveTextContent('trade licence.pdf');
   });
 
-  it('never replaces an answer given while a file was uploading', async () => {
-    let finish: (value: ReturnType<typeof stored>) => void = () => undefined;
-    const upload = jest.fn((one: File) => (one.name === 'mine.pdf' ? Promise.resolve(stored(one.name)) : new Promise<ReturnType<typeof stored>>((resolve) => { finish = resolve; })));
+  it('a file chosen under the question itself takes the place of the one on its way there', async () => {
+    const stopped = jest.fn();
+    const upload = jest.fn((one: File, options?: SendOptions) =>
+      one.name === 'mine.pdf'
+        ? Promise.resolve(stored(one.name))
+        : new Promise<ReturnType<typeof stored>>((_, reject) => options?.signal?.addEventListener('abort', () => (stopped(), reject(new UploadProblem('cancelled')))))
+    );
     render(<Harness upload={upload} />);
     choose('trade licence.pdf');
     await userEvent.click(screen.getByRole('button', { name: 'Attach to these questions (1)' }));
-    await userEvent.upload(screen.getByLabelText(/^Trade licence/, { selector: 'input' }), file('mine.pdf'));
+    await screen.findByRole('progressbar', { name: 'trade licence.pdf' });
+    await userEvent.upload(screen.getByTestId('field-licence-input'), file('mine.pdf'));
     await waitFor(() => expect(latest).toEqual({ licence: 'ref/mine.pdf' }));
-    await act(async () => finish(stored('trade licence.pdf')));
 
-    expect(latest).toEqual({ licence: 'ref/mine.pdf' });
+    expect(stopped).toHaveBeenCalled();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
   it('is offered only where two questions or more still wait for a file', () => {

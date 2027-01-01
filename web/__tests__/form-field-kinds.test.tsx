@@ -71,12 +71,12 @@ describe('several files on one question', () => {
     const upload = jest.fn(async (f: File) => stored(f.name));
     render(<Harness field={field} upload={upload} onValue={onValue} />);
 
-    await userEvent.upload(screen.getByLabelText(/Question/), [file('a.pdf'), file('b.pdf')]);
+    await userEvent.upload(screen.getByTestId('field-q-input'), [file('a.pdf'), file('b.pdf')]);
 
     await waitFor(() => expect(onValue).toHaveBeenLastCalledWith([stored('a.pdf').reference, stored('b.pdf').reference]));
-    expect(screen.getByText(/a\.pdf/)).toBeTruthy();
+    expect(screen.getAllByTestId('field-q-attached')[0]).toHaveTextContent('a.pdf');
 
-    await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0]);
+    await userEvent.click(screen.getByRole('button', { name: 'Remove a.pdf' }));
     expect(onValue).toHaveBeenLastCalledWith([stored('b.pdf').reference]);
   });
 
@@ -88,9 +88,9 @@ describe('several files on one question', () => {
       .mockRejectedValueOnce(new Error('That file is too large.'));
     render(<Harness field={field} upload={upload} onValue={onValue} />);
 
-    await userEvent.upload(screen.getByLabelText(/Question/), [file('a.pdf'), file('b.pdf')]);
+    await userEvent.upload(screen.getByTestId('field-q-input'), [file('a.pdf'), file('b.pdf')]);
 
-    expect((await screen.findByRole('alert')).textContent).toBe('That file is too large.');
+    expect(await screen.findByTestId('field-q-refused')).toHaveTextContent('b.pdfNot addedThat file is too large.');
     expect(onValue).toHaveBeenLastCalledWith([stored('a.pdf').reference]);
   });
 
@@ -98,16 +98,17 @@ describe('several files on one question', () => {
     const upload = jest.fn(async (f: File) => stored(f.name));
     render(<Harness field={field} upload={upload} onValue={jest.fn()} />);
 
-    await userEvent.upload(screen.getByLabelText(/Question/), [file('a.pdf'), file('b.pdf'), file('c.pdf')]);
+    await userEvent.upload(screen.getByTestId('field-q-input'), [file('a.pdf'), file('b.pdf'), file('c.pdf')]);
 
-    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('up to 2'));
-    expect(upload).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText(/There was no room for these/)).toHaveTextContent('c.pdf');
+    await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('That’s all 2 files. Remove one to add another.')).toBeInTheDocument();
   });
 
   it('offers Word files in the picker', () => {
     render(<Harness field={spec({ field_type: 'file' })} upload={jest.fn()} onValue={jest.fn()} />);
 
-    expect(screen.getByLabelText(/Question/).getAttribute('accept')).toContain('wordprocessingml');
+    expect(screen.getByTestId('field-q-input').getAttribute('accept')).toContain('wordprocessingml');
   });
 });
 

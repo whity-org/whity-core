@@ -22,6 +22,8 @@ export interface PageFiles {
   /** Every file on the page, by the question it is under. */
   all: ReadonlyArray<{ slot: string; reference: string }>;
   labelOf: (slot: string) => string;
+  /** What a question holds this very moment, also between two draws: files may arrive together. */
+  valueOf: (slot: string) => unknown;
 }
 
 export const PageFilesContext = createContext<PageFiles | null>(null);

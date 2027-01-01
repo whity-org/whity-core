@@ -201,8 +201,9 @@ describe('the guided way on a long form', () => {
     const submit = jest.fn().mockResolvedValue(null);
     render(<Harness submit={submit} initial={{ name: 'Northwind' }} upload={() => new Promise((resolve) => (finish = resolve))} />);
     await find('paper_note');
-    await userEvent.upload(box('paper'), new File(['x'], 'plan.pdf', { type: 'application/pdf' }));
+    await userEvent.upload(box('paper'), new File(['%PDF-1.7'], 'plan.pdf', { type: 'application/pdf' }));
     await userEvent.type(box('paper_note'), 'Second copy');
+    await screen.findByRole('progressbar', { name: 'plan.pdf' });
     await act(async () => finish({ reference: 'ref-1', filename: 'plan.pdf', byte_size: 1 } as UploadedFileRef));
     expect(box('paper_note').value).toBe('Second copy');
 

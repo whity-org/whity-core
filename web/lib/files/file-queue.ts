@@ -162,6 +162,7 @@ export class FileQueue {
         ?? this.state.files.find((one) => one.slot !== to.slot && pending(one))?.slot;
       const entry: PendingFile = { id: this.nextId++, slot: to.slot, file, state: 'checking', share: 0, ...(to.replaces !== undefined ? { replaces: to.replaces } : {}) };
       this.set({ files: [...this.state.files, entry] });
+      this.note(to.slot, { said: { what: 'added', name: file.name } });
       const found = await checkFile(file, to.rules);
       if (!this.going || this.find(entry.id) === undefined) continue;
       if (found.refused !== undefined) {

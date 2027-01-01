@@ -65,9 +65,14 @@ function OnItsOwn(props: AddFilesProps) {
   useLayoutEffect(() => {
     now.current = props;
   });
-  const { queue, state } = useFileQueue(props.send, (_, reference, replaces) => now.current.onChange(withFile(now.current.value, reference, now.current.max, replaces)));
+  // Kept here as it changes: two files may arrive before the next draw.
+  const change = (value: string | string[]) => {
+    now.current = { ...now.current, value };
+    now.current.onChange(value);
+  };
+  const { queue, state } = useFileQueue(props.send, (_, reference, replaces) => change(withFile(now.current.value, reference, now.current.max, replaces)));
 
-  return <Files {...props} page={{ queue, state, rules: props.rules, known: props.known ?? {}, all: [], labelOf: () => props.label }} />;
+  return <Files {...props} onChange={change} page={{ queue, state, rules: props.rules, known: props.known ?? {}, all: [], labelOf: () => props.label, valueOf: () => now.current.value }} />;
 }
 
 function Files({ id, slot, label, help, labelShown = true, required, max, value, onChange, page, problem, beside }: AddFilesProps & { page: PageFiles }) {
@@ -85,9 +90,9 @@ function Files({ id, slot, label, help, labelShown = true, required, max, value,
   const [notOpened, setNotOpened] = useState<string | null>(null);
   // What the next file chosen takes the place of: an attached one, or a row that was not added.
   const swap = useRef<{ reference?: string; row?: number }>({});
-  const latest = useRef({ value, page });
+  const latest = useRef(page);
   useLayoutEffect(() => {
-    latest.current = { value, page };
+    latest.current = page;
   });
 
   // A file let go beside the card would open in place of the form, and the answers with it.
@@ -127,11 +132,11 @@ function Files({ id, slot, label, help, labelShown = true, required, max, value,
     if (files.length === 0) return;
     setNotOpened(null);
     if (row !== undefined) queue.drop(row, true);
-    const now = heldIn(latest.current.value);
+    const now = heldIn(page.valueOf(slot));
     // One file only: the new one takes the place of the one that is there, or on its way.
     if (max === 1) for (const file of here) queue.drop(file.id, true);
     const replaces = reference ?? (max === 1 ? now[0] : undefined);
-    const to = placeOn(() => latest.current.page, slot, max, () => heldIn(latest.current.value));
+    const to = placeOn(() => latest.current, slot, max, () => heldIn(latest.current.valueOf(slot)));
     if (replaces === undefined) {
       void queue.add(files, to);
       return;
@@ -492,7 +497,7 @@ function Files({ id, slot, label, help, labelShown = true, required, max, value,
             {here.length === 0 && beside}
           </div>
           <p id={limitsId} className="text-xs text-muted-foreground max-sm:text-sm">
-            {limits}
+            {limits}{' '}
             <br />
             {max > 1 ? t('files.upToMany', 'Up to {count} files, each up to {size}', { count: max, size: most }) : t('files.upToOne', 'One file, up to {size}', { size: most })}
           </p>

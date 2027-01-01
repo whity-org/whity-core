@@ -389,6 +389,7 @@ export function FormFill({
     known: knownFiles,
     all: asked.filter((field) => field.field_type === 'file').flatMap((field) => heldIn(answers[field.field_key]).map((held) => ({ slot: field.field_key, reference: held }))),
     labelOf,
+    valueOf: (slot) => latest.current.answers[slot],
   };
   const sending = useSendOnceIn(
     files,
