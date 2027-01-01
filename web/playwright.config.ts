@@ -66,6 +66,24 @@ export default defineConfig({
     video: 'off',
   },
   projects: [
+    // WHIT-2180: the picture in a problem report, drawn by the engines of
+    // Safari and Firefox. Only where those two are installed: CI does that in
+    // the one shard that has this file, and sets the variable. Here:
+    // `npx playwright install webkit firefox`, then E2E_OTHER_BROWSERS=1.
+    ...(process.env.E2E_OTHER_BROWSERS
+      ? [
+          {
+            name: 'report-webkit',
+            testMatch: /report-problem-browsers\.spec\.ts/,
+            use: { ...devices['Desktop Safari'] },
+          },
+          {
+            name: 'report-firefox',
+            testMatch: /report-problem-browsers\.spec\.ts/,
+            use: { ...devices['Desktop Firefox'] },
+          },
+        ]
+      : []),
     {
       name: 'setup',
       testMatch: /support[\\/]auth\.setup\.ts/,
