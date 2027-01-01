@@ -90,6 +90,7 @@ it('sends two at a time, says how far each is, and the third waits its turn', as
   show(several(10), upload);
   choose(pdf('a.pdf'), pdf('b.pdf'), pdf('c.pdf'));
   await waitFor(() => expect(calls).toHaveLength(2));
+  await waitFor(() => expect(rows('queued')).toHaveLength(1));
   expect(rows('queued')[0]).toHaveTextContent(/c\.pdf.*Next in line/);
   act(() => calls[0]!.options?.onProgress?.(0.64));
   expect(screen.getByRole('progressbar', { name: 'a.pdf' })).toHaveAttribute('aria-valuenow', '64');
