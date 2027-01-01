@@ -270,6 +270,9 @@ final class WorkspaceExportColumns
         'promo_rules' => 'id platform_id kind name names code percent_bp amount_minor currency applies_to min_subtotal_minor starts_at ends_at max_uses '
             . 'max_per_customer funded_by vendor_share_bp paused archived_at created_by_profile_id created_at updated_at issued_to_profile_id source_type '
             . 'source_id single_use revoked_at',
+        'problem_report_answers' => 'id report_id author_profile_id from_team body created_at',
+        'problem_reports' => 'id number status reporter_profile_id reporter_email words language page doing steps browser device screen_width screen_height '
+            . 'app_version picture_file_id passed_on_at passed_on_by passed_on_picture created_at closed_at',
         'prop_catalogs' => 'id name names currency round_to_minor reuse_share_bp credit_cap_bp care_bp archived_at created_by_profile_id owner_plugin created_at '
             . 'updated_at rate_margin_bp rate_step_minor rate_accounts',
         'prop_credit_uses' => 'id source_item_id item_id amount_minor created_at',

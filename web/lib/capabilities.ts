@@ -85,6 +85,8 @@ export const API_KEYS_USE = 'api_keys:use';
 // WHIT-2155: Settings › Printers — connect computers that print, and choose their printers.
 export const PRINTERS_MANAGE = 'printers:manage';
 export const PRINTERS_PRINT = 'printers:print';
+// WHIT-2180: read and answer the problems people report in this workspace.
+export const PROBLEM_REPORTS_MANAGE = 'problem_reports:manage';
 // WHIT-1505: Settings › Connections — tell other programs when something happens here.
 export const WEBHOOKS_MANAGE = 'webhooks:manage';
 // WHIT-1583: Settings › Connections — connect products such as a CRM through their plugins.

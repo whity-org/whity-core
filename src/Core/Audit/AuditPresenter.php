@@ -38,6 +38,7 @@ final class AuditPresenter
         'payment' => ['audit.target.payment', 'a payment'],
         'loyalty_account' => ['audit.target.customer', 'a customer'],
         'printer' => ['audit.target.printer', 'a printer'],
+        'problem_report' => ['audit.target.problem_report', 'a problem report'],
         'print_computer' => ['audit.target.computer', 'a computer'],
         'webhook' => ['audit.target.webhook', 'a webhook'],
         'connection' => ['audit.target.connection', 'a connection'],

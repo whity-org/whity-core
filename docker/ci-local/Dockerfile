@@ -19,11 +19,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libpq-dev \
         libonig-dev \
         libzip-dev \
+        libpng-dev \
+        libjpeg62-turbo-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # pdo/pdo_sqlite/sqlite3 are already compiled into php:8.4-cli — only the
 # Postgres drivers, mbstring and zip need adding.
-RUN docker-php-ext-install -j"$(nproc)" \
+RUN docker-php-ext-configure gd --with-jpeg && docker-php-ext-install -j"$(nproc)" \
+        gd \
         mbstring \
         pcntl \
         pdo_pgsql \

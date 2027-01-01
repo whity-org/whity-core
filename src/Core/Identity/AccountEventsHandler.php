@@ -259,6 +259,8 @@ final class AccountEventsHandler
         $this->db->prepare('UPDATE memberships SET contact_email = NULL WHERE profile_id = ?')->execute([$profileId]);
         // Their own picture (WHIT-2301), a photo of them above all: person_pictures is GLOBAL, like the profile.
         $this->db->prepare('DELETE FROM person_pictures WHERE profile_id = ?')->execute([$profileId]);
+        // The problems they reported (WHIT-2180), in every workspace, with the answers and the pictures.
+        \Whity\Core\ProblemReports\ProblemReports::forgetPerson($this->db, $profileId);
         // What they wrote in a form and never sent is nobody's record (WHIT-2110); the profile
         // row stays, so no cascade takes it.
         // @tenant-guard-ignore: the person's OWN unsent changes across every workspace.

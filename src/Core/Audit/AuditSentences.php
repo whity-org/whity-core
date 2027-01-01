@@ -210,6 +210,9 @@ final class AuditSentences
      *   audit.sentence.printing_printer_turned_on = {actor} turned on printer {target}
      *   audit.sentence.printing_turned_off = {actor} turned off printing from Whity
      *   audit.sentence.printing_turned_on = {actor} turned on printing from Whity
+     *   audit.sentence.problem_report_answered = {actor} answered problem report {target}
+     *   audit.sentence.problem_report_passed_on = {actor} passed on problem report {target} to the platform administrators
+     *   audit.sentence.problem_report_status_changed = {actor} changed the status of problem report {target}
      *   audit.sentence.private_chat_deletion_planned = Old private chats were counted; they are deleted in a week
      *   audit.sentence.private_chat_group_changed = {actor} changed a group with private people
      *   audit.sentence.private_chat_group_created = {actor} made a group from a list
@@ -495,6 +498,7 @@ final class AuditSentences
      *   audit.target.payment = a payment
      *   audit.target.computer = a computer
      *   audit.target.printer = a printer
+     *   audit.target.problem_report = a problem report
      *   audit.target.webhook = a webhook
      *   audit.target.workspace = a workspace
      *   audit.sentence.calendar_visit_viewed = {actor} opened a visit record
@@ -565,6 +569,9 @@ final class AuditSentences
         'printing.printer_turned_on' => '{actor} turned on printer {target}',
         'printing.turned_off' => '{actor} turned off printing from Whity',
         'printing.turned_on' => '{actor} turned on printing from Whity',
+        'problem_report.answered' => '{actor} answered problem report {target}',
+        'problem_report.passed_on' => '{actor} passed on problem report {target} to the platform administrators',
+        'problem_report.status_changed' => '{actor} changed the status of problem report {target}',
         'private_chat.group_changed' => '{actor} changed a group with private people',
         'private_chat.group_created' => '{actor} made a group from a list',
         'private_chat.closed' => '{actor} closed a chat with a private person',

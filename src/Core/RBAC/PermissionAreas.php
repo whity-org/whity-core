@@ -76,6 +76,7 @@ final class PermissionAreas
         'bills' => ['bills', 'Supplier bills', self::GROUP_WORKSPACE],
         'feed' => ['feed', 'Reporting tools', self::GROUP_WORKSPACE],
         'printers' => ['printers', 'Printers', self::GROUP_WORKSPACE],
+        'problem_reports' => ['problem_reports', 'Problem reports', self::GROUP_WORKSPACE],
         'api_keys' => ['api_keys', 'API keys', self::GROUP_WORKSPACE],
         'webhooks' => ['webhooks', 'Webhooks', self::GROUP_WORKSPACE],
         'connections' => ['connections', 'Connected products', self::GROUP_WORKSPACE],

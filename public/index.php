@@ -9443,6 +9443,92 @@ $publicContactHandler = new \Whity\Api\PublicContactApiHandler(
 );
 $router->register('POST', '/api/public/contact', [$publicContactHandler, 'send'], null);
 
+// ── Report a problem (WHIT-2180) ───────────────────────────────────────────
+// For people only: no route is a tool, and the handler refuses agents, AI apps
+// and API keys. The person's own routes carry no permission: each finds only
+// reports they sent themselves.
+$problemReports = new \Whity\Core\ProblemReports\ProblemReports(
+    $db->getPdo(),
+    $storageDriver,
+    static fn (): \DateTimeImmutable => new \DateTimeImmutable('now', new \DateTimeZone('UTC')),
+);
+// Read when a report comes in, not at start: it is every text of the screens.
+$problemReportFacts = new \Whity\Core\ProblemReports\ReportFacts(static function (string $domain, string $key): bool {
+    static $texts = null;
+    $texts ??= (new \Whity\Core\i18n\TranslationCatalog(dirname(__DIR__)))->read();
+
+    return isset($texts[$domain][$key]);
+});
+$problemReportNotices = new \Whity\Core\ProblemReports\ProblemReportNotices(
+    $db->getPdo(),
+    $notificationDispatcher,
+    new \Whity\Core\Mail\WorkspaceRecipients($db->getPdo(), $roleChecker),
+    $brandedEmailSender,
+);
+$problemReportsHandler = new \Whity\Api\ProblemReportsApiHandler(
+    $db->getPdo(),
+    $problemReports,
+    $problemReportFacts,
+    $problemReportNotices,
+    $roleChecker,
+    new DatabaseSharedStore($db->getPdo()),
+    $auditLogger,
+);
+$router->register('POST',   '/api/me/problem-reports',                        [$problemReportsHandler, 'send'],      null);
+$router->register('GET',    '/api/me/problem-reports/{number:\d+}',           [$problemReportsHandler, 'mine'],      null);
+$router->register('DELETE', '/api/me/problem-reports/{number:\d+}',           [$problemReportsHandler, 'delete'],    null);
+$router->register('GET',    '/api/me/problem-reports/{number:\d+}/picture',   [$problemReportsHandler, 'myPicture'], null);
+$router->register('POST',   '/api/me/problem-reports/{number:\d+}/answers',   [$problemReportsHandler, 'writeBack'], null);
+$router->register('POST',   '/api/me/problem-reports/{number:\d+}/close',     [$problemReportsHandler, 'worksNow'],  null);
+$router->register('GET',    '/api/problem-reports',                           [$problemReportsHandler, 'list'],             null, null, CorePermissions::PROBLEM_REPORTS_MANAGE);
+$router->register('GET',    '/api/problem-reports/count',                     [$problemReportsHandler, 'count'],            null, null, CorePermissions::PROBLEM_REPORTS_MANAGE);
+$router->register('GET',    '/api/problem-reports/{number:\d+}',              [$problemReportsHandler, 'show'],             null, null, CorePermissions::PROBLEM_REPORTS_MANAGE);
+$router->register('PATCH',  '/api/problem-reports/{number:\d+}',              [$problemReportsHandler, 'change'],           null, null, CorePermissions::PROBLEM_REPORTS_MANAGE);
+$router->register('GET',    '/api/problem-reports/{number:\d+}/picture',      [$problemReportsHandler, 'showPicture'],      null, null, CorePermissions::PROBLEM_REPORTS_MANAGE);
+$router->register('POST',   '/api/problem-reports/{number:\d+}/answers',      [$problemReportsHandler, 'answer'],           null, null, CorePermissions::PROBLEM_REPORTS_MANAGE);
+$router->register('GET',    '/api/problem-reports/{number:\d+}/passing-on',   [$problemReportsHandler, 'previewPassingOn'], null, null, CorePermissions::PROBLEM_REPORTS_MANAGE);
+$router->register('POST',   '/api/problem-reports/{number:\d+}/passing-on',   [$problemReportsHandler, 'passOn'],           null, null, CorePermissions::PROBLEM_REPORTS_MANAGE);
+// The platform administrators: only what an admin passed on. The handler also asks for the system workspace.
+$router->register('GET',    '/api/passed-on-problem-reports',                  [$problemReportsHandler, 'listPassedOn'],        null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('GET',    '/api/passed-on-problem-reports/{id:\d+}',         [$problemReportsHandler, 'showPassedOn'],        null, null, CorePermissions::SETTINGS_MANAGE);
+$router->register('GET',    '/api/passed-on-problem-reports/{id:\d+}/picture', [$problemReportsHandler, 'showPassedOnPicture'], null, null, CorePermissions::SETTINGS_MANAGE);
+// UNAUTHENTICATED: the workspace comes from the page, looked up as that page
+// looks it up, or from the site's own address; never from the body.
+$publicProblemReportsHandler = new \Whity\Api\PublicProblemReportsApiHandler(
+    new \Whity\Core\ProblemReports\PublicPageWorkspace(
+        [
+            'form' => static function (string $key) use ($formRepository): ?int {
+                $form = $formRepository->findByPublicSlug($key);
+
+                return $form !== null && \Whity\Core\Form\PublicFormLink::servesPublicly($form) ? (int) $form['tenant_id'] : null;
+            },
+            'verify' => static fn (string $key): ?int => $documentQrTokenRepository->findByToken($key)['tenant_id'] ?? null,
+            'manage-booking' => static fn (string $key): ?int => (new \Whity\Core\Calendar\ManageLinks($db->getPdo()))->find($key, $calendarBookingService->now())[0] ?? null,
+            'waitlist-offer' => static fn (string $key): ?int => $calendarBookingService->waitlist()->workspaceOf($key),
+            'quote' => static fn (string $key): ?int => $salesQuotes->byToken($key)['tenant_id'] ?? null,
+            'proposal' => static fn (string $key): ?int => $proposalAnswers->byToken($key)['tenant_id'] ?? null,
+            'proposal-scope' => static fn (string $key): ?int => $proposalAnswers->byToken($key, true)['tenant_id'] ?? null,
+            'proposal-questions' => static fn (string $key): ?int => $proposalSetups->byToken($key)['tenant_id'] ?? null,
+        ],
+        [
+            'booking' => static fn (int $tenantId): bool => $calendarBookingService->settingsFor($tenantId)->bookingPageEnabled,
+            'menu' => static fn (int $tenantId): bool => ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::CATALOGUE_MENU_PAGE_ENABLED] ?? 'false') === 'true',
+            'chat' => static fn (int $tenantId): bool => (bool) $messagingSettings->get($tenantId)['webchat_enabled'],
+            'join' => static fn (int $tenantId): bool => $signupSettings->get($tenantId)['mode'] !== \Whity\Core\Signup\WorkspaceSignupSettings::MODE_OFF,
+            'customer-area' => static fn (int $tenantId): bool => ($settingsService->effective($tenantId)[\Whity\Core\Settings\SettingsRegistry::CUSTOMER_AREA_ENABLED] ?? 'true') === 'true',
+        ],
+        $brandingHostRepo->findIdBySlug(...),
+        $hostResolver->resolveTenantIdByHost(...),
+    ),
+    $problemReports,
+    $problemReportFacts,
+    $problemReportNotices,
+    $publicFormBotCheck,
+    new DatabaseSharedStore($db->getPdo()),
+);
+$router->register('POST', '/api/public/problem-reports', [$publicProblemReportsHandler, 'send'], null);
+$router->register('POST', '/api/public/problem-reports/{page:[a-z-]{1,30}}/{key:[A-Za-z0-9_-]{1,255}}', [$publicProblemReportsHandler, 'send'], null);
+
 $workspaceSignupHandler =new \Whity\Api\WorkspaceSignupApiHandler(
     $db->getPdo(),
     $roleChecker,

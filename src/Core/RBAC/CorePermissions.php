@@ -646,6 +646,10 @@ final class CorePermissions
     // Admin); printing itself is off until turned on (printing.enabled).
     public const PRINTERS_MANAGE = 'printers:manage';
     public const PRINTERS_PRINT = 'printers:print';
+    // Problem reports (migration 536, WHIT-2180): read the problems people
+    // report in this workspace, answer them, and pass one on to the platform
+    // administrators. Granted to the roles holding settings:write (Owner, Admin).
+    public const PROBLEM_REPORTS_MANAGE = 'problem_reports:manage';
     // Outgoing webhooks (migration 403, WHIT-1505, design section 46 §4): which
     // other programs are told when something happens. Granted to the roles
     // holding settings:write (Owner, Admin).
@@ -875,6 +879,7 @@ final class CorePermissions
             self::API_KEYS_MANAGE,
             self::PRINTERS_MANAGE,
             self::PRINTERS_PRINT,
+            self::PROBLEM_REPORTS_MANAGE,
             self::WEBHOOKS_MANAGE,
             self::CONNECTIONS_MANAGE,
             self::PLATFORM_READ,

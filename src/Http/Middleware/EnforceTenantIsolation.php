@@ -414,6 +414,10 @@ class EnforceTenantIsolation
         // the host. PublicSignupApiHandler throttles before examining anything
         // and answers the same 202 for every address it accepts.
         '#^/api/v1/public/signup/workspaces/[a-z0-9-]+$#',
+        // WHIT-2180: "Report a problem" on a public page. The workspace comes from
+        // the page's own key or the host, never the body; the handler counts
+        // per address before looking anything up. POST only.
+        '#^/api/v1/public/problem-reports(/[a-z0-9-]{1,30}/[A-Za-z0-9_-]{1,255})?$#',
         // WHIT-942 (ADR 0017): the public booking page names its workspace by
         // slug, checked against the host; the manage link and the staff feed
         // name their own row by a 256-bit token. PublicBookingApiHandler

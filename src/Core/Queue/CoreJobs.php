@@ -637,6 +637,26 @@ final class CoreJobs
                 }),
                 false
             );
+            // WHIT-2180: problem reports past their time, with their pictures. Internal: the scheduler queues it hourly.
+            $registry->register(
+                \Whity\Core\ProblemReports\ProblemReportsCleanupJob::NAME,
+                new \Whity\Core\ProblemReports\ProblemReportsCleanupJob(static function () use ($pdo, $calendarSettings, $calendarLogger): \Whity\Core\ProblemReports\ProblemReports {
+                    $default = \Whity\Storage\StorageDriverFactory::fromSettingsOrLocal(
+                        $calendarSettings,
+                        $_ENV,
+                        getenv('STORAGE_ROOT') ?: dirname(__DIR__, 3) . '/storage',
+                        $calendarLogger,
+                    );
+
+                    return new \Whity\Core\ProblemReports\ProblemReports($pdo, new \Whity\Storage\TenantRoutingStorageDriver($default, new \Whity\Storage\TenantStorageResolver(
+                        $default,
+                        new \Whity\Storage\TenantStorageConfigRepository($pdo),
+                        new \Whity\Core\Entitlement\EntitlementService(new \Whity\Core\Entitlement\TenantEntitlementRepository($pdo)),
+                        \Whity\Core\Security\EncryptedSecretStore::fromEnv($_ENV),
+                    )), static fn (): \DateTimeImmutable => new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+                }),
+                false
+            );
             // WHIT-1913: files attached to forms that were never sent, counted only. Internal: daily.
             $registry->register(\Whity\Core\Form\UnsentUploadsCountJob::NAME, new \Whity\Core\Form\UnsentUploadsCountJob(new \Whity\Core\Form\FormUploadRepository($pdo)), false);
             // WHIT-1600: the apps' event feed, kept a week. Internal: the scheduler queues it daily.
