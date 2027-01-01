@@ -43,8 +43,16 @@ final class Plugin implements PluginInterface, PluginFrontendInterface
     public function getSdkConstraint(): string { return '^1.101'; }
     public function getCoreConstraint(): string { return ''; }
     public function getPluginDependencies(): array { return []; }
-    public function getPermissions(): array { return ['navgroups:view']; }
-    public function getRoutes(): array { return []; }
+    public function getPermissions(): array { return ['navgroups:view', 'navgroups:manage']; }
+    public function getRoutes(): array
+    {
+        $route = static fn (string $path, string $permission): array => [
+            'method' => 'GET', 'path' => $path, 'requiredPermission' => $permission,
+            'handler' => static fn () => \Whity\Sdk\Http\Response::json(['data' => ['count' => 3, 'urgent' => true]]),
+        ];
+
+        return [$route('/api/navgroups/waiting', 'navgroups:view'), $route('/api/navgroups/other', 'navgroups:manage')];
+    }
     public function getFrontendFeatures(): array
     {
         $screen = static fn (string $id, array $extra = []): array => $extra + [
@@ -62,6 +70,9 @@ final class Plugin implements PluginInterface, PluginFrontendInterface
             $screen('navgroups-question-detail', ['nav' => false]),
             $screen('navgroups-bad-nav', ['nav' => 'no']),
             $screen('navgroups-bad-group', ['navGroup' => ['label' => '']]),
+            $screen('navgroups-counted', ['count' => ['apiPath' => '/api/navgroups/waiting']]),
+            $screen('navgroups-count-not-ours', ['count' => ['apiPath' => '/api/users']]),
+            $screen('navgroups-count-other-gate', ['count' => ['apiPath' => '/api/navgroups/other']]),
         ];
     }
 }
@@ -81,6 +92,17 @@ PHP);
         $loader->load();
 
         return $loader;
+    }
+
+    public function testACountIsThePluginsOwnRouteUnderTheScreensPermission(): void
+    {
+        $byId = array_column($this->loader()->getFrontendFeatures(), null, 'id');
+
+        self::assertSame('/api/navgroups/waiting', $byId['navgroups-counted']['count']['apiPath'] ?? null);
+        self::assertSame('/api/navgroups/waiting', PluginNavigationBridge::toNavItem($byId['navgroups-counted'])['countPath'] ?? null);
+        self::assertArrayNotHasKey('countPath', PluginNavigationBridge::toNavItem($byId['navgroups-questions']));
+        self::assertArrayNotHasKey('navgroups-count-not-ours', $byId);
+        self::assertArrayNotHasKey('navgroups-count-other-gate', $byId);
     }
 
     public function testTheDeclarationsAreServedAndTheMalformedOnesDropped(): void
@@ -104,7 +126,7 @@ PHP);
 
         $items = array_column($hooks->dispatch('navigation.register', ['items' => []])['items'], null, 'id');
 
-        self::assertSame(['plugin-navgroups-questions'], array_keys($items));
+        self::assertSame(['plugin-navgroups-questions', 'plugin-navgroups-counted'], array_keys($items));
         self::assertSame('التقييم', $items['plugin-navgroups-questions']['groupLabel'] ?? null);
         self::assertSame('overview', $items['plugin-navgroups-questions']['groupAfter'] ?? null);
     }

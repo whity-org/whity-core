@@ -727,6 +727,7 @@
         "sidebar.closeNav": "إغلاق التنقّل",
         "sidebar.collapse": "طيّ الشريط الجانبي",
         "sidebar.collapseShort": "طيّ",
+        "sidebar.count.urgent": "{count} بانتظارك، بعضها عاجل",
         "sidebar.count.waiting": "{count} بانتظارك",
         "sidebar.expand": "بسط الشريط الجانبي",
         "sidebar.group.ai": "الذكاء الاصطناعي",

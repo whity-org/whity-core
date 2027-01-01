@@ -1137,6 +1137,11 @@ What the host does with it:
   the group right after Home instead of below Settings. `after` names any
   group, core's or another of yours; leave it out to keep the group at the end.
   Core's own groups can't be renamed.
+- **A count beside the entry** (SDK 1.296): `'count' => ['apiPath' =>
+  '/api/orders/waiting']` names one of your GET routes, under the screen's own
+  permission. It answers `{"data": {"count": 3, "urgent": true}}` for the
+  person asking and the menus show the number; `urgent` turns it red. It is
+  asked again on every page change, so keep it to one quick query.
 - **Screens kept out of the menus** (#2888): `'nav' => false` on a record or
   detail screen you open from a list. It keeps its address and permission,
   it just isn't a menu item or a page in Ctrl+K.
