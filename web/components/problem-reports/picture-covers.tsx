@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { Button } from '@whity/ui/button';
 import { Icon } from '@whity/ui/icon';
+import { cn } from '@/lib/utils';
 import { useTranslation } from '@whity/features/i18n';
 import type { Cover, Drawing } from '@/lib/problem-reports/picture';
 
@@ -32,6 +33,7 @@ export function PictureCovers({ drawing, covers: before, footer, onDone }: { dra
   const [covers, setCovers] = useState(before);
   const [past, setPast] = useState<Cover[][]>([]);
   const [said, setSaid] = useState('');
+  const [selected, setSelected] = useState(-1);
 
   useEffect(() => {
     const canvas = shown.current;
@@ -98,7 +100,9 @@ export function PictureCovers({ drawing, covers: before, footer, onDone }: { dra
   };
   const up = () => {
     if (drag.current === null) return;
+    const { index } = drag.current;
     drag.current = null;
+    focusCover(index);
     // A press that was no drag covers nothing.
     setCovers((all) => all.filter((cover) => cover.w >= 5 && cover.h >= 5));
   };
@@ -149,7 +153,8 @@ export function PictureCovers({ drawing, covers: before, footer, onDone }: { dra
               data-cover-number={index}
               aria-label={t('reportProblem.hide.cover', 'Cover {n}. Arrow keys move it, Shift and arrow keys change its size, Delete removes it.', { n: index + 1 })}
               onKeyDown={(event) => key(event, index)}
-              className="absolute cursor-move rounded-[3px] bg-foreground focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              onFocus={() => setSelected(index)}
+              className={cn('absolute cursor-move rounded-[3px] bg-foreground outline-offset-2 outline-ring', selected === index ? 'outline-3' : 'outline-none')}
               style={{ left: percent(cover.x, drawing.width), top: percent(cover.y, drawing.height), width: percent(cover.w, drawing.width), height: percent(cover.h, drawing.height) }}
             />
           ))}

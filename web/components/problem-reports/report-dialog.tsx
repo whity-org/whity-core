@@ -197,17 +197,17 @@ export function ReportDialog({
     </Button>
   );
 
-  const choices = (
-    <>
-      <Button type="button" variant="outline" className="justify-start sm:min-w-37.5" onClick={() => void again()}>
-        <Icon name="camera" />
-        {picture?.kind === 'none' ? t('reportProblem.picture.takeIt', 'Take it again') : t('reportProblem.picture.again', 'Take again')}
-      </Button>
-      <Button type="button" variant="outline" className="justify-start sm:min-w-37.5" onClick={() => chooser.current?.click()}>
-        <Icon name="image" />
-        {picture?.kind === 'none' ? t('reportProblem.picture.addOwn', 'Add my own picture') : t('reportProblem.picture.own', 'Use my own')}
-      </Button>
-    </>
+  const againButton = (
+    <Button type="button" variant="outline" className="justify-start sm:min-w-37.5" onClick={() => void again()}>
+      <Icon name="camera" />
+      {picture?.kind === 'none' ? t('reportProblem.picture.takeIt', 'Take it again') : t('reportProblem.picture.again', 'Take again')}
+    </Button>
+  );
+  const ownButton = (
+    <Button type="button" variant="outline" className="justify-start sm:min-w-37.5" onClick={() => chooser.current?.click()}>
+      <Icon name="image" />
+      {picture?.kind === 'none' ? t('reportProblem.picture.addOwn', 'Add my own picture') : t('reportProblem.picture.own', 'Use my own')}
+    </Button>
   );
   const ownWarning = t('reportProblem.picture.ownWarning', 'Your own picture: PNG or JPG, up to {max} MB. {product} can’t cover names in it, so check it first.', { max: MAX_PICTURE_MB });
 
@@ -221,7 +221,10 @@ export function ReportDialog({
             ? t('reportProblem.picture.impossible', 'This browser could not take a picture of the page. You can send the report without one, or add your own.')
             : t('reportProblem.picture.none', 'No picture will be sent.')}
         </p>
-        <div className="flex flex-wrap gap-2 text-foreground">{choices}</div>
+        <div className="flex flex-wrap gap-2 text-foreground">
+          {ownButton}
+          {againButton}
+        </div>
         <p className="text-sm">{ownWarning}</p>
       </Note>
     ) : (
@@ -246,7 +249,8 @@ export function ReportDialog({
                 {t('reportProblem.picture.hide', 'Hide more')}
               </Button>
             )}
-            {choices}
+            {againButton}
+            {ownButton}
             <Button
               type="button"
               variant="outline"
@@ -390,7 +394,7 @@ export function ReportDialog({
       ? rich('reportProblem.sent.email', 'We will send the answer to <0>{email}</0>.', { email: email.trim() }, [<bdi key="email" dir="ltr" />])
       : t('reportProblem.sent.noEmail', 'You left no email, so nobody can answer you. You can send another report with your email.');
 
-  const footer = 'flex flex-wrap items-center justify-end gap-2.5 border-t border-border px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3.5 sm:pb-5 max-sm:grid';
+  const footer = 'flex flex-wrap items-center justify-end gap-2.5 border-t border-border px-4 pt-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6 sm:pt-3.5 sm:pb-5 max-sm:grid max-sm:justify-stretch';
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -401,7 +405,7 @@ export function ReportDialog({
         data-testid="report-dialog"
         showCloseButton={false}
         aria-describedby={undefined}
-        className="flex flex-col gap-0 overflow-hidden p-0 text-base max-sm:pb-0 sm:max-w-155"
+        className="flex flex-col gap-0 overflow-hidden p-0 text-base max-sm:pb-0 max-sm:[--control-h:3rem] sm:max-w-155"
         // Somebody's words are not thrown away by a press beside the dialog.
         onInteractOutside={(event) => event.preventDefault()}
         onEscapeKeyDown={(event) => {

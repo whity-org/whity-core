@@ -191,7 +191,7 @@ test.describe('from a public form', () => {
       expect(report.page).toBe('/f/[slug]');
       expect(report.reporter).toMatchObject({ kind: 'visitor', email: 'orders@example-dairy.com' });
       expect(JSON.stringify({ ...report, reporter: null })).not.toMatch(new RegExp(`${slug}|${text}`));
-      pictures.push(await picture(admin, number, [inner(where), button]));
+      pictures.push(await picture(admin, number, [inner(where, 6), button]));
       await context.close();
     }
     const [first, second] = pictures;
