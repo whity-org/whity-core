@@ -144,7 +144,7 @@ final class InventoryApiHandler
     /** The workspace's own sales taxes, for choosing an item's: no accounting permission, and no books made by looking. */
     public function taxRates(Request $request): Response
     {
-        return $this->run($request, 'tax rates', fn (int $tenantId): Response => Response::json(['data' => $this->items->saleTaxes($tenantId, $this->today($tenantId))]));
+        return $this->run($request, 'tax rates', fn (int $tenantId): Response => Response::json(['data' => $this->items->saleTaxes($tenantId, $this->today($tenantId), (self::query($request)['all'] ?? '') === 'true')]));
     }
 
     public function createItem(Request $request): Response
@@ -830,12 +830,19 @@ final class InventoryApiHandler
      */
     private function sold(int $tenantId, ?int $actor, array $items): array
     {
-        $rates = $this->items->saleTaxRates($tenantId, $this->today($tenantId));
+        $today = $this->today($tenantId);
+        $rates = $this->items->saleTaxRates($tenantId, $today);
+        $over = [];
 
-        return array_map(
-            fn (array $item): array => $this->worth($tenantId, $actor, $item) + ['sale_tax_bp' => Taxes::rateOf($rates, (string) $item['tax_category'])],
-            $items
-        );
+        return array_map(function (array $item) use ($tenantId, $actor, $today, $rates, &$over): array {
+            $category = (string) $item['tax_category'];
+            $rate = Taxes::rateOf($rates, $category);
+
+            return $this->worth($tenantId, $actor, $item) + [
+                'sale_tax_bp' => $rate,
+                'sale_tax_over' => $rate === null && ($over[$category] ??= $this->items->saleTaxOver($tenantId, $category, $today)),
+            ];
+        }, $items);
     }
 
     private function today(int $tenantId): string

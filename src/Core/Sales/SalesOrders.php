@@ -927,7 +927,15 @@ final class SalesOrders
             $field,
             $line,
             (string) ($found['item']['tax_category'] ?? ''),
-            fn (string $category): ?int => Taxes::rateOf($this->items->saleTaxRates($tenantId, $this->today($tenantId)), $category)
+            function (string $category) use ($tenantId, $field, $description, $found): ?int {
+                $today = $this->today($tenantId);
+                if ($this->items->saleTaxOver($tenantId, $category, $today)) {
+                    $name = $description !== '' ? $description : (string) $found['item']['name'];
+                    throw SalesRejectedException::field($field, $field . ': the tax of "' . $name . '" is archived or not valid today; give a tax_bp', 422, 'item_tax_over', ['name' => $name]);
+                }
+
+                return Taxes::rateOf($this->items->saleTaxRates($tenantId, $today), $category);
+            }
         );
     }
 

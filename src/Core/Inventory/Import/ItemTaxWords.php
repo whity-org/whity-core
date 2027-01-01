@@ -22,19 +22,29 @@ final class ItemTaxWords
     private const NOT_SET = ['not set', 'غير محدد', 'غير محدده'];
     private const EXEMPT = ['exempt', 'tax exempt', 'معفي', 'معفاه', 'معفي من الضريبه'];
 
-    /** @var array<array-key, string> what may be written => the category */
+    /** @var array<array-key, ?string> what may be written => the category; null when several are called that */
     private array $known = [];
 
-    /** @param list<array{category: string, name: string, names: array<string, string>, rate_bp: int}> $taxes */
+    /** @var array<array-key, string> a category or a code, as they are written => the category */
+    private array $exact = [];
+
+    /** @param list<array{category: string, code: string, name: string, names: array<string, string>, rate_bp: int, ...}> $taxes */
     public function __construct(private readonly array $taxes)
     {
         foreach ($taxes as $tax) {
-            $this->known[self::key($tax['category'])] ??= $tax['category'];
+            $this->exact[strtolower($tax['category'])] = $tax['category'];
+            $this->exact[strtolower($tax['code'])] ??= $tax['category'];
         }
         foreach ($taxes as $tax) {
+            $called = [];
             foreach ([$tax['name'], ...array_values($tax['names'])] as $name) {
-                $this->known[self::key($name)] ??= $tax['category'];
-                $this->known[self::key($name . ' ' . $tax['rate_bp'] / 100)] ??= $tax['category'];
+                $called[] = self::key($name);
+                $called[] = self::key($name . ' ' . $tax['rate_bp'] / 100);
+                // As the list writes two taxes with one name and one rate.
+                $called[] = self::key($name . ' ' . $tax['rate_bp'] / 100 . ' ' . $tax['code']);
+            }
+            foreach (array_unique($called) as $key) {
+                $this->known[$key] = array_key_exists($key, $this->known) ? null : $tax['category'];
             }
         }
         $this->known += array_fill_keys(self::NO_TAX, Taxes::NO_TAX) + array_fill_keys(self::NOT_SET, '');
@@ -46,7 +56,7 @@ final class ItemTaxWords
     /** The category to keep, empty for Not set; null when nothing here is called that. */
     public function category(string $typed): ?string
     {
-        return $this->known[self::key($typed)] ?? $this->atRate($typed) ?? ($this->taxes === [] ? trim($typed) : null);
+        return $this->exact[strtolower(trim($typed))] ?? $this->known[self::key($typed)] ?? $this->atRate($typed) ?? ($this->taxes === [] ? trim($typed) : null);
     }
 
     /** By its rate: "16%", "16", or the 0.16 a spreadsheet keeps for a cell shown as 16%. */

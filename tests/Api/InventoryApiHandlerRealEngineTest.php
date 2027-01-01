@@ -244,7 +244,7 @@ final class InventoryApiHandlerRealEngineTest extends TestCase
         $taxes->create(2, ['code' => 'LUX', 'name' => 'Luxury', 'direction' => 'output', 'rate_bp' => 2500, 'category' => 'luxury']);
 
         self::assertSame(['standard' => 1600, 'reduced_8' => 800, 'exempt' => 0, 'zero' => 0], array_column($choices(), 'rate_bp', 'category'));
-        self::assertSame(['category' => 'reduced_8', 'name' => 'Reduced', 'names' => ['en' => 'Reduced', 'ar' => 'مخفّضة'], 'rate_bp' => 800], $choices()[1], 'and nothing else from the books');
+        self::assertSame(['category' => 'reduced_8', 'code' => 'RED-8', 'name' => 'Reduced', 'names' => ['en' => 'Reduced', 'ar' => 'مخفّضة'], 'rate_bp' => 800, 'state' => 'current'], $choices()[1], 'and nothing else from the books');
 
         TenantContext::reset();
         TenantContext::setTenantId(2);

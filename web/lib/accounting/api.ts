@@ -28,6 +28,7 @@ export type PaymentRequest = Schemas['AccountingPaymentRequest'];
 export type PaymentMethod = Payment['method'];
 export type TransferRequest = Schemas['AccountingTransferRequest'];
 export type TaxCode = Schemas['AccountingTaxCode'];
+export type TaxCodeItems = Schemas['AccountingTaxCodeItems'];
 export type Account = Schemas['AccountingAccount'];
 export type CustomerStatement = Schemas['AccountingCustomerStatement'];
 export type AgedReceivables = Schemas['AccountingAgedReceivables'];
@@ -421,8 +422,14 @@ export const accountingApi = {
 
   // ── Settings: tax codes, invoice and bill settings, stock in the books ──
   createTaxCode: async (body: TaxCodeRequest) => send<TaxCode>(await api.POST('/api/v1/accounting/tax-codes', { body }), 'The tax code could not be added'),
-  archiveTaxCode: async (id: number) =>
-    send<TaxCode>(await api.POST('/api/v1/accounting/tax-codes/{id}/archive', { params: { path: { id } }, body: none }), 'The tax code could not be archived'),
+  taxCodeItems: async (id: number) =>
+    read<TaxCodeItems>(await api.GET('/api/v1/accounting/tax-codes/{id}/items', { params: { path: { id } } }), 'The items could not be counted'),
+  /** Its items keep it, unless they are moved to another code. */
+  archiveTaxCode: async (id: number, moveItemsTo: number | null = null) =>
+    send<TaxCode & { items_moved: number }>(
+      await api.POST('/api/v1/accounting/tax-codes/{id}/archive', { params: { path: { id } }, body: moveItemsTo === null ? {} : { move_items_to: moveItemsTo } }),
+      'The tax code could not be archived'
+    ),
   restoreTaxCode: async (id: number) =>
     send<TaxCode>(await api.POST('/api/v1/accounting/tax-codes/{id}/restore', { params: { path: { id } }, body: none }), 'The tax code could not be restored'),
   allTaxCodes: async () =>

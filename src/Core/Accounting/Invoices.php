@@ -233,7 +233,7 @@ final class Invoices
         $kind = (string) $invoice['kind'];
         $head = $this->head($tenantId, $changes + $current, $invoice, $kind);
         $lines = array_key_exists('lines', $changes)
-            ? $this->lines($tenantId, $changes['lines'], $head['issue_date'], $head['prices_include_tax'], $kind)
+            ? $this->lines($tenantId, $changes['lines'], $head['issue_date'], $head['prices_include_tax'], $kind, $this->codesOn($tenantId, $id))
             : $this->linesAgain($tenantId, $id, $head['issue_date'], $head['prices_include_tax']);
         if (array_key_exists('lines', $changes)) {
             $lines = $this->keepBranch($tenantId, $id, $changes['lines'], $lines);
@@ -997,9 +997,10 @@ final class Invoices
     /**
      * Lines as given, checked, priced and taxed.
      *
+     * @param list<int> $kept tax codes the draft already has, which it keeps once they are archived
      * @return list<array{ou_id: ?int, ...}>
      */
-    private function lines(int $tenantId, mixed $raw, string $date, bool $inclusive, string $kind = 'sale'): array
+    private function lines(int $tenantId, mixed $raw, string $date, bool $inclusive, string $kind = 'sale', array $kept = []): array
     {
         if (!is_array($raw) || !array_is_list($raw) || $raw === [] || count($raw) > self::MAX_LINES) {
             throw AccountingRejectedException::field('lines', 'lines is a list of 1 to ' . self::MAX_LINES . ' {variant_id or description, quantity, unit_price_minor}');
@@ -1011,17 +1012,27 @@ final class Invoices
                 throw AccountingRejectedException::field($field, $field . ' must be an object');
             }
             /** @var array<string, mixed> $line */
-            $out[] = $this->line($tenantId, $field, $line, $date, $inclusive, self::sideOf($kind));
+            $out[] = $this->line($tenantId, $field, $line, $date, $inclusive, self::sideOf($kind), $kept);
         }
 
         return $out;
     }
 
+    /** @return list<int> the tax codes a document's lines have */
+    private function codesOn(int $tenantId, int $id): array
+    {
+        return array_map('intval', array_column($this->db->all(
+            'SELECT DISTINCT tax_code_id FROM acc_invoice_lines WHERE tenant_id = :tenant_id AND invoice_id = :id',
+            [':tenant_id' => $tenantId, ':id' => $id]
+        ), 'tax_code_id'));
+    }
+
     /**
      * @param array<string, mixed> $line
+     * @param list<int> $kept
      * @return array{ou_id: ?int, ...}
      */
-    private function line(int $tenantId, string $field, array $line, string $date, bool $inclusive, string $sideName = 'sale'): array
+    private function line(int $tenantId, string $field, array $line, string $date, bool $inclusive, string $sideName = 'sale', array $kept = []): array
     {
         $side = self::SIDES[$sideName];
         $quantity = is_string($line['quantity'] ?? null) || is_int($line['quantity'] ?? null) ? trim((string) $line['quantity']) : '1';
@@ -1063,10 +1074,15 @@ final class Invoices
         if (!is_int($discount) || $discount < 0 || $discount > 10000) {
             throw AccountingRejectedException::field($field, $field . '.discount_bp is basis points, 0 to 10000')->because('discount_range');
         }
-        $code = isset($line['tax_code']) && $line['tax_code'] !== ''
-            ? $this->taxes->usable($tenantId, $line['tax_code'], $side['direction'], $date, $field . '.tax_code')
-            : ($this->taxes->codeFor($tenantId, $category, $side['direction'], $date)
-                ?? throw AccountingRejectedException::field($field, $field . ': no tax code fits the tax category "' . $category . '"; choose a tax_code')->because('no_tax_code_fits'));
+        $code = match (true) {
+            !isset($line['tax_code']) || $line['tax_code'] === '' => $this->taxes->codeFor($tenantId, $category, $side['direction'], $date)
+                ?? throw (Taxes::isOver($this->db, $tenantId, $category, $side['direction'], $date)
+                    ? AccountingRejectedException::field($field, $field . ': the tax of "' . $description . '" is archived or not valid on ' . $date . '; choose a tax_code')
+                        ->because('item_tax_over', ['name' => $description, 'line' => (int) filter_var($field, FILTER_SANITIZE_NUMBER_INT) + 1])
+                    : AccountingRejectedException::field($field, $field . ': no tax code fits the tax category "' . $category . '"; choose a tax_code')->because('no_tax_code_fits')),
+            is_int($line['tax_code']) && in_array($line['tax_code'], $kept, true) => $this->taxes->get($tenantId, $line['tax_code']),
+            default => $this->taxes->usable($tenantId, $line['tax_code'], $side['direction'], $date, $field . '.tax_code'),
+        };
         $accountId = $sideName === 'purchase'
             ? $this->costAccount($tenantId, $line['account_id'] ?? null, $line['account_code'] ?? null, $field)
             : $this->incomeAccount($tenantId, $line['account_id'] ?? null, $line['account_code'] ?? null, $serviceItem, $field);

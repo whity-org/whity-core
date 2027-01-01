@@ -158,14 +158,69 @@ final class ItemService
         return Taxes::saleRates(new AccountingDb($this->db->pdo), $tenantId, $date);
     }
 
-    /**
-     * The sales taxes an item here can be given on a date.
-     *
-     * @return list<array{category: string, name: string, names: array<string, string>, rate_bp: int}>
-     */
-    public function saleTaxes(int $tenantId, string $date): array
+    /** Whether the tax an item has can't be used on a date any more ({@see Taxes::isOver()}). */
+    public function saleTaxOver(int $tenantId, string $category, string $date): bool
     {
-        return Taxes::saleCategories(new AccountingDb($this->db->pdo), $tenantId, $date);
+        return Taxes::isOver(new AccountingDb($this->db->pdo), $tenantId, $category, 'output', $date);
+    }
+
+    /**
+     * The sales taxes an item here can be given on a date; with `$over`, also
+     * those it may still have from before.
+     *
+     * @return list<array{category: string, code: string, name: string, names: array<string, string>, rate_bp: int, state: string}>
+     */
+    public function saleTaxes(int $tenantId, string $date, bool $over = false): array
+    {
+        return Taxes::saleCategories(new AccountingDb($this->db->pdo), $tenantId, $date, $over);
+    }
+
+    /**
+     * The items under a tax, archived ones left out.
+     *
+     * @param list<string> $categories what an item under it may hold
+     * @return list<int>
+     */
+    public function idsUnderTax(int $tenantId, array $categories): array
+    {
+        $params = [':tenant_id' => $tenantId];
+        foreach ($categories as $i => $category) {
+            $params[':c' . $i] = $category;
+        }
+
+        return array_map('intval', array_column($this->db->all(
+            'SELECT id FROM inv_items WHERE tenant_id = :tenant_id AND archived_at IS NULL
+                AND LOWER(TRIM(tax_category)) IN (' . implode(', ', array_slice(array_keys($params), 1)) . ') ORDER BY id',
+            $params
+        ), 'id'));
+    }
+
+    /**
+     * Gives every item under a tax another one, in the caller's transaction;
+     * {@see self::announceTaxMoved()} tells the listeners once that is kept.
+     *
+     * @param list<string> $categories
+     * @return list<int> the items it moved
+     */
+    public function moveTax(int $tenantId, array $categories, string $to): array
+    {
+        $ids = $this->idsUnderTax($tenantId, $categories);
+        foreach (array_chunk($ids, 500) as $some) {
+            $this->db->run(
+                'UPDATE inv_items SET tax_category = :to, updated_at = CURRENT_TIMESTAMP WHERE tenant_id = :tenant_id AND id IN (' . implode(', ', $some) . ')',
+                [':to' => $to, ':tenant_id' => $tenantId]
+            );
+        }
+
+        return $ids;
+    }
+
+    /** @param list<int> $itemIds */
+    public function announceTaxMoved(int $tenantId, array $itemIds, ?int $actor): void
+    {
+        foreach ($itemIds as $itemId) {
+            $this->dispatch(Events::INVENTORY_ITEM_UPDATED, ['tenant_id' => $tenantId, 'item_id' => $itemId, 'changed' => ['tax_category'], 'acting_profile_id' => $actor]);
+        }
     }
 
     /** @return array<string, mixed>|null */

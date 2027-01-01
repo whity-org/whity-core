@@ -102,7 +102,7 @@ export function useImportWords(fieldName: (key: string) => string) {
           amount_wrong: t('import.why.amountWrong', '{field} is not an amount in {currency}', { field: field('field'), currency: text('currency') }),
           amount_below_zero: t('import.why.amountBelowZero', '{field} can’t be below zero', { field: field('field') }),
           kind_unknown: t('import.why.kindUnknown', 'The kind isn’t one {product} understands: stocked, consumable or service'),
-          tax_unknown: t('import.why.taxUnknown', 'There is no sales tax “{tax}” here. Write one of your rates, such as 16%, or No tax or Not set', { tax: text('tax') }),
+          tax_unknown: t('import.why.taxUnknown', 'No single sales tax here fits “{tax}”. Write the name of one, its rate, such as 16%, or No tax or Not set', { tax: text('tax') }),
           item_unknown: t('import.why.itemUnknown', 'No item has this SKU. Import the items first'),
           service_no_stock: t('import.why.serviceNoStock', 'A service has no stock'),
           place_unknown: t('import.why.placeUnknown', 'There is no place called “{place}”', { place: text('place') }),

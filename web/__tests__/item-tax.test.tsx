@@ -42,10 +42,10 @@ const cake = (tax_category: string) =>
     variants: [{ id: 70, item_id: 7, sku: 'CAKE', options: {}, barcodes: [], sale_price_minor: null, purchase_price_minor: null, on_hand: '0', archived: false }],
   }) as unknown as InventoryItem;
 const RATES: InventoryTaxRate[] = [
-  { category: 'standard', name: 'Sales tax 16%', names: { en: 'Sales tax 16%', ar: 'ضريبة المبيعات 16%' }, rate_bp: 1600 },
-  { category: 'reduced_8', name: 'Reduced', names: { en: 'Reduced', ar: 'مخفّضة' }, rate_bp: 800 },
-  { category: 'exempt', name: 'Exempt', names: { en: 'Exempt', ar: 'معفى' }, rate_bp: 0 },
-  { category: 'zero', name: 'Zero-rated', names: { en: 'Zero-rated', ar: 'خاضع بنسبة صفر' }, rate_bp: 0 },
+  { category: 'standard', name: 'Sales tax 16%', names: { en: 'Sales tax 16%', ar: 'ضريبة المبيعات 16%' }, rate_bp: 1600, code: 'JO-GST-16', state: 'current' },
+  { category: 'reduced_8', name: 'Reduced', names: { en: 'Reduced', ar: 'مخفّضة' }, rate_bp: 800, code: 'RED-8', state: 'current' },
+  { category: 'exempt', name: 'Exempt', names: { en: 'Exempt', ar: 'معفى' }, rate_bp: 0, code: 'JO-EXEMPT', state: 'current' },
+  { category: 'zero', name: 'Zero-rated', names: { en: 'Zero-rated', ar: 'خاضع بنسبة صفر' }, rate_bp: 0, code: 'JO-GST-0', state: 'current' },
 ];
 
 let rates: InventoryTaxRate[] | Error = RATES;
@@ -166,4 +166,36 @@ it.each([
   });
   await waitFor(() => expect(within(screen.getByTestId('item-tax-shown')).getByText('Tax')).toBeInTheDocument());
   expect(screen.getByTestId('item-tax-shown')).toHaveTextContent(`Tax${text}`);
+});
+
+/** As a rate added in Money settings comes: no category was given, so it has its own. */
+const added = (code: string, name: string, state: InventoryTaxRate['state'] = 'current'): InventoryTaxRate => ({ category: `code:${code.toLowerCase()}`, code, name, names: { en: name }, rate_bp: 500, state });
+
+it('tells apart two rates with one name and one percent, and sends the one chosen', async () => {
+  rates = [...RATES, added('SWEET-1', 'Sweet'), added('SWEET-2', 'Sweet'), added('BREAD', 'Bread')];
+  const field = await form('');
+  expect(await open(field)).toEqual(expect.arrayContaining(['Sweet · 5% · SWEET-1', 'Sweet · 5% · SWEET-2', 'Bread · 5%']));
+  await userEvent.click(screen.getByRole('option', { name: 'Sweet · 5% · SWEET-2' }));
+  await save();
+  expect(PATCH.mock.calls[0][1].body).toHaveProperty('tax_category', 'code:sweet-2');
+});
+
+it.each([
+  ['archived', 'Bread · 5% (archived)', 'en'],
+  ['ended', 'Bread · 5% (ended)', 'en'],
+  ['later', 'Bread · 5% (not started yet)', 'en'],
+  ['archived', 'Bread · 5% (مؤرشفة)', 'ar'],
+] as const)('keeps showing a rate that is %s, marked, and offers it to no other item', async (state, text, spoken) => {
+  language = spoken;
+  rates = [...RATES, added('BREAD', 'Bread', state)];
+  const field = await form('code:bread');
+  expect(field).toHaveTextContent(text);
+  expect(screen.getByTestId('item-tax-about')).toHaveTextContent(spoken === 'ar' ? 'تطلب منك اختيار ضريبة' : 'asks you to choose a tax');
+  await save();
+  expect(PATCH.mock.calls[0][1].body).not.toHaveProperty('tax_category');
+});
+
+it('offers an archived rate to nobody who doesn’t have it', async () => {
+  rates = [...RATES, added('BREAD', 'Bread', 'archived')];
+  expect((await open(await form(''))).join()).not.toContain('Bread');
 });

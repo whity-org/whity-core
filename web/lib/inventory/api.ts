@@ -197,7 +197,9 @@ export const inventoryApi = {
     ),
 
   /** The workspace's own sales taxes an item can have; none while it has no tax codes. */
-  taxRates: async () => read<InventoryTaxRate[]>(await api.GET('/api/v1/inventory/tax-rates'), 'The tax rates could not be loaded'),
+  /** Also those a new line can't use, which an item may still have: see `state`. */
+  taxRates: async () =>
+    read<InventoryTaxRate[]>(await api.GET('/api/v1/inventory/tax-rates', { params: { query: { all: 'true' } } }), 'The tax rates could not be loaded'),
 
   items: async (p: ItemListParams = {}) =>
     readBody<ItemPage>(

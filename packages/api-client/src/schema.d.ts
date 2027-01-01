@@ -1510,9 +1510,29 @@ export interface paths {
         put?: never;
         /**
          * Archive a tax code
-         * @description New lines can no longer use it; invoices that did keep it.
+         * @description New lines can no longer use it; invoices that did keep it. Items under it keep it too, and a new line for one must then name its tax, unless `move_items_to` gives them all another one. Moving items also needs `inventory:write`.
          */
         post: operations["post_api_v1_accounting_tax_codes_id_archive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/accounting/tax-codes/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Count the items under a tax code
+         * @description How many items are sold under a sales tax code, to decide what becomes of them before archiving it.
+         */
+        get: operations["get_api_v1_accounting_tax_codes_id_items"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -27645,6 +27665,7 @@ export interface components {
             /** @description Basis points: 1600 is 16%. */
             rate_bp: number;
             treatment: string;
+            /** @description The item tax category it serves. A code added without one has its own: `code:` and its code. */
             category: string;
             account_id?: number | null;
             return_box?: string;
@@ -27654,6 +27675,13 @@ export interface components {
             is_seeded?: boolean;
             owner_plugin?: string | null;
             archived?: boolean;
+        };
+        AccountingTaxCodeArchive: {
+            /** @description The id of the sales tax code its items get. Left out, they keep this one. */
+            move_items_to?: number | null;
+        };
+        AccountingTaxCodeArchived: components["schemas"]["AccountingTaxCode"] & {
+            items_moved: number;
         };
         AccountingTaxCodeChanges: {
             /** @description Text, or `{en, ar}`. */
@@ -27667,6 +27695,14 @@ export interface components {
             category?: string;
             /** @description YYYY-MM-DD, the last day it applies; null for no end. */
             valid_to?: string | null;
+        };
+        AccountingTaxCodeItems: {
+            /** @description Items that are not archived. */
+            items: number;
+            /** @description Another code for the same tax category, which they use by themselves once this one is archived. */
+            next: components["schemas"]["AccountingTaxCode"] | null;
+            /** @description Whether you may give them another tax (`inventory:write`). */
+            may_move: boolean;
         };
         AccountingTaxCodeRequest: {
             /** @description Up to 30 letters, digits, dots, dashes or underscores, such as JO-GST-8. */
@@ -27688,7 +27724,7 @@ export interface components {
              * @enum {string}
              */
             treatment?: "standard" | "reduced" | "zero" | "exempt" | "out_of_scope" | "reverse_charge";
-            /** @description The item tax category it serves, such as reduced_8. */
+            /** @description The item tax category it serves, such as reduced_8. Left out, it gets one of its own, and a purchase gets the one purchase code at the same rate. */
             category?: string;
             /** @description Where its tax posts. Default: Sales tax we collected (output) or Sales tax we can reclaim (input). */
             account_id?: number | null;
@@ -38240,6 +38276,8 @@ export interface components {
             tax_category?: string;
             /** @description The sales tax rate for its tax category today, in basis points (1600 is 16%): what a quote or sales order line gets when its tax is left out. Null when it has no tax category, or the workspace has no sales tax code for it. */
             sale_tax_bp?: number | null;
+            /** @description True when its tax was archived, has ended or has not started: a new quote, order or invoice line for it is refused until the line names a tax. */
+            sale_tax_over?: boolean;
             owner_plugin?: string | null;
             variants: components["schemas"]["InventoryVariant"][];
             units: {
@@ -38936,8 +38974,15 @@ export interface components {
             names: {
                 [key: string]: string;
             };
+            /** @description The tax code behind it, which tells apart two taxes with one name. */
+            code: string;
             /** @description In basis points: 1600 is 16%. */
             rate_bp: number;
+            /**
+             * @description `current` can be used today. Under any other, a new line for the item must name its tax.
+             * @enum {string}
+             */
+            state: "current" | "archived" | "ended" | "later";
         };
         InventoryTransferRequest: {
             /** @description The place it leaves. */
@@ -59989,7 +60034,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountingTaxCodeArchive"];
+            };
+        };
         responses: {
             /** @description The tax code */
             200: {
@@ -59998,7 +60047,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        data: components["schemas"]["AccountingTaxCode"];
+                        data: components["schemas"]["AccountingTaxCodeArchived"];
+                    };
+                };
+            };
+            /** @description Invalid request body */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Missing or invalid authentication */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Insufficient permissions */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Method not allowed */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Refused: a duplicate code, a closed month, or already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description A value that doesn't look right */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal server error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_api_v1_accounting_tax_codes_id_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The items */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["AccountingTaxCodeItems"];
                     };
                 };
             };
@@ -119278,7 +119423,10 @@ export interface operations {
     };
     get_api_v1_inventory_tax_rates: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `true` to include taxes that new lines can't use, which an item may still have: see `state`. */
+                all?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
