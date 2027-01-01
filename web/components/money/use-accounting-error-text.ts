@@ -149,3 +149,12 @@ export function useAccountingErrorText(): (error: unknown) => string {
     [date, language, t]
   );
 }
+
+/**
+ * Why a page of the books couldn’t be read: the server’s reason when it names one,
+ * such as too many months, and otherwise the page’s own words.
+ */
+export function useAccountingLoadProblem(): (failure: unknown, general: string) => string {
+  const say = useAccountingErrorText();
+  return (failure, general) => (failure instanceof AccountingRequestError && typeof failure.about.why === 'string' ? say(failure) : general);
+}

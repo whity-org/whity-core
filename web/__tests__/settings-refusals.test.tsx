@@ -43,6 +43,14 @@ it('says why each setting was refused, beside its field and in one message', () 
   expect(setting(refused)).toContain('Something new.');
 });
 
+it('names the people who could not sign in, and the entry that is wrong', () => {
+  const people = 'operator@example.test, second@example.test';
+  const key = 'auth.password_login_enabled';
+  const answer = (name: string, code: string) => ({ error: 'x', details: { [key]: 'x', reasons: { [key]: { code, name } } } });
+  expect(setting(answer(people, 'operators_unlinked'))).toContain(`could not sign in: ${people}. Each of them can link it`);
+  expect(setting(answer('x y!', 'page_unknown'))).toContain('“x y!” is not the id of a page');
+});
+
 it('keeps the server’s sentences for an English reader', () => {
   language = 'en';
   expect(setting(refused)).toBe('timezone must be a valid IANA time zone identifier. mail.smtp.port must be between 1 and 65535. Something new.');
@@ -67,7 +75,7 @@ it('has words for every code the server refuses with', () => {
   const hook = read('web/app/(protected)/admin/settings/use-settings-refusal.ts');
   const why = found('src/Core/Settings/SettingWhy.php', /' => '([a-z_]+)',/g);
   const mail = found('src/Core/Mail/MailException.php', / => '(mail_[a-z_]+)',/g);
-  expect(why.length).toBeGreaterThan(25);
+  expect(why.length).toBeGreaterThan(45);
   expect(mail.length).toBe(8);
   const settings = [
     ...why,

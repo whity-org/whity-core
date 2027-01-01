@@ -49,7 +49,7 @@ import { Money } from '@whity/ui/money/money';
 import { Popover, PopoverContent, PopoverTrigger } from '@whity/ui/popover';
 import { useDateDisplay } from '@whity/features/datetime';
 import { useLanguageCode, useTranslation } from '@whity/features/i18n';
-import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { useAccountingErrorText, useAccountingLoadProblem } from '@/components/money/use-accounting-error-text';
 import {
   ACCOUNTING_READ,
   accountingApi,
@@ -204,6 +204,7 @@ function RangeButton({ range, onChange }: { range: { from: string; to: string };
 
 function ProfitAndLossReport({ ouId, controls }: { ouId: number | null; controls: Controls }) {
   const t = useTranslation('admin');
+  const loadProblem = useAccountingLoadProblem();
   const [range, setRange] = useState(thisMonth);
   const [compare, setCompare] = useState<Compare>('previous_period');
   const pl = useFetch(() => accountingApi.profitAndLoss({ ...range, compare: compare === 'none' ? null : compare, ouId }), [range.from, range.to, compare, ouId]);
@@ -233,7 +234,7 @@ function ProfitAndLossReport({ ouId, controls }: { ouId: number | null; controls
         {controls.branch}
       </ReportBar>
       {pl.error ? (
-        <LoadProblem forbidden={pl.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={pl.refetch} area={t('money.reports.area', 'the money reports')} />
+        <LoadProblem forbidden={pl.forbidden} message={loadProblem(pl.failure, t('money.error.report', 'The report could not be loaded.'))} onRetry={pl.refetch} area={t('money.reports.area', 'the money reports')} />
       ) : (
         d && (
           <>
@@ -264,6 +265,7 @@ function ProfitAndLossReport({ ouId, controls }: { ouId: number | null; controls
 
 function BalanceSheetReport({ ouId, controls }: { ouId: number | null; controls: Controls }) {
   const t = useTranslation('admin');
+  const loadProblem = useAccountingLoadProblem();
   const dates = useDateDisplay();
   const [asOf, setAsOf] = useState(today());
   const [compare, setCompare] = useState(true);
@@ -294,7 +296,7 @@ function BalanceSheetReport({ ouId, controls }: { ouId: number | null; controls:
         {controls.branch}
       </ReportBar>
       {bs.error ? (
-        <LoadProblem forbidden={bs.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={bs.refetch} area={t('money.reports.area', 'the money reports')} />
+        <LoadProblem forbidden={bs.forbidden} message={loadProblem(bs.failure, t('money.error.report', 'The report could not be loaded.'))} onRetry={bs.refetch} area={t('money.reports.area', 'the money reports')} />
       ) : (
         d && (
           <>
@@ -329,6 +331,7 @@ function BalanceSheetReport({ ouId, controls }: { ouId: number | null; controls:
 
 function CashFlowReport({ ouId, controls }: { ouId: number | null; controls: Controls }) {
   const t = useTranslation('admin');
+  const loadProblem = useAccountingLoadProblem();
   const dates = useDateDisplay();
   const [range, setRange] = useState(() => {
     const now = new Date();
@@ -345,7 +348,7 @@ function CashFlowReport({ ouId, controls }: { ouId: number | null; controls: Con
         {controls.branch}
       </ReportBar>
       {cf.error ? (
-        <LoadProblem forbidden={cf.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={cf.refetch} area={t('money.reports.area', 'the money reports')} />
+        <LoadProblem forbidden={cf.forbidden} message={loadProblem(cf.failure, t('money.error.report', 'The report could not be loaded.'))} onRetry={cf.refetch} area={t('money.reports.area', 'the money reports')} />
       ) : (
         d && (
           <>
@@ -410,6 +413,7 @@ function CashFlowReport({ ouId, controls }: { ouId: number | null; controls: Con
 
 function AgedReport({ side, picker }: { side: 'sale' | 'purchase'; picker: ReactNode }) {
   const t = useTranslation('admin');
+  const loadProblem = useAccountingLoadProblem();
   const { has } = useCapabilities();
   const allowed = has(side === 'sale' ? 'invoices:read' : 'bills:read');
   const [basis, setBasis] = useState<AgedBasis>('due_date');
@@ -455,7 +459,7 @@ function AgedReport({ side, picker }: { side: 'sale' | 'purchase'; picker: React
   return aged.error ? (
     <div className="space-y-4">
       {controls}
-      <LoadProblem forbidden={aged.forbidden} message={t('money.error.report', 'The report could not be loaded.')} onRetry={aged.refetch} area={t('money.reports.area', 'the money reports')} />
+      <LoadProblem forbidden={aged.forbidden} message={loadProblem(aged.failure, t('money.error.report', 'The report could not be loaded.'))} onRetry={aged.refetch} area={t('money.reports.area', 'the money reports')} />
     </div>
   ) : (
     <div className="space-y-4">

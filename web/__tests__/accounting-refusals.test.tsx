@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { renderHook } from '@testing-library/react';
-import { useAccountingErrorText } from '@/components/money/use-accounting-error-text';
+import { useAccountingErrorText, useAccountingLoadProblem } from '@/components/money/use-accounting-error-text';
 import { AccountingRequestError } from '@/lib/accounting/api';
 
 let language = 'en';
@@ -37,6 +37,14 @@ describe('why the books refused something', () => {
     expect(say(refusal({}, null, 500))).toBe('That didn’t work. Reload the page and try again.');
     language = 'en';
     expect(say(refusal({}, null, 500))).toBe('The invoice could not be saved');
+  });
+
+  it('says on the page why a report could not be made, and keeps the page’s words without a reason', () => {
+    const load = (failure: unknown) => renderHook(() => useAccountingLoadProblem()).result.current(failure, 'The report could not be loaded.');
+    expect(load(refusal({ why: 'dates_order', field: 'from' }))).toBe('The first day must be on or before the last day.');
+    expect(load(refusal({ field: 'compare' }))).toBe('The report could not be loaded.');
+    expect(load(new Error('Failed to fetch'))).toBe('The report could not be loaded.');
+    expect(load(null)).toBe('The report could not be loaded.');
   });
 
   it('words every reason a report or an export of the books is refused with', () => {

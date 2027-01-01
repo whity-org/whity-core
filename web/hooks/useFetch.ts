@@ -8,6 +8,8 @@ export function useFetch<T>(
   data: T | null;
   loading: boolean;
   error: string | null;
+  /** What the request threw, for a screen that words the server’s reason itself. */
+  failure: unknown;
   forbidden: boolean;
   refetch: () => Promise<void>;
   refetchSilent: () => Promise<void>;
@@ -15,6 +17,7 @@ export function useFetch<T>(
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<unknown>(null);
   // The request was refused (a `ForbiddenError`): shown as no access, not as a failure.
   const [forbidden, setForbidden] = useState(false);
   const mountedRef = useRef(true);
@@ -37,6 +40,7 @@ export function useFetch<T>(
         setLoading(true);
       }
       setError(null);
+      setFailure(null);
       setForbidden(false);
       try {
         const result = await stableFetch();
@@ -47,6 +51,7 @@ export function useFetch<T>(
         if (mountedRef.current && seq === seqRef.current) {
           setForbidden(isForbiddenError(err));
           setError(err instanceof Error ? err.message : 'An error occurred');
+          setFailure(err);
         }
       } finally {
         if (mountedRef.current && seq === seqRef.current) {
@@ -66,6 +71,7 @@ export function useFetch<T>(
     const run = async () => {
       setLoading(true);
       setError(null);
+      setFailure(null);
       setForbidden(false);
       try {
         const result = await stableFetch();
@@ -76,6 +82,7 @@ export function useFetch<T>(
         if (mountedRef.current && seq === seqRef.current) {
           setForbidden(isForbiddenError(err));
           setError(err instanceof Error ? err.message : 'An error occurred');
+          setFailure(err);
         }
       } finally {
         if (mountedRef.current && seq === seqRef.current) {
@@ -91,5 +98,5 @@ export function useFetch<T>(
     };
   }, [stableFetch]);
 
-  return { data, loading, error, forbidden, refetch, refetchSilent };
+  return { data, loading, error, failure, forbidden, refetch, refetchSilent };
 }
