@@ -276,6 +276,7 @@ final class BlockContract
                 'props' => [
                     'title' => ['type' => 'string', 'required' => false],
                     'description' => ['type' => 'string', 'required' => false],
+                    'featured' => ['type' => 'bool', 'required' => false],
                 ],
             ],
             'grid' => [
@@ -361,6 +362,7 @@ final class BlockContract
                     'hint' => ['type' => 'string', 'required' => false],
                     'hintFrom' => ['type' => 'contextPath', 'required' => false],
                     'trend' => ['type' => 'enum', 'required' => false, 'values' => ['up', 'down', 'flat']],
+                    'featured' => ['type' => 'bool', 'required' => false],
                 ],
             ],
             'keyValue' => [
@@ -459,6 +461,7 @@ final class BlockContract
                 'trendField' => ['type' => 'string',  'required' => false],
                 'emptyText'  => ['type' => 'string',  'required' => false],
                 'params'     => ['type' => 'sourceParamList', 'required' => false],
+                'featured'   => ['type' => 'bool',    'required' => false],
             ]],
             // WC-241: 'sortable' (alphabetical toggle) / 'filterable' (a
             // search box over itemField) / 'pageSize' (client pagination) —

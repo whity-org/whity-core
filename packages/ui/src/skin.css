@@ -728,6 +728,11 @@
 [data-skin-tab="pill"] [data-slot="tabs-trigger"][data-state="active"] { background: var(--primary); color: var(--primary-foreground); }
 [data-skin-tab="boxed"] [data-slot="tabs-trigger"] { border: 2px solid transparent; border-radius: var(--radius-control) var(--radius-control) 0 0; }
 [data-skin-tab="boxed"] [data-slot="tabs-trigger"][data-state="active"] { border-color: var(--skin-rule); border-bottom-color: transparent; color: var(--foreground); }
+/* All tabs on one soft ground, the open one raised on it (SDK 1.295). */
+[data-skin-tab="segmented"] [data-slot="tabs-list"]:not([data-variant="chips"]) { width: fit-content; gap: 0.125rem; border: 0; border-radius: var(--radius-control); background: var(--muted); padding: 0.1875rem; }
+[data-skin-tab="segmented"] [data-slot="tabs-list"]:not([data-variant="chips"]) [data-slot="tabs-trigger"] { margin: 0; border: 0; border-radius: var(--radius-control-inner); padding: 0.375rem 0.75rem; color: var(--foreground); }
+[data-skin-tab="segmented"] [data-slot="tabs-list"]:not([data-variant="chips"]) [data-slot="tabs-trigger"][data-state="active"] { background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgb(0 0 0 / 0.12); }
+[data-skin-tab="segmented"] [data-slot="tabs-card-row"] { padding-block: 0.375rem; }
 @media (forced-colors: active) {
   [data-slot="tabs-trigger"][data-state="active"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
@@ -740,3 +745,35 @@
 [data-skin-badge="plain"] [data-slot="badge"]:not([data-variant="default"]) { padding-inline: 0; border: 0; border-bottom: 2px solid currentColor; border-radius: 0; background: transparent; }
 
 [data-skin-avatar="square"] [data-slot="avatar"], [data-skin-avatar="square"] [data-slot="avatar"] > :is(img, svg[data-slot]) { border-radius: var(--radius-control-sm); }
+
+/* The card or number tile a page marks as the one that matters most (`featured`, SDK 1.295). Its two
+   colours are worked out on the page, so the parts inside can take them under their usual names. */
+:root { --featured-ground: var(--primary); --featured-ink: var(--primary-foreground); }
+[data-skin-featured="ink"] { --featured-ground: var(--ink, #171717); --featured-ink: #ffffff; }
+[data-skin-featured="tint"] { --featured-ground: var(--primary-tint); --featured-ink: var(--primary-tint-foreground); }
+[data-featured] {
+  --card: var(--featured-ground);
+  --background: color-mix(in oklab, var(--featured-ink) 8%, var(--featured-ground));
+  --muted: var(--background);
+  --border: color-mix(in oklab, var(--featured-ink) 24%, var(--featured-ground));
+  --input: color-mix(in oklab, var(--featured-ink) 55%, var(--featured-ground));
+  --foreground: var(--featured-ink);
+  --card-foreground: var(--featured-ink);
+  --heading: var(--featured-ink);
+  --muted-foreground: var(--featured-ink);
+  --link: var(--featured-ink);
+  --ring: var(--featured-ink);
+  --primary: var(--featured-ink);
+  --primary-foreground: var(--featured-ground);
+  --primary-hover: color-mix(in oklab, var(--featured-ink) 90%, var(--featured-ground));
+  --primary-pressed: color-mix(in oklab, var(--featured-ink) 82%, var(--featured-ground));
+  color: var(--featured-ink);
+}
+/* Over a skin's own card surface, whichever it is. */
+[data-featured][data-featured][data-featured][data-featured] { background: var(--featured-ground); }
+[data-skin-stat="circle"] [data-slot="kpi"][data-featured] { padding: 0.5rem 0.75rem; }
+/* On a strong ground the arrow's direction says it; a status colour may not be seen there. */
+[data-featured] [data-slot="kpi-value"] svg { color: inherit; }
+@media (forced-colors: active) {
+  [data-featured] { border: 3px solid CanvasText !important; }
+}

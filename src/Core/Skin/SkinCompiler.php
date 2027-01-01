@@ -18,7 +18,7 @@ final class SkinCompiler
 {
     /** The variants of each family; the first is Whity's own. */
     private const COMPONENTS = ['button' => 'filled', 'card' => 'bordered', 'table' => 'lines', 'field' => 'boxed', 'navigation' => 'tint',
-        'stat' => 'boxed', 'step' => 'dots', 'tab' => 'line', 'badge' => 'tint', 'avatar' => 'round', 'header' => 'line'];
+        'stat' => 'boxed', 'step' => 'dots', 'tab' => 'line', 'badge' => 'tint', 'avatar' => 'round', 'header' => 'line', 'featured' => 'brand'];
 
     /** How icons are drawn (SDK 1.257); the first is Whity's own. */
     private const ICONS = ['weight' => 'standard', 'ends' => 'round', 'fill' => 'outline', 'container' => 'none', 'open' => 'plain'];

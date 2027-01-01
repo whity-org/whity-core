@@ -410,7 +410,7 @@ function CardRenderer({ block }: { block: CardBlock }) {
   const hasHeader =
     isNonEmptyString(block.title) || isNonEmptyString(block.description);
   return (
-    <Card>
+    <Card data-featured={block.featured === true ? '' : undefined}>
       {hasHeader && (
         <CardHeader>
           {isNonEmptyString(block.title) && <CardTitle>{block.title}</CardTitle>}
@@ -643,7 +643,7 @@ function StatRenderer({ block }: { block: StatBlock }) {
   const hint = useBoundText(block.hint ?? '', block.hintFrom);
   return (
     // KpiStrip's tile, slot for slot: a skin's choice of number tile is drawn on these names.
-    <div data-slot="kpi" className="grid gap-1 rounded-card border border-border bg-card px-4 py-3.5">
+    <div data-slot="kpi" data-featured={block.featured === true ? '' : undefined} className="grid gap-1 rounded-card border border-border bg-card px-4 py-3.5">
       <div data-slot="kpi-label" className="text-xs text-muted-foreground">{block.label}</div>
       <div
         data-slot="kpi-value"
@@ -1985,6 +1985,7 @@ function DataStatRenderer({ block }: { block: DataStatBlock }) {
           value: String(obj[block.valueField] ?? ''),
           hint: block.hintField ? String(obj[block.hintField] ?? '') : undefined,
           trend,
+          featured: block.featured,
         }}
       />
     </div>

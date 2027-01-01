@@ -76,10 +76,11 @@ The keys that take one of a few names:
 | `components.navigation` | `tint`, `pill`, `bar`, `underline`, `raised`, `icon` |
 | `components.stat` | `boxed`, `circle`, `large`, `strip` |
 | `components.step` | `dots`, `ring`, `pill`, `line` |
-| `components.tab` | `line`, `pill`, `boxed` |
+| `components.tab` | `line`, `pill`, `boxed`, `segmented` |
 | `components.badge` | `tint`, `outlined`, `plain` |
 | `components.avatar` | `round`, `square` |
 | `components.header` | `line`, `rule`, `plain` |
+| `components.featured` | `brand`, `ink`, `tint` |
 | `typography.headingCase` | `normal`, `upper` |
 | `typography.headingScale` | `standard`, `loud`, `poster` |
 | `typography.headingWeight` | `300`, `400`, `500`, `600`, `700`, `800`, `900` |
@@ -146,6 +147,12 @@ Good to know:
   fills the open page's. Your own go in `icons.files`, by the name of the icon:
   `"home": "assets/home.svg"`. Only the shape counts: it takes the colour of the
   text beside it, and turns round in Arabic where Whity's does.
+- **The card that matters most** (SDK 1.295): a plugin's page marks one card or
+  number tile with `featured: true`, and `components.featured` says how it
+  looks: on your main colour, on your dark, or on a soft tint. Mark one per page. With
+  tinted cards take `brand` or `ink`, so it still stands out.
+- **Joined tabs** (SDK 1.295): `components.tab: segmented` puts all tabs on one
+  soft ground with the open one raised on it.
 - **Heavier type** (SDK 1.257): `headingWeight` goes to 900 and `labelWeight`
   to 800, from your own files at those weights. `labels` is a face for buttons,
   the menu, tabs and badges alone.
